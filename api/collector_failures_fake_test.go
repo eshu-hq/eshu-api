@@ -71,7 +71,7 @@ const collectorFailuresBody = `{"collector_kind":" jira ","instance_id":" inst-1
 // collectorFailuresServer builds a server with the lane ON over store,
 // a live stub core, and a counting transport, returning the production
 // handler. A nil store leaves the lane unconfigured.
-func collectorFailuresServer(t *testing.T, store apilibadmin.CollectorFailureStore, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func collectorFailuresServer(t *testing.T, store apilibadmin.CollectorFailureStore, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -81,12 +81,11 @@ func collectorFailuresServer(t *testing.T, store apilibadmin.CollectorFailureSto
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCollectorFailuresCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCollectorFailuresCompute(true)
 	if store != nil {
 		srv.WithCollectorFailureStore(store)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // collectorFailuresRequest builds one shared-key POST.

@@ -42,12 +42,6 @@ import (
 // denyMessage is the family's 403 body.
 func (s *Server) serveCodeStoresLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, handler http.Handler, authorize func(allScopes bool) bool, denyMessage, budgetMessage, unconfiguredMessage string) {
 	start := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	family := classifyFamily(r.URL.Path)
 	if !s.unifiedAuth && !authorize(allScopes) {
 		if tel := s.telemetry; tel != nil {

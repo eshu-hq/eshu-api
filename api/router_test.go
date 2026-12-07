@@ -4,11 +4,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -41,7 +44,7 @@ func authedRequest(method, target string) *http.Request {
 func TestRouter_HealthAndReadyArePublic(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("https://core:8443", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{"/health", "/readyz"} {
@@ -91,40 +94,39 @@ func TestRouter_HealthAndReadyArePublic(t *testing.T) {
 			t.Errorf("/health %s = %q, want the pinned v0 version", key, health[key])
 		}
 	}
-	if health["core"] != "https://core:8443" {
-		t.Errorf("/health core = %q, want the configured origin", health["core"])
+	if _, hasCore := health["core"]; hasCore {
+		t.Errorf("/health unexpectedly included core field: %q", health["core"])
 	}
 
-	// With a dead core origin the probe reads not-ready: 503 with the
-	// closed failure reason, while /health above stayed 200.
+	// Failing localReadyCheck turns /readyz 503 with closed details.reason,
+	// while /health above stayed 200.
+	unreadySrv := NewServer(skeletonTestKey).WithLocalReadyCheck(func(context.Context) error {
+		return errors.New("pool unreachable")
+	})
 	readyNotReady := func() map[string]any {
 		req := httptest.NewRequest("GET", "/readyz", nil)
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
+		unreadySrv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
 		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("GET /readyz with a dead core = %d, want 503", rec.Code)
+			t.Fatalf("GET /readyz with failing local check = %d, want 503", rec.Code)
 		}
 		return decodeBody(t, rec)
 	}()
 	if readyNotReady["status"] != "unavailable" {
-		t.Errorf("/readyz = %v, want status unavailable with a dead core", readyNotReady)
+		t.Errorf("/readyz = %v, want status unavailable", readyNotReady)
 	}
 	readyDetails, _ := readyNotReady["details"].(map[string]any)
 	if readyDetails["reason"] == nil || readyDetails["reason"] == "" {
-		t.Errorf("/readyz = %v, want a closed details.reason with a dead core", readyNotReady)
+		t.Errorf("/readyz = %v, want a closed details.reason", readyNotReady)
 	}
 
-	// With a live core the probe keeps the historical 200 shape.
-	live := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer live.Close()
+	// Default standalone server answers 200 on /readyz.
 	liveReady := func() map[string]string {
 		req := httptest.NewRequest("GET", "/readyz", nil)
 		rec := httptest.NewRecorder()
-		NewServer(live.URL, skeletonTestKey).Handler(DefaultV0Sunset).ServeHTTP(rec, req)
+		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("GET /readyz with a live core = %d, want 200", rec.Code)
+			t.Fatalf("GET /readyz standalone = %d, want 200", rec.Code)
 		}
 		return decodeMap(t, rec)
 	}()
@@ -141,7 +143,7 @@ func TestRouter_HealthAndReadyArePublic(t *testing.T) {
 func TestRouter_FullChain(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("https://core:8443", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	t.Run("v0 without credential denies with deprecation headers", func(t *testing.T) {
@@ -184,59 +186,44 @@ func TestRouter_FullChain(t *testing.T) {
 		}
 	})
 
-	t.Run("v0 with credential dispatches to the core", func(t *testing.T) {
+	t.Run("v0 with credential fails closed locally when unconfigured", func(t *testing.T) {
 		t.Parallel()
 
-		core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null,"truth":null}`}
-		mux := http.NewServeMux()
-		mux.Handle("/", core.handler())
-		upstream := newLingerServer(t, mux)
-		defer upstream.Close()
-
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest("GET", "/api/v0/repositories?limit=5"))
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want the core's 200", rec.Code)
-		}
-		if core.lastPath != "/api/v0/repositories" || core.lastQuery != "limit=5" {
-			t.Errorf("upstream saw %s?%s, want /api/v0/repositories?limit=5", core.lastPath, core.lastQuery)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want local 503", rec.Code)
 		}
 		if got := rec.Header().Get("Deprecation"); got != "true" {
 			t.Fatalf("Deprecation = %q, want 'true' on v0 dispatch", got)
 		}
 		body, _ := io.ReadAll(rec.Result().Body)
-		if string(body) != core.body {
-			t.Errorf("body = %q, want the core bytes %q", body, core.body)
+		if !strings.Contains(string(body), `"error_code":"backend_unavailable"`) || !strings.Contains(string(body), `"reason":"unconfigured"`) {
+			t.Errorf("body = %q, want backend_unavailable unconfigured", body)
 		}
 	})
 
-	t.Run("v1 with credential rewrites before auth", func(t *testing.T) {
+	t.Run("v1 with credential rewrites before auth and strips v0 sunset headers", func(t *testing.T) {
 		t.Parallel()
 
-		core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
-		mux := http.NewServeMux()
-		mux.Handle("/", core.handler())
-		upstream := newLingerServer(t, mux)
-		defer upstream.Close()
-
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest("GET", "/api/v1/repositories"))
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want the core's 200 (v1 rewrote to v0 before the gate)", rec.Code)
-		}
-		if core.lastPath != "/api/v0/repositories" {
-			t.Errorf("upstream path = %q, want the rewritten v0 path", core.lastPath)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want local 503", rec.Code)
 		}
 		if got := rec.Header().Get("Deprecation"); got != "" {
 			t.Fatalf("Deprecation = %q, want empty on v1 even after the rewrite", got)
+		}
+		if got := rec.Header().Get("Sunset"); got != "" {
+			t.Fatalf("Sunset = %q, want empty on v1 even after the rewrite", got)
 		}
 	})
 
@@ -258,7 +245,7 @@ func TestRouter_FullChain(t *testing.T) {
 func TestRouter_EnvelopeNegotiation(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("https://core:8443", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest("GET", "/api/v0/repositories", nil)
@@ -282,23 +269,13 @@ func TestRouter_EnvelopeNegotiation(t *testing.T) {
 	}
 }
 
-// TestRouter_EnvelopeDispatchRelays pins the negotiated-envelope core
-// route: an authenticated envelope caller's Accept crosses to the core
-// and the core's envelope bytes come back untouched, with the v0
-// deprecation headers from the outer middleware.
-func TestRouter_EnvelopeDispatchRelays(t *testing.T) {
+// TestRouter_EnvelopeUnconfiguredAnswersLocally pins negotiated-envelope
+// 503 when an authenticated route's local compute lane is unconfigured,
+// with the v0 deprecation headers from the outer middleware.
+func TestRouter_EnvelopeUnconfiguredAnswersLocally(t *testing.T) {
 	t.Parallel()
 
-	core := &stubCore{
-		status: http.StatusOK,
-		body:   `{"data":{"ok":true},"error":null,"truth":null}`,
-	}
-	mux := http.NewServeMux()
-	mux.Handle("/", core.handler())
-	upstream := newLingerServer(t, mux)
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest("GET", "/api/v0/repositories")
@@ -306,11 +283,8 @@ func TestRouter_EnvelopeDispatchRelays(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want the core's 200", rec.Code)
-	}
-	if core.lastAccept != "application/eshu.envelope+json" {
-		t.Errorf("upstream Accept = %q, want the caller's envelope MIME", core.lastAccept)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "true" {
 		t.Fatalf("Deprecation = %q, want 'true' on v0 dispatch", got)
@@ -319,7 +293,8 @@ func TestRouter_EnvelopeDispatchRelays(t *testing.T) {
 	if !slices.Equal(keys, []string{"data", "error", "truth"}) {
 		t.Fatalf("top-level keys = %v, want [data error truth]", keys)
 	}
-	if decoded["data"] == nil {
-		t.Errorf("envelope data = nil, want the core's payload relayed")
+	errSection, ok := decoded["error"].(map[string]any)
+	if !ok || errSection["code"] != "backend_unavailable" {
+		t.Errorf("envelope error = %v, want backend_unavailable", decoded["error"])
 	}
 }

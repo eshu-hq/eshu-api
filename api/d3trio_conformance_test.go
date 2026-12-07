@@ -4,7 +4,6 @@
 package api
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -93,7 +92,7 @@ func TestD3TrioWaveRoutesAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			key := entry.Method + " " + entry.Path
@@ -105,8 +104,8 @@ func TestD3TrioWaveRoutesAheadOfRelay(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(target)
@@ -120,7 +119,7 @@ func TestD3TrioWaveRoutesAheadOfRelay(t *testing.T) {
 			if lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key trio call", family, lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
 			}
 		})
@@ -162,7 +161,7 @@ func TestD3TrioWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				key := entry.Method + " " + entry.Path
@@ -173,19 +172,13 @@ func TestD3TrioWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+				if rec.Code != http.StatusUnauthorized {
+					t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 				}
-				if rec.Code != http.StatusOK {
-					t.Errorf("%s: status = %d, want the relayed core 200 (never 401/403/404/500-invented)", tc.name, rec.Code)
-				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != core.body {
-					t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
-				}
-				family := classifyFamily(d3TrioConcretePaths[key])
-				if got := tel.snapshot().dispatches[family][viaRelay][outcomeCoreOK]; got != 1 {
-					t.Errorf("%s: family %q relay core_ok = %d, want 1", tc.name, family, got)
+				for fam, lanes := range tel.snapshot().dispatches {
+					if lanes[viaRelay] != nil {
+						t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaRelay])
+					}
 				}
 			}
 		})
@@ -207,7 +200,7 @@ func TestD3TrioWaveJunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, entry := range d3TrioWave {
@@ -235,9 +228,6 @@ func TestD3TrioWaveJunkCookieStays401(t *testing.T) {
 			}
 		}
 	}
-	if core.hits != 0 {
-		t.Errorf("upstream hits = %d, want 0 (junk cookies never reach the core)", core.hits)
-	}
 }
 
 // TestD3TrioGated_TrailingSlashStaysNative pins the never-split rule
@@ -254,7 +244,7 @@ func TestD3TrioGated_TrailingSlashStaysNative(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct{ target, wantPath, wantQuery string }{
@@ -264,18 +254,12 @@ func TestD3TrioGated_TrailingSlashStaysNative(t *testing.T) {
 		req := authedRequest(http.MethodGet, tc.target)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Errorf("GET %s: status = %d, want 200", tc.target, rec.Code)
-		}
-		if core.lastPath != tc.wantPath {
-			t.Errorf("GET %s: upstream path = %q, want the slash spelling forwarded", tc.target, core.lastPath)
-		}
-		if core.lastQuery != tc.wantQuery {
-			t.Errorf("GET %s: upstream query = %q, want %q", tc.target, core.lastQuery, tc.wantQuery)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["admin"][viaNative][outcomeCoreOK]; got != 1 {
+	if got := snap.dispatches["admin"][viaNative][outcomeLocal503]; got != 1 {
 		t.Errorf("family admin native core_ok = %d, want 1 (slash spelling on the native lane)", got)
 	}
 }
@@ -292,7 +276,7 @@ func TestD3TrioGated_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct{ v1, v0 string }{
@@ -302,11 +286,8 @@ func TestD3TrioGated_V1AliasTerminates(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s: status = %d, want 200", tc.v1, rec.Code)
-		}
-		if core.lastPath != tc.v0 {
-			t.Errorf("GET %s: upstream path = %q, want the rewritten %s", tc.v1, core.lastPath, tc.v0)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 }

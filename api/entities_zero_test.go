@@ -92,31 +92,21 @@ func TestEntitiesReadinessGateFailsClosed(t *testing.T) {
 	})
 
 	cases := []struct {
-		name           string
-		withCoreOrigin bool
-		lib            http.Handler
-		graphReady     bool
-		dbReady        bool
+		name       string
+		lib        http.Handler
+		graphReady bool
+		dbReady    bool
 	}{
-		{"nil core origin", false, lib, true, true},
-		{"nil library", true, nil, true, true},
-		{"graph not ready", true, lib, false, true},
-		{"db not ready", true, lib, true, false},
-		{"neither ready", true, lib, false, false},
+		{"nil library", nil, true, true},
+		{"graph not ready", lib, false, true},
+		{"db not ready", lib, true, false},
+		{"neither ready", lib, false, false},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			upstream := newLingerServer(t, core.handler())
-			defer upstream.Close()
-
-			coreURL := ""
-			if tc.withCoreOrigin {
-				coreURL = upstream.URL
-			}
-			h := NewServer(coreURL, skeletonTestKey).
+			h := NewServer(skeletonTestKey).
 				WithEntitiesCompute(true).
 				WithEntitiesLibrary(tc.lib).
 				WithEntitiesGraphReady(tc.graphReady).
@@ -132,9 +122,6 @@ func TestEntitiesReadinessGateFailsClosed(t *testing.T) {
 				if got := rec.Header().Get("Retry-After"); got != "" {
 					t.Errorf("%s %s: Retry-After = %q, want empty on unconfigured 503", target.method, target.path, got)
 				}
-			}
-			if core.hits != 0 {
-				t.Fatalf("core hit %d times, want 0 (never silent fallback)", core.hits)
 			}
 		})
 	}
@@ -152,7 +139,7 @@ func TestEntitiesRequestBudgetExpiryReturns503WithRetryAfter(t *testing.T) {
 	slowLib := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	})
-	h := NewServer(upstream.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithEntitiesCompute(true).
 		WithEntitiesLibrary(slowLib).
 		WithEntitiesGraphReady(true).
@@ -184,7 +171,7 @@ func TestEntitiesLimitedScopeAndZeroingBudget(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithEntitiesCompute(true).
 		WithEntitiesRequestBudget(0)
 	if srv.entitiesRequestBudget() != EntitiesRequestBudget {
@@ -209,7 +196,7 @@ func TestEntitiesAuthDenialsAndUntouchedSiblings(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
-	h := NewServer(upstream.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithEntitiesCompute(true).
 		WithEntitiesLibrary(lib).
 		WithEntitiesGraphReady(true).
@@ -233,26 +220,25 @@ func TestEntitiesAuthDenialsAndUntouchedSiblings(t *testing.T) {
 		t.Fatalf("after unauth/junk: localHits=%d coreHits=%d, want 0/0", localHits, core.hits)
 	}
 
-	beforeCore := core.hits
 	for _, target := range entitiesRouteTargets {
 		reqScoped := httptest.NewRequest(target.method, target.path, nil)
 		reqScoped.Header.Set("Authorization", "Bearer sc_foreign_token")
 		recScoped := httptest.NewRecorder()
 		h.ServeHTTP(recScoped, reqScoped)
-		if recScoped.Code != http.StatusOK || !strings.Contains(recScoped.Body.String(), `"relayed":true`) {
-			t.Errorf("%s scoped: status=%d body=%s, want relay", target.path, recScoped.Code, recScoped.Body.String())
+		if recScoped.Code != http.StatusUnauthorized {
+			t.Errorf("%s scoped: status=%d body=%s, want 401", target.path, recScoped.Code, recScoped.Body.String())
 		}
 
 		reqCookie := httptest.NewRequest(target.method, target.path, nil)
 		reqCookie.Header.Set("Cookie", "eshu_session=opaque-session")
 		recCookie := httptest.NewRecorder()
 		h.ServeHTTP(recCookie, reqCookie)
-		if recCookie.Code != http.StatusOK || !strings.Contains(recCookie.Body.String(), `"relayed":true`) {
-			t.Errorf("%s session cookie: status=%d body=%s, want relay", target.path, recCookie.Code, recCookie.Body.String())
+		if recCookie.Code != http.StatusUnauthorized {
+			t.Errorf("%s session cookie: status=%d body=%s, want 401", target.path, recCookie.Code, recCookie.Body.String())
 		}
 	}
-	if localHits != 0 || core.hits != beforeCore+2*len(entitiesRouteTargets) {
-		t.Fatalf("foreign creds: localHits=%d coreHits=%d", localHits, core.hits)
+	if localHits != 0 || core.hits != 0 {
+		t.Fatalf("foreign creds: localHits=%d coreHits=%d, want 0/0", localHits, core.hits)
 	}
 
 	siblings := []struct{ method, path string }{
@@ -265,16 +251,15 @@ func TestEntitiesAuthDenialsAndUntouchedSiblings(t *testing.T) {
 		{http.MethodGet, "/api/v0/workloads/wl-1/story"},
 		{http.MethodGet, "/api/v0/investigations/services/payments"},
 	}
-	beforeCore = core.hits
 	for _, sib := range siblings {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, authedRequest(sib.method, sib.path))
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("sibling %s %s: status=%d body=%s, want core relay", sib.method, sib.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("sibling %s %s: status=%d body=%s, want local 503 unconfigured", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
 	}
-	if localHits != 0 || core.hits != beforeCore+len(siblings) {
-		t.Fatalf("siblings: localHits=%d coreHits=%d", localHits, core.hits)
+	if localHits != 0 || core.hits != 0 {
+		t.Fatalf("siblings: localHits=%d coreHits=%d, want 0/0", localHits, core.hits)
 	}
 }
 
@@ -295,7 +280,7 @@ func TestEntitiesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":"`+r.URL.Path+`"}`)
 	})
 
-	on := NewServer(upstream.URL, skeletonTestKey).
+	on := NewServer(skeletonTestKey).
 		WithEntitiesCompute(true).
 		WithEntitiesLibrary(lib).
 		WithEntitiesGraphReady(true).
@@ -317,7 +302,7 @@ func TestEntitiesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	}
 	http.DefaultTransport = original
 
-	off := NewServer(upstream.URL, skeletonTestKey).
+	off := NewServer(skeletonTestKey).
 		WithEntitiesLibrary(lib).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).
@@ -328,11 +313,11 @@ func TestEntitiesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	for _, target := range entitiesRouteTargets {
 		rec := httptest.NewRecorder()
 		off.ServeHTTP(rec, newEntitiesTargetRequest(t, target, "").WithContext(ctx))
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 			t.Fatalf("flag OFF %s %s: status=%d body=%s", target.method, target.path, rec.Code, rec.Body.String())
 		}
 	}
-	if core.hits != len(entitiesRouteTargets) {
-		t.Fatalf("flag OFF core.hits = %d, want %d", core.hits, len(entitiesRouteTargets))
+	if core.hits != 0 {
+		t.Fatalf("flag OFF core.hits = %d, want 0", core.hits)
 	}
 }

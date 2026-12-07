@@ -52,7 +52,7 @@ func TestG2AuthorizerCountersPinned(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for key, target := range g2ConcretePaths {
@@ -65,8 +65,8 @@ func TestG2AuthorizerCountersPinned(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: status = %d, want 200", entry.Method, target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 	snap := tel.snapshot()
@@ -87,7 +87,7 @@ func TestG2AuthorizerCountersPinned(t *testing.T) {
 func TestG2DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for key, target := range g2ConcretePaths {
 		entry := g2WaveEntry(key)
@@ -149,7 +149,7 @@ func TestG2WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				key := entry.Method + " " + entry.Path
@@ -168,21 +168,16 @@ func TestG2WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+				if core.hits != 0 {
+					t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 				}
-				if rec.Code != http.StatusOK {
-					t.Errorf("%s: status = %d, want the relayed core 200 (never 401/403/404/500-invented)", tc.name, rec.Code)
+				if rec.Code != http.StatusUnauthorized {
+					t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 				}
-				gotBody, _ := io.ReadAll(rec.Result().Body)
-				if string(gotBody) != core.body {
-					t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, gotBody, core.body)
-				}
-				snap := tel.snapshot()
-				family := classifyFamily(target)
-				lanes := snap.dispatches[family]
-				if lanes[viaRelay] == nil {
-					t.Errorf("%s: family %q dispatches = %v, want a relay lane row (never invented)", tc.name, family, lanes)
+				for fam, lanes := range tel.snapshot().dispatches {
+					if lanes[viaRelay] != nil {
+						t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaRelay])
+					}
 				}
 			}
 		})
@@ -207,7 +202,7 @@ func TestG2WaveJunkCookieStays401(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			body := ""
@@ -245,7 +240,7 @@ func TestG2WaveCredentiallessStays401(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			body := ""

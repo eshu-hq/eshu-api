@@ -62,7 +62,7 @@ func packageRegistryReaderEnv(extra map[string]string) func(string) string {
 func newTestPackageRegistryReaderRuntime(t *testing.T, getenv func(string) string) (*packageRegistryReaderRuntime, *boot, *bytes.Buffer, *packageRegistryProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newPackageRegistryReaderRuntime(b, srv, getenv, log)
 	calls := &packageRegistryProbeCalls{report: packageregistryread.Report{Verdict: packageregistryread.VerdictCompatible}}
@@ -83,7 +83,7 @@ func newTestPackageRegistryReaderRuntime(t *testing.T, getenv func(string) strin
 func TestPackageRegistryReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newPackageRegistryReaderRuntime(b, srv, packageRegistryReaderEnv(nil), nil)
 	if rt.log == nil {

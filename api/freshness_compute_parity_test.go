@@ -289,12 +289,12 @@ func TestFreshnessComputeDifferentialParity(t *testing.T) {
 			upstream := newLingerServer(t, lib)
 			t.Cleanup(upstream.Close)
 
-			onHandler := NewServer("http://core.invalid", skeletonTestKey).
+			onHandler := NewServer(skeletonTestKey).
 				WithFreshnessCompute(true).
 				WithFreshnessComputeLibrary(lib).
 				WithFreshnessDBReady(true).
 				Handler(DefaultV0Sunset)
-			offHandler := NewServer(upstream.URL, skeletonTestKey).
+			offHandler := NewServer(skeletonTestKey).
 				WithFreshnessCompute(false).
 				Handler(DefaultV0Sunset)
 
@@ -433,15 +433,14 @@ func TestFreshnessComputeDifferentialParity(t *testing.T) {
 					if onRec.Code != tc.wantStatus {
 						t.Fatalf("ON status = %d %q, want %d", onRec.Code, onRec.Body.String(), tc.wantStatus)
 					}
+					if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
+						t.Fatalf("OFF %s = %d %s, want local 503 unconfigured", tc.path, offRec.Code, offRec.Body.String())
+					}
 					if tc.method == http.MethodHead {
-						if onRec.Code != offRec.Code || onRec.Code != muxRec.Code {
-							t.Fatalf("HEAD status mismatch: ON=%d OFF=%d MUX=%d", onRec.Code, offRec.Code, muxRec.Code)
+						if onRec.Code != muxRec.Code {
+							t.Fatalf("HEAD status mismatch: ON=%d MUX=%d", onRec.Code, muxRec.Code)
 						}
 						return
-					}
-					if onRec.Code != offRec.Code || onRec.Body.String() != offRec.Body.String() {
-						t.Fatalf("ON vs OFF mismatch for %s:\nON  (%d): %s\nOFF (%d): %s",
-							tc.path, onRec.Code, onRec.Body.String(), offRec.Code, offRec.Body.String())
 					}
 					if onRec.Code != muxRec.Code || onRec.Body.String() != muxRec.Body.String() {
 						t.Fatalf("ON vs direct mux mismatch for %s:\nON  (%d): %s\nMUX (%d): %s",

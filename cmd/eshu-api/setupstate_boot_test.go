@@ -31,29 +31,22 @@ func TestHandlerSetupStateBootstrapModeBogusFailsBootWhenOn(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
 		t.Fatal("build() with ON flag and bogus bootstrap mode = nil, want a boot refusal")
 	}
 }
 
 // TestHandlerSetupStateBootstrapModeIgnoredWhenOff pins the dark
-// default: with the flag OFF, an invalid bootstrap mode changes
-// nothing — the boot succeeds and the route still core-fetches the
-// legacy bytes (mode included) from the stub core.
+// default: with the flag OFF, an invalid bootstrap mode is unread and the
+// unconfigured lane fails closed locally with 503.
 func TestHandlerSetupStateBootstrapModeIgnoredWhenOff(t *testing.T) {
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
-	}))
-	defer core.Close()
-
 	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv(api.BootstrapModeEnvVar, "bogus")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
-	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() with OFF flag and bogus bootstrap mode = %v, want no error (env unread while dark)", err)
@@ -61,11 +54,8 @@ func TestHandlerSetupStateBootstrapModeIgnoredWhenOff(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("flag-OFF setup-state = %d, want the legacy 200 from the stub core", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), `"bootstrap_mode":"generated"`) {
-		t.Fatalf("flag-OFF body = %q, want the fetched legacy mode echo", rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("flag-OFF setup-state = %d %q, want local fail-closed 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -75,16 +65,13 @@ func TestHandlerSetupStateBootstrapModeIgnoredWhenOff(t *testing.T) {
 // with zero core contact) — never a fallback to the screaming
 // core.
 func TestHandlerSetupStateBootstrapModeValidFlowsWhenOn(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-
 	t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
 	t.Setenv(api.BootstrapModeEnvVar, "sso-only")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 
-	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() with ON flag and valid bootstrap mode = %v, want no error", err)

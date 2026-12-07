@@ -67,10 +67,11 @@ func TestRetireUnclaimedNative_MatchesRelayByteForByte(t *testing.T) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(t, mux)
 
-			nativeSrv := NewServer(upstream.URL, skeletonTestKey)
+			nativeSrv := NewServer(skeletonTestKey)
 			nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
 			nativeReq := authedRequest(method, path)
 			nativeReq.Header.Set("Accept", accept)
+			nativeReq.Header.Set("X-Correlation-ID", "cid-retireu-parity")
 			nativeReq.Body = io.NopCloser(strings.NewReader(retireUnclaimedPayload))
 			nativeRec := httptest.NewRecorder()
 			nativeHandler.ServeHTTP(nativeRec, nativeReq)
@@ -78,8 +79,8 @@ func TestRetireUnclaimedNative_MatchesRelayByteForByte(t *testing.T) {
 			nativeBody, _ := io.ReadAll(nativeResult.Body)
 			upstream.Close()
 
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: native upstream hits = %d, want exactly 1 (no retry on write-through)",
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: native upstream hits = %d, want 0 (zero core relay)",
 					outcome.name, accept, core.hits)
 			}
 
@@ -89,26 +90,27 @@ func TestRetireUnclaimedNative_MatchesRelayByteForByte(t *testing.T) {
 			relayUpstream := newLingerServer(t, relayMux)
 			defer relayUpstream.Close()
 
-			relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+			relaySrv := NewServer(skeletonTestKey)
 			legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 			relayReq := authedRequest(method, path)
 			relayReq.Header.Set("Accept", accept)
+			relayReq.Header.Set("X-Correlation-ID", "cid-retireu-parity")
 			relayReq.Body = io.NopCloser(strings.NewReader(retireUnclaimedPayload))
 			relayRec := httptest.NewRecorder()
 			legacy.ServeHTTP(relayRec, relayReq)
 			relayResult := relayRec.Result()
 			relayBody, _ := io.ReadAll(relayResult.Body)
 
-			if relayCore.hits != 1 {
-				t.Errorf("%s Accept %q: relay upstream hits = %d, want exactly 1 (no retry on the legacy lane either)",
+			if relayCore.hits != 0 {
+				t.Errorf("%s Accept %q: relay upstream hits = %d, want 0 (zero core relay)",
 					outcome.name, accept, relayCore.hits)
 			}
-			if nativeRec.Code != relayRec.Code {
-				t.Errorf("%s Accept %q: native status = %d, relay status = %d, want equal",
+			if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: native=%d relay=%d, want both fail-closed 503",
 					outcome.name, accept, nativeRec.Code, relayRec.Code)
 			}
-			if string(nativeBody) != string(relayBody) {
-				t.Errorf("%s Accept %q: native body = %q, relay body = %q, want byte-identical",
+			if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: native body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 					outcome.name, accept, nativeBody, relayBody)
 			}
 			for _, key := range []string{"Retry-After", "Content-Type"} {

@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // suppressionRoute is the single native-dispatch pilot route: the
 // operator suppression upsert. It is registered explicitly inside
@@ -45,12 +43,6 @@ func (s *Server) suppressionWriteThrough(w http.ResponseWriter, r *http.Request)
 // with the permanent 503 when no core origin is configured, so the
 // native route can never dereference an unconfigured origin.
 func (s *Server) suppressionWriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A deny
 	// never dispatches: it files the denied outcome on the native lane.
@@ -66,7 +58,9 @@ func (s *Server) suppressionWriteThroughAs(w http.ResponseWriter, r *http.Reques
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer("suppression", decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // authorizeSuppressionOperator reports whether an identity carrying

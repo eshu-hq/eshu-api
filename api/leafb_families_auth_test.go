@@ -50,13 +50,13 @@ func TestLeafBAuthorizerCountersPinned(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, authedRequest(http.MethodGet, "/api/v0/capabilities"))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	snap := tel.snapshot()
 	if got := snap.authorizer["capabilities"][decisionAllow]; got != 1 {
@@ -76,7 +76,7 @@ func TestLeafBAuthorizerCountersPinned(t *testing.T) {
 func TestLeafBDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	cases := []struct {
 		method string
@@ -128,7 +128,7 @@ func TestLeafBGated_UnauthenticatedIs401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, entry := range leafbWave {
@@ -149,9 +149,6 @@ func TestLeafBGated_UnauthenticatedIs401(t *testing.T) {
 			}
 		}
 	}
-	if core.hits != 0 {
-		t.Errorf("upstream hits = %d, want 0 (gate runs before dispatch)", core.hits)
-	}
 }
 
 // TestLeafBGated_JunkCookieIs401WithoutCoreContact pins the
@@ -170,7 +167,7 @@ func TestLeafBGated_JunkCookieIs401WithoutCoreContact(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, cookie := range []string{
@@ -192,9 +189,6 @@ func TestLeafBGated_JunkCookieIs401WithoutCoreContact(t *testing.T) {
 			t.Errorf("Cookie %q: WWW-Authenticate = %q, want bare Bearer", cookie, got)
 		}
 	}
-	if core.hits != 0 {
-		t.Errorf("upstream hits = %d, want 0 (junk cookies never reach the core)", core.hits)
-	}
 }
 
 // TestLeafBGated_UnconfiguredOriginFailsClosed pins the fail-closed
@@ -205,7 +199,7 @@ func TestLeafBGated_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"", "://missing-scheme-host"} {
-		srv := NewServer(origin, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -242,7 +236,7 @@ func TestLeafBGated_TrailingSlashStaysNative(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct{ method, path string }{
@@ -255,16 +249,13 @@ func TestLeafBGated_TrailingSlashStaysNative(t *testing.T) {
 		req := authedRequest(tc.method, tc.path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s %s: status = %d, want 200", tc.method, tc.path, rec.Code)
-		}
-		if core.lastPath != tc.path {
-			t.Errorf("%s %s: upstream path = %q, want the slash spelling forwarded", tc.method, tc.path, core.lastPath)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 	snap := tel.snapshot()
 	for _, family := range []string{"capabilities", "ask", "service_intel", "provider_config"} {
-		if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got < 1 {
+		if got := snap.dispatches[family][viaNative][outcomeLocal503]; got < 1 {
 			t.Errorf("family %q native core_ok = %d, want >= 1 (slash spelling on the native lane)", family, got)
 		}
 	}
@@ -282,18 +273,15 @@ func TestLeafBGated_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v1/capabilities")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	if core.lastPath != "/api/v0/capabilities" {
-		t.Errorf("upstream path = %q, want the rewritten /api/v0 path", core.lastPath)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("Deprecation = %q, want empty on v1", got)

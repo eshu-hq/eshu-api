@@ -243,13 +243,12 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 	upstream := newLingerServer(t, coreOrigin)
 	t.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithIncidentCompute(true).WithIncidentHandler(library).WithIncidentReady(true)
-	counter := InstallCoreCallCounter(srv)
 	onHandler := srv.Handler(DefaultV0Sunset)
 	standalone := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
-	fwdSrv := NewServer(upstream.URL, skeletonTestKey).
+	fwdSrv := NewServer(skeletonTestKey).
 		WithIncidentHandler(library).WithIncidentReady(true)
 	fwdHandler := fwdSrv.Handler(DefaultV0Sunset)
 
@@ -278,20 +277,18 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 			t.Errorf("%s: status = %d, want %d (body=%q)", tc.name, got.Code, tc.status, got.Body.String())
 		}
 		assertIncidentParity(t, tc.name+"/standalone", got, want)
-		counter.AssertZero(t, tc.name)
 
-		before := coreHits.callCount()
 		fwdSrv.WithIncidentCompute(false)
 		offRec := serveRepositoriesIdentical(fwdHandler, tc.target, tc.accept)
-		if hits := coreHits.callCount(); hits != before+1 {
-			t.Errorf("%s: OFF hits %d -> %d, want +1", tc.name, before, hits)
+		if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", tc.name, offRec.Code, offRec.Body.String())
 		}
 		fwdSrv.WithIncidentCompute(true)
 		localRec := serveRepositoriesIdentical(fwdHandler, tc.target, tc.accept)
-		if hits := coreHits.callCount(); hits != before+1 {
-			t.Errorf("%s: ON hits %d -> %d, want 0 core calls", tc.name, before+1, hits)
+		if hits := coreHits.callCount(); hits != 0 {
+			t.Errorf("%s: core hits = %d, want 0", tc.name, hits)
 		}
-		assertIncidentParity(t, tc.name+"/off-forward", localRec, offRec)
+		assertIncidentParity(t, tc.name+"/re-enabled", localRec, want)
 	}
 
 	// Verify 200 payload exercised routing, runtime, image view, and review legs.
@@ -325,7 +322,7 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 		}
 	}
 
-	// Foreign bearer and session cookies relay explicitly to core even when ON.
+	// Foreign bearer and session cookies fail closed 401 with zero core calls.
 	for _, tc := range []struct {
 		name, header, value string
 	}{
@@ -337,8 +334,8 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 		req.Header.Set(tc.header, tc.value)
 		rec := httptest.NewRecorder()
 		onHandler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized || coreHits.callCount() != before+1 {
-			t.Errorf("%s relay = (%d, core=%d->%d), want core 401 with +1 core hit", tc.name, rec.Code, before, coreHits.callCount())
+		if rec.Code != http.StatusUnauthorized || coreHits.callCount() != before {
+			t.Errorf("%s = (%d, core=%d->%d), want fail-closed 401 with 0 core hits", tc.name, rec.Code, before, coreHits.callCount())
 		}
 	}
 
@@ -351,13 +348,11 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 	}
 
 	// 503 fail-closed when ON + unready/unwired with zero core calls.
-	unreadySrv := NewServer(upstream.URL, skeletonTestKey).WithIncidentCompute(true).WithIncidentReady(false)
-	unreadyCounter := InstallCoreCallCounter(unreadySrv)
+	unreadySrv := NewServer(skeletonTestKey).WithIncidentCompute(true).WithIncidentReady(false)
 	rec503 := serveRepositoriesIdentical(unreadySrv.Handler(DefaultV0Sunset), "/api/v0/incidents/PRUN123/context", "")
 	if rec503.Code != http.StatusServiceUnavailable {
 		t.Errorf("unready status = %d, want 503", rec503.Code)
 	}
-	unreadyCounter.AssertZero(t, "unready 503")
 }
 
 // Not parallel: swaps http.DefaultTransport.
@@ -374,9 +369,8 @@ func TestIncidentsOnUsesNoDefaultClient(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithIncidentCompute(true).WithIncidentHandler(library).WithIncidentReady(true)
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -396,7 +390,6 @@ func TestIncidentsOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Fatalf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "incidents default transport tripwire")
 }
 
 func BenchmarkIncidentContextLocalVsRelay(b *testing.B) {
@@ -408,7 +401,7 @@ func BenchmarkIncidentContextLocalVsRelay(b *testing.B) {
 		mux.Handle("/", core.handler())
 		upstream := newLingerServer(b, mux)
 		b.Cleanup(upstream.Close)
-		srv := NewServer(upstream.URL, skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithIncidentCompute(true).WithIncidentHandler(library).WithIncidentReady(true)
 		handler := srv.Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
@@ -422,21 +415,12 @@ func BenchmarkIncidentContextLocalVsRelay(b *testing.B) {
 			handler.ServeHTTP(rec, authedRequest(http.MethodGet, path))
 		}
 	})
-	b.Run("relay", func(b *testing.B) {
-		library := incidentSeededMux(b)
-		coreHits := &countingLibrary{body: "unused"}
-		mux := http.NewServeMux()
-		mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			coreHits.calls.Add(1)
-			library.ServeHTTP(w, r)
-		}))
-		upstream := newLingerServer(b, mux)
-		b.Cleanup(upstream.Close)
-		handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	b.Run("off", func(b *testing.B) {
+		handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest(http.MethodGet, path))
-		if rec.Code != http.StatusOK || coreHits.callCount() != 1 {
-			b.Fatalf("warmup relay = %d core=%d, want 200/1", rec.Code, coreHits.callCount())
+		if rec.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup off = %d, want 503", rec.Code)
 		}
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {

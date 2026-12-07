@@ -86,7 +86,7 @@ func TestDeadCodeOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCodeComputeScriptedHandler(t, nil)
-	_, production, core, counter := deadCodeComputeServer(t, handler, nil)
+	_, production, core := deadCodeComputeServer(t, handler, nil)
 	wantStatements := deadCodeComputeCanonicalStatements(t)
 	for _, tc := range []struct {
 		target, accept string
@@ -111,7 +111,6 @@ func TestDeadCodeOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "dead-code ON success")
 
 	slash := serveDeadCodeCompute(production, deadCodeScanPath+"/", deadCodeComputeCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -125,27 +124,24 @@ func TestDeadCodeOnServesLocally(t *testing.T) {
 func TestDeadCodeOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
-	handler, db := deadCodeComputeScriptedHandler(t, nil)
-	srv, production, core, counter := deadCodeComputeServer(t, handler, nil)
+	handler, _ := deadCodeComputeScriptedHandler(t, nil)
+	srv, production, core := deadCodeComputeServer(t, handler, nil)
 	srv.WithDeadCodeCompute(false)
 
 	parityBody := `{"repo_id":"repository:r1","language":"go"}`
 	off := serveDeadCodeCompute(production, deadCodeScanPath, parityBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithDeadCodeCompute(true)
-	if on := serveDeadCodeCompute(production, deadCodeScanPath, deadCodeComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveDeadCodeCompute(production, deadCodeScanPath, deadCodeComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithDeadCodeCompute(false)
 	back := serveDeadCodeCompute(production, deadCodeScanPath, parityBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
 		t.Errorf("rollback = %d %q (core hits %d), want the OFF answer again", back.Code, back.Body.String(), core.hits)
 	}
 }
@@ -156,7 +152,7 @@ func TestDeadCodeOffRollbackRelaysByteForByte(t *testing.T) {
 func TestDeadCodeOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := deadCodeComputeServer(t, nil, nil)
+	_, production, core := deadCodeComputeServer(t, nil, nil)
 	rec := serveDeadCodeCompute(production, deadCodeScanPath, deadCodeComputeCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -166,7 +162,7 @@ func TestDeadCodeOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	failing, _ := deadCodeComputeScriptedHandler(t, errDeadCodeComputeProbe)
-	_, production, core, _ = deadCodeComputeServer(t, failing, nil)
+	_, production, core = deadCodeComputeServer(t, failing, nil)
 	rec = serveDeadCodeCompute(production, deadCodeScanPath, deadCodeComputeCanonicalBody, "")
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"dead-code candidate scan failed"`) || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("failing store = %d %q Retry-After %q, want core's fixed-message 500", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -191,7 +187,7 @@ func TestDeadCodeOnCoreOrder(t *testing.T) {
 		{"unsupported candidate_kind", `{"candidate_kind":"Module"}`},
 	} {
 		handler, db := deadCodeComputeScriptedHandler(t, nil)
-		_, production, core, counter := deadCodeComputeServer(t, handler, nil)
+		_, production, core := deadCodeComputeServer(t, handler, nil)
 		want := deadCodeComputeReferenceAnswer(t, tc.body, "", nil)
 		rec := serveDeadCodeCompute(production, deadCodeScanPath, tc.body, "")
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
@@ -200,7 +196,6 @@ func TestDeadCodeOnCoreOrder(t *testing.T) {
 		if db.queries.Load() != 0 || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -218,7 +213,7 @@ func TestDeadCodeBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	_, production, core, _ := deadCodeComputeServer(t, silent, tel)
+	_, production, core := deadCodeComputeServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, "").WithContext(ctx)
@@ -247,7 +242,7 @@ func TestDeadCodeBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestDeadCodeUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := deadCodeComputeServer(t, nil, nil)
+	_, production, _ := deadCodeComputeServer(t, nil, nil)
 	rec := serveDeadCodeCompute(production, deadCodeScanPath, deadCodeComputeCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -264,7 +259,7 @@ func TestDeadCodeDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCodeComputeScriptedHandler(t, nil)
-	srv, _, core, _ := deadCodeComputeServer(t, handler, nil)
+	srv, _, core := deadCodeComputeServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveDeadCodeLocalAs(rec,
 		deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, ""),
@@ -285,7 +280,7 @@ func TestDeadCodeFlagOffIdentical(t *testing.T) {
 	t.Parallel()
 
 	handler, _ := deadCodeComputeScriptedHandler(t, nil)
-	srv, production, core, _ := deadCodeComputeServer(t, handler, nil)
+	srv, production, _ := deadCodeComputeServer(t, handler, nil)
 	srv.WithDeadCodeCompute(false)
 
 	for _, tc := range []struct {
@@ -296,8 +291,8 @@ func TestDeadCodeFlagOffIdentical(t *testing.T) {
 		{"malformed", `{"language":`, ""},
 	} {
 		rec := serveDeadCodeCompute(production, deadCodeScanPath, tc.body, tc.accept)
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body {
-			t.Errorf("%s: OFF = %d %q, want the relayed core 200 %q", tc.name, rec.Code, rec.Body.String(), core.body)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", tc.name, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -312,7 +307,7 @@ func TestDeadCodeWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCodeComputeScriptedHandler(t, nil)
-	srv, _, core, _ := deadCodeComputeServer(t, handler, nil)
+	srv, _, core := deadCodeComputeServer(t, handler, nil)
 	wantStatements := deadCodeComputeCanonicalStatements(t)
 	found := false
 	for _, entry := range deadCodeWave {
@@ -328,8 +323,8 @@ func TestDeadCodeWaveTerminalSelector(t *testing.T) {
 			}
 			continue
 		}
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%s %s: %d %q (core hits +%d), want the relayed core answer",
+		if core.hits != before || rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %s: %d %q (core hits +%d), want fail-closed local 503",
 				entry.Method, entry.Path, rec.Code, rec.Body.String(), core.hits-before)
 		}
 	}

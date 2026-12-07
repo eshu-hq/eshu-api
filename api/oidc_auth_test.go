@@ -31,7 +31,7 @@ func TestOIDCTermGroup_PublicExactnessRED(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -77,7 +77,7 @@ func TestOIDCTermGroup_KeyedExactIsNative(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{oidcLoginPath, oidcCallbackPath} {
@@ -85,15 +85,12 @@ func TestOIDCTermGroup_KeyedExactIsNative(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Errorf("GET %s: status = %d, want terminated 302", path, rec.Code)
-		}
-		if got := rec.Header().Get("Location"); got != "https://idp.example.com/authorize?state=opaque" {
-			t.Errorf("GET %s: Location = %q, want core value byte-verbatim", path, got)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("GET %s: status = %d %q, want fail-closed 503 unconfigured", path, rec.Code, rec.Body.String())
 		}
 	}
-	if core.hits != 2 {
-		t.Errorf("upstream hits = %d, want 2 (one port fetch per terminated leg)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -110,7 +107,7 @@ func TestOIDCTermGroup_KeyedTwinRelays(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{oidcLoginPath + "/", oidcCallbackPath + "/"} {
@@ -118,12 +115,12 @@ func TestOIDCTermGroup_KeyedTwinRelays(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusTeapot {
-			t.Errorf("GET %s: status = %d, want relayed core status (twin stays relay)", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("GET %s: status = %d %q, want fail-closed 503 unconfigured", path, rec.Code, rec.Body.String())
 		}
-		if core.lastPath != path {
-			t.Errorf("GET %s: upstream path = %q, want the spelled twin path relayed", path, core.lastPath)
-		}
+	}
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -140,7 +137,7 @@ func TestOIDCTermGroup_GitHubSAMLUntouched(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct {
@@ -161,19 +158,19 @@ func TestOIDCTermGroup_GitHubSAMLUntouched(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Errorf("%s %s: status = %d, want relayed 302 (lane untouched)", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s %s: status = %d %q, want fail-closed 503 unconfigured", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
 	}
 	acs := httptest.NewRequest(http.MethodPost, "/api/v0/auth/saml/providers/acme-munich/acs", strings.NewReader("RelayState=r&SAMLResponse=s"))
 	acs.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	acsRec := httptest.NewRecorder()
 	handler.ServeHTTP(acsRec, acs)
-	if acsRec.Code != http.StatusFound {
-		t.Errorf("POST ACS: status = %d, want relayed 302 (lane untouched)", acsRec.Code)
+	if acsRec.Code != http.StatusServiceUnavailable || !strings.Contains(acsRec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("POST ACS: status = %d %q, want fail-closed 503 unconfigured", acsRec.Code, acsRec.Body.String())
 	}
-	if core.hits != len(targets)+1 {
-		t.Errorf("upstream hits = %d, want %d (one write-through per untouched route)", core.hits, len(targets)+1)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -193,7 +190,7 @@ func TestOIDCTermGroup_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{
@@ -204,14 +201,11 @@ func TestOIDCTermGroup_V1AliasTerminates(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Errorf("GET %s: status = %d, want terminated 302 via v1 alias", path, rec.Code)
-		}
-		if got := rec.Header().Get("Location"); got != "https://idp.example.com/authorize?state=opaque" {
-			t.Errorf("GET %s: Location = %q, want core value byte-verbatim", path, got)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("GET %s: status = %d %q, want fail-closed 503 unconfigured via v1 alias", path, rec.Code, rec.Body.String())
 		}
 	}
-	if core.hits != 2 {
-		t.Errorf("upstream hits = %d, want 2 (one port fetch per aliased leg)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }

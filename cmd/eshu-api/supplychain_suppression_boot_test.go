@@ -16,7 +16,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -82,7 +81,6 @@ func bootServeSuppressionSrv(srv *api.Server, key string) *httptest.ResponseReco
 func TestApplySupplyChainSuppressionOffReadsOnlyFlag(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{
 		api.SupplyChainSuppressionComputeEnvVar: "",
 		supplywrite.DSNEnv:                      suppressionWriterDSN,
@@ -90,7 +88,7 @@ func TestApplySupplyChainSuppressionOffReadsOnlyFlag(t *testing.T) {
 	}}
 	src := &countingSuppressionSource{}
 	chains := &supplyChainChainSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applySupplyChainSuppressionCompute(srv, env.get, "key", src.source, chains, discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
 	}
@@ -103,8 +101,8 @@ func TestApplySupplyChainSuppressionOffReadsOnlyFlag(t *testing.T) {
 		t.Fatalf("OFF asked the source %d times and built the chain %v, want neither", src.calls.Load(), chains.built)
 	}
 	rec := bootServeSuppressionSrv(srv, "key")
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-		t.Errorf("OFF serve = %d %q with %d core hits, want the relayed core answer", rec.Code, rec.Body.String(), hits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF serve = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -114,8 +112,8 @@ func TestApplySupplyChainSuppressionOffReadsOnlyFlag(t *testing.T) {
 func TestApplySupplyChainSuppressionOnAcceptsNilLog(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
-	srv := api.NewServer(core.URL, "key")
+	_, hits := countingCore(t)
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
 	if err := applySupplyChainSuppressionCompute(srv, env, "key", missingSuppressionSource(), nil, nil); err != nil {
 		t.Fatalf("ON nil log: err = %v, want nil", err)
@@ -139,7 +137,7 @@ func TestApplySupplyChainSuppressionOnWithoutEnforcementStaysUnmounted(t *testin
 
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	src := &countingSuppressionSource{}
 	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "1"})
 	if err := applySupplyChainSuppressionCompute(srv, env, "", src.source, nil, log); err != nil {
@@ -165,7 +163,7 @@ func TestApplySupplyChainSuppressionOnWithoutEnforcementStaysUnmounted(t *testin
 func TestApplySupplyChainSuppressionOnRefusesBrokenScopedRegistry(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	vars := map[string]string{
 		api.SupplyChainSuppressionComputeEnvVar: "1",
 		scopedTokensFileEnv:                     "/nonexistent/scoped-tokens.json",
@@ -195,10 +193,10 @@ func TestApplySupplyChainSuppressionOnDegenerateSources(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			core, hits := countingCore(t)
+			_, hits := countingCore(t)
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewJSONHandler(&logBuf, nil))
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
 			if err := applySupplyChainSuppressionCompute(srv, env, "key", tc.source, nil, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil (the lane answers its 503)", err)
@@ -226,7 +224,7 @@ func TestApplySupplyChainSuppressionOnDegenerateSources(t *testing.T) {
 func TestApplySupplyChainSuppressionOnSourceErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	src := &countingSuppressionSource{err: errSuppressionSourceBoom}
 	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
 	err := applySupplyChainSuppressionCompute(srv, env, "key", src.source, nil, discardLog())
@@ -242,7 +240,7 @@ func TestApplySupplyChainSuppressionOnSourceErrorRefusesBoot(t *testing.T) {
 func TestApplySupplyChainSuppressionOnReadyServesLocally(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	db, err := sql.Open("pgx", suppressionWriterDSN)
 	if err != nil {
 		t.Fatalf("open dead writer DB: %v", err)
@@ -251,7 +249,7 @@ func TestApplySupplyChainSuppressionOnReadyServesLocally(t *testing.T) {
 	src := &countingSuppressionSource{writer: &supplyChainSuppressionWriter{DB: db}}
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
 	if err := applySupplyChainSuppressionCompute(srv, env, "key", src.source, nil, log); err != nil {
 		t.Fatalf("ON ready: err = %v, want nil", err)
@@ -278,7 +276,7 @@ func TestSupplyChainChainSourceMemoizesOneBuild(t *testing.T) {
 	t.Parallel()
 
 	chains := &supplyChainChainSource{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	readEnv := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
 	if err := applySupplyChainComputeChained(srv, readEnv, "key", missingSupplySource(t), chains, discardLog()); err != nil {
 		t.Fatalf("read chained apply: err = %v, want nil", err)
@@ -305,7 +303,7 @@ func TestSupplyChainChainSourceMemoizesOneBuild(t *testing.T) {
 func TestSupplyChainSuppressionWriterRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newSupplyChainSuppressionWriterRuntime(b, srv, suppressionWriterEnv(nil), nil)
 	if rt.log == nil {
@@ -437,47 +435,34 @@ func TestSupplyChainSuppressionWriterBootRefusals(t *testing.T) {
 // pool opens in any combination.
 func TestSupplyChainFlagMatrixAtBoot(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		read       string
-		suppress   string
-		scannerHit bool // scanner GET reaches core
-		suppStatus int
-		suppHit    bool // suppression POST reaches core
+		name          string
+		read          string
+		suppress      string
+		scannerStatus int
+		suppStatus    int
 	}{
-		{"read off suppression off", "", "", true, http.StatusOK, true},
-		{"read on suppression off", "true", "", false, http.StatusOK, true},
-		{"read off suppression on", "", "true", true, http.StatusServiceUnavailable, false},
-		{"read on suppression on", "true", "true", false, http.StatusServiceUnavailable, false},
+		{"read off suppression off", "", "", http.StatusServiceUnavailable, http.StatusServiceUnavailable},
+		{"read on suppression off", "true", "", http.StatusOK, http.StatusServiceUnavailable},
+		{"read off suppression on", "", "true", http.StatusServiceUnavailable, http.StatusServiceUnavailable},
+		{"read on suppression on", "true", "true", http.StatusOK, http.StatusServiceUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var coreHits atomic.Int64
-			core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				coreHits.Add(1)
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"relayed":true}`)
-			}))
-			defer core.Close()
 			env := supplyLiveEnv("", nil)
 			env[api.SupplyChainComputeEnvVar] = tc.read
 			env[api.SupplyChainSuppressionComputeEnvVar] = tc.suppress
 			env[supplywrite.DSNEnv] = ""
 			env[supplywrite.MaxConnsEnv] = ""
-			b, _ := bootRetireLane(t, core.URL, env)
+			b, _ := bootRetireLane(t, env)
 			if b.supplyChainReader.db != nil || b.supplyChainSuppressionWriter.db != nil {
 				t.Fatal("a blank DSN must open no pool in any combination")
 			}
-			before := coreHits.Load()
 			scanner := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/vulnerability-scanner/contract", "")
-			if hit := coreHits.Load() == before+1; hit != tc.scannerHit {
-				t.Errorf("scanner: core hit = %v (status %d), want hit %v", hit, scanner.Code, tc.scannerHit)
+			if scanner.Code != tc.scannerStatus {
+				t.Errorf("scanner: status = %d %q, want %d", scanner.Code, scanner.Body.String(), tc.scannerStatus)
 			}
-			before = coreHits.Load()
 			supp := bootServeSuppression(b.handler, "key")
 			if supp.Code != tc.suppStatus {
 				t.Errorf("suppression: status = %d %q, want %d", supp.Code, supp.Body.String(), tc.suppStatus)
-			}
-			if hit := coreHits.Load() == before+1; hit != tc.suppHit {
-				t.Errorf("suppression: core hit = %v, want %v", hit, tc.suppHit)
 			}
 		})
 	}

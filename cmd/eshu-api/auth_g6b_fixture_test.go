@@ -75,7 +75,7 @@ func TestFixture_AuthG6bDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G6b routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
+	off := api.NewServer(g2FixtureKey)
 	g6bDo(t, off.Handler(""), p.dest.owner, g6bCase("/api/v0/auth/admin/provider-configs/"+g6bSeed+"/disable", `{}`,
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
 	if n := calls.Load(); n != 1 {

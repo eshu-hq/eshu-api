@@ -19,7 +19,7 @@ func TestApplyCodeStoresComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid shared stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	src := func() (http.Handler, *codeStores, []string, error) { return nil, nil, nil, boom }
 	err := applyCodeStoresCompute(srv, bootEnv(map[string]string{"ESHU_API_CODE_CYPHER_COMPUTE": "1"}), src, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "code stores compute") {
@@ -34,7 +34,7 @@ func TestCodeStoresDegradedReportsMissingHandler(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	rt := newCodeStoresRuntime(b, api.NewServer("http://core.invalid", "key"), codeStoresEnv(nil), slog.New(slog.DiscardHandler))
+	rt := newCodeStoresRuntime(b, api.NewServer("key"), codeStoresEnv(nil), slog.New(slog.DiscardHandler))
 	rt.newHandler = func(*codeStores) (http.Handler, error) { return nil, nil }
 	handler, stores, missing, err := rt.degraded(&codeStores{}, []string{"code stores graph (verify)"})
 	if err != nil || handler != nil || stores == nil {
@@ -63,7 +63,7 @@ func TestCodeStoresLaneTelemetryReusesEarlierLanes(t *testing.T) {
 			t.Parallel()
 			b := &boot{}
 			seed(b)
-			rt := newCodeStoresRuntime(b, api.NewServer("http://core.invalid", "key"), codeStoresEnv(nil), slog.New(slog.DiscardHandler))
+			rt := newCodeStoresRuntime(b, api.NewServer("key"), codeStoresEnv(nil), slog.New(slog.DiscardHandler))
 			got, owned, err := rt.laneTelemetry()
 			if err != nil || got != tel || owned {
 				t.Errorf("laneTelemetry = (%v, %v, %v), want the reused providers with owned=false", got, owned, err)

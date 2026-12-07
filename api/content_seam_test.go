@@ -112,8 +112,8 @@ func TestContentSeamFlagOffIsByteIdentical(t *testing.T) {
 				t.Fatalf("%s OFF = %d %v %q, want %d %v %q", path, got.Code, got.Header(), got.Body.String(), want.Code, want.Header(), want.Body.String())
 			}
 		}
-		if len(wired.library.hits()) != 0 || wired.core.hits != 2 {
-			t.Fatalf("%s OFF: library %d core %d, want 0 and 2", route.path, len(wired.library.hits()), wired.core.hits)
+		if len(wired.library.hits()) != 0 || wired.core.hits != 0 {
+			t.Fatalf("%s OFF: library %d core %d, want 0 and 0", route.path, len(wired.library.hits()), wired.core.hits)
 		}
 	}
 }

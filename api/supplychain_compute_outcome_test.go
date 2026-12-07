@@ -35,7 +35,7 @@ func TestSupplyChainDirectCallFilesDispatchWithoutNote(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithSupplyChainCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainCompute(true)
 
 	srv.WithSupplyChainLibrary(retryableSupplyLibrary{})
 	rec := httptest.NewRecorder()

@@ -50,7 +50,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 
 	t.Run("flag OFF skips source, chains, and mux builder", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.internal:8080", "k")
+		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{contentQueryProfileEnv: "invalid-profile"}),
@@ -73,7 +73,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 
 	t.Run("non-production ESHU_QUERY_PROFILE refuses boot", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.internal:8080", "k")
+		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
@@ -96,7 +96,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 
 	t.Run("missing reader leaves handler nil and never invokes mux builder", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.internal:8080", "k")
+		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "true"}),
@@ -119,7 +119,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 	t.Run("no auth enforcement leaves reader unopened and handler nil", func(t *testing.T) {
 		t.Parallel()
 		log, logs := jsonBootLog()
-		srv := api.NewServer("http://core.internal:8080", "")
+		srv := api.NewServer("")
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
@@ -144,7 +144,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		t.Parallel()
 		tokenFile := g2TokenFile(t)
 		log, logs := jsonBootLog()
-		srv := api.NewServer("http://core.internal:8080", "")
+		srv := api.NewServer("")
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
@@ -184,7 +184,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		errMuxBoom := errors.New("mux boom")
 		db := newStubSQLDB(t, 2)
 
-		srv1 := api.NewServer("http://core.internal:8080", "k")
+		srv1 := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv1,
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
@@ -201,7 +201,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 			t.Fatalf("source err = %v, want %v", err, errSourceBoom)
 		}
 
-		srv2 := api.NewServer("http://core.internal:8080", "k")
+		srv2 := api.NewServer("k")
 		err = applyWorkItemEvidenceCompute(
 			srv2,
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
@@ -227,7 +227,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		}))
 		defer core.Close()
 
-		srv := api.NewServer(core.URL, "test-api-key")
+		srv := api.NewServer("test-api-key")
 		db := sql.OpenDB(&emptyRowsDB{})
 		defer func() { _ = db.Close() }()
 		tel, err := telemetryBuilder(envMap(nil), slog.New(slog.DiscardHandler))
@@ -280,7 +280,7 @@ func TestWorkItemReaderRuntime_BudgetProbeAndCloser(t *testing.T) {
 				db: newStubSQLDB(t, 123),
 			},
 		}
-		srv := api.NewServer("http://core.internal:8080", "k")
+		srv := api.NewServer("k")
 		rt := newWorkItemReaderRuntime(b, srv, envMap(map[string]string{
 			workitemread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
 		}), slog.New(slog.DiscardHandler))
@@ -293,7 +293,7 @@ func TestWorkItemReaderRuntime_BudgetProbeAndCloser(t *testing.T) {
 	t.Run("incompatible probe returns missing and still registers closer", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
-		srv := api.NewServer("http://core.internal:8080", "k")
+		srv := api.NewServer("k")
 		rt := newWorkItemReaderRuntime(b, srv, envMap(map[string]string{
 			workitemread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
 		}), slog.New(slog.DiscardHandler))
@@ -335,7 +335,7 @@ func TestWorkItemReaderRuntime_BudgetProbeAndCloser(t *testing.T) {
 				db:  newStubSQLDB(t, 2),
 			},
 		}
-		srv := api.NewServer("http://core.internal:8080", "k")
+		srv := api.NewServer("k")
 		rt := newWorkItemReaderRuntime(b, srv, envMap(map[string]string{
 			workitemread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
 		}), slog.New(slog.DiscardHandler))

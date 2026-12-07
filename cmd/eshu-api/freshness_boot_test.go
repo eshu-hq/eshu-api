@@ -41,10 +41,9 @@ func missingFreshnessSource() freshnessReaderSource {
 func TestApplyFreshnessComputeOffReadsOnlyFlag(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	src := &countingFreshnessSource{}
 	env := &recordingEnv{vars: map[string]string{api.FreshnessComputeEnvVar: ""}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyFreshnessCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
 	}
@@ -62,12 +61,9 @@ func TestApplyFreshnessComputeOffReadsOnlyFlag(t *testing.T) {
 		"/api/v0/freshness/services/changed-since",
 	} {
 		rec := bootServeSupply(srv, "key", path)
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Errorf("OFF %s = %d %q, want core relay", path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("OFF %s = %d %q, want local unconfigured 503", path, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 3 {
-		t.Errorf("OFF core hits = %d, want 3", hits.Load())
 	}
 }
 
@@ -77,7 +73,7 @@ func TestApplyFreshnessComputeOnMissingEnfStaysUnmounted(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	src := &countingFreshnessSource{}
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	env := bootEnv(map[string]string{api.FreshnessComputeEnvVar: "1"})
 	if err := applyFreshnessCompute(srv, env, "", src.source, log); err != nil {
 		t.Fatalf("ON without enforcement = %v, want nil", err)
@@ -101,7 +97,7 @@ func TestApplyFreshnessComputeProfileRefusal(t *testing.T) {
 
 	src := &countingFreshnessSource{missing: []string{"reader pool"}}
 	for _, bad := range []string{"local_lightweight", "staging"} {
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
 			api.FreshnessComputeEnvVar: "true",
 			g2PureQueryProfileEnv:      bad,
@@ -117,7 +113,7 @@ func TestApplyFreshnessComputeProfileRefusal(t *testing.T) {
 		}
 	}
 	for _, okVal := range []string{"", "production", " production "} {
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
 			api.FreshnessComputeEnvVar: "true",
 			g2PureQueryProfileEnv:      okVal,
@@ -131,12 +127,9 @@ func TestApplyFreshnessComputeProfileRefusal(t *testing.T) {
 func TestApplyFreshnessComputeMissingPieceFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.FreshnessComputeEnvVar: "true"})
 	if err := applyFreshnessCompute(srv, env, "key", missingFreshnessSource(), log); err != nil {
 		t.Fatalf("missing reader err = %v, want nil (fail-closed 503)", err)
@@ -159,9 +152,6 @@ func TestApplyFreshnessComputeMissingPieceFailsClosed(t *testing.T) {
 func TestApplyFreshnessComputeReadyWiresMux(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	tel, err := telemetryBuilder(bootEnv(nil), discardLog())
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +166,7 @@ func TestApplyFreshnessComputeReadyWiresMux(t *testing.T) {
 	}
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{
 		api.FreshnessComputeEnvVar: "true",
 		freshnessLedgerReadEnvVar:  "true",
@@ -199,7 +189,7 @@ func TestApplyFreshnessComputeReaderErrorRefuses(t *testing.T) {
 
 	boom := errors.New("freshness reader broken")
 	src := &countingFreshnessSource{err: boom}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyFreshnessCompute(srv, bootEnv(map[string]string{api.FreshnessComputeEnvVar: "1"}), "key", src.source, discardLog())
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want wrapped %v", err, boom)
@@ -243,7 +233,7 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 
 	t.Run("unset DSN returns missing without opening or reserving", func(t *testing.T) {
 		t.Parallel()
-		b := &boot{api: api.NewServer("http://core.invalid", "key")}
+		b := &boot{api: api.NewServer("key")}
 		rt := newFreshnessReaderRuntime(b, b.api, bootEnv(nil), discardLog())
 		r, missing, err := rt.source()
 		if err != nil || r != nil || len(missing) != 1 || !strings.Contains(missing[0], freshnessread.DSNEnv) {
@@ -265,7 +255,7 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 
 	t.Run("opens once, reserves wave5 pool, owns telemetry, and memoizes", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		stubDB := newCorrStubDB(t, 2)
@@ -311,7 +301,7 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { existingTel.shutdown(context.Background()) })
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b := &boot{
 			api:            srv,
 			servicesReader: &servicesReaderRuntime{tel: existingTel},
@@ -346,7 +336,7 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				b := &boot{api: api.NewServer("http://core.invalid", "key")}
+				b := &boot{api: api.NewServer("key")}
 				t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 				stubDB := newCorrStubDB(t, 2)
 				rt := newFreshnessReaderRuntime(b, b.api, bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN}), discardLog())
@@ -408,11 +398,8 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 }
 
 func TestApplyWave5LanesWiresFreshness(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-
-	srv := newServer(core.URL, "key", discardLog())
-	apiSrv := api.NewServer(core.URL, "key")
+	srv := newServer("key", discardLog())
+	apiSrv := api.NewServer("key")
 	b := &boot{api: apiSrv}
 	t.Setenv(api.FreshnessComputeEnvVar, "true")
 	t.Setenv(freshnessread.DSNEnv, "")
@@ -428,12 +415,12 @@ func TestApplyWave5LanesWiresFreshness(t *testing.T) {
 	}
 
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
-	if err := srv.applyWave5Lanes(&boot{}, api.NewServer(core.URL, "key"), nil); err == nil {
+	if err := srv.applyWave5Lanes(&boot{}, api.NewServer("key"), nil); err == nil {
 		t.Fatal("expected profile refusal in applyWave5Lanes")
 	}
 
 	t.Setenv(g2PureQueryProfileEnv, "")
-	if err := applyFreshnessCompute(api.NewServer(core.URL, "key"), nil, "key", nil, discardLog()); err != nil {
+	if err := applyFreshnessCompute(api.NewServer("key"), nil, "key", nil, discardLog()); err != nil {
 		t.Fatalf("applyFreshnessCompute(nil getenv, flag ON) = %v, want nil", err)
 	}
 }

@@ -6,13 +6,13 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -73,19 +73,8 @@ func withFlag(getenv func(string) string, on string) func(string) string {
 func TestRetireUnclaimedLaneOffForwardsByteForByte(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		coreHits.Add(1)
-		body, _ := io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Core", "retire")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"retired":3,"echo":`+string(body)+`}`)
-	}))
-	defer core.Close()
-
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
-	srv := api.NewServer(core.URL, "key")
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, laneEnv(nil))
 	lane := laneHandler(t, srv, rt, withFlag(laneEnv(nil), ""))
 	if rt.pools != nil || rt.b.adminMutation != nil {
@@ -93,13 +82,25 @@ func TestRetireUnclaimedLaneOffForwardsByteForByte(t *testing.T) {
 	}
 	for _, path := range []string{retirePath, retirePath + "/", "/api/v1/admin/workflow-retire-unclaimed"} {
 		want, got := retireServe(plain, path, retireBody), retireServe(lane, path, retireBody)
-		if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) {
+		if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) {
 			t.Fatalf("%s OFF = %d %v %q, want %d %v %q", path, got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
 		}
+		if path != retirePath+"/" && (got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), `"reason":"unconfigured"`)) {
+			t.Fatalf("%s OFF = %d %q, want local unconfigured 503", path, got.Code, got.Body.String())
+		}
 	}
-	if coreHits.Load() != 6 {
-		t.Fatalf("core hits = %d, want every OFF request forwarded", coreHits.Load())
+}
+
+// bodiesEqual compares two response bodies, ignoring per-request
+// correlation_id values in JSON error envelopes.
+func bodiesEqual(a, b string) bool {
+	var ma, mb map[string]any
+	if json.Unmarshal([]byte(a), &ma) == nil && json.Unmarshal([]byte(b), &mb) == nil {
+		delete(ma, "correlation_id")
+		delete(mb, "correlation_id")
+		return reflect.DeepEqual(ma, mb)
 	}
+	return a == b
 }
 
 // headersEqual compares two header sets, ignoring Date and the per-request
@@ -132,9 +133,7 @@ func headersEqual(a, b http.Header) bool {
 func TestRetireUnclaimedLaneOnServesCoreHandlerLocally(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, laneEnv(nil))
 	h := laneHandler(t, srv, rt, withFlag(laneEnv(nil), "true"))
 	for _, tc := range []struct {
@@ -171,9 +170,7 @@ func TestRetireUnclaimedLaneOnServesCoreHandlerLocally(t *testing.T) {
 // a non-nil audit appender, and the lane instruments. It swaps the mount
 // seam, so it does not run in parallel.
 func TestRetireUnclaimedLaneOnInjectsSharedPrincipal(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, laneEnv(nil))
 	var seen coreserve.AuthContext
 	var seenOK bool
@@ -202,7 +199,7 @@ func TestRetireUnclaimedLaneOnInjectsSharedPrincipal(t *testing.T) {
 
 	// A mount error is a missing piece: the lane answers the local 503.
 	mountWorkflowRetireUnclaimed = func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
-	srv2 := api.NewServer(core.URL, "key")
+	srv2 := api.NewServer("key")
 	h2 := laneHandler(t, srv2, passingRuntime(t, srv2, laneEnv(nil)), withFlag(laneEnv(nil), "1"))
 	if rec := retireServe(h2, retirePath, retireBody); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 		t.Fatalf("mount error = %d %q, want the local unconfigured 503", rec.Code, rec.Body.String())
@@ -245,9 +242,7 @@ func TestRetireUnclaimedLaneOnUnconfigured(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			getenv := laneEnv(tc.env)
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
@@ -273,24 +268,17 @@ func TestRetireUnclaimedLaneOnUnconfigured(t *testing.T) {
 func TestRetireUnclaimedLaneRollback(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"retired":1}`)
-	}))
-	defer core.Close()
-	onSrv := api.NewServer(core.URL, "key")
+	onSrv := api.NewServer("key")
 	on := laneHandler(t, onSrv, passingRuntime(t, onSrv, laneEnv(nil)), withFlag(laneEnv(nil), "true"))
-	if rec := retireServe(on, retirePath, `{not json`); rec.Code != http.StatusBadRequest || coreHits.Load() != 0 {
-		t.Fatalf("ON = %d with core hits %d, want core's local 400", rec.Code, coreHits.Load())
+	if rec := retireServe(on, retirePath, `{not json`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("ON = %d, want core's local 400", rec.Code)
 	}
-	offSrv := api.NewServer(core.URL, "key")
+	offSrv := api.NewServer("key")
 	off := laneHandler(t, offSrv, passingRuntime(t, offSrv, laneEnv(nil)), withFlag(laneEnv(nil), "false"))
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	got, want := retireServe(off, retirePath, retireBody), retireServe(plain, retirePath, retireBody)
-	if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) || coreHits.Load() != 2 {
-		t.Fatalf("rollback = %d %q, want %d %q forwarded (core hits %d)", got.Code, got.Body, want.Code, want.Body, coreHits.Load())
+	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
 }
 
@@ -298,15 +286,13 @@ func TestRetireUnclaimedLaneRollback(t *testing.T) {
 // with the flag on and DSNs that point nowhere, the real probe cannot
 // connect, the lane stays on the local 503, and core sees nothing.
 func TestRetireUnclaimedLaneBinaryProbeFailsClosed(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
 	t.Setenv(retireFlag, "true")
 	t.Setenv("ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", strings.Replace(unreachableDSN, "%s", "retire_role", 1))
 	t.Setenv("ESHU_API_ADMIN_WRITE_AUDIT_DSN", strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	handler, err := testHandler(t, newServer(core.URL, "key", slog.New(slog.DiscardHandler)))
+	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {
 		t.Fatalf("build() error = %v, want nil: a failed probe never refuses the boot", err)
 	}

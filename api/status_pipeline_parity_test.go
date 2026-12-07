@@ -38,7 +38,7 @@ func TestStatusPipelineParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	srv, handler, core, counter := statusServer(t, library, true, nil)
+	srv, handler, core := statusServer(t, library, true, nil)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range pipelineParityInputs {
@@ -49,7 +49,6 @@ func TestStatusPipelineParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status pipeline parity")
 }
 
 // TestStatusPipelineParityVsCoreForward proves the flag flip is
@@ -58,13 +57,18 @@ func TestStatusPipelineParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true)
+	srv := NewServer(skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range pipelineParityInputs {
 		srv.WithStatusCompute(false)
-		want := serveScannerIdentical(handler, in.target, in.accept)
+		off := serveScannerIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		srv.WithStatusCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
@@ -81,7 +85,7 @@ func TestStatusPipelineOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := statusServer(t, library, true, nil)
+	_, handler, core := statusServer(t, library, true, nil)
 	for _, in := range pipelineParityInputs {
 		serveScanner(handler, in.target, in.accept)
 	}
@@ -91,5 +95,4 @@ func TestStatusPipelineOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status pipeline real-library serve")
 }

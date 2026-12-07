@@ -1,21 +1,21 @@
 # Getting started with eshu-api
 
-Fastest path from nothing to an answered call. You'll need Go 1.26.11
-(see `go.mod`) and a running Eshu core to point at — this repo is only
-the HTTP layer, so without a core there's nobody home behind the front
-desk.
+Fastest path from nothing to a running `eshu-api`. You'll need Go
+1.26.11 (see `go.mod`). Enable compute lanes and `ESHU_API_UNIFIED_AUTH=1`
+with backing stores when serving live API endpoints, or run unconfigured
+to verify health/readiness and fail-closed `503 backend_unavailable`
+posture.
 
 ## 1. Build and run
 
 ```bash
 go build -o /tmp/eshu-api ./cmd/eshu-api
-ESHU_API_KEY='change-me' /tmp/eshu-api --core-base-url http://localhost:8443
+ESHU_API_KEY='change-me' /tmp/eshu-api --addr :8080
 ```
 
-Swap in your own core address. `--core-base-url` is required: leave it
-off and the process refuses to start. Pick a real key, too — with
-`ESHU_API_KEY` empty, every gated `/api/*` call answers `401`. Empty
-means fail closed, never fail open.
+Pick a real key — with `ESHU_API_KEY` empty (and no OIDC/scoped-token
+resolver wired), every gated `/api/*` call answers `401`. Empty means
+fail closed, never fail open.
 
 ## 2. Check it's alive
 

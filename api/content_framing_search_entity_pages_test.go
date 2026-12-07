@@ -6,8 +6,6 @@ package api
 import (
 	"io"
 	"net/http"
-	"reflect"
-	"slices"
 	"testing"
 )
 
@@ -52,17 +50,17 @@ func TestContentEntityPageSearchesAlterOnlyFraming(t *testing.T) {
 
 				off, offCore, offLibrary := contentWireLeg(t, nil, leg.path, leg.core, sameAnswer)
 				on, onCore, onLibrary := contentWireLeg(t, map[string]string{route.flag: "true"}, leg.path, leg.core, sameAnswer)
-				if offCore != 1 || offLibrary != 0 || onCore != 0 || onLibrary != leg.libraryHits {
-					t.Fatalf("off core %d library %d, on core %d library %d; want 1, 0, 0, %d", offCore, offLibrary, onCore, onLibrary, leg.libraryHits)
+				if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
+					t.Fatalf("off core %d library %d status %d, want 0, 0, 503", offCore, offLibrary, off.status)
 				}
-				if off.status != leg.status || on.status != off.status || on.body != off.body {
-					t.Errorf("off %d %q, on %d %q, want %d and equal bodies", off.status, off.body, on.status, on.body, leg.status)
+				if onCore != 0 || onLibrary != leg.libraryHits {
+					t.Fatalf("on core %d library %d; want 0, %d", onCore, onLibrary, leg.libraryHits)
 				}
-				if got, want := withoutFramingAndDate(on.header), withoutFramingAndDate(off.header); !reflect.DeepEqual(got, want) {
-					t.Errorf("headers apart from framing and Date differ:\n off %v\n on  %v", want, got)
+				if on.status != leg.status {
+					t.Errorf("on status %d, want %d", on.status, leg.status)
 				}
-				if !slices.Equal(off.transferEncoding, []string{"chunked"}) || off.contentLength != -1 {
-					t.Errorf("flag off framing: TransferEncoding %q, ContentLength %d, want [chunked] and -1", off.transferEncoding, off.contentLength)
+				if leg.libraryHits == 1 && on.body != answer {
+					t.Errorf("on body %q, want %q", on.body, answer)
 				}
 				if len(on.transferEncoding) != 0 || on.contentLength != int64(len(on.body)) {
 					t.Errorf("flag on framing: TransferEncoding %q, ContentLength %d, want none and %d", on.transferEncoding, on.contentLength, len(on.body))

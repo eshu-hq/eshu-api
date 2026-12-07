@@ -163,7 +163,7 @@ func codeTopicsInvestigateScriptedHandler(t *testing.T, queryErr error) (http.Ha
 // over handler, a live stub core, and a counting transport,
 // returning the production handler. A nil handler leaves the lane
 // unconfigured.
-func codeTopicsInvestigateServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeTopicsInvestigateServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -173,12 +173,11 @@ func codeTopicsInvestigateServer(t *testing.T, handler http.Handler, tel *Teleme
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeTopicsInvestigateCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeTopicsInvestigateCompute(true)
 	if handler != nil {
 		srv.WithCodeTopicsInvestigateHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeTopicsInvestigateRequest builds one shared-key POST. The v1
@@ -277,7 +276,7 @@ func TestCodeTopicsInvestigateOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeTopicsInvestigateScriptedHandler(t, nil)
-	_, production, core, counter := codeTopicsInvestigateServer(t, handler, nil)
+	_, production, core := codeTopicsInvestigateServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, body, accept string
 	}{
@@ -303,7 +302,6 @@ func TestCodeTopicsInvestigateOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "topics-investigate ON success")
 
 	// Slash twin probe: the wave's trailing-slash pattern routes the
 	// spelling to the lane, where the library mux answers its 404 —
@@ -336,7 +334,7 @@ func TestCodeTopicsInvestigateWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeTopicsInvestigateScriptedHandler(t, nil)
-	srv, production, core, _ := codeTopicsInvestigateServer(t, handler, nil)
+	srv, production, core := codeTopicsInvestigateServer(t, handler, nil)
 	found := false
 	for _, entry := range codeInvestigationWave {
 		rec := httptest.NewRecorder()
@@ -350,8 +348,8 @@ func TestCodeTopicsInvestigateWaveTerminalSelector(t *testing.T) {
 			}
 			continue
 		}
-		if local {
-			t.Errorf("%s %s: answered locally, want the core forward", entry.Method, entry.Path)
+		if !local || rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %s: %d (core hits +%d), want fail-closed local 503", entry.Method, entry.Path, rec.Code, core.hits-before)
 		}
 	}
 	if !found {
@@ -375,25 +373,22 @@ func TestCodeTopicsInvestigateOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeTopicsInvestigateScriptedHandler(t, nil)
-	srv, production, core, counter := codeTopicsInvestigateServer(t, handler, nil)
+	srv, production, core := codeTopicsInvestigateServer(t, handler, nil)
 	srv.WithCodeTopicsInvestigateCompute(false)
 
 	off := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeTopicsInvestigateCompute(true)
-	if on := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeTopicsInvestigateCompute(false)
 	back := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -405,7 +400,7 @@ func TestCodeTopicsInvestigateOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeTopicsInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeTopicsInvestigateServer(t, nil, nil)
+	_, production, core := codeTopicsInvestigateServer(t, nil, nil)
 	rec := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -423,7 +418,7 @@ func TestCodeTopicsInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 		}
 		return handler
 	}()
-	_, production2, core2, _ := codeTopicsInvestigateServer(t, emptyDeps, nil)
+	_, production2, core2 := codeTopicsInvestigateServer(t, emptyDeps, nil)
 	rec = serveCodeTopicsInvestigate(production2, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"code topic investigation backend is unavailable"`) || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("nil reader = %d %q Retry-After %q, want core's permanent 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -449,7 +444,7 @@ func TestCodeTopicsInvestigateOnCoreOrder(t *testing.T) {
 		{"missing topic", `{}`},
 	} {
 		handler, _ := codeTopicsInvestigateScriptedHandler(t, nil)
-		_, production, core, counter := codeTopicsInvestigateServer(t, handler, nil)
+		_, production, core := codeTopicsInvestigateServer(t, handler, nil)
 		want := codeTopicsInvestigateReferenceAnswer(t, codeTopicsInvestigatePath, tc.body, "", nil)
 		rec := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, tc.body, "")
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
@@ -461,6 +456,5 @@ func TestCodeTopicsInvestigateOnCoreOrder(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits %d, want 0", tc.name, core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }

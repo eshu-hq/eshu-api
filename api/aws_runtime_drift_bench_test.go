@@ -21,7 +21,7 @@ import (
 // BenchmarkAWSRuntimeDriftLocalRead measures the flag-ON local lane for
 // POST /api/v0/aws/runtime-drift/findings.
 func BenchmarkAWSRuntimeDriftLocalRead(b *testing.B) {
-	_, handler, core, _ := awsRuntimeDriftServer(b, awsRuntimeDriftSeededMux(b, awsRuntimeDriftSeed()), true, false)
+	_, handler, core := awsRuntimeDriftServer(b, awsRuntimeDriftSeededMux(b, awsRuntimeDriftSeed()), true, false)
 	if rec := serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil); rec.Code != http.StatusOK || core.hits != 0 {
 		b.Fatalf("warmup local = %d with %d core hits, want local 200", rec.Code, core.hits)
 	}
@@ -38,7 +38,7 @@ func BenchmarkAWSRuntimeDriftRelayRead(b *testing.B) {
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(b, core.handler())
 	b.Cleanup(upstream.Close)
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	if rec := serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil); rec.Code != http.StatusOK || core.hits != 1 {
 		b.Fatalf("warmup relay = %d with %d core hits, want forwarded 200", rec.Code, core.hits)
 	}

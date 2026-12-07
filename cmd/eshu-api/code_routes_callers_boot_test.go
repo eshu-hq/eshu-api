@@ -54,15 +54,9 @@ const routeCallersCanonicalBody = `{"repo_id":"repo-payments","method":"GET","pa
 func TestApplyCodeRouteCallersComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeRoutesCallersComputeEnvVar: ""}}
 	src := &routeCallersCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeRouteCallersCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -72,8 +66,8 @@ func TestApplyCodeRouteCallersComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeRouteCallers(srv, "/api/v0/code/routes/callers", routeCallersCanonicalBody)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -94,10 +88,8 @@ func TestApplyCodeRouteCallersComputeWithMissingStoresServesLocal503(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeRouteCallersCompute(srv, bootEnv(map[string]string{api.CodeRoutesCallersComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -119,10 +111,8 @@ func TestApplyCodeRouteCallersComputeWithMissingStoresServesLocal503(t *testing.
 func TestApplyCodeRouteCallersComputeRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &routeCallersCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
 	if err := applyCodeRouteCallersCompute(srv, bootEnv(map[string]string{api.CodeRoutesCallersComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
@@ -145,7 +135,7 @@ func TestApplyCodeRouteCallersComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeRouteCallersCompute(srv, bootEnv(map[string]string{api.CodeRoutesCallersComputeEnvVar: "1"}), (&routeCallersCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeRoutesCallersComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
@@ -159,8 +149,6 @@ func TestApplyCodeRouteCallersComputeRefusesOnSourceError(t *testing.T) {
 func TestApplyCodeRouteCallersComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
@@ -174,7 +162,7 @@ func TestApplyCodeRouteCallersComputeWiresHandler(t *testing.T) {
 		t.Fatal("Reader() = nil, want the shared executor")
 	}
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &routeCallersCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
 	if err := applyCodeRouteCallersCompute(srv, bootEnv(map[string]string{api.CodeRoutesCallersComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)

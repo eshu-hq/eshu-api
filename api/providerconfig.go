@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // AdminProviderConfigMutations native-dispatch routes (tier C-b): the six
 // admin provider-config mutation routes from the in-tree
@@ -85,17 +83,14 @@ func (s *Server) providerConfigWriteThrough(w http.ResponseWriter, r *http.Reque
 // is configured, so the native routes can never dereference an
 // unconfigured origin.
 func (s *Server) providerConfigWriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	if !authorizeProviderConfigAdmin(allScopes) {
 		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
 			"all-scopes operator authorization is required")
 		return
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // authorizeProviderConfigAdmin reports whether an identity carrying

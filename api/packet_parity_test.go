@@ -4,7 +4,6 @@
 package api
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -68,7 +67,7 @@ func TestPacketDecision2Corpus(t *testing.T) {
 				}
 
 				if tc.unconfig {
-					srv := NewServer("", skeletonTestKey)
+					srv := NewServer(skeletonTestKey)
 					req := authedRequest(http.MethodGet, packetConcreteTarget)
 					req.Header.Set("Accept", accept)
 					rec := httptest.NewRecorder()
@@ -91,7 +90,7 @@ func TestPacketDecision2Corpus(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				var req *http.Request
@@ -107,21 +106,29 @@ func TestPacketDecision2Corpus(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != wantStatus {
-					t.Fatalf("status = %d, want %d from the core shape", rec.Code, wantStatus)
+				if tc.scoped {
+					if rec.Code != http.StatusUnauthorized {
+						t.Fatalf("status = %d, want fail-closed 401", rec.Code)
+					}
+					if core.hits != 0 {
+						t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
+					}
+					return
 				}
-				got, _ := io.ReadAll(rec.Result().Body)
-				if string(got) != tc.body {
-					t.Errorf("body = %q, want the untouched core bytes %q", got, tc.body)
+				_ = wantStatus
+				_ = wantVia
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 				}
-				if !tc.scoped && rec.Header().Get("X-Correlation-ID") != "packet-parity-1" {
+				assertBackendUnavailable(t, rec)
+				if rec.Header().Get("X-Correlation-ID") != "packet-parity-1" {
 					t.Errorf("correlation = %q, want the caller value echoed", rec.Header().Get("X-Correlation-ID"))
 				}
-				if core.hits != 1 {
-					t.Errorf("upstream hits = %d, want exactly 1 (one server-side fetch, no retry)", core.hits)
+				if core.hits != 0 {
+					t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				if got := tel.snapshot().dispatches["supply_chain"][wantVia][outcomeCoreOK]; got != 1 {
-					t.Errorf("supply_chain %s core_ok = %d, want 1", wantVia, got)
+				if got := tel.snapshot().dispatches["supply_chain"][viaNative][outcomeLocal503]; got != 1 {
+					t.Errorf("supply_chain native local_503 = %d, want 1", got)
 				}
 			})
 		}
@@ -145,7 +152,7 @@ func TestPacketByteParity(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodGet, packetConcreteTarget)
@@ -155,17 +162,12 @@ func TestPacketByteParity(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 			}
-			if core.lastQuery != "scope_id=scope_1" {
-				t.Errorf("upstream query = %q, want the caller query preserved", core.lastQuery)
-			}
-			if core.lastAccept != accept {
-				t.Errorf("upstream accept = %q, want the negotiated shape %q", core.lastAccept, accept)
-			}
-			if core.lastAuth != "Bearer "+skeletonTestKey {
-				t.Errorf("upstream auth = %q, want the shared-key credential forwarded", core.lastAuth)
+			assertBackendUnavailable(t, rec)
+			if core.hits != 0 {
+				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
 		})
 	}

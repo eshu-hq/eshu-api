@@ -103,8 +103,7 @@ func TestAdminPoisonedLinksTerminatesLocally(t *testing.T) {
 	}}
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithPoisonedLinksStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithPoisonedLinksStore(store)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -137,7 +136,6 @@ func TestAdminPoisonedLinksTerminatesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (shared-key terminates locally)", core.hits)
 	}
-	counter.AssertZero(t, "shared-key local termination")
 	if store.calls != 2 {
 		t.Errorf("store calls = %d, want 2 (exact path plus twin)", store.calls)
 	}
@@ -175,8 +173,7 @@ func TestAdminPoisonedLinksDeeperSubtreeTerminatesLocally(t *testing.T) {
 		{ScopeID: "scope-1", Status: "poisoned", ActivationSeq: 41, AttemptCount: 3},
 	}}
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithPoisonedLinksStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithPoisonedLinksStore(store)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := poisonedLinksAuthedPOST(t, "/api/v0/admin/changed-since/poisoned-links/query/extra", poisonedLinksValidBody)
@@ -189,7 +186,6 @@ func TestAdminPoisonedLinksDeeperSubtreeTerminatesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (twin subtree terminates locally)", core.hits)
 	}
-	counter.AssertZero(t, "deeper-subtree local termination")
 }
 
 // TestAdminPoisonedLinksRequiredFieldsParity pins the
@@ -223,8 +219,7 @@ func TestAdminPoisonedLinksRequiredFieldsParity(t *testing.T) {
 			defer upstream.Close()
 
 			store := &fakePoisonedLinksStore{}
-			srv := NewServer(upstream.URL, skeletonTestKey).WithPoisonedLinksStore(store)
-			counter := InstallCoreCallCounter(srv)
+			srv := NewServer(skeletonTestKey).WithPoisonedLinksStore(store)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -246,7 +241,6 @@ func TestAdminPoisonedLinksRequiredFieldsParity(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: upstream hits = %d, want 0 (validation never forwards)", tc.name, core.hits)
 			}
-			counter.AssertZero(t, "required-field validation")
 		})
 	}
 }
@@ -266,7 +260,7 @@ func TestAdminPoisonedLinksBoundedListParity(t *testing.T) {
 	defer upstream.Close()
 
 	serve := func(store apilibadmin.PoisonedLinkStore, body string) *httptest.ResponseRecorder {
-		srv := NewServer(upstream.URL, skeletonTestKey).WithPoisonedLinksStore(store)
+		srv := NewServer(skeletonTestKey).WithPoisonedLinksStore(store)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, poisonedLinksAuthedPOST(t, "/api/v0/admin/changed-since/poisoned-links/query", body))
 		return rec
@@ -393,12 +387,11 @@ func TestAdminPoisonedLinksProofRead(t *testing.T) {
 	store := adminread.NewStoreFromPool(&fakePoisonedLinksPool{
 		rows: &fakePoisonedLinksRows{staged: true, at: at},
 	})
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithPoisonedLinksStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithPoisonedLinksStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "poisoned-links local success",
 			Kind: ProofRead,

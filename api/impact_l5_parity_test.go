@@ -23,16 +23,17 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
 // impactQuartetServer builds a dest server with the impact lane
 // ON, graph-ready and db-ready over library.
-func impactQuartetServer(t *testing.T, library http.Handler) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func impactQuartetServer(t *testing.T, library http.Handler) (*Server, http.Handler, *stubCore) {
 	t.Helper()
-	srv, handler, core, counter := impactBlastServer(t, library)
+	srv, handler, core := impactBlastServer(t, library)
 	srv.WithImpactDBReady(true)
-	return srv, handler, core, counter
+	return srv, handler, core
 }
 
 // runQuartetDualDifferential runs both byte-parity legs for one
@@ -42,7 +43,7 @@ func runQuartetDualDifferential(t *testing.T, tc l4RouteCase, needsDB bool) {
 	t.Helper()
 
 	library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
-	srv, handler, core, counter := impactBlastServer(t, library)
+	srv, handler, core := impactBlastServer(t, library)
 	if needsDB {
 		srv.WithImpactDBReady(true)
 	}
@@ -56,7 +57,6 @@ func runQuartetDualDifferential(t *testing.T, tc l4RouteCase, needsDB bool) {
 	if core.hits != 0 {
 		t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
 	}
-	counter.AssertZero(t, "impact l5 "+tc.route+" parity")
 
 	// The OFF leg must prove it forwarded, not just match bytes:
 	// the core origin is a second library instance behind a
@@ -70,25 +70,25 @@ func runQuartetDualDifferential(t *testing.T, tc l4RouteCase, needsDB bool) {
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithImpactLibrary(library).WithImpactGraphReady(true)
 	if needsDB {
 		fwd.WithImpactDBReady(true)
 	}
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range tc.inputs {
-		before := coreHits.callCount()
+		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
 		fwd.WithImpactCompute(false)
-		want := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
-		if got := coreHits.callCount(); got != before+1 {
-			t.Errorf("%s/%s: OFF leg core-origin hits %d -> %d, want exactly one forward", tc.route, in.name, before, got)
+		off := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", tc.route, in.name, off.Code, off.Body.String())
 		}
 		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
-		if hits := coreHits.callCount(); hits != before+1 {
-			t.Errorf("%s/%s: ON leg core-origin hits %d -> %d, want no core contact", tc.route, in.name, before+1, hits)
+		if hits := coreHits.callCount(); hits != 0 {
+			t.Errorf("%s/%s: core-origin hits = %d, want 0", tc.route, in.name, hits)
 		}
-		assertScannerParity(t, tc.route+"/off-forward/"+in.name, got, want)
+		assertScannerParity(t, tc.route+"/re-enabled/"+in.name, got, want)
 	}
 }
 
@@ -146,7 +146,7 @@ func TestImpactL5InvestigateParity(t *testing.T) {
 	// bodies were never exercised by the pilot probe. Over the
 	// dead DB the content leg fails first and the handler maps
 	// it to its fixed 503 — locally, with zero core contact.
-	_, handler, core, counter := impactQuartetServer(t,
+	_, handler, core := impactQuartetServer(t,
 		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
 	for _, body := range []string{
 		`{"repo_id":"repo_1","topic":"auth refresh"}`,
@@ -160,7 +160,6 @@ func TestImpactL5InvestigateParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "impact l5 investigate dead-DB re-probe")
 }
 
 func TestImpactL5InvestigateScopedRelayEquality(t *testing.T) {
@@ -202,7 +201,7 @@ func TestImpactL5PreChangeParity(t *testing.T) {
 	runQuartetDualDifferential(t, l5PreChangeCase, true)
 	// The REQUIRED re-probe: over the dead DB the content leg
 	// fails and the handler maps it to its fixed 503 locally.
-	_, handler, core, counter := impactQuartetServer(t,
+	_, handler, core := impactQuartetServer(t,
 		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
 	for _, body := range []string{
 		`{"repo_id":"repo_1","changed_paths":["src/a.go"]}`,
@@ -217,7 +216,6 @@ func TestImpactL5PreChangeParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "impact l5 pre-change dead-DB re-probe")
 }
 
 func TestImpactL5PreChangeScopedRelayEquality(t *testing.T) {
@@ -259,7 +257,7 @@ func TestImpactL5DeveloperChangePlanParity(t *testing.T) {
 	runQuartetDualDifferential(t, l5DeveloperChangePlanCase, true)
 	// The REQUIRED re-probe: over the dead DB the content leg
 	// fails and the handler maps it to its fixed 503 locally.
-	_, handler, core, counter := impactQuartetServer(t,
+	_, handler, core := impactQuartetServer(t,
 		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
 	for _, body := range []string{
 		`{"repo_id":"repo_1","changed_paths":["src/a.go"],"developer_intent":"refactor auth"}`,
@@ -274,7 +272,6 @@ func TestImpactL5DeveloperChangePlanParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "impact l5 developer-change-plan dead-DB re-probe")
 }
 
 func TestImpactL5DeveloperChangePlanScopedRelayEquality(t *testing.T) {

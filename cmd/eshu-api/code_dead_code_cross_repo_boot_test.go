@@ -107,15 +107,9 @@ func deadCrossRepoScriptedStores(t *testing.T) (*codeStores, *deadCrossRepoScrip
 func TestApplyCodeDeadCodeCrossRepoComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.DeadCodeCrossRepoComputeEnvVar: ""}}
 	src := &deadCrossRepoCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -125,8 +119,8 @@ func TestApplyCodeDeadCodeCrossRepoComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeDeadCodeCrossRepo(srv, `{"repo_id":"repository:r1","language":"go"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -147,10 +141,8 @@ func TestApplyCodeDeadCodeCrossRepoComputeWithMissingStoresServesLocal503(t *tes
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -173,10 +165,8 @@ func TestApplyCodeDeadCodeCrossRepoComputeWithMissingStoresServesLocal503(t *tes
 func TestApplyCodeDeadCodeCrossRepoComputeWithNilContentPoolDegradesToLocal503(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}).source
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "true"}), src, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
@@ -239,11 +229,9 @@ func TestMountCodeDeadCodeCrossRepoNilMuxContract(t *testing.T) {
 func TestApplyCodeDeadCodeCrossRepoComputeWiresHandlerWithGraph(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	stores, db := deadCrossRepoScriptedStores(t)
 	stores.graph = openLazyCodeGraphForBoot(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "1"}), (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +247,7 @@ func TestApplyCodeDeadCodeCrossRepoComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "1"}), (&deadCrossRepoCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.DeadCodeCrossRepoComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
@@ -272,10 +260,8 @@ func TestApplyCodeDeadCodeCrossRepoComputeRefusesOnSourceError(t *testing.T) {
 func TestApplyCodeDeadCodeCrossRepoComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	stores, db := deadCrossRepoScriptedStores(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "1"}), (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}

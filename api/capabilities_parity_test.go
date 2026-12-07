@@ -48,7 +48,7 @@ func capabilitiesLibraryMux(t testing.TB) http.Handler {
 
 // capabilitiesServer builds a flag-toggled Server over a stub core
 // origin and installs the transport-level CoreCallCounter.
-func capabilitiesServer(t testing.TB, library http.Handler, on bool, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func capabilitiesServer(t testing.TB, library http.Handler, on bool, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -56,14 +56,13 @@ func capabilitiesServer(t testing.TB, library http.Handler, on bool, tel *Teleme
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCapabilitiesCompute(on).
 		WithCapabilitiesLibrary(library)
 	if tel != nil {
 		srv.WithTelemetry(tel)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 var capabilitiesParityInputs = []struct {
@@ -140,7 +139,7 @@ func TestCapabilitiesParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := capabilitiesLibraryMux(t)
-	srv, handler, core, counter := capabilitiesServer(t, library, true, NewTelemetry(nil))
+	srv, handler, core := capabilitiesServer(t, library, true, NewTelemetry(nil))
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
@@ -156,7 +155,6 @@ func TestCapabilitiesParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core.hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "capabilities parity vs standalone")
 
 	// Confirm the embedded catalog really served (not a stub) and the
 	// envelope reports truth.profile == "production".
@@ -202,12 +200,18 @@ func TestCapabilitiesParityVsCoreForward(t *testing.T) {
 	coreServer := newLingerServer(t, library)
 	t.Cleanup(coreServer.Close)
 
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithCapabilitiesLibrary(library)
+	srv := NewServer(skeletonTestKey).WithCapabilitiesLibrary(library)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 	for _, in := range capabilitiesParityInputs {
 		srv.WithCapabilitiesCompute(false)
-		want := serveCapabilitiesIdentical(handler, in.target, in.accept)
+		off := serveCapabilitiesIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s off: status = %d %q, want local 503 unconfigured", in.name, off.Code, off.Body.String())
+		}
+		want := serveCapabilitiesIdentical(standalone, in.target, in.accept)
 		srv.WithCapabilitiesCompute(true)
 		got := serveCapabilitiesIdentical(handler, in.target, in.accept)
 		assertCapabilitiesParity(t, in.name, got, want)
@@ -236,7 +240,7 @@ func TestCapabilitiesBudgetExpiryAnswersRetryable503(t *testing.T) {
 			t.Parallel()
 
 			tel := NewTelemetry(nil)
-			srv, handler, core, counter := capabilitiesServer(t, slow, true, tel)
+			srv, handler, core := capabilitiesServer(t, slow, true, tel)
 			srv.WithCapabilitiesBudget(10 * time.Millisecond)
 
 			rec := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", tc.accept)
@@ -252,7 +256,6 @@ func TestCapabilitiesBudgetExpiryAnswersRetryable503(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core.hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "capabilities budget expiry")
 			snap := tel.snapshot()
 			if got := snap.dispatches["capabilities"][viaNative][outcomeLocalRetryable]; got != 1 {
 				t.Errorf("native local_retryable_503 = %d, want 1 (dispatches=%v)", got, snap.dispatches["capabilities"])

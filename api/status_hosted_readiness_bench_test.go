@@ -20,7 +20,7 @@ import (
 // local lane.
 func BenchmarkStatusHostedReadinessLocalRead(b *testing.B) {
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, _, _ := statusGraphServer(b, library, true, true, nil)
+	_, handler, _ := statusGraphServer(b, library, true, true, nil)
 	if rec := serveScanner(handler, "/api/v0/status/hosted-readiness", ""); rec.Code != http.StatusOK {
 		b.Fatalf("warmup = %d, want the local 200", rec.Code)
 	}
@@ -39,7 +39,7 @@ func BenchmarkStatusHostedReadinessRelayRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	if rec := serveScanner(handler, "/api/v0/status/hosted-readiness", ""); rec.Code != http.StatusOK || core.hits != 1 {
 		b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 	}

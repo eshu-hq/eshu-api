@@ -142,7 +142,7 @@ func TestAdminReadFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	bootFlag(t, false)
 	t.Setenv(authwrite.AdminReadDSNEnv, g3AdminReadDSN)
 	t.Setenv(authwrite.AdminReadMaxConnsEnv, "lots")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
+	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build(flag off) = %v", err)
 	}

@@ -43,7 +43,7 @@ func g6dCanaryBoot(t *testing.T, core string, env map[string]string, log *slog.L
 		t.Fatalf("authwrite.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	srv := api.NewServer(core, g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
+	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)

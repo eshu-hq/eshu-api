@@ -103,11 +103,10 @@ func TestQueryPlaybooksInitRegistersWaveLaneWirers(t *testing.T) {
 func TestQueryPlaybooksBootOffTouchesNothing(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{}}
 	b := &boot{}
 	var telCalls int
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, queryPlaybooksWirers(), waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
@@ -134,8 +133,8 @@ func TestQueryPlaybooksBootOffTouchesNothing(t *testing.T) {
 	handler.ServeHTTP(rec1, queryPlaybooksReq(http.MethodGet, queryPlaybooksPath, "", "Bearer key"))
 	rec2 := httptest.NewRecorder()
 	handler.ServeHTTP(rec2, queryPlaybooksReq(http.MethodPost, queryPlaybooksResolvePath, `{"playbook_id":"p1"}`, "Bearer key"))
-	if rec1.Code != http.StatusOK || rec2.Code != http.StatusOK || hits.Load() != 2 {
-		t.Fatalf("OFF responses = (%d, %d) coreHits=%d, want 200/200 and 2 core hits", rec1.Code, rec2.Code, hits.Load())
+	if rec1.Code != http.StatusServiceUnavailable || rec2.Code != http.StatusServiceUnavailable {
+		t.Fatalf("OFF responses = (%d, %d), want local 503/503", rec1.Code, rec2.Code)
 	}
 }
 
@@ -146,7 +145,7 @@ func TestQueryPlaybooksBootRefusesNonProductionQueryProfile(t *testing.T) {
 		for _, invalid := range []string{"local_lightweight", "staging", "PRODUCTION"} {
 			b := &boot{}
 			var telCalls int
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			err := applyWaveComputeLanes(srv, queryPlaybooksWirers(), waveLaneBootDeps{
 				Boot:   b,
 				Server: srv,
@@ -170,9 +169,6 @@ func TestQueryPlaybooksBootRefusesNonProductionQueryProfile(t *testing.T) {
 func TestQueryPlaybooksBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	b := &boot{}
 	get := bootEnv(map[string]string{
 		api.QueryPlaybooksComputeEnvVar:        "1",
@@ -180,7 +176,7 @@ func TestQueryPlaybooksBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	})
 	log, buf := bootLog()
 	var telCalls int
-	srv := api.NewServer(core.URL, "")
+	srv := api.NewServer("")
 	if err := applyWaveComputeLanes(srv, queryPlaybooksWirers(), waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
@@ -218,7 +214,7 @@ func TestQueryPlaybooksBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	}
 
 	// Defense-in-depth: shared-key server with unwired lanes answers local 503 unconfigured (no Retry-After).
-	unwiredSrv := api.NewServer(core.URL, "key")
+	unwiredSrv := api.NewServer("key")
 	if err := applyWaveComputeLanes(unwiredSrv, queryPlaybooksWirers(), waveLaneBootDeps{
 		Boot:   &boot{},
 		Server: unwiredSrv,
@@ -260,11 +256,10 @@ func TestQueryPlaybooksBootOnIndependentLanesAndSharedTelemetry(t *testing.T) {
 		t.Fatalf("mux deps auth/profile mismatch: %+v", deps)
 	}
 
-	// Independent lane toggle: GET ON, POST OFF -> GET local 200, POST forwards to core.
-	coreA, hitsA := countingCore(t)
+	// Independent lane toggle: GET ON, POST OFF -> GET local 200, POST fails closed locally with 503.
 	bA := &boot{}
 	t.Cleanup(func() { closePools(bA.closers(), poolCloseTimeout, nil) })
-	srvA := api.NewServer(coreA.URL, "key")
+	srvA := api.NewServer("key")
 	if err := applyWaveComputeLanes(srvA, queryPlaybooksWirers(), waveLaneBootDeps{
 		Boot:   bA,
 		Server: srvA,
@@ -275,22 +270,17 @@ func TestQueryPlaybooksBootOnIndependentLanesAndSharedTelemetry(t *testing.T) {
 	}
 	hA := srvA.Handler(api.DefaultV0Sunset)
 	pbID, resolveBody := firstPlaybookResolveBodyFromList(t, hA, "Bearer key")
-	if hitsA.Load() != 0 {
-		t.Fatalf("GET-only hit core: %d", hitsA.Load())
-	}
 	recPostOff := httptest.NewRecorder()
 	hA.ServeHTTP(recPostOff, queryPlaybooksReq(http.MethodPost, queryPlaybooksResolvePath, resolveBody, "Bearer key"))
-	if recPostOff.Code != http.StatusOK || hitsA.Load() != 1 {
-		t.Fatalf("POST OFF while GET ON = %d hits=%d, want 200 core forward (1 hit)", recPostOff.Code, hitsA.Load())
+	if recPostOff.Code != http.StatusServiceUnavailable || !strings.Contains(recPostOff.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("POST OFF while GET ON = %d %q, want local unconfigured 503", recPostOff.Code, recPostOff.Body.String())
 	}
 
 	// Both ON on one *boot: single OTEL closer, 0 PG/Neo4j/poolbudget, telemetry built once.
-	screamCore := screamingCore(t)
-	defer screamCore.Close()
 	bBoth := &boot{}
 	t.Cleanup(func() { closePools(bBoth.closers(), poolCloseTimeout, nil) })
 	var telBuilds atomic.Int32
-	srvBoth := api.NewServer(screamCore.URL, "key")
+	srvBoth := api.NewServer("key")
 	getBoth := bootEnv(map[string]string{
 		api.QueryPlaybooksComputeEnvVar:        "true",
 		api.QueryPlaybooksResolveComputeEnvVar: "1",
@@ -359,7 +349,7 @@ func TestQueryPlaybooksBootOnErrorPropagation(t *testing.T) {
 	t.Run("telemetry build error refuses boot under flag name", func(t *testing.T) {
 		t.Parallel()
 		errBoom := errors.New("otel boom")
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyWaveComputeLanes(srv, queryPlaybooksWirers(), waveLaneBootDeps{
 			Boot:   &boot{},
 			Server: srv,
@@ -399,10 +389,7 @@ func TestQueryPlaybooksBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	handler, err := testHandler(t, newServer(core.URL, "key", nil))
+	handler, err := testHandler(t, newServer("key", nil))
 	if err != nil {
 		t.Fatalf("build() with flags ON = %v", err)
 	}
@@ -444,7 +431,7 @@ func TestQueryPlaybooksBinaryBuildFullStack(t *testing.T) {
 			t.Fatalf("build() keyless %s %s = %d, want 401", tc.method, tc.path, rec.Code)
 		}
 	}
-	emptyHandler, err := testHandler(t, newServer(core.URL, "", nil))
+	emptyHandler, err := testHandler(t, newServer("", nil))
 	if err != nil {
 		t.Fatalf("build(empty apiKey) = %v", err)
 	}
@@ -454,38 +441,22 @@ func TestQueryPlaybooksBinaryBuildFullStack(t *testing.T) {
 		t.Fatalf("build(empty apiKey) = %d, want 401", emptyRec.Code)
 	}
 
-	// Foreign bearer and browser session cookie relay explicitly to core for both routes.
-	var relayHits atomic.Int64
-	relayCore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		relayHits.Add(1)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"relayed":true}`)
-	}))
-	defer relayCore.Close()
-
-	relayHandler, err := testHandler(t, newServer(relayCore.URL, "key", nil))
-	if err != nil {
-		t.Fatalf("build(relayCore) = %v", err)
-	}
+	// Without unified auth, foreign credentials fail closed locally with 401.
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, queryPlaybooksPath, ""},
 		{http.MethodPost, queryPlaybooksResolvePath, resolveBody},
 	} {
 		fRec := httptest.NewRecorder()
-		relayHandler.ServeHTTP(fRec, queryPlaybooksReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
-		if fRec.Code != http.StatusOK || fRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("foreign %s %s = %d %q, want 200 relay", tc.method, tc.path, fRec.Code, fRec.Body.String())
+		handler.ServeHTTP(fRec, queryPlaybooksReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
+		if fRec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign %s %s = %d %q, want 401", tc.method, tc.path, fRec.Code, fRec.Body.String())
 		}
 		cReq := queryPlaybooksReq(tc.method, tc.path, tc.body, "")
 		cReq.AddCookie(&http.Cookie{Name: "eshu_session", Value: "sess-1"})
 		cRec := httptest.NewRecorder()
-		relayHandler.ServeHTTP(cRec, cReq)
-		if cRec.Code != http.StatusOK || cRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("cookie %s %s = %d %q, want 200 relay", tc.method, tc.path, cRec.Code, cRec.Body.String())
+		handler.ServeHTTP(cRec, cReq)
+		if cRec.Code != http.StatusUnauthorized {
+			t.Fatalf("cookie %s %s = %d %q, want 401", tc.method, tc.path, cRec.Code, cRec.Body.String())
 		}
-	}
-	if relayHits.Load() != 4 {
-		t.Fatalf("relayHits = %d, want 4", relayHits.Load())
 	}
 }

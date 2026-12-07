@@ -111,8 +111,8 @@ func newEntitiesBenchPair(tb testing.TB) (offHandler, onHandler http.Handler, co
 	}))
 	tb.Cleanup(coreSrv.Close)
 
-	offHandler = NewServer(coreSrv.URL, skeletonTestKey).Handler(DefaultV0Sunset)
-	onHandler = NewServer(coreSrv.URL, skeletonTestKey).
+	offHandler = NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
+	onHandler = NewServer(skeletonTestKey).
 		WithEntitiesCompute(true).
 		WithEntitiesLibrary(libMux).
 		WithEntitiesGraphReady(true).
@@ -156,15 +156,11 @@ func TestEntitiesBenchDrivesLocalVsRelay(t *testing.T) {
 
 		hitsBeforeOff := coreHits.Load()
 		recOff := doEntitiesBenchRequest(offHandler, tc)
-		if recOff.Code != tc.wantStatus {
-			t.Fatalf("%s flag-OFF status = %d, want %d (body=%s)", tc.name, recOff.Code, tc.wantStatus, recOff.Body.String())
+		if recOff.Code != http.StatusServiceUnavailable || !strings.Contains(recOff.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("%s flag-OFF status = %d, want local 503 (body=%s)", tc.name, recOff.Code, recOff.Body.String())
 		}
-		if got := coreHits.Load() - hitsBeforeOff; got != 1 {
-			t.Fatalf("%s flag-OFF core hits delta = %d, want 1", tc.name, got)
-		}
-
-		if recOn.Body.String() != recOff.Body.String() {
-			t.Errorf("%s body mismatch:\nON =%s\nOFF=%s", tc.name, recOn.Body.String(), recOff.Body.String())
+		if got := coreHits.Load() - hitsBeforeOff; got != 0 {
+			t.Fatalf("%s flag-OFF core hits delta = %d, want 0", tc.name, got)
 		}
 		if !strings.Contains(recOn.Body.String(), tc.wantSubstr) {
 			t.Errorf("%s body missing %q: %s", tc.name, tc.wantSubstr, recOn.Body.String())

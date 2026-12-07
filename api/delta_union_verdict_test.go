@@ -118,7 +118,7 @@ func TestDeltaUnionVerdictMatrix(t *testing.T) {
 	} {
 		for _, accept := range []string{"application/json", EnvelopeMIME} {
 			store := &fakeDeltaUnionStore{err: tc.err}
-			_, handler, core, _ := deltaUnionServer(t, store, nil)
+			_, handler, core := deltaUnionServer(t, store, nil)
 			rec := serveDeltaUnion(handler, "/api/v0/admin/delta-union/completeness?scope=s1", accept)
 			want := tc.plain
 			if accept == EnvelopeMIME && tc.envelope != "" {
@@ -167,7 +167,7 @@ func TestDeltaUnionPaddedScopeDivergence(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	_, handler, _, _ := deltaUnionServer(t, store, nil)
+	_, handler, _ := deltaUnionServer(t, store, nil)
 	rec := serveDeltaUnion(handler, "/api/v0/admin/delta-union/completeness?scope=%20s1%20&scope=s2", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)

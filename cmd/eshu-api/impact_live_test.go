@@ -49,7 +49,7 @@ func TestImpactCombinedLive(t *testing.T) {
 	seed := newImpactLiveSeed()
 	seedImpactContentLive(t, db, seed)
 	seedImpactGraphLive(t, neoURI, neoUser, neoPass, seed)
-	coreSrv, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 
 	cases := []struct {
 		route string
@@ -131,7 +131,7 @@ func TestImpactCombinedLive(t *testing.T) {
 	}
 
 	t.Run("flag on serves locally with zero core hits", func(t *testing.T) {
-		b, logs := bootRetireLane(t, coreSrv.URL, impactLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, true))
+		b, logs := bootRetireLane(t, impactLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, true))
 		if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) {
 			t.Fatalf("impact boot is not graph+db ready; logs:\n%s", logs.String())
 		}
@@ -157,17 +157,17 @@ func TestImpactCombinedLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
-		b, _ := bootRetireLane(t, coreSrv.URL, impactLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, false))
+		b, _ := bootRetireLane(t, impactLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, false))
 		for _, tc := range cases[:2] {
 			rec := impactPost(b.handler, tc.path, tc.body)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("flag OFF %s = %d %.300s, want the core stub's relayed 200", tc.route, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Errorf("flag OFF %s = %d %.300s, want fail-closed 503 unconfigured", tc.route, rec.Code, rec.Body.String())
 			}
 		}
-		if got := coreHits.Load(); got <= before {
-			t.Errorf("core hits = %d after flag-OFF legs (was %d), want the forward to reach core", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d after flag-OFF legs (was %d), want 0", got, before)
 		}
 	})
 }

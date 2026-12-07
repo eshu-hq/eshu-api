@@ -115,7 +115,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 
 	t.Run("nil logger and empty env returns missing DSN without panicking", func(t *testing.T) {
 		t.Parallel()
-		rt := newWorkItemReaderRuntime(&boot{}, api.NewServer("http://core.internal:8080", "k"), envMap(nil), nil)
+		rt := newWorkItemReaderRuntime(&boot{}, api.NewServer("k"), envMap(nil), nil)
 		reader, missing, err := rt.source()
 		if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], workitemread.DSNEnv) {
 			t.Fatalf("got reader=%v missing=%v err=%v, want missing DSN", reader, missing, err)
@@ -124,7 +124,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 
 	t.Run("invalid config returns LoadConfig error", func(t *testing.T) {
 		t.Parallel()
-		rt := newWorkItemReaderRuntime(&boot{}, api.NewServer("http://core.internal:8080", "k"), envMap(map[string]string{
+		rt := newWorkItemReaderRuntime(&boot{}, api.NewServer("k"), envMap(map[string]string{
 			workitemread.MaxConnsEnv: "2",
 		}), slog.New(slog.DiscardHandler))
 		if _, _, err := rt.source(); err == nil {
@@ -135,7 +135,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 	t.Run("telemetry build error refuses build", func(t *testing.T) {
 		t.Parallel()
 		sentinel := errors.New("telemetry boom")
-		rt := newWorkItemReaderRuntime(&boot{}, api.NewServer("http://core.internal:8080", "k"), envMap(map[string]string{
+		rt := newWorkItemReaderRuntime(&boot{}, api.NewServer("k"), envMap(map[string]string{
 			workitemread.DSNEnv: validDSN,
 		}), slog.New(slog.DiscardHandler))
 		rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, sentinel }
@@ -155,7 +155,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 			t.Fatal(err)
 		}
 		b := &boot{adminMutation: &adminMutationRuntime{tel: tel}}
-		rt := newWorkItemReaderRuntime(b, api.NewServer("http://core.internal:8080", "k"), envMap(map[string]string{
+		rt := newWorkItemReaderRuntime(b, api.NewServer("k"), envMap(map[string]string{
 			workitemread.DSNEnv: validDSN,
 		}), slog.New(slog.DiscardHandler))
 		rt.open = func(workitemread.Config, workitemread.OpenOptions) (*sql.DB, error) {
@@ -171,7 +171,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 		t.Parallel()
 		sentinel := errors.New("open boom")
 		b := &boot{}
-		rt := newWorkItemReaderRuntime(b, api.NewServer("http://core.internal:8080", "k"), envMap(map[string]string{
+		rt := newWorkItemReaderRuntime(b, api.NewServer("k"), envMap(map[string]string{
 			workitemread.DSNEnv: validDSN,
 		}), slog.New(slog.DiscardHandler))
 		rt.open = func(workitemread.Config, workitemread.OpenOptions) (*sql.DB, error) { return nil, sentinel }
@@ -197,7 +197,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 			t.Fatal(err)
 		}
 		b := &boot{adminMutation: &adminMutationRuntime{tel: tel}}
-		rt := newWorkItemReaderRuntime(b, api.NewServer("http://core.internal:8080", "k"), envMap(map[string]string{
+		rt := newWorkItemReaderRuntime(b, api.NewServer("k"), envMap(map[string]string{
 			workitemread.DSNEnv: validDSN,
 		}), slog.New(slog.DiscardHandler))
 		rt.open = func(cfg workitemread.Config, _ workitemread.OpenOptions) (*sql.DB, error) {
@@ -211,7 +211,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 	t.Run("real lazy Open exercises bounded connector hook and compatible probe", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
-		rt := newWorkItemReaderRuntime(b, api.NewServer("http://core.internal:8080", "k"), envMap(map[string]string{
+		rt := newWorkItemReaderRuntime(b, api.NewServer("k"), envMap(map[string]string{
 			workitemread.DSNEnv: validDSN,
 		}), slog.New(slog.DiscardHandler))
 		rt.probe = func(context.Context, *sql.DB) (workitemread.Report, error) {
@@ -231,7 +231,7 @@ func TestWorkItemBoot_RuntimeSeamErrorsAndPrimaryLine(t *testing.T) {
 	t.Run("primary line includes adminMutation perReplicaConns", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{adminMutation: &adminMutationRuntime{perReplicaConns: 6}}
-		rt := newWorkItemReaderRuntime(b, api.NewServer("http://core.internal:8080", "k"), envMap(nil), slog.New(slog.DiscardHandler))
+		rt := newWorkItemReaderRuntime(b, api.NewServer("k"), envMap(nil), slog.New(slog.DiscardHandler))
 		terms := rt.workItemPrimaryLine(2)
 		var adminConns int
 		for _, term := range terms {
@@ -300,7 +300,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 	t.Run("applyWorkItemEvidenceCompute chain error, unenforced chain, and nil buildMux", func(t *testing.T) {
 		t.Parallel()
 		chainErr := errors.New("broken chain")
-		srv := api.NewServer("http://core.internal:8080", "k")
+		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
@@ -319,7 +319,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 
 		log, logs := jsonBootLog()
 		err = applyWorkItemEvidenceCompute(
-			api.NewServer("http://core.internal:8080", "k"),
+			api.NewServer("k"),
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
 			"k",
 			func() (*workItemReader, []string, error) {
@@ -338,7 +338,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 		}
 
 		err = applyWorkItemEvidenceCompute(
-			api.NewServer("http://core.internal:8080", "k"),
+			api.NewServer("k"),
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
 			"k",
 			func() (*workItemReader, []string, error) { return &workItemReader{DB: newStubSQLDB(t, 2)}, nil, nil },

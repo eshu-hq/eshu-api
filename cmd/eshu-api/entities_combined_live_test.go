@@ -153,7 +153,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 		t.Fatalf("raw graph driver: %v", err)
 	}
 	t.Cleanup(func() { _ = raw.Close(context.Background()) })
-	core, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 
 	suffix := liveHex(t, 4)
 	seed := entitiesLiveSeed{
@@ -268,7 +268,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 	}
 
 	t.Run("flag on differential parity for #220 (Neo4j CALL () + PG fallback) and #408 with zero core hits", func(t *testing.T) {
-		b, logs := bootRetireLane(t, core.URL, makeEnv(true))
+		b, logs := bootRetireLane(t, makeEnv(true))
 		if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) ||
 			!strings.Contains(logs.String(), `"library":true`) {
 			t.Fatalf("entities boot is not ready; logs:\n%s", logs.String())
@@ -316,20 +316,20 @@ func TestEntitiesCombinedLive(t *testing.T) {
 		verifyEntitiesLivePrivilegeChecks(ctx, t, db, role, refDB)
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
-		b, _ := bootRetireLane(t, core.URL, makeEnv(false))
+		b, _ := bootRetireLane(t, makeEnv(false))
 
 		recGet := doReq(b.handler, http.MethodGet, "/api/v0/entities/"+seed.neoEntityID+"/context", "", "")
-		if recGet.Code != http.StatusOK || !strings.Contains(recGet.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF context = %d %s, want core stub relay 200", recGet.Code, recGet.Body.String())
+		if recGet.Code != http.StatusServiceUnavailable || !strings.Contains(recGet.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF context = %d %s, want fail-closed 503 unconfigured", recGet.Code, recGet.Body.String())
 		}
 		recPost := doReq(b.handler, http.MethodPost, "/api/v0/entities/resolve", fmt.Sprintf(`{"name":%q}`, seed.neoFnName), "")
-		if recPost.Code != http.StatusOK || !strings.Contains(recPost.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF resolve = %d %s, want core stub relay 200", recPost.Code, recPost.Body.String())
+		if recPost.Code != http.StatusServiceUnavailable || !strings.Contains(recPost.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF resolve = %d %s, want fail-closed 503 unconfigured", recPost.Code, recPost.Body.String())
 		}
-		if got := coreHits.Load(); got != before+2 {
-			t.Errorf("core hits = %d (was %d), want +2 forwards", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 

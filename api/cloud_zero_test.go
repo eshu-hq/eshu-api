@@ -138,7 +138,7 @@ func TestCloudZeroCoreAndTelemetry(t *testing.T) {
 		t.Fatalf("after 401s coreHits = %d, want 0", coreHits.Load())
 	}
 
-	// 3. Foreign bearer and session cookie explicitly relay to core with via="relay".
+	// 3. Foreign bearer and session cookie fail closed locally 401 with zero core contact.
 	for _, rt := range cloudZeroRoutes {
 		for _, rel := range []*http.Request{
 			waveReq(rt.method, rt.path, rt.body, "Bearer foreign-scoped-token", ""),
@@ -150,34 +150,28 @@ func TestCloudZeroCoreAndTelemetry(t *testing.T) {
 		} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, rel)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("relay %s %s = %d %q, want 200 core relay", rt.method, rt.path, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign %s %s = %d %q, want 401", rt.method, rt.path, rec.Code, rec.Body.String())
 			}
 		}
 	}
-	if want := int64(len(cloudZeroRoutes) * 2); coreHits.Load() != want {
-		t.Fatalf("relay coreHits = %d, want %d", coreHits.Load(), want)
+	if coreHits.Load() != 0 {
+		t.Fatalf("foreign creds coreHits = %d, want 0", coreHits.Load())
 	}
-	afterRelay := tel.snapshot()
-	if got := afterRelay.dispatches["cloud_inventory"][viaRelay][outcomeCoreOK]; got != 4 {
-		t.Errorf("cloud_inventory relay core_ok = %d, want 4", got)
-	}
-	if got := afterRelay.dispatches["infra"][viaRelay][outcomeCoreOK]; got != 2 {
-		t.Errorf("infra relay core_ok = %d, want 2", got)
-	}
-	if got := afterRelay.dispatches["iac"][viaRelay][outcomeCoreOK]; got != 2 {
-		t.Errorf("iac relay core_ok = %d, want 2", got)
+	afterForeign := tel.snapshot()
+	if got := afterForeign.dispatches["cloud_inventory"][viaRelay][outcomeCoreOK]; got != 0 {
+		t.Errorf("cloud_inventory relay core_ok = %d, want 0", got)
 	}
 }
 
 func TestCloudBudgetExpiryAnswersRetryable503(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	slow := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	})
-	srv := NewServer(core.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	for _, rt := range cloudZeroRoutes {
 		srv.WithWaveCompute(rt.lane, true).
 			WithWaveComputeHandler(rt.lane, slow).
@@ -287,13 +281,13 @@ func TestCloudOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 		}
 	}
 
-	// Positive control: restore DefaultTransport and verify flag OFF hits core once.
+	// Flag OFF fails closed locally with 503 and zero core hits.
 	http.DefaultTransport = original
-	offHandler := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	rec := httptest.NewRecorder()
 	offHandler.ServeHTTP(rec, waveReq(http.MethodGet, "/api/v0/cloud/inventory", "", "Bearer "+skeletonTestKey, ""))
-	if rec.Code != http.StatusOK || coreHits.Load() != 1 {
-		t.Fatalf("positive control flag OFF = %d hits=%d, want 200 and 1 core hit", rec.Code, coreHits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
+		t.Fatalf("flag OFF = %d %q hits=%d, want local 503 and 0 core hits", rec.Code, rec.Body.String(), coreHits.Load())
 	}
 }
 

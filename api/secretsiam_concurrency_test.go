@@ -36,7 +36,7 @@ func TestSecretsIAMConcurrentRequestsMatchSerial(t *testing.T) {
 	t.Parallel()
 
 	library := secretsIAMSeededMux(t, secretsIAMSeed())
-	_, handler, _, counter := secretsIAMServer(t, library, true)
+	_, handler, _ := secretsIAMServer(t, library, true)
 	targets := secretsIAMConcurrencyTargets()
 	baseline := map[string]string{}
 	for _, target := range targets {
@@ -62,7 +62,6 @@ func TestSecretsIAMConcurrentRequestsMatchSerial(t *testing.T) {
 	for e := range errs {
 		t.Error(e)
 	}
-	counter.AssertZero(t, "secrets-iam concurrent serve")
 }
 
 // TestSecretsIAMTwoInstancesAnswerIdentically builds two independent
@@ -71,8 +70,8 @@ func TestSecretsIAMConcurrentRequestsMatchSerial(t *testing.T) {
 func TestSecretsIAMTwoInstancesAnswerIdentically(t *testing.T) {
 	t.Parallel()
 
-	_, first, _, _ := secretsIAMServer(t, secretsIAMSeededMux(t, secretsIAMSeed()), true)
-	_, second, _, _ := secretsIAMServer(t, secretsIAMSeededMux(t, secretsIAMSeed()), true)
+	_, first, _ := secretsIAMServer(t, secretsIAMSeededMux(t, secretsIAMSeed()), true)
+	_, second, _ := secretsIAMServer(t, secretsIAMSeededMux(t, secretsIAMSeed()), true)
 	for _, in := range secretsIAMParityTargets() {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			a := serveSecretsIAMIdentical(first, in.target, accept, nil)

@@ -20,13 +20,12 @@ import (
 
 // acksProofHandler wires the lane ON over the production adapter and
 // core's real reader on a scripted database with class.
-func acksProofHandler(t *testing.T, class string) (http.Handler, *CoreCallCounter, *RecordingStoreSpans, *readerProofDB) {
+func acksProofHandler(t *testing.T, class string) (http.Handler, *RecordingStoreSpans, *readerProofDB) {
 	t.Helper()
 	store, db := readerProofStore(t, class)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithCollectorAcksCompute(true).WithCollectorAckStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithCollectorAcksCompute(true).WithCollectorAckStore(store)
 	rec := &RecordingStoreSpans{}
-	return withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset)), counter, rec, db
+	return withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset)), rec, db
 }
 
 // TestCollectorAcksProofRead is the P-READ proof: a shared-key ON
@@ -40,8 +39,8 @@ func TestCollectorAcksProofRead(t *testing.T) {
 
 	for class, statements := range map[string]int32{"permission_hidden": 2, "vendor.custom-fault": 3} {
 		const spans = 2
-		handler, counter, rec, db := acksProofHandler(t, class)
-		RunProof(t, handler, counter, rec, []ProofCase{
+		handler, rec, db := acksProofHandler(t, class)
+		RunProof(t, handler, rec, []ProofCase{
 			{
 				Name: "collector-acks local success " + class, Kind: ProofRead,
 				Requests:     []ProofRequest{{Method: http.MethodPost, Path: adminCollectorAcksQueryPath, Credential: "valid", Body: collectorAcksBody}},
@@ -66,8 +65,8 @@ func TestCollectorAcksProofRead(t *testing.T) {
 func TestCollectorAcksProofFlow(t *testing.T) {
 	t.Parallel()
 
-	handler, counter, rec, _ := acksProofHandler(t, "vendor.custom-fault")
-	RunProof(t, handler, counter, rec, []ProofCase{
+	handler, rec, _ := acksProofHandler(t, "vendor.custom-fault")
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "collector-acks ordered flow", Kind: ProofFlow,
 			Requests: []ProofRequest{
@@ -129,7 +128,7 @@ func TestCollectorAcksTelemetry(t *testing.T) {
 	} {
 		var buf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))
-		srv, _, _, _ := collectorAcksServer(t, tc.store, tel)
+		srv, _, _ := collectorAcksServer(t, tc.store, tel)
 		rec := httptest.NewRecorder()
 		srv.serveAdminCollectorAcksLocalAs(rec, collectorFailuresRequest(adminCollectorAcksQueryPath, tc.body, ""), tc.allowed)
 

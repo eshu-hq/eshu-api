@@ -171,7 +171,7 @@ func TestFixture_AuthG5aDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G5a routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
+	off := api.NewServer(g2FixtureKey)
 	g4Raw(off.Handler(""), g5aPost("control", g5aLoginPath, g5aLoginBody("g5a-nobody", g5aPassword, "", ""), g5aNoCred))
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)

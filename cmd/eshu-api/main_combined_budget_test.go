@@ -23,7 +23,7 @@ func TestHandlerCombinedReaderBudgetRefusesBoot(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "45")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := testHandler(t, srv)
 	if err == nil {
 		t.Fatal("build() error = nil, want a combined-budget boot refusal for 45+45")
@@ -44,7 +44,7 @@ func TestHandlerCombinedReaderBudgetLetsSmallPoolsThrough(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "5")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := testHandler(t, srv)
 	if err == nil {
 		t.Fatal("build() error = nil, want a dial failure on the unreachable DSN (the ceiling must let 5+5 through)")
@@ -64,7 +64,7 @@ func TestHandlerSinglePoolSkipsCombinedCeiling(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "45")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := testHandler(t, srv)
 	if err == nil {
 		t.Fatal("build() error = nil, want a dial failure on the unreachable DSN (single pool passes its own value)")

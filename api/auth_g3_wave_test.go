@@ -85,10 +85,9 @@ func TestAuthG3RouteTableIsTheNineReads(t *testing.T) {
 // answers exactly as a server without the library does, and the library
 // never runs.
 func TestAuthG3FlagOffKeepsLegacyLanes(t *testing.T) {
-	core := newCountingCore(t)
 	lib := &recordingLibrary{}
-	withLib := NewServer(core.srv.URL, skeletonTestKey).WithAuthG3Library(lib)
-	plain := NewServer(core.srv.URL, skeletonTestKey)
+	withLib := NewServer(skeletonTestKey).WithAuthG3Library(lib)
+	plain := NewServer(skeletonTestKey)
 	for _, p := range g3Probes() {
 		for _, c := range g2Credentials() {
 			got := g2Serve(withLib, p.method, p.path, c.apply)
@@ -105,8 +104,11 @@ func TestAuthG3FlagOffKeepsLegacyLanes(t *testing.T) {
 	if served := lib.served(); len(served) != 0 {
 		t.Fatalf("library served %v with the flag off, want nothing", served)
 	}
-	if core.calls.Load() == 0 {
-		t.Fatal("positive control: the flag-off legacy lanes never reached core; the core detector is broken")
+	ctrl := g2Serve(plain, g3Probes()[0].method, g3Probes()[0].path, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+	})
+	if ctrl.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-off control = %d %q, want local 503", ctrl.Code, ctrl.Body.String())
 	}
 }
 
@@ -117,7 +119,7 @@ func TestAuthG3FlagOffKeepsLegacyLanes(t *testing.T) {
 func TestAuthG3FlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	core := newCountingCore(t)
 	g2 := &recordingLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(g2)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(g2)
 	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
 	if g1.Code != http.StatusServiceUnavailable {
 		t.Fatalf("G1 reference = %d, want 503", g1.Code)
@@ -141,14 +143,12 @@ func TestAuthG3FlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	}
 }
 
-// TestAuthG3FlagOnNilCoreAnswersG1NilCore503 mirrors the G1 nil-core leg.
-func TestAuthG3FlagOnNilCoreAnswersG1NilCore503(t *testing.T) {
-	srv := NewServer("", skeletonTestKey).WithAuthCompute(true).WithAuthG3Library(&recordingLibrary{})
-	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
+func TestAuthG3FlagOnServesLibraryLocallyWithoutCore(t *testing.T) {
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG3Library(&recordingLibrary{})
 	for _, p := range g3Probes() {
 		got := g2Serve(srv, p.method, p.path, func(*http.Request) {})
-		if got.Code != http.StatusServiceUnavailable || got.Body.String() != g1.Body.String() {
-			t.Errorf("%s %s = %d %q, want the G1 nil-core 503 %q", p.method, p.path, got.Code, got.Body.String(), g1.Body.String())
+		if got.Code != http.StatusAccepted || got.Body.String() != g2LibraryBody {
+			t.Errorf("%s %s = %d %q, want 202 local library body", p.method, p.path, got.Code, got.Body.String())
 		}
 	}
 }
@@ -161,7 +161,7 @@ func TestAuthG3FlagOnNilCoreAnswersG1NilCore503(t *testing.T) {
 func TestAuthG3FlagOnServesLibraryVerbatim(t *testing.T) {
 	core := newCountingCore(t)
 	lib, g2 := &recordingLibrary{}, &recordingLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(g2).WithAuthG3Library(lib)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(g2).WithAuthG3Library(lib)
 	want := 0
 	for _, p := range g3Probes() {
 		for _, c := range g2Credentials() {
@@ -192,9 +192,9 @@ func TestAuthG3FlagOnServesLibraryVerbatim(t *testing.T) {
 // on, no other d3, LeafB, d8, or G2 route, no write on a G3 path, and no
 // unrelated route ever reaches the G3 library.
 func TestAuthG3FlagOnMountsNoOtherRoute(t *testing.T) {
-	core := newCountingCore(t)
+	_ = newCountingCore(t)
 	lib := &recordingLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(&recordingLibrary{}).WithAuthG3Library(lib)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(&recordingLibrary{}).WithAuthG3Library(lib)
 	key := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+skeletonTestKey) }
 	routes := append([]string(nil), d8Routes...)
 	routes = append(routes, authG2Routes...)
@@ -230,8 +230,8 @@ func TestAuthG3FlagOnMountsNoOtherRoute(t *testing.T) {
 func TestAuthG3ProviderConfigReadsStayRelayed(t *testing.T) {
 	core := newCountingCore(t)
 	g2, g3 := &recordingLibrary{}, &recordingLibrary{}
-	on := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(g2).WithAuthG3Library(g3)
-	off := NewServer(core.srv.URL, skeletonTestKey)
+	on := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(g2).WithAuthG3Library(g3)
+	off := NewServer(skeletonTestKey)
 	for _, path := range g3ProviderConfigReads {
 		for _, spelled := range []string{path, path + "/"} {
 			for _, c := range g2Credentials() {
@@ -249,11 +249,11 @@ func TestAuthG3ProviderConfigReadsStayRelayed(t *testing.T) {
 	if n := core.calls.Load(); n != 0 {
 		t.Fatalf("core calls = %d with the flag on, want 0", n)
 	}
-	g2Serve(off, http.MethodGet, g3ProviderConfigReads[0], func(r *http.Request) {
+	ctrl := g2Serve(off, http.MethodGet, g3ProviderConfigReads[0], func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
 	})
-	if core.calls.Load() == 0 {
-		t.Fatal("positive control: the flag-off provider-config read never reached core")
+	if ctrl.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-off provider-config control = %d %q, want local 503", ctrl.Code, ctrl.Body.String())
 	}
 }
 
@@ -266,7 +266,7 @@ func TestAuthG3FlagOnFilesLocalOutcomes(t *testing.T) {
 	tel := NewTelemetry(discardLogger())
 	const path = "/api/v0/auth/admin/roles"
 	family := classifyFamily(path)
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG3Library(&recordingLibrary{})
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG3Library(&recordingLibrary{})
 	g2Serve(srv, http.MethodGet, path, func(*http.Request) {})
 	srv.WithAuthG3Library(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "1")

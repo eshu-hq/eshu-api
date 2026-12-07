@@ -64,13 +64,12 @@ func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core 
 			targets = append(targets, entry.Path+"/")
 		}
 		for _, target := range targets {
-			before := core.hits
 			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("%s: %d %s, want the forwarded core answer", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: %d %s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
 			}
-			if core.hits != before+1 {
-				t.Errorf("%s: core hits %d -> %d, want one forward", target, before, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s: core hits = %d, want 0", target, core.hits)
 			}
 		}
 	}
@@ -91,7 +90,7 @@ func packageRegistryForwardHarness(t *testing.T, compute bool) (http.Handler, *s
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithPackageRegistryCompute(compute).WithPackageRegistryLibrary(library).
 		WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true)
 	return srv.Handler(DefaultV0Sunset), core, library
@@ -185,13 +184,12 @@ func TestPackageRegistryFlagOnLeavesOtherFamiliesForwarding(t *testing.T) {
 			t.Fatalf("%s: wave family %q, want a family other than package_registry or repositories", path, family)
 		}
 		for _, target := range []string{path, path + "/"} {
-			before := core.hits
 			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("%s: %d %s, want the forwarded core answer", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: %d %s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
 			}
-			if core.hits != before+1 {
-				t.Errorf("%s: core hits %d -> %d, want one forward", target, before, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s: core hits = %d, want 0", target, core.hits)
 			}
 		}
 	}
@@ -216,7 +214,7 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 	defer upstream.Close()
 	repos := &countingLibrary{body: `{"repos":true}`}
 	pkgs := &countingLibrary{body: `{"pkgs":true}`}
-	handler := NewServer(upstream.URL, skeletonTestKey).
+	handler := NewServer(skeletonTestKey).
 		WithRepositoriesCompute(true).WithRepositoriesLibrary(repos).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).
 		WithPackageRegistryCompute(true).WithPackageRegistryLibrary(pkgs).
@@ -240,7 +238,7 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 // the given readiness and a telemetry sink.
 func packageRegistryLocalServer(coreURL string, library http.Handler, graphReady, dbReady bool) (*Server, *Telemetry) {
 	tel := NewTelemetry(nil)
-	srv := NewServer(coreURL, skeletonTestKey).WithTelemetry(tel).WithPackageRegistryCompute(true).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithPackageRegistryCompute(true).
 		WithPackageRegistryGraphReady(graphReady).WithPackageRegistryDBReady(dbReady)
 	if library != nil {
 		srv.WithPackageRegistryLibrary(library)
@@ -267,16 +265,16 @@ func TestPackageRegistryLocalAsMatrix(t *testing.T) {
 		return tel.snapshot().dispatches["package_registry"][viaNative]
 	}
 
-	t.Run("unconfigured origin", func(t *testing.T) {
+	t.Run("standalone serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		srv, tel := packageRegistryLocalServer("", &countingLibrary{body: `{}`}, true, true)
 		rec := httptest.NewRecorder()
 		srv.servePackageRegistryLocalAs(rec, newReq(), true, false)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
-			t.Errorf("got %d %s, want the unconfigured-origin 503", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Errorf("got %d %s, want 200", rec.Code, rec.Body.String())
 		}
-		if got := outcomes(tel)[outcomeLocal503]; got != 1 {
-			t.Errorf("local_503 = %d, want 1", got)
+		if got := outcomes(tel)[outcomeLocalOK]; got != 1 {
+			t.Errorf("local_ok = %d, want 1", got)
 		}
 	})
 

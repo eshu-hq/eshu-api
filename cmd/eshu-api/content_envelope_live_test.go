@@ -167,28 +167,34 @@ func (h *contentLive) envelopedDifferential(t *testing.T, tc contentDifferential
 }
 
 // assertContentFlippedRow sends tc, built by post, to a server with no
-// content wiring and to the flag-off and flag-on servers, asserts one
-// forward off, the library alone on, and the same bytes from all three,
+// content wiring, to the flag-off server, and to the flag-on server,
+// asserts fail-closed 503 unconfigured when bare or OFF (zero core and
+// library hits), matches the reference mux byte for byte on flag-ON,
 // and returns the flag-on answer.
-func assertContentFlippedRow(t *testing.T, bare, off, on *contentDest, tc contentDifferentialCase, post func(path, body string) *http.Request) contentAnswer {
+func assertContentFlippedRow(t *testing.T, bare, off, on *contentDest, reference http.Handler, tc contentDifferentialCase, post func(path, body string) *http.Request) contentAnswer {
 	t.Helper()
 	accept := post(tc.path, tc.body).Header.Get("Accept")
-	want, _, _ := bare.serve(post(tc.path, tc.body))
+	reqWant := post(tc.path, tc.body)
+	reqWant.Header.Set("X-Correlation-ID", contentDestCorrelationID)
+	want := contentAnswerOf(serveContentLive(coreAPIChain(reference, api.DefaultV0Sunset), reqWant))
+	if want.status != tc.want {
+		t.Errorf("reference POST %s %s (Accept %q) = %d, want %d", tc.path, tc.body, accept, want.status, tc.want)
+	}
+	gotBare, bareCore, bareLibrary := bare.serve(post(tc.path, tc.body))
+	if gotBare.status != http.StatusServiceUnavailable || !strings.Contains(gotBare.body, "unconfigured") || bareCore != 0 || bareLibrary != 0 {
+		t.Errorf("bare POST %s %s = %d %q (core %d library %d), want 503 unconfigured / 0 / 0", tc.path, tc.body, gotBare.status, gotBare.body, bareCore, bareLibrary)
+	}
 	gotOff, offCore, offLibrary := off.serve(post(tc.path, tc.body))
+	if gotOff.status != http.StatusServiceUnavailable || !strings.Contains(gotOff.body, "unconfigured") || offCore != 0 || offLibrary != 0 {
+		t.Errorf("OFF POST %s %s (Accept %q) = %d %q (core %d library %d), want 503 unconfigured / 0 / 0", tc.path, tc.body, accept, gotOff.status, gotOff.body, offCore, offLibrary)
+	}
 	gotOn, onCore, onLibrary := on.serve(post(tc.path, tc.body))
-	if offCore != 1 || offLibrary != 0 {
-		t.Errorf("OFF POST %s %s (Accept %q): core %d library %d, want the one forward", tc.path, tc.body, accept, offCore, offLibrary)
-	}
-	if d := diffContentAnswers(gotOff, want); d != "" || gotOff.status != tc.want {
-		t.Errorf("OFF POST %s %s (Accept %q) = %d, want %d byte for byte as no wiring: %s", tc.path, tc.body, accept, gotOff.status, tc.want, d)
-	}
 	if onCore != 0 || onLibrary != 1 {
 		t.Errorf("ON POST %s %s (Accept %q): core %d library %d, want the library only", tc.path, tc.body, accept, onCore, onLibrary)
 	}
-	if d := diffContentAnswers(gotOn, gotOff); d != "" {
-		t.Errorf("ON POST %s %s (Accept %q) = %d, differs from the forward: %s", tc.path, tc.body, accept, gotOn.status, d)
+	if d := diffContentAnswers(gotOn, want); d != "" {
+		t.Errorf("ON POST %s %s (Accept %q) = %d, differs from reference: %s", tc.path, tc.body, accept, gotOn.status, d)
 	}
-	assertContentV0Deprecation(t, "OFF", tc.path, gotOff)
 	assertContentV0Deprecation(t, "ON", tc.path, gotOn)
 	return gotOn
 }

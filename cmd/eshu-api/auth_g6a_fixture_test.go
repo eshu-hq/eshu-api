@@ -72,7 +72,7 @@ func TestFixture_AuthG6aDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G6a routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
+	off := api.NewServer(g2FixtureKey)
 	g6aDo(t, off.Handler(""), p.dest.owner, g6aCase(http.MethodPost, "/api/v0/auth/admin/role-assignments", g6aGrantBody(g6aMember, "r-reader"),
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
 	if n := calls.Load(); n != 1 {

@@ -101,7 +101,7 @@ func suppReset(t *testing.T, db *retireLiveDB) {
 // the suppression lane wired write-ready.
 func bootSuppressionLane(t *testing.T, coreURL string, env map[string]string) *boot {
 	t.Helper()
-	b, logs := bootRetireLane(t, coreURL, env)
+	b, logs := bootRetireLane(t, env)
 	if !strings.Contains(logs.String(), `"msg":"supply-chain suppression compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE","write_ready":true`) {
 		t.Fatalf("lane not wired write-ready; logs:\n%s", logs.String())
 	}
@@ -150,9 +150,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 		}
 	})
 
-	core := screamingCore(t)
-	defer core.Close()
-	b := bootSuppressionLane(t, core.URL, suppressionLiveEnv(db.roleDSN(writer, "auto")))
+	b := bootSuppressionLane(t, "", suppressionLiveEnv(db.roleDSN(writer, "auto")))
 
 	t.Run("idempotency and generations", func(t *testing.T) {
 		suppReset(t, db)
@@ -224,7 +222,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 
 	t.Run("store down after boot", func(t *testing.T) {
 		suppReset(t, db)
-		b2 := bootSuppressionLane(t, core.URL, suppressionLiveEnv(db.roleDSN(writer, "auto")))
+		b2 := bootSuppressionLane(t, "", suppressionLiveEnv(db.roleDSN(writer, "auto")))
 		if rec := suppPostLive(b2.handler, "key", suppLivePath, suppBody("down-1", "alive"), ""); rec.Code != http.StatusCreated {
 			t.Fatalf("pre-down create = %d %q, want 201", rec.Code, rec.Body.String())
 		}
@@ -240,7 +238,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 		env := suppressionLiveEnv(db.roleDSN(writer, "auto"))
 		env[api.SupplyChainComputeEnvVar] = "true"
 		env[supplyread.DSNEnv] = db.roleDSN(reader, "auto")
-		b3 := bootSuppressionLane(t, core.URL, env)
+		b3 := bootSuppressionLane(t, "", env)
 		if rec := bootScannerIdentical(b3.handler, "key", "/api/v0/supply-chain/vulnerability-scanner/contract", ""); rec.Code != http.StatusOK {
 			t.Fatalf("scanner with both flags = %d %q, want the local contract", rec.Code, rec.Body.String())
 		}
@@ -259,14 +257,14 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 		defer relay.Close()
 		env := suppressionLiveEnv(db.roleDSN(writer, "auto"))
 		env[api.SupplyChainSuppressionComputeEnvVar] = ""
-		b4, _ := bootRetireLane(t, relay.URL, env)
+		b4, _ := bootRetireLane(t, env)
 		if b4.supplyChainSuppressionWriter.db != nil || slices.Contains(closerNames(b4), supplyChainSuppressionWritePoolCloser) {
 			t.Fatal("flag off opened the writer pool (writer env must stay unread)")
 		}
-		for i, target := range []string{suppLivePath, suppLivePath + "/"} {
+		for _, target := range []string{suppLivePath, suppLivePath + "/"} {
 			got := suppPostLive(b4.handler, "key", target, suppBody("off-1", "off"), "")
-			if got.Code != http.StatusOK || got.Body.String() != `{"relayed":true}` || coreHits.Load() != int64(i+1) {
-				t.Errorf("OFF %s = %d %s hits %d, want the relayed core answer", target, got.Code, got.Body.String(), coreHits.Load())
+			if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+				t.Errorf("OFF %s = %d %s hits %d, want fail-closed 503 unconfigured / 0", target, got.Code, got.Body.String(), coreHits.Load())
 			}
 		}
 	})

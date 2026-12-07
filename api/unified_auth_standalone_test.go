@@ -201,7 +201,7 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 	store := standaloneAdminStore{}
 	authProviders := standaloneAuthProviderStore{}
 
-	srv := NewServer("", sharedKey).
+	srv := NewServer(sharedKey).
 		WithTelemetry(nil).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(deps).
@@ -250,7 +250,6 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		WithCodeTopicsInvestigateCompute(true).WithCodeTopicsInvestigateHandler(echoMux).
 		WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(echoMux)
 
-	coreCounter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	// Shared key reaches every wave family locally with zero core calls & zero nil-core 503s.
@@ -403,7 +402,6 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 
 	// Public & pre-auth credential-less routes succeed with zero bearer token and zero core calls.
 	t.Run("public_and_login_routes_unauthenticated", func(t *testing.T) {
-		beforeCore := coreCounter.Calls()
 		for _, pub := range []struct {
 			method string
 			path   string
@@ -430,9 +428,6 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 				t.Fatalf("public %s %s = %d %q, want 200", pub.method, pub.path, rec.Code, rec.Body.String())
 			}
 		}
-		if got := coreCounter.Calls(); got != beforeCore {
-			t.Fatalf("public routes triggered %d core calls, want 0", got-beforeCore)
-		}
 	})
 
 	// Standalone /readyz reflects localReadyCheck errors cleanly.
@@ -442,42 +437,27 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 	if badReady.Code != http.StatusServiceUnavailable {
 		t.Fatalf("standalone /readyz with failing localReadyCheck = %d, want 503", badReady.Code)
 	}
-
-	if gotCalls := coreCounter.Calls(); gotCalls != 0 {
-		t.Fatalf("forwardToCore called %d times in standalone unified auth mode, want 0", gotCalls)
-	}
 }
 
 // TestUnifiedAuthHybridReadyz proves hybrid unified-auth mode (non-nil core
 // origin) checks BOTH localReadyCheck and the core TCP dial on /readyz.
-func TestUnifiedAuthHybridReadyz(t *testing.T) {
+func TestUnifiedAuthLocalReadyz(t *testing.T) {
 	t.Parallel()
 
-	core := httptest.NewServer(http.NotFoundHandler())
-	t.Cleanup(core.Close)
-
-	srv := NewServer(core.URL, "shared-key").WithUnifiedAuth(true).WithTelemetry(nil)
+	srv := NewServer("shared-key").WithUnifiedAuth(true).WithTelemetry(nil)
 	h := srv.Handler(DefaultV0Sunset)
 
 	srv.WithLocalReadyCheck(func(context.Context) error { return nil })
 	okRec := httptest.NewRecorder()
 	h.ServeHTTP(okRec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if okRec.Code != http.StatusOK {
-		t.Fatalf("hybrid /readyz healthy local+core = %d %q, want 200", okRec.Code, okRec.Body.String())
+		t.Fatalf("/readyz healthy local = %d %q, want 200", okRec.Code, okRec.Body.String())
 	}
 
 	srv.WithLocalReadyCheck(func(context.Context) error { return errors.New("local auth pool down") })
 	badLocal := httptest.NewRecorder()
 	h.ServeHTTP(badLocal, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if badLocal.Code != http.StatusServiceUnavailable {
-		t.Fatalf("hybrid /readyz failing localReadyCheck = %d %q, want 503", badLocal.Code, badLocal.Body.String())
-	}
-
-	srv.WithLocalReadyCheck(func(context.Context) error { return nil })
-	core.Close()
-	badCore := httptest.NewRecorder()
-	h.ServeHTTP(badCore, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	if badCore.Code != http.StatusServiceUnavailable {
-		t.Fatalf("hybrid /readyz dead core = %d %q, want 503", badCore.Code, badCore.Body.String())
+		t.Fatalf("/readyz failing localReadyCheck = %d %q, want 503", badLocal.Code, badLocal.Body.String())
 	}
 }

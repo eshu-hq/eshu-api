@@ -3,10 +3,7 @@
 
 package api
 
-import (
-	"crypto/subtle"
-	"net/http"
-)
+import "net/http"
 
 // Session-resolver tier-C dispatch clones (Refs eshu-hq/eshu#9669, part
 // of #6707; pins minted as SessionResolver, BrowserSession,
@@ -179,12 +176,6 @@ func (s *Server) d8WriteThrough(w http.ResponseWriter, r *http.Request) {
 // the permanent 503 when no core origin is configured, so the native
 // routes can never dereference an unconfigured origin.
 func (s *Server) d8WriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A deny
 	// never dispatches: it files the denied outcome on the native lane.
@@ -201,7 +192,9 @@ func (s *Server) d8WriteThroughAs(w http.ResponseWriter, r *http.Request, allSco
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(family, decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // d8FamilyDenyMessage is the single deny shape for the D8 lane: the
@@ -234,88 +227,15 @@ func authorizeD8(allScopes bool) bool {
 // the standing dest 401 with zero core contact. An empty configured key
 // fails closed like RequireAuth.
 func (s *Server) d8Gate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.unifiedAuth {
-			s.serveUnifiedGate(w, r, next)
-			return
-		}
-		if s.apiKey == "" {
-			WriteUnauthorized(w, r)
-			return
-		}
-		if got, ok := bearerKey(r); ok {
-			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			// A non-key Bearer [REDACTED] a foreign credential class (scoped
-			// token, OIDC): relay explicitly so core judges it.
-			s.d8RelayExplicit(w, r)
-			return
-		}
-		if hasSessionCookie(r) {
-			// A session-cookie-shaped Cookie without a Bearer [REDACTED] a
-			// browser-session caller: relay explicitly so core judges it.
-			// Junk cookies fall through to the standing 401 below.
-			s.d8RelayExplicit(w, r)
-			return
-		}
-		WriteUnauthorized(w, r)
-	})
-}
-
-// d8RelayExplicit forwards one D8 call carrying an unresolvable
-// credential class to the same core route and relays core bytes
-// untouched on the relay lane. The instrumented middleware files the
-// lane from the record, so the gate flips the record lane before
-// forwarding; direct (uninstrumented) calls already carry the relay
-// lane through forwardToCore.
-func (s *Server) d8RelayExplicit(w http.ResponseWriter, r *http.Request) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.via = viaRelay
-	}
-	if s.core == nil {
-		s.dispatchOutcome(r, viaRelay, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaRelay)
+	return s.requireAuthGate(next)
 }
 
 // d8PublicWriteThrough is the tier-C clone for the 4 pre-auth public
-// D8 routes (C-c1 carve-out grade): each request crosses an explicit
-// public per-route registration outside every gate instead of the
-// generic byte-relay, with no dest-side gate at all — a fresh caller
-// has no session, Bearer [REDACTED], or prior credential to present.
-// The shape is HTTP write-through — method, path, query, headers, and
-// body forward to the same core route, and core bytes come back
-// unmodified — because every trust decision stays core-side: core's
-// AuthMiddleware public-path bypass plus the per-request re-proofs the
-// core handlers run (current-password and MFA re-proof on rotate, the
-// invite-code proof on accept, the break-glass code proof on session)
-// still run on every forwarded request.
-//
-// Dest adds no validation and keeps no state. The credential bodies
-// (passwords, invite codes, break-glass codes, TOTP proofs) cross as
-// opaque bytes — never parsed, logged, or telemetered — the dest shared
-// key is never injected as Authorization on these routes (forwardToCore
-// clones the caller headers and invents none), the core's Set-Cookie
-// answers relay unmodified, and a forwarded POST is never retried.
-//
-// Governance audit stays core-side on forwarded requests: the in-tree
-// local-identity handlers emit audit (identity-authentication,
-// password rotation, invitation acceptance, break-glass) from inside
-// the core handlers that still run on every forwarded request, so
-// write-through keeps every audit event core-side with no gap. Dest
-// emits none. A family whose handlers emit audit must never be
-// re-implemented dest-side without a versioned audit-append contract;
-// this lane re-implements nothing.
+// d8PublicWriteThrough fails closed locally with 503 backend_unavailable
+// whenever the local G5 auth compute lane is off or unconfigured; zero
+// core HTTP relay exists after ADR-0002 Phase P8.
 func (s *Server) d8PublicWriteThrough(w http.ResponseWriter, r *http.Request) {
-	if s.core == nil {
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }

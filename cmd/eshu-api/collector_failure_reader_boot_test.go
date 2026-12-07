@@ -57,7 +57,7 @@ var compatibleReport = coreserve.AdminMutationSchemaReport{LedgerRead: true, Mig
 func newTestReaderRuntime(t *testing.T, getenv func(string) string) (*collectorFailureReaderRuntime, *boot, *bytes.Buffer, *readerProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newCollectorFailureReaderRuntime(b, srv, getenv, log)
 	calls := &readerProbeCalls{}
@@ -319,9 +319,7 @@ func TestCollectorFailureReaderReusesBootTelemetry(t *testing.T) {
 // connect leaves both lanes unconfigured (one error line each, the local
 // 503, no forward), and the pool is on the drain list.
 func TestBuildCollectorFailureLanesShareOneReader(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, map[string]string{
+	b, logs := bootRetireLane(t, map[string]string{
 		api.CollectorFailuresQueryComputeEnvVar: "true",
 		api.CollectorAcksQueryComputeEnvVar:     "true",
 		failureread.DSNEnv:                      readerDSN,
@@ -354,9 +352,7 @@ func TestBuildCollectorFailureLanesShareOneReader(t *testing.T) {
 // TestBuildRefusesInvalidReaderConfiguration pins the boot refusal: an ON
 // lane with a ceiling but no reader DSN refuses build() and opens nothing.
 func TestBuildRefusesInvalidReaderConfiguration(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	_, _, err := tryBootRetireLane(t, core.URL, map[string]string{
+	_, _, err := tryBootRetireLane(t, map[string]string{
 		api.CollectorAcksQueryComputeEnvVar:     "true",
 		api.CollectorFailuresQueryComputeEnvVar: "",
 		failureread.DSNEnv:                      "",

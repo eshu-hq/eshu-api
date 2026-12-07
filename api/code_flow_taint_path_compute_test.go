@@ -58,7 +58,7 @@ func codeFlowTaintScriptedHandler(t *testing.T, queryErr error) (http.Handler, *
 // codeFlowTaintServer builds a server with the taint lane ON over
 // handler, a live stub core, and a counting transport. A nil
 // handler leaves the lane unconfigured.
-func codeFlowTaintServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeFlowTaintServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -68,12 +68,11 @@ func codeFlowTaintServer(t *testing.T, handler http.Handler, tel *Telemetry) (*S
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeFlowTaintPathCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeFlowTaintPathCompute(true)
 	if handler != nil {
 		srv.WithCodeFlowTaintPathHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeFlowTaintReferenceAnswer is what the pinned coreserve
@@ -149,7 +148,7 @@ func TestCodeFlowTaintPathOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowTaintScriptedHandler(t, nil)
-	_, production, core, counter := codeFlowTaintServer(t, handler, nil)
+	_, production, core := codeFlowTaintServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -173,7 +172,6 @@ func TestCodeFlowTaintPathOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "taint-path ON success")
 
 	slash := serveCodeFlowCfg(production, codeFlowTaintPathPath+"/", codeFlowCfgCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -188,25 +186,22 @@ func TestCodeFlowTaintPathOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowTaintScriptedHandler(t, nil)
-	srv, production, core, counter := codeFlowTaintServer(t, handler, nil)
+	srv, production, core := codeFlowTaintServer(t, handler, nil)
 	srv.WithCodeFlowTaintPathCompute(false)
 
 	off := serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowParityBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeFlowTaintPathCompute(true)
-	if on := serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeFlowTaintPathCompute(false)
 	back := serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowParityBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -218,7 +213,7 @@ func TestCodeFlowTaintPathOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeFlowTaintPathOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeFlowTaintServer(t, nil, nil)
+	_, production, core := codeFlowTaintServer(t, nil, nil)
 	rec := serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -228,7 +223,7 @@ func TestCodeFlowTaintPathOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	nilHandler := codeFlowTaintHandler(t, nil)
-	_, production, core, _ = codeFlowTaintServer(t, nilHandler, nil)
+	_, production, core = codeFlowTaintServer(t, nilHandler, nil)
 	rec = serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"code-flow store is unavailable"`) || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("nil reader = %d %q Retry-After %q, want core's permanent 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -255,14 +250,13 @@ func TestCodeFlowTaintPathProofRead(t *testing.T) {
 		t.Fatalf("MountCodeFlowTaintPath: %v", err)
 	}
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeFlowTaintPathCompute(true).
 		WithCodeFlowTaintPathHandler(mux)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "taint-path local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeFlowTaintPathPath, Credential: "valid", Body: codeFlowCfgCanonicalBody}},
@@ -292,7 +286,7 @@ func TestCodeFlowTaintPathOnCoreOrder(t *testing.T) {
 		{"name selector", `{"repo_id":"my-repo"}`},
 	} {
 		handler, db := codeFlowTaintScriptedHandler(t, nil)
-		_, production, core, counter := codeFlowTaintServer(t, handler, nil)
+		_, production, core := codeFlowTaintServer(t, handler, nil)
 		want := codeFlowTaintReferenceAnswer(t, tc.body, "", nil)
 		rec := serveCodeFlowCfg(production, codeFlowTaintPathPath, tc.body, "")
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
@@ -304,7 +298,6 @@ func TestCodeFlowTaintPathOnCoreOrder(t *testing.T) {
 		if db.queries.Load() != 0 || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -319,7 +312,7 @@ func TestCodeFlowTaintPathBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeFlowTaintServer(t, silent, tel)
+	srv, _, core := codeFlowTaintServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeFlowTaintPathPath, codeFlowCfgCanonicalBody, "").WithContext(ctx)
@@ -352,7 +345,7 @@ func TestCodeFlowTaintPathBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeFlowTaintPathUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeFlowTaintServer(t, nil, nil)
+	_, production, _ := codeFlowTaintServer(t, nil, nil)
 	rec := serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -374,7 +367,7 @@ func TestCodeFlowTaintPathDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowTaintScriptedHandler(t, nil)
-	srv, _, core, _ := codeFlowTaintServer(t, handler, nil)
+	srv, _, core := codeFlowTaintServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeFlowTaintPathLocalAs(rec, codeFlowCfgRequest(codeFlowTaintPathPath, codeFlowCfgCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeFlowFamilyDenyMessage) {

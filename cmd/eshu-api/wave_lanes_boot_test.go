@@ -13,7 +13,6 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -55,13 +54,6 @@ func waveBootReq(method, path, body, auth string) *http.Request {
 func TestWaveComputeBootOffReadsOnlyFlags(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer core.Close()
-
 	env := &recordingEnv{vars: map[string]string{"UNRELATED_VAR": "ignored"}}
 	wirers := map[api.WaveComputeLane]waveLaneWirer{}
 	var wantFlags []string
@@ -72,7 +64,7 @@ func TestWaveComputeBootOffReadsOnlyFlags(t *testing.T) {
 			return nil, nil, nil
 		}
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Getenv: env.get}); err != nil {
 		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
 	}
@@ -86,12 +78,9 @@ func TestWaveComputeBootOffReadsOnlyFlags(t *testing.T) {
 	for _, tc := range waveBootRoutes {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, waveBootReq(tc.method, tc.path, tc.body, "Bearer key"))
-		if rec.Code != http.StatusAccepted {
-			t.Fatalf("OFF %s %s = %d, want 202 core forward", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s %s = %d %q, want local unconfigured 503", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
-	}
-	if coreHits.Load() != int64(len(waveBootRoutes)) {
-		t.Fatalf("OFF core hits = %d, want %d", coreHits.Load(), len(waveBootRoutes))
 	}
 }
 
@@ -103,10 +92,8 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 
 	t.Run("no wirer leaves lane unconfigured 503", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
 		log, buf := bootLog()
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{}, waveLaneBootDeps{Getenv: envOn, Log: log}); err != nil {
 			t.Fatalf("boot error = %v", err)
 		}
@@ -129,21 +116,18 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 			{"missing_list", []string{"reader pool (ESHU_API_KUBERNETES_READ_DSN)"}},
 			{"nil_handler", nil},
 		} {
-			core := screamingCore(t)
 			log, buf := bootLog()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			wirers := map[api.WaveComputeLane]waveLaneWirer{
 				api.WaveLaneKubernetes: func(waveLaneBootDeps) (http.Handler, []string, error) {
 					return nil, tc.missing, nil
 				},
 			}
 			if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Getenv: envOn, Log: log}); err != nil {
-				core.Close()
 				t.Fatalf("%s: err = %v", tc.name, err)
 			}
 			rec := httptest.NewRecorder()
 			srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, waveBootReq(http.MethodGet, "/api/v0/kubernetes/correlations", "", "Bearer key"))
-			core.Close()
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(buf.String(), `"level":"ERROR"`) {
 				t.Fatalf("%s: status=%d logs=%s, want 503 and error log", tc.name, rec.Code, buf.String())
 			}
@@ -152,7 +136,7 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 
 	t.Run("wirer error refuses boot without leaking env", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneKubernetes: func(deps waveLaneBootDeps) (http.Handler, []string, error) {
 				if deps.Getenv("SECRET_DSN") == "" {
@@ -169,10 +153,8 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 
 	t.Run("wired handler serves locally with zero core calls", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
 		log, buf := bootLog()
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneKubernetes: func(waveLaneBootDeps) (http.Handler, []string, error) {
 				return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -196,7 +178,7 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 
 	t.Run("nil getenv defaults cleanly", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{}, waveLaneBootDeps{}); err != nil {
 			t.Fatalf("applyWaveComputeLanes with nil getenv/log = %v", err)
 		}
@@ -257,7 +239,7 @@ func TestHandlerWaveComputeBinaryBuildErrorRefusesBoot(t *testing.T) {
 		}
 	}()
 
-	if _, err := newServer("https://core:8443", "key", nil).build(); err == nil || !strings.Contains(err.Error(), api.KubernetesComputeEnvVar) {
+	if _, err := newServer("key", nil).build(); err == nil || !strings.Contains(err.Error(), api.KubernetesComputeEnvVar) {
 		t.Fatalf("build() error = %v, want refusal naming %s", err, api.KubernetesComputeEnvVar)
 	}
 }
@@ -266,8 +248,6 @@ func TestHandlerWaveComputeBinaryBuildOutcome(t *testing.T) {
 	for _, tc := range waveBootRoutes {
 		for _, flagVal := range []string{"1", "true"} {
 			t.Run(string(tc.lane)+"="+flagVal, func(t *testing.T) {
-				core := screamingCore(t)
-				defer core.Close()
 				for _, lane := range api.WaveComputeLanes() {
 					t.Setenv(api.WaveComputeEnvVar(lane), "")
 				}
@@ -278,7 +258,7 @@ func TestHandlerWaveComputeBinaryBuildOutcome(t *testing.T) {
 				t.Setenv("ESHU_COLLECTOR_INSTANCES_JSON", "")
 				t.Setenv("ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID", "")
 
-				handler, err := testHandler(t, newServer(core.URL, "key", nil))
+				handler, err := testHandler(t, newServer("key", nil))
 				if err != nil {
 					t.Fatalf("build() error = %v", err)
 				}
@@ -299,22 +279,11 @@ func TestHandlerWaveComputeBinaryBuildOutcome(t *testing.T) {
 					t.Fatalf("%s=%s keyless = %d, want 401", api.WaveComputeEnvVar(tc.lane), flagVal, unauthRec.Code)
 				}
 
-				// Foreign credential still relays to core (verified with live stub core).
-				var foreignHits atomic.Int64
-				relayCore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					foreignHits.Add(1)
-					w.WriteHeader(http.StatusOK)
-					_, _ = io.WriteString(w, `{"relayed":true}`)
-				}))
-				defer relayCore.Close()
-				relayH, err := testHandler(t, newServer(relayCore.URL, "key", nil))
-				if err != nil {
-					t.Fatalf("build(relayCore) error = %v", err)
-				}
+				// Without unified auth, foreign credential fails closed with 401.
 				foreignRec := httptest.NewRecorder()
-				relayH.ServeHTTP(foreignRec, waveBootReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
-				if foreignRec.Code != http.StatusOK || foreignHits.Load() != 1 {
-					t.Fatalf("%s=%s foreign bearer = %d hits=%d, want 200 core relay", api.WaveComputeEnvVar(tc.lane), flagVal, foreignRec.Code, foreignHits.Load())
+				handler.ServeHTTP(foreignRec, waveBootReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
+				if foreignRec.Code != http.StatusUnauthorized {
+					t.Fatalf("%s=%s foreign bearer = %d %q, want 401", api.WaveComputeEnvVar(tc.lane), flagVal, foreignRec.Code, foreignRec.Body.String())
 				}
 			})
 		}

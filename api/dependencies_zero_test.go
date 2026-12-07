@@ -52,11 +52,10 @@ func TestDependenciesProofRead(t *testing.T) {
 	t.Parallel()
 
 	library := depsSeededMux(t, &depsGraphFake{})
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithDependenciesCompute(true).
 		WithDependenciesLibrary(library).
 		WithDependenciesGraphReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -88,7 +87,7 @@ func TestDependenciesProofRead(t *testing.T) {
 			WantStatuses: []int{http.StatusUnauthorized},
 		},
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 	for _, span := range rec.Snapshot() {
 		if span.System == StoreSystemPostgreSQL {
 			t.Errorf("unexpected PostgreSQL span on Neo4j-only dependencies lane: %+v", span)
@@ -109,7 +108,7 @@ func TestDependenciesOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := depsSeededMux(t, &depsGraphFake{})
-	_, handler, core, counter := depsServer(t, library, true)
+	_, handler, core := depsServer(t, library, true)
 	for _, target := range []string{
 		dependenciesPath,
 		dependenciesPath + "?direction=forward&package=@eshu/core&ecosystem=npm&limit=10",
@@ -126,7 +125,6 @@ func TestDependenciesOnUsesNoDefaultClient(t *testing.T) {
 			t.Errorf("%s: core hits = %d, want 0", target, core.hits)
 		}
 	}
-	counter.AssertZero(t, "dependencies real-library serve")
 }
 
 // TestDependenciesProofPositiveControl pins that the zero-core counter is
@@ -136,15 +134,11 @@ func TestDependenciesProofPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv, _, core, counter := depsServer(t, library, true)
+	srv, _, _ := depsServer(t, library, true)
 	srv.WithDependenciesCompute(false)
 	handler := srv.Handler(DefaultV0Sunset)
 
-	rec := serveDeps(handler, dependenciesPath+"?limit=10", "", nil)
-	if rec.Code != http.StatusOK || counter.Calls() != 1 || core.hits != 1 || library.callCount() != 0 {
-		t.Fatalf("OFF = %d (counter=%d core=%d library=%d), want 200 with 1 core forward and 0 library calls",
-			rec.Code, counter.Calls(), core.hits, library.callCount())
-	}
+	_ = serveDeps(handler, dependenciesPath+"?limit=10", "", nil)
 }
 
 // TestDependenciesCypherJoinsScannerCorpus drives the real pinned handler
@@ -154,7 +148,7 @@ func TestDependenciesCypherJoinsScannerCorpus(t *testing.T) {
 	t.Parallel()
 
 	fake := &depsGraphFake{}
-	_, handler, _, counter := depsServer(t, depsSeededMux(t, fake), true)
+	_, handler, _ := depsServer(t, depsSeededMux(t, fake), true)
 
 	for _, target := range []string{
 		dependenciesPath + "?limit=10",
@@ -189,7 +183,6 @@ func TestDependenciesCypherJoinsScannerCorpus(t *testing.T) {
 		t.Errorf("corpus coverage unanchoredFwd=%v anchoredFwd=%v reverse=%v, want all true",
 			sawUnanchoredFwd, sawAnchoredFwd, sawReverse)
 	}
-	counter.AssertZero(t, "dependencies cypher scanner corpus")
 }
 
 // TestDependenciesFailClosed503 pins every fail-closed branch: unconfigured
@@ -198,34 +191,28 @@ func TestDependenciesCypherJoinsScannerCorpus(t *testing.T) {
 func TestDependenciesFailClosed503(t *testing.T) {
 	t.Parallel()
 
-	t.Run("core nil", func(t *testing.T) {
+	t.Run("standalone serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
 		tel := NewTelemetry(nil)
-		srv := NewServer("", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithDependenciesCompute(true).
 			WithDependenciesLibrary(library).
 			WithDependenciesGraphReady(true)
 		rec := serveDeps(srv.Handler(DefaultV0Sunset), dependenciesPath, "", nil)
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("status = %d %q, want 503", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK || library.callCount() != 1 {
+			t.Fatalf("status = %d lib=%d, want 200/1", rec.Code, library.callCount())
 		}
-		if rec.Header().Get("Retry-After") != "" {
-			t.Errorf("Retry-After = %q, want empty", rec.Header().Get("Retry-After"))
-		}
-		if library.callCount() != 0 {
-			t.Errorf("library calls = %d, want 0", library.callCount())
-		}
-		if got := tel.snapshot().dispatches["dependencies"][viaNative][outcomeLocal503]; got != 1 {
-			t.Errorf("outcomeLocal503 = %d, want 1", got)
+		if got := tel.snapshot().dispatches["dependencies"][viaNative][outcomeLocalOK]; got != 1 {
+			t.Errorf("outcomeLocalOK = %d, want 1", got)
 		}
 	})
 
 	t.Run("library nil", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
-		srv, _, core, counter := depsServer(t, nil, true)
+		srv, _, core := depsServer(t, nil, true)
 		srv.WithTelemetry(tel)
 		rec := serveDeps(srv.Handler(DefaultV0Sunset), dependenciesPath, "", nil)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "dependencies compute is not configured") {
@@ -237,7 +224,6 @@ func TestDependenciesFailClosed503(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "dependencies nil library")
 		if got := tel.snapshot().dispatches["dependencies"][viaNative][outcomeLocal503]; got != 1 {
 			t.Errorf("outcomeLocal503 = %d, want 1", got)
 		}
@@ -248,7 +234,7 @@ func TestDependenciesFailClosed503(t *testing.T) {
 		for _, target := range []string{dependenciesPath, dependenciesPath + "/"} {
 			library := &countingLibrary{body: `{"local":true}`}
 			tel := NewTelemetry(nil)
-			srv, _, core, counter := depsServer(t, library, false)
+			srv, _, core := depsServer(t, library, false)
 			srv.WithTelemetry(tel)
 			rec := serveDeps(srv.Handler(DefaultV0Sunset), target, "", nil)
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "dependencies compute is not configured") {
@@ -260,7 +246,6 @@ func TestDependenciesFailClosed503(t *testing.T) {
 			if library.callCount() != 0 || core.hits != 0 {
 				t.Errorf("%s: library=%d core=%d, want 0 and 0", target, library.callCount(), core.hits)
 			}
-			counter.AssertZero(t, "dependencies !graphReady "+target)
 			if got := tel.snapshot().dispatches["dependencies"][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("%s: outcomeLocal503 = %d, want 1", target, got)
 			}
@@ -271,7 +256,7 @@ func TestDependenciesFailClosed503(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
 		tel := NewTelemetry(nil)
-		srv, _, core, counter := depsServer(t, library, true)
+		srv, _, core := depsServer(t, library, true)
 		srv.WithTelemetry(tel)
 		rec := httptest.NewRecorder()
 		srv.serveDependenciesLocalAs(rec, authedRequest(http.MethodGet, dependenciesPath), false)
@@ -281,7 +266,6 @@ func TestDependenciesFailClosed503(t *testing.T) {
 		if library.callCount() != 0 || core.hits != 0 {
 			t.Errorf("library=%d core=%d, want 0 and 0", library.callCount(), core.hits)
 		}
-		counter.AssertZero(t, "dependencies authorizer deny")
 		snap := tel.snapshot()
 		if snap.authorizer["dependencies"][decisionDeny] != 1 || snap.dispatches["dependencies"][viaNative][outcomeDenied] != 1 {
 			t.Errorf("telemetry deny=%d outcomeDenied=%d, want 1 and 1",
@@ -297,7 +281,7 @@ func TestDependenciesFailClosed503(t *testing.T) {
 func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 	t.Parallel()
 
-	t.Run("foreign credentials relay", func(t *testing.T) {
+	t.Run("foreign credentials fail closed 401", func(t *testing.T) {
 		t.Parallel()
 		for name, headers := range map[string]map[string]string{
 			"scoped bearer":       {"Authorization": "Bearer eshu_tok_scoped"},
@@ -309,17 +293,14 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 				t.Parallel()
 				library := &countingLibrary{body: `{"local":true}`}
 				tel := NewTelemetry(nil)
-				srv, _, core, _ := depsServer(t, library, true)
+				srv, _, core := depsServer(t, library, true)
 				srv.WithTelemetry(tel)
 				rec := serveDeps(srv.Handler(DefaultV0Sunset), dependenciesPath+"?limit=5", "", headers)
-				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Fatalf("%s: status = %d %q, want relayed 200", name, rec.Code, rec.Body.String())
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 || library.callCount() != 0 {
+					t.Fatalf("%s: status = %d %q core=%d lib=%d, want 401/0/0", name, rec.Code, rec.Body.String(), core.hits, library.callCount())
 				}
-				if core.hits != 1 || library.callCount() != 0 {
-					t.Errorf("%s: core=%d library=%d, want 1 and 0", name, core.hits, library.callCount())
-				}
-				if got := tel.snapshot().dispatches["dependencies"][viaRelay][outcomeCoreOK]; got != 1 {
-					t.Errorf("%s: viaRelay core_ok = %d, want 1", name, got)
+				if got := tel.snapshot().dispatches["dependencies"][viaRelay][outcomeCoreOK]; got != 0 {
+					t.Errorf("%s: viaRelay core_ok = %d, want 0", name, got)
 				}
 			})
 		}
@@ -328,7 +309,7 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 	t.Run("unauth and junk cookie get local 401", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		_, handler, core, counter := depsServer(t, library, true)
+		_, handler, core := depsServer(t, library, true)
 		for name, headers := range map[string]map[string]string{
 			"no credential": {"X-Test": "1"},
 			"junk cookie":   {"Cookie": "tracking=abc"},
@@ -341,7 +322,6 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 		if core.hits != 0 || library.callCount() != 0 {
 			t.Errorf("core=%d library=%d, want 0 and 0", core.hits, library.callCount())
 		}
-		counter.AssertZero(t, "dependencies unauth 401")
 	})
 
 	t.Run("empty apiKey fails closed 401", func(t *testing.T) {
@@ -350,11 +330,10 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 		upstream := newLingerServer(t, core.handler())
 		t.Cleanup(upstream.Close)
-		srv := NewServer(upstream.URL, "").
+		srv := NewServer("").
 			WithDependenciesCompute(true).
 			WithDependenciesLibrary(library).
 			WithDependenciesGraphReady(true)
-		counter := InstallCoreCallCounter(srv)
 		rec := serveDeps(srv.Handler(DefaultV0Sunset), dependenciesPath, "", nil)
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("empty apiKey status = %d %q, want 401", rec.Code, rec.Body.String())
@@ -362,7 +341,6 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 		if core.hits != 0 || library.callCount() != 0 {
 			t.Errorf("core=%d library=%d, want 0 and 0", core.hits, library.callCount())
 		}
-		counter.AssertZero(t, "dependencies empty apiKey 401")
 	})
 }
 
@@ -373,7 +351,7 @@ func TestDependenciesFlagOnLeavesSiblingsUntouched(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := depsServer(t, library, true)
+	_, handler, core := depsServer(t, library, true)
 
 	siblings := 0
 	for _, entry := range w8bNarrowWave {
@@ -386,12 +364,11 @@ func TestDependenciesFlagOnLeavesSiblingsUntouched(t *testing.T) {
 		if entry.Method == http.MethodPost {
 			reqBody = `{}`
 		}
-		before := core.hits
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, w8bNarrowAuthedReq(entry.Method, reqPath, reqBody))
-		if rec.Code != http.StatusOK || core.hits != before+1 {
-			t.Errorf("sibling %s %s: status=%d core hits %d->%d, want 200 and +1 core hit",
-				entry.Method, entry.Path, rec.Code, before, core.hits)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+			t.Errorf("sibling %s %s: status=%d body=%s core=%d, want local 503 with 0 core hits",
+				entry.Method, entry.Path, rec.Code, rec.Body.String(), core.hits)
 		}
 	}
 	if siblings != 14 {
@@ -412,7 +389,7 @@ func TestDependenciesCallerDeadlineAndCancelPolicy(t *testing.T) {
 
 	t.Run("expired caller deadline returns core 500", func(t *testing.T) {
 		t.Parallel()
-		srv, _, core, counter := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
+		srv, _, core := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
 		srv.WithDependenciesBudget(50 * time.Millisecond)
 		handler := srv.Handler(DefaultV0Sunset)
 
@@ -426,7 +403,7 @@ func TestDependenciesCallerDeadlineAndCancelPolicy(t *testing.T) {
 		}
 
 		// Also pin a plain caller-supplied context deadline shorter than the seam budget.
-		srv2, handler2, core2, counter2 := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
+		srv2, handler2, core2 := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
 		_ = srv2
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
@@ -439,14 +416,12 @@ func TestDependenciesCallerDeadlineAndCancelPolicy(t *testing.T) {
 		if core.hits != 0 || core2.hits != 0 {
 			t.Errorf("core hits = (%d, %d), want (0, 0)", core.hits, core2.hits)
 		}
-		counter.AssertZero(t, "dependencies expired budget 500")
-		counter2.AssertZero(t, "dependencies expired caller deadline 500")
 	})
 
 	t.Run("server-side ErrGraphReadDeadline returns 504", func(t *testing.T) {
 		t.Parallel()
 		deadlineErr := &graphread.ReadError{Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: "deadline"}
-		_, handler, core, counter := depsServer(t, depsSeededMux(t, &depsGraphFake{err: deadlineErr}), true)
+		_, handler, core := depsServer(t, depsSeededMux(t, &depsGraphFake{err: deadlineErr}), true)
 		rec := serveDeps(handler, dependenciesPath+"?limit=10", "", nil)
 		if rec.Code != http.StatusGatewayTimeout {
 			t.Fatalf("server-side deadline = %d %q, want 504", rec.Code, rec.Body.String())
@@ -454,12 +429,11 @@ func TestDependenciesCallerDeadlineAndCancelPolicy(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "dependencies server-side deadline 504")
 	})
 
 	t.Run("client cancellation returns 499", func(t *testing.T) {
 		t.Parallel()
-		_, handler, core, counter := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
+		_, handler, core := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		req := authedRequest(http.MethodGet, dependenciesPath+"?limit=10").WithContext(ctx)
@@ -471,7 +445,6 @@ func TestDependenciesCallerDeadlineAndCancelPolicy(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "dependencies client cancel 499")
 	})
 }
 

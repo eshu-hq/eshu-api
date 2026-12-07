@@ -69,7 +69,7 @@ func TestFixture_AuthG4Differential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G4 routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
+	off := api.NewServer(g2FixtureKey)
 	g4Do(t, off.Handler(""), p.dest.owner, g4Case{
 		name: "control", method: http.MethodGet,
 		path: "/api/v0/auth/local/api-tokens", apply: bearer(g2FixtureKey),

@@ -48,15 +48,14 @@ func missingStatusSource(t *testing.T) statusReaderSource {
 
 // TestApplyStatusComputeOffReadsOnlyFlag pins the dark default:
 // with the flag off nothing is wired, no variable but the flag is
-// read, the source is never called, and the route keeps its core
-// forward.
+// read, the source is never called, and the route fails closed
+// locally with 503.
 func TestApplyStatusComputeOffReadsOnlyFlag(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	src := &countingStatusSource{}
 	env := &recordingEnv{vars: map[string]string{api.StatusComputeEnvVar: ""}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyStatusCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
 	}
@@ -69,8 +68,8 @@ func TestApplyStatusComputeOffReadsOnlyFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters")
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-		t.Errorf("OFF serve = %d %q with %d core hits, want the relayed core answer", rec.Code, rec.Body.String(), hits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF serve = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -80,8 +79,8 @@ func TestApplyStatusComputeOffReadsOnlyFlag(t *testing.T) {
 func TestApplyStatusComputeOnServesListLocally(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
-	srv := api.NewServer(core.URL, "key")
+	_, hits := countingCore(t)
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
 	if err := applyStatusCompute(srv, env, "key", missingStatusSource(t), discardLog()); err != nil {
 		t.Fatalf("ON: err = %v, want nil", err)
@@ -106,7 +105,7 @@ func TestApplyStatusComputeOnWithoutEnforcementStaysUnmounted(t *testing.T) {
 
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "1"})
 	if err := applyStatusCompute(srv, env, "", missingStatusSource(t), log); err != nil {
 		t.Fatalf("ON unmounted: err = %v, want nil (the lane answers its 503)", err)
@@ -167,8 +166,8 @@ func TestBuildStatusLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 			assertBootScannerParity(t, tc.name+" "+in.name, got, want, nil)
 		}
 
-		core, hits := countingCore(t)
-		srv := api.NewServer(core.URL, "key")
+		_, hits := countingCore(t)
+		srv := api.NewServer("key")
 		if err := applyStatusCompute(srv, bootEnv(vars), "key", missingStatusSource(t), discardLog()); err != nil {
 			t.Fatalf("%s: applyStatusCompute: %v", tc.name, err)
 		}
@@ -237,8 +236,8 @@ func TestBuildStatusLibraryGovernanceMatchesEnvOracle(t *testing.T) {
 			assertBootScannerParity(t, tc.name+" "+in.name, got, want, nil)
 		}
 
-		core, hits := countingCore(t)
-		srv := api.NewServer(core.URL, "key").WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(bootMux)
+		_, hits := countingCore(t)
+		srv := api.NewServer("key").WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(bootMux)
 		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
 		seamSkip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
 		for _, in := range inputs {
@@ -276,7 +275,7 @@ func TestApplyStatusComputeInvalidSummaryConfigRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	for _, stale := range []string{"junk", "1ns"} {
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
 			api.StatusComputeEnvVar: "true",
 			statusSummaryReadEnv:    "true",
@@ -288,7 +287,7 @@ func TestApplyStatusComputeInvalidSummaryConfigRefusesBoot(t *testing.T) {
 		}
 	}
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{
 		statusSummaryReadEnv:  "true",
 		statusSummaryStaleEnv: "junk",
@@ -310,10 +309,10 @@ func TestApplyStatusComputeInvalidSummaryConfigRefusesBoot(t *testing.T) {
 func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &countingStatusSource{missing: []string{"reader pool (ESHU_API_STATUS_READ_DSN)"}}
 	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
 	if err := applyStatusCompute(srv, env, "key", src.source, log); err != nil {
@@ -365,12 +364,12 @@ func (c *statusConnectCounter) Driver() driver.Driver { return c.inner.Driver() 
 func TestApplyStatusComputeOnWithStoreReachesLibraryOverPool(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	counter := &statusConnectCounter{inner: &emptyRowsDB{}}
 	db := sql.OpenDB(counter)
 	t.Cleanup(func() { _ = db.Close() })
 	src := &countingStatusSource{reader: &statusReader{DB: db}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
 	if err := applyStatusCompute(srv, env, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("ON with store: err = %v, want nil", err)
@@ -399,8 +398,8 @@ func TestStatusComputeSharesSupplyChainSourceBuild(t *testing.T) {
 	t.Parallel()
 
 	chains := &supplyChainChainSource{}
-	core, hits := countingCore(t)
-	srv := api.NewServer(core.URL, "key")
+	_, hits := countingCore(t)
+	srv := api.NewServer("key")
 	readEnv := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
 	if err := applySupplyChainComputeChained(srv, readEnv, "key", missingSupplySource(t), chains, discardLog()); err != nil {
 		t.Fatalf("read chained apply: err = %v, want nil", err)
@@ -431,7 +430,7 @@ func TestApplyStatusComputeOnSourceErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	src := &countingStatusSource{err: errStatusSourceBoom}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "1"})
 	err := applyStatusCompute(srv, env, "key", src.source, discardLog())
 	if err == nil || !strings.Contains(err.Error(), api.StatusComputeEnvVar) {

@@ -142,20 +142,19 @@ func TestFactSchemaVersionsDifferentialParity(t *testing.T) {
 	}))
 	t.Cleanup(screaming.Close)
 
-	localSrv := NewServer(screaming.URL, skeletonTestKey).
+	localSrv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneFactSchemaVersions, true).
 		WithWaveComputeHandler(WaveLaneFactSchemaVersions, localMux).
 		WithWaveComputeReady(WaveLaneFactSchemaVersions, true).
 		WithWaveCompute(WaveLaneFactSchemaVersionsKind, true).
 		WithWaveComputeHandler(WaveLaneFactSchemaVersionsKind, localMux).
 		WithWaveComputeReady(WaveLaneFactSchemaVersionsKind, true)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
-	offHandler := NewServer(relayCore.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneFactSchemaVersions, false).
 		WithWaveCompute(WaveLaneFactSchemaVersionsKind, false).
 		Handler(DefaultV0Sunset)
@@ -209,7 +208,9 @@ func TestFactSchemaVersionsDifferentialParity(t *testing.T) {
 				t.Errorf("%s: status = %d, want %d; body=%q", label, gotLocal.Code, tc.wantCode, gotLocal.Body.String())
 			}
 			assertFactSchemaParity(t, label+" vs direct", gotLocal, wantDirect, tc.exactBody)
-			assertFactSchemaParity(t, label+" vs relay", gotLocal, wantRelay, tc.exactBody)
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s vs off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 
 			if tc.wantCode == http.StatusBadRequest || (tc.target == factSchemaUnknownV0Path && tc.wantCode == http.StatusNotFound) {
 				assertFactSchemaContractErrorEnvelope(t, label, accept, gotLocal)
@@ -222,7 +223,6 @@ func TestFactSchemaVersionsDifferentialParity(t *testing.T) {
 			}
 		}
 	}
-	localCounter.AssertZero(t, "fact-schema-versions differential parity")
 }
 
 func assertFactSchemaContractErrorEnvelope(t *testing.T, label, accept string, rec *httptest.ResponseRecorder) {
@@ -270,14 +270,13 @@ func TestFactSchemaVersionsZeroEgressTripwire(t *testing.T) {
 	t.Cleanup(screaming.Close)
 
 	mux := factSchemaCoreMux(t)
-	srv := NewServer(screaming.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneFactSchemaVersions, true).
 		WithWaveComputeHandler(WaveLaneFactSchemaVersions, mux).
 		WithWaveComputeReady(WaveLaneFactSchemaVersions, true).
 		WithWaveCompute(WaveLaneFactSchemaVersionsKind, true).
 		WithWaveComputeHandler(WaveLaneFactSchemaVersionsKind, mux).
 		WithWaveComputeReady(WaveLaneFactSchemaVersionsKind, true)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	knownKind, knownVer := firstRegisteredFactSchemaKind(t, h)
@@ -305,7 +304,6 @@ func TestFactSchemaVersionsZeroEgressTripwire(t *testing.T) {
 		}
 	}
 
-	counter.AssertZero(t, "fact-schema-versions zero egress")
 	if got := tripwire.calls.Load(); got != 0 {
 		t.Fatalf("http.DefaultTransport calls = %d, want 0", got)
 	}
@@ -314,10 +312,10 @@ func TestFactSchemaVersionsZeroEgressTripwire(t *testing.T) {
 func TestFactSchemaVersionsAuthMatrixAndRelay(t *testing.T) {
 	t.Parallel()
 
-	relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	tel := NewTelemetry(nil)
 	mux := factSchemaCoreMux(t)
-	srv := NewServer(relayCore.URL, skeletonTestKey).WithTelemetry(tel).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 		WithWaveCompute(WaveLaneFactSchemaVersions, true).
 		WithWaveComputeHandler(WaveLaneFactSchemaVersions, mux).
 		WithWaveComputeReady(WaveLaneFactSchemaVersions, true).
@@ -345,7 +343,7 @@ func TestFactSchemaVersionsAuthMatrixAndRelay(t *testing.T) {
 	}
 
 	// 2. Empty apiKey fails closed with local 401 and zero core contact.
-	emptySrv := NewServer(relayCore.URL, "").
+	emptySrv := NewServer("").
 		WithWaveCompute(WaveLaneFactSchemaVersions, true).
 		WithWaveCompute(WaveLaneFactSchemaVersionsKind, true)
 	for _, target := range []string{factSchemaListV0Path, kindV0} {
@@ -378,36 +376,36 @@ func TestFactSchemaVersionsAuthMatrixAndRelay(t *testing.T) {
 		t.Fatalf("403 deny touched core: hits=%d", coreHits.Load())
 	}
 
-	// 4. Foreign bearer and session cookies relay explicitly (viaRelay) under family "other".
+	// 4. Foreign bearer and session cookies fail closed 401 locally without unified auth.
 	for _, target := range []string{factSchemaListV0Path, kindV0} {
 		fRec := httptest.NewRecorder()
 		h.ServeHTTP(fRec, factSchemaComputeReq(target, "Bearer foreign-scoped-token", ""))
-		if fRec.Code != http.StatusOK || fRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("foreign %s = %d %q, want 200 core relay", target, fRec.Code, fRec.Body.String())
+		if fRec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign %s = %d %q, want 401", target, fRec.Code, fRec.Body.String())
 		}
 		for _, cookieName := range []string{"eshu_session", "__Host-eshu_session"} {
 			cReq := factSchemaComputeReq(target, "", "")
 			cReq.AddCookie(&http.Cookie{Name: cookieName, Value: "sess-1"})
 			cRec := httptest.NewRecorder()
 			h.ServeHTTP(cRec, cReq)
-			if cRec.Code != http.StatusOK || cRec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("cookie %s %s = %d %q, want 200 core relay", cookieName, target, cRec.Code, cRec.Body.String())
+			if cRec.Code != http.StatusUnauthorized {
+				t.Fatalf("cookie %s %s = %d %q, want 401", cookieName, target, cRec.Code, cRec.Body.String())
 			}
 		}
 	}
-	if coreHits.Load() != 6 {
-		t.Fatalf("relay coreHits = %d, want 6", coreHits.Load())
+	if coreHits.Load() != 0 {
+		t.Fatalf("foreign creds coreHits = %d, want 0", coreHits.Load())
 	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["other"][viaRelay][outcomeCoreOK]; got != 6 {
-		t.Fatalf("telemetry dispatches[other][viaRelay][core_ok] = %d, want 6", got)
+	if got := snap.dispatches["other"][viaRelay][outcomeCoreOK]; got != 0 {
+		t.Fatalf("telemetry dispatches[other][viaRelay][core_ok] = %d, want 0", got)
 	}
 }
 
 func TestFactSchemaVersionsFailClosedUnwiredUnreadyBudgetAndRollback(t *testing.T) {
 	t.Parallel()
 
-	relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	lanes := []struct {
 		lane   WaveComputeLane
 		target string
@@ -418,7 +416,7 @@ func TestFactSchemaVersionsFailClosedUnwiredUnreadyBudgetAndRollback(t *testing.
 
 	// 1. Unwired and unready lanes fail closed with local 503, no Retry-After, 0 core calls.
 	for _, tc := range lanes {
-		unwired := NewServer(relayCore.URL, skeletonTestKey).WithWaveCompute(tc.lane, true)
+		unwired := NewServer(skeletonTestKey).WithWaveCompute(tc.lane, true)
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := httptest.NewRecorder()
 			unwired.Handler(DefaultV0Sunset).ServeHTTP(rec, factSchemaComputeReq(tc.target, "Bearer "+skeletonTestKey, accept))
@@ -427,7 +425,7 @@ func TestFactSchemaVersionsFailClosedUnwiredUnreadyBudgetAndRollback(t *testing.
 			}
 		}
 
-		unready := NewServer(relayCore.URL, skeletonTestKey).
+		unready := NewServer(skeletonTestKey).
 			WithWaveCompute(tc.lane, true).
 			WithWaveComputeHandler(tc.lane, factSchemaCoreMux(t)).
 			WithWaveComputeReady(tc.lane, false)
@@ -439,7 +437,7 @@ func TestFactSchemaVersionsFailClosedUnwiredUnreadyBudgetAndRollback(t *testing.
 
 		// 2. Budget expiry answers 503 with Retry-After: 1 and reason timeout; default budget is 30s.
 		tel := NewTelemetry(nil)
-		budgetSrv := NewServer(relayCore.URL, skeletonTestKey).WithTelemetry(tel).
+		budgetSrv := NewServer(skeletonTestKey).WithTelemetry(tel).
 			WithWaveCompute(tc.lane, true).
 			WithWaveComputeHandler(tc.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				<-r.Context().Done()
@@ -461,8 +459,8 @@ func TestFactSchemaVersionsFailClosedUnwiredUnreadyBudgetAndRollback(t *testing.
 		t.Fatalf("fail-closed 503 paths touched core: hits=%d", coreHits.Load())
 	}
 
-	// 3. Flag-OFF rollback restores byte-identical core forward.
-	rollbackSrv := NewServer(relayCore.URL, skeletonTestKey).
+	// 3. Flag-OFF fails closed locally with 503 and zero core contact.
+	rollbackSrv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneFactSchemaVersions, false).
 		WithWaveComputeHandler(WaveLaneFactSchemaVersions, factSchemaCoreMux(t)).
 		WithWaveCompute(WaveLaneFactSchemaVersionsKind, false).
@@ -470,11 +468,11 @@ func TestFactSchemaVersionsFailClosedUnwiredUnreadyBudgetAndRollback(t *testing.
 	for _, tc := range lanes {
 		rec := httptest.NewRecorder()
 		rollbackSrv.Handler(DefaultV0Sunset).ServeHTTP(rec, factSchemaComputeReq(tc.target, "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("rollback %s = %d %q, want 200 core forward", tc.lane, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
+			t.Fatalf("off %s = %d %q, want local 503 unconfigured", tc.lane, rec.Code, rec.Body.String())
 		}
 	}
-	if coreHits.Load() != 2 {
-		t.Fatalf("rollback coreHits = %d, want 2", coreHits.Load())
+	if coreHits.Load() != 0 {
+		t.Fatalf("off coreHits = %d, want 0", coreHits.Load())
 	}
 }

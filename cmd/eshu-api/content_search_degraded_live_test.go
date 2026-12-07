@@ -19,6 +19,7 @@ import (
 
 	"go.opentelemetry.io/otel"
 
+	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
@@ -63,14 +64,17 @@ func (s *contentSearchSides) same(t *testing.T, route, body, accept string, want
 		}
 		return req
 	}
-	reference := contentAnswerOf(serveContentLive(s.h.reference, request()))
+	reference := contentAnswerOf(serveContentLive(coreAPIChain(s.h.reference, api.DefaultV0Sunset), request()))
 	off, offCore, offLibrary := s.off[route].serve(request())
 	on, onCore, onLibrary := s.on[route].serve(request())
-	if offCore != 1 || offLibrary != 0 || onCore != 0 || onLibrary != 1 {
-		t.Errorf("POST %s %s: OFF core %d library %d, ON core %d library %d; want the forward OFF and the library ON", route, body, offCore, offLibrary, onCore, onLibrary)
+	if offCore != 0 || offLibrary != 0 || onCore != 0 || onLibrary != 1 {
+		t.Errorf("POST %s %s: OFF core %d library %d, ON core %d library %d; want 0/0 OFF and 0/1 ON", route, body, offCore, offLibrary, onCore, onLibrary)
 	}
-	if d := diffContentAnswers(on, off); d != "" {
-		t.Errorf("POST %s %s: ON differs from the forward: %s", route, body, d)
+	if off.status != http.StatusServiceUnavailable {
+		t.Errorf("POST %s %s: OFF = %d %q, want fail-closed 503", route, body, off.status, off.body)
+	}
+	if d := diffContentAnswers(on, reference); d != "" {
+		t.Errorf("POST %s %s: ON differs from reference: %s", route, body, d)
 	}
 	if on.status != want || reference.status != want || on.body != reference.body {
 		t.Errorf("POST %s %s: ON %d %q, reference %d %q, want %d and equal bodies", route, body, on.status, on.body, reference.status, reference.body, want)

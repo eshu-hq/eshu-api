@@ -65,7 +65,7 @@ func TestSupplyChainReaderConcurrentSourceAndTelemetryReuse(t *testing.T) {
 		t.Parallel()
 
 		log, _ := bootLog()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -121,7 +121,7 @@ func TestSupplyChainReaderConcurrentSourceAndTelemetryReuse(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s telemetryBuilder: %v", name, err)
 			}
-			bt := &boot{api: api.NewServer("http://core.invalid", "key")}
+			bt := &boot{api: api.NewServer("key")}
 			bt.opened(otelProvidersCloser, priorTel.shutdown)
 			t.Cleanup(func() { closePools(bt.closers(), poolCloseTimeout, nil) })
 			setTel(bt, priorTel)
@@ -147,7 +147,7 @@ func TestSupplyChainReaderConcurrentSourceAndTelemetryReuse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("wave5 telemetryBuilder: %v", err)
 		}
-		bt := &boot{api: api.NewServer("http://core.invalid", "key"), wave5Telemetry: priorTel}
+		bt := &boot{api: api.NewServer("key"), wave5Telemetry: priorTel}
 		bt.opened(otelProvidersCloser, priorTel.shutdown)
 		t.Cleanup(func() { closePools(bt.closers(), poolCloseTimeout, nil) })
 		lazySvc := newServicesReaderRuntime(bt, bt.api, servicesReaderEnv(nil), log)

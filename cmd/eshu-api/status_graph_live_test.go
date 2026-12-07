@@ -301,9 +301,7 @@ var statusReviewedLiveStatements = map[string]bool{
 // pipeline leaf keep serving locally over the same store.
 func requireStatusGraphDown(t *testing.T, db *retireLiveDB, reader liveRole, gates map[string]string, targets []string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) || !strings.Contains(logs.String(), `"graph_ready":false`) {
 		t.Fatalf("boot is not store-ready/graph-down; logs:\n%s", logs.String())
 	}

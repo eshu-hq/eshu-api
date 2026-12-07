@@ -54,21 +54,14 @@ func TestZeroCore_G2PureLocalHandlers(t *testing.T) {
 func TestG2PureFlagsOffByteIdenticalAndNeverCallLibrary(t *testing.T) {
 	t.Parallel()
 
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"core_echo":"` + r.URL.Path + `"}`))
-	}))
-	t.Cleanup(core.Close)
-
 	var libHits atomic.Int32
 	lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		libHits.Add(1)
 		w.WriteHeader(http.StatusTeapot)
 	})
 
-	bare := NewServer(core.URL, skeletonTestKey).Handler("")
-	withOff := NewServer(core.URL, skeletonTestKey).
+	bare := NewServer(skeletonTestKey).Handler("")
+	withOff := NewServer(skeletonTestKey).
 		WithSurfaceInventoryCompute(false).
 		WithSurfaceInventoryLibrary(lib).
 		WithVisualizationsCompute(false).
@@ -83,13 +76,17 @@ func TestG2PureFlagsOffByteIdenticalAndNeverCallLibrary(t *testing.T) {
 		{http.MethodGet, g2SurfaceInventoryPath + "?limit=5", ""},
 		{http.MethodPost, g2VisualizationsDerivePath, `{"view":"service_story"}`},
 	} {
+		reqBare := g2AuthedReq(tc.method, tc.path, tc.body)
+		reqBare.Header.Set("X-Correlation-ID", "g2-off-cid")
 		recBare := httptest.NewRecorder()
-		bare.ServeHTTP(recBare, g2AuthedReq(tc.method, tc.path, tc.body))
+		bare.ServeHTTP(recBare, reqBare)
 
+		reqOff := g2AuthedReq(tc.method, tc.path, tc.body)
+		reqOff.Header.Set("X-Correlation-ID", "g2-off-cid")
 		recOff := httptest.NewRecorder()
-		withOff.ServeHTTP(recOff, g2AuthedReq(tc.method, tc.path, tc.body))
+		withOff.ServeHTTP(recOff, reqOff)
 
-		if recOff.Code != recBare.Code || recOff.Body.String() != recBare.Body.String() {
+		if recOff.Code != http.StatusServiceUnavailable || recOff.Code != recBare.Code || recOff.Body.String() != recBare.Body.String() {
 			t.Fatalf("%s %s flag-off diverged:\ngot:  %d %s\nwant: %d %s",
 				tc.method, tc.path, recOff.Code, recOff.Body.String(), recBare.Code, recBare.Body.String())
 		}
@@ -119,7 +116,7 @@ func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 	})
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(core.srv.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(wrappedLib).
@@ -148,7 +145,7 @@ func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 		t.Fatalf("metrics missing allow authorizer count:\n%s", tel.render())
 	}
 
-	// 2. Foreign credentials keep relaying via g2ReadGate without touching the library.
+	// 2. Foreign credentials fail closed 401 locally without unified auth.
 	foreignCases := []struct {
 		name   string
 		header string
@@ -159,7 +156,6 @@ func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 		{"eshu_session cookie", "Cookie", "eshu_session=sess-123"},
 		{"__Host-eshu_session cookie", "Cookie", "__Host-eshu_session=host-sess-123"},
 	}
-	wantCore := int64(0)
 	for _, tc := range foreignCases {
 		for _, path := range []struct {
 			method string
@@ -173,14 +169,13 @@ func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 			req.Header.Set(tc.header, tc.value)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			wantCore++
-			if rec.Code != http.StatusTeapot {
-				t.Fatalf("%s %s (%s) status = %d, want 418 from relay core", path.method, path.url, tc.name, rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s %s (%s) status = %d, want 401", path.method, path.url, tc.name, rec.Code)
 			}
 		}
 	}
-	if core.calls.Load() != wantCore || libHits.Load() != 2 {
-		t.Fatalf("after foreign relay: coreCalls=%d (want %d), libHits=%d (want 2)", core.calls.Load(), wantCore, libHits.Load())
+	if core.calls.Load() != 0 || libHits.Load() != 2 {
+		t.Fatalf("after foreign creds: coreCalls=%d (want 0), libHits=%d (want 2)", core.calls.Load(), libHits.Load())
 	}
 
 	// 3. Keyless, non-Bearer, and junk cookie fail closed locally at 401 with zero core/library hits.
@@ -209,8 +204,8 @@ func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 			}
 		}
 	}
-	if core.calls.Load() != wantCore || libHits.Load() != 2 {
-		t.Fatalf("after 401s: coreCalls=%d (want %d), libHits=%d (want 2)", core.calls.Load(), wantCore, libHits.Load())
+	if core.calls.Load() != 0 || libHits.Load() != 2 {
+		t.Fatalf("after 401s: coreCalls=%d (want 0), libHits=%d (want 2)", core.calls.Load(), libHits.Load())
 	}
 }
 
@@ -221,12 +216,16 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 		t.Fatal("library must not be called when fail-closed precondition fails")
 	})
 
-	// s.core == nil -> permanent local 503 without Retry-After.
-	nilCoreSrv := NewServer("", skeletonTestKey).
+	// Standalone without core origin serves directly when libraries are attached.
+	okLib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	nilCoreSrv := NewServer(skeletonTestKey).
 		WithSurfaceInventoryCompute(true).
-		WithSurfaceInventoryLibrary(lib).
+		WithSurfaceInventoryLibrary(okLib).
 		WithVisualizationsCompute(true).
-		WithVisualizationsLibrary(lib)
+		WithVisualizationsLibrary(okLib)
 	for _, tc := range []struct {
 		method string
 		path   string
@@ -237,15 +236,18 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		nilCoreSrv.Handler("").ServeHTTP(rec, g2AuthedReq(tc.method, tc.path, tc.body))
-		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-			t.Fatalf("core=nil %s %s status=%d Retry-After=%q, want 503 empty Retry-After", tc.method, tc.path, rec.Code, rec.Header().Get("Retry-After"))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("standalone %s %s status=%d, want 200", tc.method, tc.path, rec.Code)
 		}
 	}
+
+	// nilCoreSrv with unused failing lib guard only when lib == nil below.
+	_ = lib
 
 	// library == nil -> local 503 with outcomeLocal503 and no Retry-After.
 	core := newCountingCore(t)
 	tel := NewTelemetry(nil)
-	nilLibSrv := NewServer(core.srv.URL, skeletonTestKey).
+	nilLibSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithSurfaceInventoryCompute(true).
 		WithVisualizationsCompute(true)
@@ -279,7 +281,7 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 
 	// Unreachable deny branch (allScopes=false) -> 403.
 	denyTel := NewTelemetry(nil)
-	denySrv := NewServer(core.srv.URL, skeletonTestKey).
+	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
 		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(lib).
@@ -330,7 +332,7 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	srv := NewServer(core.srv.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(lib).
 		WithVisualizationsCompute(true).
@@ -379,8 +381,8 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 			recHead.Code, seen, core.calls.Load())
 	}
 
-	// Wired HTTP mux: non-registered methods fall through to the generic /api/
-	// relay (contacting core, never invoking the local library).
+	// Wired HTTP mux: non-registered methods fail closed locally 503
+	// (no core contact, never invoking the local library).
 	for _, tc := range []struct {
 		method string
 		path   string
@@ -394,12 +396,11 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 		{http.MethodPut, g2VisualizationsDerivePath, `{}`},
 		{http.MethodOptions, g2VisualizationsDerivePath, ""},
 	} {
-		before := core.calls.Load()
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, g2AuthedReq(tc.method, tc.path, tc.body))
-		if core.calls.Load() != before+1 || len(seen) != 0 {
-			t.Fatalf("wired %s %s coreDelta=%d seen=%v, want relay hit (1) and 0 library hits",
-				tc.method, tc.path, core.calls.Load()-before, seen)
+		if rec.Code != http.StatusServiceUnavailable || core.calls.Load() != 0 || len(seen) != 0 {
+			t.Fatalf("wired %s %s status=%d core=%d seen=%v, want 503/0/0",
+				tc.method, tc.path, rec.Code, core.calls.Load(), seen)
 		}
 	}
 
@@ -424,8 +425,8 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 func TestG2PureLocalOutcomeMeasuresLatencyOn404AndNilLibrary(t *testing.T) {
 	t.Parallel()
 
-	core := newCountingCore(t)
-	srv := NewServer(core.srv.URL, skeletonTestKey).
+	_ = newCountingCore(t)
+	srv := NewServer(skeletonTestKey).
 		WithSurfaceInventoryCompute(true).
 		WithVisualizationsCompute(true)
 
@@ -464,7 +465,7 @@ func TestG2WaveTerminalPreservesPureAndWaveComputeLanes(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"lane":"wave_manifest"}`))
 	})
-	h := NewServer(core.srv.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithSurfaceInventoryCompute(true).WithSurfaceInventoryLibrary(pureLib).
 		WithVisualizationsCompute(true).WithVisualizationsLibrary(pureLib).
 		WithManifestCompute(true).WithManifestHandler(manifestLib).
@@ -478,8 +479,8 @@ func TestG2WaveTerminalPreservesPureAndWaveComputeLanes(t *testing.T) {
 		{http.MethodGet, g2SurfaceInventoryPath, "", `"lane":"pure"`, http.StatusOK, 0},
 		{http.MethodPost, g2VisualizationsDerivePath, `{}`, `"lane":"pure"`, http.StatusOK, 0},
 		{http.MethodGet, g2RepositoryManifestDependenciesPath, "", `"lane":"wave_manifest"`, http.StatusOK, 0},
-		{http.MethodGet, g2CollectorExtractionReadinessPath, "", "", http.StatusTeapot, 1},
-		{http.MethodGet, g2FactSchemaVersionsPath, "", "", http.StatusTeapot, 1},
+		{http.MethodGet, g2CollectorExtractionReadinessPath, "", `"reason":"unconfigured"`, http.StatusServiceUnavailable, 0},
+		{http.MethodGet, g2FactSchemaVersionsPath, "", `"reason":"unconfigured"`, http.StatusServiceUnavailable, 0},
 	} {
 		before := core.calls.Load()
 		rec := httptest.NewRecorder()

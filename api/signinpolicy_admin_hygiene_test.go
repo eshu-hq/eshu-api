@@ -84,7 +84,7 @@ func TestAdminSignInPolicyTerm_CredentialHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, canaryKey)
+	srv := NewServer(canaryKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -93,14 +93,11 @@ func TestAdminSignInPolicyTerm_CredentialHygiene(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastAuth != "Bearer "+canaryKey {
-		t.Errorf("upstream Authorization = %q, want the opaque caller credential", core.lastAuth)
-	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	logged := logs.String()

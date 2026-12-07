@@ -41,10 +41,9 @@ var frozenSignInPolicyPort = []string{
 	"GetSignInPolicy func(context.Context, string) (api.signInPolicy, error)",
 }
 
-// signInPolicyPortWitness proves signInPolicyReadPort is satisfiable
-// without a store: the core-fetching adapter satisfies it. No other
-// fake in this package carries the read method.
-var _ signInPolicyReadPort = (*coreSignInPolicyPort)(nil)
+// signInPolicyPortWitness proves signInPolicyReadPort stays a valid
+// interface type with zero store dependency.
+var _ signInPolicyReadPort = signInPolicyReadPort(nil)
 
 // signInPolicyPortMethodSet reflects the live signInPolicyReadPort
 // method set into sorted "name signature" strings for comparison
@@ -116,19 +115,7 @@ func TestSigninpolicyGroup_SpecCarriesBothOps(t *testing.T) {
 func TestSigninpolicyGroup_TerminatedFilesNoAuthorizer(t *testing.T) {
 	t.Parallel()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		if r.URL.Path == "/api/v0/auth/providers" {
-			_, _ = io.WriteString(w, `{"providers":[],"local_login_offered":true,"self_service_tokens_offered":true}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"require_sso":false}`)
-	})
-	upstream := newLingerServer(t, mux)
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(nil)
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -140,74 +127,47 @@ func TestSigninpolicyGroup_TerminatedFilesNoAuthorizer(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s status = %d, want 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("GET %s status = %d, want 503 when compute OFF", path, rec.Code)
 		}
 	}
 
 	snap := tel.snapshot()
 	for _, family := range []string{"sign_in_policy", "auth_providers"} {
-		if snap.dispatches[family]["native"]["core_ok"] != 1 {
-			t.Errorf("dispatch rows = %v, want one %s/native/core_ok", snap.dispatches[family], family)
+		if snap.dispatches[family]["native"][outcomeLocal503] != 1 {
+			t.Errorf("dispatch rows = %v, want one %s/native/local_503", snap.dispatches[family], family)
 		}
 		if _, ok := snap.authorizer[family]; ok {
 			t.Errorf("authorizer rows = %v, want none for public %s (no gate to judge)", snap.authorizer[family], family)
 		}
-		if got := len(snap.coreLatencies["sign_in_policy"]["native"].buckets) + len(snap.coreLatencies["auth_providers"]["native"].buckets); got == 0 {
-			t.Errorf("no native core-latency histogram, want the port fetches timed")
-		}
 	}
 }
 
-// TestSigninpolicyGroup_SynthesizedKeysAreExact pins the wire shape:
-// the synthesized bodies carry exactly the contracted keys — no
-// credential, no tenant echo, no extra core keys leak through.
+// TestSigninpolicyGroup_SynthesizedKeysAreExact pins the fail-closed
+// shape when the compute lane is OFF (no core origin exists in P8).
 func TestSigninpolicyGroup_SynthesizedKeysAreExact(t *testing.T) {
 	t.Parallel()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		if r.URL.Path == "/api/v0/auth/providers" {
-			_, _ = io.WriteString(w, `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc","extra":"leak"}],"local_login_offered":true,"self_service_tokens_offered":true,"tenant_id":"tenant_a"}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"require_sso":true,"tenant_id":"tenant_a"}`)
-	})
-	upstream := newLingerServer(t, mux)
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=tenant_a", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	body, _ := io.ReadAll(rec.Result().Body)
-	if string(body) != `{"require_sso":true}` {
-		t.Errorf("sign-in-policy body = %q, want exactly the contracted key", body)
-	}
-
-	req = httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("providers status = %d, want 200", rec.Code)
-	}
-	var got map[string]any
-	raw, _ := io.ReadAll(rec.Result().Body)
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("providers decode %q: %v", raw, err)
-	}
-	for _, want := range []string{"providers", "local_login_offered", "self_service_tokens_offered"} {
-		if _, ok := got[want]; !ok {
-			t.Errorf("providers body lacks key %q: %q", want, raw)
+	for _, path := range []string{
+		"/api/v0/auth/sign-in-policy?tenant_id=tenant_a",
+		"/api/v0/auth/providers?tenant_id=tenant_a",
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s status = %d, want 503", path, rec.Code)
 		}
-	}
-	if len(got) != 3 {
-		t.Errorf("providers body has %d keys, want exactly 3: %q", len(got), raw)
-	}
-	if _, ok := got["tenant_id"]; ok {
-		t.Errorf("providers body echoes tenant_id, want no tenant echo: %q", raw)
+		var got map[string]any
+		raw, _ := io.ReadAll(rec.Result().Body)
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("%s decode %q: %v", path, raw, err)
+		}
+		if got["error_code"] != backendUnavailableCode {
+			t.Errorf("%s error_code = %v, want %s", path, got["error_code"], backendUnavailableCode)
+		}
 	}
 }

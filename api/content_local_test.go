@@ -100,14 +100,14 @@ func TestContentLocalUnconfigured(t *testing.T) {
 func TestContentLocalWithoutOrigin(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	library := &contentLibraryRecorder{}
 	srv.WithContentLibrary(library)
 	route := contentRouteAt(t, contentFilesReadPath)
 	rec := httptest.NewRecorder()
 	srv.serveContentLocalAs(rec, contentAuthedPost(route.path, `{}`, "application/json"), true, route)
-	if rec.Code != http.StatusServiceUnavailable || len(library.hits()) != 0 {
-		t.Fatalf("nil origin = %d (library %d), want the 503 and no library call", rec.Code, len(library.hits()))
+	if rec.Code != http.StatusOK || len(library.hits()) != 1 {
+		t.Fatalf("standalone = %d (library %d), want 200 and 1 library call", rec.Code, len(library.hits()))
 	}
 }
 

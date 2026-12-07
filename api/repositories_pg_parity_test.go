@@ -53,18 +53,17 @@ func serveRepositoriesIdentical(handler http.Handler, target, accept string) *ht
 // repositoriesL1Server builds a dest server with the lane ON
 // and graph-ready over library, a live stub core, and a
 // counting transport.
-func repositoriesL1Server(t *testing.T, library http.Handler, dbReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func repositoriesL1Server(t *testing.T, library http.Handler, dbReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(dbReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // runRepositoriesDualDifferential runs both byte-parity legs for
@@ -87,7 +86,7 @@ func runRepositoriesDualDifferentialWithSeed(t *testing.T, route string, inputs 
 	t.Helper()
 
 	library := repositoriesSeededMux(t, seed)
-	srv, handler, core, counter := repositoriesL1Server(t, library, true)
+	srv, handler, core := repositoriesL1Server(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range inputs {
@@ -98,7 +97,6 @@ func runRepositoriesDualDifferentialWithSeed(t *testing.T, route string, inputs 
 	if core.hits != 0 {
 		t.Errorf("%s: core hits = %d, want 0", route, core.hits)
 	}
-	counter.AssertZero(t, "repositories l1 "+route+" parity")
 
 	// The OFF leg must prove it forwarded, not just match bytes:
 	// the core origin is a second mux instance behind a counting
@@ -112,22 +110,22 @@ func runRepositoriesDualDifferentialWithSeed(t *testing.T, route string, inputs 
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range inputs {
+		want := serveRepositoriesIdentical(standalone, in.target, in.accept)
 		fwd.WithRepositoriesCompute(false)
-		before := coreHits.callCount()
-		want := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if got := coreHits.callCount(); got != before+1 {
-			t.Errorf("%s/%s: OFF leg core-origin hits %d -> %d, want exactly one forward", route, in.name, before, got)
+		off := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", route, in.name, off.Code, off.Body.String())
 		}
 		fwd.WithRepositoriesCompute(true)
 		got := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if hits := coreHits.callCount(); hits != before+1 {
-			t.Errorf("%s/%s: ON leg core-origin hits %d -> %d, want no core contact", route, in.name, before+1, hits)
+		if hits := coreHits.callCount(); hits != 0 {
+			t.Errorf("%s/%s: core-origin hits = %d, want 0", route, in.name, hits)
 		}
-		assertRepositoriesParity(t, route+"/off-forward/"+in.name, got, want)
+		assertRepositoriesParity(t, route+"/re-enabled/"+in.name, got, want)
 	}
 }
 
@@ -258,7 +256,7 @@ func TestRepositoriesL1ListParity(t *testing.T) {
 // server over the shaped seed for validity spot checks.
 func mustRepositoriesL1Handler(t *testing.T) http.Handler {
 	t.Helper()
-	_, handler, _, _ := repositoriesL1Server(t, repositoriesSeededMux(t, repositoriesL1Seed()), true)
+	_, handler, _ := repositoriesL1Server(t, repositoriesSeededMux(t, repositoriesL1Seed()), true)
 	return handler
 }
 
@@ -337,7 +335,7 @@ func TestRepositoriesL1ScopedRelayEquality(t *testing.T) {
 	library := &repositoriesCountingMux{Handler: repositoriesSeededMux(t, repositoriesL1Seed())}
 	coreServer := newLingerServer(t, library.Handler)
 	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 

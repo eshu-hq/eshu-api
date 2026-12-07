@@ -107,14 +107,14 @@ func TestWithContentComputeFlagsReadsEachRoute(t *testing.T) {
 	t.Parallel()
 
 	for i, route := range contentComputeRoutes {
-		srv := NewServer("", skeletonTestKey).WithContentComputeFlags(contentEnvOf(map[string]string{route.envVar: "1"}))
+		srv := NewServer(skeletonTestKey).WithContentComputeFlags(contentEnvOf(map[string]string{route.envVar: "1"}))
 		for j, other := range contentComputeRoutes {
 			if got := srv.contentCompute.enabled(other.path); got != (i == j) {
 				t.Errorf("flag %s: route %s enabled = %v, want %v", route.envVar, other.path, got, i == j)
 			}
 		}
 	}
-	srv := NewServer("", skeletonTestKey).WithContentComputeFlags(nil)
+	srv := NewServer(skeletonTestKey).WithContentComputeFlags(nil)
 	if srv.contentCompute.enabled(contentFilesReadPath) {
 		t.Error("nil getenv with an unset process env must leave every route off")
 	}

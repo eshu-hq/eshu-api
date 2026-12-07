@@ -171,7 +171,7 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 		}))
 		defer core.Close()
 
-		srv := api.NewServer(core.URL, key)
+		srv := api.NewServer(key)
 		chains := &supplyChainChainSource{}
 		bootEnv := envMap(map[string]string{
 			api.WorkItemEvidenceComputeEnvVar: "1",

@@ -73,28 +73,22 @@ func TestCodeSecretsOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	srv, production, core, counter := codeSecretsServer(t, handler, nil)
+	srv, production, core := codeSecretsServer(t, handler, nil)
 	srv.WithCodeSecretsCompute(false)
 
 	off := serveCodeSecrets(production, codeSecretsPath, codeSecretsParityBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
-	}
-	if core.lastBody != codeSecretsParityBody || core.lastMethod != http.MethodPost {
-		t.Errorf("OFF relay sent %s %q, want the caller's POST body", core.lastMethod, core.lastBody)
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeSecretsCompute(true)
-	if on := serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeSecretsCompute(false)
 	back := serveCodeSecrets(production, codeSecretsPath, codeSecretsParityBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 3 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 3 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -119,7 +113,7 @@ func TestCodeSecretsOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	_, production, core, counter := codeSecretsServer(t, handler, nil)
+	_, production, core := codeSecretsServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -147,7 +141,6 @@ func TestCodeSecretsOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "secrets ON success")
 
 	// Non-disclosure: the answer carries the redacted excerpt,
 	// never the raw line_text the store returned.
@@ -168,7 +161,7 @@ func TestCodeSecretsEmptyPageParity(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSecretsScriptedHandler(t, true, nil, nil)
-	_, production, core, counter := codeSecretsServer(t, handler, nil)
+	_, production, core := codeSecretsServer(t, handler, nil)
 	want := codeSecretsReferenceAnswer(t, codeSecretsCanonicalBody, "", true, nil, nil)
 	if want.Code != http.StatusOK || !strings.Contains(want.Body.String(), `"empty":true`) {
 		t.Fatalf("reference answer = %d %q, want a 200 empty page", want.Code, want.Body.String())
@@ -186,7 +179,6 @@ func TestCodeSecretsEmptyPageParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "secrets empty page")
 }
 
 // TestCodeSecretsOnCoreOrder pins core's answer order on the ON
@@ -217,7 +209,7 @@ func TestCodeSecretsOnCoreOrder(t *testing.T) {
 	} {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
 			handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, tc.queryErr)
-			_, production, core, counter := codeSecretsServer(t, handler, nil)
+			_, production, core := codeSecretsServer(t, handler, nil)
 			want := codeSecretsReferenceAnswer(t, tc.body, accept, true, []codeSecretsRow{codeSecretsVisibleRow}, tc.queryErr)
 			rec := serveCodeSecrets(production, codeSecretsPath, tc.body, accept)
 			if rec.Code != tc.status || rec.Body.String() != want.Body.String() {
@@ -232,13 +224,12 @@ func TestCodeSecretsOnCoreOrder(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, tc.name)
 		}
 	}
 
 	// The non-canonical divergence names the selector, in core's text.
 	handler, _ := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	_, production, _, _ := codeSecretsServer(t, handler, nil)
+	_, production, _ := codeSecretsServer(t, handler, nil)
 	rec := serveCodeSecrets(production, codeSecretsPath, codeSecretsParityBody, "")
 	if !strings.Contains(rec.Body.String(), `did not match any indexed repository`) {
 		t.Errorf("divergence body = %q, want core's selector 400", rec.Body.String())
@@ -247,7 +238,7 @@ func TestCodeSecretsOnCoreOrder(t *testing.T) {
 	// A lane wired with a literal-nil reader (the boot's missing-DSN
 	// posture) answers core's own store-unavailable 503.
 	nilHandler := codeSecretsHandler(t, nil)
-	_, production, core, _ := codeSecretsServer(t, nilHandler, nil)
+	_, production, core := codeSecretsServer(t, nilHandler, nil)
 	rec = serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "hardcoded secret investigation backend is unavailable") || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("nil reader = %d %q Retry-After %q, want core's permanent 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -267,7 +258,7 @@ func TestCodeSecretsLegacyScanLabelsIdenticalRows(t *testing.T) {
 	side, _ := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
 	sideRef := codeSecretsReferenceAnswer(t, codeSecretsCanonicalBody, "", true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
 	legacy, legacyDB := codeSecretsScriptedHandler(t, false, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	_, production, core, _ := codeSecretsServer(t, legacy, nil)
+	_, production, core := codeSecretsServer(t, legacy, nil)
 	rec := serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("legacy = %d %q, want the labeled 200", rec.Code, rec.Body.String())
@@ -312,7 +303,7 @@ func TestCodeSecretsLegacyScanLabelsIdenticalRows(t *testing.T) {
 func TestCodeSecretsOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeSecretsServer(t, nil, nil)
+	_, production, core := codeSecretsServer(t, nil, nil)
 	rec := serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -322,13 +313,13 @@ func TestCodeSecretsOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	srv := NewServer("", skeletonTestKey).WithCodeSecretsCompute(true).WithCodeSecretsHandler(handler)
+	srv := NewServer(skeletonTestKey).WithCodeSecretsCompute(true).WithCodeSecretsHandler(handler)
 	rec = serveCodeSecrets(srv.Handler(DefaultV0Sunset), codeSecretsPath, codeSecretsCanonicalBody, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if db.queries.Load() != 0 {
-		t.Errorf("no origin: statements = %d, want 0", db.queries.Load())
+	if db.queries.Load() == 0 {
+		t.Errorf("standalone: statements = %d, want >0", db.queries.Load())
 	}
 }
 
@@ -340,7 +331,7 @@ func TestCodeSecretsDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	srv, _, core, _ := codeSecretsServer(t, handler, nil)
+	srv, _, core := codeSecretsServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeSecretsLocalAs(rec, codeSecretsRequest(codeSecretsPath, codeSecretsCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeSecretsFamilyDenyMessage) {

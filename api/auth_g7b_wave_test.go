@@ -104,10 +104,9 @@ func TestAuthG7bRouteTableIsTheFourRoutes(t *testing.T) {
 // answers exactly as a server without the library does, and the library
 // never runs.
 func TestAuthG7bFlagOffKeepsLegacyLanes(t *testing.T) {
-	core := newCountingCore(t)
 	lib := &recordingLibrary{}
-	withLib := NewServer(core.srv.URL, skeletonTestKey).WithAuthG7bLibrary(lib)
-	plain := NewServer(core.srv.URL, skeletonTestKey)
+	withLib := NewServer(skeletonTestKey).WithAuthG7bLibrary(lib)
+	plain := NewServer(skeletonTestKey)
 	for _, p := range g7bProbes() {
 		for _, c := range g2Credentials() {
 			got := g2Serve(withLib, p.method, p.path, c.apply)
@@ -124,8 +123,11 @@ func TestAuthG7bFlagOffKeepsLegacyLanes(t *testing.T) {
 	if served := lib.served(); len(served) != 0 {
 		t.Fatalf("library served %v with the flag off, want nothing", served)
 	}
-	if core.calls.Load() == 0 {
-		t.Fatal("positive control: the flag-off legacy lane never reached core; the core detector is broken")
+	ctrl := g2Serve(plain, g7bProbes()[0].method, g7bProbes()[0].path, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+	})
+	if ctrl.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-off control = %d %q, want local 503", ctrl.Code, ctrl.Body.String())
 	}
 }
 
@@ -135,7 +137,7 @@ func TestAuthG7bFlagOffKeepsLegacyLanes(t *testing.T) {
 // credential class, never the relay, with zero core calls.
 func TestAuthG7bFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	core := newCountingCore(t)
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
 	others := g7bOtherLibraries(srv)
 	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
 	if g1.Code != http.StatusServiceUnavailable {
@@ -171,7 +173,7 @@ func TestAuthG7bFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 func TestAuthG7bFlagOnServesLibraryVerbatim(t *testing.T) {
 	core := newCountingCore(t)
 	lib := &laneLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
 	others := g7bOtherLibraries(srv)
 	srv.WithAuthG7bLibrary(lib)
 	want := 0
@@ -207,9 +209,9 @@ func TestAuthG7bFlagOnServesLibraryVerbatim(t *testing.T) {
 // (G7a, same seam), not the provider-config or admin-identity routes, not
 // the d8, setup, or earlier-wave routes.
 func TestAuthG7bFlagOnMountsNoOtherRoute(t *testing.T) {
-	core := newCountingCore(t)
+	_ = newCountingCore(t)
 	lib := &recordingLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
 	g7bOtherLibraries(srv)
 	srv.WithAuthG7bLibrary(lib)
 	key := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+skeletonTestKey) }
@@ -280,7 +282,7 @@ func TestAuthG7bRequestLogNeverCarriesQueryOrSecrets(t *testing.T) {
 	}{{"library", g7bEchoLibrary{}}, {"unconfigured", nil}} {
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
+		srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
 			WithAuthG7bLibrary(leg.lib)
 		h := srv.Handler("")
 		lines := 0
@@ -334,7 +336,7 @@ func TestAuthG7bNoEgressWhileUnmounted(t *testing.T) {
 	t.Setenv("ESHU_AUTH_GITHUB_ENABLED", "1")
 	t.Setenv("ESHU_AUTH_GITHUB_CONFIG_FILE", github.URL+"/github.json")
 	core := newCountingCore(t)
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
 	h := srv.Handler("")
 	for _, p := range g7bProbes() {
 		for _, c := range g2Credentials() {

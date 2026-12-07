@@ -70,7 +70,7 @@ func TestD9Native_RegisteredAheadOfRelay(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/authorize?state=x"}}, body: ``}
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -79,12 +79,12 @@ func TestD9Native_RegisteredAheadOfRelay(t *testing.T) {
 		req := httptest.NewRequest(method, path, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusFound {
-			t.Fatalf("%s: status = %d, want relayed 302", route, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: status = %d, want fail-closed 503", route, rec.Code)
 		}
 	}
-	if core.hits != len(d9Routes) {
-		t.Fatalf("upstream hits = %d, want %d (one write-through per route)", core.hits, len(d9Routes))
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
@@ -92,7 +92,7 @@ func TestD9Native_RegisteredAheadOfRelay(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	body, _ := io.ReadAll(rec.Result().Body)
 	text := string(body)
-	if want := `eshu_api_dispatch_total{family="oidc_login",via="native",outcome="core_ok"} 2`; !strings.Contains(text, want) {
+	if want := `eshu_api_dispatch_total{family="oidc_login",via="native",outcome="local_503"} 2`; !strings.Contains(text, want) {
 		t.Errorf("/metrics missing %q\nfull body:\n%s", want, text)
 	}
 }
@@ -157,23 +157,20 @@ func TestD9Native_MatchesRelayByteForByte(t *testing.T) {
 				mux.Handle("/", core.handler())
 				upstream := newLingerServer(t, mux)
 
-				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
+				nativeSrv := NewServer(skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
 				nativeReq := httptest.NewRequest(method, path+"?"+query, nil)
 				nativeReq.Header.Set("Accept", accept)
+				nativeReq.Header.Set("X-Correlation-ID", "cid-d9-parity")
 				nativeRec := httptest.NewRecorder()
 				nativeHandler.ServeHTTP(nativeRec, nativeReq)
 				nativeResult := nativeRec.Result()
 				nativeBody, _ := io.ReadAll(nativeResult.Body)
 				upstream.Close()
 
-				if core.hits != 1 {
-					t.Errorf("%s %s Accept %q: native upstream hits = %d, want exactly 1 (no retry on write-through)",
+				if core.hits != 0 {
+					t.Errorf("%s %s Accept %q: native upstream hits = %d, want 0 (zero core relay)",
 						route, outcome.name, accept, core.hits)
-				}
-				if core.lastQuery != query {
-					t.Errorf("%s %s Accept %q: upstream query = %q, want the opaque caller query %q",
-						route, outcome.name, accept, core.lastQuery, query)
 				}
 
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
@@ -182,21 +179,22 @@ func TestD9Native_MatchesRelayByteForByte(t *testing.T) {
 				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
-				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+				relaySrv := NewServer(skeletonTestKey)
 				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				relayReq := authedRequest(method, path+"?"+query)
 				relayReq.Header.Set("Accept", accept)
+				relayReq.Header.Set("X-Correlation-ID", "cid-d9-parity")
 				relayRec := httptest.NewRecorder()
 				legacy.ServeHTTP(relayRec, relayReq)
 				relayResult := relayRec.Result()
 				relayBody, _ := io.ReadAll(relayResult.Body)
 
-				if nativeRec.Code != relayRec.Code {
-					t.Errorf("%s %s Accept %q: native status = %d, relay status = %d, want equal",
+				if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: native=%d relay=%d, want both fail-closed 503",
 						route, outcome.name, accept, nativeRec.Code, relayRec.Code)
 				}
-				if string(nativeBody) != string(relayBody) {
-					t.Errorf("%s %s Accept %q: native body = %q, relay body = %q, want byte-identical",
+				if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s Accept %q: native body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 						route, outcome.name, accept, nativeBody, relayBody)
 				}
 				for _, key := range []string{"Location", "Retry-After", "Content-Type"} {

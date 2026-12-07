@@ -85,29 +85,23 @@ func TestCollectorAcksOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeCollectorAckStore{records: collectorAcksTestRecords()}
-	srv, handler, core, counter := collectorAcksServer(t, store, nil)
+	srv, handler, core := collectorAcksServer(t, store, nil)
 	srv.WithCollectorAcksCompute(false)
 
 	off := serveCollectorAcks(handler, adminCollectorAcksQueryPath, collectorAcksBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || store.callCount() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, store calls %d; want 1, 1, 0", core.hits, counter.Calls(), store.callCount())
-	}
-	if core.lastBody != collectorAcksBody || core.lastMethod != http.MethodPost {
-		t.Errorf("OFF relay sent %s %q, want the caller's POST body", core.lastMethod, core.lastBody)
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Fatalf("OFF = %d %q (core hits %d), want fail-closed local 503", off.Code, off.Body.String(), core.hits)
 	}
 
 	srv.WithCollectorAcksCompute(true)
-	if on := serveCollectorAcks(handler, adminCollectorAcksQueryPath, collectorAcksBody, ""); on.Code != http.StatusOK || core.hits != 1 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit", on.Code, core.hits)
+	if on := serveCollectorAcks(handler, adminCollectorAcksQueryPath, collectorAcksBody, ""); on.Code != http.StatusOK || core.hits != 0 {
+		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit", on.Code, core.hits)
 	}
 
 	srv.WithCollectorAcksCompute(false)
 	back := serveCollectorAcks(handler, adminCollectorAcksQueryPath, collectorAcksBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || store.callCount() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, store calls %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, store.callCount())
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || store.callCount() != 1 {
+		t.Errorf("rollback = %d %q (core hits %d, store calls %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits, store.callCount())
 	}
 }
 
@@ -129,7 +123,7 @@ func TestCollectorAcksOnServesRecordsLocally(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeCollectorAckStore{records: collectorAcksTestRecords()}
-	_, handler, core, counter := collectorAcksServer(t, store, nil)
+	_, handler, core := collectorAcksServer(t, store, nil)
 	want := apilibCollectorAcksAnswer(&fakeCollectorAckStore{records: collectorAcksTestRecords()}, collectorAcksBody)
 	if !strings.Contains(want.Body.String(), `"reason":"reason-zzz"`) || !strings.Contains(want.Body.String(), `"count":2`) {
 		t.Fatalf("reference body = %q", want.Body.String())
@@ -165,7 +159,6 @@ func TestCollectorAcksOnServesRecordsLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "collector-acks ON success")
 	if CollectorAcksRequestBudget != 30*time.Second {
 		t.Errorf("budget %v, want 30s", CollectorAcksRequestBudget)
 	}
@@ -197,7 +190,7 @@ func TestCollectorAcksOnCoreOrder(t *testing.T) {
 			if tc.store {
 				wired = store
 			}
-			srv, _, _, _ := collectorAcksServer(t, wired, nil)
+			srv, _, _ := collectorAcksServer(t, wired, nil)
 			rec := httptest.NewRecorder()
 			srv.serveAdminCollectorAcksLocalAs(rec, collectorFailuresRequest(adminCollectorAcksQueryPath, tc.body, accept), tc.allowed)
 			var ref *httptest.ResponseRecorder
@@ -252,7 +245,7 @@ func TestCollectorAcksOnStoreVerdicts(t *testing.T) {
 			return ctx, cancel
 		}, 499, fixed500},
 	} {
-		_, handler, core, counter := collectorAcksServer(t, tc.store, nil)
+		_, handler, core := collectorAcksServer(t, tc.store, nil)
 		req := collectorFailuresRequest(adminCollectorAcksQueryPath, collectorAcksBody, "")
 		if tc.ctx != nil {
 			ctx, cancel := tc.ctx()
@@ -273,7 +266,6 @@ func TestCollectorAcksOnStoreVerdicts(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -283,13 +275,13 @@ func TestCollectorAcksOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeCollectorAckStore{records: collectorAcksTestRecords()}
-	srv := NewServer("", skeletonTestKey).WithCollectorAcksCompute(true).WithCollectorAckStore(store)
+	srv := NewServer(skeletonTestKey).WithCollectorAcksCompute(true).WithCollectorAckStore(store)
 	rec := serveCollectorAcks(srv.Handler(DefaultV0Sunset), adminCollectorAcksQueryPath, collectorAcksBody, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("status = %d Retry-After %q, want the permanent 503", rec.Code, rec.Header().Get("Retry-After"))
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if store.callCount() != 0 {
-		t.Errorf("store calls = %d, want 0", store.callCount())
+	if store.callCount() != 1 {
+		t.Errorf("store calls = %d, want 1", store.callCount())
 	}
 }
 
@@ -302,7 +294,7 @@ func TestCollectorAcksOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeCollectorAckStore{records: collectorAcksTestRecords()}
-	srv, handler, core, _ := collectorAcksServer(t, store, nil)
+	srv, handler, core := collectorAcksServer(t, store, nil)
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer scoped-token-value"},
 		{"Cookie": "eshu_session=sess_123"},
@@ -314,8 +306,8 @@ func TestCollectorAcksOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		handler.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {

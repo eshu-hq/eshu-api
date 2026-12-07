@@ -49,15 +49,9 @@ func bootServeSearch(srv *api.Server, body string) *httptest.ResponseRecorder {
 func TestApplyCodeSearchComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeSearchComputeEnvVar: ""}}
 	src := &searchCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -67,8 +61,8 @@ func TestApplyCodeSearchComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeSearch(srv, `{"query":"wire"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -89,7 +83,7 @@ func TestApplyCodeSearchComputeWithMissingStoresServesLocal503(t *testing.T) {
 	var logs bytes.Buffer
 	env := &recordingEnv{vars: map[string]string{api.CodeSearchComputeEnvVar: "1"}}
 	src := &searchCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + codecontentread.DSNEnv + ")"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)
 	}
@@ -112,7 +106,7 @@ func TestApplyCodeSearchComputeRefusesInvalidStores(t *testing.T) {
 
 	env := &recordingEnv{vars: map[string]string{api.CodeSearchComputeEnvVar: "true"}}
 	src := &searchCountingSource{err: errors.New("boom")}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), "code search compute") {
 		t.Fatalf("ON error = %v, want the lane-named refusal", err)

@@ -125,20 +125,14 @@ func TestDeadCodeWaveAheadOfRelay(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, deadCodeAuthedPost(leg.path, body, "application/json"))
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-				}
-				if core.lastBody != body {
-					t.Errorf("upstream body = %q, want the dead-code request %q forwarded intact", core.lastBody, body)
-				}
-				if core.lastPath != leg.path {
-					t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, leg.path)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 				}
 				snap := tel.snapshot()
 				lanes, ok := snap.dispatches[deadCodeFamily]
@@ -148,7 +142,7 @@ func TestDeadCodeWaveAheadOfRelay(t *testing.T) {
 				if lanes[viaNative] == nil {
 					t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", deadCodeFamily, lanes)
 				}
-				if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+				if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 					t.Errorf("family %q native core_ok = %d, want 1", deadCodeFamily, got)
 				}
 			})
@@ -178,7 +172,7 @@ func TestDeadCodeSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := deadCodeAuthedPost(entry.Path, bodies[entry.Path][0], "application/json")
@@ -186,11 +180,11 @@ func TestDeadCodeSlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s/: status = %d, want 200 from the stub core", entry.Method, entry.Path, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches[entry.Family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[entry.Family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", entry.Family, got)
 			}
 		})
@@ -212,33 +206,15 @@ func TestDeadCodeTerminated_ForwardsCallerBytes(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := deadCodeAuthedPost(deadCodeScanPath, deadCodeScanBodies[1], EnvelopeMIME)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no dest retry)", core.hits)
-	}
-	if core.lastMethod != http.MethodPost {
-		t.Errorf("upstream method = %q, want POST", core.lastMethod)
-	}
-	if core.lastPath != deadCodeScanPath {
-		t.Errorf("upstream path = %q, want the wave path", core.lastPath)
-	}
-	if core.lastBody != deadCodeScanBodies[1] {
-		t.Errorf("upstream body = %q, want the caller body intact", core.lastBody)
-	}
-	if core.lastAccept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the negotiated shape intact", core.lastAccept)
-	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization carries the caller credential forward, got %q", core.lastAuth)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("X-Correlation-ID"); got != "dead-code-parity-1" {
 		t.Errorf("response correlation = %q, want the caller value echoed", got)
@@ -248,14 +224,8 @@ func TestDeadCodeTerminated_ForwardsCallerBytes(t *testing.T) {
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, cross)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("cross-repo status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 2 {
-		t.Errorf("upstream hits = %d, want exactly 2 total (one per call, no dest retry)", core.hits)
-	}
-	if core.lastPath != deadCodeCrossRepoPath {
-		t.Errorf("upstream path = %q, want the cross-repo wave path", core.lastPath)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	snap := tel.snapshot()

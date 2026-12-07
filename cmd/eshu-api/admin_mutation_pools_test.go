@@ -46,7 +46,7 @@ func laneEnv(extra map[string]string) func(string) string {
 func newTestRuntime(t *testing.T, getenv func(string) string) (*adminMutationRuntime, *boot, *bytes.Buffer) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newAdminMutationRuntime(b, srv, getenv, log)
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
@@ -377,7 +377,7 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 func TestAdminMutationRuntimeNilLogDiscards(t *testing.T) {
 	t.Parallel()
 
-	rt := newAdminMutationRuntime(&boot{}, api.NewServer("http://core.invalid", "key"), func(string) string { return "" }, nil)
+	rt := newAdminMutationRuntime(&boot{}, api.NewServer("key"), func(string) string { return "" }, nil)
 	if rt.log == nil {
 		t.Fatal("a nil logger must default to a discard logger")
 	}

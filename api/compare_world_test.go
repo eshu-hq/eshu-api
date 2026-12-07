@@ -379,7 +379,6 @@ type compareHarness struct {
 	srv     *Server
 	handler http.Handler
 	core    *stubCore
-	counter *CoreCallCounter
 	tel     *Telemetry
 }
 
@@ -389,18 +388,16 @@ func newCompareHarness(tb testing.TB, library http.Handler, graphReady, dbReady 
 	upstream := newLingerServer(tb, core.handler())
 	tb.Cleanup(upstream.Close)
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithCompareCompute(true).
 		WithCompareLibrary(library).
 		WithCompareGraphReady(graphReady).
 		WithCompareDBReady(dbReady)
-	counter := InstallCoreCallCounter(srv)
 	return &compareHarness{
 		srv:     srv,
 		handler: srv.Handler(DefaultV0Sunset),
 		core:    core,
-		counter: counter,
 		tel:     tel,
 	}
 }

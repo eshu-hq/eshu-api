@@ -136,12 +136,6 @@ func secretsScriptedStores(t *testing.T) *codeStores {
 func TestApplyCodeSecretsComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{
 		api.CodeSecretsComputeEnvVar:        "",
 		api.CodeFlowCfgSummaryComputeEnvVar: "true",
@@ -149,7 +143,7 @@ func TestApplyCodeSecretsComputeOffReadsOnlyTheFlag(t *testing.T) {
 		codecontentread.DSNEnv:              readerDSN,
 	}}
 	src := &secretsCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -159,8 +153,8 @@ func TestApplyCodeSecretsComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeSecrets(srv, `{"repo_id":"r1"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -180,7 +174,7 @@ func TestApplyCodeSecretsComputeOnServesLocally(t *testing.T) {
 	defer core.Close()
 	src := &secretsCountingSource{handler: http.NewServeMux(), stores: secretsScriptedStores(t)}
 	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	var logs bytes.Buffer
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
@@ -214,7 +208,7 @@ func TestApplyCodeSecretsComputeWithNilLogBoots(t *testing.T) {
 	defer core.Close()
 	src := &secretsCountingSource{handler: http.NewServeMux(), stores: secretsScriptedStores(t)}
 	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, nil); err != nil {
 		t.Fatalf("ON nil-log = %v", err)
 	}
@@ -238,7 +232,7 @@ func TestApplyCodeSecretsComputeWithSourcelessStoresServesLocal503(t *testing.T)
 	defer core.Close()
 	src := &secretsCountingSource{handler: http.NewServeMux()}
 	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "1"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON storeless = %v", err)
 	}
@@ -263,7 +257,7 @@ func TestApplyCodeSecretsComputeWithMissingPoolServesCore503(t *testing.T) {
 	defer core.Close()
 	src := &secretsCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + codecontentread.DSNEnv + ")"}}
 	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "1"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)
 	}
@@ -287,7 +281,7 @@ func TestApplyCodeSecretsComputeWithNoSourceServesLocal503(t *testing.T) {
 	}))
 	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "1"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON sourceless = %v", err)
 	}
@@ -304,7 +298,7 @@ func TestApplyCodeSecretsComputeRefusesBootError(t *testing.T) {
 
 	src := &secretsCountingSource{err: errCodeStoresSeamBoom}
 	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), "code secrets compute") {
 		t.Fatalf("refusal = %v, want the lane-named boot refusal", err)

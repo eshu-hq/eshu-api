@@ -43,14 +43,14 @@ func TestZeroCore_InvestigationsClaim(t *testing.T) {
 func TestInvestigationsAuthMatrixAndCredentials(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	var localHits atomic.Int64
 	local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		localHits.Add(1)
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
-	h := wireAllInvestigationsLanes(NewServer(core.URL, skeletonTestKey), true, local).Handler(DefaultV0Sunset)
+	h := wireAllInvestigationsLanes(NewServer(skeletonTestKey), true, local).Handler(DefaultV0Sunset)
 
 	// 1. Keyless and junk cookie answer 401 locally with zero core and zero local hits.
 	for _, tc := range investigationsZeroCases {
@@ -71,7 +71,7 @@ func TestInvestigationsAuthMatrixAndCredentials(t *testing.T) {
 	}
 
 	// 2. Empty server apiKey returns 401 locally with zero core and zero local hits.
-	emptyH := wireAllInvestigationsLanes(NewServer(core.URL, ""), true, local).Handler(DefaultV0Sunset)
+	emptyH := wireAllInvestigationsLanes(NewServer(""), true, local).Handler(DefaultV0Sunset)
 	for _, tc := range investigationsZeroCases {
 		rec := httptest.NewRecorder()
 		emptyH.ServeHTTP(rec, authedRequest(http.MethodGet, tc.target))
@@ -83,38 +83,37 @@ func TestInvestigationsAuthMatrixAndCredentials(t *testing.T) {
 		t.Fatalf("after empty apiKey: coreHits=%d localHits=%d, want 0/0", coreHits.Load(), localHits.Load())
 	}
 
-	// 3. Foreign bearer and session cookie explicitly relay to core (local handler untouched).
+	// 3. Foreign bearer and session cookie fail closed 401 locally with zero core/local hits.
 	for _, tc := range investigationsZeroCases {
 		reqScoped := httptest.NewRequest(http.MethodGet, tc.target, nil)
 		reqScoped.Header.Set("Authorization", "Bearer sc_foreign_token")
 		recScoped := httptest.NewRecorder()
 		h.ServeHTTP(recScoped, reqScoped)
-		if recScoped.Code != http.StatusOK || !strings.Contains(recScoped.Body.String(), `"relayed":true`) {
-			t.Errorf("%s foreign bearer: status=%d body=%q, want core relay", tc.name, recScoped.Code, recScoped.Body.String())
+		if recScoped.Code != http.StatusUnauthorized {
+			t.Errorf("%s foreign bearer: status=%d body=%q, want 401", tc.name, recScoped.Code, recScoped.Body.String())
 		}
 
 		reqCookie := httptest.NewRequest(http.MethodGet, tc.target, nil)
 		reqCookie.Header.Set("Cookie", "eshu_session=opaque-session")
 		recCookie := httptest.NewRecorder()
 		h.ServeHTTP(recCookie, reqCookie)
-		if recCookie.Code != http.StatusOK || !strings.Contains(recCookie.Body.String(), `"relayed":true`) {
-			t.Errorf("%s session cookie: status=%d body=%q, want core relay", tc.name, recCookie.Code, recCookie.Body.String())
+		if recCookie.Code != http.StatusUnauthorized {
+			t.Errorf("%s session cookie: status=%d body=%q, want 401", tc.name, recCookie.Code, recCookie.Body.String())
 		}
 	}
-	wantRelays := int64(2 * len(investigationsZeroCases))
-	if localHits.Load() != 0 || coreHits.Load() != wantRelays {
-		t.Fatalf("after foreign creds: localHits=%d coreHits=%d, want 0/%d", localHits.Load(), coreHits.Load(), wantRelays)
+	if localHits.Load() != 0 || coreHits.Load() != 0 {
+		t.Fatalf("after foreign creds: localHits=%d coreHits=%d, want 0/0", localHits.Load(), coreHits.Load())
 	}
 }
 
 func TestInvestigationsBudgetExpiryRetryable503(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	slowLib := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	})
-	srv := wireAllInvestigationsLanes(NewServer(core.URL, skeletonTestKey), true, slowLib)
+	srv := wireAllInvestigationsLanes(NewServer(skeletonTestKey), true, slowLib)
 	for _, tc := range investigationsZeroCases {
 		srv.WithWaveComputeRequestBudget(tc.lane, 15*time.Millisecond)
 	}
@@ -144,7 +143,7 @@ func TestInvestigationsBudgetExpiryRetryable503(t *testing.T) {
 		_, _ = io.WriteString(w, `{"partial":true}`)
 		<-r.Context().Done()
 	})
-	srvWritten := wireAllInvestigationsLanes(NewServer(core.URL, skeletonTestKey), true, writtenThenWait)
+	srvWritten := wireAllInvestigationsLanes(NewServer(skeletonTestKey), true, writtenThenWait)
 	for _, tc := range investigationsZeroCases {
 		srvWritten.WithWaveComputeRequestBudget(tc.lane, 15*time.Millisecond)
 	}
@@ -164,7 +163,7 @@ func TestInvestigationsZeroCoreDefaultTransportTripwire(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = orig })
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	local := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := r.Context().Deadline(); !ok {
 			t.Errorf("%s: missing WaveComputeRequestBudget deadline", r.URL.Path)
@@ -175,7 +174,7 @@ func TestInvestigationsZeroCoreDefaultTransportTripwire(t *testing.T) {
 		}
 	})
 
-	onH := wireAllInvestigationsLanes(NewServer(core.URL, skeletonTestKey), true, local).Handler(DefaultV0Sunset)
+	onH := wireAllInvestigationsLanes(NewServer(skeletonTestKey), true, local).Handler(DefaultV0Sunset)
 	for _, tc := range investigationsZeroCases {
 		v1Target := strings.Replace(tc.target, "/api/v0/", "/api/v1/", 1)
 		for _, req := range []*http.Request{
@@ -192,7 +191,7 @@ func TestInvestigationsZeroCoreDefaultTransportTripwire(t *testing.T) {
 	}
 
 	// Unready fails closed 503 with no Retry-After and zero core / DefaultTransport calls.
-	unreadySrv := NewServer(core.URL, skeletonTestKey)
+	unreadySrv := NewServer(skeletonTestKey)
 	for _, tc := range investigationsZeroCases {
 		unreadySrv.WithWaveCompute(tc.lane, true).
 			WithWaveComputeHandler(tc.lane, local).
@@ -209,16 +208,16 @@ func TestInvestigationsZeroCoreDefaultTransportTripwire(t *testing.T) {
 		t.Fatalf("ON/unready contacted core: coreHits=%d defaultTransport=%d, want 0/0", coreHits.Load(), tripwire.calls.Load())
 	}
 
-	// Restore transport and confirm flag OFF forwards all four to core.
+	// Restore transport and confirm flag OFF fails closed locally 503.
 	http.DefaultTransport = orig
-	offH := wireAllInvestigationsLanes(NewServer(core.URL, skeletonTestKey), false, local).Handler(DefaultV0Sunset)
+	offH := wireAllInvestigationsLanes(NewServer(skeletonTestKey), false, local).Handler(DefaultV0Sunset)
 	for _, tc := range investigationsZeroCases {
 		rec := serveInvestigationsRequest(offH, http.MethodGet, tc.target, "")
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("OFF %s = %d %q, want core forward", tc.name, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("OFF %s = %d %q, want local 503 unconfigured", tc.name, rec.Code, rec.Body.String())
 		}
 	}
-	if coreHits.Load() != int64(len(investigationsZeroCases)) {
-		t.Fatalf("OFF coreHits = %d, want %d", coreHits.Load(), len(investigationsZeroCases))
+	if coreHits.Load() != 0 {
+		t.Fatalf("OFF coreHits = %d, want 0", coreHits.Load())
 	}
 }

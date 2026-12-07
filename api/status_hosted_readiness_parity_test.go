@@ -131,7 +131,7 @@ func TestStatusHostedReadinessParityVsLibraryStandalone(t *testing.T) {
 
 	graph := newStatusFakeGraph()
 	library := statusGraphLibraryMux(t, graph)
-	srv, handler, core, counter := statusGraphServer(t, library, true, true, nil)
+	srv, handler, core := statusGraphServer(t, library, true, true, nil)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range hostedReadinessParityInputs {
@@ -142,7 +142,6 @@ func TestStatusHostedReadinessParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status hosted-readiness parity")
 	// The DB-nil snapshot leg fails before any graph statement:
 	// the graph legs are ordered after the store leg, which is
 	// why needsStore and needsGraph are both boot gates.
@@ -157,13 +156,18 @@ func TestStatusHostedReadinessParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := statusGraphLibraryMux(t, newStatusFakeGraph())
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true).WithStatusGraphReady(true)
+	srv := NewServer(skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true).WithStatusGraphReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range hostedReadinessParityInputs {
 		srv.WithStatusCompute(false)
-		want := serveScannerIdentical(handler, in.target, in.accept)
+		off := serveScannerIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		srv.WithStatusCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
@@ -180,7 +184,7 @@ func TestStatusHostedReadinessOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := statusGraphLibraryMux(t, newStatusFakeGraph())
-	_, handler, core, counter := statusGraphServer(t, library, true, true, nil)
+	_, handler, core := statusGraphServer(t, library, true, true, nil)
 	for _, in := range hostedReadinessParityInputs {
 		serveScanner(handler, in.target, in.accept)
 	}
@@ -190,7 +194,6 @@ func TestStatusHostedReadinessOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status hosted-readiness real-library serve")
 }
 
 // TestStatusHostedReadinessDBNilMux500 executes the census

@@ -81,13 +81,13 @@ func TestAdminMutationBackfillLive(t *testing.T) {
 		seed := backfillSeed(t, db, "off")
 		env := backfillLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 		env[backfillFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
 		a := backfillPost(b.handler, backfillPath, "", backfillRequest(seed.scope, seed.gen, "off"))
-		if a.code != http.StatusOK || a.raw != `{"status":"accepted"}` || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		if got := backfillRows(t, db, seed.scope); got != 0 || replayLedger(t, db, "off-key") != "" {
 			t.Fatalf("OFF touched the database: %d rows, ledger %q", got, replayLedger(t, db, "off-key"))
@@ -157,12 +157,10 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 // real handler chain, plus the shared-ledger 409 in both directions.
 func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWriter, audit liveRole, mode, prefix string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := backfillLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode))
 	env[replayFlag] = "true"
 	env[replayWriterDSNEnv] = db.roleDSN(replayWriter, mode)
-	b, logs := bootRetireLane(t, core.URL, env)
+	b, logs := bootRetireLane(t, env)
 	for _, op := range []string{"backfill", "replay"} {
 		if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"`+op+`"`) {
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())

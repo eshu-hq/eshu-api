@@ -119,7 +119,7 @@ func deadCodeComputeScriptedHandler(t *testing.T, queryErr error) (http.Handler,
 // over handler, a live stub core, and a counting transport,
 // returning the production handler. A nil handler leaves the lane
 // unconfigured.
-func deadCodeComputeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func deadCodeComputeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -129,12 +129,11 @@ func deadCodeComputeServer(t *testing.T, handler http.Handler, tel *Telemetry) (
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithDeadCodeCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeadCodeCompute(true)
 	if handler != nil {
 		srv.WithDeadCodeHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // deadCodeComputeRequest builds one shared-key dead-code POST.

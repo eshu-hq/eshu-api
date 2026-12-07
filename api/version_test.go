@@ -266,7 +266,7 @@ func TestContractVersionsArePinned(t *testing.T) {
 func TestHealthReportsPinnedContractVersions(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("https://core:8443", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest("GET", "/health", nil)
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)

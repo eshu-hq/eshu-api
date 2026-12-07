@@ -92,7 +92,7 @@ func documentationParityTargets() []secretsIAMParityInput {
 func runDocumentationDifferential(t *testing.T, label string, fake *documentationFakeDB, inputs []secretsIAMParityInput, headers map[string]string, wantLocal bool) {
 	t.Helper()
 	library := documentationMux(t, fake)
-	srv, handler, _, _ := documentationServer(t, library, true)
+	srv, handler, _ := documentationServer(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -103,8 +103,7 @@ func runDocumentationDifferential(t *testing.T, label string, fake *documentatio
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
-	fwdCounter := InstallCoreCallCounter(fwd)
+	fwd := NewServer(skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 
 	for _, in := range inputs {
@@ -116,24 +115,23 @@ func runDocumentationDifferential(t *testing.T, label string, fake *documentatio
 				assertRepositoriesParity(t, name+"/standalone", got, want)
 			}
 			fwd.WithFindingsFlags(FindingsFlags{})
-			before, beforeCounted := coreHits.callCount(), fwdCounter.Calls()
 			off := serveSecretsIAMIdentical(fwdHandler, in.target, accept, headers)
-			if got := coreHits.callCount(); got != before+1 {
-				t.Errorf("%s: OFF leg core-origin hits %d -> %d, want exactly one forward", name, before, got)
-			}
 			fwd.WithFindingsFlags(FindingsFlags{Documentation: true})
 			on := serveSecretsIAMIdentical(fwdHandler, in.target, accept, headers)
-			onHits := coreHits.callCount() - (before + 1)
-			if wantLocal && onHits != 0 {
-				t.Errorf("%s: ON leg core-origin hits = %d, want no core contact", name, onHits)
+			if hits := coreHits.callCount(); hits != 0 {
+				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)
 			}
-			if !wantLocal && onHits != 1 {
-				t.Errorf("%s: ON leg core-origin hits = %d, want the explicit relay", name, onHits)
+			if wantLocal {
+				want := serveSecretsIAMIdentical(standalone, in.target, accept, headers)
+				if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+					t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+				}
+				assertRepositoriesParity(t, name+"/re-enabled", on, want)
+			} else {
+				if off.Code != http.StatusUnauthorized || on.Code != http.StatusUnauthorized {
+					t.Errorf("%s: foreign creds OFF=%d ON=%d, want 401/401", name, off.Code, on.Code)
+				}
 			}
-			if !wantLocal && fwdCounter.Calls()-beforeCounted != 2 {
-				t.Errorf("%s: counted core calls = %d, want 2 (OFF forward and ON relay)", name, fwdCounter.Calls()-beforeCounted)
-			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
 		}
 	}
 }
@@ -155,7 +153,7 @@ func TestDocumentationParity(t *testing.T) {
 func TestDocumentationParityStatusClasses(t *testing.T) {
 	t.Parallel()
 
-	_, handler, _, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
+	_, handler, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
 	const base = "/api/v0/documentation/"
 	for target, want := range map[string]struct {
 		code int
@@ -197,7 +195,7 @@ func TestDocumentationParityStoreFailure(t *testing.T) {
 	}
 	runDocumentationDifferential(t, "store-failure", &documentationFakeDB{fail: true}, inputs, nil, true)
 
-	_, handler, _, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{fail: true}), true)
+	_, handler, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{fail: true}), true)
 	for _, target := range documentationRouteTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveSecretsIAMIdentical(handler, target, accept, nil)
@@ -224,7 +222,7 @@ func TestDocumentationBudgetExpiresInPostgresLeg(t *testing.T) {
 
 	for _, target := range documentationRouteTargets {
 		fake := &documentationFakeDB{stall: true}
-		srv, handler, core, counter := documentationServer(t, documentationMux(t, fake), true)
+		srv, handler, core := documentationServer(t, documentationMux(t, fake), true)
 		srv.findingsBudget = 50 * time.Millisecond
 		rec := serveSecretsIAMIdentical(handler, target, "", nil)
 		body := rec.Body.String()
@@ -237,7 +235,6 @@ func TestDocumentationBudgetExpiresInPostgresLeg(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", target, core.hits)
 		}
-		counter.AssertZero(t, "documentation budget expiry in the PostgreSQL leg")
 	}
 }
 

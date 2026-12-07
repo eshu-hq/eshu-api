@@ -56,7 +56,7 @@ func TestCompareCombinedLive(t *testing.T) {
 		t.Fatalf("raw graph driver: %v", err)
 	}
 	t.Cleanup(func() { _ = raw.Close(context.Background()) })
-	core, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 
 	suffix := liveHex(t, 4)
 	repoID := "cmp-live-repo-" + suffix
@@ -114,7 +114,7 @@ func TestCompareCombinedLive(t *testing.T) {
 	}
 
 	t.Run("flag on serves both stores locally with zero core hits", func(t *testing.T) {
-		b, logs := bootRetireLane(t, core.URL, makeEnv(true))
+		b, logs := bootRetireLane(t, makeEnv(true))
 		if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) ||
 			!strings.Contains(logs.String(), `"library":true`) {
 			t.Fatalf("compare boot is not ready; logs:\n%s", logs.String())
@@ -157,16 +157,16 @@ func TestCompareCombinedLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
-		b, _ := bootRetireLane(t, core.URL, makeEnv(false))
+		b, _ := bootRetireLane(t, makeEnv(false))
 		diffReq := fmt.Sprintf(`{"workload_id":%q,"left":"qa","right":"prod"}`, workloadID)
 		rec := postAccept(b, diffReq, "")
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF = %d %s, want core stub relay 200", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF = %d %s, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 		}
-		if got := coreHits.Load(); got != before+1 {
-			t.Errorf("core hits = %d (was %d), want +1 forward", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 }

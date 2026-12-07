@@ -147,7 +147,7 @@ func TestContentReaderLive(t *testing.T) {
 		}
 		source := func() (*contentReader, []string, error) { return reader, missing, nil }
 		log, logs := jsonBootLog()
-		srv := api.NewServer("http://core.invalid", contentLiveKey)
+		srv := api.NewServer(contentLiveKey)
 		built := 0
 		build := func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 			built++
@@ -186,7 +186,7 @@ func TestContentReaderLive(t *testing.T) {
 func contentRuntimeSource(t *testing.T, dsn string) (*contentReader, []string) {
 	t.Helper()
 	log, _ := bootLog()
-	srv := api.NewServer("http://core.invalid", contentLiveKey)
+	srv := api.NewServer(contentLiveKey)
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	rt := newContentReaderRuntime(b, srv, bootEnv(map[string]string{contentread.DSNEnv: dsn}), log)

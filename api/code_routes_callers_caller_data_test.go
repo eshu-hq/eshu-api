@@ -117,7 +117,7 @@ func TestCodeRouteCallersOnServesCallerData(t *testing.T) {
 	if handler == nil {
 		t.Fatal("codeRouteCallersHandler over the edge graph returned nil, want the mounted lane")
 	}
-	_, production, core, counter := codeRouteCallersServer(t, handler, nil)
+	_, production, core := codeRouteCallersServer(t, handler, nil)
 	for _, accept := range []string{"", EnvelopeMIME} {
 		want := codeRouteCallersEdgeReferenceAnswer(t, accept)
 		if want.Code != http.StatusOK || !strings.Contains(want.Body.String(), `"status":"complete"`) {
@@ -140,5 +140,4 @@ func TestCodeRouteCallersOnServesCallerData(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "routes-callers caller-data ON success")
 }

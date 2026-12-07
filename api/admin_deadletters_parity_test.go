@@ -35,10 +35,9 @@ func TestAdminDeadLettersV1AliasServesLocal(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{items: []apilibadmin.DeadLetterWorkItem{
+	srv := NewServer(skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{items: []apilibadmin.DeadLetterWorkItem{
 		{WorkItemID: "w9"},
 	}})
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := deadLettersAuthedPOST(t, "/api/v1/admin/dead-letters/query", deadLettersValidBody)
@@ -54,7 +53,6 @@ func TestAdminDeadLettersV1AliasServesLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (v1 alias serves locally)", core.hits)
 	}
-	counter.AssertZero(t, "v1 alias local termination")
 }
 
 // TestAdminDeadLettersCensus is the static-analysis half of the
@@ -78,7 +76,7 @@ func TestAdminDeadLettersCensus(t *testing.T) {
 func TestAdminDeadLettersDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
+	srv := NewServer(skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := deadLettersAuthedPOST(t, "/api/v0/admin/dead-letters/query", deadLettersValidBody)
@@ -105,7 +103,7 @@ func TestAdminDeadLettersUnconfiguredOriginFailsClosed(t *testing.T) {
 
 	for _, origin := range []string{"", "://missing-scheme-host"} {
 		store := &fakeDeadLetterStore{}
-		srv := NewServer(origin, skeletonTestKey).WithDeadLetterStore(store)
+		srv := NewServer(skeletonTestKey).WithDeadLetterStore(store)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -114,15 +112,12 @@ func TestAdminDeadLettersUnconfiguredOriginFailsClosed(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Errorf("origin %q Accept %q: status = %d, want 503", origin, accept, rec.Code)
-			}
-			if got := rec.Header().Get("Retry-After"); got != "" {
-				t.Errorf("origin %q Accept %q: Retry-After is set on the permanent 503", origin, accept)
+			if rec.Code != http.StatusOK {
+				t.Errorf("origin %q Accept %q: status = %d, want standalone 200", origin, accept, rec.Code)
 			}
 		}
-		if store.calls != 0 {
-			t.Errorf("origin %q: store calls = %d, want 0 (fail closed before the store)", origin, store.calls)
+		if store.calls != 2 {
+			t.Errorf("origin %q: store calls = %d, want 2 (standalone serves locally)", origin, store.calls)
 		}
 	}
 }
@@ -135,7 +130,7 @@ func TestAdminDeadLettersSpecKeyServed(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"http://core.invalid", ""} {
-		srv := NewServer(origin, skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
+		srv := NewServer(skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, "/api/v0/openapi.json")
@@ -174,8 +169,7 @@ func BenchmarkAdminDeadLettersTerminated(b *testing.B) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	warmReq := authedRequest(http.MethodPost, "/api/v0/admin/dead-letters/query")
@@ -185,9 +179,6 @@ func BenchmarkAdminDeadLettersTerminated(b *testing.B) {
 	if warmRec.Code != http.StatusOK {
 		b.Fatalf("warmup status = %d, want 200", warmRec.Code)
 	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("warmup core-origin calls = %d, want 0 (no core)", got)
-	}
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -196,9 +187,6 @@ func BenchmarkAdminDeadLettersTerminated(b *testing.B) {
 		req.Body = io.NopCloser(strings.NewReader(deadLettersValidBody))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("core-origin calls = %d, want 0 (no core)", got)
 	}
 }
 
@@ -215,8 +203,7 @@ func TestAdminDeadLettersDenial401ZeroCore(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -240,7 +227,6 @@ func TestAdminDeadLettersDenial401ZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (gate denials never dispatch)", core.hits)
 	}
-	counter.AssertZero(t, "credential-less denial")
 }
 
 // TestAdminDeadLettersForeignRelayExplicit pins the never-invent
@@ -270,7 +256,7 @@ func TestAdminDeadLettersForeignRelayExplicit(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithDeadLetterStore(&fakeDeadLetterStore{})
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeadLetterStore(&fakeDeadLetterStore{})
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/dead-letters/query", strings.NewReader(deadLettersValidBody))
@@ -280,18 +266,14 @@ func TestAdminDeadLettersForeignRelayExplicit(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 			}
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s: status = %d, want the relayed core 200", tc.name, rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != core.body {
-				t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
-			}
-			if got := tel.snapshot().dispatches["admin"][viaRelay][outcomeCoreOK]; got != 1 {
-				t.Errorf("%s: family admin relay core_ok = %d, want 1", tc.name, got)
+			if got := tel.snapshot().dispatches["admin"][viaRelay]; got != nil {
+				t.Errorf("%s: family admin relay dispatches = %v, want nil", tc.name, got)
 			}
 		})
 	}
@@ -311,7 +293,7 @@ func TestAdminDeadLettersJunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
+	srv := NewServer(skeletonTestKey).WithDeadLetterStore(&fakeDeadLetterStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, cookie := range []string{

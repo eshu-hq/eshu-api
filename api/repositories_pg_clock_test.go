@@ -91,7 +91,7 @@ func TestRepositoriesL1FreshnessClockIsLive(t *testing.T) {
 	gen := followSeed.generation["scope-1"]
 	gen[6] = wantObs
 	followSeed.generation["scope-1"] = gen
-	_, followHandler, _, _ := repositoriesL1Server(t, repositoriesSeededMux(t, followSeed), true)
+	_, followHandler, _ := repositoriesL1Server(t, repositoriesSeededMux(t, followSeed), true)
 	followRec := serveRepositoriesIdentical(followHandler, "/api/v0/repositories/repo-current/freshness", "")
 	if followRec.Code != http.StatusOK {
 		t.Fatalf("follow freshness = %d %q, want 200", followRec.Code, followRec.Body.String())

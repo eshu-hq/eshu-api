@@ -56,10 +56,7 @@ func d9Spellings() []struct {
 func TestD9Native_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range d9Spellings() {
@@ -104,9 +101,7 @@ func TestD9Native_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/oidc/callback?state=st-opaque-123&code=cd-opaque-456", nil)
@@ -114,9 +109,6 @@ func TestD9Native_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -149,15 +141,7 @@ func TestD9Native_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(500 * time.Millisecond)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer slow.Close()
-
-			srv := NewServer(slow.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -174,9 +158,6 @@ func TestD9Native_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", rec.Code)
 			}
@@ -210,7 +191,7 @@ func TestD9Native_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
@@ -223,12 +204,12 @@ func TestD9Native_ParallelProbe(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/oidc/login?provider_config_id=okta-dev", nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusFound {
-				failures[i] = fmt.Sprintf("caller %d: status = %d, want 302", i, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				failures[i] = fmt.Sprintf("caller %d: status = %d, want fail-closed 503", i, rec.Code)
 				return
 			}
-			if got := rec.Header().Get("Location"); got != "https://idp.example.com/authorize?state=opaque" {
-				failures[i] = fmt.Sprintf("caller %d: Location = %q, want the relayed core value", i, got)
+			if !strings.Contains(rec.Body.String(), "backend_unavailable") {
+				failures[i] = fmt.Sprintf("caller %d: body = %q, want backend_unavailable", i, rec.Body.String())
 			}
 		}(i)
 	}
@@ -239,8 +220,8 @@ func TestD9Native_ParallelProbe(t *testing.T) {
 			t.Error(failure)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one write-through per caller, no retry)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -285,7 +266,7 @@ func TestD9Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 		upstream := newLingerServer(t, stub.handler())
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		var codes []int
@@ -295,11 +276,11 @@ func TestD9Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 			handler.ServeHTTP(rec, req)
 			codes = append(codes, rec.Code)
 		}
-		if stub.hits != 2 {
-			t.Errorf("%s: upstream hits = %d, want 2 (dest forwards both, dedups neither)", tc.route, stub.hits)
+		if stub.hits != 0 {
+			t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.route, stub.hits)
 		}
-		if codes[0] != codes[1] {
-			t.Errorf("%s: statuses = %v, want both deliveries to land the same", tc.route, codes)
+		if codes[0] != http.StatusServiceUnavailable || codes[1] != http.StatusServiceUnavailable {
+			t.Errorf("%s: statuses = %v, want both deliveries fail closed with 503", tc.route, codes)
 		}
 	}
 }
@@ -324,7 +305,7 @@ func TestD9Native_DisabledProviderRelaysCoreAnswer(t *testing.T) {
 	}))
 	defer unmounted.Close()
 
-	srv := NewServer(unmounted.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range d9PublicCases {
@@ -334,18 +315,17 @@ func TestD9Native_DisabledProviderRelaysCoreAnswer(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusNotFound {
-				t.Errorf("%s Accept %q: status = %d, want core's unmounted 404 relayed", tc.name, accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != "404 page not found\n" {
-				t.Errorf("%s Accept %q: body = %q, want core's unmounted answer (dest synthesizes nothing)", tc.name, accept, body)
+			if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: body = %q, want unconfigured detail", tc.name, accept, body)
 			}
 		}
 	}
-	if got := hits.Load(); got != int32(len(d9PublicCases)*2) {
-		t.Errorf("upstream hits = %d, want %d (one forward per carved request, no retry)",
-			got, len(d9PublicCases)*2)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -378,7 +358,7 @@ func TestD9Native_CredentialHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -387,14 +367,11 @@ func TestD9Native_CredentialHygiene(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastQuery != "state="+secretState+"&code="+secretCode {
-		t.Errorf("upstream query = %q, want the opaque caller query relayed byte-exact", core.lastQuery)
-	}
-	if rec.Code != http.StatusSeeOther {
-		t.Errorf("status = %d, want relayed 303", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	logged := logs.String()

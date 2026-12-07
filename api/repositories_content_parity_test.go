@@ -15,7 +15,7 @@ import (
 // spot checks.
 func mustRepositoriesContentHandler(t *testing.T) http.Handler {
 	t.Helper()
-	_, handler, _, _ := repositoriesL1Server(t, repositoriesContentMux(t, repositoriesContentSeed()), true)
+	_, handler, _ := repositoriesL1Server(t, repositoriesContentMux(t, repositoriesContentSeed()), true)
 	return handler
 }
 

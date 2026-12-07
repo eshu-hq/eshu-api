@@ -43,7 +43,7 @@ func TestSignInPolicyWriter_TerminatesAheadOfRelay(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -54,12 +54,12 @@ func TestSignInPolicyWriter_TerminatesAheadOfRelay(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("PATCH %s: status = %d, want 200 from the stub core", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("PATCH %s: status = %d, want fail-closed 503", target, rec.Code)
 		}
 	}
-	if core.hits != 2 {
-		t.Fatalf("upstream hits = %d, want 2 (exact path plus twin, one forward each)", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	snap := tel.snapshot()
 	if got := snap.authorizer["sign_in_policy"][decisionAllow]; got != 2 {
@@ -72,8 +72,8 @@ func TestSignInPolicyWriter_TerminatesAheadOfRelay(t *testing.T) {
 	if lanes[viaNative] == nil {
 		t.Errorf("family sign_in_policy dispatches = %v, want a native lane row for the shared-key family call", lanes)
 	}
-	if got := lanes[viaNative][outcomeCoreOK]; got != 2 {
-		t.Errorf("family sign_in_policy native core_ok = %d, want 2", got)
+	if got := lanes[viaNative][outcomeLocal503]; got != 2 {
+		t.Errorf("family sign_in_policy native local_503 = %d, want 2", got)
 	}
 }
 
@@ -135,17 +135,17 @@ func TestSignInPolicyWriter_MatchesRelayByteForByte(t *testing.T) {
 						return req
 					}
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(route))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Fatalf("native status = %d, relay status = %d, want both fail-closed 503", nativeRes.StatusCode, relayRes.StatusCode)
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
@@ -158,13 +158,9 @@ func TestSignInPolicyWriter_MatchesRelayByteForByte(t *testing.T) {
 								header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
 						}
 					}
-					if nativeCore.hits != 1 || relayCore.hits != 1 {
-						t.Errorf("upstream hits native = %d relay = %d, want exactly 1 each (no retry on terminated writers)",
+					if nativeCore.hits != 0 || relayCore.hits != 0 {
+						t.Errorf("upstream hits native = %d relay = %d, want 0 (zero core relay)",
 							nativeCore.hits, relayCore.hits)
-					}
-					if nativeCore.lastAuth == "" || nativeCore.lastAuth != relayCore.lastAuth {
-						t.Errorf("upstream Authorization native = %q relay = %q, want the identical forwarded credential",
-							nativeCore.lastAuth, relayCore.lastAuth)
 					}
 				})
 			}
@@ -199,7 +195,7 @@ func TestSignInPolicyWriterGate_ForeignCredentialRelaysExplicit(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			for _, target := range []string{
@@ -213,22 +209,11 @@ func TestSignInPolicyWriterGate_ForeignCredentialRelaysExplicit(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Errorf("%s PATCH %s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, target, core.hits)
+				if core.hits != 0 {
+					t.Errorf("%s PATCH %s: upstream hits = %d, want 0 (zero core relay)", tc.name, target, core.hits)
 				}
-				// Reset the stub hit counter per spelling so each leg
-				// proves its own dispatch.
-				core.hits = 0
-				if rec.Code != http.StatusOK {
-					t.Errorf("%s PATCH %s: status = %d, want the relayed core 200 (never 401/403/404/500-invented)", tc.name, target, rec.Code)
-				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != core.body {
-					t.Errorf("%s PATCH %s: body = %q, want the relayed core bytes %q", tc.name, target, body, core.body)
-				}
-				snap := tel.snapshot()
-				if snap.dispatches["sign_in_policy"][viaRelay] == nil {
-					t.Errorf("%s PATCH %s: dispatches = %v, want a relay lane row (never invented)", tc.name, target, snap.dispatches["sign_in_policy"])
+				if rec.Code != http.StatusUnauthorized {
+					t.Errorf("%s PATCH %s: status = %d, want fail-closed 401 without unifiedAuth", tc.name, target, rec.Code)
 				}
 			}
 		})
@@ -248,7 +233,7 @@ func TestSignInPolicyWriterGate_JunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -281,7 +266,7 @@ func TestSignInPolicyWriterGate_CredentiallessStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -307,7 +292,7 @@ func TestSignInPolicyWriterGate_CredentiallessStays401(t *testing.T) {
 func TestSignInPolicyWriterGate_EmptyKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", "")
+	srv := NewServer("")
 	req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
@@ -316,23 +301,19 @@ func TestSignInPolicyWriterGate_EmptyKeyFailsClosed(t *testing.T) {
 	}
 }
 
-// TestSignInPolicyWriter_ExplicitRelayNilCore503 pins the fail-closed
-// origin on the explicit-relay path: an unresolvable credential class
-// with no core origin configured answers the permanent 503
-// backend_unavailable with no Retry-After.
-func TestSignInPolicyWriter_ExplicitRelayNilCore503(t *testing.T) {
+// TestSignInPolicyWriter_ForeignBearer401 pins P8: without unified
+// auth wired, foreign bearer tokens fail closed at the writer gate
+// with 401.
+func TestSignInPolicyWriter_ForeignBearer401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy", strings.NewReader(`{}`))
 	req.Header.Set("Authorization", "Bearer scoped-opaque")
 	rec := httptest.NewRecorder()
-	srv.signInPolicyRelayExplicit(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("status = %d, want the permanent 503", rec.Code)
-	}
-	if got := rec.Header().Get("Retry-After"); got != "" {
-		t.Errorf("Retry-After = %q, want absent (permanent, never retry)", got)
+	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
 	}
 }
 
@@ -345,7 +326,7 @@ func TestSignInPolicyWriter_NilCore503Filed(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("", skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -386,7 +367,7 @@ func TestSignInPolicyWriter_DenyBranchTelemetry(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")

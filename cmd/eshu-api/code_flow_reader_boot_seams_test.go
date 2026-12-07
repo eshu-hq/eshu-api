@@ -38,7 +38,7 @@ var errCodeFlowSeamBoom = errors.New("code-flow seam refused")
 func TestNewCodeFlowReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newCodeFlowReaderRuntime(b, srv, codeFlowEnv(nil), nil)
 	if rt.log == nil {

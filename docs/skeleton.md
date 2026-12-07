@@ -1,11 +1,12 @@
 # Core dispatch (Refs `eshu-hq/eshu#8872`, part of `eshu-hq/eshu#6707`)
 
-The destination builds, tests, and ships as its own module. It serves the
+The service builds, tests, and ships as its own module. It serves the
 versioned routing, auth, v1 alias, and deprecation surface over health and
-readiness, and dispatches the authenticated `/api/*` subtree to the
-configured core origin byte-for-byte (status, headers, body). No core
-implementation package is imported anywhere in this tree; no shared-table
-handle crosses the boundary.
+readiness, and executes API families natively via pinned `coreserve` and
+`apilib` local compute lanes with zero outbound HTTP relay to a core
+origin. Unconfigured or disabled lanes fail closed locally with
+`503 backend_unavailable` and no `Retry-After`. No core process handle or
+HTTP proxy remains at runtime.
 
 ## What is here
 
@@ -26,20 +27,19 @@ handle crosses the boundary.
   correlation-ID echo-or-mint); `router.go` composes the production chain
   (deprecation outer, v1 rewrite, auth gate) over `GET /health`,
   `GET /readyz`, and the auth-gated `/api/*` subtree.
-- `internal/readclient/`: the versioned HTTP read-contract client seam.
-  Pinned bounds are `DefaultTimeout` 30s, `DefaultResponseByteBudget`
-  262144 bytes, and the `application/eshu.envelope+json` Accept header.
-  The Bearer [REDACTED] travels only in the Authorization header and is never
-  logged. Routes hang under `/api/v0/` on the configured core origin.
-- `cmd/eshu-api/`: the binary. Today it serves `GET /health` (served
-  contract versions, intended core origin) and `GET /readyz` (probe shape)
-  through the full chain, both public. `--core-base-url` is required; the
-  credential arrives only via `ESHU_API_KEY` (never a flag) and an empty
-  value fails closed. Authed `/api/*` calls dispatch to `--core-base-url`
-  and relay the core's answer byte-for-byte (method, path, query, headers,
-  body; redirects unfollowed; hop-by-hop headers stripped). Only an
-  unreachable or unconfigured core answers the local permanent
-  `503 backend_unavailable` with no Retry-After.
+- `internal/readclient/`: bounded HTTP read-contract helper types
+  (`DefaultTimeout` 30s, `DefaultResponseByteBudget` 262144 bytes). Not
+  used as an outbound core proxy at runtime.
+- `cmd/eshu-api/`: the binary. Serves `GET /health` (served contract
+  versions) and `GET /readyz` (draining + `localReadyCheck` probe shape)
+  through the full chain, both public. Parses only `--addr`; `--core-base-url`
+  was deleted in P8 zero-relay cleanup (unknown flags fail closed). The
+  shared-key credential arrives only via `ESHU_API_KEY` (never a flag)
+  and an empty value fails closed. With `ESHU_API_UNIFIED_AUTH=1`, unified
+  auth validates all credential classes locally through `coreserve` with
+  zero core relay; without an active compute lane, routes fail closed
+  locally with `503 backend_unavailable` (`details.reason = "unconfigured"`)
+  and zero `Retry-After`.
 - `Dockerfile`: multi-stage build, non-root runtime, no shell.
 
 ## Credential posture

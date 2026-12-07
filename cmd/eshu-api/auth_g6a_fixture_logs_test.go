@@ -56,7 +56,6 @@ func g6aSpanText(spans tracetest.SpanStubs) string {
 // logs exactly one request line, and the spans and the audit counter
 // are non-empty, so a sink that records nothing cannot pass.
 func TestFixture_AuthG6aRealLibraryTelemetryCarriesNoSecrets(t *testing.T) {
-	core, _ := failingCore(t)
 	f := newG6aFixture(t)
 	env := g6aFixtureEnv(t, f)
 	canary := recordCanarySpans(t)
@@ -71,7 +70,7 @@ func TestFixture_AuthG6aRealLibraryTelemetryCarriesNoSecrets(t *testing.T) {
 	t.Cleanup(func() { _ = pools.Close() })
 	logs := &g5bLockedBuffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
-	srv := api.NewServer(core.URL, g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
+	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)

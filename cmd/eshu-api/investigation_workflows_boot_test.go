@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -104,11 +103,10 @@ func TestInvestigationWorkflowsInitRegistersWaveLaneWirers(t *testing.T) {
 func TestInvestigationWorkflowsBootOffTouchesNothing(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{}}
 	b := &boot{}
 	var telCalls int
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
@@ -136,12 +134,9 @@ func TestInvestigationWorkflowsBootOffTouchesNothing(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, invWorkflowsReq(tc.method, tc.path, tc.body, "Bearer key", ""))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("OFF %s %s = %d, want 200 core forward", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s %s = %d %q, want local unconfigured 503", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 2 {
-		t.Fatalf("OFF core hits = %d, want 2", hits.Load())
 	}
 }
 
@@ -156,7 +151,7 @@ func TestInvestigationWorkflowsBootOnInvalidQueryProfileRefuses(t *testing.T) {
 			t.Parallel()
 			b := &boot{}
 			var telCalls int
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
 				Boot:   b,
 				Server: srv,
@@ -183,9 +178,6 @@ func TestInvestigationWorkflowsBootOnInvalidQueryProfileRefuses(t *testing.T) {
 func TestInvestigationWorkflowsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	b := &boot{}
 	get := bootEnv(map[string]string{
 		api.InvestigationWorkflowsComputeEnvVar:        "1",
@@ -193,7 +185,7 @@ func TestInvestigationWorkflowsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	})
 	log, buf := bootLog()
 	var telCalls int
-	srv := api.NewServer(core.URL, "")
+	srv := api.NewServer("")
 	if err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
@@ -229,7 +221,7 @@ func TestInvestigationWorkflowsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	}
 
 	// Defense-in-depth: unwired behind configured shared key fails closed 503.
-	unwiredSrv := api.NewServer(core.URL, "key")
+	unwiredSrv := api.NewServer("key")
 	if err := applyWaveComputeLanes(unwiredSrv, invWorkflowsWirers(), waveLaneBootDeps{
 		Boot:   &boot{},
 		Server: unwiredSrv,
@@ -254,9 +246,6 @@ func TestInvestigationWorkflowsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 func TestInvestigationWorkflowsBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	get := bootEnv(map[string]string{
 		api.InvestigationWorkflowsComputeEnvVar:        "true",
 		api.InvestigationWorkflowsResolveComputeEnvVar: "1",
@@ -266,7 +255,7 @@ func TestInvestigationWorkflowsBootOnServesLocallyAndReusesTelemetry(t *testing.
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
 	var telBuilds int
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
@@ -357,7 +346,7 @@ func TestInvestigationWorkflowsBootOnErrorPropagation(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
 		errBoom := errors.New("otel boom")
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
 			Boot:   b,
 			Server: srv,
@@ -396,10 +385,7 @@ func TestInvestigationWorkflowsBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	h, err := testHandler(t, newServer(core.URL, "key", nil))
+	h, err := testHandler(t, newServer("key", nil))
 	if err != nil {
 		t.Fatalf("build() with both flags ON = %v", err)
 	}
@@ -436,7 +422,7 @@ func TestInvestigationWorkflowsBinaryBuildFullStack(t *testing.T) {
 			t.Fatalf("build() keyless %s = %d, want 401", tc.path, rec.Code)
 		}
 	}
-	emptyH, err := testHandler(t, newServer(core.URL, "", nil))
+	emptyH, err := testHandler(t, newServer("", nil))
 	if err != nil {
 		t.Fatalf("build(empty apiKey) = %v", err)
 	}
@@ -446,55 +432,39 @@ func TestInvestigationWorkflowsBinaryBuildFullStack(t *testing.T) {
 		t.Fatalf("build(empty apiKey) = %d, want 401", emptyRec.Code)
 	}
 
-	// Foreign bearer and browser session cookie relay explicitly to core.
-	var relayHits atomic.Int64
-	relayCore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		relayHits.Add(1)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"relayed":true}`)
-	}))
-	defer relayCore.Close()
-
-	relayH, err := testHandler(t, newServer(relayCore.URL, "key", nil))
-	if err != nil {
-		t.Fatalf("build(relayCore) = %v", err)
-	}
+	// Without unified auth, foreign bearer and session cookie fail closed with 401.
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, invWorkflowsPath, ""},
 		{http.MethodPost, invWorkflowsResolvePath, resolveBody},
 	} {
 		fRec := httptest.NewRecorder()
-		relayH.ServeHTTP(fRec, invWorkflowsReq(tc.method, tc.path, tc.body, "Bearer foreign-token", ""))
-		if fRec.Code != http.StatusOK || fRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("foreign bearer %s = %d %q", tc.path, fRec.Code, fRec.Body.String())
+		h.ServeHTTP(fRec, invWorkflowsReq(tc.method, tc.path, tc.body, "Bearer foreign-token", ""))
+		if fRec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign bearer %s = %d %q, want 401", tc.path, fRec.Code, fRec.Body.String())
 		}
 		cReq := invWorkflowsReq(tc.method, tc.path, tc.body, "", "")
 		cReq.AddCookie(&http.Cookie{Name: "eshu_session", Value: "sess-1"})
 		cRec := httptest.NewRecorder()
-		relayH.ServeHTTP(cRec, cReq)
-		if cRec.Code != http.StatusOK || cRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("session cookie %s = %d %q", tc.path, cRec.Code, cRec.Body.String())
+		h.ServeHTTP(cRec, cReq)
+		if cRec.Code != http.StatusUnauthorized {
+			t.Fatalf("session cookie %s = %d %q, want 401", tc.path, cRec.Code, cRec.Body.String())
 		}
-	}
-	if relayHits.Load() != 4 {
-		t.Fatalf("relayHits = %d, want 4", relayHits.Load())
 	}
 
 	// Independent rollback: turn list OFF while resolve stays ON.
 	t.Setenv(api.InvestigationWorkflowsComputeEnvVar, "")
-	splitH, err := testHandler(t, newServer(relayCore.URL, "key", nil))
+	splitH, err := testHandler(t, newServer("key", nil))
 	if err != nil {
 		t.Fatalf("build(split rollback) = %v", err)
 	}
 	listRec := httptest.NewRecorder()
 	splitH.ServeHTTP(listRec, invWorkflowsReq(http.MethodGet, invWorkflowsPath, "", "Bearer key", ""))
-	if listRec.Code != http.StatusOK || listRec.Body.String() != `{"relayed":true}` || relayHits.Load() != 5 {
-		t.Fatalf("list OFF = %d %q hits=%d, want 200 core forward (5)", listRec.Code, listRec.Body.String(), relayHits.Load())
+	if listRec.Code != http.StatusServiceUnavailable || !strings.Contains(listRec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("list OFF = %d %q, want local unconfigured 503", listRec.Code, listRec.Body.String())
 	}
 	resRec := httptest.NewRecorder()
 	splitH.ServeHTTP(resRec, invWorkflowsReq(http.MethodPost, invWorkflowsResolvePath, resolveBody, "Bearer key", ""))
-	if resRec.Code != http.StatusOK || strings.Contains(resRec.Body.String(), `"relayed":true`) || relayHits.Load() != 5 {
-		t.Fatalf("resolve ON = %d %q hits=%d, want 200 local (still 5)", resRec.Code, resRec.Body.String(), relayHits.Load())
+	if resRec.Code != http.StatusOK || strings.Contains(resRec.Body.String(), `"relayed":true`) {
+		t.Fatalf("resolve ON = %d %q, want 200 local", resRec.Code, resRec.Body.String())
 	}
 }

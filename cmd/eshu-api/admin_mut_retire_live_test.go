@@ -105,12 +105,12 @@ func TestAdminMutationWorkflowRetireUnclaimedLive(t *testing.T) {
 		defer core.Close()
 		env := retireLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 		env[retireFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
-		if code, body := retirePost(b.handler, retirePath, "key", retireBody); code != http.StatusOK || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", code, body, coreHits.Load())
+		if code, body := retirePost(b.handler, retirePath, "key", retireBody); code != http.StatusServiceUnavailable || !strings.Contains(body, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", code, body, coreHits.Load())
 		}
 	})
 
@@ -123,9 +123,7 @@ func TestAdminMutationWorkflowRetireUnclaimedLive(t *testing.T) {
 // drives every answer of the route through the real handler chain.
 func requireRetireLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole, mode, prefix string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, retireLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
+	b, logs := bootRetireLane(t, retireLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"workflow_retire_unclaimed"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}
@@ -247,22 +245,22 @@ func retireLaneEnv(writerDSN, auditDSN string) map[string]string {
 
 // bootRetireLane runs the real build() over env and a JSON log buffer. A
 // boot error returns a nil boot.
-func bootRetireLane(t *testing.T, coreURL string, env map[string]string) (*boot, *bytes.Buffer) {
+func bootRetireLane(t *testing.T, env map[string]string) (*boot, *bytes.Buffer) {
 	t.Helper()
-	b, logs, err := tryBootRetireLane(t, coreURL, env)
+	b, logs, err := tryBootRetireLane(t, env)
 	if err != nil {
 		t.Fatalf("build() error = %v", err)
 	}
 	return b, logs
 }
 
-func tryBootRetireLane(t *testing.T, coreURL string, env map[string]string) (*boot, *bytes.Buffer, error) {
+func tryBootRetireLane(t *testing.T, env map[string]string) (*boot, *bytes.Buffer, error) {
 	t.Helper()
 	for k, v := range env {
 		t.Setenv(k, v)
 	}
 	logs := &bytes.Buffer{}
-	srv := newServer(coreURL, "key", slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, nil)))
+	srv := newServer("key", slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, nil)))
 	b, err := srv.build()
 	if err != nil {
 		return nil, logs, err

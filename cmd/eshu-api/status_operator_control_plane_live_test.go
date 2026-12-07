@@ -58,9 +58,7 @@ func TestStatusOperatorControlPlaneLive(t *testing.T) {
 	targets := []string{"/api/v0/status/operator-control-plane"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusOperatorControlPlaneLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		plain := bootScannerIdentical(b.handler, "key", "/api/v0/status/operator-control-plane", "")
 		if !strings.Contains(plain.Body.String(), `"domain":"st_dl_f"`) || !strings.Contains(plain.Body.String(), `"dead_letter":6`) {
 			t.Errorf("seeded control plane lacks the sixth dead-letter domain or the count 6: %.600s", plain.Body.String())

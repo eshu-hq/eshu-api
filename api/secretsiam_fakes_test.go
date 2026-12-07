@@ -188,16 +188,15 @@ func secretsIAMSeededMux(t testing.TB, fake *secretsIAMFakeDB) http.Handler {
 // secretsIAMServer builds a dest server with the secrets/IAM flag ON
 // over library, a live stub core, and a counting transport. ready sets
 // both store readinesses; secretsIAMSummaryServer splits them.
-func secretsIAMServer(t testing.TB, library http.Handler, dbReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func secretsIAMServer(t testing.TB, library http.Handler, dbReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(dbReady).WithFindingsGraphReady(dbReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }

@@ -7,13 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -104,19 +102,8 @@ func deadLetterServe(h http.Handler, path, body, key string) *httptest.ResponseR
 func TestDeadLetterLaneOffForwardsByteForByte(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		coreHits.Add(1)
-		body, _ := io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Core", "dead-letter")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"status":"dead-lettered","echo":`+string(body)+`}`)
-	}))
-	defer core.Close()
-
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
-	srv := api.NewServer(core.URL, "key")
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	srv := api.NewServer("key")
 	getenv := deadLetterEnv("", nil)
 	rt := passingRuntime(t, srv, getenv)
 	lane := laneHandler(t, srv, rt, getenv)
@@ -125,18 +112,16 @@ func TestDeadLetterLaneOffForwardsByteForByte(t *testing.T) {
 	}
 	for _, path := range []string{deadLetterPath, deadLetterPath + "/", deadLetterV1Path} {
 		want, got := retireServe(plain, path, deadLetterBody), retireServe(lane, path, deadLetterBody)
-		if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) {
+		if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) {
 			t.Fatalf("%s OFF = %d %v %q, want %d %v %q", path, got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
 		}
+		if path != deadLetterPath+"/" && (got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), `"reason":"unconfigured"`)) {
+			t.Fatalf("%s OFF = %d %q, want local unconfigured 503", path, got.Code, got.Body.String())
+		}
 	}
-	// The optional header key crosses the OFF forward untouched: same
-	// bytes in, same bytes out, forwarded to core.
 	want, got := deadLetterServe(plain, deadLetterPath, deadLetterBody, "off-key-1"), deadLetterServe(lane, deadLetterPath, deadLetterBody, "off-key-1")
-	if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) {
+	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("keyed OFF = %d %v %q, want %d %v %q", got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
-	}
-	if coreHits.Load() != 8 {
-		t.Fatalf("core hits = %d, want every OFF request forwarded", coreHits.Load())
 	}
 }
 
@@ -149,9 +134,7 @@ func TestDeadLetterLaneOffForwardsByteForByte(t *testing.T) {
 func TestDeadLetterLaneOnServesCoreHandlerLocally(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	getenv := deadLetterEnv("true", nil)
 	h := laneHandler(t, srv, passingRuntime(t, srv, getenv), getenv)
 	for _, tc := range []struct {
@@ -192,9 +175,7 @@ func TestDeadLetterLaneOnServesCoreHandlerLocally(t *testing.T) {
 func TestDeadLetterLaneOnInjectsSharedPrincipal(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	getenv := deadLetterEnv("1", nil)
 	rt := passingRuntime(t, srv, getenv)
 	var (
@@ -225,7 +206,7 @@ func TestDeadLetterLaneOnInjectsSharedPrincipal(t *testing.T) {
 	}
 
 	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
-	srv2 := api.NewServer(core.URL, "key")
+	srv2 := api.NewServer("key")
 	h2, err := deadLetterBootWith(srv2, passingRuntime(t, srv2, getenv), getenv, adminMutationManifest, refused)
 	if err != nil {
 		t.Fatalf("mount refuse boot error = %v, want nil: a mount error never refuses the boot", err)
@@ -267,9 +248,7 @@ func TestDeadLetterLaneOnUnconfigured(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			getenv := deadLetterEnv("true", tc.env)
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
@@ -296,7 +275,7 @@ func TestDeadLetterLaneOnUnconfigured(t *testing.T) {
 func TestDeadLetterLaneRegistryMissRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	getenv := deadLetterEnv("true", nil)
 	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
 		return coreserve.AdminMutationOperation{}, false
@@ -312,27 +291,20 @@ func TestDeadLetterLaneRegistryMissRefusesBoot(t *testing.T) {
 func TestDeadLetterLaneRollback(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"status":"dead-lettered"}`)
-	}))
-	defer core.Close()
 	onEnv := deadLetterEnv("true", nil)
-	onSrv := api.NewServer(core.URL, "key")
+	onSrv := api.NewServer("key")
 	on := laneHandler(t, onSrv, passingRuntime(t, onSrv, onEnv), onEnv)
-	if rec := retireServe(on, deadLetterPath, `{not json`); rec.Code != http.StatusBadRequest || coreHits.Load() != 0 {
-		t.Fatalf("ON = %d with core hits %d, want core's local 400", rec.Code, coreHits.Load())
+	if rec := retireServe(on, deadLetterPath, `{not json`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("ON = %d, want core's local 400", rec.Code)
 	}
 	offEnv := deadLetterEnv("false", nil)
-	offSrv := api.NewServer(core.URL, "key")
+	offSrv := api.NewServer("key")
 	rt := passingRuntime(t, offSrv, offEnv)
 	off := laneHandler(t, offSrv, rt, offEnv)
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	got, want := retireServe(off, deadLetterPath, deadLetterBody), retireServe(plain, deadLetterPath, deadLetterBody)
-	if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) || coreHits.Load() != 2 {
-		t.Fatalf("rollback = %d %q, want %d %q forwarded (core hits %d)", got.Code, got.Body, want.Code, want.Body, coreHits.Load())
+	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
 	if rt.pools != nil {
 		t.Fatal("rollback opened a pool")
@@ -343,8 +315,6 @@ func TestDeadLetterLaneRollback(t *testing.T) {
 // the flag on and DSNs that point nowhere, the real probe cannot connect,
 // the lane stays on the local 503, and core sees nothing.
 func TestDeadLetterLaneBinaryProbeFailsClosed(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
 	t.Setenv(deadLetterFlag, "true")
 	t.Setenv(retireFlag, "")
 	t.Setenv(replayFlag, "")
@@ -354,7 +324,7 @@ func TestDeadLetterLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	handler, err := testHandler(t, newServer(core.URL, "key", slog.New(slog.DiscardHandler)))
+	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {
 		t.Fatalf("build() error = %v, want nil: a failed probe never refuses the boot", err)
 	}
@@ -384,7 +354,7 @@ func TestDeadLetterLaneWirerDirectSeams(t *testing.T) {
 	}
 
 	getenv := deadLetterEnv("true", nil)
-	rt := passingRuntime(t, api.NewServer("http://core.invalid", "key"), getenv)
+	rt := passingRuntime(t, api.NewServer("key"), getenv)
 	if err := rt.prepare([]api.AdminMutationOp{api.AdminMutationDeadLetter}); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}

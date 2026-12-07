@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	"github.com/eshu-hq/eshu-api/api"
 )
 
 // contentOverflowLine is a request integer past int4, and
@@ -184,21 +186,25 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 			off := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "false")})
 			on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
 			start := len(canary.ended(t, on.rt.tel))
-			want, forwarded, _ := off.serve(contentLivePost(c.route, c.body))
+			offGot, forwarded, _ := off.serve(contentLivePost(c.route, c.body))
 			before := len(canary.ended(t, on.rt.tel))
+			if offGot.status != http.StatusServiceUnavailable || forwarded != 0 {
+				t.Errorf("OFF POST %s = %d (forwarded %d), want 503/0", c.route, offGot.status, forwarded)
+			}
 			if contentQuerySpanHoldsOverflow(canary.ended(t, on.rt.tel)[start:before]) {
-				t.Errorf("forward recorded a postgres.query overflow exception; expected pre-SQL 400 under eshu#12168")
+				t.Errorf("flag-OFF recorded a postgres.query overflow exception; expected local 503")
 			}
 			if logs := off.logs.String(); !strings.Contains(logs, `"msg":"api request"`) || strings.Contains(logs, searchStoreErrorEvent) {
-				t.Errorf("forward log lacks the request line or carries a %s record on eshu-api:\n%s", searchStoreErrorEvent, logs)
+				t.Errorf("flag-OFF log lacks the request line or carries a %s record on eshu-api:\n%s", searchStoreErrorEvent, logs)
 			}
+			want := contentAnswerOf(serveContentLive(coreAPIChain(h.reference, api.DefaultV0Sunset), contentLivePost(c.route, c.body)))
 			got, core, library := on.serve(contentLivePost(c.route, c.body))
 			assertContentNoQuerySpans(t, canary.ended(t, on.rt.tel)[before:])
 			if got.status != http.StatusBadRequest || !strings.Contains(got.body, c.message) || core != 0 || library != 1 {
 				t.Fatalf("POST %s: %d (core %d library %d) %s, want 400 %q from the library", c.route, got.status, core, library, got.body, c.message)
 			}
-			if d := diffContentAnswers(got, want); forwarded != 1 || d != "" {
-				t.Errorf("POST %s: %d core hits on the forward, want 1; ON differs from it: %s", c.route, forwarded, d)
+			if d := diffContentAnswers(got, want); d != "" {
+				t.Errorf("POST %s: ON differs from reference: %s", c.route, d)
 			}
 			if contentCarriesOverflow(got.body) {
 				t.Errorf("response carries the number: %s", got.body)

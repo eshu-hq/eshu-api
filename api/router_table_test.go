@@ -163,7 +163,7 @@ func routeTableSnapshot(t *testing.T) string {
 // path, then the pattern the production mux resolves for it.
 func snapshotPatterns(t *testing.T, patterns []string) string {
 	t.Helper()
-	mux := NewServer("http://core.invalid", "k").routes()
+	mux := NewServer("k").routes()
 	lines := map[string]bool{}
 	for _, pattern := range patterns {
 		method, path := http.MethodGet, pattern

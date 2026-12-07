@@ -27,8 +27,7 @@ func TestSetupStateCompute_StoreAbsentFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		srv.WithAuthCompute(true).WithBootstrapMode("generated")
 
 		rec := &RecordingStoreSpans{}
@@ -52,7 +51,6 @@ func TestSetupStateCompute_StoreAbsentFailsClosed(t *testing.T) {
 				t.Fatalf("Accept %q: 503 body carries %s: %q", accept, key, recorder.Body.String())
 			}
 		}
-		counter.AssertZero(t, "flag-ON without store")
 		AssertStoreSpans(t, rec, nil)
 		assertBackendUnavailable(t, recorder)
 	}
@@ -73,8 +71,7 @@ func TestSetupStateCompute_StoreErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		srv.WithAuthCompute(true).WithAuthProviderStore(&setupErrStore{err: errors.New("pool: connection refused")}).WithBootstrapMode("generated")
 
 		rec := &RecordingStoreSpans{}
@@ -98,14 +95,12 @@ func TestSetupStateCompute_StoreErrorFailsClosed(t *testing.T) {
 				t.Fatalf("Accept %q: 503 body carries %s: %q (an error must never answer the seal shape)", accept, key, recorder.Body.String())
 			}
 		}
-		counter.AssertZero(t, "flag-ON store-error")
 		AssertStoreSpans(t, rec, nil)
 		assertBackendUnavailable(t, recorder)
 	}
 
 	// Caller cancel closes the same way.
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(&setupErrStore{err: errors.New("pool: connection refused")}).WithBootstrapMode("generated")
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -120,7 +115,6 @@ func TestSetupStateCompute_StoreErrorFailsClosed(t *testing.T) {
 			t.Fatalf("canceled-context body carries %s: %q", key, recorder.Body.String())
 		}
 	}
-	counter.AssertZero(t, "flag-ON canceled-context")
 }
 
 // TestSetupStateCompute_ReaderMissingFailsClosed pins the
@@ -134,8 +128,7 @@ func TestSetupStateCompute_ReaderMissingFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{}).WithBootstrapMode("generated")
 
 		rec := &RecordingStoreSpans{}
@@ -151,7 +144,6 @@ func TestSetupStateCompute_ReaderMissingFailsClosed(t *testing.T) {
 		if got := recorder.Header().Get("Retry-After"); got != "" {
 			t.Fatalf("Accept %q: Retry-After = %q, want absent (permanent 503)", accept, got)
 		}
-		counter.AssertZero(t, "flag-ON reader-less store")
 		AssertStoreSpans(t, rec, nil)
 		assertBackendUnavailable(t, recorder)
 	}
@@ -167,25 +159,22 @@ func TestSetupStateCompute_NilCoreParity(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		off := NewServer("", skeletonTestKey)
+		off := NewServer(skeletonTestKey)
 		offRec := httptest.NewRecorder()
 		offReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
 		offReq.Header.Set("Accept", accept)
 		off.Handler(DefaultV0Sunset).ServeHTTP(offRec, offReq)
 
-		on := NewServer("", skeletonTestKey)
-		onCounter := InstallCoreCallCounter(on)
+		on := NewServer(skeletonTestKey)
 		on.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 		onRec := httptest.NewRecorder()
 		onReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
 		onReq.Header.Set("Accept", accept)
 		on.Handler(DefaultV0Sunset).ServeHTTP(onRec, onReq)
 
-		if offRec.Code != http.StatusServiceUnavailable || onRec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("Accept %q: OFF = %d, ON = %d, want both the local 503", accept, offRec.Code, onRec.Code)
+		if offRec.Code != http.StatusServiceUnavailable || onRec.Code != http.StatusOK {
+			t.Fatalf("Accept %q: OFF = %d, ON = %d, want OFF local 503 and ON standalone 200", accept, offRec.Code, onRec.Code)
 		}
 		assertBackendUnavailable(t, offRec)
-		assertBackendUnavailable(t, onRec)
-		onCounter.AssertZero(t, "ON nil-core")
 	}
 }

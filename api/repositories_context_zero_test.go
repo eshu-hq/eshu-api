@@ -62,7 +62,7 @@ func TestRepositoriesL5FlagOnRelayPreservation(t *testing.T) {
 		t.Run(tc.route, func(t *testing.T) {
 			t.Parallel()
 			library := &repositoriesCountingMux{Handler: repositoriesContextMux(t, repositoriesContextSeed())}
-			_, handler, core, _ := repositoriesL1Server(t, library, true)
+			_, handler, core := repositoriesL1Server(t, library, true)
 			serve := func(class string) *httptest.ResponseRecorder {
 				req := authedRequest(http.MethodGet, tc.path)
 				switch class {
@@ -81,18 +81,10 @@ func TestRepositoriesL5FlagOnRelayPreservation(t *testing.T) {
 				handler.ServeHTTP(rec, req)
 				return rec
 			}
-			for _, class := range []string{"foreign", "session"} {
-				before := core.hits
+			for _, class := range []string{"foreign", "session", "junk", "none"} {
 				rec := serve(class)
-				if core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", class, rec.Code, rec.Body.String(), before, core.hits)
-				}
-			}
-			for _, class := range []string{"junk", "none"} {
-				before := core.hits
-				rec := serve(class)
-				if rec.Code != http.StatusUnauthorized || core.hits != before {
-					t.Errorf("%s: %d with core hits %d->%d, want the standing 401 and no core contact", class, rec.Code, before, core.hits)
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 {
+					t.Errorf("%s: %d with core hits=%d, want standing 401 and no core contact", class, rec.Code, core.hits)
 				}
 			}
 			if got := library.calls.Load(); got != 0 {
@@ -114,7 +106,7 @@ func TestRepositoriesL5OnUsesNoDefaultClient(t *testing.T) {
 	for _, tc := range repositoriesL5ZeroRoutes {
 		seed := repositoriesContextSeed()
 		library := repositoriesContextMux(t, seed)
-		_, handler, core, counter := repositoriesL1Server(t, library, true)
+		_, handler, core := repositoriesL1Server(t, library, true)
 
 		recorder := &storespans.RecordingStoreSpans{}
 		req := authedRequest(http.MethodGet, tc.path)
@@ -130,7 +122,6 @@ func TestRepositoriesL5OnUsesNoDefaultClient(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
 		}
-		counter.AssertZero(t, "repositories l5 "+tc.route+" real-library serve")
 		// Non-vacuous: the served bytes carry the mixed-store
 		// panels (graph-resolved identity plus content-store
 		// coverage and read-model rows), and the graph legs
@@ -185,10 +176,9 @@ func TestRepositoriesL5ReadinessGates(t *testing.T) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(t, mux)
 			t.Cleanup(upstream.Close)
-			srv := NewServer(upstream.URL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 				WithRepositoriesGraphReady(tc.graph).WithRepositoriesDBReady(tc.db)
-			counter := InstallCoreCallCounter(srv)
 			rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), tc.target, "")
 			if rec.Code != tc.wantStatus || !strings.Contains(rec.Body.String(), tc.wantBody) {
 				t.Errorf("got %d %q, want %d containing %q", rec.Code, rec.Body.String(), tc.wantStatus, tc.wantBody)
@@ -203,7 +193,6 @@ func TestRepositoriesL5ReadinessGates(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "repositories l5 readiness "+tc.name)
 		})
 	}
 }
@@ -217,7 +206,7 @@ func TestRepositoriesL5ReadinessGates(t *testing.T) {
 func TestRepositoriesL5DeadDBShapes(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
+	_, handler, core := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
 	// The graph legs succeed over the shaped fake, so the dead
 	// DB surfaces at the deployment-evidence read model: a
 	// failed read there answers the error status, never a
@@ -244,7 +233,6 @@ func TestRepositoriesL5DeadDBShapes(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l5 dead-DB shapes")
 }
 
 // TestRepositoriesL5ClientCancelParity pins the 499: with the
@@ -258,7 +246,7 @@ func TestRepositoriesL5ClientCancelParity(t *testing.T) {
 
 	seed := repositoriesContextSeed()
 	library := repositoriesContextMux(t, seed)
-	srv, handler, core, counter := repositoriesL1Server(t, library, true)
+	srv, handler, core := repositoriesL1Server(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -273,7 +261,6 @@ func TestRepositoriesL5ClientCancelParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l5 cancel context")
 }
 
 // TestRepositoriesL5ScopedRelayEquality pins the denial leg on
@@ -288,7 +275,7 @@ func TestRepositoriesL5ScopedRelayEquality(t *testing.T) {
 	library := &repositoriesCountingMux{Handler: repositoriesContextMux(t, repositoriesContextSeed())}
 	coreServer := newLingerServer(t, library.Handler)
 	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -354,7 +341,7 @@ func TestRepositoriesL5NilDBUnreachable(t *testing.T) {
 	t.Parallel()
 
 	library := &repositoriesCountingMux{Handler: repositoriesContextMux(t, repositoriesContextSeed())}
-	_, handler, core, counter := repositoriesL1Server(t, library, false)
+	_, handler, core := repositoriesL1Server(t, library, false)
 	rec := serveRepositoriesIdentical(handler, "/api/v0/repositories/repo-current/context", "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "repositories compute is not configured") {
 		t.Errorf("got %d %q, want the seam 503 while the reader is unready", rec.Code, rec.Body.String())
@@ -365,7 +352,6 @@ func TestRepositoriesL5NilDBUnreachable(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l5 nil-db unreachable")
 }
 
 // TestRepositoriesL5GraphErrorShapes pins the fixed 500s for
@@ -392,7 +378,7 @@ func TestRepositoriesL5GraphErrorShapes(t *testing.T) {
 			seed := repositoriesContextSeed()
 			fake := repositoriesContextGraph(t, seed)
 			fake.fail = map[string]error{tc.frag: errors.New(marker)}
-			_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
+			_, handler, core := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
 			got := serveRepositoriesIdentical(handler, tc.target, "")
 			if got.Code != tc.status || !strings.Contains(got.Body.String(), tc.want) {
 				t.Fatalf("%s = %d %q, want %d containing %q", tc.name, got.Code, got.Body.String(), tc.status, tc.want)
@@ -403,7 +389,6 @@ func TestRepositoriesL5GraphErrorShapes(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, "repositories l5 graph error "+tc.name)
 		})
 	}
 }

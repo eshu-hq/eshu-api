@@ -131,8 +131,7 @@ func (s *listOnlyStore) ListLoginProviders(_ context.Context, tenantID string) (
 func TestProvidersCompute_ZeroCore(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	store := seededComputeStore(fixtureProviderItem)
 	srv.WithAuthCompute(true).WithAuthProviderStore(store)
 
@@ -146,7 +145,6 @@ func TestProvidersCompute_ZeroCore(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("flag-ON providers status = %d, want 200 from the local store", recorder.Code)
 	}
-	counter.AssertZero(t, "flag-ON providers (zero-core violation)")
 	AssertStoreSpans(t, rec, []StoreSpanExpectation{
 		{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 1, Max: 1},
 	})
@@ -173,7 +171,7 @@ func TestProvidersCompute_FlagDefaultsOff(t *testing.T) {
 	if AuthComputeEnabled(func(string) string { return "" }) {
 		t.Fatal("AuthComputeEnabled with empty env = true, want false (default OFF)")
 	}
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if srv.authCompute {
 		t.Fatal("fresh Server.authCompute = true, want false (default OFF)")
 	}
@@ -228,14 +226,13 @@ func (f *errStore) GetRequireSSO(_ context.Context, _ string) (bool, error) {
 func TestProvidersCompute_N4Proof(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name:         "flag-ON success",
 			Kind:         ProofRead,
@@ -249,16 +246,12 @@ func TestProvidersCompute_N4Proof(t *testing.T) {
 
 	// Public route: a wrong-key caller gets the same 200 with zero
 	// core contact — there is no gate to deny through.
-	before := counter.Calls()
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
 	req.Header.Set("Authorization", "Bearer [REDACTED]")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, req)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("wrong-key flag-ON status = %d, want the public 200", recorder.Code)
-	}
-	if delta := counter.Calls() - before; delta != 0 {
-		t.Fatalf("wrong-key flag-ON core calls = %d, want 0", delta)
 	}
 }
 
@@ -269,12 +262,10 @@ func TestProvidersCompute_N4Proof(t *testing.T) {
 func TestProvidersCompute_StoreAbsentFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		before := counter.Calls()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
 		req.Header.Set("Accept", accept)
 		recorder := httptest.NewRecorder()
@@ -285,9 +276,6 @@ func TestProvidersCompute_StoreAbsentFailsClosed(t *testing.T) {
 		}
 		if got := recorder.Header().Get("Retry-After"); got != "" {
 			t.Fatalf("Accept %q: Retry-After = %q, want absent (permanent 503)", accept, got)
-		}
-		if delta := counter.Calls() - before; delta != 0 {
-			t.Fatalf("Accept %q: core calls = %d, want 0 (never fallback)", accept, delta)
 		}
 		assertBackendUnavailable(t, recorder)
 	}
@@ -300,14 +288,12 @@ func TestProvidersCompute_StoreAbsentFailsClosed(t *testing.T) {
 func TestProvidersCompute_StoreErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(&errStore{err: errors.New("pool: connection refused")})
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		before := counter.Calls()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
 		req.Header.Set("Accept", accept)
 		recorder := httptest.NewRecorder()
@@ -318,9 +304,6 @@ func TestProvidersCompute_StoreErrorFailsClosed(t *testing.T) {
 		}
 		if got := recorder.Header().Get("Retry-After"); got != "" {
 			t.Fatalf("Accept %q: Retry-After = %q, want absent (permanent 503)", accept, got)
-		}
-		if delta := counter.Calls() - before; delta != 0 {
-			t.Fatalf("Accept %q: core calls = %d, want 0", accept, delta)
 		}
 		assertBackendUnavailable(t, recorder)
 	}
@@ -334,8 +317,7 @@ func TestProvidersCompute_StoreErrorFailsClosed(t *testing.T) {
 func TestProvidersCompute_EmptyTenantZeroContact(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	store := seededComputeStore(fixtureProviderItem)
 	srv.WithAuthCompute(true).WithAuthProviderStore(store)
 
@@ -353,7 +335,6 @@ func TestProvidersCompute_EmptyTenantZeroContact(t *testing.T) {
 	if got := store.Calls(); got != 0 {
 		t.Fatalf("store calls = %d, want 0 on the empty-tenant default", got)
 	}
-	counter.AssertZero(t, "flag-ON empty tenant")
 	AssertStoreSpans(t, rec, nil)
 	if got := recorder.Header().Get("Cache-Control"); got != "public, max-age=60" {
 		t.Fatalf("Cache-Control = %q, want the library posture", got)
@@ -380,14 +361,14 @@ func TestProvidersCompute_LogLineFilesLocalLatency(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 	openStore := seededComputeStore(parityProviderItem)
-	openSrv := NewServer("http://core.invalid", skeletonTestKey)
+	openSrv := NewServer(skeletonTestKey)
 	openSrv.WithTelemetry(NewTelemetry(logger))
 	openSrv.WithAuthCompute(true).WithAuthProviderStore(openStore)
 	openHandler := openSrv.Handler(DefaultV0Sunset)
 
 	closedStore := seededComputeStore(parityProviderItem)
 	closedStore.requireSSO = true
-	closedSrv := NewServer("http://core.invalid", skeletonTestKey)
+	closedSrv := NewServer(skeletonTestKey)
 	closedSrv.WithTelemetry(NewTelemetry(logger))
 	closedSrv.WithAuthCompute(true).WithAuthProviderStore(closedStore)
 	closedHandler := closedSrv.Handler(DefaultV0Sunset)
@@ -435,7 +416,7 @@ func TestDispatchLocalOutcome_DirectPathFilesDispatch(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(discardLogger())
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
 	srv.dispatchLocalOutcome(req, outcomeLocalOK, 2*time.Millisecond)

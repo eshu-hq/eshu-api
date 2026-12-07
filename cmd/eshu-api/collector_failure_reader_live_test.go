@@ -71,14 +71,14 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 		env := readerLiveEnv(db.roleDSN(reader, "auto"))
 		env[api.CollectorFailuresQueryComputeEnvVar] = ""
 		env[api.CollectorAcksQueryComputeEnvVar] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), collectorFailureReadPoolCloser) {
 			t.Fatal("flags off opened the reader pool")
 		}
-		for i, path := range []string{readerFailuresPath, readerAcksPath} {
+		for _, path := range []string{readerFailuresPath, readerAcksPath} {
 			got := readerPost(b.handler, path, "key", readerFailuresBody("jira", seed.live, ""))
-			if got.code != http.StatusOK || got.body != `{"relayed":true}` || coreHits.Load() != int64(i+1) {
-				t.Fatalf("OFF %s = %+v with core hits %d, want the core forward byte for byte", path, got, coreHits.Load())
+			if got.code != http.StatusServiceUnavailable || !strings.Contains(got.body, "unconfigured") || coreHits.Load() != 0 {
+				t.Fatalf("OFF %s = %+v with core hits %d, want fail-closed 503 unconfigured / 0 core hits", path, got, coreHits.Load())
 			}
 		}
 	})
@@ -133,9 +133,7 @@ func readerFailuresBody(kind, instance, extra string) string {
 // requires both lanes wired after one compatible probe.
 func bootReaderLane(t *testing.T, db *retireLiveDB, r liveRole, mode string) *boot {
 	t.Helper()
-	core := screamingCore(t)
-	t.Cleanup(core.Close)
-	b, logs := bootRetireLane(t, core.URL, readerLiveEnv(db.roleDSN(r, mode)))
+	b, logs := bootRetireLane(t, readerLiveEnv(db.roleDSN(r, mode)))
 	for _, want := range []string{
 		`"msg":"collector-failures compute lane wired"`,
 		`"msg":"collector-acks compute lane wired"`,

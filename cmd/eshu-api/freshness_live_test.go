@@ -259,10 +259,8 @@ func TestFreshnessLive(t *testing.T) {
 	for _, ledgerEnabled := range []string{"", "true"} {
 		t.Run("flag=on/ledger="+ledgerEnabled, func(t *testing.T) {
 			ref := supplyReferenceMux(t, ownerDB, map[string]string{freshnessLedgerReadEnvVar: ledgerEnabled})
-			core := screamingCore(t)
-			defer core.Close()
 
-			b, logs := bootRetireLane(t, core.URL, freshnessLiveBootEnv(true, db.roleDSN(role, "auto"), ledgerEnabled))
+			b, logs := bootRetireLane(t, freshnessLiveBootEnv(true, db.roleDSN(role, "auto"), ledgerEnabled))
 			if !strings.Contains(logs.String(), `"db_ready":true`) {
 				t.Fatalf("logs missing db_ready=true: %s", logs.String())
 			}
@@ -319,10 +317,10 @@ func TestFreshnessLive(t *testing.T) {
 		})
 	}
 
-	t.Run("flag=off forwards to core without opening reader pool", func(t *testing.T) {
+	t.Run("flag=off fails closed locally without opening reader pool", func(t *testing.T) {
 		core, hits := countingCore(t)
 		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, freshnessLiveBootEnv(false, db.roleDSN(role, "auto"), ""))
+		b, _ := bootRetireLane(t, freshnessLiveBootEnv(false, db.roleDSN(role, "auto"), ""))
 		if b.freshnessReader != nil && b.freshnessReader.db != nil {
 			t.Fatal("flag OFF opened freshness reader pool")
 		}
@@ -332,20 +330,18 @@ func TestFreshnessLive(t *testing.T) {
 			"/api/v0/freshness/services/changed-since",
 		} {
 			rec := bootScannerIdentical(b.handler, "key", target, "")
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("flag OFF %s = %d %q, want core forward", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Fatalf("flag OFF %s = %d %q, want fail-closed 503 unconfigured", target, rec.Code, rec.Body.String())
 			}
 		}
-		if hits.Load() != 3 {
-			t.Fatalf("flag OFF core hits = %d, want 3", hits.Load())
+		if hits.Load() != 0 {
+			t.Fatalf("flag OFF core hits = %d, want 0", hits.Load())
 		}
 	})
 
 	t.Run("missing privilege fails probe and answers local 503", func(t *testing.T) {
 		db.exec(t, `REVOKE SELECT ("delta_rows") ON TABLE "public"."changed_since_links" FROM "`+role.name+`"`)
-		core := screamingCore(t)
-		defer core.Close()
-		b, logs := bootRetireLane(t, core.URL, freshnessLiveBootEnv(true, db.roleDSN(role, "auto"), "true"))
+		b, logs := bootRetireLane(t, freshnessLiveBootEnv(true, db.roleDSN(role, "auto"), "true"))
 		if !strings.Contains(logs.String(), `"db_ready":false`) {
 			t.Fatalf("expected db_ready=false log, got %s", logs.String())
 		}

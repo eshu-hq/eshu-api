@@ -22,7 +22,7 @@ import (
 // real pinned coreserve library mux.
 func BenchmarkCapabilitiesLocalRead(b *testing.B) {
 	library := capabilitiesLibraryMux(b)
-	_, handler, core, _ := capabilitiesServer(b, library, true, nil)
+	_, handler, core := capabilitiesServer(b, library, true, nil)
 
 	warmup := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", "")
 	if warmup.Code != http.StatusOK || core.hits != 0 {
@@ -46,7 +46,7 @@ func BenchmarkCapabilitiesRelayRead(b *testing.B) {
 	upstream := newLingerServer(b, library)
 	b.Cleanup(upstream.Close)
 
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	warmup := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", "")
 	if warmup.Code != http.StatusOK {
 		b.Fatalf("warmup relay = %d, want 200", warmup.Code)

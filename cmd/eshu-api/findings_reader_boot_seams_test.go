@@ -67,7 +67,7 @@ func findingsReaderEnv(extra map[string]string) func(string) string {
 func newTestFindingsReaderRuntime(t *testing.T, getenv func(string) string) (*findingsReaderRuntime, *boot, *bytes.Buffer, *findingsProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newFindingsReaderRuntime(b, srv, getenv, log)
 	calls := &findingsProbeCalls{report: findingsread.Report{Verdict: findingsread.VerdictCompatible}}
@@ -88,7 +88,7 @@ func newTestFindingsReaderRuntime(t *testing.T, getenv func(string) string) (*fi
 func TestFindingsReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newFindingsReaderRuntime(b, srv, findingsReaderEnv(nil), nil)
 	if rt.log == nil {

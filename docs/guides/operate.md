@@ -11,35 +11,32 @@ Image:
 
 ```bash
 docker build -t eshu-api:dev .
-docker run --rm -p 8080:8080 -e ESHU_API_KEY='change-me' \
-  eshu-api:dev --core-base-url http://host.docker.internal:8443
+docker run --rm -p 8080:8080 -e ESHU_API_KEY='change-me' eshu-api:dev
 ```
 
-Binary: build `./cmd/eshu-api`, set `ESHU_API_KEY`, pass
-`--core-base-url` — the exact steps are in
-[Getting started](../getting-started/README.md). If you want the full
-stack (core plus every service), don't assemble it by hand. Use
-[eshu-deploy](https://github.com/eshu-hq/eshu-deploy). This repo alone
-doesn't deploy the core.
+Binary: build `./cmd/eshu-api`, set `ESHU_API_KEY` and any compute/DB
+env vars — the exact steps are in
+[Getting started](../getting-started/README.md). To run the full stack,
+use [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
 ## Step 2: check it's healthy
 
 All three probes are public, so you can curl them without a token:
 
-- `GET /health` returns `200` with the service name, one version key
-  per contract family, and the core origin you configured. Good for
-  "is the process up, and what does it think it's talking to?"
+- `GET /health` returns `200` with `status`, `service`, and one version
+  key per contract family. Good for "is the process up and which
+  contract versions does this build serve?"
 - `GET /readyz` returns `200` with
   `{"service":"eshu-api","probe":"readyz","status":"ok"}` when the
-  relay can reach its core origin, and `503` with `status
-  "unavailable"` plus a closed `details.reason` when it cannot (no
-  origin configured, or the core unreachable). This is the gate to
-  point the Kubernetes readiness probe at — not `/health`, which
-  stays `200` either way. Each verdict also files
+  installed `localReadyCheck` succeeds (or immediately when no local
+  readiness check is registered), and `503` with `status "unavailable"`
+  plus a closed `details.reason` (`draining`, `connection_refused`,
+  `timeout`, or `other`) when draining or when a bounded 2 s auth-pool
+  ping fails. Point Kubernetes readiness probes at `/readyz`, not
+  `/health`. Each verdict also files
   `eshu_api_readiness_total{result,reason}` on `/metrics`.
 - `GET /metrics` returns Prometheus text with per-family request and
-  dispatch counts. [Telemetry](../telemetry.md) explains each series
-  and how to split "core is slow" from "we are slow".
+  dispatch counts. [Telemetry](../telemetry.md) explains each series.
 
 ## Step 3: read the logs
 

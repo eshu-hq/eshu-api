@@ -52,7 +52,7 @@ func TestApplyReplatformingComputeOffReadsOnlyFlag(t *testing.T) {
 		return ""
 	}
 	sourceCalled := false
-	srv := api.NewServer("https://core:8443", "secret")
+	srv := api.NewServer("secret")
 	err := applyReplatformingCompute(srv, getenv, "secret", func() (*replatformingReader, []string, error) {
 		sourceCalled = true
 		return nil, nil, errors.New("must not run when flag is off")
@@ -69,7 +69,7 @@ func TestApplyReplatformingComputeOffReadsOnlyFlag(t *testing.T) {
 }
 
 func TestApplyReplatformingComputeRejectsNonProductionProfile(t *testing.T) {
-	srv := api.NewServer("https://core:8443", "secret")
+	srv := api.NewServer("secret")
 	getenv := bootEnv(map[string]string{
 		api.ReplatformingComputeEnvVar: "1",
 		g2PureQueryProfileEnv:          "local_lightweight",
@@ -83,7 +83,7 @@ func TestApplyReplatformingComputeRejectsNonProductionProfile(t *testing.T) {
 func TestApplyReplatformingComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 	log, buf := bootLog()
 	sourceCalled := false
-	srv := api.NewServer("https://core:8443", "")
+	srv := api.NewServer("")
 	getenv := bootEnv(map[string]string{api.ReplatformingComputeEnvVar: "true"})
 	err := applyReplatformingCompute(srv, getenv, "", func() (*replatformingReader, []string, error) {
 		sourceCalled = true
@@ -131,7 +131,7 @@ func TestApplyReplatformingComputeMissingReaderAndErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			log, buf := bootLog()
-			srv := api.NewServer(core.srv.URL, "secret")
+			srv := api.NewServer("secret")
 			getenv := bootEnv(map[string]string{api.ReplatformingComputeEnvVar: "1"})
 			if err := applyReplatformingCompute(srv, getenv, "secret", tc.source, log); err != nil {
 				t.Fatalf("applyReplatformingCompute() = %v", err)
@@ -156,7 +156,7 @@ func TestApplyReplatformingComputeMissingReaderAndErrors(t *testing.T) {
 	}
 
 	t.Run("source error aborts boot", func(t *testing.T) {
-		srv := api.NewServer(core.srv.URL, "secret")
+		srv := api.NewServer("secret")
 		getenv := bootEnv(map[string]string{api.ReplatformingComputeEnvVar: "1"})
 		wantErr := errors.New("boom")
 		err := applyReplatformingCompute(srv, getenv, "secret", func() (*replatformingReader, []string, error) {
@@ -179,7 +179,7 @@ func TestBuildReplatformingMuxRequiresDBAndShieldsEnv(t *testing.T) {
 	defer core.srv.Close()
 	db := statusFakePool(t, 2)
 	tel := testReplatformingTelemetry(t)
-	srv := api.NewServer(core.srv.URL, "secret")
+	srv := api.NewServer("secret")
 	getenv := bootEnv(map[string]string{
 		api.ReplatformingComputeEnvVar: "1",
 		g2PureQueryProfileEnv:          "production",
@@ -204,7 +204,7 @@ func TestReplatformingReaderRuntimeBuildMemoizeAndCloser(t *testing.T) {
 	}
 	tel := testReplatformingTelemetry(t)
 	b := &boot{}
-	apiSrv := api.NewServer("https://core:8443", "secret")
+	apiSrv := api.NewServer("secret")
 	rt := newReplatformingReaderRuntime(b, apiSrv, bootEnv(nil), nil)
 
 	calls := 0
@@ -420,8 +420,8 @@ func TestReplatformingReaderRuntimeOpenTelemetryErrorsAndWave5(t *testing.T) {
 	})
 
 	t.Run("applyWave5Lanes wires nil and boot", func(t *testing.T) {
-		srv := newServer("https://core:8443", "secret", slog.New(slog.NewTextHandler(io.Discard, nil)))
-		apiSrv := api.NewServer("https://core:8443", "secret")
+		srv := newServer("secret", slog.New(slog.NewTextHandler(io.Discard, nil)))
+		apiSrv := api.NewServer("secret")
 		t.Setenv(api.ReplatformingComputeEnvVar, "1")
 		t.Setenv(replatformingread.DSNEnv, "")
 		if err := srv.applyWave5Lanes(nil, apiSrv, nil); err != nil {

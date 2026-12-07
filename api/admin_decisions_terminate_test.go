@@ -100,8 +100,7 @@ func TestAdminDecisionsTerminatesLocally(t *testing.T) {
 	}}
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithDecisionStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDecisionStore(store)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -134,7 +133,6 @@ func TestAdminDecisionsTerminatesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (shared-key terminates locally)", core.hits)
 	}
-	counter.AssertZero(t, "shared-key local termination")
 	if store.calls != 2 {
 		t.Errorf("store calls = %d, want 2 (exact path plus twin)", store.calls)
 	}
@@ -183,8 +181,7 @@ func TestAdminDecisionsRequiredFieldsParity(t *testing.T) {
 			defer upstream.Close()
 
 			store := &fakeDecisionStore{}
-			srv := NewServer(upstream.URL, skeletonTestKey).WithDecisionStore(store)
-			counter := InstallCoreCallCounter(srv)
+			srv := NewServer(skeletonTestKey).WithDecisionStore(store)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -206,7 +203,6 @@ func TestAdminDecisionsRequiredFieldsParity(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: upstream hits = %d, want 0 (validation never forwards)", tc.name, core.hits)
 			}
-			counter.AssertZero(t, "required-field validation")
 		})
 	}
 }
@@ -227,7 +223,7 @@ func TestAdminDecisionsBoundedListParity(t *testing.T) {
 	defer upstream.Close()
 
 	serve := func(store apilibadmin.DecisionStore, body string) *httptest.ResponseRecorder {
-		srv := NewServer(upstream.URL, skeletonTestKey).WithDecisionStore(store)
+		srv := NewServer(skeletonTestKey).WithDecisionStore(store)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, decisionsAuthedPOST(t, "/api/v0/admin/decisions/query", body))
 		return rec
@@ -422,12 +418,11 @@ func TestAdminDecisionsProofRead(t *testing.T) {
 		decisions: &fakeDecisionRows{staged: true, at: at},
 		evidence:  &fakeEvidenceRows{staged: true, at: at},
 	})
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithDecisionStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithDecisionStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "decisions local success",
 			Kind: ProofRead,

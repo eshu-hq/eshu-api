@@ -149,8 +149,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 		} {
 			short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
 			weak := db.createLoginRole(t, "stw", slices.Concat(short, probeRows))
-			core := screamingCore(t)
-			b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
+			b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
 			if strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
 				t.Errorf("drop %s.%s: lane wired store-ready; logs:\n%s", drop.table, drop.column, logs.String())
 			}
@@ -158,13 +157,10 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 			if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "queue_outstanding") {
 				t.Errorf("drop %s.%s: list = %d %q, want the static 200 (probe must refuse store-ready)", drop.table, drop.column, rec.Code, rec.Body.String())
 			}
-			core.Close()
 		}
 	})
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-		b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		if !strings.Contains(logs.String(), `"store_ready":true`) {
 			t.Fatalf("lane not store-ready; logs:\n%s", logs.String())
 		}
@@ -192,9 +188,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 		}
 	})
 	t.Run("store down", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv("postgres://status_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil))
+		b, _ := bootRetireLane(t, statusLiveEnv("postgres://status_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil))
 		rec := bootScannerIdentical(b.handler, "key", "/api/v0/status/ingesters", "")
 		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "queue_outstanding") {
 			t.Errorf("list dead store = %d %q, want the static 200", rec.Code, rec.Body.String())
@@ -210,14 +204,14 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 		defer core.Close()
 		env := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
 		env[api.StatusComputeEnvVar] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.statusReader.db != nil || slices.Contains(closerNames(b), statusReadPoolCloser) {
 			t.Fatal("flag off opened the reader pool")
 		}
-		for i, target := range []string{"/api/v0/status/ingesters", "/api/v0/ingesters"} {
+		for _, target := range []string{"/api/v0/status/ingesters", "/api/v0/ingesters"} {
 			got := bootScannerIdentical(b.handler, "key", target, "")
-			if got.Code != http.StatusOK || got.Body.String() != `{"relayed":true}` || coreHits.Load() != int64(i+1) {
-				t.Errorf("OFF %s = %d %s hits %d", target, got.Code, got.Body.String(), coreHits.Load())
+			if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+				t.Errorf("OFF %s = %d %s hits %d, want fail-closed 503 unconfigured / 0", target, got.Code, got.Body.String(), coreHits.Load())
 			}
 		}
 	})
@@ -225,9 +219,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 
 func requireStatusIngestersMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string, gates map[string]string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, mode), gates))
+	b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, mode), gates))
 	if !strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}

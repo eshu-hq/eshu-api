@@ -75,13 +75,12 @@ func TestEvidenceZeroCoreDefaultTransportAndRollback(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	pgMux, bundleMux := newEvidenceParityMuxes(t)
 
 	var logBuf bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-	srv := wireAllEvidenceLanes(NewServer(core.URL, skeletonTestKey).WithTelemetry(tel), pgMux, bundleMux)
-	counter := InstallCoreCallCounter(srv)
+	srv := wireAllEvidenceLanes(NewServer(skeletonTestKey).WithTelemetry(tel), pgMux, bundleMux)
 	onHandler := srv.Handler(DefaultV0Sunset)
 
 	localRequests := 0
@@ -110,7 +109,6 @@ func TestEvidenceZeroCoreDefaultTransportAndRollback(t *testing.T) {
 	if got := tripwire.calls.Load(); got != 0 {
 		t.Fatalf("DefaultTransport calls = %d, want 0", got)
 	}
-	counter.AssertZero(t, "evidence zero-core runtime")
 
 	snap := tel.snapshot()
 	fam := classifyFamily("/api/v0/evidence/bundle")
@@ -136,25 +134,25 @@ func TestEvidenceZeroCoreDefaultTransportAndRollback(t *testing.T) {
 		}
 	}
 
-	// Restore DefaultTransport and verify flag-OFF rollback forwards all 4 routes to core.
+	// Restore DefaultTransport and verify flag-OFF fails closed locally with 503.
 	http.DefaultTransport = original
-	offHandler := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	for _, tc := range evidenceZeroCases {
 		rec := httptest.NewRecorder()
 		offHandler.ServeHTTP(rec, waveReq(tc.method, tc.target, tc.body, "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("OFF %s %s = %d %q, want 200 core forward", tc.method, tc.target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s %s = %d %q, want local 503 unconfigured", tc.method, tc.target, rec.Code, rec.Body.String())
 		}
 	}
-	if coreHits.Load() != int64(len(evidenceZeroCases)) {
-		t.Fatalf("OFF core hits = %d, want %d", coreHits.Load(), len(evidenceZeroCases))
+	if coreHits.Load() != 0 {
+		t.Fatalf("OFF core hits = %d, want 0", coreHits.Load())
 	}
 }
 
 func TestEvidenceAuthMatrixAndFailClosed(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	var localHits atomic.Int64
 	local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		localHits.Add(1)
@@ -163,7 +161,7 @@ func TestEvidenceAuthMatrixAndFailClosed(t *testing.T) {
 	})
 
 	tel := NewTelemetry(nil)
-	srv := wireAllEvidenceLanes(NewServer(core.URL, skeletonTestKey).WithTelemetry(tel), local, local)
+	srv := wireAllEvidenceLanes(NewServer(skeletonTestKey).WithTelemetry(tel), local, local)
 	h := srv.Handler(DefaultV0Sunset)
 
 	// 1. Keyless and junk cookie return 401 with zero core and zero local hits.
@@ -184,7 +182,7 @@ func TestEvidenceAuthMatrixAndFailClosed(t *testing.T) {
 		t.Fatalf("after 401 checks: core=%d local=%d, want 0/0", coreHits.Load(), localHits.Load())
 	}
 
-	// 2. Foreign bearer and session cookies relay explicitly to core (zero local hits).
+	// 2. Foreign bearer and session cookies fail closed 401 without unified auth (zero core/local hits).
 	for _, tc := range evidenceZeroCases {
 		for _, req := range []*http.Request{
 			waveReq(tc.method, tc.target, tc.body, "Bearer foreign-scoped-token", ""),
@@ -201,18 +199,17 @@ func TestEvidenceAuthMatrixAndFailClosed(t *testing.T) {
 		} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("%s foreign relay = %d %q, want 200 core relay", tc.lane, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s foreign cred = %d %q, want 401", tc.lane, rec.Code, rec.Body.String())
 			}
 		}
 	}
-	wantRelays := int64(3 * len(evidenceZeroCases))
-	if localHits.Load() != 0 || coreHits.Load() != wantRelays {
-		t.Fatalf("after foreign relays: local=%d core=%d, want 0/%d", localHits.Load(), coreHits.Load(), wantRelays)
+	if localHits.Load() != 0 || coreHits.Load() != 0 {
+		t.Fatalf("after foreign creds: local=%d core=%d, want 0/0", localHits.Load(), coreHits.Load())
 	}
 
 	// 3. Unready lanes fail closed local 503 (no Retry-After) with zero core/local hits.
-	unreadySrv := NewServer(core.URL, skeletonTestKey)
+	unreadySrv := NewServer(skeletonTestKey)
 	for _, tc := range evidenceZeroCases {
 		unreadySrv.WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, local).WithWaveComputeReady(tc.lane, false)
 	}
@@ -224,21 +221,21 @@ func TestEvidenceAuthMatrixAndFailClosed(t *testing.T) {
 			t.Fatalf("unready %s = %d Retry-After=%q, want 503 with empty Retry-After", tc.lane, rec.Code, rec.Header().Get("Retry-After"))
 		}
 	}
-	if localHits.Load() != 0 || coreHits.Load() != wantRelays {
-		t.Fatalf("after unready 503: local=%d core=%d, want 0/%d", localHits.Load(), coreHits.Load(), wantRelays)
+	if localHits.Load() != 0 || coreHits.Load() != 0 {
+		t.Fatalf("after unready 503: local=%d core=%d, want 0/0", localHits.Load(), coreHits.Load())
 	}
 }
 
 func TestEvidenceBudgetExpiryAnswersRetryable503(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	slow := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	})
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	for _, tc := range evidenceZeroCases {
 		srv.WithWaveCompute(tc.lane, true).
 			WithWaveComputeHandler(tc.lane, slow).

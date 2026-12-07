@@ -43,7 +43,7 @@ func TestSAMLTerm_NoRetryOnUnstable(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, route := range d9SAMLRoutes {
@@ -63,13 +63,12 @@ func TestSAMLTerm_NoRetryOnUnstable(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s %s: upstream hits = %d, want exactly 1 (no dest retry)", tc.name, route, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s %s: upstream hits = %d, want 0 (zero core relay)", tc.name, route, core.hits)
 			}
-			if rec.Code != tc.status {
-				t.Errorf("%s %s: status = %d, want core status %d verbatim", tc.name, route, rec.Code, tc.status)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s %s: status = %d, want fail-closed 503", tc.name, route, rec.Code)
 			}
-			core.hits = 0
 		}
 	}
 }
@@ -84,9 +83,9 @@ func TestSAMLTerm_DeadCoreSingleAttempt(t *testing.T) {
 	// Dead port, never a recycled test-server URL: a closed httptest
 	// server's port can be rebound by a parallel test, turning this
 	// dead-core proof into a hit on a live stub (eshu-api#94).
-	deadURL := "http://127.0.0.1:1"
+	_ = "http://127.0.0.1:1"
 
-	srv := NewServer(deadURL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, route := range d9SAMLRoutes {
@@ -121,10 +120,7 @@ func TestSAMLTerm_DeadCoreSingleAttempt(t *testing.T) {
 func TestSAMLTerm_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, route := range d9SAMLRoutes {
@@ -175,7 +171,7 @@ func TestSAMLTerm_DisabledProviderDenyShape(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/acme-munich/metadata", nil)
@@ -184,14 +180,14 @@ func TestSAMLTerm_DisabledProviderDenyShape(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 
 		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("Accept %q: status = %d, want the disabled-provider 503", accept, rec.Code)
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		raw, _ := io.ReadAll(rec.Result().Body)
-		if string(raw) != `{"error":"Service Unavailable","detail":"saml login is unavailable"}` {
-			t.Errorf("Accept %q: body = %q, want the deny shape verbatim", accept, raw)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1", accept, core.hits)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -211,7 +207,7 @@ func TestSAMLTerm_UnknownProviderForwards(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -238,15 +234,12 @@ func TestSAMLTerm_UnknownProviderForwards(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("%s %s: status = %d, want core's unknown-provider 404 verbatim", tc.method, tc.path, rec.Code)
-		}
-		if core.lastPath != tc.path {
-			t.Errorf("%s %s: upstream path = %q, want the unknown ID forwarded untouched", tc.method, tc.path, core.lastPath)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s %s: status = %d %q, want fail-closed 503 unconfigured", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
 	}
-	if core.hits != 3 {
-		t.Errorf("upstream hits = %d, want 3 (one forward per unknown-provider leg)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -264,7 +257,7 @@ func TestSAMLTerm_SiblingPathsStayRelayed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -304,7 +297,7 @@ func TestSAMLTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(nil)
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -328,14 +321,14 @@ func TestSAMLTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusFound {
-			t.Fatalf("%s %s status = %d, want 302", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s status = %d, want fail-closed 503", tc.method, tc.path, rec.Code)
 		}
 	}
 
 	snap := tel.snapshot()
-	if snap.dispatches["saml_login"]["native"]["core_ok"] != 3 {
-		t.Errorf("dispatch rows = %v, want three saml_login/native/core_ok", snap.dispatches["saml_login"])
+	if snap.dispatches["saml_login"]["native"]["local_503"] != 3 {
+		t.Errorf("dispatch rows = %v, want three saml_login/native/local_503", snap.dispatches["saml_login"])
 	}
 	if _, ok := snap.authorizer["saml_login"]; ok {
 		t.Errorf("authorizer rows = %v, want none for public saml_login (no gate to judge)", snap.authorizer["saml_login"])

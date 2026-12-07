@@ -39,7 +39,7 @@ func BenchmarkImpactBlastRadiusLocalRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithImpactCompute(true).WithImpactGraphReady(true).
 		WithImpactLibrary(&countingLibrary{body: `{"local":true}`})
 	handler := srv.Handler(DefaultV0Sunset)
@@ -61,7 +61,7 @@ func BenchmarkImpactBlastRadiusRelayRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	if rec := blastBenchPost(b, handler); rec.Code != http.StatusOK || core.hits != 1 {
 		b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 	}

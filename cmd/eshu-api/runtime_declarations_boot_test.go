@@ -38,11 +38,10 @@ func TestRuntimeDeclarationsInitRegistersWaveLaneWirer(t *testing.T) {
 func TestRuntimeDeclarationsBootOffTouchesNoGraph(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: graphEnv(nil)}
 	b := &boot{}
 	graph, opens := findingsFakeGraphRuntime(b, env.get, &fakeGraphFactory{})
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	wirers := map[api.WaveComputeLane]waveLaneWirer{
 		api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 	}
@@ -64,8 +63,8 @@ func TestRuntimeDeclarationsBootOffTouchesNoGraph(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, runtimeDeclReq(`{}`, "Bearer key"))
-	if rec.Code != http.StatusOK || hits.Load() != 1 {
-		t.Fatalf("OFF response = %d coreHits=%d, want 200 core forward", rec.Code, hits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF response = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -74,12 +73,11 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 
 	t.Run("missing enforcement source stays unwired and rejects 401 at gate without touching graph", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
 		b := &boot{}
 		get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "1"}))
 		graph, opens := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
 		log, buf := bootLog()
-		srv := api.NewServer(core.URL, "")
+		srv := api.NewServer("")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 		}
@@ -109,7 +107,7 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 		b := &boot{}
 		get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "1"}))
 		graph, _ := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 		}
@@ -136,7 +134,6 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 			{"nil_graph_runtime", true, false},
 			{"nil_opened_source", false, true},
 		} {
-			core := screamingCore(t)
 			vars := map[string]string{api.RuntimeDeclarationsComputeEnvVar: "true"}
 			if tc.nilSource {
 				vars = graphEnv(vars)
@@ -151,7 +148,7 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 				}
 			}
 			log, buf := bootLog()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			wirers := map[api.WaveComputeLane]waveLaneWirer{
 				api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 			}
@@ -159,12 +156,10 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 				Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph, SupplyChains: &supplyChainChainSource{}, Log: log,
 			})
 			if err != nil {
-				core.Close()
 				t.Fatalf("%s: err = %v", tc.name, err)
 			}
 			rec := httptest.NewRecorder()
 			srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, runtimeDeclReq(`{}`, "Bearer key"))
-			core.Close()
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 				t.Fatalf("%s: status=%d body=%q, want local unconfigured 503", tc.name, rec.Code, rec.Body.String())
 			}
@@ -186,7 +181,7 @@ func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
 			graphBackendEnvVar:                   "neo4j",
 		})
 		b := &boot{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 		}
@@ -208,7 +203,7 @@ func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
 		rt.openSource = func(graphread.Config) (*graphread.Source, error) {
 			return nil, errors.New("driver open boom")
 		}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 		}
@@ -229,7 +224,7 @@ func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
 			scopedTokensFileEnv:                  "/nonexistent/eshu-scoped-tokens.json",
 		}))
 		b := &boot{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 		}
@@ -247,16 +242,13 @@ func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
 func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "true"}))
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	fake := &fakeGraphFactory{rows: []map[string]any{}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
 	log, buf := bootLog()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	wirers := map[api.WaveComputeLane]waveLaneWirer{
 		api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 	}
@@ -310,7 +302,7 @@ func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T)
 	b2 := &boot{}
 	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
 	g2, _ := findingsFakeGraphRuntime(b2, get, blockFake)
-	srv2 := api.NewServer(core.URL, "key").WithWaveComputeRequestBudget(api.WaveLaneRuntimeDeclarations, 25*time.Millisecond)
+	srv2 := api.NewServer("key").WithWaveComputeRequestBudget(api.WaveLaneRuntimeDeclarations, 25*time.Millisecond)
 	if err := applyWaveComputeLanes(srv2, wirers, waveLaneBootDeps{
 		Boot: b2, Server: srv2, Getenv: get, APIKey: "key",
 		Graph:        g2,

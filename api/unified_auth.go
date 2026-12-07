@@ -151,18 +151,10 @@ func (s *Server) WithUnifiedAuthDeps(deps coreserve.CoreServeDeps) *Server {
 	return s
 }
 
-// WithLocalReadyCheck installs the backend readiness probe run by /readyz in
-// standalone zero-relay mode (unifiedAuth on and core origin unset).
+// WithLocalReadyCheck installs the backend readiness probe run by /readyz.
 func (s *Server) WithLocalReadyCheck(fn func(context.Context) error) *Server {
 	s.localReadyCheck = fn
 	return s
-}
-
-// coreMissingForLocal reports whether a local compute lane must fail closed
-// because core is unconfigured. In unified-auth standalone mode local lanes
-// operate independently of any core origin.
-func (s *Server) coreMissingForLocal() bool {
-	return s.core == nil && !s.unifiedAuth
 }
 
 // withLegacySharedAuthContext injects core's shared principal only when

@@ -116,7 +116,7 @@ CREATE (fn1)-[:CALLS]->(fn2)`, params)
 		t.Setenv(api.DocumentationComputeEnvVar, "")
 		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		var logs bytes.Buffer
-		s := newServer(coreURL, "live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
+		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
@@ -228,19 +228,19 @@ CREATE (fn1)-[:CALLS]->(fn2)`, params)
 		}
 	})
 
-	t.Run("flag off forwards both routes to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally on both routes", func(t *testing.T) {
 		before := coreHits.Load()
 		b, _ := buildWith(t, "")
 		rec1 := call(b, http.MethodGet, "/api/v0/ecosystem/overview", "", "", nil)
 		rec2 := call(b, http.MethodPost, "/api/v0/ecosystem/graph-summary", `{}`, "", nil)
-		if rec1.Code != http.StatusOK || !strings.Contains(rec1.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF overview = %d %q, want relayed 200", rec1.Code, rec1.Body.String())
+		if rec1.Code != http.StatusServiceUnavailable || !strings.Contains(rec1.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF overview = %d %q, want fail-closed 503 unconfigured", rec1.Code, rec1.Body.String())
 		}
-		if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF graph-summary = %d %q, want relayed 200", rec2.Code, rec2.Body.String())
+		if rec2.Code != http.StatusServiceUnavailable || !strings.Contains(rec2.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF graph-summary = %d %q, want fail-closed 503 unconfigured", rec2.Code, rec2.Body.String())
 		}
-		if got := coreHits.Load(); got != before+2 {
-			t.Errorf("core hits = %d (was %d), want +2", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 

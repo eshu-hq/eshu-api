@@ -49,7 +49,7 @@ func (l *stallingLibrary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func g2BudgetServer(t *testing.T, lib http.Handler, logs *bytes.Buffer) *Server {
 	t.Helper()
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(logs, nil)))
-	srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG2Library(lib)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG2Library(lib)
 	srv.authG2Budget = g2TestBudget
 	return srv
 }
@@ -209,7 +209,7 @@ func TestAuthG2ClientCancelIsNotBudgetExpiry(t *testing.T) {
 // flag-ON library lane: flag off, the legacy d8 handler gets a request
 // with no deadline. Flag on, the library sees one.
 func TestAuthG2FlagOffHasNoDeadline(t *testing.T) {
-	srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	var legacyDeadline bool
 	legacy := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		_, legacyDeadline = r.Context().Deadline()

@@ -164,26 +164,23 @@ func writeUnifiedBootScopedTokensFile(t *testing.T, rawToken string) string {
 	return path
 }
 
-func TestUnifiedAuthRunRequiresCoreBaseURLOnlyWhenOff(t *testing.T) {
+func TestUnifiedAuthRunRejectsRetiredCoreBaseURL(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	t.Run("off_requires_core_base_url", func(t *testing.T) {
+	t.Run("rejects_core_base_url_flag", func(t *testing.T) {
 		t.Setenv(api.UnifiedAuthEnvVar, "")
-		err := run([]string{}, quiet)
-		if err == nil || !strings.Contains(err.Error(), "--core-base-url is required") {
-			t.Fatalf("run() with unified auth off = %v, want --core-base-url is required", err)
+		err := run([]string{"--core-base-url", "https://core:8443"}, quiet)
+		if err == nil || !strings.Contains(err.Error(), "core-base-url") {
+			t.Fatalf("run() with --core-base-url = %v, want unknown-flag error", err)
 		}
 	})
 
-	t.Run("on_allows_empty_core_base_url_and_reaches_unified_preconditions", func(t *testing.T) {
+	t.Run("on_without_flags_reaches_unified_preconditions", func(t *testing.T) {
 		t.Setenv(api.UnifiedAuthEnvVar, "1")
 		t.Setenv(api.AuthComputeEnvVar, "0")
 		err := run([]string{}, quiet)
 		if err == nil {
 			t.Fatal("run() with unified auth on and auth compute off = nil, want boot refusal")
-		}
-		if strings.Contains(err.Error(), "--core-base-url is required") {
-			t.Fatalf("run() with unified auth on unexpectedly rejected empty --core-base-url: %v", err)
 		}
 		if !strings.Contains(err.Error(), api.AuthComputeEnvVar) {
 			t.Fatalf("run() error = %v, want %s precondition failure", err, api.AuthComputeEnvVar)
@@ -197,7 +194,7 @@ func TestUnifiedAuthBootPreconditionsFailClosed(t *testing.T) {
 		t.Setenv(api.AuthComputeEnvVar, "")
 		t.Setenv(authwrite.SessionDSNEnv, "")
 		t.Setenv(authwrite.AuditDSNEnv, "")
-		srv := newServer("", "secret-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+		srv := newServer("secret-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 		_, err := srv.build()
 		if err == nil || !strings.Contains(err.Error(), api.AuthComputeEnvVar) {
 			t.Fatalf("build() without %s = %v, want refusal naming %s", api.AuthComputeEnvVar, err, api.AuthComputeEnvVar)
@@ -217,7 +214,7 @@ func TestUnifiedAuthBootPreconditionsFailClosed(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				vars := g2BootEnv(t, map[string]string{api.UnifiedAuthEnvVar: "true"})
 				pools := g2TestPools(t, tc.session, tc.audit)
-				_, lib, _, err := g2Apply(t, "", vars, pools)
+				_, lib, _, err := g2Apply(t, vars, pools)
 				if err == nil {
 					t.Fatalf("applyAuthComputeWith(%s) succeeded (lib=%+v), want fail-closed error", tc.name, lib)
 				}
@@ -231,7 +228,7 @@ func TestUnifiedAuthBootPreconditionsFailClosed(t *testing.T) {
 	t.Run("missing_enforcement_source", func(t *testing.T) {
 		vars := g2BootEnv(t, map[string]string{api.UnifiedAuthEnvVar: "1"})
 		pools := g2TestPools(t, true, true)
-		_, _, _, err := g2ApplyKey(t, "", "", vars, pools)
+		_, _, _, err := g2ApplyKey(t, "", vars, pools)
 		if err == nil || !strings.Contains(err.Error(), api.UnifiedAuthEnvVar) {
 			t.Fatalf("applyAuthComputeWith without enforcement source = %v, want fail-closed refusal", err)
 		}
@@ -246,7 +243,7 @@ func TestUnifiedAuthBootLiftsOIDCAudienceRefusalAndSharesChain(t *testing.T) {
 		"ESHU_AUTH_COOKIE_SECURE": "auto",
 	})
 	pools := g2TestPools(t, true, true)
-	srv, lib, _, err := g2ApplyKey(t, "", "shared-key", vars, pools)
+	srv, lib, _, err := g2ApplyKey(t, "shared-key", vars, pools)
 	if err != nil {
 		t.Fatalf("unified auth boot with %s refused: %v", oidcBearerAudienceEnv, err)
 	}
@@ -287,7 +284,7 @@ func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
 	t.Setenv(api.WaveComputeEnvVar(api.WaveLaneFactSchemaVersions), "1")
 	t.Setenv(api.WaveComputeEnvVar(api.WaveLaneAnswerQualityScore), "1")
 
-	srv := newServer("", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("standalone unified build() with empty coreBaseURL & empty API key failed: %v", err)
@@ -398,7 +395,7 @@ func TestUnifiedAuthSessionOutageReturns503Not401(t *testing.T) {
 	t.Setenv(scopedTokensFileEnv, tokenFile)
 	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 
-	srv := newServer("", "shared-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("shared-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("build(): %v", err)
@@ -441,7 +438,7 @@ func TestUnifiedAuthBearerHTTPClientWiredIntoBuildAuthLibraryChain(t *testing.T)
 		t.Cleanup(func() { authBearerNewHTTPClient = prev })
 
 		pools := g2TestPools(t, true, true)
-		_, lib, _, err := g2ApplyKey(t, "", "shared-key", vars, pools)
+		_, lib, _, err := g2ApplyKey(t, "shared-key", vars, pools)
 		if err != nil {
 			t.Fatalf("boot with %s and default idpegress bearer client failed: %v", oidcBearerAudienceEnv, err)
 		}
@@ -466,7 +463,7 @@ func TestUnifiedAuthBearerHTTPClientWiredIntoBuildAuthLibraryChain(t *testing.T)
 		t.Cleanup(func() { authBearerNewHTTPClient = prev })
 
 		pools := g2TestPools(t, true, true)
-		if _, _, _, err := g2ApplyKey(t, "", "shared-key", vars, pools); err == nil {
+		if _, _, _, err := g2ApplyKey(t, "shared-key", vars, pools); err == nil {
 			t.Fatal("boot with nil HTTPClient and ESHU_AUTH_RESOURCE_URI succeeded, want fail-closed error")
 		}
 	})

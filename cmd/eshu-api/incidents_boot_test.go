@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -57,7 +56,7 @@ func incidentEnv(extra map[string]string) func(string) string {
 func newTestIncidentRuntime(t *testing.T, getenv func(string) string, apiKey string) (*incidentReaderRuntime, *boot, *bytes.Buffer, *incidentProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", apiKey)
+	srv := api.NewServer(apiKey)
 	b := &boot{api: srv}
 	rt := newIncidentReaderRuntime(waveLaneBootDeps{
 		Boot:   b,
@@ -86,13 +85,8 @@ func TestIncidentComputeInitRegistersWaveLane(t *testing.T) {
 
 func TestIncidentComputeBootOffReadsNoDSNAndOpensNothing(t *testing.T) {
 	var seenDSN atomic.Bool
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"relayed":true}`)
-	}))
-	t.Cleanup(core.Close)
 
-	srv := api.NewServer(core.URL, "shared-key")
+	srv := api.NewServer("shared-key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	getenv := func(k string) string {
@@ -121,8 +115,8 @@ func TestIncidentComputeBootOffReadsNoDSNAndOpensNothing(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/incidents/P1/context", nil)
 	req.Header.Set("Authorization", "Bearer shared-key")
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-		t.Fatalf("flag OFF = %d %q, want core relay", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("flag OFF = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 

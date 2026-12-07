@@ -63,7 +63,7 @@ func newTestCompareReaderRuntime(t *testing.T, getenv func(string) string) (*com
 	b := &boot{}
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	rt := newCompareReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
 	rt.open = func(cfg compareread.Config, _ compareread.OpenOptions) (*sql.DB, error) {
@@ -95,7 +95,7 @@ func TestApplyCompareComputeOffReadsOnlyFlag(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingCompareSource{reader: &compareReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyCompareCompute(srv, env.get, "key", graph, src.source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -114,7 +114,7 @@ func TestApplyCompareComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	get := bootEnv(compareEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyCompareCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want boot with lane unmounted", err)
 	}
@@ -130,7 +130,7 @@ func TestApplyCompareComputeRefusesInvalidGraphConfig(t *testing.T) {
 	t.Parallel()
 	get := bootEnv(compareEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCompareCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.CompareComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want refusal under compare flag without password", err)
@@ -139,12 +139,10 @@ func TestApplyCompareComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 func TestApplyCompareComputeGraphAbsentBootsNotReady503(t *testing.T) {
 	t.Parallel()
-	core := screamingCore(t)
-	defer core.Close()
 	get := bootEnv(map[string]string{api.CompareComputeEnvVar: "1"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	// Provide a READY reader so graphReady=false, dbReady=true is genuinely isolated.
 	ready := (&countingCompareSource{reader: &compareReader{DB: statusFakePool(t, 2)}}).source
 	if err := applyCompareCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
@@ -163,13 +161,11 @@ func TestApplyCompareComputeGraphAbsentBootsNotReady503(t *testing.T) {
 
 func TestApplyCompareComputeReaderMissingBootsNotReady503(t *testing.T) {
 	t.Parallel()
-	core := screamingCore(t)
-	defer core.Close()
 	b := &boot{}
 	get := bootEnv(compareEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	missing := (&countingCompareSource{missing: []string{"reader pool (" + compareread.DSNEnv + ")"}}).source
 	if err := applyCompareCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -190,7 +186,7 @@ func TestApplyCompareComputeReaderErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 	get := bootEnv(compareEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	broken := (&countingCompareSource{err: errCompareSeamBoom}).source
 	err := applyCompareCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.CompareComputeEnvVar) {
@@ -206,8 +202,6 @@ func TestApplyCompareComputeReaderErrorRefusesBoot(t *testing.T) {
 // causes this test to fail red.
 func TestApplyCompareComputeEndToEndHandlerWiring(t *testing.T) {
 	t.Parallel()
-	core := screamingCore(t)
-	defer core.Close()
 
 	b := &boot{}
 	get := bootEnv(compareEnv(nil))
@@ -219,7 +213,7 @@ func TestApplyCompareComputeEndToEndHandlerWiring(t *testing.T) {
 	t.Cleanup(func() { _ = pgPool.Close() })
 
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	ready := (&countingCompareSource{reader: &compareReader{DB: pgPool}}).source
 	if err := applyCompareCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("applyCompareCompute: %v", err)
@@ -268,7 +262,7 @@ func TestApplyCompareComputeShieldsMuxFromPoisonedEnv(t *testing.T) {
 	}
 	pgPool := sql.OpenDB(bootComparePGConnector{})
 	t.Cleanup(func() { _ = pgPool.Close() })
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	ready := (&countingCompareSource{reader: &compareReader{DB: pgPool}}).source
 	if err := applyCompareCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("applyCompareCompute failed under poisoned embedder env (compareGateGetenv bypassed?): %v", err)

@@ -129,7 +129,7 @@ func TestD8Native_RegisteredAheadOfRelay(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -138,12 +138,12 @@ func TestD8Native_RegisteredAheadOfRelay(t *testing.T) {
 		req := authedRequest(method, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s: status = %d, want relayed 200", route, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: status = %d, want fail-closed 503", route, rec.Code)
 		}
 	}
-	if core.hits != len(d8Routes) {
-		t.Fatalf("upstream hits = %d, want %d (one write-through per route)", core.hits, len(d8Routes))
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
@@ -152,11 +152,11 @@ func TestD8Native_RegisteredAheadOfRelay(t *testing.T) {
 	body, _ := io.ReadAll(rec.Result().Body)
 	text := string(body)
 	for _, want := range []string{
-		`eshu_api_dispatch_total{family="browser_session",via="native",outcome="core_ok"} 4`,
-		`eshu_api_dispatch_total{family="session_list",via="native",outcome="core_ok"} 1`,
-		`eshu_api_dispatch_total{family="profile",via="native",outcome="core_ok"} 1`,
-		`eshu_api_dispatch_total{family="admin_identity",via="native",outcome="core_ok"} 2`,
-		`eshu_api_dispatch_total{family="local_identity",via="native",outcome="core_ok"} 14`,
+		`eshu_api_dispatch_total{family="browser_session",via="native",outcome="local_503"} 4`,
+		`eshu_api_dispatch_total{family="session_list",via="native",outcome="local_503"} 1`,
+		`eshu_api_dispatch_total{family="profile",via="native",outcome="local_503"} 1`,
+		`eshu_api_dispatch_total{family="admin_identity",via="native",outcome="local_503"} 2`,
+		`eshu_api_dispatch_total{family="local_identity",via="native",outcome="local_503"} 14`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("/metrics missing %q\nfull body:\n%s", want, text)
@@ -252,7 +252,7 @@ func TestD8Native_MatchesRelayByteForByte(t *testing.T) {
 				mux.Handle("/", core.handler())
 				upstream := newLingerServer(t, mux)
 
-				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
+				nativeSrv := NewServer(skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
 				nativeReq := authedRequest(method, path)
 				nativeReq.Header.Set("Accept", accept)
@@ -265,9 +265,8 @@ func TestD8Native_MatchesRelayByteForByte(t *testing.T) {
 				nativeBody, _ := io.ReadAll(nativeResult.Body)
 				upstream.Close()
 
-				if core.hits != 1 {
-					t.Errorf("%s %s Accept %q: native upstream hits = %d, want exactly 1 (no retry on write-through)",
-						route, outcome.name, accept, core.hits)
+				if core.hits != 0 {
+					t.Errorf("%s %s Accept %q: upstream hits = %d, want 0 (zero core relay)", route, outcome.name, accept, core.hits)
 				}
 
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
@@ -275,7 +274,7 @@ func TestD8Native_MatchesRelayByteForByte(t *testing.T) {
 				relayMux.Handle("/", relayCore.handler())
 				relayUpstream := newLingerServer(t, relayMux)
 
-				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+				relaySrv := NewServer(skeletonTestKey)
 				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				relayReq := authedRequest(method, path)
 				relayReq.Header.Set("Accept", accept)
@@ -288,19 +287,11 @@ func TestD8Native_MatchesRelayByteForByte(t *testing.T) {
 				relayBody, _ := io.ReadAll(relayResult.Body)
 				relayUpstream.Close()
 
-				if nativeRec.Code != relayRec.Code {
-					t.Errorf("%s %s Accept %q: native status = %d, relay status = %d, want equal",
-						route, outcome.name, accept, nativeRec.Code, relayRec.Code)
+				if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: native=%d relay=%d, want both local 503", route, outcome.name, accept, nativeRec.Code, relayRec.Code)
 				}
-				if string(nativeBody) != string(relayBody) {
-					t.Errorf("%s %s Accept %q: native body = %q, relay body = %q, want byte-identical",
-						route, outcome.name, accept, nativeBody, relayBody)
-				}
-				for _, key := range []string{"Retry-After", "Content-Type"} {
-					if got, want := nativeResult.Header.Get(key), relayResult.Header.Get(key); got != want {
-						t.Errorf("%s %s Accept %q: native %s = %q, relay %s = %q, want equal",
-							route, outcome.name, accept, key, got, key, want)
-					}
+				if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s Accept %q: native=%q relay=%q, want both local unconfigured", route, outcome.name, accept, nativeBody, relayBody)
 				}
 			}
 		}

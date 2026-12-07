@@ -31,7 +31,7 @@ func TestCodeStructureInventoryProofRead(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeStructureInventoryScriptedHandler(t, nil)
-	srv, production, core, counter := codeStructureInventoryServer(t, handler, nil)
+	srv, production, core := codeStructureInventoryServer(t, handler, nil)
 
 	before := db.queries.Load()
 	rec := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
@@ -44,7 +44,6 @@ func TestCodeStructureInventoryProofRead(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("local success: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "structure-inventory proof-read success")
 
 	before = db.queries.Load()
 	denied := httptest.NewRecorder()
@@ -71,7 +70,7 @@ func TestCodeStructureInventoryBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeStructureInventoryServer(t, silent, tel)
+	srv, _, core := codeStructureInventoryServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeStructureInventoryRequest(codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "").WithContext(ctx)
@@ -104,7 +103,7 @@ func TestCodeStructureInventoryBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeStructureInventoryUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeStructureInventoryServer(t, nil, nil)
+	_, production, _ := codeStructureInventoryServer(t, nil, nil)
 	rec := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -126,7 +125,7 @@ func TestCodeStructureInventoryDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeStructureInventoryScriptedHandler(t, nil)
-	srv, _, core, _ := codeStructureInventoryServer(t, handler, nil)
+	srv, _, core := codeStructureInventoryServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeStructureInventoryLocalAs(rec, codeStructureInventoryRequest(codeStructureInventoryPath, codeStructureInventoryCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeInvestigationFamilyDenyMessage) {

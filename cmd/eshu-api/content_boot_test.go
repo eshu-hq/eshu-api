@@ -95,7 +95,7 @@ func TestApplyContentComputeOffReadsOnlyTheFlags(t *testing.T) {
 		"ESHU_API_CONTENT_READ_DSN":           "postgres://x",
 	}}
 	source, builder := &countingContentSource{}, &countingContentBuilder{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyContentCompute(srv, env.get, "key", source.source, builder.build, nil); err != nil {
 		t.Fatalf("OFF: err = %v (an invalid embedder must not refuse a dark boot)", err)
 	}
@@ -122,7 +122,7 @@ func TestApplyContentComputeAnyFlagOpensTheLane(t *testing.T) {
 	for _, name := range api.ContentComputeEnvVars() {
 		source := &countingContentSource{reader: &contentReader{DB: statusFakePool(t, 2)}}
 		builder := &countingContentBuilder{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		log, _ := jsonBootLog()
 		if err := applyContentCompute(srv, bootEnv(map[string]string{name: "1"}), "key", source.source, builder.build, log); err != nil {
 			t.Fatalf("%s: err = %v", name, err)
@@ -141,7 +141,7 @@ func TestApplyContentComputeRefusesInvalidEmbedder(t *testing.T) {
 
 	for _, value := range []string{"auto", "bogus-canary", "HASH", "hash2"} {
 		source, builder := &countingContentSource{}, &countingContentBuilder{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyContentCompute(srv, bootEnv(contentBootEnv(map[string]string{contentEmbedderEnv: value})), "key", source.source, builder.build, nil)
 		if err == nil || !strings.Contains(err.Error(), contentEmbedderEnv) || strings.Contains(err.Error(), strconv.Quote(value)) || strings.Contains(err.Error(), "canary") {
 			t.Fatalf("%q: err = %v, want a refusal naming %s without the value", value, err, contentEmbedderEnv)
@@ -176,7 +176,7 @@ func TestApplyContentComputeNoKeyStaysUnconfigured(t *testing.T) {
 
 	source, builder := &countingContentSource{}, &countingContentBuilder{}
 	log, logs := jsonBootLog()
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyContentCompute(srv, bootEnv(contentBootEnv(nil)), "", source.source, builder.build, log); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane unconfigured", err)
 	}
@@ -200,7 +200,7 @@ func TestApplyContentComputeReaderMissingLeavesLibraryUnset(t *testing.T) {
 	source := &countingContentSource{missing: []string{"reader pool (ESHU_API_CONTENT_READ_DSN)"}}
 	builder := &countingContentBuilder{}
 	log, logs := jsonBootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyContentCompute(srv, bootEnv(contentBootEnv(nil)), "key", source.source, builder.build, log); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -229,7 +229,7 @@ func TestApplyContentComputeRefusals(t *testing.T) {
 		"source":  {&countingContentSource{err: errContentSeamBoom}, &countingContentBuilder{}, errContentSeamBoom},
 		"builder": {&countingContentSource{reader: ready}, &countingContentBuilder{err: errContentSeamBoom}, errContentSeamBoom},
 	} {
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyContentCompute(srv, bootEnv(contentBootEnv(nil)), "key", tc.source.source, tc.builder.build, nil)
 		if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), "content compute") {
 			t.Fatalf("%s: err = %v, want the wrapped refusal", name, err)
@@ -247,7 +247,7 @@ func TestApplyContentComputeWiresTheLibrary(t *testing.T) {
 	source := &countingContentSource{reader: &contentReader{DB: pool}}
 	builder := &countingContentBuilder{}
 	log, logs := jsonBootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyContentCompute(srv, bootEnv(contentBootEnv(map[string]string{contentEmbedderEnv: "hash"})), "key", source.source, builder.build, log); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -271,7 +271,7 @@ func TestApplyContentComputeProviderProfiles(t *testing.T) {
 	source := &countingContentSource{reader: &contentReader{DB: statusFakePool(t, 2)}}
 	builder := &countingContentBuilder{}
 	log, logs := jsonBootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	env := contentBootEnv(map[string]string{contentProviderProfilesEnv: canary})
 	if err := applyContentCompute(srv, bootEnv(env), "key", source.source, builder.build, log); err != nil {
 		t.Fatalf("err = %v", err)

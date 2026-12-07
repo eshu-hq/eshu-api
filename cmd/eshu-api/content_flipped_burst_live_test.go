@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
@@ -47,15 +48,22 @@ func assertContentConcurrentBurst(t *testing.T, h *contentLive) {
 	if on.library == nil || on.rt.db == nil {
 		t.Fatalf("the burst server built no library: %s", on.logs)
 	}
+	refChain := coreAPIChain(h.reference, api.DefaultV0Sunset)
 	var rows []contentBurstRow
 	for _, tc := range contentDifferentialCases {
 		if !contentLiveFlipped[contentCaseRoute(tc)] {
 			continue
 		}
 		for _, post := range []func(path, body string) *http.Request{contentLivePost, contentEnvelopePost} {
-			want, _, _ := off.serve(post(tc.path, tc.body))
+			offGot, offCore, offLib := off.serve(post(tc.path, tc.body))
+			if offGot.status != http.StatusServiceUnavailable || offCore != 0 || offLib != 0 {
+				t.Fatalf("OFF POST %s %s = %d (core %d lib %d), want fail-closed 503 / 0 / 0", tc.path, tc.body, offGot.status, offCore, offLib)
+			}
+			reqWant := post(tc.path, tc.body)
+			reqWant.Header.Set("X-Correlation-ID", contentDestCorrelationID)
+			want := contentAnswerOf(serveContentLive(refChain, reqWant))
 			if want.status != tc.want {
-				t.Fatalf("forward POST %s %s = %d, want %d", tc.path, tc.body, want.status, tc.want)
+				t.Fatalf("reference POST %s %s = %d, want %d", tc.path, tc.body, want.status, tc.want)
 			}
 			rows = append(rows, contentBurstRow{tc: tc, post: post, want: want})
 		}

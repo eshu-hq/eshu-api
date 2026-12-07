@@ -359,7 +359,6 @@ type codeownersHarness struct {
 	srv     *Server
 	handler http.Handler
 	core    *stubCore
-	counter *CoreCallCounter
 	tel     *Telemetry
 }
 
@@ -369,18 +368,16 @@ func newCodeownersHarness(t *testing.T, library http.Handler, graphReady, dbRead
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithCodeownersCompute(true).
 		WithCodeownersLibrary(library).
 		WithCodeownersGraphReady(graphReady).
 		WithCodeownersDBReady(dbReady)
-	counter := InstallCoreCallCounter(srv)
 	return &codeownersHarness{
 		srv:     srv,
 		handler: srv.Handler(DefaultV0Sunset),
 		core:    core,
-		counter: counter,
 		tel:     tel,
 	}
 }

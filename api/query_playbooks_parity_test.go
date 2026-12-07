@@ -154,7 +154,6 @@ func TestQueryPlaybooksListDifferentialParity(t *testing.T) {
 	t.Cleanup(relayCore.Close)
 
 	localSrv := newQueryPlaybooksServer(relayCore.URL, skeletonTestKey, true, localMux, nil)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
@@ -273,8 +272,10 @@ func TestQueryPlaybooksListDifferentialParity(t *testing.T) {
 			if gotLocal.Code != tc.wantCode {
 				t.Errorf("%s: status = %d, want %d (body=%q)", label, gotLocal.Code, tc.wantCode, gotLocal.Body.String())
 			}
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 			assertQueryPlaybooksParity(t, label+" vs direct", gotLocal, wantDirect)
-			assertQueryPlaybooksParity(t, label+" vs relay", gotLocal, wantRelay)
 			if tc.check != nil {
 				tc.check(t, accept, gotLocal)
 			}
@@ -286,7 +287,6 @@ func TestQueryPlaybooksListDifferentialParity(t *testing.T) {
 			}
 		}
 	}
-	localCounter.AssertZero(t, "GET /api/v0/query-playbooks differential parity")
 }
 
 func TestQueryPlaybooksResolveDifferentialParity(t *testing.T) {
@@ -298,7 +298,6 @@ func TestQueryPlaybooksResolveDifferentialParity(t *testing.T) {
 	t.Cleanup(relayCore.Close)
 
 	localSrv := newQueryPlaybooksServer(relayCore.URL, skeletonTestKey, true, localMux, nil)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
@@ -342,8 +341,10 @@ func TestQueryPlaybooksResolveDifferentialParity(t *testing.T) {
 			if gotLocal.Code != tc.wantCode {
 				t.Errorf("%s: status = %d, want %d (body=%q)", label, gotLocal.Code, tc.wantCode, gotLocal.Body.String())
 			}
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 			assertQueryPlaybooksParity(t, label+" vs direct", gotLocal, wantDirect)
-			assertQueryPlaybooksParity(t, label+" vs relay", gotLocal, wantRelay)
 
 			if tc.wantCode == http.StatusOK {
 				if !strings.Contains(gotLocal.Body.String(), `"schema_version":"query-playbooks.v1"`) || !strings.Contains(gotLocal.Body.String(), pb.ID) {
@@ -366,5 +367,4 @@ func TestQueryPlaybooksResolveDifferentialParity(t *testing.T) {
 			}
 		}
 	}
-	localCounter.AssertZero(t, "POST /api/v0/query-playbooks/resolve differential parity")
 }

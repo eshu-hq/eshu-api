@@ -34,7 +34,7 @@ func scrapeMetrics(t *testing.T, srv *Server) string {
 // server with no appender. Regenerate only with UPDATE_METRICS_GOLDEN=1,
 // and only for a deliberate change to a hand-rolled series.
 func TestMetricsFlagOffGolden(t *testing.T) {
-	got := scrapeMetrics(t, NewServer("https://core:8443", "key"))
+	got := scrapeMetrics(t, NewServer("key"))
 	if os.Getenv("UPDATE_METRICS_GOLDEN") == "1" {
 		if err := os.WriteFile(metricsFlagOffGolden, []byte(got), 0o644); err != nil {
 			t.Fatalf("write golden: %v", err)

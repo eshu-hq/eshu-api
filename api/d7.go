@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // Admin-four tier-C dispatch clones (Refs eshu-hq/eshu#9669, part of
 // #6707; pins minted in eshu-hq/eshu#10312 as Backfill, DeadLetter,
@@ -125,12 +123,6 @@ func (s *Server) d7WriteThrough(w http.ResponseWriter, r *http.Request) {
 // with the permanent 503 when no core origin is configured, so the
 // native routes can never dereference an unconfigured origin.
 func (s *Server) d7WriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A deny
 	// never dispatches: it files the denied outcome on the native lane.
@@ -146,7 +138,9 @@ func (s *Server) d7WriteThroughAs(w http.ResponseWriter, r *http.Request, allSco
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer("admin", decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // authorizeD7Admin reports whether an identity carrying allScopes may

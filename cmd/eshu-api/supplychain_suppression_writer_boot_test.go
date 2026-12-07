@@ -49,7 +49,7 @@ func suppressionWriterEnv(extra map[string]string) func(string) string {
 func newTestSuppressionWriterRuntime(t *testing.T, getenv func(string) string) (*supplyChainSuppressionWriterRuntime, *boot, *bytes.Buffer, *suppressionProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newSupplyChainSuppressionWriterRuntime(b, srv, getenv, log)
 	calls := &suppressionProbeCalls{report: supplywrite.Report{Verdict: supplywrite.VerdictCompatible}}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -51,21 +52,18 @@ func TestD9GitHubNative_RedirectUnfollowed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/github/login?provider_config_id=github-dev", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusFound {
-		t.Fatalf("status = %d, want the core's 302 unfollowed", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-	if got := rec.Header().Get("Location"); got != "/api/v0/auth/github/callback?state=st-opaque-123&code=cd-opaque-456" {
-		t.Errorf("Location = %q, want the core's value relayed", got)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no follow-up fetch)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -128,7 +126,7 @@ func TestD9GitHubNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				target := route.path + "?" + route.query
@@ -137,45 +135,18 @@ func TestD9GitHubNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Fatalf("%s Accept %q: upstream hits = %d, want exactly 1 (no retry on write-through)", tc.name, accept, core.hits)
+				if core.hits != 0 {
+					t.Fatalf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 				}
-				if core.lastMethod != route.method {
-					t.Errorf("%s Accept %q: upstream method = %q, want %s", tc.name, accept, core.lastMethod, route.method)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 				}
-				if core.lastPath != route.path {
-					t.Errorf("%s Accept %q: upstream path = %q, want the core route %q", tc.name, accept, core.lastPath, route.path)
-				}
-				if core.lastQuery != route.query {
-					t.Errorf("%s Accept %q: upstream query = %q, want the opaque caller query %q", tc.name, accept, core.lastQuery, route.query)
-				}
-				if core.lastBody != "" {
-					t.Errorf("%s Accept %q: upstream body = %q, want empty (login GETs carry no body)", tc.name, accept, core.lastBody)
-				}
-				if core.lastAuth != "" {
-					t.Errorf("%s Accept %q: upstream Authorization = %q, want empty (no shared-key injection on public routes)", tc.name, accept, core.lastAuth)
-				}
-				if rec.Code != tc.status {
-					t.Errorf("%s Accept %q: status = %d, want relayed %d", tc.name, accept, rec.Code, tc.status)
-				}
-				if loc := tc.header.Get("Location"); loc != "" {
-					if got := rec.Header().Get("Location"); got != loc {
-						t.Errorf("%s Accept %q: Location = %q, want the core's value relayed %q", tc.name, accept, got, loc)
-					}
-				}
-				if cookies := tc.header.Values("Set-Cookie"); len(cookies) != 0 {
-					if got := rec.Result().Header.Values("Set-Cookie"); !equalHeaders(got, cookies) {
-						t.Errorf("%s Accept %q: Set-Cookie = %q, want every core cookie relayed %q", tc.name, accept, got, cookies)
-					}
-				}
-				if tc.header.Get("Retry-After") != "" {
-					if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-						t.Errorf("%s Accept %q: Retry-After = %q, want the core's value relayed", tc.name, accept, got)
-					}
+				if got := rec.Header().Get("Retry-After"); got != "" {
+					t.Errorf("%s Accept %q: Retry-After = %q, want empty (permanent local 503)", tc.name, accept, got)
 				}
 				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != tc.body {
-					t.Errorf("%s Accept %q: body = %q, want the core bytes %q", tc.name, accept, body, tc.body)
+				if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+					t.Errorf("%s Accept %q: body = %q, want unconfigured detail", tc.name, accept, body)
 				}
 			}
 		})

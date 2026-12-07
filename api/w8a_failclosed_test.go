@@ -21,7 +21,7 @@ import (
 func TestW8aTerminatedAs_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/search/semantic", nil)
 	rec := httptest.NewRecorder()
 	srv.serveW8aTerminatedAs(rec, req, true)
@@ -40,7 +40,7 @@ func TestW8aTerminatedAs_NilCore503(t *testing.T) {
 func TestW8aTerminatedAs_Deny403(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/status/governance", nil)
 	rec := httptest.NewRecorder()
 	srv.serveW8aTerminatedAs(rec, req, false)
@@ -55,7 +55,7 @@ func TestW8aTerminatedAs_Deny403(t *testing.T) {
 func TestW8aReadGate_EmptyKey401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", "")
+	srv := NewServer("")
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("next handler ran with empty configured key")
 	})
@@ -68,19 +68,17 @@ func TestW8aReadGate_EmptyKey401(t *testing.T) {
 	}
 }
 
-// TestW8aRelayExplicit_NilCore503 pins that the explicit relay with
-// no core origin answers permanent 503 with zero core contact.
-func TestW8aRelayExplicit_NilCore503(t *testing.T) {
+// TestW8aReadGate_ForeignCookie401 pins P8: without unified auth wired,
+// session cookies fail closed at the gate with 401.
+func TestW8aReadGate_ForeignCookie401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/secrets-iam/posture-summary", nil)
+	req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "opaque"})
 	rec := httptest.NewRecorder()
-	srv.w8aRelayExplicit(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("nil core relay status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
-	}
-	if rec.Header().Get("Retry-After") != "" {
-		t.Errorf("nil core relay Retry-After = %q, want empty (permanent, never retry)", rec.Header().Get("Retry-After"))
+	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("foreign cookie status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 }

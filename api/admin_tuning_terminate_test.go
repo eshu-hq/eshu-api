@@ -71,8 +71,7 @@ func TestAdminTuningReportTerminatesLocally(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -98,7 +97,6 @@ func TestAdminTuningReportTerminatesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (shared-key terminates locally)", core.hits)
 	}
-	counter.AssertZero(t, "shared-key local termination")
 	snap := tel.snapshot()
 	if got := snap.authorizer["admin"][decisionAllow]; got != 2 {
 		t.Errorf("authorizer[admin][allow] = %d, want 2 (exact path plus twin)", got)
@@ -145,7 +143,7 @@ func TestAdminTuningReportBodyByteIdentical(t *testing.T) {
 		t.Fatalf("apilib direct body = %q, want the pinned %q", got, adminTuningPinnedBody)
 	}
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	rec := httptest.NewRecorder()
 	req := authedRequest(http.MethodGet, "/api/v0/admin/shared-projection/tuning-report")
 	srv.serveAdminTuningTerminated(rec, req)
@@ -161,7 +159,7 @@ func TestAdminTuningReportBodyByteIdentical(t *testing.T) {
 func TestAdminTuningReportAuthorizerAllowFiled(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(nil)
 	srv.WithTelemetry(tel)
 
@@ -190,7 +188,7 @@ func TestAdminTuningReportAuthorizerAllowFiled(t *testing.T) {
 func TestAdminTuningReportDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/admin/shared-projection/tuning-report")
@@ -216,12 +214,11 @@ func TestAdminTuningReportDenyBranchShapePinned(t *testing.T) {
 func TestAdminTuningReportProofZeroCore(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "tuning local success then denial",
 			Kind: ProofFlow,
@@ -248,8 +245,7 @@ func TestAdminTuningReportDenial401ZeroCore(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -273,7 +269,6 @@ func TestAdminTuningReportDenial401ZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (gate denials never dispatch)", core.hits)
 	}
-	counter.AssertZero(t, "credential-less denial")
 }
 
 // TestAdminTuningReportForeignRelayExplicit pins the never-invent
@@ -303,7 +298,7 @@ func TestAdminTuningReportForeignRelayExplicit(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/shared-projection/tuning-report", nil)
@@ -313,18 +308,14 @@ func TestAdminTuningReportForeignRelayExplicit(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 			}
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s: status = %d, want the relayed core 200", tc.name, rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != core.body {
-				t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
-			}
-			if got := tel.snapshot().dispatches["admin"][viaRelay][outcomeCoreOK]; got != 1 {
-				t.Errorf("%s: family admin relay core_ok = %d, want 1", tc.name, got)
+			if got := tel.snapshot().dispatches["admin"][viaRelay]; got != nil {
+				t.Errorf("%s: family admin relay dispatches = %v, want nil", tc.name, got)
 			}
 		})
 	}
@@ -344,7 +335,7 @@ func TestAdminTuningReportJunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, cookie := range []string{
@@ -384,8 +375,7 @@ func TestAdminTuningReportV1AliasServesLocal(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v1/admin/shared-projection/tuning-report")
@@ -402,7 +392,6 @@ func TestAdminTuningReportV1AliasServesLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (v1 alias serves locally)", core.hits)
 	}
-	counter.AssertZero(t, "v1 alias local termination")
 }
 
 // TestAdminTuningReportCensus is the static-analysis half of the
@@ -425,7 +414,7 @@ func TestAdminTuningReportSpecKeyServed(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"http://core.invalid", ""} {
-		srv := NewServer(origin, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, "/api/v0/openapi.json")
@@ -463,8 +452,7 @@ func BenchmarkAdminTuningTerminated(b *testing.B) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	warm := authedRequest(http.MethodGet, "/api/v0/admin/shared-projection/tuning-report")
@@ -473,17 +461,11 @@ func BenchmarkAdminTuningTerminated(b *testing.B) {
 	if warmRec.Code != http.StatusOK {
 		b.Fatalf("warmup status = %d, want 200", warmRec.Code)
 	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("warmup core-origin calls = %d, want 0 (no pool, no core)", got)
-	}
 
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, warm.Clone(warm.Context()))
-	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("core-origin calls = %d, want 0 (no pool, no core)", got)
 	}
 }

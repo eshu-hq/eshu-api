@@ -26,7 +26,7 @@ import (
 // keeps the unconfigured lane (shared-key calls answer the local 503,
 // never a forward).
 func (s *server) build() (*boot, error) {
-	srv := api.NewServer(s.coreBaseURL, s.apiKey).WithTelemetry(api.NewTelemetry(s.log))
+	srv := api.NewServer(s.apiKey).WithTelemetry(api.NewTelemetry(s.log))
 	b := &boot{api: srv}
 	fail := func(err error) (*boot, error) {
 		closePools(b.closers(), poolCloseTimeout, s.log)

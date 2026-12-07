@@ -44,16 +44,15 @@ func deadCrossRepoComputeProofHandler(t *testing.T) http.Handler {
 func TestDeadCodeCrossRepoProofRead(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithDeadCodeCrossRepoCompute(true).
 		WithDeadCodeCrossRepoHandler(deadCrossRepoComputeProofHandler(t))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
 	statements := deadCrossRepoComputeCanonicalStatements(t)
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "dead-code cross-repo local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: deadCodeCrossRepoPath, Credential: "valid", Body: deadCrossRepoComputeCanonicalBody}},

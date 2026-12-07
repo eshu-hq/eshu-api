@@ -330,18 +330,17 @@ func catalogMuxOver(t *testing.T, db *sql.DB, fake *catalogFakeGraph) http.Handl
 	return mux
 }
 
-func catalogServer(t *testing.T, library http.Handler, graphReady, dbReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func catalogServer(t *testing.T, library http.Handler, graphReady, dbReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCatalogCompute(true).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(graphReady).WithRepositoriesDBReady(dbReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 var _ io.Closer = (*catalogPGConn)(nil)

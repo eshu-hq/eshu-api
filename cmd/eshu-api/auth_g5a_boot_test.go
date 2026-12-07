@@ -113,9 +113,7 @@ func assertNoG5aSecrets(t *testing.T, what, text string) {
 // G5a WARN, the info line carries auth_g5a_mounted=true, and auth-G5a is a
 // mounted wave.
 func TestAuthG5aBootAllPoolsMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g5aTestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g5aTestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -172,13 +170,11 @@ func TestAuthG5aBootWithoutPoolMountsNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.identityLogin {
 				pools = g5aTestPools(t, tc.session, tc.audit, tc.identityLogin)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, nil), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, nil), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -227,7 +223,7 @@ func TestAuthG5aBootWithoutPoolMountsNothing(t *testing.T) {
 // pools x every reason, all zero), and that the G5a wiring audit decorator
 // shares the one audit counter (two rows, not four).
 func TestAuthG5aBootRegistersPoolStats(t *testing.T) {
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g5aTestPools(t, true, true, true))
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g5aTestPools(t, true, true, true))
 	if err != nil || lib.g5a == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G5a mounted %v)", err, lib != nil && lib.g5a != nil)
 	}

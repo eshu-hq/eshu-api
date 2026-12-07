@@ -23,16 +23,12 @@ const manifestTestDSN = "postgres://muser:mpass@mhost.invalid:5432/mdb?sslmode=d
 
 func TestManifestBootOffReadsNoDSNAndOpensNoPool(t *testing.T) {
 	t.Parallel()
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer core.Close()
 
 	env := &recordingEnv{vars: map[string]string{
 		manifestread.DSNEnv:      manifestTestDSN,
 		manifestread.MaxConnsEnv: "not-an-int",
 	}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
@@ -50,8 +46,8 @@ func TestManifestBootOffReadsNoDSNAndOpensNoPool(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, waveBootReq(http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1", "", "Bearer key"))
-	if rec.Code != http.StatusAccepted {
-		t.Fatalf("OFF status = %d, want 202 core forward", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF status = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -96,9 +92,7 @@ func TestManifestBootWireBranches(t *testing.T) {
 
 	t.Run("unset DSN fails closed 503 with zero core calls", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 			Boot: b, Server: srv, APIKey: "key",
@@ -142,10 +136,8 @@ func TestManifestBootWireBranches(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				core := screamingCore(t)
-				defer core.Close()
 				log, buf := bootLog()
-				srv := api.NewServer(core.URL, "key")
+				srv := api.NewServer("key")
 				b := &boot{api: srv}
 				t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 				seams := defaultManifestWireSeams()
@@ -183,10 +175,8 @@ func TestManifestBootWireBranches(t *testing.T) {
 
 	t.Run("compatible probe builds real coreserve mux and serves locally", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
 		log, buf := bootLog()
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		seams := defaultManifestWireSeams()

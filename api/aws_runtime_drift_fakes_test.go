@@ -201,20 +201,19 @@ func awsRuntimeDriftSeededMux(t testing.TB, fake *awsRuntimeDriftFakeDB) http.Ha
 
 // awsRuntimeDriftServer builds a dest server with AWSRuntimeDrift ON,
 // a live stub core, and a counting transport.
-func awsRuntimeDriftServer(t testing.TB, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func awsRuntimeDriftServer(t testing.TB, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{AWSRuntimeDrift: true}).
 		WithFindingsLibrary(library).
 		WithFindingsDBReady(dbReady).
 		WithFindingsGraphReady(graphReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // serveAWSRuntimeDrift issues one POST with a pinned correlation ID

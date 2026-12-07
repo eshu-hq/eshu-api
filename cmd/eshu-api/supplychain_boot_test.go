@@ -54,13 +54,12 @@ func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard,
 
 // TestApplySupplyChainComputeOffReadsOnlyFlag pins the dark
 // default: with the flag off nothing is wired and no variable but
-// the flag is read, so the route keeps its core forward.
+// the flag is read, so the route fails closed locally with 503.
 func TestApplySupplyChainComputeOffReadsOnlyFlag(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{api.SupplyChainComputeEnvVar: ""}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applySupplyChainCompute(srv, env.get, "key", missingSupplySource(t), discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
 	}
@@ -70,8 +69,8 @@ func TestApplySupplyChainComputeOffReadsOnlyFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeScanner(srv, "key")
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-		t.Errorf("OFF serve = %d %q with %d core hits, want the relayed core answer", rec.Code, rec.Body.String(), hits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF serve = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -81,8 +80,8 @@ func TestApplySupplyChainComputeOffReadsOnlyFlag(t *testing.T) {
 func TestApplySupplyChainComputeOnServesContractLocally(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
-	srv := api.NewServer(core.URL, "key")
+	_, hits := countingCore(t)
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
 	if err := applySupplyChainCompute(srv, env, "key", missingSupplySource(t), discardLog()); err != nil {
 		t.Fatalf("ON: err = %v, want nil", err)
@@ -106,7 +105,7 @@ func TestApplySupplyChainComputeOnWithoutEnforcementStaysUnmounted(t *testing.T)
 
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "1"})
 	if err := applySupplyChainCompute(srv, env, "", missingSupplySource(t), log); err != nil {
 		t.Fatalf("ON unmounted: err = %v, want nil (the lane answers its 503)", err)
@@ -218,8 +217,8 @@ func TestBuildSupplyChainLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 		// core-origin calls. The dest stack adds its shared
 		// Deprecation/Sunset/correlation headers on top (bound by
 		// the api parity suite), so only those are skipped here.
-		core, hits := countingCore(t)
-		srv := api.NewServer(core.URL, "key")
+		_, hits := countingCore(t)
+		srv := api.NewServer("key")
 		if err := applySupplyChainCompute(srv, bootEnv(vars), "key", missingSupplySource(t), discardLog()); err != nil {
 			t.Fatalf("%s: applySupplyChainCompute: %v", gov.name, err)
 		}
@@ -293,7 +292,7 @@ func TestApplySupplyChainComputeOffNeverAsksSource(t *testing.T) {
 	t.Parallel()
 
 	src := &countingSupplySource{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	env := &recordingEnv{vars: map[string]string{api.SupplyChainComputeEnvVar: ""}}
 	if err := applySupplyChainCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
@@ -317,10 +316,10 @@ func TestApplySupplyChainComputeOffNeverAsksSource(t *testing.T) {
 func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &countingSupplySource{missing: []string{"reader pool (ESHU_API_SUPPLY_CHAIN_READ_DSN)"}}
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
 	if err := applySupplyChainCompute(srv, env, "key", src.source, log); err != nil {
@@ -366,12 +365,12 @@ func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 func TestApplySupplyChainComputeOnWithStoreServesAdvisoryLocally(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	empty := &emptyRowsDB{}
 	db := sql.OpenDB(empty)
 	t.Cleanup(func() { _ = db.Close() })
 	src := &countingSupplySource{reader: &supplyChainReader{DB: db}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
 	if err := applySupplyChainCompute(srv, env, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("ON with store: err = %v, want nil", err)
@@ -401,7 +400,7 @@ func TestApplySupplyChainComputeOnSourceErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	src := &countingSupplySource{err: errSupplySourceBoom}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "1"})
 	err := applySupplyChainCompute(srv, env, "key", src.source, discardLog())
 	if err == nil || !strings.Contains(err.Error(), api.SupplyChainComputeEnvVar) {

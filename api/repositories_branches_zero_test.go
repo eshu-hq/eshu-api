@@ -54,7 +54,7 @@ func TestRepositoriesL2FlagOnRelayPreservation(t *testing.T) {
 	t.Parallel()
 
 	library := &repositoriesCountingMux{Handler: repositoriesSeededMux(t, repositoriesBranchesSeed())}
-	_, handler, core, _ := repositoriesL1Server(t, library, true)
+	_, handler, core := repositoriesL1Server(t, library, true)
 	serve := func(class string) *httptest.ResponseRecorder {
 		req := authedRequest(http.MethodGet, repositoriesBranchesZeroPath)
 		switch class {
@@ -73,14 +73,7 @@ func TestRepositoriesL2FlagOnRelayPreservation(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 		return rec
 	}
-	for _, class := range []string{"foreign", "session"} {
-		before := core.hits
-		rec := serve(class)
-		if core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", class, rec.Code, rec.Body.String(), before, core.hits)
-		}
-	}
-	for _, class := range []string{"junk", "none"} {
+	for _, class := range []string{"foreign", "session", "junk", "none"} {
 		before := core.hits
 		rec := serve(class)
 		if rec.Code != http.StatusUnauthorized || core.hits != before {
@@ -102,7 +95,7 @@ func TestRepositoriesL2OnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := repositoriesSeededMux(t, repositoriesBranchesSeed())
-	_, handler, core, counter := repositoriesL1Server(t, library, true)
+	_, handler, core := repositoriesL1Server(t, library, true)
 
 	recorder := &storespans.RecordingStoreSpans{}
 	req := authedRequest(http.MethodGet, repositoriesBranchesZeroPath)
@@ -124,7 +117,6 @@ func TestRepositoriesL2OnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l2 branches real-library serve")
 	found := false
 	for _, span := range recorder.Snapshot() {
 		if span.Name == graphread.ImpactSpanName && span.System == storespans.StoreSystemNeo4j {
@@ -170,10 +162,9 @@ func TestRepositoriesL2ReadinessGates(t *testing.T) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(t, mux)
 			t.Cleanup(upstream.Close)
-			srv := NewServer(upstream.URL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 				WithRepositoriesGraphReady(tc.graph).WithRepositoriesDBReady(tc.db)
-			counter := InstallCoreCallCounter(srv)
 			rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), tc.target, "")
 			if rec.Code != tc.wantStatus || !strings.Contains(rec.Body.String(), tc.wantBody) {
 				t.Errorf("got %d %q, want %d containing %q", rec.Code, rec.Body.String(), tc.wantStatus, tc.wantBody)
@@ -188,7 +179,6 @@ func TestRepositoriesL2ReadinessGates(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "repositories l2 readiness "+tc.name)
 		})
 	}
 }
@@ -202,7 +192,7 @@ func TestRepositoriesL2ReadinessGates(t *testing.T) {
 func TestRepositoriesL2DeadDBShapes(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
+	_, handler, core := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
 	for _, tc := range []struct {
 		route   string
 		target  string
@@ -224,7 +214,6 @@ func TestRepositoriesL2DeadDBShapes(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l2 dead-DB shapes")
 }
 
 // TestRepositoriesL2FailureAttribution proves the refs
@@ -239,7 +228,7 @@ func TestRepositoriesL2FailureAttribution(t *testing.T) {
 	const marker = "repositories-l2-forced-read-failure"
 	refsFail := repositoriesBranchesSeed()
 	refsFail.fail = map[string]error{"FROM repository_refs": errors.New(marker)}
-	_, handler, core, counter := repositoriesL1Server(t, repositoriesSeededMux(t, refsFail), true)
+	_, handler, core := repositoriesL1Server(t, repositoriesSeededMux(t, refsFail), true)
 	rec := serveRepositoriesIdentical(handler, "/api/v0/repositories/repo-current/branches", "")
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "repository branches ref read failed") {
 		t.Errorf("refs fail = %d %q, want the 500 ref read message", rec.Code, rec.Body.String())
@@ -250,11 +239,10 @@ func TestRepositoriesL2FailureAttribution(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l2 failure attribution refs")
 
 	filesFail := repositoriesBranchesSeed()
 	filesFail.fail = map[string]error{"ORDER BY relative_path": errors.New(marker)}
-	_, filesHandler, filesCore, filesCounter := repositoriesL1Server(t, repositoriesSeededMux(t, filesFail), true)
+	_, filesHandler, filesCore := repositoriesL1Server(t, repositoriesSeededMux(t, filesFail), true)
 	rec = serveRepositoriesIdentical(filesHandler, "/api/v0/repositories/repo-unknown/branches", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"branches":[]`) {
 		t.Errorf("files fail = %d %q, want the degraded empty 200", rec.Code, rec.Body.String())
@@ -265,7 +253,6 @@ func TestRepositoriesL2FailureAttribution(t *testing.T) {
 	if filesCore.hits != 0 {
 		t.Errorf("core hits = %d, want 0", filesCore.hits)
 	}
-	filesCounter.AssertZero(t, "repositories l2 failure attribution files")
 }
 
 // TestRepositoriesL2ScopedRelayEquality pins the denial
@@ -280,7 +267,7 @@ func TestRepositoriesL2ScopedRelayEquality(t *testing.T) {
 	library := &repositoriesCountingMux{Handler: repositoriesSeededMux(t, repositoriesBranchesSeed())}
 	coreServer := newLingerServer(t, library.Handler)
 	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 

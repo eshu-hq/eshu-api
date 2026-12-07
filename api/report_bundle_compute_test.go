@@ -128,7 +128,7 @@ func TestReportBundleZeroEgressTripwire(t *testing.T) {
 	t.Cleanup(screamingCore.Close)
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(screamingCore.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithWaveCompute(WaveLaneReportBundleCapture, true).
 		WithWaveComputeHandler(WaveLaneReportBundleCapture, reportBundleCaptureMux(t)).
@@ -136,7 +136,6 @@ func TestReportBundleZeroEgressTripwire(t *testing.T) {
 		WithWaveCompute(WaveLaneReportBundleValidate, true).
 		WithWaveComputeHandler(WaveLaneReportBundleValidate, reportBundleValidateMux(t)).
 		WithWaveComputeReady(WaveLaneReportBundleValidate, true)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	capBody := mustMarshalReportBundle(t, reportBundleSampleCaptureMap())
@@ -176,7 +175,6 @@ func TestReportBundleZeroEgressTripwire(t *testing.T) {
 		}
 	}
 
-	counter.AssertZero(t, "report bundle 4-layer zero egress")
 	if got := tripwire.calls.Load(); got != 0 {
 		t.Fatalf("http.DefaultTransport calls = %d, want 0", got)
 	}
@@ -210,14 +208,13 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+			_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 			tel := NewTelemetry(nil)
-			srv := NewServer(relayCore.URL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, tc.muxFn(t)).
 				WithWaveComputeReady(tc.lane, true)
-			counter := InstallCoreCallCounter(srv)
 			h := srv.Handler(DefaultV0Sunset)
 
 			// 1. Shared-key local compute executes with 0 core calls.
@@ -263,20 +260,17 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 					t.Fatalf("unauth case %d status = %d, want 401", i, rec.Code)
 				}
 			}
-			counter.AssertZero(t, tc.name+" local + 401")
 
 			// 3. Empty apiKey server rejects even shared-key Bearer with 401 and 0 core calls.
-			emptySrv := NewServer(relayCore.URL, "").
+			emptySrv := NewServer("").
 				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, tc.muxFn(t)).
 				WithWaveComputeReady(tc.lane, true)
-			emptyCounter := InstallCoreCallCounter(emptySrv)
 			emptyRec := httptest.NewRecorder()
 			emptySrv.Handler(DefaultV0Sunset).ServeHTTP(emptyRec, reportBundleReq(tc.path, tc.body, "Bearer "+skeletonTestKey, ""))
 			if emptyRec.Code != http.StatusUnauthorized {
 				t.Fatalf("empty apiKey status = %d, want 401", emptyRec.Code)
 			}
-			emptyCounter.AssertZero(t, tc.name+" empty apiKey")
 
 			// 4. Authorizer deny branch returns 403 without touching core.
 			denyRec := httptest.NewRecorder()
@@ -285,25 +279,21 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 			if denyRec.Code != http.StatusForbidden {
 				t.Fatalf("authorizer deny status = %d, want 403", denyRec.Code)
 			}
-			counter.AssertZero(t, tc.name+" authorizer deny")
 
-			// 5. Foreign bearer and valid session cookies explicitly relay via viaRelay.
+			// 5. Foreign bearer and valid session cookies fail closed 401 locally without unified auth.
 			foreignRec := httptest.NewRecorder()
 			h.ServeHTTP(foreignRec, reportBundleReq(tc.path, tc.body, "Bearer foreign-scoped-token", ""))
-			if foreignRec.Code != http.StatusOK || foreignRec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("foreign bearer = %d %q, want 200 relay", foreignRec.Code, foreignRec.Body.String())
+			if foreignRec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign bearer = %d %q, want 401", foreignRec.Code, foreignRec.Body.String())
 			}
 			for _, cookieName := range []string{"eshu_session", "__Host-eshu_session"} {
 				cReq := reportBundleReq(tc.path, tc.body, "", "")
 				cReq.AddCookie(&http.Cookie{Name: cookieName, Value: "sess-valid"})
 				cRec := httptest.NewRecorder()
 				h.ServeHTTP(cRec, cReq)
-				if cRec.Code != http.StatusOK || cRec.Body.String() != `{"relayed":true}` {
-					t.Fatalf("cookie %s = %d %q, want 200 relay", cookieName, cRec.Code, cRec.Body.String())
+				if cRec.Code != http.StatusUnauthorized {
+					t.Fatalf("cookie %s = %d %q, want 401", cookieName, cRec.Code, cRec.Body.String())
 				}
-			}
-			if coreHits.Load() != 3 || counter.Calls() != 3 {
-				t.Fatalf("relay calls coreHits=%d counter=%d, want 3 and 3", coreHits.Load(), counter.Calls())
 			}
 
 			fam := classifyFamily(tc.path)
@@ -314,8 +304,8 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 			if got := snap.dispatches[fam][viaNative][outcomeDenied]; got != 1 {
 				t.Errorf("viaNative outcomeDenied = %d, want 1", got)
 			}
-			if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 3 {
-				t.Errorf("viaRelay outcomeCoreOK = %d, want 3", got)
+			if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 0 {
+				t.Errorf("viaRelay outcomeCoreOK = %d, want 0", got)
 			}
 			if got := snap.authorizer[fam][decisionAllow]; got != 1 {
 				t.Errorf("authorizer allow = %d, want 1", got)
@@ -363,50 +353,44 @@ func TestReportBundleFailClosed503AndBudgetExpiry(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+			_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 			tel := NewTelemetry(nil)
 
 			// Unwired lane fails closed with local 503 and no Retry-After.
-			unwiredSrv := NewServer(core.URL, skeletonTestKey).
+			unwiredSrv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithWaveCompute(tc.lane, true)
-			unwiredCounter := InstallCoreCallCounter(unwiredSrv)
 			unwiredRec := httptest.NewRecorder()
 			unwiredSrv.Handler(DefaultV0Sunset).ServeHTTP(unwiredRec, reportBundleReq(tc.path, tc.body, "Bearer "+skeletonTestKey, ""))
 			if unwiredRec.Code != http.StatusServiceUnavailable || unwiredRec.Header().Get("Retry-After") != "" || !strings.Contains(unwiredRec.Body.String(), tc.unconfMessage) {
 				t.Fatalf("unwired = %d retry=%q body=%q", unwiredRec.Code, unwiredRec.Header().Get("Retry-After"), unwiredRec.Body.String())
 			}
-			unwiredCounter.AssertZero(t, tc.name+" unwired")
 
 			// Unready lane fails closed with local 503 and no Retry-After.
-			unreadySrv := NewServer(core.URL, skeletonTestKey).
+			unreadySrv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, tc.muxFn(t)).
 				WithWaveComputeReady(tc.lane, false)
-			unreadyCounter := InstallCoreCallCounter(unreadySrv)
 			unreadyRec := httptest.NewRecorder()
 			unreadySrv.Handler(DefaultV0Sunset).ServeHTTP(unreadyRec, reportBundleReq(tc.path, tc.body, "Bearer "+skeletonTestKey, EnvelopeMIME))
 			if unreadyRec.Code != http.StatusServiceUnavailable || unreadyRec.Header().Get("Retry-After") != "" || !strings.Contains(unreadyRec.Body.String(), `"reason":"unconfigured"`) {
 				t.Fatalf("unready = %d retry=%q body=%q", unreadyRec.Code, unreadyRec.Header().Get("Retry-After"), unreadyRec.Body.String())
 			}
-			unreadyCounter.AssertZero(t, tc.name+" unready")
 
 			// Budget expiry answers 503 with Retry-After: 1 and reason: timeout.
-			budgetSrv := NewServer(core.URL, skeletonTestKey).
+			budgetSrv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithWaveCompute(tc.lane, true).
 				WithWaveComputeRequestBudget(tc.lane, 5*time.Millisecond).
 				WithWaveComputeHandler(tc.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 					<-r.Context().Done()
 				}))
-			budgetCounter := InstallCoreCallCounter(budgetSrv)
 			budgetRec := httptest.NewRecorder()
 			budgetSrv.Handler(DefaultV0Sunset).ServeHTTP(budgetRec, reportBundleReq(tc.path, tc.body, "Bearer "+skeletonTestKey, ""))
 			if budgetRec.Code != http.StatusServiceUnavailable || budgetRec.Header().Get("Retry-After") != "1" || !strings.Contains(budgetRec.Body.String(), tc.budgetMessage) {
 				t.Fatalf("budget = %d retry=%q body=%q", budgetRec.Code, budgetRec.Header().Get("Retry-After"), budgetRec.Body.String())
 			}
-			budgetCounter.AssertZero(t, tc.name+" budget expiry")
 
 			if coreHits.Load() != 0 {
 				t.Fatalf("coreHits = %d, want 0", coreHits.Load())
@@ -427,9 +411,9 @@ func TestReportBundleIndependentTogglesAndRollback(t *testing.T) {
 	t.Parallel()
 
 	capBody := mustMarshalReportBundle(t, reportBundleSampleCaptureMap())
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"from_core":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"from_core":true}`)
 	tel := NewTelemetry(nil)
-	srv := NewServer(core.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithWaveComputeHandler(WaveLaneReportBundleCapture, reportBundleCaptureMux(t)).
 		WithWaveComputeReady(WaveLaneReportBundleCapture, true).
@@ -446,8 +430,8 @@ func TestReportBundleIndependentTogglesAndRollback(t *testing.T) {
 	if rec1.Code != http.StatusOK || !strings.Contains(rec1.Body.String(), `"schema_version":"wrong_answer_report.v1"`) {
 		t.Fatalf("capture ON = %d %s", rec1.Code, rec1.Body.String())
 	}
-	if rec2.Code != http.StatusOK || rec2.Body.String() != `{"from_core":true}` || coreHits.Load() != 1 {
-		t.Fatalf("validate OFF = %d %s hits=%d", rec2.Code, rec2.Body.String(), coreHits.Load())
+	if rec2.Code != http.StatusServiceUnavailable || !strings.Contains(rec2.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
+		t.Fatalf("validate OFF = %d %s hits=%d, want local 503 unconfigured", rec2.Code, rec2.Body.String(), coreHits.Load())
 	}
 
 	// 2. Capture OFF, Validate ON.
@@ -456,14 +440,14 @@ func TestReportBundleIndependentTogglesAndRollback(t *testing.T) {
 	h.ServeHTTP(rec3, reportBundleReq(reportBundleCapturePath, capBody, "Bearer "+skeletonTestKey, ""))
 	rec4 := httptest.NewRecorder()
 	h.ServeHTTP(rec4, reportBundleReq(reportBundleValidatePath, `{}`, "Bearer "+skeletonTestKey, ""))
-	if rec3.Code != http.StatusOK || rec3.Body.String() != `{"from_core":true}` || coreHits.Load() != 2 {
-		t.Fatalf("capture OFF = %d %s hits=%d", rec3.Code, rec3.Body.String(), coreHits.Load())
+	if rec3.Code != http.StatusServiceUnavailable || !strings.Contains(rec3.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
+		t.Fatalf("capture OFF = %d %s hits=%d, want local 503 unconfigured", rec3.Code, rec3.Body.String(), coreHits.Load())
 	}
 	if rec4.Code != http.StatusOK || !strings.Contains(rec4.Body.String(), `"valid":false`) {
 		t.Fatalf("validate ON = %d %s", rec4.Code, rec4.Body.String())
 	}
 
-	// 3. Full rollback: both OFF forward cleanly to core.
+	// 3. Full off: both OFF fail closed locally with 503 and zero core hits.
 	srv.WithWaveCompute(WaveLaneReportBundleCapture, false).WithWaveCompute(WaveLaneReportBundleValidate, false)
 	for _, tc := range []struct{ path, body string }{
 		{reportBundleCapturePath, capBody},
@@ -471,19 +455,19 @@ func TestReportBundleIndependentTogglesAndRollback(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, reportBundleReq(tc.path, tc.body, "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"from_core":true}` {
-			t.Fatalf("rollback %s = %d %s, want core forward", tc.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("off %s = %d %s, want local 503 unconfigured", tc.path, rec.Code, rec.Body.String())
 		}
 	}
-	if coreHits.Load() != 4 {
-		t.Fatalf("coreHits after rollback = %d, want 4", coreHits.Load())
+	if coreHits.Load() != 0 {
+		t.Fatalf("coreHits = %d, want 0", coreHits.Load())
 	}
 	fam := classifyFamily(reportBundleCapturePath)
 	snap := tel.snapshot()
 	if got := snap.dispatches[fam][viaNative][outcomeLocalOK]; got != 2 {
 		t.Errorf("viaNative outcomeLocalOK = %d, want 2", got)
 	}
-	if got := snap.dispatches[fam][viaNative][outcomeCoreOK]; got != 4 {
-		t.Errorf("viaNative outcomeCoreOK = %d, want 4", got)
+	if got := snap.dispatches[fam][viaNative][outcomeLocal503]; got != 4 {
+		t.Errorf("viaNative outcomeLocal503 = %d, want 4", got)
 	}
 }

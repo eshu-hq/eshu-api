@@ -21,7 +21,7 @@ func TestCodeFlowCfgSummaryWriterDefaultsImplicit200(t *testing.T) {
 		}
 	})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeFlowCfgServer(t, bare, tel)
+	srv, _, core := codeFlowCfgServer(t, bare, tel)
 	rec := serveCodeFlowCfg(srv.Handler(DefaultV0Sunset), codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"functions":[]}` {
 		t.Fatalf("implicit write = %d %q, want the 200 passthrough", rec.Code, rec.Body.String())

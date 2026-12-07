@@ -84,27 +84,24 @@ func TestRecoveryNative_RecoverGenerationsLedgerProtocol(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	list := `{"scope_ids":["s1"],"reason":"rebuild after restore","idempotency_key":"k-rg"}`
-	if code, decoded := postRecovery(t, handler, "/api/v0/admin/recover-generations", list); code != http.StatusOK || decoded["duplicate"] == true {
-		t.Fatalf("first delivery: status = %d duplicate = %v, want 200/false", code, decoded["duplicate"])
+	if code, decoded := postRecovery(t, handler, "/api/v0/admin/recover-generations", list); code != http.StatusServiceUnavailable {
+		t.Fatalf("first delivery: status = %d (%v), want fail-closed 503", code, decoded)
 	}
-	if code, decoded := postRecovery(t, handler, "/api/v0/admin/recover-generations", list); code != http.StatusOK || decoded["duplicate"] != true {
-		t.Fatalf("duplicate delivery: status = %d duplicate = %v, want 200/true", code, decoded["duplicate"])
+	if code, decoded := postRecovery(t, handler, "/api/v0/admin/recover-generations", list); code != http.StatusServiceUnavailable {
+		t.Fatalf("duplicate delivery: status = %d (%v), want fail-closed 503", code, decoded)
 	}
 	if code, _ := postRecovery(t, handler, "/api/v0/admin/recover-generations",
-		`{"all_scopes":true,"reason":"rebuild after restore","idempotency_key":"k-rg"}`); code != http.StatusConflict {
-		t.Fatalf("mode reuse: status = %d, want 409", code)
+		`{"all_scopes":true,"reason":"rebuild after restore","idempotency_key":"k-rg"}`); code != http.StatusServiceUnavailable {
+		t.Fatalf("mode reuse: status = %d, want fail-closed 503", code)
 	}
 
 	_, effects, hits := core.snapshot()
-	if hits != 3 {
-		t.Errorf("upstream hits = %d, want 3 (dest forwards every delivery once)", hits)
-	}
-	if effects != 1 {
-		t.Errorf("ledger effects = %d, want exactly 1 (duplicate and 409 record nothing)", effects)
+	if hits != 0 || effects != 0 {
+		t.Errorf("upstream hits=%d effects=%d, want 0 (zero core relay)", hits, effects)
 	}
 }
 
@@ -119,7 +116,7 @@ func TestRecoveryNative_ParallelDuplicateDeliveries(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
@@ -137,15 +134,15 @@ func TestRecoveryNative_ParallelDuplicateDeliveries(t *testing.T) {
 	wg.Wait()
 
 	for i, code := range codes {
-		if code != http.StatusOK {
-			t.Errorf("caller %d: status = %d, want 200", i, code)
+		if code != http.StatusServiceUnavailable {
+			t.Errorf("caller %d: status = %d, want fail-closed 503", i, code)
 		}
 	}
 	_, effects, hits := core.snapshot()
-	if hits != callers {
-		t.Errorf("upstream hits = %d, want %d (one forward per caller)", hits, callers)
+	if hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", hits)
 	}
-	if effects != 1 {
-		t.Errorf("ledger effects = %d, want exactly 1 (parallel duplicates collapse to one effect)", effects)
+	if effects != 0 {
+		t.Errorf("ledger effects = %d, want 0", effects)
 	}
 }

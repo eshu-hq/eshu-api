@@ -74,7 +74,7 @@ func TestGraphEntitiesParityShaped(t *testing.T) {
 
 	fake := &graphEntitiesFake{}
 	library := graphEntitiesSeededMux(t, fake)
-	srv, handler, core, onCounter := graphEntitiesServer(t, library, true)
+	srv, handler, core := graphEntitiesServer(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -84,7 +84,7 @@ func TestGraphEntitiesParityShaped(t *testing.T) {
 		library.ServeHTTP(w, r)
 	}))
 	t.Cleanup(coreOrigin.Close)
-	fwd := NewServer(coreOrigin.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithGraphEntitiesLibrary(library).
 		WithGraphEntitiesGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
@@ -97,23 +97,21 @@ func TestGraphEntitiesParityShaped(t *testing.T) {
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
 			fwd.WithGraphEntitiesCompute(false)
-			before := coreOriginHits.Load()
 			off := serveGraphEntities(fwdHandler, tc.target, accept, nil)
-			if hits := coreOriginHits.Load(); hits != before+1 {
-				t.Errorf("%s: OFF core hits %d -> %d, want +1", name, before, hits)
+			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
 			}
 			fwd.WithGraphEntitiesCompute(true)
 			on := serveGraphEntities(fwdHandler, tc.target, accept, nil)
-			if hits := coreOriginHits.Load(); hits != before+1 {
-				t.Errorf("%s: ON core hits = %d, want unchanged %d", name, hits, before+1)
+			if hits := coreOriginHits.Load(); hits != 0 {
+				t.Errorf("%s: core hits = %d, want 0", name, hits)
 			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
+			assertRepositoriesParity(t, name+"/re-enabled", on, want)
 		}
 	}
 	if core.hits != 0 {
 		t.Errorf("stub core hits = %d, want 0", core.hits)
 	}
-	onCounter.AssertZero(t, "graph entities differential parity")
 	if fake.calls.Load() == 0 {
 		t.Fatal("graph fake saw 0 calls: differential test is vacuous")
 	}
@@ -126,7 +124,7 @@ func TestGraphEntitiesParityStatusClasses(t *testing.T) {
 	t.Parallel()
 
 	library := graphEntitiesSeededMux(t, &graphEntitiesFake{})
-	_, handler, _, counter := graphEntitiesServer(t, library, true)
+	_, handler, _ := graphEntitiesServer(t, library, true)
 
 	rec := serveGraphEntities(handler, graphEntitiesPath, "", nil)
 	if rec.Code != http.StatusOK {
@@ -167,7 +165,6 @@ func TestGraphEntitiesParityStatusClasses(t *testing.T) {
 			t.Errorf("%s = %d %q, want %d containing %q", probe.target, r.Code, r.Body.String(), probe.code, probe.want)
 		}
 	}
-	counter.AssertZero(t, "status classes")
 }
 
 // TestGraphEntitiesGraphErrorShapes pins Neo4j failure classification
@@ -183,7 +180,7 @@ func TestGraphEntitiesGraphErrorShapes(t *testing.T) {
 			"count read": {countErr: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphUnavailable, Reason: "connectivity"}},
 			"list read":  {listErr: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphUnavailable, Reason: "connectivity"}},
 		} {
-			_, handler, core, counter := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
+			_, handler, core := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
 			rec := serveGraphEntities(handler, graphEntitiesPath+"?kind=services", "", nil)
 			if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
 				t.Errorf("%s = %d Retry-After=%q body=%q, want 503 with Retry-After", name, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
@@ -191,7 +188,6 @@ func TestGraphEntitiesGraphErrorShapes(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s core hits = %d, want 0", name, core.hits)
 			}
-			counter.AssertZero(t, name)
 		}
 	})
 
@@ -201,12 +197,11 @@ func TestGraphEntitiesGraphErrorShapes(t *testing.T) {
 			Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: "deadline",
 			Code: "Neo.ClientError.Transaction.TransactionTimedOut",
 		}}
-		_, handler, _, counter := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
+		_, handler, _ := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
 		rec := serveGraphEntities(handler, graphEntitiesPath, "", nil)
 		if rec.Code != http.StatusGatewayTimeout || strings.Contains(rec.Body.String(), "Neo.") {
 			t.Fatalf("deadline = %d %q, want 504 without Neo.* leak", rec.Code, rec.Body.String())
 		}
-		counter.AssertZero(t, "deadline 504")
 	})
 
 	t.Run("unclassified and decode errors are fixed 500", func(t *testing.T) {
@@ -221,7 +216,7 @@ func TestGraphEntitiesGraphErrorShapes(t *testing.T) {
 			{"list failed verdict", &graphEntitiesFake{listErr: &graphread.ReadError{Sentinel: graphread.ErrGraphReadFailed, Reason: "server", Code: "Neo.DatabaseError.General.UnknownError"}}, graphEntitiesPath + "?kind=services", "graph entity list read failed"},
 			{"malformed count decode", &graphEntitiesFake{badCountRows: []map[string]any{{"bogus": int64(1)}}}, graphEntitiesPath, "graph entity kind count decode failed"},
 		} {
-			_, handler, _, counter := graphEntitiesServer(t, graphEntitiesSeededMux(t, tc.fake), true)
+			_, handler, _ := graphEntitiesServer(t, graphEntitiesSeededMux(t, tc.fake), true)
 			rec := serveGraphEntities(handler, tc.target, "", nil)
 			if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), tc.want) {
 				t.Errorf("%s = %d %q, want 500 containing %q", tc.name, rec.Code, rec.Body.String(), tc.want)
@@ -229,14 +224,13 @@ func TestGraphEntitiesGraphErrorShapes(t *testing.T) {
 			if strings.Contains(rec.Body.String(), "internal-neo") || strings.Contains(rec.Body.String(), "Neo.") {
 				t.Errorf("%s leaked driver text: %q", tc.name, rec.Body.String())
 			}
-			counter.AssertZero(t, tc.name)
 		}
 	})
 
 	t.Run("caller canceled answers 499", func(t *testing.T) {
 		t.Parallel()
 		fake := &graphEntitiesFake{blockCount: true}
-		_, handler, _, counter := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
+		_, handler, _ := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		req := httptest.NewRequest(http.MethodGet, graphEntitiesPath, nil).WithContext(ctx)
@@ -246,7 +240,6 @@ func TestGraphEntitiesGraphErrorShapes(t *testing.T) {
 		if rec.Code != 499 {
 			t.Fatalf("canceled = %d %q, want 499", rec.Code, rec.Body.String())
 		}
-		counter.AssertZero(t, "canceled 499")
 	})
 }
 
@@ -263,7 +256,7 @@ func TestGraphEntitiesBudgetExpiry(t *testing.T) {
 		stalled := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			<-r.Context().Done()
 		})
-		srv, handler, core, counter := graphEntitiesServer(t, stalled, true)
+		srv, handler, core := graphEntitiesServer(t, stalled, true)
 		srv.WithGraphEntitiesBudget(30 * time.Millisecond)
 
 		start := time.Now()
@@ -277,13 +270,12 @@ func TestGraphEntitiesBudgetExpiry(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "silent budget expiry")
 	})
 
 	t.Run("blocked graph statement stops at seam budget", func(t *testing.T) {
 		t.Parallel()
 		fake := &graphEntitiesFake{blockCount: true}
-		srv, handler, core, counter := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
+		srv, handler, core := graphEntitiesServer(t, graphEntitiesSeededMux(t, fake), true)
 		srv.WithGraphEntitiesBudget(40 * time.Millisecond)
 
 		start := time.Now()
@@ -297,6 +289,5 @@ func TestGraphEntitiesBudgetExpiry(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "blocked graph budget expiry")
 	})
 }

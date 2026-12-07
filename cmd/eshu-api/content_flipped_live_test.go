@@ -100,10 +100,10 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 		t.Fatalf("library built: off %v, on %v; want none OFF and one ON\noff: %s\non: %s", off.library != nil, on.library != nil, off.logs, on.logs)
 	}
 
-	t.Run("flag off forwards; flag on answers the same bytes locally with core unreachable", func(t *testing.T) {
+	t.Run("flag off fails closed locally; flag on answers the reference bytes locally with core unreachable", func(t *testing.T) {
 		for _, tc := range c.cases {
-			plain := assertContentFlippedRow(t, bare, off, on, tc, contentLivePost)
-			enveloped := assertContentFlippedRow(t, bare, off, on, tc, contentEnvelopePost)
+			plain := assertContentFlippedRow(t, bare, off, on, h.reference, tc, contentLivePost)
+			enveloped := assertContentFlippedRow(t, bare, off, on, h.reference, tc, contentEnvelopePost)
 			assertContentEnvelopeShape(t, tc, enveloped, plain)
 		}
 		contentEnvelopeRows(t, c) // fails when a status the route owes has no row
@@ -122,24 +122,21 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 		assertContentSubtreeParity(t, bare, off, on, c)
 	})
 
-	t.Run("v1 alias matches byte-for-byte with neither Deprecation nor Sunset", func(t *testing.T) {
-		assertContentV1Delta(t, off, on, c)
+	t.Run("v1 alias matches reference byte-for-byte with neither Deprecation nor Sunset", func(t *testing.T) {
+		assertContentV1Delta(t, off, on, h.reference, c)
 	})
 
-	t.Run("sunset skew: the forward relays core's Sunset, the lane answers dest's", func(t *testing.T) {
+	t.Run("sunset skew: the lane answers dest's Sunset with zero core contact", func(t *testing.T) {
 		assertContentSunsetSkew(t, h, c)
 	})
 
 	tc := firstContentCase(t, c, http.StatusOK)
-	t.Run("unresolvable credentials relay; no credential and a junk cookie get the dest 401", func(t *testing.T) {
+	t.Run("foreign credentials without unifiedAuth, no credential, and junk cookie get local 401", func(t *testing.T) {
 		relay := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true")})
 		for _, cred := range contentRelayedCredentials {
 			got, core, library := relay.serve(contentCredentialPost(tc, cred.header, cred.value))
-			direct := contentCredentialPost(tc, cred.header, cred.value)
-			direct.Header.Set("X-Correlation-ID", contentDestCorrelationID)
-			want := contentAnswerOf(serveContentLive(h.reference, direct))
-			if core != 1 || library != 0 || got.status != want.status || got.body != want.body {
-				t.Errorf("%s: core %d library %d = %d %q, want one relay with core's %d %q", cred.name, core, library, got.status, got.body, want.status, want.body)
+			if got.status != http.StatusUnauthorized || core != 0 || library != 0 {
+				t.Errorf("%s: core %d library %d = %d %q, want local 401 with zero contact", cred.name, core, library, got.status, got.body)
 			}
 		}
 		for _, cred := range contentLocal401Credentials {

@@ -83,7 +83,7 @@ func TestAuthG6cRequestLogNeverCarriesBodyQueryOrSecrets(t *testing.T) {
 	}{{"library", &g6cCheckingLibrary{}}, {"late", &g6cCheckingLibrary{late: true}}, {"unconfigured", nil}} {
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel)
 		if leg.lib != nil {
 			srv.WithAuthG6cLibrary(leg.lib)
 		}

@@ -53,7 +53,7 @@ func TestRepositoriesCatalogScannerCorpus(t *testing.T) {
 	// Pass 1: normal unscoped path (8 distinct Cypher shapes + 2 PG statements).
 	pg1, graph1 := catalogPopulatedWorld()
 	lib1 := catalogMuxOver(t, catalogFakeDB(t, pg1), graph1)
-	_, handler1, core1, counter1 := catalogServer(t, lib1, true, true)
+	_, handler1, core1 := catalogServer(t, lib1, true, true)
 	for _, accept := range []string{"", EnvelopeMIME} {
 		rec := serveRepositoriesIdentical(handler1, "/api/v0/catalog", accept)
 		if rec.Code != http.StatusOK {
@@ -63,7 +63,6 @@ func TestRepositoriesCatalogScannerCorpus(t *testing.T) {
 	if core1.hits != 0 {
 		t.Errorf("normal pass core hits = %d, want 0", core1.hits)
 	}
-	counter1.AssertZero(t, "catalog corpus normal pass")
 	for _, stmt := range graph1.recorded() {
 		distinct[stmt] = true
 	}
@@ -83,7 +82,7 @@ func TestRepositoriesCatalogScannerCorpus(t *testing.T) {
 	pg2, graph2 := catalogPopulatedWorld()
 	graph2.edgeCountOverride = 50001
 	lib2 := catalogMuxOver(t, catalogFakeDB(t, pg2), graph2)
-	_, handler2, core2, counter2 := catalogServer(t, lib2, true, true)
+	_, handler2, core2 := catalogServer(t, lib2, true, true)
 	rec := serveRepositoriesIdentical(handler2, "/api/v0/catalog", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("catalog over-cap probe = %d %q, want 200", rec.Code, rec.Body.String())
@@ -91,7 +90,6 @@ func TestRepositoriesCatalogScannerCorpus(t *testing.T) {
 	if core2.hits != 0 {
 		t.Errorf("over-cap pass core hits = %d, want 0", core2.hits)
 	}
-	counter2.AssertZero(t, "catalog corpus over-cap pass")
 	for _, stmt := range graph2.recorded() {
 		distinct[stmt] = true
 	}

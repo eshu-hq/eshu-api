@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -27,14 +26,13 @@ import (
 const apiKeyEnvVar = "ESHU_API_KEY"
 
 // server holds the dependencies of the dispatch surface. It answers
-// health and readiness itself, gates /api/* behind the shared key, and
-// dispatches authenticated calls to the core origin. It carries no
+// health and readiness itself, gates /api/* behind configured auth
+// enforcement, and serves local compute lanes. It carries no
 // credential at rest and takes no core handles.
 
 type server struct {
-	coreBaseURL string
-	apiKey      string
-	log         *slog.Logger
+	apiKey string
+	log    *slog.Logger
 	// openAdminRead opens the admin reader pool (adminread.NewStore).
 	// It is a field so the boot-unwind test can register a fake pool
 	// without a live database.
@@ -44,9 +42,8 @@ type server struct {
 	buildAsk func(coreserve.AskDeps) coreserve.AskResult
 }
 
-func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
+func newServer(apiKey string, log *slog.Logger) *server {
 	return &server{
-		coreBaseURL:   coreBaseURL,
 		apiKey:        apiKey,
 		log:           log,
 		openAdminRead: adminread.NewStore,
@@ -94,23 +91,19 @@ func run(args []string, logOut *slog.Logger) error {
 func runWith(args []string, logOut *slog.Logger, listen func(network, address string) (net.Listener, error)) error {
 	flags := flag.NewFlagSet("eshu-api", flag.ContinueOnError)
 	addr := flags.String("addr", ":8080", "listen address for the dispatch surface")
-	coreBaseURL := flags.String("core-base-url", "", "core read-API origin, for example https://core:8443")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	// The key travels by environment only, never by flag, so it stays out
 	// of the process table. Empty fails closed at the auth gate.
 	key := os.Getenv(apiKeyEnvVar)
-	if *coreBaseURL == "" && !api.UnifiedAuthEnabled(os.Getenv) {
-		return fmt.Errorf("eshu-api: --core-base-url is required")
-	}
 	// The drain plan loads before any pool opens, so a bad value
 	// refuses the boot without a pool to unwind.
 	drainCfg, err := loadDrainConfig(os.Getenv)
 	if err != nil {
 		return err
 	}
-	b, err := newServer(*coreBaseURL, key, logOut).build()
+	b, err := newServer(key, logOut).build()
 	if err != nil {
 		return err
 	}

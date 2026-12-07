@@ -185,7 +185,7 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		t.Fatalf("raw graph driver: %v", err)
 	}
 	t.Cleanup(func() { _ = raw.Close(context.Background()) })
-	core, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 
 	suffix := liveHex(t, 4)
 	seed := serviceIntelLiveSeed{
@@ -317,7 +317,7 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 			wantSC = "has 2 supply-chain impact finding(s)."
 		}
 		t.Run(label, func(t *testing.T) {
-			b, logs := bootRetireLane(t, core.URL, makeEnv(true, winners))
+			b, logs := bootRetireLane(t, makeEnv(true, winners))
 			if !strings.Contains(logs.String(), `"library":true`) {
 				t.Fatalf("%s: boot not library=true; logs:\n%s", label, logs.String())
 			}
@@ -362,7 +362,7 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 	t.Run("135-col role fails probe while 136-col passes", func(t *testing.T) {
 		db.exec(t, fmt.Sprintf(`REVOKE SELECT (stable_fact_key) ON public.fact_records FROM "%s"`, svcRole.name))
 		defer db.exec(t, fmt.Sprintf(`GRANT SELECT (stable_fact_key) ON public.fact_records TO "%s"`, svcRole.name))
-		b, logs := bootRetireLane(t, core.URL, makeEnv(true, false))
+		b, logs := bootRetireLane(t, makeEnv(true, false))
 		if strings.Contains(logs.String(), `"library":true`) || !strings.Contains(logs.String(), "stable_fact_key") {
 			t.Fatalf("135-col role should refuse library wiring naming stable_fact_key; logs:\n%s", logs.String())
 		}
@@ -371,12 +371,12 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
-		b, _ := bootRetireLane(t, core.URL, makeEnv(false, false))
+		b, _ := bootRetireLane(t, makeEnv(false, false))
 		rec := getReq(b.handler, "/api/v0/services/"+seed.serviceName+"/intelligence-report", "")
-		if rec.Code != http.StatusOK || coreHits.Load() != before+1 {
-			t.Fatalf("flag OFF = status %d hits delta %d, want 200 and +1 core hit", rec.Code, coreHits.Load()-before)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") || coreHits.Load() != before {
+			t.Fatalf("flag OFF = status %d body=%s hits delta %d, want fail-closed 503 unconfigured / 0 core hits", rec.Code, rec.Body.String(), coreHits.Load()-before)
 		}
 	})
 }

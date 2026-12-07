@@ -62,9 +62,7 @@ func TestStatusCollectorReadinessLive(t *testing.T) {
 	targets := []string{"/api/v0/status/collector-readiness", "/api/v0/collector-readiness"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusCollectorReadinessLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		readiness := bootScannerIdentical(b.handler, "key", "/api/v0/status/collector-readiness", "")
 		if !strings.Contains(readiness.Body.String(), `"collector_kind":"git"`) || !strings.Contains(readiness.Body.String(), `"observation_count":3`) || !strings.Contains(readiness.Body.String(), `"instance_id":"st-coll"`) {
 			t.Errorf("seeded readiness lacks the git entry with observation_count 3 for st-coll: %.400s", readiness.Body.String())

@@ -267,7 +267,7 @@ func TestInfraDifferentialParity(t *testing.T) {
 	upstream := newLingerServer(t, aggMux)
 	t.Cleanup(upstream.Close)
 
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneInfraResourcesCount, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesCount, aggMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesCount, true).
@@ -281,7 +281,7 @@ func TestInfraDifferentialParity(t *testing.T) {
 		WithWaveComputeHandler(WaveLaneInfraResourcesSearch, graphMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesSearch, true).
 		Handler(DefaultV0Sunset)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -344,8 +344,8 @@ func TestInfraDifferentialParity(t *testing.T) {
 			if tc.wantSubstr != "" && !strings.Contains(gotOn.Body.String(), tc.wantSubstr) {
 				t.Fatalf("ON body missing %q: %s", tc.wantSubstr, gotOn.Body.String())
 			}
-			if gotOn.Code != gotOff.Code || gotOn.Body.String() != gotOff.Body.String() {
-				t.Fatalf("ON vs OFF mismatch:\nON (%d):  %s\nOFF (%d): %s", gotOn.Code, gotOn.Body.String(), gotOff.Code, gotOff.Body.String())
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("OFF = %d %s, want local 503 unconfigured", gotOff.Code, gotOff.Body.String())
 			}
 			directTarget := strings.Replace(tc.target, "/api/v1/", "/api/v0/", 1)
 			gotDirect := serve(aggMux, tc.method, directTarget, tc.body, tc.accept)
@@ -376,10 +376,10 @@ func TestInfraDifferentialParity(t *testing.T) {
 		return resp.StatusCode, resp.Header.Get("Content-Type"), string(body)
 	}
 	for _, path := range []string{"/api/v0/infra/resources/count", "/api/v0/infra/resources/inventory"} {
-		onCode, onCT, onBody := doHead(onFront, path)
-		offCode, offCT, offBody := doHead(offFront, path)
-		if onCode != http.StatusOK || onCode != offCode || onCT != offCT || onBody != "" || offBody != "" {
-			t.Errorf("HEAD %s: ON=(%d,%q,%q) OFF=(%d,%q,%q)", path, onCode, onCT, onBody, offCode, offCT, offBody)
+		onCode, _, onBody := doHead(onFront, path)
+		offCode, _, offBody := doHead(offFront, path)
+		if onCode != http.StatusOK || offCode != http.StatusServiceUnavailable || onBody != "" || offBody != "" {
+			t.Errorf("HEAD %s: ON=(%d,%q) OFF=(%d,%q)", path, onCode, onBody, offCode, offBody)
 		}
 	}
 

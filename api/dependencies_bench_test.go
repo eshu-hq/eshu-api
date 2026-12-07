@@ -29,7 +29,7 @@ var depsBenchCases = []depsCase{
 func BenchmarkDependenciesLocalRead(b *testing.B) {
 	for _, tc := range depsBenchCases {
 		b.Run(tc.name, func(b *testing.B) {
-			_, handler, core, _ := depsServer(b, depsSeededMux(b, &depsGraphFake{noRecord: true}), true)
+			_, handler, core := depsServer(b, depsSeededMux(b, &depsGraphFake{noRecord: true}), true)
 			if rec := serveDeps(handler, tc.target, "", nil); rec.Code != http.StatusOK || core.hits != 0 {
 				b.Fatalf("warmup local = %d (core=%d), want local 200", rec.Code, core.hits)
 			}
@@ -50,7 +50,7 @@ func BenchmarkDependenciesRelayRead(b *testing.B) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(b, core.handler())
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			if rec := serveDeps(handler, tc.target, "", nil); rec.Code != http.StatusOK || core.hits != 1 {
 				b.Fatalf("warmup relay = %d (core=%d), want forwarded 200", rec.Code, core.hits)
 			}

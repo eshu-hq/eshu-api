@@ -30,7 +30,7 @@ import (
 // returns the answer; core must never be contacted.
 func iacResourcesGraphStatus(t *testing.T, graph *iacGraphFake, budget time.Duration) (int, string, http.Header) {
 	t.Helper()
-	srv, handler, core, counter := iacServer(t, iacSeededMux(t, iacSeed(), graph), true, true)
+	srv, handler, core := iacServer(t, iacSeededMux(t, iacSeed(), graph), true, true)
 	if budget > 0 {
 		srv.findingsBudget = budget
 	}
@@ -38,7 +38,6 @@ func iacResourcesGraphStatus(t *testing.T, graph *iacGraphFake, budget time.Dura
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "iac resources graph status")
 	if graph.calls.Load() == 0 {
 		t.Fatal("the graph leg never ran: the status class is not the graph's")
 	}

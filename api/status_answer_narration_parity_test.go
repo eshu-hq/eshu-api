@@ -154,7 +154,7 @@ func TestStatusAnswerNarrationParityVsLibraryStandalone(t *testing.T) {
 
 	for _, arm := range answerNarrationEnvArms {
 		library := statusAnswerNarrationLibraryMux(t, arm.vars)
-		srv, handler, core, counter := statusServer(t, library, false, nil)
+		srv, handler, core := statusServer(t, library, false, nil)
 		standalone := deprecationHeadersMiddleware(
 			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 		for _, in := range answerNarrationParityInputs {
@@ -181,7 +181,6 @@ func TestStatusAnswerNarrationParityVsLibraryStandalone(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", arm.name, core.hits)
 		}
-		counter.AssertZero(t, "status answer-narration parity "+arm.name)
 	}
 }
 
@@ -193,13 +192,18 @@ func TestStatusAnswerNarrationParityVsCoreForward(t *testing.T) {
 
 	for _, arm := range answerNarrationEnvArms {
 		library := statusAnswerNarrationLibraryMux(t, arm.vars)
-		coreServer := newLingerServer(t, library)
-		t.Cleanup(coreServer.Close)
-		srv := NewServer(coreServer.URL, skeletonTestKey).WithStatusLibrary(library)
+		srv := NewServer(skeletonTestKey).WithStatusLibrary(library)
 		handler := srv.Handler(DefaultV0Sunset)
+		standalone := deprecationHeadersMiddleware(
+			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 		for _, in := range answerNarrationParityInputs {
 			srv.WithStatusCompute(false)
-			want := serveScannerIdentical(handler, in.target, in.accept)
+			off := serveScannerIdentical(handler, in.target, in.accept)
+			if off.Code != http.StatusServiceUnavailable {
+				t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+			}
+			assertBackendUnavailable(t, off)
+			want := serveScannerIdentical(standalone, in.target, in.accept)
 			srv.WithStatusCompute(true)
 			got := serveScannerIdentical(handler, in.target, in.accept)
 			assertAnswerNarrationParity(t, arm.name+" "+in.name, got, want)
@@ -216,7 +220,7 @@ func TestStatusAnswerNarrationOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := statusAnswerNarrationLibraryMux(t, answerNarrationEnvArms[2].vars)
-	_, handler, core, counter := statusServer(t, library, false, nil)
+	_, handler, core := statusServer(t, library, false, nil)
 	for _, in := range answerNarrationParityInputs {
 		serveScanner(handler, in.target, in.accept)
 	}
@@ -226,5 +230,4 @@ func TestStatusAnswerNarrationOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status answer-narration real-library serve")
 }

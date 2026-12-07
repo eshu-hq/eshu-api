@@ -90,7 +90,7 @@ func TestDeadCodeCrossRepoOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCrossRepoComputeScriptedHandler(t, nil)
-	_, production, core, counter := deadCrossRepoComputeServer(t, handler, nil)
+	_, production, core := deadCrossRepoComputeServer(t, handler, nil)
 	wantStatements := deadCrossRepoComputeCanonicalStatements(t)
 	for _, tc := range []struct {
 		target, accept string
@@ -115,7 +115,6 @@ func TestDeadCodeCrossRepoOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "dead-code cross-repo ON success")
 
 	slash := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath+"/", deadCrossRepoComputeCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -129,27 +128,24 @@ func TestDeadCodeCrossRepoOnServesLocally(t *testing.T) {
 func TestDeadCodeCrossRepoOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
-	handler, db := deadCrossRepoComputeScriptedHandler(t, nil)
-	srv, production, core, counter := deadCrossRepoComputeServer(t, handler, nil)
+	handler, _ := deadCrossRepoComputeScriptedHandler(t, nil)
+	srv, production, core := deadCrossRepoComputeServer(t, handler, nil)
 	srv.WithDeadCodeCrossRepoCompute(false)
 
 	parityBody := `{"repo_id":"repository:r1","language":"go"}`
 	off := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, parityBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithDeadCodeCrossRepoCompute(true)
-	if on := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, deadCrossRepoComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, deadCrossRepoComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithDeadCodeCrossRepoCompute(false)
 	back := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, parityBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
 		t.Errorf("rollback = %d %q (core hits %d), want the OFF answer again", back.Code, back.Body.String(), core.hits)
 	}
 }
@@ -161,7 +157,7 @@ func TestDeadCodeCrossRepoOffRollbackRelaysByteForByte(t *testing.T) {
 func TestDeadCodeCrossRepoOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := deadCrossRepoComputeServer(t, nil, nil)
+	_, production, core := deadCrossRepoComputeServer(t, nil, nil)
 	rec := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, deadCrossRepoComputeCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -171,7 +167,7 @@ func TestDeadCodeCrossRepoOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	failing, _ := deadCrossRepoComputeScriptedHandler(t, errDeadCrossRepoComputeProbe)
-	_, production, core, _ = deadCrossRepoComputeServer(t, failing, nil)
+	_, production, core = deadCrossRepoComputeServer(t, failing, nil)
 	want := deadCrossRepoComputeReferenceAnswer(t, deadCrossRepoComputeCanonicalBody, "", errDeadCrossRepoComputeProbe)
 	if want.Code != http.StatusInternalServerError || !strings.Contains(want.Body.String(), `"cross-repo dead-code candidate scan failed"`) {
 		t.Fatalf("reference failing store = %d %q, want core's fixed-message 500", want.Code, want.Body.String())
@@ -203,7 +199,7 @@ func TestDeadCodeCrossRepoOnCoreOrder(t *testing.T) {
 		{"repo required", `{"language":"go"}`},
 	} {
 		handler, db := deadCrossRepoComputeScriptedHandler(t, nil)
-		_, production, core, counter := deadCrossRepoComputeServer(t, handler, nil)
+		_, production, core := deadCrossRepoComputeServer(t, handler, nil)
 		want := deadCrossRepoComputeReferenceAnswer(t, tc.body, "", nil)
 		rec := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, tc.body, "")
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
@@ -212,7 +208,6 @@ func TestDeadCodeCrossRepoOnCoreOrder(t *testing.T) {
 		if db.queries.Load() != 0 || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -238,7 +233,7 @@ func TestDeadCodeCrossRepoOnCatalogDivergence(t *testing.T) {
 		{"name consumer", `{"repo_id":"repository:r1","consumer_repo_ids":["other-repo"],"language":"go"}`, `"repository selector lookup failed"`},
 	} {
 		handler, _ := deadCrossRepoComputeScriptedHandler(t, nil)
-		_, production, core, counter := deadCrossRepoComputeServer(t, handler, nil)
+		_, production, core := deadCrossRepoComputeServer(t, handler, nil)
 		want := deadCrossRepoComputeReferenceAnswer(t, tc.body, "", nil)
 		if want.Code != http.StatusInternalServerError {
 			t.Fatalf("%s: reference = %d %q, want core's 500", tc.name, want.Code, want.Body.String())
@@ -253,7 +248,6 @@ func TestDeadCodeCrossRepoOnCatalogDivergence(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -271,7 +265,7 @@ func TestDeadCodeCrossRepoBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	_, production, core, _ := deadCrossRepoComputeServer(t, silent, tel)
+	_, production, core := deadCrossRepoComputeServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := deadCrossRepoComputeRequest(deadCodeCrossRepoPath, deadCrossRepoComputeCanonicalBody, "").WithContext(ctx)
@@ -300,7 +294,7 @@ func TestDeadCodeCrossRepoBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestDeadCodeCrossRepoUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := deadCrossRepoComputeServer(t, nil, nil)
+	_, production, _ := deadCrossRepoComputeServer(t, nil, nil)
 	rec := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, deadCrossRepoComputeCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -322,7 +316,7 @@ func TestDeadCodeCrossRepoDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCrossRepoComputeScriptedHandler(t, nil)
-	srv, _, core, _ := deadCrossRepoComputeServer(t, handler, nil)
+	srv, _, core := deadCrossRepoComputeServer(t, handler, nil)
 	denyBody := `{"repo_id":"repository:r1","consumer_repo_ids":["` + deadCrossRepoHiddenConsumerRepo + `"],"language":"go"}`
 	denyRequest := func() *http.Request {
 		req := deadCrossRepoComputeRequest(deadCodeCrossRepoPath, denyBody, "")
@@ -367,7 +361,7 @@ func TestDeadCodeCrossRepoFlagOffIdentical(t *testing.T) {
 	t.Parallel()
 
 	handler, _ := deadCrossRepoComputeScriptedHandler(t, nil)
-	srv, production, core, _ := deadCrossRepoComputeServer(t, handler, nil)
+	srv, production, _ := deadCrossRepoComputeServer(t, handler, nil)
 	srv.WithDeadCodeCrossRepoCompute(false)
 
 	for _, tc := range []struct {
@@ -378,8 +372,8 @@ func TestDeadCodeCrossRepoFlagOffIdentical(t *testing.T) {
 		{"malformed", `{"repo_id":`, ""},
 	} {
 		rec := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, tc.body, tc.accept)
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body {
-			t.Errorf("%s: OFF = %d %q, want the relayed core 200 %q", tc.name, rec.Code, rec.Body.String(), core.body)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", tc.name, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -396,7 +390,7 @@ func TestDeadCodeCrossRepoWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCrossRepoComputeScriptedHandler(t, nil)
-	srv, _, core, _ := deadCrossRepoComputeServer(t, handler, nil)
+	srv, _, core := deadCrossRepoComputeServer(t, handler, nil)
 	wantStatements := deadCrossRepoComputeCanonicalStatements(t)
 	before := db.queries.Load()
 	found := false
@@ -412,8 +406,8 @@ func TestDeadCodeCrossRepoWaveTerminalSelector(t *testing.T) {
 			}
 			continue
 		}
-		if local {
-			t.Errorf("%s %s: answered locally, want the core forward", entry.Method, entry.Path)
+		if !local || rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %s: %d (core hits +%d), want fail-closed local 503", entry.Method, entry.Path, rec.Code, core.hits-before)
 		}
 	}
 	if !found {

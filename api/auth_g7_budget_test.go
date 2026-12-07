@@ -86,7 +86,7 @@ func (l *g7LateLibrary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func g7BudgetServer(t *testing.T, lib http.Handler, logs *bytes.Buffer) *Server {
 	t.Helper()
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(logs, nil)))
-	srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG7aLibrary(lib)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG7aLibrary(lib)
 	srv.authG2Budget = g2TestBudget
 	return srv
 }

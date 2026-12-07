@@ -256,11 +256,6 @@ func (s *Server) serveAdminMutationLocal(w http.ResponseWriter, r *http.Request,
 	lane := s.adminMutation.lanes[mustAdminMutationIndex(op)]
 	inject := s.adminMutation.authContext
 	switch {
-	case s.coreMissingForLocal():
-		result = adminMutationResultUnconfigured
-		writeError(sw, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
 	case lane.handler == nil || (!s.unifiedAuth && inject == nil):
 		result = adminMutationResultUnconfigured
 		writeError(sw, r, http.StatusServiceUnavailable, backendUnavailableCode,

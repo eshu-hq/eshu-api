@@ -41,7 +41,7 @@ func TestFindingsStalledPostgresAnswersTheLibrary500(t *testing.T) {
 
 	db := sql.OpenDB(secretsIAMStallConnector{&secretsIAMFakeDB{}})
 	t.Cleanup(func() { _ = db.Close() })
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsLibrary(secretsIAMMux(t, db)).WithFindingsDBReady(true)
 	srv.findingsBudget = 50 * time.Millisecond
 	rec := httptest.NewRecorder()

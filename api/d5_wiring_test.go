@@ -148,7 +148,7 @@ func d5WaveGETs() []string {
 func d5ServedPaths(t *testing.T, origin string) map[string]any {
 	t.Helper()
 
-	srv := NewServer(origin, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 	req := authedRequest(http.MethodGet, "/api/v0/openapi.json")
 	rec := httptest.NewRecorder()

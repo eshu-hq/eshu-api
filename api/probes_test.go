@@ -23,7 +23,7 @@ func TestLocalReadyCheckFailureLogsPoolDetailAndKeepsClosedBody(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	srv := NewServer("", "shared-key").
+	srv := NewServer("shared-key").
 		WithUnifiedAuth(true).
 		WithTelemetry(nil).
 		WithLocalReadyCheck(func(context.Context) error {

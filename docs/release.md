@@ -37,16 +37,15 @@ gh attestation verify \
   oci://ghcr.io/eshu-hq/eshu-api:<tag> --repo eshu-hq/eshu-api
 ```
 
-Prove the attached binary boots and serves health (use the asset
-matching your machine; the example needs no core behind it for
-`/health`, while the missing-flag check needs nothing at all):
+Prove the attached binary boots, fails closed on unknown flags, and
+serves health:
 
 ```bash
 gh release download v0.1.0 --repo eshu-hq/eshu-api \
   --pattern 'eshu-api-linux-*' --dir /tmp/eshu-api-rel
 chmod +x /tmp/eshu-api-rel/eshu-api-linux-amd64
-/tmp/eshu-api-rel/eshu-api-linux-amd64; test $? -ne 0
-/tmp/eshu-api-rel/eshu-api-linux-amd64 --core-base-url http://127.0.0.1:9 &
+/tmp/eshu-api-rel/eshu-api-linux-amd64 --unknown-flag; test $? -ne 0
+/tmp/eshu-api-rel/eshu-api-linux-amd64 --addr 127.0.0.1:8080 &
 srv=$!; sleep 1
 curl -fsS http://127.0.0.1:8080/health
 kill $srv

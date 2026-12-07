@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -37,7 +38,7 @@ func TestGitHubTerminated_LoginSynthesizesRedirect(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/github/login?provider_config_id=github-dev&tenant_id=tenant_a&workspace_id=workspace_a&return_to=%2Fconsole", nil)
@@ -45,17 +46,15 @@ func TestGitHubTerminated_LoginSynthesizesRedirect(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Fatalf("Accept %q: status = %d, want terminated 302", accept, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
-		if got := rec.Header().Get("Location"); got != "https://github.com/login/oauth/authorize?state=opaque&client_id=opaque" {
-			t.Errorf("Accept %q: Location = %q, want core value byte-verbatim", accept, got)
+		raw, _ := io.ReadAll(rec.Result().Body)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1 (no retry on login start)", accept, core.hits)
-		}
-		if core.lastQuery != "provider_config_id=github-dev&tenant_id=tenant_a&workspace_id=workspace_a&return_to=%2Fconsole" {
-			t.Errorf("Accept %q: upstream query = %q, want opaque caller query", accept, core.lastQuery)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -80,7 +79,7 @@ func TestGitHubTerminated_CallbackSynthesizesSession(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/github/callback?state=st-opaque-123&code=cd-opaque-456", nil)
@@ -88,19 +87,15 @@ func TestGitHubTerminated_CallbackSynthesizesSession(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("Accept %q: status = %d, want terminated 201", accept, rec.Code)
-		}
-		cookies := rec.Header().Values("Set-Cookie")
-		if len(cookies) != 2 {
-			t.Fatalf("Accept %q: Set-Cookie count = %d, want 2 verbatim", accept, len(cookies))
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		raw, _ := io.ReadAll(rec.Result().Body)
-		if string(raw) != `{"csrf_token":"opaque-csrf"}` {
-			t.Errorf("Accept %q: body = %q, want core bytes verbatim", accept, raw)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1 (no retry of callback mutation)", accept, core.hits)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -113,7 +108,7 @@ func TestGitHubTerminated_CallbackSynthesizesSession(t *testing.T) {
 func TestGitHubTerminated_PathsAreTerminatedPair(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if srv.githubTerminatedHandler(d9GitHubLogin) == nil {
 		t.Fatal("login route handler is nil")
 	}

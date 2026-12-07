@@ -65,11 +65,8 @@ var specScopeAbsent = map[string]string{
 // specScopeMounted rebuilds every explicitly mounted Method+Path the
 // router registers, trailing-slash twins normalized away (each twin
 // rides its exact spelling's handler for the same never-split
-// reason). That includes the explicitly mounted D4 relay leg
-// (d4RelayLegs): a bounded registration is in scope even though its
-// bytes relay. The generic /api/ byte-relay catch-all is unbounded
-// and stays out: catch-all riders are not listed anywhere, while
-// every bounded registration is.
+// reason). The generic /api/ fallback catch-all is unbounded and
+// stays out: every bounded registration is listed.
 func specScopeMounted() []string {
 	mounted := map[string]bool{}
 	add := func(pattern string) {
@@ -149,12 +146,6 @@ func specScopeMounted() []string {
 	add(adminReindexProgressRoute)
 	for _, entry := range d4Wave {
 		add(entry.Method + " " + entry.Path)
-	}
-	// The explicitly mounted D4 relay leg is in scope like every
-	// other bounded registration (its absence carries the relay
-	// disclosure below); only the unbounded catch-all stays out.
-	for _, pattern := range d4RelayLegs {
-		add(pattern)
 	}
 	for _, entry := range d6Wave {
 		add(entry.Method + " " + entry.Path)

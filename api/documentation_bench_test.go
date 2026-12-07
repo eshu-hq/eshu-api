@@ -31,7 +31,7 @@ func documentationBenchName(target string) string {
 func BenchmarkDocumentationLocalRead(b *testing.B) {
 	for _, target := range documentationRouteTargets {
 		b.Run(documentationBenchName(target), func(b *testing.B) {
-			_, handler, core, _ := documentationServer(b, documentationMux(b, &documentationFakeDB{}), true)
+			_, handler, core := documentationServer(b, documentationMux(b, &documentationFakeDB{}), true)
 			if rec := secretsIAMBenchGet(b, handler, target); rec.Code >= http.StatusInternalServerError || core.hits != 0 {
 				b.Fatalf("warmup local = %d with %d core hits, want a local non-5xx answer", rec.Code, core.hits)
 			}
@@ -53,7 +53,7 @@ func BenchmarkDocumentationRelayRead(b *testing.B) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(b, core.handler())
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			if rec := secretsIAMBenchGet(b, handler, target); rec.Code != http.StatusOK || core.hits != 1 {
 				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 			}

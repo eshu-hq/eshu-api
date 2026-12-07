@@ -6,12 +6,10 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -73,11 +71,10 @@ func TestInvestigationPacketRenderInitRegistersWaveLaneWirer(t *testing.T) {
 func TestInvestigationPacketRenderBootOffTouchesNothing(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{}}
 	b := &boot{}
 	var telCalls int
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	wirers := map[api.WaveComputeLane]waveLaneWirer{
 		api.WaveLaneInvestigationPacketRender: wireInvestigationPacketRenderLane,
 	}
@@ -101,22 +98,19 @@ func TestInvestigationPacketRenderBootOffTouchesNothing(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, investigationRenderReq(investigationRenderPath, investigationRenderSampleBody(t, ""), "Bearer key"))
-	if rec.Code != http.StatusOK || hits.Load() != 1 {
-		t.Fatalf("OFF response = %d coreHits=%d, want 200 core forward", rec.Code, hits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF response = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
 func TestInvestigationPacketRenderBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	b := &boot{}
 	get := bootEnv(map[string]string{api.InvestigationPacketRenderComputeEnvVar: "1"})
 	log, buf := bootLog()
 	var telCalls int
-	srv := api.NewServer(core.URL, "")
+	srv := api.NewServer("")
 	wirers := map[api.WaveComputeLane]waveLaneWirer{
 		api.WaveLaneInvestigationPacketRender: wireInvestigationPacketRenderLane,
 	}
@@ -156,7 +150,7 @@ func TestInvestigationPacketRenderBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 
 	// Defense-in-depth: if the lane stays unwired behind a configured shared key,
 	// shared-key callers fail closed locally with 503 unconfigured (0 core calls).
-	unwiredSrv := api.NewServer(core.URL, "key")
+	unwiredSrv := api.NewServer("key")
 	if err := applyWaveComputeLanes(unwiredSrv, wirers, waveLaneBootDeps{
 		Boot:   &boot{},
 		Server: unwiredSrv,
@@ -176,14 +170,11 @@ func TestInvestigationPacketRenderBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 func TestInvestigationPacketRenderBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	get := bootEnv(map[string]string{api.InvestigationPacketRenderComputeEnvVar: "true"})
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	wirers := map[api.WaveComputeLane]waveLaneWirer{
 		api.WaveLaneInvestigationPacketRender: wireInvestigationPacketRenderLane,
 	}
@@ -298,7 +289,7 @@ func TestInvestigationPacketRenderBootOnErrorPropagation(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
 		get := bootEnv(map[string]string{api.InvestigationPacketRenderComputeEnvVar: "1"})
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneInvestigationPacketRender: wireInvestigationPacketRenderLane,
 		}
@@ -349,10 +340,7 @@ func TestInvestigationPacketRenderBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	handler, err := testHandler(t, newServer(core.URL, "key", nil))
+	handler, err := testHandler(t, newServer("key", nil))
 	if err != nil {
 		t.Fatalf("build() with flag ON = %v", err)
 	}
@@ -376,38 +364,22 @@ func TestInvestigationPacketRenderBinaryBuildFullStack(t *testing.T) {
 		t.Fatalf("build() keyless = %d, want 401", unauthRec.Code)
 	}
 
-	// Foreign bearer and browser session cookie still relay explicitly to core.
-	var relayHits atomic.Int64
-	relayCore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		relayHits.Add(1)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"relayed":true}`)
-	}))
-	defer relayCore.Close()
-
-	relayHandler, err := testHandler(t, newServer(relayCore.URL, "key", nil))
-	if err != nil {
-		t.Fatalf("build(relayCore) = %v", err)
-	}
+	// Without unified auth, foreign bearer and session cookie fail closed with 401.
 	foreignRec := httptest.NewRecorder()
-	relayHandler.ServeHTTP(foreignRec, investigationRenderReq(investigationRenderPath, body, "Bearer foreign-scoped-token"))
-	if foreignRec.Code != http.StatusOK || foreignRec.Body.String() != `{"relayed":true}` {
-		t.Fatalf("build() foreign bearer = %d %q, want 200 core relay", foreignRec.Code, foreignRec.Body.String())
+	handler.ServeHTTP(foreignRec, investigationRenderReq(investigationRenderPath, body, "Bearer foreign-scoped-token"))
+	if foreignRec.Code != http.StatusUnauthorized {
+		t.Fatalf("build() foreign bearer = %d %q, want 401", foreignRec.Code, foreignRec.Body.String())
 	}
 	cookieReq := investigationRenderReq(investigationRenderPath, body, "")
 	cookieReq.AddCookie(&http.Cookie{Name: "eshu_session", Value: "sess-1"})
 	cookieRec := httptest.NewRecorder()
-	relayHandler.ServeHTTP(cookieRec, cookieReq)
-	if cookieRec.Code != http.StatusOK || cookieRec.Body.String() != `{"relayed":true}` {
-		t.Fatalf("build() session cookie = %d %q, want 200 core relay", cookieRec.Code, cookieRec.Body.String())
-	}
-	if relayHits.Load() != 2 {
-		t.Fatalf("relayHits = %d, want 2", relayHits.Load())
+	handler.ServeHTTP(cookieRec, cookieReq)
+	if cookieRec.Code != http.StatusUnauthorized {
+		t.Fatalf("build() session cookie = %d %q, want 401", cookieRec.Code, cookieRec.Body.String())
 	}
 
 	// Empty APIKey build() leaves lane unwired and rejects with 401 (zero core hits).
-	emptyHandler, err := testHandler(t, newServer(core.URL, "", nil))
+	emptyHandler, err := testHandler(t, newServer("", nil))
 	if err != nil {
 		t.Fatalf("build(empty apiKey) = %v", err)
 	}

@@ -80,7 +80,7 @@ func TestCICDRequestBudgetMatchesDispatchTimeout(t *testing.T) {
 
 func TestCICDWaveTerminalSelectsOnlyThreeRoutes(t *testing.T) {
 	t.Parallel()
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	claimed := 0
 	for _, entry := range d4Wave {
 		got := srv.d4FamilyTerminal(entry)
@@ -131,27 +131,18 @@ func TestCICDReadinessGateFailsClosed(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		hasCore bool
 		lib     http.Handler
 		dbReady bool
 	}{
-		{"nil core origin", false, lib, true},
-		{"nil library", true, nil, true},
-		{"db not ready", true, lib, false},
+		{"nil library", nil, true},
+		{"db not ready", lib, false},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			upstream := newLingerServer(t, core.handler())
-			defer upstream.Close()
-			coreURL := ""
-			if tc.hasCore {
-				coreURL = upstream.URL
-			}
 			tel := NewTelemetry(nil)
-			srv := NewServer(coreURL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithCICDCompute(true).
 				WithCICDLibrary(tc.lib).
@@ -168,9 +159,6 @@ func TestCICDReadinessGateFailsClosed(t *testing.T) {
 				if ra := rec.Header().Get("Retry-After"); ra != "" {
 					t.Errorf("%s: Retry-After = %q, want empty on non-retryable 503", target, ra)
 				}
-			}
-			if got := core.hits; got != 0 {
-				t.Errorf("core hits = %d, want 0", got)
 			}
 			if got := calls.Load(); got != beforeLib {
 				t.Errorf("library calls = %d, want 0", got-beforeLib)
@@ -195,7 +183,7 @@ func TestCICDDenyBranchAndAuthMatrix(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithCICDCompute(true).
 		WithCICDLibrary(lib).
@@ -242,26 +230,25 @@ func TestCICDDenyBranchAndAuthMatrix(t *testing.T) {
 		t.Fatalf("after 401: core=%d local=%d, want 0/0", core.hits, localHits.Load())
 	}
 
-	beforeCore := core.hits
 	for _, target := range cicdRouteTargets {
 		reqScoped := httptest.NewRequest(http.MethodGet, target, nil)
 		reqScoped.Header.Set("Authorization", "Bearer sc_foreign_token")
 		recScoped := httptest.NewRecorder()
 		h.ServeHTTP(recScoped, reqScoped)
-		if recScoped.Code != http.StatusOK || !strings.Contains(recScoped.Body.String(), `"relayed":true`) {
-			t.Errorf("%s scoped: status=%d body=%s, want relay", target, recScoped.Code, recScoped.Body.String())
+		if recScoped.Code != http.StatusUnauthorized {
+			t.Errorf("%s scoped: status=%d body=%s, want 401", target, recScoped.Code, recScoped.Body.String())
 		}
 
 		reqCookie := httptest.NewRequest(http.MethodGet, target, nil)
 		reqCookie.Header.Set("Cookie", "eshu_session=opaque-session")
 		recCookie := httptest.NewRecorder()
 		h.ServeHTTP(recCookie, reqCookie)
-		if recCookie.Code != http.StatusOK || !strings.Contains(recCookie.Body.String(), `"relayed":true`) {
-			t.Errorf("%s session: status=%d body=%s, want relay", target, recCookie.Code, recCookie.Body.String())
+		if recCookie.Code != http.StatusUnauthorized {
+			t.Errorf("%s session: status=%d body=%s, want 401", target, recCookie.Code, recCookie.Body.String())
 		}
 	}
-	if localHits.Load() != 0 || core.hits != beforeCore+2*len(cicdRouteTargets) {
-		t.Fatalf("foreign creds: local=%d core=%d", localHits.Load(), core.hits)
+	if localHits.Load() != 0 || core.hits != 0 {
+		t.Fatalf("foreign creds: local=%d core=%d, want 0/0", localHits.Load(), core.hits)
 	}
 }
 
@@ -275,7 +262,7 @@ func TestCICDBudgetExpiryAnswersRetryable503(t *testing.T) {
 		<-r.Context().Done()
 	})
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithCICDCompute(true).
 		WithCICDLibrary(slowLib).
@@ -337,7 +324,7 @@ func TestCICDOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	}
 
 	tel := NewTelemetry(nil)
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithCICDCompute(true).
 		WithCICDLibrary(lib).
@@ -377,7 +364,7 @@ func TestCICDOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	http.DefaultTransport = original
 
 	beforeLib := lib.calls.Load()
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithCICDCompute(false).
 		WithCICDLibrary(lib).
 		WithCICDDBReady(true).
@@ -386,12 +373,12 @@ func TestCICDOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	for _, target := range cicdRouteTargets {
 		rec := httptest.NewRecorder()
 		offHandler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("OFF %s: status=%d body=%s, want core relay 200", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
+			t.Errorf("OFF %s: status=%d body=%s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
 		}
 	}
-	if got := core.hits; got != len(cicdRouteTargets) {
-		t.Errorf("flag OFF core hits = %d, want %d", got, len(cicdRouteTargets))
+	if got := core.hits; got != 0 {
+		t.Errorf("flag OFF core hits = %d, want 0", got)
 	}
 	if got := lib.calls.Load(); got != beforeLib {
 		t.Errorf("flag OFF called library %d times, want 0", got-beforeLib)

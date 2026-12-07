@@ -131,7 +131,7 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 				t.Run(st.name, func(t *testing.T) {
 					t.Parallel()
 					tel := NewTelemetry(nil)
-					srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+					srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 					lane.mount(srv, statusResponder(st.code, st.retryAfter))
 
 					req := httptest.NewRequest(lane.method, lane.path, strings.NewReader(`{}`))

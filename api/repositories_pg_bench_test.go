@@ -46,7 +46,7 @@ func BenchmarkRepositoriesL1LocalRead(b *testing.B) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(b, mux)
 			b.Cleanup(upstream.Close)
-			srv := NewServer(upstream.URL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithRepositoriesCompute(true).WithRepositoriesGraphReady(true).
 				WithRepositoriesDBReady(true).
 				WithRepositoriesLibrary(&countingLibrary{body: `{"local":true}`})
@@ -73,7 +73,7 @@ func BenchmarkRepositoriesL1RelayRead(b *testing.B) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(b, mux)
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			if rec := repositoriesL1BenchGet(b, handler, leg.path); rec.Code != http.StatusOK || core.hits != 1 {
 				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 			}

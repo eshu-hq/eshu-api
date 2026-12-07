@@ -219,7 +219,7 @@ func TestBootLaneRefusals(t *testing.T) {
 			for k, v := range seed {
 				t.Setenv(k, v)
 			}
-			srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+			srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if b, err := srv.build(); err == nil {
 				t.Fatalf("build() = %v, want a refusal for the %s lane", b, name)
 			}

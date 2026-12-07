@@ -32,9 +32,7 @@ func ackGuardRig(t *testing.T) (*api.Server, http.Handler, *atomic.Int64, *ackAu
 		return coreserve.MountAdminCollectorFailuresAcknowledge(mux, deps)
 	}
 	t.Cleanup(func() { mountCollectorFailuresAcknowledge = prev })
-	core := screamingCore(t)
-	t.Cleanup(core.Close)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt, audit, _ := ackRecordingRuntime(t, srv, ackLaneEnv(nil))
 	return srv, laneHandler(t, srv, rt, ackWithFlag(ackLaneEnv(nil), "true")), &connects, audit
 }

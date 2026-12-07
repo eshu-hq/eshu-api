@@ -191,13 +191,13 @@ func stallDest(t *testing.T, pg *stallPG, sessionConns int) (http.Handler, *auth
 		t.Fatalf("authwrite.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	t.Cleanup(func() {
 		if n := calls.Load(); n != 0 {
 			t.Errorf("dest contacted core %d times with the store stalled, want 0", n)
 		}
 	})
-	srv := api.NewServer(core.URL, g2FixtureKey)
+	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)

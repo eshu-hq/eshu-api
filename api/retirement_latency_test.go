@@ -32,7 +32,7 @@ func retirementBenchServer(b *testing.B, body string) (*httptest.Server, *Server
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	return upstream, NewServer(upstream.URL, skeletonTestKey)
+	return upstream, NewServer(skeletonTestKey)
 }
 
 // retirementBenchPost builds one shared-key retirement POST with the

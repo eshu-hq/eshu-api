@@ -83,24 +83,24 @@ func TestAdminMutationReindexLive(t *testing.T) {
 		defer core.Close()
 		env := reindexLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"), "")
 		env[reindexFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
 		a := reindexPost(b.handler, reindexPath, reindexFleetBody())
-		if a.code != http.StatusOK || a.raw != `{"status":"accepted"}` || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		off := reindexSeed(t, db, "off")
 		mark := reindexFleetWatermark(t, db)
-		if a := reindexPost(b.handler, reindexPath, reindexFleetBody()); a.code != http.StatusOK || coreHits.Load() != 2 {
-			t.Fatalf("OFF again = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a := reindexPost(b.handler, reindexPath, reindexFleetBody()); a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF again = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		if got := reindexFleetWatermark(t, db); !got.Equal(mark) {
 			t.Fatalf("OFF moved the fleet watermark from %v to %v", mark, got)
 		}
-		if a := reindexPost(b.handler, reindexPath, reindexRepoBody(reindexSelectors("off", off)[:1])); a.code != http.StatusOK || coreHits.Load() != 3 {
-			t.Fatalf("OFF repository = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a := reindexPost(b.handler, reindexPath, reindexRepoBody(reindexSelectors("off", off)[:1])); a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF repository = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		if got := reindexRepoWatermarks(t, db, reindexGitScopes(off)); len(got) != 0 {
 			t.Fatalf("OFF recorded repository watermarks: %v", got)

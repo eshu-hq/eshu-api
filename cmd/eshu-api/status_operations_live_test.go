@@ -65,9 +65,7 @@ func TestStatusOperationsLive(t *testing.T) {
 	targets := []string{"/api/v0/status/operations"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusOperationsLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		operations := bootScannerIdentical(b.handler, "key", "/api/v0/status/operations", "")
 		if !strings.Contains(operations.Body.String(), `"work_item_id":"st-live-stale"`) || !strings.Contains(operations.Body.String(), `"generation_state":"stale"`) || !strings.Contains(operations.Body.String(), `"source_key":"st-scope"`) {
 			t.Errorf("seeded operations lacks the stale live row or its source_key: %.600s", operations.Body.String())

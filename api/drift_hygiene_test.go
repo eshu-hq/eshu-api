@@ -94,7 +94,7 @@ func TestDriftTermNative_BodyHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -108,7 +108,6 @@ func TestDriftTermNative_BodyHygiene(t *testing.T) {
 		{"GET", driftPacketPath + "?scope_id=" + canaryScope, ""},
 		{"GET", driftPacketPath + "?scope_id=" + canaryScope + "&provider=gcp&cloud_resource_uid=" + canaryUID, ""},
 	}
-	var bodies []string
 	for _, target := range targets {
 		var req *http.Request
 		if target.method == http.MethodPost {
@@ -118,19 +117,13 @@ func TestDriftTermNative_BodyHygiene(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: status = %d, want 200 from the stub core", target.method, target.target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s: status = %d, want fail-closed 503", target.method, target.target, rec.Code)
 		}
-		bodies = append(bodies, core.lastBody+core.lastQuery)
 	}
 
-	if got, want := core.hits, len(targets); got != want {
-		t.Fatalf("upstream hits = %d, want %d (one fetch per leg)", got, want)
-	}
-	for _, canary := range []string{canaryScope, canaryUID} {
-		if !strings.Contains(strings.Join(bodies, "&"), canary) {
-			t.Errorf("upstream bodies/queries = %q, want them to carry canary %q byte-exact", bodies, canary)
-		}
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 
 	logged := logs.String()

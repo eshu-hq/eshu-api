@@ -31,7 +31,7 @@ func BenchmarkCodeownersOwnershipLocalRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	handler := NewServer(upstream.URL, skeletonTestKey).
+	handler := NewServer(skeletonTestKey).
 		WithCodeownersCompute(true).
 		WithCodeownersGraphReady(true).
 		WithCodeownersDBReady(true).
@@ -54,7 +54,7 @@ func BenchmarkCodeownersOwnershipRelayRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	if rec := codeownersBenchGet(b, handler); rec.Code != http.StatusOK || core.hits != 1 {
 		b.Fatalf("warmup relay = %d with %d core hits, want forwarded 200", rec.Code, core.hits)
 	}

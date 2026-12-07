@@ -113,7 +113,6 @@ func newContentComputeFixture(t *testing.T, opts contentFixtureOptions) *content
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
-	coreURL := upstream.URL
 	if opts.coreUnreachable {
 		upstream.Close()
 	} else {
@@ -121,7 +120,7 @@ func newContentComputeFixture(t *testing.T, opts contentFixtureOptions) *content
 	}
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(coreURL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	srv.WithContentComputeFlags(contentEnvOf(opts.flags)).WithContentProviderProfiles(opts.providerProfiles)
 	srv.contentCompute.budget = opts.budget
 	library := &contentLibraryRecorder{body: `{"from":"library"}`}

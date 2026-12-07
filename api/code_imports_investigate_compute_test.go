@@ -97,7 +97,7 @@ func importsInvestigateScanHandler(t *testing.T, graph *importsInvestigateGraphF
 // importsInvestigateLaneServer builds a server with the imports
 // lane ON over handler, a live stub core, and a counting
 // transport. A nil handler leaves the lane unconfigured.
-func importsInvestigateLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, *stubCore, *CoreCallCounter) {
+func importsInvestigateLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -107,12 +107,11 @@ func importsInvestigateLaneServer(t *testing.T, handler http.Handler, tel *Telem
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeImportsInvestigateCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeImportsInvestigateCompute(true)
 	if handler != nil {
 		srv.WithCodeImportsInvestigateHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, core, counter
+	return srv, core
 }
 
 // importsInvestigateLaneChain drives the production mux: srv.Handler
@@ -218,7 +217,7 @@ func TestCodeScanImportsInvestigateOnServesLocally(t *testing.T) {
 
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	srv, core, counter := importsInvestigateLaneServer(t, handler, nil)
+	srv, core := importsInvestigateLaneServer(t, handler, nil)
 	chain := importsInvestigateLaneChain(srv, nil)
 	for _, tc := range []struct {
 		target, accept string
@@ -247,7 +246,6 @@ func TestCodeScanImportsInvestigateOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "imports-investigate ON success")
 
 	slash := serveImportsInvestigate(chain, codeImportsInvestigatePath+"/", importsInvestigateCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -263,26 +261,23 @@ func TestCodeScanImportsInvestigateOffRollbackRelaysByteForByte(t *testing.T) {
 
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	srv, core, counter := importsInvestigateLaneServer(t, handler, nil)
+	srv, core := importsInvestigateLaneServer(t, handler, nil)
 	srv.WithCodeImportsInvestigateCompute(false)
 	chain := importsInvestigateLaneChain(srv, nil)
 
 	off := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.calls.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, bounded reads %d; want 1, 1, 0", core.hits, counter.Calls(), graph.calls.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeImportsInvestigateCompute(true)
-	if on := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeImportsInvestigateCompute(false)
 	back := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.calls.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, bounded reads %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
 	}
 }
@@ -294,7 +289,7 @@ func TestCodeScanImportsInvestigateOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeScanImportsInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv, core, _ := importsInvestigateLaneServer(t, nil, nil)
+	srv, core := importsInvestigateLaneServer(t, nil, nil)
 	chain := importsInvestigateLaneChain(srv, nil)
 	rec := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -309,14 +304,14 @@ func TestCodeScanImportsInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	bare := NewServer("", skeletonTestKey).WithCodeImportsInvestigateCompute(true).WithCodeImportsInvestigateHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeImportsInvestigateCompute(true).WithCodeImportsInvestigateHandler(handler)
 	bareChain := importsInvestigateLaneChain(bare, nil)
 	rec = serveImportsInvestigate(bareChain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if graph.calls.Load() != 0 {
-		t.Errorf("no origin: bounded reads = %d, want 0", graph.calls.Load())
+	if graph.calls.Load() == 0 {
+		t.Errorf("standalone: bounded reads = %d, want >0", graph.calls.Load())
 	}
 }
 
@@ -331,7 +326,7 @@ func TestCodeScanImportsInvestigateNilReaderRefusesLocal503(t *testing.T) {
 	if got := importsInvestigateScanHandler(t, nil); got != nil {
 		t.Fatalf("nil graph builder = %#v, want nil (refuse, never mount)", got)
 	}
-	srv, core, _ := importsInvestigateLaneServer(t, nil, nil)
+	srv, core := importsInvestigateLaneServer(t, nil, nil)
 	chain := importsInvestigateLaneChain(srv, nil)
 	rec := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -367,7 +362,7 @@ func TestCodeScanImportsInvestigateDenyBranch(t *testing.T) {
 
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	srv, core, _ := importsInvestigateLaneServer(t, handler, nil)
+	srv, core := importsInvestigateLaneServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeImportsInvestigateLocalAs(rec, importsInvestigateRequest(codeImportsInvestigatePath, importsInvestigateCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeScanFamilyDenyMessage) {
@@ -387,7 +382,7 @@ func TestCodeScanImportsInvestigateOnGateMatrix(t *testing.T) {
 
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	srv, core, _ := importsInvestigateLaneServer(t, handler, nil)
+	srv, core := importsInvestigateLaneServer(t, handler, nil)
 	chain := importsInvestigateLaneChain(srv, nil)
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer [REDACTED]"},
@@ -400,8 +395,8 @@ func TestCodeScanImportsInvestigateOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		chain.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {
@@ -432,7 +427,7 @@ func TestCodeScanImportsInvestigateBudgetExpiryAnswersRetryable503(t *testing.T)
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, core, _ := importsInvestigateLaneServer(t, silent, tel)
+	srv, core := importsInvestigateLaneServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := importsInvestigateRequest(codeImportsInvestigatePath, importsInvestigateCanonicalBody, "").WithContext(ctx)
@@ -466,7 +461,7 @@ func TestCodeScanImportsInvestigateOnFilesLocalOutcome(t *testing.T) {
 	tel := NewTelemetry(nil)
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	srv, _, _ := importsInvestigateLaneServer(t, handler, tel)
+	srv, _ := importsInvestigateLaneServer(t, handler, tel)
 	chain := importsInvestigateLaneChain(srv, nil)
 	rec := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusOK {

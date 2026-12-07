@@ -105,7 +105,7 @@ func TestSecretsIAMSummaryStatusClasses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, handler, core, counter := secretsIAMServer(t, secretsIAMSummaryMux(t, tc.db, tc.graph), true)
+			_, handler, core := secretsIAMServer(t, secretsIAMSummaryMux(t, tc.db, tc.graph), true)
 			rec := serveSecretsIAMIdentical(handler, tc.target, "", nil)
 			if rec.Code != tc.code {
 				t.Fatalf("code = %d %q, want %d", rec.Code, rec.Body.String(), tc.code)
@@ -129,7 +129,6 @@ func TestSecretsIAMSummaryStatusClasses(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "secrets-iam summary "+name)
 		})
 	}
 }
@@ -178,7 +177,7 @@ func TestSecretsIAMSummaryGraphStatementsCarryOnlyTheScope(t *testing.T) {
 	t.Parallel()
 
 	graph := &secretsIAMGraphFake{}
-	_, handler, _, _ := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
+	_, handler, _ := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
 	if rec := serveSecretsIAMIdentical(handler, secretsIAMPostureSummaryPath+"?scope_id=scope-42", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("summary = %d %q", rec.Code, rec.Body.String())
 	}

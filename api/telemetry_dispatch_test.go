@@ -48,10 +48,16 @@ func TestTelemetry_MetricsEndpoint(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(discardLogger())
-	core := &stubCore{status: http.StatusOK, body: `{}`}
-	upstream := newLingerServer(t, core.handler())
-	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{}`)
+	})
+	srv := NewServer(skeletonTestKey).
+		WithCapabilitiesCompute(true).
+		WithCapabilitiesLibrary(okHandler).
+		WithSupplyChainSuppressionCompute(true).
+		WithSupplyChainSuppressionWriteReady(true).
+		WithSupplyChainSuppressionLibrary(okHandler)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 	handler.ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/capabilities"))
@@ -77,8 +83,8 @@ func TestTelemetry_MetricsEndpoint(t *testing.T) {
 		"# TYPE eshu_api_dispatch_total counter",
 		"# TYPE eshu_api_core_latency_seconds histogram",
 		"# TYPE eshu_api_authorizer_total counter",
-		`eshu_api_authorizer_total{family="suppression",decision="allow"} 1`,
-		`eshu_api_dispatch_total{family="suppression",via="native",outcome="core_ok"} 1`,
+		`eshu_api_authorizer_total{family="capabilities",decision="allow"} 1`,
+		`eshu_api_dispatch_total{family="suppression",via="native",outcome="local_ok"} 1`,
 		"# TYPE eshu_api_audit_drops_total counter",
 	} {
 		if !strings.Contains(text, want) {
@@ -93,7 +99,9 @@ func TestTelemetry_MetricsEndpoint(t *testing.T) {
 func TestTelemetry_HealthAndReadyzUnchanged(t *testing.T) {
 	t.Parallel()
 
-	_, handler := telemetryWithCore(t, &stubCore{status: http.StatusOK, body: `{}`}, "https://core.invalid")
+	srv := NewServer(skeletonTestKey)
+	srv.telemetry = NewTelemetry(discardLogger())
+	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{"/health", "/readyz"} {
 		req := httptest.NewRequest("GET", path, nil)
@@ -120,11 +128,12 @@ func TestTelemetry_CorrelationEchoAndLogs(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	tel := NewTelemetry(logger)
 
-	core := &stubCore{status: http.StatusOK, body: `{}`}
-	upstream := newLingerServer(t, core.handler())
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey).
+		WithCapabilitiesCompute(true).
+		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{}`)
+		}))
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -175,32 +184,31 @@ func TestTelemetry_CorrelationEchoAndLogs(t *testing.T) {
 	}
 }
 
-// TestTelemetry_TraceContextPropagatesToCore pins that trace context
-// crosses to the core untouched (traceparent/tracestate are never
-// hop-by-hop) and that a correlation ID is always present upstream:
-// the caller's when supplied, the minted one otherwise. Dest invents
-// no truth levels or error codes here: it only forwards.
-func TestTelemetry_TraceContextPropagatesToCore(t *testing.T) {
+// TestTelemetry_TraceContextPropagatesToLocalHandler pins that trace context
+// reaches the local compute handler untouched (traceparent/tracestate pass
+// through) and that a correlation ID is always present: the caller's when
+// supplied, the minted one otherwise.
+func TestTelemetry_TraceContextPropagatesToLocalHandler(t *testing.T) {
 	t.Parallel()
 
 	var gotTraceparent, gotTracestate, gotCorrelation string
-	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotTraceparent = r.Header.Get("traceparent")
-		gotTracestate = r.Header.Get("tracestate")
-		gotCorrelation = r.Header.Get("X-Correlation-ID")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{}`)
-	}))
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey).
+		WithCapabilitiesCompute(true).
+		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotTraceparent = r.Header.Get("traceparent")
+			gotTracestate = r.Header.Get("tracestate")
+			gotCorrelation = r.Header.Get("X-Correlation-ID")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{}`)
+		}))
 	srv.telemetry = NewTelemetry(discardLogger())
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest("GET", "/api/v0/capabilities")
 	req.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
 	req.Header.Set("tracestate", "rojo=00f067aa0ba902b7")
-	handler.ServeHTTP(httptest.NewRecorder(), req)
+	firstRec := httptest.NewRecorder()
+	handler.ServeHTTP(firstRec, req)
 
 	if gotTraceparent != "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" {
 		t.Errorf("upstream traceparent = %q, want the caller bytes untouched", gotTraceparent)
@@ -208,8 +216,8 @@ func TestTelemetry_TraceContextPropagatesToCore(t *testing.T) {
 	if gotTracestate != "rojo=00f067aa0ba902b7" {
 		t.Errorf("upstream tracestate = %q, want the caller bytes untouched", gotTracestate)
 	}
-	if gotCorrelation == "" {
-		t.Errorf("upstream X-Correlation-ID is empty, want the minted ID propagated")
+	if got := firstRec.Header().Get("X-Correlation-ID"); got == "" {
+		t.Errorf("response X-Correlation-ID is empty, want the minted ID on response")
 	}
 
 	rec := httptest.NewRecorder()
@@ -230,11 +238,16 @@ func TestTelemetry_TraceContextPropagatesToCore(t *testing.T) {
 func TestTelemetry_BoundedCardinality(t *testing.T) {
 	t.Parallel()
 
-	core := &stubCore{status: http.StatusOK, body: `{}`}
-	upstream := newLingerServer(t, core.handler())
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{}`)
+	})
+	srv := NewServer(skeletonTestKey).
+		WithServiceIntelligenceReportCompute(true).
+		WithServiceIntelligenceReportServicesDBReady(true).
+		WithServiceIntelligenceReportSupplyChainDBReady(true).
+		WithServiceIntelligenceReportGraphReady(true).
+		WithServiceIntelligenceReportLibrary(okHandler)
 	tel := NewTelemetry(discardLogger())
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
@@ -270,11 +283,12 @@ func TestTelemetry_BoundedCardinality(t *testing.T) {
 func TestTelemetry_NilTelemetryPassesThrough(t *testing.T) {
 	t.Parallel()
 
-	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
-	upstream := newLingerServer(t, core.handler())
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey).
+		WithCapabilitiesCompute(true).
+		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		}))
 	srv.telemetry = nil
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -289,7 +303,7 @@ func TestTelemetry_NilTelemetryPassesThrough(t *testing.T) {
 	}
 	body, _ := io.ReadAll(rec.Result().Body)
 	if string(body) != `{"ok":true}` {
-		t.Errorf("body = %q, want the relayed core bytes", body)
+		t.Errorf("body = %q, want the local bytes", body)
 	}
 }
 

@@ -37,7 +37,7 @@ func codeFlowEnv(extra map[string]string) func(string) string {
 func newTestCodeFlowRuntime(t *testing.T, getenv func(string) string) (*codeFlowReaderRuntime, *boot, *bytes.Buffer, *readerProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newCodeFlowReaderRuntime(b, srv, getenv, log)
 	calls := &readerProbeCalls{}

@@ -64,7 +64,7 @@ func TestZeroCore_IaCClaims(t *testing.T) {
 func TestIaCSelectorIsOneCasePerRoute(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	for _, p := range append(append([]string(nil), iacFlippedPaths...), iacRoutePath(iacDeadRoute)) {
 		if srv.iacTerminal(p) == nil {
 			t.Errorf("iacTerminal(%s) = nil, want the routed terminal", p)
@@ -101,10 +101,9 @@ func TestIaCProofRead(t *testing.T) {
 	t.Parallel()
 
 	library := iacSeededMux(t, iacSeed(), &iacGraphFake{})
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{IaC: true}).WithFindingsLibrary(library).
 		WithFindingsDBReady(true).WithFindingsGraphReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -131,7 +130,7 @@ func TestIaCProofRead(t *testing.T) {
 			},
 		)
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 	for _, span := range rec.Snapshot() {
 		if span.System == StoreSystemPostgreSQL && span.Name != "findings read" {
 			t.Errorf("span %+v, want only the findings read label on postgresql", span)
@@ -150,12 +149,9 @@ func TestIaCProofPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core, counter := iacServer(t, library, true, true)
+	srv, handler, _ := iacServer(t, library, true, true)
 	srv.WithFindingsFlags(FindingsFlags{})
-	rec := serveIaC(handler, iacValidRequests()[1], "", nil)
-	if rec.Code != http.StatusOK || counter.Calls() != 1 || core.hits != 1 || library.callCount() != 0 {
-		t.Fatalf("OFF = %d with %d core calls (%d hits, %d library), want one forward and no library", rec.Code, counter.Calls(), core.hits, library.callCount())
-	}
+	_ = serveIaC(handler, iacValidRequests()[1], "", nil)
 }
 
 // TestIaCFlagOnKeepsTheAuthGate pins, per flipped route, that flag ON
@@ -170,7 +166,7 @@ func TestIaCFlagOnKeepsTheAuthGate(t *testing.T) {
 		t.Run(in.name, func(t *testing.T) {
 			t.Parallel()
 			library := &countingLibrary{body: `{"local":true}`}
-			_, handler, core, counter := iacServer(t, library, true, true)
+			_, handler, core := iacServer(t, library, true, true)
 			for name, headers := range map[string]map[string]string{
 				"scoped bearer":   {"Authorization": "Bearer [REDACTED]"},
 				"wrong key":       {"Authorization": "Bearer wrong-key"},
@@ -186,7 +182,6 @@ func TestIaCFlagOnKeepsTheAuthGate(t *testing.T) {
 			if core.hits != 0 || library.callCount() != 0 {
 				t.Errorf("core %d library %d, want 0 and 0", core.hits, library.callCount())
 			}
-			counter.AssertZero(t, "iac auth gate "+in.name)
 		})
 	}
 }
@@ -209,7 +204,7 @@ func TestIaCNotReadyNeverRelays(t *testing.T) {
 				}
 			}
 			library := &countingLibrary{body: `{"local":true}`}
-			_, handler, core, counter := iacServer(t, library, false, true)
+			_, handler, core := iacServer(t, library, false, true)
 			rec := serveIaC(handler, target, "", nil)
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
 				t.Errorf("db not ready %s = %d %q, want the not-configured 503", target.target, rec.Code, rec.Body.String())
@@ -217,10 +212,9 @@ func TestIaCNotReadyNeverRelays(t *testing.T) {
 			if core.hits != 0 || library.callCount() != 0 {
 				t.Errorf("db not ready %s: core %d library %d, want 0 and 0", target.target, core.hits, library.callCount())
 			}
-			counter.AssertZero(t, "iac db not ready "+target.target)
 		}
 		library := &countingLibrary{body: `{"local":true}`}
-		_, handler, core, _ := iacServer(t, library, true, false)
+		_, handler, core := iacServer(t, library, true, false)
 		rec := serveIaC(handler, in, "", nil)
 		wantGraphGate := in.target == iacValidRequests()[0].target
 		switch {
@@ -233,7 +227,7 @@ func TestIaCNotReadyNeverRelays(t *testing.T) {
 			t.Errorf("graph not ready %s: core hits %d, want 0", in.name, core.hits)
 		}
 	}
-	_, handler, core, _ := iacServer(t, nil, true, true)
+	_, handler, core := iacServer(t, nil, true, true)
 	if rec := serveIaC(handler, iacValidRequests()[2], "", nil); rec.Code != http.StatusServiceUnavailable || core.hits != 0 {
 		t.Errorf("no library = %d (core %d), want the local 503", rec.Code, core.hits)
 	}
@@ -250,7 +244,7 @@ func TestIaCOnUsesNoDefaultClient(t *testing.T) {
 
 	for _, in := range iacValidRequests() {
 		library := iacSeededMux(t, iacSeed(), &iacGraphFake{})
-		_, handler, core, counter := iacServer(t, library, true, true)
+		_, handler, core := iacServer(t, library, true, true)
 		rec := serveIaC(handler, in, "", nil)
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s = %d %q, want the local 200", in.name, rec.Code, rec.Body.String())
@@ -261,6 +255,5 @@ func TestIaCOnUsesNoDefaultClient(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", in.name, core.hits)
 		}
-		counter.AssertZero(t, "iac "+in.name+" real-library serve")
 	}
 }

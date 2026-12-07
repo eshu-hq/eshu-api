@@ -33,7 +33,7 @@ func setupBenchServer(b *testing.B, body string) (*httptest.Server, *Server) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	return upstream, NewServer(upstream.URL, skeletonTestKey)
+	return upstream, NewServer(skeletonTestKey)
 }
 
 // BenchmarkSetupState measures the setup-state GET leg through the
@@ -151,39 +151,39 @@ func TestSetupBenchmarks_ServeShapes(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	state := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
 	stateRec := httptest.NewRecorder()
 	handler.ServeHTTP(stateRec, state)
-	if stateRec.Code != http.StatusOK {
-		t.Errorf("setup-state status = %d, want 200", stateRec.Code)
+	if stateRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("setup-state status = %d, want fail-closed 503", stateRec.Code)
 	}
 
 	claim := httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/claim",
 		strings.NewReader(`{"username":"bootstrap-u","password":"bootstrap-p"}`))
 	claimRec := httptest.NewRecorder()
 	handler.ServeHTTP(claimRec, claim)
-	if claimRec.Code != http.StatusOK {
-		t.Errorf("setup claim status = %d, want 200", claimRec.Code)
+	if claimRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("setup claim status = %d, want fail-closed 503", claimRec.Code)
 	}
 
 	relayPost := setupRelayPost("foreign")
 	relayPostRec := httptest.NewRecorder()
 	handler.ServeHTTP(relayPostRec, relayPost)
-	if relayPostRec.Code != http.StatusOK {
-		t.Errorf("relay write status = %d, want 200", relayPostRec.Code)
+	if relayPostRec.Code != http.StatusUnauthorized {
+		t.Errorf("foreign bearer write status = %d, want 401 (no core relay)", relayPostRec.Code)
 	}
 
 	relayGet := setupRelayGet("foreign")
 	relayGetRec := httptest.NewRecorder()
 	handler.ServeHTTP(relayGetRec, relayGet)
-	if relayGetRec.Code != http.StatusOK {
-		t.Errorf("relay read status = %d, want 200", relayGetRec.Code)
+	if relayGetRec.Code != http.StatusUnauthorized {
+		t.Errorf("foreign bearer read status = %d, want 401 (no core relay)", relayGetRec.Code)
 	}
 
-	if core.hits != 4 {
-		t.Errorf("upstream hits = %d, want 4 (one fetch per benchmark leg)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }

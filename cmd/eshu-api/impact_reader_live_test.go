@@ -44,7 +44,7 @@ func TestImpactReaderLive(t *testing.T) {
 
 	t.Run("runtime probes compatible and serves a reader", func(t *testing.T) {
 		log, _ := bootLog()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		env := func(k string) string {
 			if k == impactread.DSNEnv {

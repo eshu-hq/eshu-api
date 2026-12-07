@@ -71,9 +71,7 @@ func TestStatusHostedReadinessLive(t *testing.T) {
 
 	t.Run("matrix with leftover", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusHostedReadinessLiveInputs, gates)
-		core := screamingCore(t)
-		defer core.Close()
-		b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+		b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 		if !strings.Contains(logs.String(), `"graph_ready":true`) {
 			t.Fatalf("boot is not graph-ready; logs:\n%s", logs.String())
 		}
@@ -88,9 +86,7 @@ func TestStatusHostedReadinessLive(t *testing.T) {
 	})
 	t.Run("leftover cleared", func(t *testing.T) {
 		statusGraphExec(graphCtx, t, raw, `MATCH (w:Workload {id: $cand}) DETACH DELETE w`, seed.params)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 		body := bootScannerIdentical(b.handler, "key", "/api/v0/status/hosted-readiness", "").Body.String()
 		if strings.Contains(body, "legacy_workload_nodes") || !strings.Contains(body, "no name-only Workload nodes with a scoped twin") {
 			t.Errorf("leftover-cleared body still fails the check or lacks its pass detail: %.600s", body)
@@ -136,9 +132,7 @@ func TestStatusHostedReadinessLive(t *testing.T) {
 // store failure and never a graph-gate 503.
 func requireStatusGraphRevokedAfterBoot(t *testing.T, db *retireLiveDB, reader liveRole, gates map[string]string, table, column, target string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) || !strings.Contains(logs.String(), `"graph_ready":true`) {
 		t.Fatalf("lane not store+graph ready; logs:\n%s", logs.String())
 	}

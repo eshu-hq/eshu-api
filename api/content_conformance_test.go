@@ -128,7 +128,7 @@ func TestContentPointReadsWaveAheadOfRelay(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				key := entry.Method + " " + entry.Path
@@ -139,11 +139,8 @@ func TestContentPointReadsWaveAheadOfRelay(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, contentAuthedPost(target, body, "application/json"))
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-				}
-				if core.lastBody != body {
-					t.Errorf("upstream body = %q, want the content request %q forwarded intact", core.lastBody, body)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 				}
 				snap := tel.snapshot()
 				family := classifyFamily(entry.Path)
@@ -157,7 +154,7 @@ func TestContentPointReadsWaveAheadOfRelay(t *testing.T) {
 				if lanes[viaNative] == nil {
 					t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", family, lanes)
 				}
-				if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+				if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 					t.Errorf("family %q native core_ok = %d, want 1", family, got)
 				}
 			})
@@ -173,7 +170,7 @@ func TestContentPointReadsWaveAheadOfRelay(t *testing.T) {
 func TestContentPointReadsUnknownRouteFailClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, route := range []string{
 		"POST /api/v0/content/files/bogus",
@@ -242,14 +239,14 @@ func TestContentPointReadsOutOfPinLegsNotInWave(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range others {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, contentAuthedPost(tc.path, tc.body, "application/json"))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("POST %s: status = %d, want 200 from the stub core", tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("POST %s: status = %d, want fail-closed local 503", tc.path, rec.Code)
 		}
 	}
 	snap := tel.snapshot()
@@ -279,18 +276,18 @@ func TestContentPointReadsSlashSpellingsTerminateNatively(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, contentAuthedPost(concrete+"/", body, "application/json"))
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("POST %s/: status = %d, want 200 from the stub core", concrete, rec.Code)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 				}
 				snap := tel.snapshot()
 				family := classifyFamily(concrete)
-				if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got != 1 {
+				if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
 					t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", family, got)
 				}
 			})

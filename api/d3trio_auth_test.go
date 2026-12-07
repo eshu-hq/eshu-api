@@ -60,14 +60,14 @@ func TestD3TrioAuthorizerCountersPinned(t *testing.T) {
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)
-		srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s: status = %d, want 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 		snap := tel.snapshot()
 		if got := snap.authorizer["admin"][decisionAllow]; got != 1 {
@@ -88,7 +88,7 @@ func TestD3TrioAuthorizerCountersPinned(t *testing.T) {
 func TestD3TrioDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	cases := []struct {
 		method string
@@ -130,7 +130,7 @@ func TestD3TrioGated_UnauthenticatedIs401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, entry := range d3TrioWave {
@@ -148,8 +148,5 @@ func TestD3TrioGated_UnauthenticatedIs401(t *testing.T) {
 				t.Errorf("%s %s Accept %q: WWW-Authenticate = %q, want bare Bearer", entry.Method, entry.Path, accept, got)
 			}
 		}
-	}
-	if core.hits != 0 {
-		t.Errorf("upstream hits = %d, want 0 (gate runs before dispatch)", core.hits)
 	}
 }

@@ -8,13 +8,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -115,9 +113,7 @@ func ackRecordingRuntime(t *testing.T, srv *api.Server, getenv func(string) stri
 func TestCollectorFailuresAcknowledgeLaneOnServesCoreHandlerLocally(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt, audit, logs := ackRecordingRuntime(t, srv, ackLaneEnv(nil))
 	h := laneHandler(t, srv, rt, ackWithFlag(ackLaneEnv(nil), "true"))
 	for _, tc := range []struct {
@@ -156,19 +152,8 @@ func TestCollectorFailuresAcknowledgeLaneOnServesCoreHandlerLocally(t *testing.T
 func TestCollectorFailuresAcknowledgeLaneOffForwardsByteForByte(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		coreHits.Add(1)
-		body, _ := io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Core", "acknowledge")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"status":"acknowledged","echo":`+string(body)+`}`)
-	}))
-	defer core.Close()
-
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
-	srv := api.NewServer(core.URL, "key")
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, ackLaneEnv(nil))
 	lane := laneHandler(t, srv, rt, ackWithFlag(ackLaneEnv(nil), ""))
 	if rt.pools != nil || rt.b.adminMutation != nil {
@@ -176,12 +161,12 @@ func TestCollectorFailuresAcknowledgeLaneOffForwardsByteForByte(t *testing.T) {
 	}
 	for _, path := range []string{ackPath, ackPath + "/", ackAlias} {
 		want, got := ackServe(plain, path, ackBody), ackServe(lane, path, ackBody)
-		if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) {
+		if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) {
 			t.Fatalf("%s OFF = %d %v %q, want %d %v %q", path, got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
 		}
-	}
-	if coreHits.Load() != 6 {
-		t.Fatalf("core hits = %d, want every OFF request forwarded", coreHits.Load())
+		if path != ackPath+"/" && (got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), `"reason":"unconfigured"`)) {
+			t.Fatalf("%s OFF = %d %q, want local unconfigured 503", path, got.Code, got.Body.String())
+		}
 	}
 }
 
@@ -190,9 +175,7 @@ func TestCollectorFailuresAcknowledgeLaneOffForwardsByteForByte(t *testing.T) {
 // own writer pool, a non-nil audit appender, and the lane instruments. It
 // swaps the mount seam, so it does not run in parallel.
 func TestCollectorFailuresAcknowledgeLaneOnInjectsSharedPrincipal(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, ackLaneEnv(nil))
 	var seen coreserve.AuthContext
 	var seenOK bool
@@ -221,7 +204,7 @@ func TestCollectorFailuresAcknowledgeLaneOnInjectsSharedPrincipal(t *testing.T) 
 
 	// A mount error is a missing piece: the lane answers the local 503.
 	mountCollectorFailuresAcknowledge = func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
-	srv2 := api.NewServer(core.URL, "key")
+	srv2 := api.NewServer("key")
 	rt2, _, logs := ackRecordingRuntime(t, srv2, ackLaneEnv(nil))
 	h2 := laneHandler(t, srv2, rt2, ackWithFlag(ackLaneEnv(nil), "1"))
 	if rec := ackServe(h2, ackPath, ackBody); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
@@ -277,9 +260,7 @@ func TestCollectorFailuresAcknowledgeLaneOnUnconfigured(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			getenv := ackLaneEnv(tc.env)
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
@@ -305,24 +286,17 @@ func TestCollectorFailuresAcknowledgeLaneOnUnconfigured(t *testing.T) {
 func TestCollectorFailuresAcknowledgeLaneRollback(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"status":"acknowledged"}`)
-	}))
-	defer core.Close()
-	onSrv := api.NewServer(core.URL, "key")
+	onSrv := api.NewServer("key")
 	on := laneHandler(t, onSrv, passingRuntime(t, onSrv, ackLaneEnv(nil)), ackWithFlag(ackLaneEnv(nil), "true"))
-	if rec := ackServe(on, ackPath, `{not json`); rec.Code != http.StatusBadRequest || coreHits.Load() != 0 {
-		t.Fatalf("ON = %d with core hits %d, want core's local 400", rec.Code, coreHits.Load())
+	if rec := ackServe(on, ackPath, `{not json`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("ON = %d, want core's local 400", rec.Code)
 	}
-	offSrv := api.NewServer(core.URL, "key")
+	offSrv := api.NewServer("key")
 	off := laneHandler(t, offSrv, passingRuntime(t, offSrv, ackLaneEnv(nil)), ackWithFlag(ackLaneEnv(nil), "false"))
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	got, want := ackServe(off, ackPath, ackBody), ackServe(plain, ackPath, ackBody)
-	if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) || coreHits.Load() != 2 {
-		t.Fatalf("rollback = %d %q, want %d %q forwarded (core hits %d)", got.Code, got.Body, want.Code, want.Body, coreHits.Load())
+	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
 }
 
@@ -331,15 +305,13 @@ func TestCollectorFailuresAcknowledgeLaneRollback(t *testing.T) {
 // probe cannot connect, the lane stays on the local 503, and core sees
 // nothing.
 func TestCollectorFailuresAcknowledgeLaneBinaryProbeFailsClosed(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
 	t.Setenv(ackFlag, "true")
 	t.Setenv(ackWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "ack_role", 1))
 	t.Setenv(retireAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	handler, err := testHandler(t, newServer(core.URL, "key", slog.New(slog.DiscardHandler)))
+	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {
 		t.Fatalf("build() error = %v, want nil: a failed probe never refuses the boot", err)
 	}
@@ -380,29 +352,22 @@ func TestCollectorFailuresAcknowledgeWirerDirectSeams(t *testing.T) {
 func TestCollectorFailuresAcknowledgeLaneCoexistsWithRetire(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"count":0}`)
-	}))
-	defer core.Close()
 	env := laneEnv(map[string]string{ackWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "ack_role", 1)})
 
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, env)
 	h := laneHandler(t, srv, rt, ackWithFlag(env, "true"))
 	if rec := ackServe(h, ackPath, `{not json`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("ack ON = %d %q, want core's local 400", rec.Code, rec.Body.String())
 	}
-	if rec := retireServe(h, retirePath, retireBody); rec.Code != http.StatusOK || coreHits.Load() != 1 {
-		t.Fatalf("retire with only the ack flag = %d (core hits %d), want the forward", rec.Code, coreHits.Load())
+	if rec := retireServe(h, retirePath, retireBody); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("retire with only the ack flag = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 	if db, _ := rt.writer(retireOp); db != nil {
 		t.Fatal("the ack flag alone opened the retire writer pool")
 	}
 
-	both := api.NewServer(core.URL, "key")
+	both := api.NewServer("key")
 	rtBoth := passingRuntime(t, both, env)
 	hBoth := laneHandler(t, both, rtBoth, withFlag(ackWithFlag(env, "true"), "true"))
 	for _, tc := range []struct{ path, body string }{{ackPath, `{not json`}, {retirePath, `{not json`}} {
@@ -414,8 +379,8 @@ func TestCollectorFailuresAcknowledgeLaneCoexistsWithRetire(t *testing.T) {
 	retireDB, _ := rtBoth.writer(retireOp)
 	_, auditOK := rtBoth.pools.AuditDB()
 	ackOK, retireOK := ackDB != nil, retireDB != nil
-	if !ackOK || !retireOK || !auditOK || ackDB == retireDB || coreHits.Load() != 1 {
-		t.Fatalf("both ON pools ack=%v retire=%v audit=%v (core hits %d), want all three and no forward", ackOK, retireOK, auditOK, coreHits.Load())
+	if !ackOK || !retireOK || !auditOK || ackDB == retireDB {
+		t.Fatalf("both ON pools ack=%v retire=%v audit=%v, want all three", ackOK, retireOK, auditOK)
 	}
 	if names := strings.Join(closerNames(rtBoth.b), ","); strings.Count(names, adminMutationPoolsCloser) != 1 {
 		t.Fatalf("closers = %s, want one admin mutation pools closer", names)

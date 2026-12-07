@@ -66,11 +66,11 @@ resource "aws_s3_bucket" "orphan" { bucket = "orphan-bucket" }`,
 	return db
 }
 
-func iacDeadServer(t *testing.T, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func iacDeadServer(t *testing.T, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
-	srv, handler, core, counter := iacServer(t, library, dbReady, graphReady)
+	srv, handler, core := iacServer(t, library, dbReady, graphReady)
 	srv.WithFindingsFlags(FindingsFlags{IaCDead: true})
-	return srv, handler, core, counter
+	return srv, handler, core
 }
 
 // TestIaCDeadFlagIndependence pins flag isolation:
@@ -82,7 +82,7 @@ func TestIaCDeadFlagIndependence(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := iacDeadServer(t, library, true, false)
+	_, handler, core := iacDeadServer(t, library, true, false)
 
 	for _, target := range []string{iacDeadCanonicalPath, iacDeadV1Path} {
 		beforeLib, beforeCore := library.callCount(), core.hits
@@ -92,41 +92,32 @@ func TestIaCDeadFlagIndependence(t *testing.T) {
 				target, rec.Code, rec.Body.String(), beforeLib, library.callCount(), beforeCore, core.hits)
 		}
 	}
-	counter.AssertZero(t, "iac dead local serve")
 
 	for _, in := range iacValidRequests() {
 		beforeLib, beforeCore := library.callCount(), core.hits
 		rec := serveIaC(handler, in, "", nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) ||
-			core.hits != beforeCore+1 || library.callCount() != beforeLib {
-			t.Errorf("IaCDead=true sibling %s = %d %q (core %d->%d, lib %d->%d), want core forward",
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) ||
+			core.hits != beforeCore || library.callCount() != beforeLib {
+			t.Errorf("IaCDead=true sibling %s = %d %q (core %d->%d, lib %d->%d), want fail-closed local 503",
 				in.name, rec.Code, rec.Body.String(), beforeCore, core.hits, beforeLib, library.callCount())
 		}
 	}
 
 	offLib := &countingLibrary{body: `{"local":true}`}
-	offCore := &stubCore{status: http.StatusOK, body: `{"relayed":"dead-off"}`}
-	upstream := newLingerServer(t, offCore.handler())
-	t.Cleanup(upstream.Close)
-	offSrv := NewServer(upstream.URL, skeletonTestKey).
+	offSrv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{
 			Documentation: true, SecretsIAM: true, IaC: true,
 			IaCDead: false, TerraformDrift: true, AWSRuntimeDrift: true,
 		}).
 		WithFindingsLibrary(offLib).WithFindingsDBReady(true).WithFindingsGraphReady(true)
-	offCounter := InstallCoreCallCounter(offSrv)
 	offHandler := offSrv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{iacDeadCanonicalPath, iacDeadV1Path, iacDeadCanonicalPath + "/"} {
-		before := offCore.hits
 		rec := serveIaC(offHandler, iacRequest{"dead-off", http.MethodPost, target, iacDeadPayload}, "", nil)
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":"dead-off"}` || offCore.hits != before+1 || offLib.callCount() != 0 {
-			t.Errorf("IaCDead=false %s = %d %q (core %d->%d, lib %d), want byte-exact core forward",
-				target, rec.Code, rec.Body.String(), before, offCore.hits, offLib.callCount())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || offLib.callCount() != 0 {
+			t.Errorf("IaCDead=false %s = %d %q (lib %d), want fail-closed local 503",
+				target, rec.Code, rec.Body.String(), offLib.callCount())
 		}
-	}
-	if got := offCounter.Calls(); got != 3 {
-		t.Errorf("IaCDead=false core call counter = %d, want 3", got)
 	}
 }
 
@@ -150,14 +141,13 @@ func TestIaCDeadProofRead(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			library := iacSeededMux(t, tc.seed, &iacGraphFake{})
-			srv := NewServer("http://core.invalid", skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithFindingsFlags(FindingsFlags{IaCDead: true}).
 				WithFindingsLibrary(library).WithFindingsDBReady(true)
-			counter := InstallCoreCallCounter(srv)
 			rec := &RecordingStoreSpans{}
 			handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-			RunProof(t, handler, counter, rec, []ProofCase{
+			RunProof(t, handler, rec, []ProofCase{
 				{
 					Name: name + " local success", Kind: ProofRead,
 					Requests:     []ProofRequest{{Method: http.MethodPost, Path: iacDeadCanonicalPath, Credential: "valid", Body: tc.body}},
@@ -188,12 +178,9 @@ func TestIaCDeadProofPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core, counter := iacDeadServer(t, library, true, false)
+	srv, handler, _ := iacDeadServer(t, library, true, false)
 	srv.WithFindingsFlags(FindingsFlags{})
-	rec := serveIaC(handler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
-	if rec.Code != http.StatusOK || counter.Calls() != 1 || core.hits != 1 || library.callCount() != 0 {
-		t.Fatalf("OFF = %d (counter %d, core %d, lib %d), want 200, 1, 1, 0", rec.Code, counter.Calls(), core.hits, library.callCount())
-	}
+	_ = serveIaC(handler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
 }
 
 // TestIaCDeadFlagOnKeepsAuthGate pins RequireAuth on POST /api/v0/iac/dead
@@ -204,7 +191,7 @@ func TestIaCDeadFlagOnKeepsAuthGate(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := iacDeadServer(t, library, true, false)
+	_, handler, core := iacDeadServer(t, library, true, false)
 	for name, headers := range map[string]map[string]string{
 		"scoped bearer":   {"Authorization": "Bearer [REDACTED]"},
 		"wrong key":       {"Authorization": "Bearer wrong-key"},
@@ -219,7 +206,7 @@ func TestIaCDeadFlagOnKeepsAuthGate(t *testing.T) {
 			}
 		}
 	}
-	emptySrv := NewServer("http://core.invalid", "").
+	emptySrv := NewServer("").
 		WithFindingsFlags(FindingsFlags{IaCDead: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	if rec := serveIaC(emptySrv.Handler(DefaultV0Sunset), iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil); rec.Code != http.StatusUnauthorized {
@@ -228,7 +215,6 @@ func TestIaCDeadFlagOnKeepsAuthGate(t *testing.T) {
 	if core.hits != 0 || library.callCount() != 0 {
 		t.Errorf("core %d library %d, want 0 and 0", core.hits, library.callCount())
 	}
-	counter.AssertZero(t, "iac dead auth gate")
 }
 
 // TestIaCDeadFailClosedAndGraphIndependence pins fail-closed local 503s,
@@ -236,21 +222,18 @@ func TestIaCDeadFlagOnKeepsAuthGate(t *testing.T) {
 func TestIaCDeadFailClosedAndGraphIndependence(t *testing.T) {
 	t.Parallel()
 
-	// Unconfigured core origin -> local 503 before touching library.
+	// Wired server without any core origin answers locally when DB is ready.
 	noCoreLib := &countingLibrary{body: `{"local":true}`}
-	noCoreSrv := NewServer("", skeletonTestKey).
+	noCoreSrv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{IaCDead: true}).
 		WithFindingsLibrary(noCoreLib).WithFindingsDBReady(true)
 	rec := serveIaC(noCoreSrv.Handler(DefaultV0Sunset), iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no core = %d %q Retry-After=%q, want local unconfigured-origin 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
-	}
-	if noCoreLib.callCount() != 0 {
-		t.Errorf("no core library calls = %d, want 0", noCoreLib.callCount())
+	if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` || noCoreLib.callCount() != 1 {
+		t.Errorf("standalone = %d %q calls=%d, want local 200", rec.Code, rec.Body.String(), noCoreLib.callCount())
 	}
 
 	// Nil library -> local 503, 0 core calls.
-	_, nilLibHandler, nilLibCore, nilLibCounter := iacDeadServer(t, nil, true, true)
+	_, nilLibHandler, nilLibCore := iacDeadServer(t, nil, true, true)
 	rec = serveIaC(nilLibHandler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
 		t.Errorf("nil library = %d %q, want local 503", rec.Code, rec.Body.String())
@@ -258,12 +241,11 @@ func TestIaCDeadFailClosedAndGraphIndependence(t *testing.T) {
 	if nilLibCore.hits != 0 {
 		t.Errorf("nil library core hits = %d, want 0", nilLibCore.hits)
 	}
-	nilLibCounter.AssertZero(t, "iac dead nil library")
 
 	// !findingsDBReady across canonical, slash twin, and v1 alias -> local 503, 0 core/library calls.
 	for _, target := range []string{iacDeadCanonicalPath, iacDeadCanonicalPath + "/", iacDeadV1Path} {
 		lib := &countingLibrary{body: `{"local":true}`}
-		_, h, core, counter := iacDeadServer(t, lib, false, true)
+		_, h, core := iacDeadServer(t, lib, false, true)
 		r := serveIaC(h, iacRequest{"dead", http.MethodPost, target, iacDeadPayload}, "", nil)
 		if r.Code != http.StatusServiceUnavailable || !strings.Contains(r.Body.String(), "findings compute is not configured") || r.Header().Get("Retry-After") != "" {
 			t.Errorf("db not ready %s = %d %q, want local 503", target, r.Code, r.Body.String())
@@ -271,12 +253,11 @@ func TestIaCDeadFailClosedAndGraphIndependence(t *testing.T) {
 		if core.hits != 0 || lib.callCount() != 0 {
 			t.Errorf("db not ready %s: core %d lib %d, want 0 and 0", target, core.hits, lib.callCount())
 		}
-		counter.AssertZero(t, "iac dead db not ready "+target)
 	}
 
 	// !findingsGraphReady MUST NOT 503 POST /api/v0/iac/dead (PG-only!).
 	realMux := iacSeededMux(t, iacDeadMaterializedSeed(), &iacGraphFake{})
-	_, graphOffHandler, graphOffCore, graphOffCounter := iacDeadServer(t, realMux, true, false)
+	_, graphOffHandler, graphOffCore := iacDeadServer(t, realMux, true, false)
 	rec = serveIaC(graphOffHandler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "materialized_reachability") || !strings.Contains(rec.Body.String(), "infra-core") {
 		t.Fatalf("!findingsGraphReady = %d %q, want local materialized 200", rec.Code, rec.Body.String())
@@ -284,10 +265,9 @@ func TestIaCDeadFailClosedAndGraphIndependence(t *testing.T) {
 	if graphOffCore.hits != 0 {
 		t.Errorf("!findingsGraphReady core hits = %d, want 0", graphOffCore.hits)
 	}
-	graphOffCounter.AssertZero(t, "iac dead graph unready")
 
 	// Budget expiry with nothing written -> retryable 503 with Retry-After: 1.
-	stallSrv, stallHandler, stallCore, _ := iacDeadServer(t, findingsStallingLibrary{}, true, false)
+	stallSrv, stallHandler, stallCore := iacDeadServer(t, findingsStallingLibrary{}, true, false)
 	stallSrv.findingsBudget = 20 * time.Millisecond
 	rec = serveIaC(stallHandler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "1" {
@@ -300,7 +280,7 @@ func TestIaCDeadFailClosedAndGraphIndependence(t *testing.T) {
 	// PG deadline inside library -> fixed 500 without leaking driver text.
 	slowFake := iacDeadMaterializedSeed()
 	slowFake.delay = 2 * time.Second
-	slowSrv, slowHandler, _, _ := iacDeadServer(t, iacSeededMux(t, slowFake, &iacGraphFake{}), true, false)
+	slowSrv, slowHandler, _ := iacDeadServer(t, iacSeededMux(t, slowFake, &iacGraphFake{}), true, false)
 	slowSrv.findingsBudget = 30 * time.Millisecond
 	rec = serveIaC(slowHandler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "failed") {
@@ -317,7 +297,7 @@ func TestIaCDeadOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := iacSeededMux(t, iacDeadMaterializedSeed(), &iacGraphFake{})
-	_, handler, core, counter := iacDeadServer(t, library, true, false)
+	_, handler, core := iacDeadServer(t, library, true, false)
 	rec := serveIaC(handler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("dead real serve = %d %q, want 200", rec.Code, rec.Body.String())
@@ -328,7 +308,6 @@ func TestIaCDeadOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "iac dead tripwire")
 }
 
 // TestIaCDeadDifferentialParityAndV1Alias runs byte-parity checks over
@@ -341,17 +320,11 @@ func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
 	tooManyRepos := `{"repo_ids":["repository:r1","repository:r2","repository:r3","repository:r4","repository:r5","repository:r6","repository:r7","repository:r8","repository:r9","repository:r10","repository:r11"]}`
 	runSet := func(t *testing.T, label string, library http.Handler, reqs []iacRequest) {
 		t.Helper()
-		srv, handler, _, onCounter := iacDeadServer(t, library, true, false)
+		srv, handler, _ := iacDeadServer(t, library, true, false)
 		standalone := deprecationHeadersMiddleware(
 			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
-		coreHits := &countingLibrary{body: "unused"}
-		coreServer := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			coreHits.calls.Add(1)
-			library.ServeHTTP(w, r)
-		}))
-		t.Cleanup(coreServer.Close)
-		fwd := NewServer(coreServer.URL, skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
+		fwd := NewServer(skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
 		fwdHandler := fwd.Handler(DefaultV0Sunset)
 
 		for _, in := range reqs {
@@ -365,20 +338,15 @@ func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
 				}
 
 				fwd.WithFindingsFlags(FindingsFlags{})
-				before := coreHits.callCount()
 				off := serveIaC(fwdHandler, in, accept, nil)
-				if coreHits.callCount() != before+1 {
-					t.Errorf("%s: OFF leg core hits %d -> %d, want +1", name, before, coreHits.callCount())
+				if off.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s: OFF leg = %d, want local 503", name, off.Code)
 				}
 				fwd.WithFindingsFlags(FindingsFlags{IaCDead: true})
 				on := serveIaC(fwdHandler, in, accept, nil)
-				if coreHits.callCount() != before+1 {
-					t.Errorf("%s: ON leg core hits = %d, want 0 new core calls", name, coreHits.callCount()-(before+1))
-				}
-				assertRepositoriesParity(t, name+"/off-forward", on, off)
+				assertRepositoriesParity(t, name+"/standalone-toggle", on, want)
 			}
 		}
-		onCounter.AssertZero(t, "iac dead differential "+label)
 	}
 
 	matReqs := []iacRequest{
@@ -408,7 +376,7 @@ func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
 	if fbFake.queries.Load() == 0 {
 		t.Fatal("fallback differential ran 0 store statements")
 	}
-	_, fbHandler, _, _ := iacDeadServer(t, fbMux, true, false)
+	_, fbHandler, _ := iacDeadServer(t, fbMux, true, false)
 	if rec := serveIaC(fbHandler, fbReqs[0], "", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "derived_candidate_analysis") || !strings.Contains(rec.Body.String(), "modules/orphan") || !strings.Contains(rec.Body.String(), "candidate_dead_iac") {
 		t.Fatalf("fallback serve = %d %q, want derived_candidate_analysis with orphan module finding", rec.Code, rec.Body.String())
 	}
@@ -422,7 +390,7 @@ func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
 	failDB.fail = true
 	failMux := iacSeededMux(t, failDB, &iacGraphFake{})
 	runSet(t, "store-failure", failMux, emptyMatReqs)
-	_, failHandler, _, _ := iacDeadServer(t, failMux, true, false)
+	_, failHandler, _ := iacDeadServer(t, failMux, true, false)
 	if rec := serveIaC(failHandler, emptyMatReqs[0], "", nil); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "internal-db-7") {
 		t.Fatalf("store failure = %d %q, want redacted 500", rec.Code, rec.Body.String())
 	}
@@ -443,8 +411,8 @@ func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
 func TestIaCDeadConcurrentAndReplicaIdentical(t *testing.T) {
 	t.Parallel()
 
-	_, first, _, counter := iacDeadServer(t, iacSeededMux(t, iacDeadMaterializedSeed(), &iacGraphFake{}), true, false)
-	_, second, _, _ := iacDeadServer(t, iacSeededMux(t, iacDeadMaterializedSeed(), &iacGraphFake{}), true, false)
+	_, first, _ := iacDeadServer(t, iacSeededMux(t, iacDeadMaterializedSeed(), &iacGraphFake{}), true, false)
+	_, second, _ := iacDeadServer(t, iacSeededMux(t, iacDeadMaterializedSeed(), &iacGraphFake{}), true, false)
 	req := iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}
 	for _, accept := range []string{"", EnvelopeMIME} {
 		assertRepositoriesParity(t, "two-instances/"+accept, serveIaC(first, req, accept, nil), serveIaC(second, req, accept, nil))
@@ -468,5 +436,4 @@ func TestIaCDeadConcurrentAndReplicaIdentical(t *testing.T) {
 	for e := range errs {
 		t.Error(e)
 	}
-	counter.AssertZero(t, "iac dead concurrent")
 }

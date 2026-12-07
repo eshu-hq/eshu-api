@@ -27,7 +27,7 @@ import (
 // append on result=error. The handlers run on the identity_login pool.
 func TestAuthG5aAuditAppendSurvivesExpiredRequest(t *testing.T) {
 	pools := g5aTestPools(t, true, true, true)
-	_, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), pools)
+	_, lib, _, err := g2Apply(t, g2BootEnv(t, nil), pools)
 	if err != nil || lib.chain == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (chain built %v)", err, lib != nil && lib.chain != nil)
 	}

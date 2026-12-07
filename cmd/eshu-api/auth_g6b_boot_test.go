@@ -100,9 +100,7 @@ func assertNoG6bSecrets(t *testing.T, what, text string) {
 // boot logs no G6b WARN and auth_g6b_mounted=true, the wiring line names
 // auth-G6b, and no other G6 class mux is built.
 func TestAuthG6bBootMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g6bTestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g6bTestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -162,13 +160,11 @@ func TestAuthG6bBootWithoutPoolMountsNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.providerWrite {
 				pools = g6bTestPools(t, tc.session, tc.audit, tc.providerWrite)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, nil), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, nil), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -216,7 +212,7 @@ func TestAuthG6bBootWithoutPoolMountsNothing(t *testing.T) {
 // x nine reasons, all zero), and that the G6b wiring audit decorator
 // shares the one audit counter (two rows, not four).
 func TestAuthG6bBootRegistersPoolStats(t *testing.T) {
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g6bTestPools(t, true, true, true))
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g6bTestPools(t, true, true, true))
 	if err != nil || lib.g6b == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G6b mounted %v)", err, lib != nil && lib.g6b != nil)
 	}
@@ -245,7 +241,7 @@ func TestAuthG6bBootRegistersPoolStats(t *testing.T) {
 // counter, and an append handed an already expired request context still
 // runs on a live context bounded by core's 500ms and is counted.
 func TestAuthG6bAuditAppendSurvivesExpiredRequest(t *testing.T) {
-	_, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g6bTestPools(t, true, true, true))
+	_, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g6bTestPools(t, true, true, true))
 	if err != nil || lib.chain == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (chain %v)", err, lib != nil && lib.chain != nil)
 	}
@@ -312,7 +308,7 @@ func TestBootWiresAuthG6bThroughBuild(t *testing.T) {
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
 	t.Setenv(authwrite.ProviderWriteDSNEnv, g6bProviderWriteTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.DiscardHandler)).build()
+	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}

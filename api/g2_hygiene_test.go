@@ -92,7 +92,7 @@ func TestG2TermNative_OpaqueHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -112,13 +112,13 @@ func TestG2TermNative_OpaqueHygiene(t *testing.T) {
 	for _, leg := range targets {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, g2AuthedReq(leg.method, leg.target, leg.body))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: status = %d, want 200 from the stub core", leg.method, leg.target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s: status = %d, want fail-closed 503", leg.method, leg.target, rec.Code)
 		}
 	}
 
-	if got, want := core.hits, len(targets); got != want {
-		t.Fatalf("upstream hits = %d, want %d (one fetch per leg)", got, want)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 
 	logged := logs.String()

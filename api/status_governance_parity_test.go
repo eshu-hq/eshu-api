@@ -88,7 +88,7 @@ func TestStatusGovernanceParityVsLibraryStandalone(t *testing.T) {
 
 	for _, arm := range governanceEnvArms {
 		library := statusGovernanceLibraryMux(t, arm.vars)
-		srv, handler, core, counter := statusServer(t, library, true, nil)
+		srv, handler, core := statusServer(t, library, true, nil)
 		standalone := deprecationHeadersMiddleware(
 			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 		for _, in := range governanceParityInputs {
@@ -99,7 +99,6 @@ func TestStatusGovernanceParityVsLibraryStandalone(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", arm.name, core.hits)
 		}
-		counter.AssertZero(t, "status governance parity "+arm.name)
 	}
 }
 
@@ -111,13 +110,18 @@ func TestStatusGovernanceParityVsCoreForward(t *testing.T) {
 
 	for _, arm := range governanceEnvArms {
 		library := statusGovernanceLibraryMux(t, arm.vars)
-		coreServer := newLingerServer(t, library)
-		t.Cleanup(coreServer.Close)
-		srv := NewServer(coreServer.URL, skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true)
+		srv := NewServer(skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true)
 		handler := srv.Handler(DefaultV0Sunset)
+		standalone := deprecationHeadersMiddleware(
+			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 		for _, in := range governanceParityInputs {
 			srv.WithStatusCompute(false)
-			want := serveScannerIdentical(handler, in.target, in.accept)
+			off := serveScannerIdentical(handler, in.target, in.accept)
+			if off.Code != http.StatusServiceUnavailable {
+				t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+			}
+			assertBackendUnavailable(t, off)
+			want := serveScannerIdentical(standalone, in.target, in.accept)
 			srv.WithStatusCompute(true)
 			got := serveScannerIdentical(handler, in.target, in.accept)
 			assertScannerParity(t, arm.name+" "+in.name, got, want)
@@ -135,7 +139,7 @@ func TestStatusGovernanceOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := statusGovernanceLibraryMux(t, governanceEnvArms[1].vars)
-	_, handler, core, counter := statusServer(t, library, true, nil)
+	_, handler, core := statusServer(t, library, true, nil)
 	for _, in := range governanceParityInputs {
 		serveScanner(handler, in.target, in.accept)
 	}
@@ -145,7 +149,6 @@ func TestStatusGovernanceOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status governance real-library serve")
 }
 
 // TestStatusGovernanceDBNilMux500sInEveryEnvArm executes the

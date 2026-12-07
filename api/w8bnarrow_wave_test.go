@@ -78,7 +78,7 @@ func TestW8bNarrowWaveTerminalSelector(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 
 			term := srv.w8bNarrowWaveTerminal(entry)
 			if term == nil {
@@ -94,31 +94,13 @@ func TestW8bNarrowWaveTerminalSelector(t *testing.T) {
 			term(rec, w8bNarrowAuthedReq(entry.Method, reqPath, reqBody))
 
 			res := rec.Result()
-			if res.StatusCode != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from core forward", res.StatusCode)
+			if res.StatusCode != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", res.StatusCode)
 			}
-			gotBody, err := io.ReadAll(res.Body)
-			if err != nil {
-				t.Fatalf("read body: %v", err)
+			if core.hits != 0 {
+				t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if string(gotBody) != `{"ok":true,"seam":"w8bnarrow"}` {
-				t.Errorf("body = %q, want core bytes untouched", gotBody)
-			}
-			if core.hits != 1 {
-				t.Fatalf("core hits = %d, want 1", core.hits)
-			}
-			if core.lastMethod != entry.Method {
-				t.Errorf("upstream method = %q, want %q", core.lastMethod, entry.Method)
-			}
-			if core.lastPath != reqPath {
-				t.Errorf("upstream path = %q, want %q", core.lastPath, reqPath)
-			}
-			if core.lastAuth != "Bearer "+skeletonTestKey {
-				t.Errorf("upstream auth = %q, want shared-key credential intact", core.lastAuth)
-			}
-			if core.lastBody != reqBody {
-				t.Errorf("upstream body = %q, want %q", core.lastBody, reqBody)
-			}
+			_ = io.Discard
 
 			snap := tel.snapshot()
 			if got := snap.authorizer[entry.Family][decisionAllow]; got != 1 {
@@ -127,8 +109,8 @@ func TestW8bNarrowWaveTerminalSelector(t *testing.T) {
 			if got := snap.authorizer[entry.Family][decisionDeny]; got != 0 {
 				t.Errorf("authorizer[%s][deny] = %d, want 0", entry.Family, got)
 			}
-			if got := snap.dispatches[entry.Family][viaNative][outcomeCoreOK]; got != 1 {
-				t.Errorf("dispatches[%s][native][core_ok] = %d, want 1", entry.Family, got)
+			if got := snap.dispatches[entry.Family][viaNative][outcomeLocal503]; got != 1 {
+				t.Errorf("dispatches[%s][native][local_503] = %d, want 1", entry.Family, got)
 			}
 		})
 	}
@@ -151,7 +133,7 @@ func TestW8bNarrowWaveTerminalSelector(t *testing.T) {
 func TestW8bNarrowWaveTerminalUnknownPathTerminates(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	term := srv.w8bNarrowWaveTerminal(w8bNarrowRoute{
 		Method: http.MethodGet,
 		Path:   "/api/v0/w8b-narrow/unknown",

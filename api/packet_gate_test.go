@@ -26,7 +26,7 @@ import (
 func TestPacketDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		t.Run(accept, func(t *testing.T) {
@@ -76,7 +76,7 @@ func TestPacketWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, packetConcreteTarget, nil)
@@ -86,15 +86,11 @@ func TestPacketWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Fatalf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 			}
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s: status = %d, want the relayed core 200 (never 401/403/404/500-invented)", tc.name, rec.Code)
-			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != core.body {
-				t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 			}
 		})
 	}
@@ -117,7 +113,7 @@ func TestPacketWaveJunkCookieStays401(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, packetConcreteTarget, nil)
@@ -143,7 +139,7 @@ func TestPacketWaveJunkCookieStays401(t *testing.T) {
 func TestPacketTerminatedAs_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		t.Run(accept, func(t *testing.T) {
@@ -177,7 +173,7 @@ func TestPacketGate_EmptyKeyFailsClosed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, "")
+	srv := NewServer("")
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, packetConcreteTarget)

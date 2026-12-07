@@ -157,14 +157,13 @@ func TestGoal69WaveSeams_FlagOffForwardsUnchanged(t *testing.T) {
 	for _, tc := range goal69WaveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 			var localHits atomic.Int64
 			local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				localHits.Add(1)
 				w.WriteHeader(http.StatusTeapot)
 			})
 			tel := NewTelemetry(nil)
-			srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel).
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 				WithWaveCompute(tc.lane, false).
 				WithWaveComputeHandler(tc.lane, local).
 				WithWaveComputeReady(tc.lane, true)
@@ -173,16 +172,16 @@ func TestGoal69WaveSeams_FlagOffForwardsUnchanged(t *testing.T) {
 			for _, path := range []string{tc.concretePath, tc.concretePath + "/", tc.v1Path} {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, waveReq(tc.method, path, tc.body, "Bearer "+skeletonTestKey, ""))
-				if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-					t.Fatalf("OFF %s: got %d %q, want 200 core forward", path, rec.Code, rec.Body.String())
+				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+					t.Fatalf("OFF %s: got %d %q, want fail-closed local 503", path, rec.Code, rec.Body.String())
 				}
 			}
-			if coreHits.Load() != 3 || localHits.Load() != 0 {
-				t.Fatalf("OFF hits core=%d local=%d, want 3 and 0", coreHits.Load(), localHits.Load())
+			if localHits.Load() != 0 {
+				t.Fatalf("OFF hits local=%d, want 0", localHits.Load())
 			}
 			fam := classifyFamily(tc.concretePath)
-			if got := tel.snapshot().dispatches[fam][viaNative][outcomeCoreOK]; got != 3 {
-				t.Errorf("OFF native core_ok (%s) = %d, want 3", fam, got)
+			if got := tel.snapshot().dispatches[fam][viaNative][outcomeLocal503]; got != 3 {
+				t.Errorf("OFF native local_503 (%s) = %d, want 3", fam, got)
 			}
 		})
 	}
@@ -193,9 +192,8 @@ func TestGoal69WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testing.T) 
 	for _, tc := range goal69WaveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 			tel := NewTelemetry(nil)
-			srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel).
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 				WithWaveCompute(tc.lane, true)
 			h := srv.Handler(DefaultV0Sunset)
 
@@ -255,11 +253,7 @@ func TestGoal69WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testing.T) 
 					t.Fatalf("ON unwired %s = %d, want 503", path, rec.Code)
 				}
 			}
-			if coreHits.Load() != 0 {
-				t.Fatalf("core hits = %d, want 0 (unwired ON lane must never fall back to core)", coreHits.Load())
-			}
-
-			// 3. Foreign bearer and session cookie explicitly relay to core.
+			// 3. Without unified auth, foreign bearer and session cookie fail closed 401.
 			for _, relReq := range []*http.Request{
 				waveReq(tc.method, tc.concretePath, tc.body, "Bearer foreign-scoped-token", ""),
 				func() *http.Request {
@@ -270,12 +264,9 @@ func TestGoal69WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testing.T) 
 			} {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, relReq)
-				if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-					t.Fatalf("foreign credential relay = %d %q, want 200 core relay", rec.Code, rec.Body.String())
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("foreign credential = %d %q, want 401 fail-closed", rec.Code, rec.Body.String())
 				}
-			}
-			if coreHits.Load() != 2 {
-				t.Fatalf("core hits after foreign relays = %d, want 2", coreHits.Load())
 			}
 
 			fam := classifyFamily(tc.concretePath)
@@ -283,19 +274,16 @@ func TestGoal69WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testing.T) 
 			if got := snap.dispatches[fam][viaNative][outcomeLocal503]; got != 4 {
 				t.Errorf("native local_503 (%s) = %d, want 4", fam, got)
 			}
-			if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 2 {
-				t.Errorf("relay core_ok (%s) = %d, want 2", fam, got)
-			}
 			if got := snap.authorizer[fam][decisionAllow]; got != 4 {
 				t.Errorf("authorizer allow (%s) = %d, want 4", fam, got)
 			}
 
 			// 4. Empty apiKey still returns 401 when flag is ON.
-			emptySrv := NewServer(core.URL, "").WithWaveCompute(tc.lane, true)
+			emptySrv := NewServer("").WithWaveCompute(tc.lane, true)
 			rec := httptest.NewRecorder()
 			emptySrv.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
-			if rec.Code != http.StatusUnauthorized || coreHits.Load() != 2 {
-				t.Fatalf("empty apiKey status=%d hits=%d, want 401 and no core hit", rec.Code, coreHits.Load())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("empty apiKey status=%d, want 401", rec.Code)
 			}
 		})
 	}
@@ -307,7 +295,6 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 	for _, tc := range goal69WaveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 			var localHits atomic.Int64
 			local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				localHits.Add(1)
@@ -316,7 +303,7 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 				_, _ = w.Write([]byte(`{"local":true}`))
 			})
 
-			srv := NewServer(core.URL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, local)
 			h := srv.Handler(DefaultV0Sunset)
@@ -328,16 +315,16 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 					t.Fatalf("wired %s = %d %q, want 200 local", path, rec.Code, rec.Body.String())
 				}
 			}
-			if coreHits.Load() != 0 || localHits.Load() != 3 {
-				t.Fatalf("wired hits core=%d local=%d, want 0 and 3", coreHits.Load(), localHits.Load())
+			if localHits.Load() != 3 {
+				t.Fatalf("wired local=%d, want 3", localHits.Load())
 			}
 
-			// Unconfigured core origin and deny branch fail closed without touching handler.
-			noOrigin := NewServer("", skeletonTestKey).WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, local)
+			// Unready lane and deny branch fail closed without touching handler.
+			unready := NewServer(skeletonTestKey).WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, local).WithWaveComputeReady(tc.lane, false)
 			rec := httptest.NewRecorder()
-			noOrigin.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
-			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
-				t.Errorf("%s unset origin = %d %q, want core-unset 503", tc.lane, rec.Code, rec.Body.String())
+			unready.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s unready = %d %q, want unconfigured 503", tc.lane, rec.Code, rec.Body.String())
 			}
 
 			idx := mustWaveComputeLaneIndex(tc.lane)
@@ -347,15 +334,13 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 				t.Errorf("%s deny = %d %q, want 403 %q", tc.lane, denyRec.Code, denyRec.Body.String(), tc.denyMessage)
 			}
 			if localHits.Load() != 3 {
-				t.Errorf("%s handler called on unset-origin/deny: hits=%d, want 3", tc.lane, localHits.Load())
+				t.Errorf("%s handler called on unready/deny: hits=%d, want 3", tc.lane, localHits.Load())
 			}
 		})
 	}
 
-	// Non-target sibling routes across G2, D4, LeafB, and Entity waves
-	// remain on their untouched core forwards even when all 40 Wave flags are ON.
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
-	allOn := NewServer(core.URL, skeletonTestKey)
+	// Non-target sibling routes fail closed locally even when all Wave flags are ON.
+	allOn := NewServer(skeletonTestKey)
 	for _, lane := range WaveComputeLanes() {
 		allOn.WithWaveCompute(lane, true)
 	}
@@ -375,11 +360,8 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 	for _, sib := range siblings {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, waveReq(sib.method, sib.path, sib.body, "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Errorf("sibling %s %s = %d %q, want untouched core forward", sib.method, sib.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("sibling %s %s = %d %q, want fail-closed local 503", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
-	}
-	if coreHits.Load() != int64(len(siblings)) {
-		t.Errorf("sibling core hits = %d, want %d", coreHits.Load(), len(siblings))
 	}
 }

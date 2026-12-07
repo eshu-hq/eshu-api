@@ -43,7 +43,7 @@ func TestApplyEcosystemComputeOffReadsOnlyFlag(t *testing.T) {
 	vars[api.EcosystemComputeEnvVar] = ""
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyEcosystemCompute(srv, env.get, "key", graph, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -63,7 +63,7 @@ func TestApplyEcosystemComputeProfileValidation(t *testing.T) {
 	t.Parallel()
 
 	for _, bad := range []string{"local_lightweight", "staging", "dev"} {
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		get := bootEnv(ecosystemEnv(map[string]string{g2PureQueryProfileEnv: bad}))
 		graph := newGraphReadRuntime(&boot{}, get)
 		err := applyEcosystemCompute(srv, get, "key", graph, nil)
@@ -79,7 +79,7 @@ func TestApplyEcosystemComputeProfileValidation(t *testing.T) {
 	b := &boot{}
 	get := bootEnv(ecosystemEnv(map[string]string{g2PureQueryProfileEnv: " production "}))
 	graph, _ := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyEcosystemCompute(srv, get, "key", graph, nil); err != nil {
 		t.Fatalf("trimmed production profile err = %v, want nil", err)
 	}
@@ -93,7 +93,7 @@ func TestApplyEcosystemComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 	get := bootEnv(ecosystemEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyEcosystemCompute(srv, get, "", graph, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want boot with lane unmounted", err)
 	}
@@ -113,7 +113,7 @@ func TestApplyEcosystemComputeRefusesInvalidGraphAndOpenError(t *testing.T) {
 
 	get := bootEnv(ecosystemEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyEcosystemCompute(srv, get, "key", graph, nil)
 	if err == nil || !strings.Contains(err.Error(), api.EcosystemComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("invalid config err = %v, want refusal under %s without leaking password", err, api.EcosystemComputeEnvVar)
@@ -136,11 +136,11 @@ func TestApplyEcosystemComputeRefusesInvalidGraphAndOpenError(t *testing.T) {
 func TestApplyEcosystemComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 	get := bootEnv(map[string]string{api.EcosystemComputeEnvVar: "1"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyEcosystemCompute(srv, get, "key", graph, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want degraded boot", err)
 	}
@@ -181,7 +181,7 @@ func TestApplyEcosystemComputeWiresGraphReadyZeroPGAndSharesRuntime(t *testing.T
 	get := bootEnv(vars)
 	graph := newGraphReadRuntime(b, get)
 	chains := &supplyChainChainSource{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	var logs bytes.Buffer
 
 	if err := applyGraphEntitiesCompute(srv, get, "key", graph, chains, discardLog()); err != nil {
@@ -229,7 +229,7 @@ func TestApplyEcosystemComputeWiresForEcosystemLaneAndNoFulltextGoroutine(t *tes
 	}))
 	fake := &fakeGraphFactory{rows: []map[string]any{{"c": int64(3)}}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyEcosystemCompute(srv, get, "key", graph, discardLog()); err != nil {
 		t.Fatalf("applyEcosystemCompute: %v", err)
 	}
@@ -293,8 +293,8 @@ func TestApplyWave5LanesRefusesEcosystemNonProductionProfile(t *testing.T) {
 	t.Setenv(api.EcosystemComputeEnvVar, "1")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 
-	srv := newServer("https://core:8443", "key", discardLog())
-	apiSrv := api.NewServer("https://core:8443", "key")
+	srv := newServer("key", discardLog())
+	apiSrv := api.NewServer("key")
 	b := &boot{api: apiSrv}
 	err := srv.applyWave5Lanes(b, apiSrv, newGraphReadRuntime(b, func(string) string { return "" }))
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {

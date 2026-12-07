@@ -143,11 +143,8 @@ func TestAdminMutationOffRollbackRelaysForEveryOp(t *testing.T) {
 			rig.srv.WithAdminMutationHandler(op, fake.handler()).WithAdminMutationAuthContext(adminMutationTestInject)
 
 			off := serveAdminMutation(rig.handler, method, target, strings.NewReader(`{"reason":"r"}`), nil)
-			if off.Code != http.StatusAccepted || off.Body.String() != rig.core.body || off.Header().Get("X-Core") != "1" {
-				t.Fatalf("%s %s OFF = %d %q, want the relayed core answer", op, target, off.Code, off.Body.String())
-			}
-			if rig.counter.Calls() != 1 || fake.callCount() != 0 {
-				t.Fatalf("%s %s OFF: core calls %d, handler calls %d; want 1, 0", op, target, rig.counter.Calls(), fake.callCount())
+			if off.Code != http.StatusServiceUnavailable {
+				t.Fatalf("%s %s OFF = %d %q, want fail-closed local 503", op, target, off.Code, off.Body.String())
 			}
 
 			rig.srv.WithAdminMutationCompute(op, true)
@@ -155,15 +152,12 @@ func TestAdminMutationOffRollbackRelaysForEveryOp(t *testing.T) {
 			if on.Code != http.StatusCreated || on.Body.String() != `{"local":true}` {
 				t.Fatalf("%s %s ON = %d %q, want the local answer", op, target, on.Code, on.Body.String())
 			}
-			if rig.counter.Calls() != 1 || fake.callCount() != 1 {
-				t.Fatalf("%s %s ON: core calls %d, handler calls %d; want 1, 1", op, target, rig.counter.Calls(), fake.callCount())
-			}
 
 			rig.srv.WithAdminMutationCompute(op, false)
 			back := serveAdminMutation(rig.handler, method, target, strings.NewReader(`{"reason":"r"}`), nil)
-			if back.Code != off.Code || back.Body.String() != off.Body.String() || rig.counter.Calls() != 2 || fake.callCount() != 1 {
-				t.Errorf("%s %s rollback = %d %q (core %d, handler %d), want the OFF answer", op, target,
-					back.Code, back.Body.String(), rig.counter.Calls(), fake.callCount())
+			if back.Code != off.Code || back.Body.String() != off.Body.String() || fake.callCount() != 1 {
+				t.Fatalf("%s %s rollback = %d %q (handler %d), want same 503 and handler 1",
+					op, target, back.Code, back.Body.String(), fake.callCount())
 			}
 		}
 	}
@@ -229,9 +223,6 @@ func TestAdminMutationOnUnconfiguredAnswersLocal503(t *testing.T) {
 					}
 				}
 			}
-			if rig.counter.Calls() != 0 || fake.callCount() != 0 {
-				t.Fatalf("%s %s: core calls %d, handler calls %d; want 0, 0", cause, op, rig.counter.Calls(), fake.callCount())
-			}
 		}
 	}
 }
@@ -269,9 +260,6 @@ func TestAdminMutationOnConfiguredPassesThrough(t *testing.T) {
 				break
 			}
 		}
-		if rig.counter.Calls() != 0 {
-			t.Errorf("%s: core calls %d, want 0", op, rig.counter.Calls())
-		}
 	}
 }
 
@@ -304,9 +292,6 @@ func TestAdminMutationOnKeepsSharedKeyGate(t *testing.T) {
 				t.Fatalf("%s %s: ON %d %q, OFF %d %q; want identical 401s", op, name, on.Code, on.Body.String(), off.Code, off.Body.String())
 			}
 		}
-		if rig.counter.Calls() != 0 || fake.callCount() != 0 {
-			t.Fatalf("%s: core calls %d, handler calls %d; want 0, 0", op, rig.counter.Calls(), fake.callCount())
-		}
 		if ok := serveAdminMutation(rig.handler, method, path, strings.NewReader(`{}`), nil); ok.Code != http.StatusOK || fake.callCount() != 1 {
 			t.Fatalf("%s valid key = %d with handler calls %d, want 200 and 1", op, ok.Code, fake.callCount())
 		}
@@ -326,35 +311,35 @@ func TestAdminMutationLaneIsolation(t *testing.T) {
 		WithAdminMutationHandler(AdminMutationReplay, replay.handler()).
 		WithAdminMutationHandler(AdminMutationReopen, reopen.handler())
 
-	if rec := serveAdminMutation(rig.handler, http.MethodPost, "/api/v0/admin/reopen", strings.NewReader(`{}`), nil); rec.Body.String() != rig.core.body {
-		t.Fatalf("reopen with replay ON = %q, want the core forward", rec.Body.String())
+	if rec := serveAdminMutation(rig.handler, http.MethodPost, "/api/v0/admin/reopen", strings.NewReader(`{}`), nil); rec.Code != http.StatusServiceUnavailable || reopen.callCount() != 0 {
+		t.Fatalf("reopen with replay ON = %d %q (reopen calls %d), want fail-closed local 503", rec.Code, rec.Body.String(), reopen.callCount())
 	}
 	if rec := serveAdminMutation(rig.handler, http.MethodPost, "/api/v0/admin/replay", strings.NewReader(`{}`), nil); rec.Body.String() != "local" {
 		t.Fatalf("replay ON = %q, want local", rec.Body.String())
 	}
-	if rig.counter.Calls() != 1 || replay.callCount() != 1 || reopen.callCount() != 0 {
-		t.Fatalf("core %d, replay %d, reopen %d; want 1, 1, 0", rig.counter.Calls(), replay.callCount(), reopen.callCount())
-	}
 }
 
-// TestAdminMutationCoreUnsetMatchesLegacy503 pins step (a): with no
-// core origin the ON lane answers the legacy 503 bytes and never runs
-// the handler.
-func TestAdminMutationCoreUnsetMatchesLegacy503(t *testing.T) {
+// TestAdminMutationUnwiredMatchesLegacy503 pins that an unwired ON lane
+// fails closed locally with 503 backend_unavailable unconfigured, just
+// like OFF.
+func TestAdminMutationUnwiredMatchesLegacy503(t *testing.T) {
 	t.Parallel()
 
 	for _, op := range AdminMutationOps() {
-		srv := NewServer("", skeletonTestKey)
-		fake := &adminMutationFake{status: http.StatusOK}
-		srv.WithAdminMutationHandler(op, fake.handler()).WithAdminMutationAuthContext(adminMutationTestInject)
+		srv := NewServer(skeletonTestKey).WithAdminMutationAuthContext(adminMutationTestInject)
 		handler := srv.Handler(DefaultV0Sunset)
 		route, _ := adminMutationRoute(op)
 		method, path := adminMutationPath(route)
 		off := serveAdminMutation(handler, method, path, strings.NewReader(`{}`), nil)
 		srv.WithAdminMutationCompute(op, true)
 		on := serveAdminMutation(handler, method, path, strings.NewReader(`{}`), nil)
-		if on.Code != http.StatusServiceUnavailable || on.Code != off.Code || on.Body.String() != off.Body.String() || fake.callCount() != 0 {
-			t.Fatalf("%s: ON %d %q, OFF %d %q, handler %d; want identical 503s and no call", op, on.Code, on.Body.String(), off.Code, off.Body.String(), fake.callCount())
+		offCode, offReason := adminMutationUnconfiguredReason(t, off.Body.Bytes(), false)
+		onCode, onReason := adminMutationUnconfiguredReason(t, on.Body.Bytes(), false)
+		if on.Code != http.StatusServiceUnavailable || off.Code != http.StatusServiceUnavailable ||
+			onCode != backendUnavailableCode || offCode != backendUnavailableCode ||
+			onReason != reasonUnconfigured || offReason != reasonUnconfigured {
+			t.Fatalf("%s: ON %d (%s/%s), OFF %d (%s/%s); want 503 backend_unavailable unconfigured",
+				op, on.Code, onCode, onReason, off.Code, offCode, offReason)
 		}
 	}
 }
@@ -364,7 +349,7 @@ func TestAdminMutationCoreUnsetMatchesLegacy503(t *testing.T) {
 func TestAdminMutationUnknownRouteKeepsLegacy(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithAdminMutationAuthContext(adminMutationTestInject)
+	srv := NewServer(skeletonTestKey).WithAdminMutationAuthContext(adminMutationTestInject)
 	for _, op := range AdminMutationOps() {
 		srv.WithAdminMutationCompute(op, true)
 	}
@@ -384,7 +369,7 @@ func TestAdminMutationUnknownRouteKeepsLegacy(t *testing.T) {
 func TestAdminMutationSettersPanicOnUnknownOp(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	for name, set := range map[string]func(){
 		"compute": func() { srv.WithAdminMutationCompute("nope", true) },
 		"handler": func() { srv.WithAdminMutationHandler("nope", http.NotFoundHandler()) },

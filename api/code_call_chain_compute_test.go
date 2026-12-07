@@ -102,7 +102,7 @@ func codeCallChainLaneHandler(t *testing.T, graph *callChainGraph) http.Handler 
 // production handler behind the registered code-graph wave (gate
 // plus per-entry terminal). A nil handler leaves the lane
 // unconfigured.
-func codeCallChainServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeCallChainServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -112,12 +112,11 @@ func codeCallChainServer(t *testing.T, handler http.Handler, tel *Telemetry) (*S
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeCallChainCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeCallChainCompute(true)
 	if handler != nil {
 		srv.WithCodeCallChainHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeCallChainReferenceAnswer is what the pinned coreserve
@@ -196,7 +195,7 @@ func TestCodeCallChainOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainEmptyGraph()
-	_, lane, core, counter := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
+	_, lane, core := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -220,7 +219,6 @@ func TestCodeCallChainOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "call-chain ON success")
 
 	slash := httptest.NewRecorder()
 	lane.ServeHTTP(slash, codeFlowCfgRequest(codeCallChainPath+"/", codeCallChainCanonicalBody, ""))
@@ -236,29 +234,26 @@ func TestCodeCallChainOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainEmptyGraph()
-	srv, lane, core, counter := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
+	srv, lane, core := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
 	srv.WithCodeCallChainCompute(false)
 
 	off := httptest.NewRecorder()
 	lane.ServeHTTP(off, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.runs.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph statements %d; want 1, 1, 0", core.hits, counter.Calls(), graph.runs.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeCallChainCompute(true)
 	on := httptest.NewRecorder()
 	lane.ServeHTTP(on, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 1 {
+	if on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeCallChainCompute(false)
 	back := httptest.NewRecorder()
 	lane.ServeHTTP(back, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.runs.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.runs.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, graph statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.runs.Load())
 	}
 }
@@ -271,7 +266,7 @@ func TestCodeCallChainOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeCallChainOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, lane, core, _ := codeCallChainServer(t, nil, nil)
+	_, lane, core := codeCallChainServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -307,7 +302,7 @@ func TestCodeCallChainNilContentServesDegraded(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainEmptyGraph()
-	_, lane, _, _ := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
+	_, lane, _ := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
 	before := graph.runs.Load()
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, EnvelopeMIME))
@@ -327,7 +322,7 @@ func TestCodeCallChainGraphErrorStaysLocal(t *testing.T) {
 	t.Parallel()
 
 	graph := &callChainGraph{err: errors.New("call-chain probe: backend exploded")}
-	_, lane, core, counter := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
+	_, lane, core := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, EnvelopeMIME))
 
@@ -349,7 +344,6 @@ func TestCodeCallChainGraphErrorStaysLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("graph error: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "call-chain graph error")
 }
 
 // TestCodeCallChainProofRead is the P-READ proof for the call-chain
@@ -359,12 +353,11 @@ func TestCodeCallChainProofRead(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainEmptyGraph()
-	srv, lane, _, _ := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
-	counter := InstallCoreCallCounter(srv)
+	_, lane, _ := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, lane)
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "call-chain local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeCallChainPath, Credential: "valid", Body: codeCallChainCanonicalBody}},
@@ -390,7 +383,7 @@ func TestCodeCallChainBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeCallChainServer(t, silent, tel)
+	srv, _, core := codeCallChainServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, "").WithContext(ctx)
@@ -423,7 +416,7 @@ func TestCodeCallChainBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeCallChainUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, lane, _, _ := codeCallChainServer(t, nil, nil)
+	_, lane, _ := codeCallChainServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable {
@@ -446,7 +439,7 @@ func TestCodeCallChainDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainEmptyGraph()
-	srv, _, core, _ := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
+	srv, _, core := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeCallChainLocalAs(rec, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeGraphFamilyDenyMessage) {
@@ -464,7 +457,7 @@ func TestCodeCallChainOnFilesLocalOutcome(t *testing.T) {
 
 	graph := callChainEmptyGraph()
 	tel := NewTelemetry(nil)
-	_, lane, _, _ := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), tel)
+	_, lane, _ := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), tel)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
 	if rec.Code != http.StatusOK {

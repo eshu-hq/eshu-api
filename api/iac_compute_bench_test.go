@@ -24,7 +24,7 @@ import (
 func BenchmarkIaCFindingsLocalRead(b *testing.B) {
 	for _, in := range iacValidRequests() {
 		b.Run(in.name, func(b *testing.B) {
-			_, handler, core, _ := iacServer(b, iacSeededMux(b, iacSeed(), &iacGraphFake{}), true, true)
+			_, handler, core := iacServer(b, iacSeededMux(b, iacSeed(), &iacGraphFake{}), true, true)
 			if rec := serveIaC(handler, in, "", nil); rec.Code != http.StatusOK || core.hits != 0 {
 				b.Fatalf("warmup local = %d with %d core hits, want the local 200", rec.Code, core.hits)
 			}
@@ -45,7 +45,7 @@ func BenchmarkIaCFindingsRelayRead(b *testing.B) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(b, core.handler())
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			if rec := serveIaC(handler, in, "", nil); rec.Code != http.StatusOK || core.hits != 1 {
 				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 			}

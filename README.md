@@ -3,24 +3,23 @@
 Status: pre-release. You can build and run it today, but it isn't the
 service carrying live production traffic yet.
 
-`eshu-api` is Eshu's HTTP front door. It checks who's calling, works out
-where the request goes, and hands it to the Eshu core. The core keeps the
-graph (a map of things and how they connect) and all the durable data.
-This repo owns only the HTTP layer: routing, auth, `/api/v0/` and
-`/api/v1/` handling, and the request and response shapes under
-`contracts/`. It never opens a database table or queue itself. Everything
-crosses to the core over HTTP, which is what lets the two parts release
-on their own schedule.
+`eshu-api` is Eshu's standalone HTTP API server. It authenticates
+callers, resolves versioned routing and OpenAPI/contract shapes, and
+executes all supported operations locally through the pinned
+`coreserve`/`apilib` compute lanes (with zero outbound HTTP relay to a
+core process). Any unconfigured or disabled compute lane fails closed
+locally with `503 backend_unavailable`. It serves `/api/v0/` and
+`/api/v1/` over `/health`, `/readyz`, and `/metrics`.
 
 ```mermaid
 flowchart LR
     U[You or your app] -->|HTTP| A[eshu-api<br/>this repo]
-    A -->|HTTP dispatch| C[Eshu core]
-    C --> G[(Graph and durable stores)]
+    A -->|local compute lanes| G[(Graph and Postgres stores)]
 ```
 
-In words: you send a request here first. We check it, pass it to the
-core, and hand the core's reply back to you.
+In words: you send an HTTP request here. `eshu-api` authenticates and
+routes it, runs the configured compute lane locally against the backing
+stores, and returns the versioned response.
 
 ## Is this the repo you want?
 
@@ -36,21 +35,23 @@ the whole stack (see
 
 ## Quickstart
 
-You'll need Go 1.26.11 (see `go.mod`) and a running core to point at.
+You'll need Go 1.26.11 (see `go.mod`).
 
 ```bash
 go build -o /tmp/eshu-api ./cmd/eshu-api
-ESHU_API_KEY='change-me' /tmp/eshu-api --core-base-url http://localhost:8443
+ESHU_API_KEY='change-me' /tmp/eshu-api --addr :8080
 curl -s http://localhost:8080/health
 curl -s http://localhost:8080/readyz
 ```
 
-`--core-base-url` is required, so swap in your own core address. If
-things are up, `/readyz` answers `{"service":"eshu-api","probe":"readyz","status":"ok"}`
-and `/health` lists the contract versions this build serves. Both probes
-work without a token. Most `/api/*` calls need your Bearer token, though
-a handful of setup, login, and docs routes stay public by design. The
-full list lives in [Configuration](docs/reference/configuration.md).
+`/readyz` answers `{"service":"eshu-api","probe":"readyz","status":"ok"}`
+(or pings the `auth_session` and `auth_audit` pools when
+`ESHU_API_UNIFIED_AUTH=1` is wired) and `/health` lists the contract
+versions this build serves. Both probes work without a token. Most
+`/api/*` calls need a valid Bearer token or session cookie (when
+`ESHU_API_UNIFIED_AUTH=1`), though setup, login, and docs routes stay
+public by design. The full list lives in
+[Configuration](docs/reference/configuration.md).
 
 ## Documentation
 

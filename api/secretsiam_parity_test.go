@@ -107,7 +107,7 @@ func runSecretsIAMDifferential(t *testing.T, label string, fake *secretsIAMFakeD
 // a graph). Every server reports both stores ready.
 func runSecretsIAMLibraryDifferential(t *testing.T, label string, library http.Handler, inputs []secretsIAMParityInput, headers map[string]string, wantLocal bool) {
 	t.Helper()
-	srv, handler, _, _ := secretsIAMServer(t, library, true)
+	srv, handler, _ := secretsIAMServer(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -118,8 +118,7 @@ func runSecretsIAMLibraryDifferential(t *testing.T, label string, library http.H
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
-	fwdCounter := InstallCoreCallCounter(fwd)
+	fwd := NewServer(skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 
 	for _, in := range inputs {
@@ -131,24 +130,23 @@ func runSecretsIAMLibraryDifferential(t *testing.T, label string, library http.H
 				assertRepositoriesParity(t, name+"/standalone", got, want)
 			}
 			fwd.WithFindingsFlags(FindingsFlags{})
-			before, beforeCounted := coreHits.callCount(), fwdCounter.Calls()
 			off := serveSecretsIAMIdentical(fwdHandler, in.target, accept, headers)
-			if got := coreHits.callCount(); got != before+1 {
-				t.Errorf("%s: OFF leg core-origin hits %d -> %d, want exactly one forward", name, before, got)
-			}
 			fwd.WithFindingsFlags(FindingsFlags{SecretsIAM: true})
 			on := serveSecretsIAMIdentical(fwdHandler, in.target, accept, headers)
-			onHits := coreHits.callCount() - (before + 1)
-			if wantLocal && onHits != 0 {
-				t.Errorf("%s: ON leg core-origin hits = %d, want no core contact", name, onHits)
+			if hits := coreHits.callCount(); hits != 0 {
+				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)
 			}
-			if !wantLocal && onHits != 1 {
-				t.Errorf("%s: ON leg core-origin hits = %d, want the explicit relay", name, onHits)
+			if wantLocal {
+				want := serveSecretsIAMIdentical(standalone, in.target, accept, headers)
+				if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+					t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+				}
+				assertRepositoriesParity(t, name+"/re-enabled", on, want)
+			} else {
+				if off.Code != http.StatusUnauthorized || on.Code != http.StatusUnauthorized {
+					t.Errorf("%s: foreign creds OFF=%d ON=%d, want 401/401", name, off.Code, on.Code)
+				}
 			}
-			if !wantLocal && fwdCounter.Calls()-beforeCounted != 2 {
-				t.Errorf("%s: counted core calls = %d, want 2 (OFF forward and ON relay)", name, fwdCounter.Calls()-beforeCounted)
-			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
 		}
 	}
 }
@@ -173,7 +171,7 @@ func TestSecretsIAMParityStatusClasses(t *testing.T) {
 	t.Parallel()
 
 	library := secretsIAMSeededMux(t, secretsIAMSeed())
-	_, handler, _, _ := secretsIAMServer(t, library, true)
+	_, handler, _ := secretsIAMServer(t, library, true)
 	for target, want := range map[string]struct {
 		code int
 		body string
@@ -213,7 +211,7 @@ func TestSecretsIAMParityEmptyAndFailure(t *testing.T) {
 	runSecretsIAMDifferential(t, "decode-failure", secretsIAMMalformedSeed(), inputs, nil, true)
 
 	library := secretsIAMSeededMux(t, &secretsIAMFakeDB{fail: true})
-	_, handler, _, _ := secretsIAMServer(t, library, true)
+	_, handler, _ := secretsIAMServer(t, library, true)
 	for _, in := range inputs {
 		rec := serveSecretsIAMIdentical(handler, in.target, "", nil)
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "query failed") {
@@ -224,7 +222,7 @@ func TestSecretsIAMParityEmptyAndFailure(t *testing.T) {
 		}
 	}
 	empty := secretsIAMSeededMux(t, &secretsIAMFakeDB{})
-	_, handler, _, _ = secretsIAMServer(t, empty, true)
+	_, handler, _ = secretsIAMServer(t, empty, true)
 	if rec := serveSecretsIAMIdentical(handler, inputs[3].target, "", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "[]") {
 		t.Errorf("empty page = %d %q, want a 200 with an empty list", rec.Code, rec.Body.String())
 	}

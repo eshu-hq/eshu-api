@@ -59,7 +59,7 @@ func newTestServicesReaderRuntime(t *testing.T, getenv func(string) string) (*se
 	b := &boot{}
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	rt := newServicesReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
 	rt.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
@@ -87,7 +87,7 @@ func TestApplyServicesComputeOffReadsOnlyFlag(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingServicesSource{reader: &servicesReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyServicesCompute(srv, env.get, "key", graph, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -106,7 +106,7 @@ func TestApplyServicesComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 	get := bootEnv(servicesEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyServicesCompute(srv, get, "", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want boot with lane unmounted", err)
 	}
@@ -123,7 +123,7 @@ func TestApplyServicesComputeInvalidGraphConfigRefusesBoot(t *testing.T) {
 	vars := servicesEnv(map[string]string{graphread.EnvURI: ":::bogus:::"})
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	src := &countingServicesSource{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyServicesCompute(srv, bootEnv(vars), "key", graph, src.source, nil); err == nil {
 		t.Fatal("invalid graph URI must refuse boot")
 	}
@@ -139,7 +139,7 @@ func TestApplyServicesComputePartialReadinessAnswersLocal503(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	src := &countingServicesSource{reader: &servicesReader{DB: statusFakePool(t, 2)}}
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyServicesCompute(srv, bootEnv(vars), "key", graph, src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("absent graph must not refuse boot: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestApplyServicesComputeMissingReaderAndErrors(t *testing.T) {
 	vars := map[string]string{api.ServicesComputeEnvVar: "true"}
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyServicesCompute(srv, bootEnv(vars), "key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("nil source must not refuse boot: %v", err)
 	}
@@ -338,7 +338,7 @@ func TestServicesReaderRuntimeOpenAndTelemetryErrors(t *testing.T) {
 
 func TestApplyServicesComputeRejectsNonProductionProfile(t *testing.T) {
 	t.Parallel()
-	srv := api.NewServer("http://core.invalid", "k")
+	srv := api.NewServer("k")
 	getenv := bootEnv(map[string]string{
 		api.ServicesComputeEnvVar: "1",
 		g2PureQueryProfileEnv:     "local_lightweight",

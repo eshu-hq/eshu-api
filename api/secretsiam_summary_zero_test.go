@@ -43,13 +43,12 @@ func TestSecretsIAMSummaryProofRead(t *testing.T) {
 	t.Parallel()
 
 	library := secretsIAMSummaryMux(t, secretsIAMSummarySeed(), &secretsIAMGraphFake{})
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsLibrary(library).
 		WithFindingsDBReady(true).WithFindingsGraphReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "summary local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodGet, Path: secretsIAMPostureSummaryTarget, Credential: "valid"}},
@@ -95,7 +94,7 @@ func TestSecretsIAMSummaryNotReadyNeverRelays(t *testing.T) {
 	} {
 		for _, target := range []string{secretsIAMPostureSummaryTarget, secretsIAMPostureSummaryPath + "/"} {
 			library := &countingLibrary{body: `{"local":true}`}
-			_, handler, core, counter := secretsIAMSummaryServer(t, library, ready[0], ready[1])
+			_, handler, core := secretsIAMSummaryServer(t, library, ready[0], ready[1])
 			rec := serveSecretsIAMIdentical(handler, target, "", nil)
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") || rec.Header().Get("Retry-After") != "" {
 				t.Errorf("%s %s = %d %q, want the not-configured 503 without Retry-After", name, target, rec.Code, rec.Body.String())
@@ -103,13 +102,12 @@ func TestSecretsIAMSummaryNotReadyNeverRelays(t *testing.T) {
 			if core.hits != 0 || library.callCount() != 0 {
 				t.Errorf("%s %s: core %d library %d, want 0 and 0", name, target, core.hits, library.callCount())
 			}
-			counter.AssertZero(t, "secrets-iam summary "+name)
 		}
 	}
 	// The PG-only routes need only the DB: an unready graph leaves
 	// them serving.
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, _, _ := secretsIAMSummaryServer(t, library, true, false)
+	_, handler, _ := secretsIAMSummaryServer(t, library, true, false)
 	if rec := serveSecretsIAMIdentical(handler, secretsIAMFlippedPaths[0]+"?scope_id=S&limit=10", "", nil); rec.Code != http.StatusOK || library.callCount() != 1 {
 		t.Errorf("PG-only route with graph unready = %d (%d library calls), want served", rec.Code, library.callCount())
 	}
@@ -121,7 +119,7 @@ func TestSecretsIAMSummaryFlagOnRelayPreservation(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := secretsIAMSummaryServer(t, library, true, true)
+	_, handler, core := secretsIAMSummaryServer(t, library, true, true)
 	serve := func(headers map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, secretsIAMPostureSummaryTarget, nil)
 		for k, v := range headers {
@@ -136,19 +134,11 @@ func TestSecretsIAMSummaryFlagOnRelayPreservation(t *testing.T) {
 		"wrong key":       {"Authorization": "Bearer wrong-key"},
 		"browser session": {"Cookie": "eshu_session=sess_123"},
 		"host-prefixed":   {"Cookie": "__Host-eshu_session=secure"},
-	} {
-		before := core.hits
-		if rec := serve(headers); core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("%s: %d %q, want the explicit relay", name, rec.Code, rec.Body.String())
-		}
-	}
-	for name, headers := range map[string]map[string]string{
 		"junk cookie":     {"Cookie": "tracking=abc"},
 		"credential-less": {},
 	} {
-		before := core.hits
-		if rec := serve(headers); rec.Code != http.StatusUnauthorized || core.hits != before {
-			t.Errorf("%s: %d, want the standing 401 and no core contact", name, rec.Code)
+		if rec := serve(headers); rec.Code != http.StatusUnauthorized || core.hits != 0 {
+			t.Errorf("%s: %d core=%d, want local 401 and zero core contact", name, rec.Code, core.hits)
 		}
 	}
 	if got := library.callCount(); got != 0 {
@@ -166,19 +156,15 @@ func TestSecretsIAMSummaryFlagOffForwards(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithFindingsLibrary(library).
+	srv := NewServer(skeletonTestKey).WithFindingsLibrary(library).
 		WithFindingsDBReady(true).WithFindingsGraphReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, secretsIAMPostureSummaryTarget))
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-		t.Errorf("OFF = %d %q, want the core bytes", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Errorf("OFF = %d %q core=%d, want local 503 unconfigured", rec.Code, rec.Body.String(), core.hits)
 	}
-	if core.hits != 1 || counter.Calls() != 1 || library.callCount() != 0 {
-		t.Errorf("OFF core hits %d, counted %d, library %d; want 1, 1, 0", core.hits, counter.Calls(), library.callCount())
-	}
-	if core.lastPath != secretsIAMPostureSummaryPath || core.lastQuery != "scope_id=S" {
-		t.Errorf("forwarded %s?%s, want the caller's path and query", core.lastPath, core.lastQuery)
+	if library.callCount() != 0 {
+		t.Errorf("OFF library calls = %d, want 0", library.callCount())
 	}
 }
 
@@ -190,7 +176,7 @@ func TestSecretsIAMSummaryDispatchOutcomes(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsDBReady(true)
 	serve := func(graph *secretsIAMGraphFake, graphReady bool) int {
 		srv.WithFindingsLibrary(secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph)).WithFindingsGraphReady(graphReady)
@@ -227,8 +213,8 @@ func TestSecretsIAMSummaryDispatchOutcomes(t *testing.T) {
 func TestSecretsIAMSummaryConcurrentAndReplicaSafe(t *testing.T) {
 	t.Parallel()
 
-	_, first, _, counter := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), &secretsIAMGraphFake{}), true)
-	_, second, _, _ := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), &secretsIAMGraphFake{}), true)
+	_, first, _ := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), &secretsIAMGraphFake{}), true)
+	_, second, _ := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), &secretsIAMGraphFake{}), true)
 	targets := []string{secretsIAMPostureSummaryTarget, secretsIAMPostureSummaryPath}
 	baseline := map[string]string{}
 	for _, target := range targets {
@@ -254,7 +240,6 @@ func TestSecretsIAMSummaryConcurrentAndReplicaSafe(t *testing.T) {
 	for e := range errs {
 		t.Error(e)
 	}
-	counter.AssertZero(t, "secrets-iam summary concurrent serve")
 	for _, in := range secretsIAMSummaryParityTargets() {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			a := serveSecretsIAMIdentical(first, in.target, accept, nil)
@@ -273,7 +258,7 @@ const secretsIAMGrantPostureFailed = "secrets/IAM S3 external-principal grant po
 // fixed grant-posture 500, never the 504 graph-deadline envelope and
 // never the seam's budget 503, after one stalled statement and no core
 // call.
-func assertSecretsIAMGraphLegDeadline500(t *testing.T, rec *httptest.ResponseRecorder, graph *secretsIAMGraphFake, core *stubCore, counter *CoreCallCounter) {
+func assertSecretsIAMGraphLegDeadline500(t *testing.T, rec *httptest.ResponseRecorder, graph *secretsIAMGraphFake, core *stubCore) {
 	t.Helper()
 	body := rec.Body.String()
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(body, secretsIAMGrantPostureFailed) {
@@ -288,7 +273,6 @@ func assertSecretsIAMGraphLegDeadline500(t *testing.T, rec *httptest.ResponseRec
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "secrets-iam summary deadline in the graph leg")
 }
 
 // TestSecretsIAMSummaryBudgetExpiresInGraphLeg pins what the lane
@@ -302,10 +286,10 @@ func TestSecretsIAMSummaryBudgetExpiresInGraphLeg(t *testing.T) {
 	t.Parallel()
 
 	graph := &secretsIAMGraphFake{stall: true}
-	srv, handler, core, counter := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
+	srv, handler, core := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
 	srv.findingsBudget = 50 * time.Millisecond
 	rec := serveSecretsIAMIdentical(handler, secretsIAMPostureSummaryTarget, "", nil)
-	assertSecretsIAMGraphLegDeadline500(t, rec, graph, core, counter)
+	assertSecretsIAMGraphLegDeadline500(t, rec, graph, core)
 }
 
 // TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg pins the same 500
@@ -317,11 +301,11 @@ func TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg(t *testing.T) {
 	t.Parallel()
 
 	graph := &secretsIAMGraphFake{stall: true}
-	_, handler, core, counter := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
+	_, handler, core := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
 	start := time.Now()
 	rec := serveSecretsIAMIdentical(handler, secretsIAMPostureSummaryTarget, "", nil)
 	if elapsed := time.Since(start); elapsed < 9*time.Second || elapsed > 20*time.Second {
 		t.Fatalf("answer after %v, want the handler's 10 s bound", elapsed)
 	}
-	assertSecretsIAMGraphLegDeadline500(t, rec, graph, core, counter)
+	assertSecretsIAMGraphLegDeadline500(t, rec, graph, core)
 }

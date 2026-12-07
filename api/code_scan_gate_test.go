@@ -53,13 +53,13 @@ func TestCodeScanAuthorizerCountersPinned(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeScanAuthedPost(leg.path, leg.body, "application/json"))
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			if got := snap.authorizer[codeScanFamily][decisionAllow]; got != 1 {
@@ -79,7 +79,7 @@ func TestCodeScanAuthorizerCountersPinned(t *testing.T) {
 func TestCodeScanDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	legs := []struct {
 		name string
@@ -153,7 +153,7 @@ func TestCodeScanWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				req := httptest.NewRequest(http.MethodPost, leg.path, strings.NewReader(leg.body))
@@ -163,25 +163,16 @@ func TestCodeScanWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+				if core.hits != 0 {
+					t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 				}
-				if rec.Code != http.StatusOK {
-					t.Errorf("%s: status = %d, want the relayed core 200 (never 401/403/404/409/422/500-invented)", tc.name, rec.Code)
+				if rec.Code != http.StatusUnauthorized {
+					t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != core.body {
-					t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
-				}
-				snap := tel.snapshot()
-				found := false
-				for _, lanes := range snap.dispatches {
+				for fam, lanes := range tel.snapshot().dispatches {
 					if lanes[viaRelay] != nil {
-						found = true
+						t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaRelay])
 					}
-				}
-				if !found {
-					t.Errorf("%s: dispatches = %v, want a relay lane row (never invented)", tc.name, snap.dispatches)
 				}
 			})
 		}
@@ -215,7 +206,7 @@ func TestCodeScanWaveGateEmptyKey401(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, "")
+				srv := NewServer("")
 				handler := srv.Handler(DefaultV0Sunset)
 
 				req := codeScanAuthedPost(target.path, target.body, "application/json")
@@ -259,7 +250,7 @@ func TestCodeScanWaveJunkCookieStays401(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodPost, leg.path, strings.NewReader(leg.body))
@@ -301,7 +292,7 @@ func TestCodeScanWaveCredentiallessStays401(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodPost, leg.path, strings.NewReader(leg.body))
@@ -339,7 +330,7 @@ func TestCodeScanTerminated_DeadCore503SingleAttempt(t *testing.T) {
 			t.Parallel()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer("", skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()

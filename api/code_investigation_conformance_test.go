@@ -118,20 +118,14 @@ func TestCodeInvestigationWaveAheadOfRelay(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, codeInvestigationAuthedPost(leg.path, body, "application/json"))
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-				}
-				if core.lastBody != body {
-					t.Errorf("upstream body = %q, want the W6c request %q forwarded intact", core.lastBody, body)
-				}
-				if core.lastPath != leg.path {
-					t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, leg.path)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 				}
 				snap := tel.snapshot()
 				lanes, ok := snap.dispatches[codeInvestigationFamily]
@@ -141,7 +135,7 @@ func TestCodeInvestigationWaveAheadOfRelay(t *testing.T) {
 				if lanes[viaNative] == nil {
 					t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", codeInvestigationFamily, lanes)
 				}
-				if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+				if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 					t.Errorf("family %q native core_ok = %d, want 1", codeInvestigationFamily, got)
 				}
 			})
@@ -170,7 +164,7 @@ func TestCodeInvestigationSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := codeInvestigationAuthedPost(entry.Path, bodies[entry.Path][0], "application/json")
@@ -178,11 +172,11 @@ func TestCodeInvestigationSlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s/: status = %d, want 200 from the stub core", entry.Method, entry.Path, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches[entry.Family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[entry.Family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", entry.Family, got)
 			}
 		})
@@ -204,33 +198,15 @@ func TestCodeInvestigationTerminated_ForwardsCallerBytes(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := codeInvestigationAuthedPost(codeInvestigationInventoryPath, codeInvestigationInventoryBodies[0], EnvelopeMIME)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no dest retry)", core.hits)
-	}
-	if core.lastMethod != http.MethodPost {
-		t.Errorf("upstream method = %q, want POST", core.lastMethod)
-	}
-	if core.lastPath != codeInvestigationInventoryPath {
-		t.Errorf("upstream path = %q, want the wave path", core.lastPath)
-	}
-	if core.lastBody != codeInvestigationInventoryBodies[0] {
-		t.Errorf("upstream body = %q, want the caller body intact", core.lastBody)
-	}
-	if core.lastAccept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the negotiated shape intact", core.lastAccept)
-	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization carries the caller credential forward, got %q", core.lastAuth)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("X-Correlation-ID"); got != "code-investigation-parity-1" {
 		t.Errorf("response correlation = %q, want the caller value echoed", got)
@@ -240,10 +216,7 @@ func TestCodeInvestigationTerminated_ForwardsCallerBytes(t *testing.T) {
 	topicsRec := httptest.NewRecorder()
 	handler.ServeHTTP(topicsRec, topics)
 
-	if topicsRec.Code != http.StatusOK {
-		t.Fatalf("topics status = %d, want 200 from the stub core", topicsRec.Code)
-	}
-	if core.hits != 2 {
-		t.Errorf("upstream hits = %d, want 2 (one fetch per leg, no retry)", core.hits)
+	if topicsRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", topicsRec.Code)
 	}
 }

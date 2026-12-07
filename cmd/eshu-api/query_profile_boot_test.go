@@ -67,7 +67,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "impact",
 			flag: api.ImpactComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyImpactCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
@@ -75,7 +75,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "repositories",
 			flag: api.RepositoriesComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
@@ -83,7 +83,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "catalog",
 			flag: api.CatalogComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
@@ -91,7 +91,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "code_call_chain",
 			flag: api.CodeCallChainComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyCodeCallChainCompute(srv, get, nil, discard)
 			},
 		},
@@ -99,7 +99,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "code_routes_callers",
 			flag: api.CodeRoutesCallersComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyCodeRouteCallersCompute(srv, get, nil, discard)
 			},
 		},
@@ -107,7 +107,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "code_call_graph_metrics",
 			flag: api.CodeCallGraphMetricsComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyCodeCallGraphMetricsCompute(srv, get, nil, discard)
 			},
 		},
@@ -115,7 +115,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "code_imports_investigate",
 			flag: api.CodeScanImportsInvestigateComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyCodeImportsInvestigateCompute(srv, get, nil, discard)
 			},
 		},
@@ -123,7 +123,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "capabilities",
 			flag: api.CapabilitiesComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyCapabilitiesCompute(srv, get, "", nil, discard)
 			},
 		},
@@ -131,7 +131,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "codeowners",
 			flag: api.CodeownersComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyCodeownersCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
@@ -139,7 +139,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "compare",
 			flag: api.CompareComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyCompareCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
@@ -147,7 +147,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "correlations_kubernetes",
 			flag: api.KubernetesComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
@@ -157,7 +157,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "correlations_observability",
 			flag: api.ObservabilityComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
@@ -167,7 +167,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "dependencies",
 			flag: api.DependenciesComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyDependenciesCompute(srv, get, "", nil, nil, discard)
 			},
 		},
@@ -175,7 +175,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "findings",
 			flag: api.SecretsIAMComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyFindingsLanes(&boot{}, srv, get, "", nil, nil, discard)
 			},
 		},
@@ -183,7 +183,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "graph_entities",
 			flag: api.GraphEntitiesComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyGraphEntitiesCompute(srv, get, "", nil, nil, discard)
 			},
 		},
@@ -191,7 +191,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "package_registry",
 			flag: api.PackageRegistryComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyPackageRegistryCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
@@ -199,7 +199,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "runtime_declarations",
 			flag: api.RuntimeDeclarationsComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
@@ -209,7 +209,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "status",
 			flag: api.StatusComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applyStatusCompute(srv, get, "", nil, discard)
 			},
 		},
@@ -217,7 +217,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "supply_chain",
 			flag: api.SupplyChainComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applySupplyChainCompute(srv, get, "", nil, discard)
 			},
 		},
@@ -225,7 +225,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			name: "supply_chain_suppression",
 			flag: api.SupplyChainSuppressionComputeEnvVar,
 			apply: func(get func(string) string) error {
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				return applySupplyChainSuppressionCompute(srv, get, "", nil, nil, discard)
 			},
 		},

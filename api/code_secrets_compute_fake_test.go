@@ -182,7 +182,7 @@ func codeSecretsScriptedHandler(t *testing.T, ready bool, rows []codeSecretsRow,
 // codeSecretsServer builds a server with the lane ON over handler,
 // a live stub core, and a counting transport, returning the
 // production handler. A nil handler leaves the lane unconfigured.
-func codeSecretsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeSecretsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -192,12 +192,11 @@ func codeSecretsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Ser
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeSecretsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeSecretsCompute(true)
 	if handler != nil {
 		srv.WithCodeSecretsHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeSecretsRequest builds one shared-key POST.

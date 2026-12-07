@@ -65,10 +65,7 @@ func d8Spellings() []struct {
 func TestD8Native_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range d8Spellings() {
@@ -129,7 +126,7 @@ func TestD8Native_BothSpellingsWriteThrough(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		var req *http.Request
@@ -141,12 +138,11 @@ func TestD8Native_BothSpellingsWriteThrough(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != spelling.path {
-			t.Errorf("%s %q: hits = %d lastPath = %q, want the native route to forward as spelled",
-				spelling.method, spelling.path, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s %q: status = %d, want relayed 200", spelling.method, spelling.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 }
@@ -163,9 +159,7 @@ func TestD8Native_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, "/api/v0/auth/local/api-tokens")
@@ -173,9 +167,6 @@ func TestD8Native_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -208,15 +199,7 @@ func TestD8Native_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(500 * time.Millisecond)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer slow.Close()
-
-			srv := NewServer(slow.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -233,9 +216,6 @@ func TestD8Native_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", rec.Code)
 			}
@@ -268,7 +248,7 @@ func TestD8Native_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
@@ -281,13 +261,13 @@ func TestD8Native_ParallelProbe(t *testing.T) {
 			req := authedRequest(http.MethodPost, "/api/v0/auth/local/api-tokens")
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				failures[i] = fmt.Sprintf("caller %d: status = %d, want 200", i, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				failures[i] = fmt.Sprintf("caller %d: status = %d, want 503", i, rec.Code)
 				return
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if !strings.Contains(string(body), `"status":"created"`) {
-				failures[i] = fmt.Sprintf("caller %d: body = %q, want the relayed core bytes", i, body)
+			if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+				failures[i] = fmt.Sprintf("caller %d: body = %q, want unconfigured 503", i, body)
 			}
 		}(i)
 	}
@@ -298,8 +278,8 @@ func TestD8Native_ParallelProbe(t *testing.T) {
 			t.Error(failure)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one write-through per caller, no retry)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -317,7 +297,7 @@ func TestD8Native_V1AliasOrderingUnchanged(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	gated := authedRequest(http.MethodPost, "/api/v1/auth/local/bootstrap")
@@ -325,28 +305,28 @@ func TestD8Native_V1AliasOrderingUnchanged(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, gated)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/local/bootstrap" {
-		t.Errorf("gated: hits = %d path = %q, want alias rewrite to the native v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("gated: hits = %d, want 0", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("gated: Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("gated: status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("gated: status = %d, want fail-closed 503", rec.Code)
 	}
 
 	public := httptest.NewRequest(http.MethodPost, "/api/v1/auth/local/login", strings.NewReader(`{}`))
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, public)
 
-	if core.hits != 2 || core.lastPath != "/api/v0/auth/local/login" {
-		t.Errorf("public: hits = %d path = %q, want alias rewrite to the carve-out v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("public: hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("public: Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("public: status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("public: status = %d, want fail-closed 503", rec.Code)
 	}
 }
 
@@ -372,7 +352,7 @@ func TestD8Native_NeighborLanesStillNative(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		var req *http.Request
@@ -387,12 +367,11 @@ func TestD8Native_NeighborLanesStillNative(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path || core.lastMethod != method {
-			t.Errorf("path %q: hits = %d method = %q lastPath = %q, want the neighboring native lane to forward once untouched",
-				path, core.hits, core.lastMethod, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %q: hits = %d, want 0", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("path %q: status = %d, want 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("path %q: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }

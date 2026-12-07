@@ -16,7 +16,7 @@ import (
 func readinessParityEdge(t *testing.T, mux http.Handler, sunset string) (http.Handler, *countingCore) {
 	t.Helper()
 	core := newCountingCore(t)
-	h := NewServer(core.srv.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(mux).
 		Handler(sunset)

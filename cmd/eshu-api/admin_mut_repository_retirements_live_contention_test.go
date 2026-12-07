@@ -22,13 +22,11 @@ import (
 // concurrency proofs at the pin).
 func requireRRLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[repositoryRetirementsWriterMaxConnsEnv] = "4"
 	env[repositoryRetirementsAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 	deadlocksBefore := db.deadlocks(t)
 

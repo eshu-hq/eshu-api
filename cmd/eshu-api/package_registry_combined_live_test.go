@@ -59,9 +59,9 @@ func TestPackageRegistryCombinedLive(t *testing.T) {
 	t.Cleanup(func() { _ = ownerDB.Close() })
 
 	reference := packageRegistryReferenceMux(t, ownerDB, neoURI, neoUser, neoPass)
-	coreSrv, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 
-	booted, logs := bootRetireLane(t, coreSrv.URL, packageRegistryLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, true))
+	booted, logs := bootRetireLane(t, packageRegistryLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, true))
 	for _, want := range []string{
 		"package registry schema probe passed",
 		`"graph_ready":true`,
@@ -293,7 +293,7 @@ func TestPackageRegistryCombinedLive(t *testing.T) {
 
 	t.Run("flag off forwards to core rollback", func(t *testing.T) {
 		before := coreHits.Load()
-		offBoot, _ := bootRetireLane(t, coreSrv.URL, packageRegistryLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, false))
+		offBoot, _ := bootRetireLane(t, packageRegistryLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, false))
 		rollbackTargets := []string{
 			"/api/v0/package-registry/packages/count",
 			"/api/v0/package-registry/packages/inventory?group_by=ecosystem&limit=10",
@@ -305,13 +305,12 @@ func TestPackageRegistryCombinedLive(t *testing.T) {
 		}
 		for _, target := range rollbackTargets {
 			rec := packageRegistryLiveGet(offBoot.handler, target, "")
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("flag OFF %s = %d %.300s, want core stub relayed 200", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Errorf("flag OFF %s = %d %.300s, want fail-closed 503 unconfigured", target, rec.Code, rec.Body.String())
 			}
 		}
-		wantHits := before + int64(len(rollbackTargets))
-		if got := coreHits.Load(); got != wantHits {
-			t.Errorf("core hits = %d after flag-OFF rollback (was %d), want %d", got, before, wantHits)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d after flag-OFF rollback (was %d), want 0", got, before)
 		}
 	})
 }

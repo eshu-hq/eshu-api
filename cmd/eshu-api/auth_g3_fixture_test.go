@@ -171,7 +171,7 @@ func TestFixture_AuthG3Differential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("the provider-config reads reached core %d times, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
+	off := api.NewServer(g2FixtureKey)
 	g3Do(t, off.Handler(""), f.owner, "/api/v0/auth/admin/roles", g2Case{name: "control", apply: bearer(g2FixtureKey)})
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)

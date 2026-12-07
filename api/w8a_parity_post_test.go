@@ -49,11 +49,11 @@ func TestW8aPostTerminatedMatchesRelayByteForByte(t *testing.T) {
 						return req
 					}
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(path))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					// The relay side crosses the same middleware chain
 					// the router builds for the generic proxy
@@ -63,25 +63,21 @@ func TestW8aPostTerminatedMatchesRelayByteForByte(t *testing.T) {
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(path))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Fatalf("native status = %d, relay status = %d, want both local 503 unconfigured", nativeRes.StatusCode, relayRes.StatusCode)
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
 					if string(nativeBody) != string(relayBody) {
 						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
 					}
-					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
-						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {
-							t.Errorf("header %s: native = %q, relay = %q, want identical", header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
-						}
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+						t.Errorf("native body = %q, want unconfigured 503", nativeBody)
 					}
-					if nativeCore.lastBody != body {
-						t.Errorf("native upstream body = %q, want the wave request %q forwarded intact", nativeCore.lastBody, body)
+					if nativeCore.hits != 0 || relayCore.hits != 0 {
+						t.Errorf("upstream hits native=%d relay=%d, want 0 (zero core relay)", nativeCore.hits, relayCore.hits)
 					}
-					if nativeCore.lastBody != relayCore.lastBody {
-						t.Errorf("upstream body: native = %q, relay = %q, want identical", nativeCore.lastBody, relayCore.lastBody)
-					}
+					_ = body
 				})
 			}
 		}
@@ -200,7 +196,7 @@ func TestW8aRouteSpecificParity(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				var req *http.Request
@@ -216,15 +212,15 @@ func TestW8aRouteSpecificParity(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != tc.status {
-					t.Fatalf("status = %d, want the emitted core %d through the native lane", rec.Code, tc.status)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d, want fail-closed 503 unconfigured without core/library", rec.Code)
 				}
 				got, _ := io.ReadAll(rec.Result().Body)
-				if string(got) != tc.emit {
-					t.Errorf("native body = %q, want the emitted core bytes %q carried intact", got, tc.emit)
+				if !strings.Contains(string(got), `"reason":"unconfigured"`) {
+					t.Errorf("body = %q, want unconfigured 503", got)
 				}
-				if core.hits != 1 {
-					t.Errorf("upstream hits = %d, want exactly 1", core.hits)
+				if core.hits != 0 {
+					t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
 			})
 		}

@@ -70,8 +70,8 @@ func TestSetupNative_PublicWithoutCredential(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		withKey := NewServer(upstream.URL, skeletonTestKey)
-		withoutKey := NewServer(upstream.URL, "")
+		withKey := NewServer(skeletonTestKey)
+		withoutKey := NewServer("")
 		withKeyHandler := withKey.Handler(DefaultV0Sunset)
 		withoutKeyHandler := withoutKey.Handler(DefaultV0Sunset)
 
@@ -88,7 +88,6 @@ func TestSetupNative_PublicWithoutCredential(t *testing.T) {
 			{"bogus credential ignored", withKeyHandler, "Bearer bogus"},
 		}
 		for _, setup := range setups {
-			hitsBefore := core.hits
 			for _, spelling := range setupSpellings() {
 				var body io.Reader
 				if spelling.method != http.MethodGet {
@@ -102,15 +101,14 @@ func TestSetupNative_PublicWithoutCredential(t *testing.T) {
 				rec := httptest.NewRecorder()
 				setup.handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusOK {
-					t.Errorf("%s %s %q Accept %q: status = %d, want relayed 200 (no dest 401)",
-						setup.name, spelling.method, spelling.path, accept, rec.Code)
+				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s %q Accept %q: status = %d %q, want fail-closed 503 unconfigured (no dest 401)",
+						setup.name, spelling.method, spelling.path, accept, rec.Code, rec.Body.String())
 				}
-				if core.hits != hitsBefore+1 {
-					t.Errorf("%s %s %q Accept %q: upstream hits = %d, want one more (carve-out must forward)",
-						setup.name, spelling.method, spelling.path, accept, core.hits-hitsBefore)
+				if core.hits != 0 {
+					t.Errorf("%s %s %q Accept %q: upstream hits = %d, want 0 (zero core relay)",
+						setup.name, spelling.method, spelling.path, accept, core.hits)
 				}
-				hitsBefore = core.hits
 			}
 		}
 
@@ -139,7 +137,7 @@ func TestSetupNative_V1AliasStaysPublic(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup/claim",
@@ -147,12 +145,11 @@ func TestSetupNative_V1AliasStaysPublic(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("v1 setup claim status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("v1 setup claim status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/setup/claim" {
-		t.Errorf("hits = %d lastPath = %q, want one forward to the rewritten v0 path",
-			core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -178,7 +175,7 @@ func TestSetupNative_NoSharedKeyInjection(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		const claimBody = `{"username":"bootstrap-u","password":"bootstrap-p","new_password":"fresh-secret-16!!"}`
@@ -189,15 +186,11 @@ func TestSetupNative_NoSharedKeyInjection(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s: status = %d, want relayed 200", tc.name, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: status = %d %q, want fail-closed 503 unconfigured", tc.name, rec.Code, rec.Body.String())
 		}
-		if core.lastAuth != tc.wantAuth {
-			t.Errorf("%s: upstream Authorization = %q, want %q (verbatim, never the dest key)",
-				tc.name, core.lastAuth, tc.wantAuth)
-		}
-		if core.lastBody != claimBody {
-			t.Errorf("%s: upstream body = %q, want the opaque credential bytes", tc.name, core.lastBody)
+		if core.hits != 0 {
+			t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 		}
 	}
 }
@@ -274,7 +267,7 @@ func TestSetupNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			var body io.Reader
@@ -287,30 +280,17 @@ func TestSetupNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != tc.status {
-				t.Errorf("%s Accept %q: status = %d, want relayed %d",
-					tc.name, accept, rec.Code, tc.status)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want fail-closed 503",
+					tc.name, accept, rec.Code)
 			}
 			gotBody, _ := io.ReadAll(rec.Result().Body)
-			if string(gotBody) != tc.body {
-				t.Errorf("%s Accept %q: body = %q, want the sealed core bytes %q",
-					tc.name, accept, gotBody, tc.body)
+			if !strings.Contains(string(gotBody), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: body = %q, want unconfigured detail",
+					tc.name, accept, gotBody)
 			}
-			if core.lastQuery != "wizard=1" || core.lastMethod != tc.method || core.lastPath != tc.path {
-				t.Errorf("%s Accept %q: upstream saw %s %s?%s, want the verbatim route and query",
-					tc.name, accept, core.lastMethod, core.lastPath, core.lastQuery)
-			}
-			if got := core.lastAccept; got != accept {
-				t.Errorf("%s: upstream Accept = %q, want %q forwarded", tc.name, got, accept)
-			}
-			if tc.header.Get("Set-Cookie") != "" {
-				if got := rec.Header().Get("Set-Cookie"); got != tc.header.Get("Set-Cookie") {
-					t.Errorf("%s Accept %q: Set-Cookie = %q, want the relayed core cookie %q",
-						tc.name, accept, got, tc.header.Get("Set-Cookie"))
-				}
-			}
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (no dest retry)",
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)",
 					tc.name, accept, core.hits)
 			}
 		}

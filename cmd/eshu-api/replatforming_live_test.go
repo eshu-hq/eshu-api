@@ -50,7 +50,7 @@ func TestReplatformingLive(t *testing.T) {
 	defer coreOrigin.Close()
 
 	roleDSN := db.roleDSN(role, "auto")
-	b, logs := bootRetireLane(t, coreOrigin.URL, map[string]string{
+	b, logs := bootRetireLane(t, map[string]string{
 		api.ReplatformingComputeEnvVar: "1",
 		replatformingread.DSNEnv:       roleDSN,
 		g2PureQueryProfileEnv:          "production",
@@ -246,14 +246,14 @@ func TestReplatformingLive(t *testing.T) {
 		if coreHits.Load() != before {
 			t.Fatalf("401 denials contacted core: hits=%d", coreHits.Load()-before)
 		}
-		if rec := serve(onHandler, http.MethodGet, "/api/v0/replatforming/selectors", "", "", "Bearer foreign.jwt.token", ""); rec.Code != http.StatusOK {
-			t.Fatalf("foreign Bearer relay status = %d, want 200", rec.Code)
+		if rec := serve(onHandler, http.MethodGet, "/api/v0/replatforming/selectors", "", "", "Bearer foreign.jwt.token", ""); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign Bearer without unifiedAuth status = %d, want 401", rec.Code)
 		}
-		if rec := serve(onHandler, http.MethodPost, "/api/v0/replatforming/rollups", `{"account_id":"123456789012"}`, "", "", "eshu_session=test"); rec.Code != http.StatusOK {
-			t.Fatalf("session cookie relay status = %d, want 200", rec.Code)
+		if rec := serve(onHandler, http.MethodPost, "/api/v0/replatforming/rollups", `{"account_id":"123456789012"}`, "", "", "eshu_session=test"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("session cookie without unifiedAuth status = %d, want 401", rec.Code)
 		}
-		if got := coreHits.Load() - before; got != 2 {
-			t.Fatalf("foreign credential relay hits = %d, want 2", got)
+		if got := coreHits.Load() - before; got != 0 {
+			t.Fatalf("foreign credential core hits = %d, want 0", got)
 		}
 	})
 
@@ -314,7 +314,7 @@ func TestReplatformingLive(t *testing.T) {
 
 		// Missing column in full boot fails closed 503 with zero core hits and no nil-DB panic.
 		partialRole := db.createLoginRole(t, "miss", allGrants[:2]) // omits ingestion_scopes
-		pb, _ := bootRetireLane(t, coreOrigin.URL, map[string]string{
+		pb, _ := bootRetireLane(t, map[string]string{
 			api.ReplatformingComputeEnvVar: "1",
 			replatformingread.DSNEnv:       db.roleDSN(partialRole, "auto"),
 		})
@@ -326,9 +326,9 @@ func TestReplatformingLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards all four routes to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally on all four routes", func(t *testing.T) {
 		before := coreHits.Load()
-		offBoot, _ := bootRetireLane(t, coreOrigin.URL, map[string]string{
+		offBoot, _ := bootRetireLane(t, map[string]string{
 			api.ReplatformingComputeEnvVar: "0",
 			replatformingread.DSNEnv:       roleDSN,
 		})
@@ -343,12 +343,12 @@ func TestReplatformingLive(t *testing.T) {
 			{http.MethodPost, "/api/v0/replatforming/rollups", `{"account_id":"123456789012"}`},
 		} {
 			rec := serve(h, tc.method, tc.target, tc.body, "", "Bearer key", "")
-			if rec.Code != http.StatusOK {
-				t.Fatalf("flag OFF %s %s = %d, want 200 from core origin", tc.method, tc.target, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Fatalf("flag OFF %s %s = %d %s, want fail-closed 503 unconfigured", tc.method, tc.target, rec.Code, rec.Body.String())
 			}
 		}
-		if got := coreHits.Load() - before; got != 4 {
-			t.Fatalf("flag OFF core hits = %d, want 4", got)
+		if got := coreHits.Load() - before; got != 0 {
+			t.Fatalf("flag OFF core hits = %d, want 0", got)
 		}
 	})
 }

@@ -26,10 +26,8 @@ import (
 // MountAdminReindex mux on a cloned seed answers the same bodies.
 func requireReindexLaneRepoParity(t *testing.T, db *retireLiveDB, writer, replayWriter, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := reindexLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"), db.roleDSN(replayWriter, "auto"))
-	b, _ := bootRetireLane(t, core.URL, env)
+	b, _ := bootRetireLane(t, env)
 	h := b.handler
 	key := func(n string) string { return "rp-" + n }
 
@@ -303,9 +301,7 @@ func requireReindexLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writer := db.createLoginRole(t, "reindex_rev", slices.Concat(grants, probeRows))
-			core := screamingCore(t)
-			defer core.Close()
-			b, logs := bootRetireLane(t, core.URL, reindexLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"), ""))
+			b, logs := bootRetireLane(t, reindexLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"), ""))
 			s := reindexSeed(t, db, "rv-"+strings.ReplaceAll(tc.name, " ", "-"))
 			before := db.auditReasons(t)
 			mark := reindexFleetWatermark(t, db)
@@ -369,13 +365,11 @@ func requireReindexLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, 
 // or the completed duplicate 200.
 func requireReindexLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := reindexLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"), "")
 	env[reindexWriterMaxConnsEnv] = "4"
 	env[retireAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 	before := db.auditReasons(t)
 	deadlocksBefore := db.deadlocks(t)

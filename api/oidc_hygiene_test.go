@@ -44,7 +44,7 @@ func TestOIDCTermNative_CredentialHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -52,14 +52,11 @@ func TestOIDCTermNative_CredentialHygiene(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastQuery != "state="+secretState+"&code="+secretCode {
-		t.Errorf("upstream query = %q, want the opaque caller query", core.lastQuery)
-	}
-	if rec.Code != http.StatusSeeOther {
-		t.Errorf("status = %d, want relayed 303", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	logged := logs.String()
@@ -133,17 +130,17 @@ func TestOIDCTerm_KeylessCarriesNoCredential(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/oidc/login?provider_config_id=okta-dev", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastAuth != "" {
-		t.Errorf("upstream Authorization = %q, want empty (no shared-key injection on public routes)", core.lastAuth)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }

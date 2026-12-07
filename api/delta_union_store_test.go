@@ -50,7 +50,7 @@ func TestDeltaUnionAdmissionConcurrentOverflow(t *testing.T) {
 		entered: make(chan struct{}, 2),
 	}
 	tel := NewTelemetry(nil)
-	_, handler, core, _ := deltaUnionServer(t, store, tel)
+	_, handler, core := deltaUnionServer(t, store, tel)
 	target := "/api/v0/admin/delta-union/completeness?scope=s1"
 
 	var wg sync.WaitGroup
@@ -93,7 +93,7 @@ func TestDeltaUnionDeadlineExpiry(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{waitCtx: true}
-	srv, handler, _, _ := deltaUnionServer(t, store, nil)
+	srv, handler, _ := deltaUnionServer(t, store, nil)
 	srv.deltaUnion.(*deltaUnionGuard).budget = 20 * time.Millisecond
 	start := time.Now()
 	rec := serveDeltaUnion(handler, "/api/v0/admin/delta-union/completeness?scope=s1", "")
@@ -157,7 +157,7 @@ func TestDeltaUnionTelemetryLogAndMetrics(t *testing.T) {
 	var buf bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	_, handler, _, _ := deltaUnionServer(t, store, tel)
+	_, handler, _ := deltaUnionServer(t, store, tel)
 	serveDeltaUnion(handler, "/api/v0/admin/delta-union/completeness?scope=s1&scope=s2", "")
 	serveDeltaUnion(handler, "/api/v0/admin/delta-union/completeness", "")
 	store.err = fakeStepErr{step: "facts", sqlstate: "42501", err: errors.New("permission denied hunter2")}
@@ -221,7 +221,7 @@ func TestDeltaUnionTelemetryEdges(t *testing.T) {
 	if got := tel.snapshot().deltaUnionChecks; got[deltaUnionResultFailed] != 2 || got[deltaUnionResultOK] != 1 {
 		t.Errorf("checks = %v", got)
 	}
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
 	rec := httptest.NewRecorder()
 	srv.serveAdminDeltaUnionLocal(rec, authedRequest(http.MethodGet, adminDeltaUnionPath+"?scope=s1"))
 	if tel.snapshot().dispatches["admin"][viaNative][outcomeLocalOK] != 1 {
@@ -245,11 +245,11 @@ func TestDeltaUnionAdmissionErrorAndTerminalSelector(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"other":true}`}
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
-	srv := NewServer(upstream.URL, skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
+	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
 	rec := httptest.NewRecorder()
 	srv.d3TrioTerminal(d3TrioRoute{Method: "GET", Path: "/api/v0/admin/other"})(rec, authedRequest(http.MethodGet, "/api/v0/admin/other"))
-	if core.hits != 1 || rec.Body.String() != core.body {
-		t.Errorf("other trio entry: core hits %d body %q, want the core forward", core.hits, rec.Body.String())
+	if core.hits != 0 || rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("other trio entry: core hits %d status %d %q, want fail-closed local 503", core.hits, rec.Code, rec.Body.String())
 	}
 }
 

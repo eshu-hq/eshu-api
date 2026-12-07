@@ -14,12 +14,11 @@ func TestCodeCallChainCompareProofRead(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainCompareSingleHop()
-	srv, lane, _, _ := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
-	counter := InstallCoreCallCounter(srv)
+	_, lane, _ := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, lane)
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "compare local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeCallChainComparePath, Credential: "valid", Body: codeCallChainCompareCanonicalBody}},

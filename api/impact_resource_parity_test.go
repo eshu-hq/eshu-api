@@ -125,7 +125,7 @@ func runResourceDualDifferential(t *testing.T, tc l4RouteCase) *shapedGraphSessi
 
 	fake := &shapedGraphSessions{}
 	library := impactBlastMux(t, deadImpactDB(t), shapedQueryRunner(t, fake))
-	srv, handler, core, counter := impactBlastServer(t, library)
+	srv, handler, core := impactBlastServer(t, library)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range tc.inputs {
@@ -136,19 +136,22 @@ func runResourceDualDifferential(t *testing.T, tc l4RouteCase) *shapedGraphSessi
 	if core.hits != 0 {
 		t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
 	}
-	counter.AssertZero(t, "impact resource-investigation parity")
 
 	coreServer := newLingerServer(t, library)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithImpactLibrary(library).WithImpactGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range tc.inputs {
+		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
 		fwd.WithImpactCompute(false)
-		want := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		off := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s/off/%s: status = %d %q, want local 503 unconfigured", tc.route, in.name, off.Code, off.Body.String())
+		}
 		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
-		assertScannerParity(t, tc.route+"/off-forward/"+in.name, got, want)
+		assertScannerParity(t, tc.route+"/re-enabled/"+in.name, got, want)
 	}
 	return fake
 }
@@ -176,7 +179,7 @@ func TestImpactResourceInvestigationParity(t *testing.T) {
 	fake := runResourceDualDifferential(t, l4ResourceCase)
 	assertSectionsRan(t, fake, 11)
 
-	_, handler, _, _ := impactBlastServer(t,
+	_, handler, _ := impactBlastServer(t,
 		impactBlastMux(t, deadImpactDB(t), shapedQueryRunner(t, &shapedGraphSessions{})))
 	rec := serveBlastIdentical(handler, impactResourceInvestigationPath, resourceInvestigationBody, "")
 	if rec.Code != http.StatusOK {

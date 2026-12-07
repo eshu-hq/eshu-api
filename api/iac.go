@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // W3 IaC-6 native routes (Refs eshu-hq/eshu-api#102, part of
 // eshu-hq/eshu#9669): the four POST legs cleared on IaCReadAdmission v0
@@ -91,11 +89,7 @@ func (s *Server) iacWriteThrough(w http.ResponseWriter, r *http.Request) {
 // iacForward is the write-through forward itself: the request crosses
 // to the same core route with the caller bytes intact.
 func (s *Server) iacForward(w http.ResponseWriter, r *http.Request) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }

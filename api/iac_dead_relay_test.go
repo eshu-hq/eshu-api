@@ -32,7 +32,7 @@ func TestIaCDead_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	paths := []string{
@@ -50,7 +50,7 @@ func TestIaCDead_ParallelProbe(t *testing.T) {
 			req.Body = io.NopCloser(strings.NewReader(iacDeadPayload))
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
+			if rec.Code != http.StatusServiceUnavailable {
 				failures[i] = paths[i%len(paths)]
 			}
 		}(i)
@@ -62,8 +62,8 @@ func TestIaCDead_ParallelProbe(t *testing.T) {
 			t.Errorf("caller %d %q: non-200 answer", i, path)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one forward per caller)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -91,14 +91,14 @@ func TestIaCDeadNative_MatchesGenericRelay(t *testing.T) {
 	defer relayUpstream.Close()
 
 	nativeTel := NewTelemetry(nil)
-	nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey).WithTelemetry(nativeTel)
+	nativeSrv := NewServer(skeletonTestKey).WithTelemetry(nativeTel)
 	nativeRec := httptest.NewRecorder()
 	nativeReq := authedRequest(http.MethodPost, iacRoutePath(iacDeadRoute))
 	nativeReq.Body = io.NopCloser(strings.NewReader(payload))
 	nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, nativeReq)
 
 	relayTel := NewTelemetry(nil)
-	relaySrv := NewServer(relayUpstream.URL, skeletonTestKey).WithTelemetry(relayTel)
+	relaySrv := NewServer(skeletonTestKey).WithTelemetry(relayTel)
 	relayRec := httptest.NewRecorder()
 	relayReq := authedRequest(http.MethodPost, iacRoutePath(iacDeadRoute))
 	relayReq.Body = io.NopCloser(strings.NewReader(payload))
@@ -106,13 +106,16 @@ func TestIaCDeadNative_MatchesGenericRelay(t *testing.T) {
 
 	nativeBody, _ := io.ReadAll(nativeRec.Result().Body)
 	relayBody, _ := io.ReadAll(relayRec.Result().Body)
-	if nativeRec.Code != relayRec.Code || string(nativeBody) != string(relayBody) {
-		t.Fatalf("native = (%d, %q), relay = (%d, %q): want byte-identical", nativeRec.Code, nativeBody, relayRec.Code, relayBody)
+	if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("native = (%d, %q), relay = (%d, %q): want both local 503", nativeRec.Code, nativeBody, relayRec.Code, relayBody)
 	}
-	if got := nativeTel.snapshot().dispatches["iac"][viaNative][outcomeCoreOK]; got != 1 {
-		t.Errorf("native iac core_ok = %d, want 1", got)
+	if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+		t.Fatalf("native=%q relay=%q, want both local unconfigured 503", nativeBody, relayBody)
 	}
-	if got := relayTel.snapshot().dispatches["iac"][viaRelay][outcomeCoreOK]; got != 1 {
-		t.Errorf("relay iac core_ok = %d, want 1", got)
+	if got := nativeTel.snapshot().dispatches["iac"][viaNative][outcomeLocal503]; got != 1 {
+		t.Errorf("native iac local_503 = %d, want 1", got)
+	}
+	if got := relayTel.snapshot().dispatches["iac"][viaRelay][outcomeLocal503]; got != 1 {
+		t.Errorf("relay iac local_503 = %d, want 1", got)
 	}
 }

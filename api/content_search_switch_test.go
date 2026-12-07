@@ -22,11 +22,11 @@ func TestContentSearchTerminatedHandlerSwitch(t *testing.T) {
 		f := newContentComputeFixture(t, contentFixtureOptions{})
 		rec := httptest.NewRecorder()
 		f.srv.contentSearchTerminatedHandler(entry.Path)(rec, contentAuthedPost(entry.Path, `{}`, "application/json"))
-		if rec.Code != http.StatusOK || f.core.hits != 1 {
-			t.Fatalf("%s: switch = %d (core %d), want the forward", entry.Path, rec.Code, f.core.hits)
+		if rec.Code != http.StatusServiceUnavailable || f.core.hits != 0 {
+			t.Fatalf("%s: switch = %d (core %d), want fail-closed local 503", entry.Path, rec.Code, f.core.hits)
 		}
 	}
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	for _, route := range []string{"/api/v0/content/files/bogus", "/api/v0/content/files/read", ""} {
 		rec := httptest.NewRecorder()
 		srv.contentSearchTerminatedHandler(route)(rec, httptest.NewRequest(http.MethodPost, "/api/v0/content/files/search", nil))

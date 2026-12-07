@@ -108,7 +108,7 @@ func TestZeroCore_ImpactL7DeploymentConfigInfluenceClaim(t *testing.T) {
 // verdicts locally.
 func TestImpactL7DeadDBShapes(t *testing.T) {
 	t.Parallel()
-	_, handler, core, counter := impactQuartetServer(t,
+	_, handler, core := impactQuartetServer(t,
 		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
 	for _, tc := range []struct{ route, path string }{
 		{"trace-deployment-chain", impactTraceDeploymentChainPath},
@@ -125,5 +125,4 @@ func TestImpactL7DeadDBShapes(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "impact l7 dead-DB shapes")
 }

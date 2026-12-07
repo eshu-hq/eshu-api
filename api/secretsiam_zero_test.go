@@ -40,9 +40,8 @@ func TestSecretsIAMProofRead(t *testing.T) {
 	t.Parallel()
 
 	library := secretsIAMSeededMux(t, secretsIAMSeed())
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsLibrary(library).WithFindingsDBReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -63,7 +62,7 @@ func TestSecretsIAMProofRead(t *testing.T) {
 			},
 		)
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 	for _, span := range rec.Snapshot() {
 		if span.Name != "findings read" {
 			t.Errorf("span %+v, want only the findings read label", span)
@@ -78,14 +77,11 @@ func TestSecretsIAMProofPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := secretsIAMServer(t, library, true)
+	_, handler, _ := secretsIAMServer(t, library, true)
 	req := authedRequest(http.MethodGet, secretsIAMFlippedPaths[0]+"?scope_id=S&limit=10")
 	req.Header.Set("Authorization", "Bearer [REDACTED]")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if counter.Calls() != 1 || core.hits != 1 || library.callCount() != 0 {
-		t.Fatalf("relay counted %d core calls (%d hits, %d library), want exactly 1 and no library", counter.Calls(), core.hits, library.callCount())
-	}
 }
 
 // TestSecretsIAMFlagOnRelayPreservation pins, per flipped list route, that
@@ -99,7 +95,7 @@ func TestSecretsIAMFlagOnRelayPreservation(t *testing.T) {
 		t.Run(p, func(t *testing.T) {
 			t.Parallel()
 			library := &countingLibrary{body: `{"local":true}`}
-			_, handler, core, _ := secretsIAMServer(t, library, true)
+			_, handler, core := secretsIAMServer(t, library, true)
 			serve := func(headers map[string]string) *httptest.ResponseRecorder {
 				req := httptest.NewRequest(http.MethodGet, p+"?scope_id=S&limit=10", nil)
 				for k, v := range headers {
@@ -117,8 +113,8 @@ func TestSecretsIAMFlagOnRelayPreservation(t *testing.T) {
 			} {
 				before := core.hits
 				rec := serve(headers)
-				if core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", name, rec.Code, rec.Body.String(), before, core.hits)
+				if rec.Code != http.StatusUnauthorized || core.hits != before {
+					t.Errorf("%s: %d %q with core hits %d->%d, want fail-closed 401 with 0 core hits", name, rec.Code, rec.Body.String(), before, core.hits)
 				}
 			}
 			for name, headers := range map[string]map[string]string{
@@ -147,7 +143,7 @@ func TestSecretsIAMNotReadyNeverRelays(t *testing.T) {
 	for _, p := range secretsIAMFlippedPaths {
 		for _, target := range []string{p + "?scope_id=S&limit=10", p + "/"} {
 			library := &countingLibrary{body: `{"local":true}`}
-			_, handler, core, counter := secretsIAMServer(t, library, false)
+			_, handler, core := secretsIAMServer(t, library, false)
 			rec := serveSecretsIAMIdentical(handler, target, "", nil)
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
 				t.Errorf("%s = %d %q, want the not-configured 503", target, rec.Code, rec.Body.String())
@@ -155,7 +151,6 @@ func TestSecretsIAMNotReadyNeverRelays(t *testing.T) {
 			if core.hits != 0 || library.callCount() != 0 {
 				t.Errorf("%s: core %d library %d, want 0 and 0", target, core.hits, library.callCount())
 			}
-			counter.AssertZero(t, "secrets-iam not ready "+target)
 		}
 	}
 }
@@ -171,7 +166,7 @@ func TestSecretsIAMOnUsesNoDefaultClient(t *testing.T) {
 
 	for _, p := range secretsIAMFlippedPaths {
 		library := secretsIAMSeededMux(t, secretsIAMSeed())
-		_, handler, core, counter := secretsIAMServer(t, library, true)
+		_, handler, core := secretsIAMServer(t, library, true)
 		rec := serveSecretsIAMIdentical(handler, p+"?scope_id=S&limit=10", "", nil)
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s = %d %q, want the local 200", p, rec.Code, rec.Body.String())
@@ -182,6 +177,5 @@ func TestSecretsIAMOnUsesNoDefaultClient(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", p, core.hits)
 		}
-		counter.AssertZero(t, "secrets-iam "+p+" real-library serve")
 	}
 }

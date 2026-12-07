@@ -36,7 +36,7 @@ func (w *deadlineRecordingWriter) Flush() {
 func TestStatusWriterResponseControllerUnwrapAndFlush(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(NewTelemetry(nil))
+	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil))
 	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		rc := http.NewResponseController(w)
 		if err := rc.SetWriteDeadline(time.Time{}); err != nil {

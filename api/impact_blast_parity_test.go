@@ -110,20 +110,19 @@ func deadImpactDB(t *testing.T) *sql.DB {
 // impactBlastServer builds a dest server with the impact lane ON
 // and graph-ready over library, a live stub core, and a counting
 // transport.
-func impactBlastServer(t *testing.T, library http.Handler) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func impactBlastServer(t *testing.T, library http.Handler) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithImpactCompute(true).WithImpactGraphReady(true)
 	if library != nil {
 		srv.WithImpactLibrary(library)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 const blastRepositoryBody = `{"target":"payments","target_type":"repository"}`
@@ -175,7 +174,7 @@ func TestImpactBlastParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
-	srv, handler, core, counter := impactBlastServer(t, library)
+	srv, handler, core := impactBlastServer(t, library)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range blastParityInputs {
@@ -186,7 +185,6 @@ func TestImpactBlastParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "impact blast-radius parity")
 
 	// The valid leg really is the handler's empty affected set.
 	rec := serveBlastIdentical(handler, impactBlastRadiusPath, blastRepositoryBody, "")
@@ -205,12 +203,20 @@ func TestImpactBlastParityVsCoreForward(t *testing.T) {
 	coreServer := newLingerServer(t, library)
 	t.Cleanup(coreServer.Close)
 
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	standaloneSrv, _, _ := impactBlastServer(t, library)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(standaloneSrv.instrumented(viaNative, library)), DefaultV0Sunset)
+
+	srv := NewServer(skeletonTestKey).
 		WithImpactLibrary(library).WithImpactGraphReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 	for _, in := range blastParityInputs {
+		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
 		srv.WithImpactCompute(false)
-		want := serveBlastIdentical(handler, in.target, in.body, in.accept)
+		off := serveBlastIdentical(handler, in.target, in.body, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s off: status = %d %q, want local 503 unconfigured", in.name, off.Code, off.Body.String())
+		}
 		srv.WithImpactCompute(true)
 		got := serveBlastIdentical(handler, in.target, in.body, in.accept)
 		assertScannerParity(t, in.name, got, want)
@@ -240,7 +246,7 @@ func TestImpactBlastSentinelBridgeDifferential(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{runErr: tc.runErr}))
-			srv, handler, core, counter := impactBlastServer(t, library)
+			srv, handler, core := impactBlastServer(t, library)
 			standalone := deprecationHeadersMiddleware(
 				v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 			want := serveBlastIdentical(standalone, impactBlastRadiusPath, blastRepositoryBody, "")
@@ -257,7 +263,6 @@ func TestImpactBlastSentinelBridgeDifferential(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "impact sentinel bridge "+tc.name)
 		})
 	}
 }
@@ -270,8 +275,8 @@ func TestImpactBlastNilDBSettlement(t *testing.T) {
 
 	nilMux := impactBlastMux(t, nil, testQueryRunner(t, &fakeGraphSessions{}))
 	deadMux := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
-	_, nilHandler, _, _ := impactBlastServer(t, nilMux)
-	_, deadHandler, _, _ := impactBlastServer(t, deadMux)
+	_, nilHandler, _ := impactBlastServer(t, nilMux)
+	_, deadHandler, _ := impactBlastServer(t, deadMux)
 	for _, body := range []string{
 		blastRepositoryBody,
 		`{"target":"vpc","target_type":"terraform_module"}`,
@@ -295,7 +300,7 @@ func TestImpactBlastFlagOnRelayPreservation(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := impactBlastServer(t, library)
+	_, handler, core := impactBlastServer(t, library)
 
 	serve := func(headers map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, impactBlastRadiusPath, strings.NewReader(blastRepositoryBody))
@@ -315,8 +320,8 @@ func TestImpactBlastFlagOnRelayPreservation(t *testing.T) {
 	} {
 		before := core.hits
 		rec := serve(headers)
-		if core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", name, rec.Code, rec.Body.String(), before, core.hits)
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("%s: %d %q with core hits %d->%d, want fail-closed 401 with 0 core hits", name, rec.Code, rec.Body.String(), before, core.hits)
 		}
 	}
 	for name, headers := range map[string]map[string]string{
@@ -345,7 +350,7 @@ func TestImpactBlastOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := impactBlastMux(t, nil, testQueryRunner(t, &fakeGraphSessions{}))
-	_, handler, core, counter := impactBlastServer(t, library)
+	_, handler, core := impactBlastServer(t, library)
 
 	recorder := &storespans.RecordingStoreSpans{}
 	req := authedRequest(http.MethodPost, impactBlastRadiusPath)
@@ -363,7 +368,6 @@ func TestImpactBlastOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "impact blast-radius real-library serve")
 	spans := recorder.Snapshot()
 	found := false
 	for _, span := range spans {

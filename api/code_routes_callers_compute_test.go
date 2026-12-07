@@ -106,7 +106,7 @@ func codeRouteCallersLaneHandler(t *testing.T, graph *routeCallersGraph) http.Ha
 // and OFF legs prove the registered wave terminal behind the
 // untouched code-graph read gate — never a hand-built private
 // lane. A nil handler leaves the lane unconfigured.
-func codeRouteCallersServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeRouteCallersServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -116,12 +116,11 @@ func codeRouteCallersServer(t *testing.T, handler http.Handler, tel *Telemetry) 
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeRouteCallersCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeRouteCallersCompute(true)
 	if handler != nil {
 		srv.WithCodeRouteCallersHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeRouteCallersReferenceAnswer is what the pinned coreserve
@@ -201,7 +200,7 @@ func TestCodeRouteCallersOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersGraph{}
-	_, production, core, counter := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
+	_, production, core := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -225,7 +224,6 @@ func TestCodeRouteCallersOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "routes-callers ON success")
 
 	slash := httptest.NewRecorder()
 	production.ServeHTTP(slash, codeFlowCfgRequest(codeRouteCallersPath+"/", codeRouteCallersCanonicalBody, ""))
@@ -241,29 +239,26 @@ func TestCodeRouteCallersOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersGraph{}
-	srv, production, core, counter := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
+	srv, production, core := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
 	srv.WithCodeRouteCallersCompute(false)
 
 	off := httptest.NewRecorder()
 	production.ServeHTTP(off, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, ""))
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.runs.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph statements %d; want 1, 1, 0", core.hits, counter.Calls(), graph.runs.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeRouteCallersCompute(true)
 	on := httptest.NewRecorder()
 	production.ServeHTTP(on, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 1 {
+	if on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeRouteCallersCompute(false)
 	back := httptest.NewRecorder()
 	production.ServeHTTP(back, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, ""))
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.runs.Load() != 2 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.runs.Load() != 2 {
 		t.Errorf("rollback = %d %q (core hits %d, graph statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.runs.Load())
 	}
 }
@@ -277,7 +272,7 @@ func TestCodeRouteCallersOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeRouteCallersOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeRouteCallersServer(t, nil, nil)
+	_, production, core := codeRouteCallersServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -314,7 +309,7 @@ func TestCodeRouteCallersNilContentServesDegraded(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersGraph{}
-	_, production, _, _ := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
+	_, production, _ := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
 	before := graph.runs.Load()
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, EnvelopeMIME))
@@ -334,7 +329,7 @@ func TestCodeRouteCallersGraphErrorStaysLocal(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersGraph{err: errors.New("routes-callers probe: backend exploded")}
-	_, production, core, counter := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
+	_, production, core := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, EnvelopeMIME))
 
@@ -356,7 +351,6 @@ func TestCodeRouteCallersGraphErrorStaysLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("graph error: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "routes-callers graph error")
 }
 
 // TestCodeRouteCallersProofRead is the P-READ proof for the
@@ -367,12 +361,11 @@ func TestCodeRouteCallersProofRead(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersGraph{}
-	srv, production, _, _ := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
-	counter := InstallCoreCallCounter(srv)
+	_, production, _ := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, production)
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "routes-callers local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeRouteCallersPath, Credential: "valid", Body: codeRouteCallersCanonicalBody}},
@@ -398,7 +391,7 @@ func TestCodeRouteCallersBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeRouteCallersServer(t, silent, tel)
+	srv, _, core := codeRouteCallersServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, "").WithContext(ctx)
@@ -431,7 +424,7 @@ func TestCodeRouteCallersBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeRouteCallersUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeRouteCallersServer(t, nil, nil)
+	_, production, _ := codeRouteCallersServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable {
@@ -454,7 +447,7 @@ func TestCodeRouteCallersDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersGraph{}
-	srv, _, core, _ := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
+	srv, _, core := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeRouteCallersLocalAs(rec, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeGraphFamilyDenyMessage) {
@@ -472,7 +465,7 @@ func TestCodeRouteCallersOnFilesLocalOutcome(t *testing.T) {
 
 	graph := &routeCallersGraph{}
 	tel := NewTelemetry(nil)
-	_, production, _, _ := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), tel)
+	_, production, _ := codeRouteCallersServer(t, codeRouteCallersLaneHandler(t, graph), tel)
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, ""))
 	if rec.Code != http.StatusOK {

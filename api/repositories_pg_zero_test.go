@@ -75,7 +75,7 @@ func TestRepositoriesL1FlagOnRelayPreservation(t *testing.T) {
 		t.Run(tc.route, func(t *testing.T) {
 			t.Parallel()
 			library := &repositoriesCountingMux{Handler: repositoriesSeededMux(t, repositoriesL1Seed())}
-			_, handler, core, _ := repositoriesL1Server(t, library, true)
+			_, handler, core := repositoriesL1Server(t, library, true)
 			serve := func(class string) *httptest.ResponseRecorder {
 				req := authedRequest(http.MethodGet, tc.path)
 				switch class {
@@ -94,18 +94,10 @@ func TestRepositoriesL1FlagOnRelayPreservation(t *testing.T) {
 				handler.ServeHTTP(rec, req)
 				return rec
 			}
-			for _, class := range []string{"foreign", "session"} {
-				before := core.hits
+			for _, class := range []string{"foreign", "session", "junk", "none"} {
 				rec := serve(class)
-				if core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", class, rec.Code, rec.Body.String(), before, core.hits)
-				}
-			}
-			for _, class := range []string{"junk", "none"} {
-				before := core.hits
-				rec := serve(class)
-				if rec.Code != http.StatusUnauthorized || core.hits != before {
-					t.Errorf("%s: %d with core hits %d->%d, want the standing 401 and no core contact", class, rec.Code, before, core.hits)
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 {
+					t.Errorf("%s: %d with core hits=%d, want standing 401 and no core contact", class, rec.Code, core.hits)
 				}
 			}
 			if got := library.calls.Load(); got != 0 {
@@ -126,7 +118,7 @@ func TestRepositoriesL1OnUsesNoDefaultClient(t *testing.T) {
 
 	for _, tc := range repositoriesL1ZeroRoutes {
 		library := repositoriesSeededMux(t, repositoriesL1Seed())
-		_, handler, core, counter := repositoriesL1Server(t, library, true)
+		_, handler, core := repositoriesL1Server(t, library, true)
 
 		recorder := &storespans.RecordingStoreSpans{}
 		req := authedRequest(http.MethodGet, tc.path)
@@ -142,7 +134,6 @@ func TestRepositoriesL1OnUsesNoDefaultClient(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
 		}
-		counter.AssertZero(t, "repositories l1 "+tc.route+" real-library serve")
 		found := false
 		for _, span := range recorder.Snapshot() {
 			if span.Name == graphread.ImpactSpanName && span.System == storespans.StoreSystemNeo4j {
@@ -171,7 +162,7 @@ func TestRepositoriesL1DBReadyGate(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			t.Parallel()
 			library := &repositoriesCountingMux{Handler: repositoriesSeededMux(t, repositoriesL1Seed())}
-			_, handler, core, counter := repositoriesL1Server(t, library, false)
+			_, handler, core := repositoriesL1Server(t, library, false)
 			// dbReady deliberately false.
 			rec := serveRepositoriesIdentical(handler, target, "")
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "repositories compute is not configured") {
@@ -183,7 +174,6 @@ func TestRepositoriesL1DBReadyGate(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "repositories l1 db-ready gate "+target)
 		})
 	}
 }
@@ -208,7 +198,7 @@ func repositoriesDeadDB(t *testing.T) *sql.DB {
 func TestRepositoriesL1DeadDBShapes(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
+	_, handler, core := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
 	// The graph legs succeed over the shaped fake, so the dead
 	// DB surfaces at the first PG touchpoint: the page
 	// annotation on list, the tombstone on freshness, the
@@ -236,7 +226,6 @@ func TestRepositoriesL1DeadDBShapes(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l1 dead-DB shapes")
 }
 
 // TestRepositoriesL1FailureAttribution proves each failing read
@@ -264,7 +253,7 @@ func TestRepositoriesL1FailureAttribution(t *testing.T) {
 		{"freshness tombstone", failSeed("repository_retirements"), "/api/v0/repositories/repo-current/freshness", "repository freshness read failed"},
 		{"freshness resolve", failSeed("resolved.repo_id"), "/api/v0/repositories/repo-current/freshness", "repository freshness read failed"},
 	} {
-		_, handler, core, counter := repositoriesL1Server(t, repositoriesSeededMux(t, tc.seed), true)
+		_, handler, core := repositoriesL1Server(t, repositoriesSeededMux(t, tc.seed), true)
 		rec := serveRepositoriesIdentical(handler, tc.target, "")
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), tc.wantMsg) {
 			t.Errorf("%s = %d %q, want the 500 %q", tc.route, rec.Code, rec.Body.String(), tc.wantMsg)
@@ -275,6 +264,5 @@ func TestRepositoriesL1FailureAttribution(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
 		}
-		counter.AssertZero(t, "repositories l1 failure attribution "+tc.route)
 	}
 }

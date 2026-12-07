@@ -76,7 +76,7 @@ const collectorAcksBody = `{"collector_kind":" jira ","instance_id":" sel-inst-z
 // collectorAcksServer builds a server with the lane ON over store, a
 // live stub core, and a counting transport, returning the production
 // handler. A nil store leaves the lane unconfigured.
-func collectorAcksServer(t *testing.T, store apilibadmin.TerminalFailureAckReader, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func collectorAcksServer(t *testing.T, store apilibadmin.TerminalFailureAckReader, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -86,12 +86,11 @@ func collectorAcksServer(t *testing.T, store apilibadmin.TerminalFailureAckReade
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCollectorAcksCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCollectorAcksCompute(true)
 	if store != nil {
 		srv.WithCollectorAckStore(store)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // serveCollectorAcks sends one shared-key POST through handler.

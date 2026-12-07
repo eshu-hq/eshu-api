@@ -84,9 +84,7 @@ func repositoryRetirementsGuardRig(t *testing.T) (http.Handler, *api.Server, *at
 	var connects atomic.Int64
 	db := sql.OpenDB(countingConnector{&connects})
 	t.Cleanup(func() { _ = db.Close() })
-	core := screamingCore(t)
-	t.Cleanup(core.Close)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	getenv := repositoryRetirementsEnv("true", nil)
 	version := func(context.Context, *sql.DB) (int, error) { return 180007, nil }
 	h, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest,
@@ -151,7 +149,7 @@ func TestRepositoryRetirementsLaneMountKeepsCoreGuard(t *testing.T) {
 func TestRepositoryRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	getenv := repositoryRetirementsEnv("true", nil)
 	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
 		return coreserve.AdminMutationOperation{}, false

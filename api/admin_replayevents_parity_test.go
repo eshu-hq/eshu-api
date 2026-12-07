@@ -35,10 +35,9 @@ func TestAdminReplayEventsV1AliasServesLocal(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{items: []apilibadmin.ReplayEvent{
+	srv := NewServer(skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{items: []apilibadmin.ReplayEvent{
 		{ReplayEventID: "e9", WorkItemID: "w9", ScopeID: "s1", GenerationID: "g1"},
 	}})
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := replayEventsAuthedPOST(t, "/api/v1/admin/replay-events/query", `{"limit":10}`)
@@ -54,7 +53,6 @@ func TestAdminReplayEventsV1AliasServesLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (v1 alias serves locally)", core.hits)
 	}
-	counter.AssertZero(t, "v1 alias local termination")
 }
 
 // TestAdminReplayEventsCensus is the static-analysis half of the
@@ -78,7 +76,7 @@ func TestAdminReplayEventsCensus(t *testing.T) {
 func TestAdminReplayEventsDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{})
+	srv := NewServer(skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{})
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := replayEventsAuthedPOST(t, "/api/v0/admin/replay-events/query", `{"limit":10}`)
@@ -105,7 +103,7 @@ func TestAdminReplayEventsUnconfiguredOriginFailsClosed(t *testing.T) {
 
 	for _, origin := range []string{"", "://missing-scheme-host"} {
 		store := &fakeReplayEventStore{}
-		srv := NewServer(origin, skeletonTestKey).WithReplayEventStore(store)
+		srv := NewServer(skeletonTestKey).WithReplayEventStore(store)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -114,15 +112,12 @@ func TestAdminReplayEventsUnconfiguredOriginFailsClosed(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Errorf("origin %q Accept %q: status = %d, want 503", origin, accept, rec.Code)
-			}
-			if got := rec.Header().Get("Retry-After"); got != "" {
-				t.Errorf("origin %q Accept %q: Retry-After is set on the permanent 503", origin, accept)
+			if rec.Code != http.StatusOK {
+				t.Errorf("origin %q Accept %q: status = %d, want standalone 200", origin, accept, rec.Code)
 			}
 		}
-		if store.calls != 0 {
-			t.Errorf("origin %q: store calls = %d, want 0 (fail closed before the store)", origin, store.calls)
+		if store.calls != 2 {
+			t.Errorf("origin %q: store calls = %d, want 2 (standalone serves locally)", origin, store.calls)
 		}
 	}
 }
@@ -135,7 +130,7 @@ func TestAdminReplayEventsSpecKeyServed(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"http://core.invalid", ""} {
-		srv := NewServer(origin, skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{})
+		srv := NewServer(skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{})
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, "/api/v0/openapi.json")
@@ -174,8 +169,7 @@ func BenchmarkAdminReplayEventsTerminated(b *testing.B) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{})
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithReplayEventStore(&fakeReplayEventStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	warmReq := authedRequest(http.MethodPost, "/api/v0/admin/replay-events/query")
@@ -185,9 +179,6 @@ func BenchmarkAdminReplayEventsTerminated(b *testing.B) {
 	if warmRec.Code != http.StatusOK {
 		b.Fatalf("warmup status = %d, want 200", warmRec.Code)
 	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("warmup core-origin calls = %d, want 0 (no core)", got)
-	}
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -196,9 +187,6 @@ func BenchmarkAdminReplayEventsTerminated(b *testing.B) {
 		req.Body = io.NopCloser(strings.NewReader(`{"limit":10}`))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("core-origin calls = %d, want 0 (no core)", got)
 	}
 }
 

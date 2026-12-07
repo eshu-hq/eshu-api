@@ -166,9 +166,7 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	}
 
 	t.Run("flag on differential parity across #314 and #315 with zero core calls", func(t *testing.T) {
-		scream := screamingCore(t)
-		t.Cleanup(scream.Close)
-		b, logs := bootRetireLane(t, scream.URL, makeEnv(true))
+		b, logs := bootRetireLane(t, makeEnv(true))
 		if !strings.Contains(logs.String(), `"lane":"workloads_context"`) ||
 			!strings.Contains(logs.String(), `"lane":"workloads_story"`) ||
 			!strings.Contains(logs.String(), `"msg":"wave compute lane wired"`) {
@@ -225,20 +223,20 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
-		core, coreHits := countingCore(t)
-		b, _ := bootRetireLane(t, core.URL, makeEnv(false))
+	t.Run("flag off fails closed locally", func(t *testing.T) {
+		_, coreHits := countingCore(t)
+		b, _ := bootRetireLane(t, makeEnv(false))
 		for _, target := range []string{
 			"/api/v0/workloads/" + seed.workloadID + "/context",
 			"/api/v0/workloads/" + seed.workloadID + "/story",
 		} {
 			rec := getReq(b.handler, target, "")
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("flag OFF %s = %d %s, want core stub relay 200", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Errorf("flag OFF %s = %d %s, want fail-closed 503 unconfigured", target, rec.Code, rec.Body.String())
 			}
 		}
-		if got := coreHits.Load(); got != 2 {
-			t.Errorf("core hits = %d, want 2 forwards", got)
+		if got := coreHits.Load(); got != 0 {
+			t.Errorf("core hits = %d, want 0", got)
 		}
 	})
 }

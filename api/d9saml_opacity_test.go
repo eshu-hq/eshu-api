@@ -45,7 +45,7 @@ func TestD9SAMLNative_CredentialHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -55,14 +55,11 @@ func TestD9SAMLNative_CredentialHygiene(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastBody != form {
-		t.Errorf("upstream body = %q, want the opaque caller form relayed byte-exact", core.lastBody)
-	}
-	if rec.Code != http.StatusSeeOther {
-		t.Errorf("status = %d, want relayed 303", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	logged := logs.String()
@@ -104,7 +101,7 @@ func TestD9SAMLNative_LargeFormBodyStaysOpaque(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/auth/saml/providers/acme-munich/acs", strings.NewReader(near))
@@ -112,19 +109,18 @@ func TestD9SAMLNative_LargeFormBodyStaysOpaque(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Errorf("near-1MiB: upstream hits = %d, want exactly 1", core.hits)
+	if core.hits != 0 {
+		t.Errorf("near-1MiB: upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastBody != near {
-		t.Errorf("near-1MiB: upstream body differs from caller form: len = %d, want %d (byte-intact)",
-			len(core.lastBody), len(near))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("near-1MiB: status = %d, want fail-closed 503", rec.Code)
 	}
-	if rec.Code != http.StatusCreated {
-		t.Errorf("near-1MiB: status = %d, want relayed 201", rec.Code)
+	if got := rec.Header().Get("Retry-After"); got != "" {
+		t.Errorf("near-1MiB: Retry-After = %q, want empty (permanent, never retryable)", got)
 	}
 	respBody, _ := io.ReadAll(rec.Result().Body)
-	if string(respBody) != `{"csrf_token":"opaque-csrf"}` {
-		t.Errorf("near-1MiB: body = %q, want the core bytes", respBody)
+	if !strings.Contains(string(respBody), "backend_unavailable") {
+		t.Errorf("near-1MiB: body = %q, want backend_unavailable", respBody)
 	}
 
 	overReq := httptest.NewRequest(http.MethodPost, "/api/v0/auth/saml/providers/acme-munich/acs", strings.NewReader(over))
@@ -132,8 +128,8 @@ func TestD9SAMLNative_LargeFormBodyStaysOpaque(t *testing.T) {
 	overRec := httptest.NewRecorder()
 	handler.ServeHTTP(overRec, overReq)
 
-	if core.hits != 1 {
-		t.Errorf("over-1MiB: upstream hits = %d, want still 1 (dest cap fails closed with zero upstream contact)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("over-1MiB: upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if overRec.Code != http.StatusServiceUnavailable {
 		t.Errorf("over-1MiB: status = %d, want the permanent local 503", overRec.Code)

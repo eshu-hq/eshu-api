@@ -20,9 +20,7 @@ import (
 // tombstone.
 func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	s := rrSeedRepo(t, db, "r1")
 	before := db.auditReasons(t)
 	db.exec(t, fmt.Sprintf(`REVOKE USAGE ON SEQUENCE container_image_identity_activation_epoch_seq FROM %s`, writer.name))
@@ -95,9 +93,7 @@ func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, a
 // full L1 end state.
 func requireRRLaneResumePurgeInterrupt(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	s := rrSeedRepo(t, db, "r2")
 	db.exec(t, fmt.Sprintf(`REVOKE DELETE ON content_files FROM %s`, writer.name))
 	t.Cleanup(func() {
@@ -144,9 +140,7 @@ func requireRRLaneResumePurgeInterrupt(t *testing.T, db *retireLiveDB, writer, a
 // only the purge, so holding one reaches the designed exit.
 func requireRRLaneResumeBlocked(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	s := rrSeedRepo(t, db, "r3")
 	holder, err := db.admin.Acquire(db.ctx)
 	if err != nil {
@@ -187,9 +181,7 @@ func requireRRLaneResumeBlocked(t *testing.T, db *retireLiveDB, writer, audit li
 // after release the same key converges.
 func requireRRLaneResumeFenceHeld(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	before := db.deadlocks(t)
 	s := rrSeedRepo(t, db, "r4")
 	holder, err := db.admin.Acquire(db.ctx)

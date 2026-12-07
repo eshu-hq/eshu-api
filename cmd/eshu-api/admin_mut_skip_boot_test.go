@@ -7,13 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -97,19 +95,8 @@ func skipServeWithKey(h http.Handler, path, body string, headers map[string][]st
 func TestSkipLaneOffForwardsByteForByte(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		coreHits.Add(1)
-		body, _ := io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Core", "skip")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"status":"skipped","echo":`+string(body)+`}`)
-	}))
-	defer core.Close()
-
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
-	srv := api.NewServer(core.URL, "key")
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	srv := api.NewServer("key")
 	getenv := skipEnv("", nil)
 	rt := passingRuntime(t, srv, getenv)
 	lane := laneHandler(t, srv, rt, getenv)
@@ -118,12 +105,12 @@ func TestSkipLaneOffForwardsByteForByte(t *testing.T) {
 	}
 	for _, path := range []string{skipPath, skipPath + "/", skipV1Path} {
 		want, got := retireServe(plain, path, skipBody), retireServe(lane, path, skipBody)
-		if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) {
+		if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) {
 			t.Fatalf("%s OFF = %d %v %q, want %d %v %q", path, got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
 		}
-	}
-	if coreHits.Load() != 6 {
-		t.Fatalf("core hits = %d, want every OFF request forwarded", coreHits.Load())
+		if path != skipPath+"/" && (got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), `"reason":"unconfigured"`)) {
+			t.Fatalf("%s OFF = %d %q, want local unconfigured 503", path, got.Code, got.Body.String())
+		}
 	}
 }
 
@@ -136,9 +123,7 @@ func TestSkipLaneOffForwardsByteForByte(t *testing.T) {
 func TestSkipLaneOnServesCoreHandlerLocally(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	getenv := skipEnv("true", nil)
 	h := laneHandler(t, srv, passingRuntime(t, srv, getenv), getenv)
 	for _, tc := range []struct {
@@ -185,9 +170,7 @@ func TestSkipLaneOnServesCoreHandlerLocally(t *testing.T) {
 func TestSkipLaneOnInjectsSharedPrincipal(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	getenv := skipEnv("1", nil)
 	rt := passingRuntime(t, srv, getenv)
 	var (
@@ -255,9 +238,7 @@ func TestSkipLaneOnUnconfigured(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			getenv := skipEnv("true", tc.env)
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
@@ -288,7 +269,7 @@ func TestSkipLaneOnUnconfigured(t *testing.T) {
 func TestSkipLaneRegistryMissRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	getenv := skipEnv("true", nil)
 	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
 		return coreserve.AdminMutationOperation{}, false
@@ -304,27 +285,20 @@ func TestSkipLaneRegistryMissRefusesBoot(t *testing.T) {
 func TestSkipLaneRollback(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"status":"skipped"}`)
-	}))
-	defer core.Close()
 	onEnv := skipEnv("true", nil)
-	onSrv := api.NewServer(core.URL, "key")
+	onSrv := api.NewServer("key")
 	on := laneHandler(t, onSrv, passingRuntime(t, onSrv, onEnv), onEnv)
-	if rec := retireServe(on, skipPath, `{not json`); rec.Code != http.StatusBadRequest || coreHits.Load() != 0 {
-		t.Fatalf("ON = %d with core hits %d, want core's local 400", rec.Code, coreHits.Load())
+	if rec := retireServe(on, skipPath, `{not json`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("ON = %d, want core's local 400", rec.Code)
 	}
 	offEnv := skipEnv("false", nil)
-	offSrv := api.NewServer(core.URL, "key")
+	offSrv := api.NewServer("key")
 	rt := passingRuntime(t, offSrv, offEnv)
 	off := laneHandler(t, offSrv, rt, offEnv)
-	plain := api.NewServer(core.URL, "key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
+	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	got, want := retireServe(off, skipPath, skipBody), retireServe(plain, skipPath, skipBody)
-	if got.Code != want.Code || got.Body.String() != want.Body.String() || !headersEqual(got.Header(), want.Header()) || coreHits.Load() != 2 {
-		t.Fatalf("rollback = %d %q, want %d %q forwarded (core hits %d)", got.Code, got.Body, want.Code, want.Body, coreHits.Load())
+	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
 	if rt.pools != nil {
 		t.Fatal("rollback opened a pool")
@@ -335,8 +309,6 @@ func TestSkipLaneRollback(t *testing.T) {
 // flag on and DSNs that point nowhere, the real probe cannot connect, the
 // lane stays on the local 503, and core sees nothing.
 func TestSkipLaneBinaryProbeFailsClosed(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
 	t.Setenv(skipFlag, "true")
 	t.Setenv(retireFlag, "")
 	t.Setenv(skipWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "skip_role", 1))
@@ -344,7 +316,7 @@ func TestSkipLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	handler, err := testHandler(t, newServer(core.URL, "key", slog.New(slog.DiscardHandler)))
+	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {
 		t.Fatalf("build() error = %v, want nil: a failed probe never refuses the boot", err)
 	}
@@ -374,7 +346,7 @@ func TestSkipLaneWirerDirectSeams(t *testing.T) {
 	}
 
 	getenv := skipEnv("true", nil)
-	rt := passingRuntime(t, api.NewServer("http://core.invalid", "key"), getenv)
+	rt := passingRuntime(t, api.NewServer("key"), getenv)
 	if err := rt.prepare([]api.AdminMutationOp{api.AdminMutationSkip}); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}

@@ -34,7 +34,7 @@ func adminSignInPolicyBenchServer(b *testing.B, body string) (*httptest.Server, 
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	return upstream, NewServer(upstream.URL, skeletonTestKey)
+	return upstream, NewServer(skeletonTestKey)
 }
 
 // BenchmarkAdminSignInPolicyTerminatedRead measures the terminated
@@ -152,7 +152,7 @@ func TestAdminSignInPolicyWriteBenchmarks_ServeShapes(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -163,19 +163,19 @@ func TestAdminSignInPolicyWriteBenchmarks_ServeShapes(t *testing.T) {
 		req.Body = io.NopCloser(strings.NewReader(`{"require_sso":true}`))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Errorf("PATCH %s: status = %d, want 200", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("PATCH %s: status = %d, want fail-closed 503", target, rec.Code)
 		}
 	}
 
 	relay := authedRequest(http.MethodPatch, "/api/v0/code/bundles")
 	relayRec := httptest.NewRecorder()
 	handler.ServeHTTP(relayRec, relay)
-	if relayRec.Code != http.StatusOK {
-		t.Errorf("relay PATCH status = %d, want 200", relayRec.Code)
+	if relayRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("relay PATCH status = %d, want fail-closed 503", relayRec.Code)
 	}
 
-	if core.hits != 3 {
-		t.Errorf("upstream hits = %d, want 3 (exact plus twin plus relay, one forward each)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }

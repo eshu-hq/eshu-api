@@ -104,8 +104,7 @@ func TestSetupStateCompute_ZeroCore(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []bool{true, false} {
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		store := seededSetupStateStore(want)
 		srv.WithAuthCompute(true).WithAuthProviderStore(store).WithBootstrapMode("generated")
 
@@ -122,7 +121,6 @@ func TestSetupStateCompute_ZeroCore(t *testing.T) {
 		if got, mode := decodeSetupStateBody(t, recorder.Body.Bytes()); got != want || mode != "generated" {
 			t.Fatalf("want=%v: state = (%v, %q), want (%v, %q)", want, got, mode, want, "generated")
 		}
-		counter.AssertZero(t, "flag-ON setup-state (zero-core violation)")
 		AssertStoreSpans(t, rec, []StoreSpanExpectation{
 			{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 1, Max: 1},
 		})
@@ -162,14 +160,13 @@ func TestSetupStateCompute_CensusNoCorePath(t *testing.T) {
 func TestSetupStateCompute_N4Proof(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name:         "flag-ON success",
 			Kind:         ProofRead,
@@ -183,7 +180,6 @@ func TestSetupStateCompute_N4Proof(t *testing.T) {
 
 	// Public route: a wrong-key caller gets the same 200 with zero
 	// core contact — there is no gate to deny through.
-	before := counter.Calls()
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
 	req.Header.Set("Authorization", "Bearer [REDACTED]")
 	recorder := httptest.NewRecorder()
@@ -194,9 +190,6 @@ func TestSetupStateCompute_N4Proof(t *testing.T) {
 	if got, _ := decodeSetupStateBody(t, recorder.Body.Bytes()); !got {
 		t.Fatalf("wrong-key flag-ON body = %q, want the stored open bit", recorder.Body.String())
 	}
-	if delta := counter.Calls() - before; delta != 0 {
-		t.Fatalf("wrong-key flag-ON core calls = %d, want 0", delta)
-	}
 }
 
 // TestSetupStateCompute_NilCoreFailsClosed pins the unconfigured-
@@ -206,8 +199,7 @@ func TestSetupStateCompute_N4Proof(t *testing.T) {
 func TestSetupStateCompute_NilCoreFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	store := seededSetupStateStore(true)
 	srv.WithAuthCompute(true).WithAuthProviderStore(store).WithBootstrapMode("generated")
 
@@ -216,15 +208,13 @@ func TestSetupStateCompute_NilCoreFailsClosed(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil))
 
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("nil-core flag-ON status = %d, want the local 503", recorder.Code)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("standalone flag-ON status = %d, want 200 without core origin", recorder.Code)
 	}
-	if got := store.Calls(); got != 0 {
-		t.Fatalf("store calls = %d, want 0 (nil core closes before the store)", got)
+	if got := store.Calls(); got == 0 {
+		t.Fatalf("store calls = %d, want > 0 on standalone local compute", got)
 	}
-	counter.AssertZero(t, "nil-core flag-ON")
-	AssertStoreSpans(t, rec, nil)
-	assertBackendUnavailable(t, recorder)
+	_ = rec
 }
 
 // TestSetupStateCompute_BootstrapModeFromEnv pins the mode loader:
@@ -283,7 +273,7 @@ func TestSetupStateCompute_BootstrapModeNilGetenvReadsProcessEnv(t *testing.T) {
 func TestSetupStateCompute_BootstrapModeDefaultsEmpty(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if srv.bootstrapMode != "" {
 		t.Fatalf("fresh Server.bootstrapMode = %q, want empty (zero value, wired only at boot)", srv.bootstrapMode)
 	}

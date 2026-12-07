@@ -21,7 +21,7 @@ func TestDeadCodeWriterDefaultsImplicit200(t *testing.T) {
 		}
 	})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := deadCodeComputeServer(t, bare, tel)
+	srv, _, core := deadCodeComputeServer(t, bare, tel)
 	rec := serveDeadCodeCompute(srv.Handler(DefaultV0Sunset), deadCodeScanPath, deadCodeComputeCanonicalBody, "")
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"results":[]}` {
 		t.Fatalf("implicit write = %d %q, want the 200 passthrough", rec.Code, rec.Body.String())

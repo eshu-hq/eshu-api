@@ -59,7 +59,7 @@ func newTestCodeownersReaderRuntime(t *testing.T, getenv func(string) string) (*
 	b := &boot{}
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	rt := newCodeownersReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
 	rt.open = func(cfg codeownersread.Config, _ codeownersread.OpenOptions) (*sql.DB, error) {
@@ -80,7 +80,7 @@ func TestApplyCodeownersComputeOffReadsOnlyFlag(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingCodeownersSource{reader: &codeownersReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyCodeownersCompute(srv, env.get, "key", graph, src.source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -99,7 +99,7 @@ func TestApplyCodeownersComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	get := bootEnv(codeownersEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyCodeownersCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want boot with lane unmounted", err)
 	}
@@ -115,7 +115,7 @@ func TestApplyCodeownersComputeRefusesInvalidGraphConfig(t *testing.T) {
 	t.Parallel()
 	get := bootEnv(codeownersEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeownersCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.CodeownersComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want refusal under codeowners flag without password", err)
@@ -127,7 +127,7 @@ func TestApplyCodeownersComputeGraphAbsentBootsNotReady(t *testing.T) {
 	get := bootEnv(map[string]string{api.CodeownersComputeEnvVar: "1"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyCodeownersCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -144,7 +144,7 @@ func TestApplyCodeownersComputeWiresBothStoresReady(t *testing.T) {
 	get := bootEnv(codeownersEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	ready := (&countingCodeownersSource{reader: &codeownersReader{DB: pool}}).source
 	if err := applyCodeownersCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -166,7 +166,7 @@ func TestApplyCodeownersComputeReaderMissingLeavesLibraryNil(t *testing.T) {
 	get := bootEnv(codeownersEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	missing := (&countingCodeownersSource{missing: []string{"reader pool (" + codeownersread.DSNEnv + ")"}}).source
 	if err := applyCodeownersCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -186,7 +186,7 @@ func TestApplyCodeownersComputeReaderErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 	get := bootEnv(codeownersEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	broken := (&countingCodeownersSource{err: errCodeownersSeamBoom}).source
 	err := applyCodeownersCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.CodeownersComputeEnvVar) {

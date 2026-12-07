@@ -100,15 +100,9 @@ func deadCodeScriptedStores(t *testing.T) (*codeStores, *deadCodeScriptedDB) {
 func TestApplyCodeDeadCodeComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.DeadCodeComputeEnvVar: ""}}
 	src := &deadCodeCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -118,8 +112,8 @@ func TestApplyCodeDeadCodeComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeDeadCode(srv, `{"language":"go"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -140,10 +134,8 @@ func TestApplyCodeDeadCodeComputeWithMissingStoresServesLocal503(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -166,10 +158,8 @@ func TestApplyCodeDeadCodeComputeWithMissingStoresServesLocal503(t *testing.T) {
 func TestApplyCodeDeadCodeComputeWithNilContentPoolDegradesToLocal503(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := (&deadCodeCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}).source
 	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "true"}), src, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
@@ -231,11 +221,9 @@ func TestMountCodeDeadCodeNilMuxContract(t *testing.T) {
 func TestApplyCodeDeadCodeComputeWiresHandlerWithGraph(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	stores, db := deadCodeScriptedStores(t)
 	stores.graph = openLazyCodeGraphForBoot(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +239,7 @@ func TestApplyCodeDeadCodeComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.DeadCodeComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
@@ -264,10 +252,8 @@ func TestApplyCodeDeadCodeComputeRefusesOnSourceError(t *testing.T) {
 func TestApplyCodeDeadCodeComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	stores, db := deadCodeScriptedStores(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}

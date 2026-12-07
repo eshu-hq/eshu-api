@@ -100,14 +100,14 @@ func TestRelationshipsProductionBudgetExpiryAndNonBudgetErrors(t *testing.T) {
 		t.Run(rt.name+"/budget_expiry_503_retry_after_1", func(t *testing.T) {
 			t.Parallel()
 
-			core, hits := countingCore(t)
+			_, hits := countingCore(t)
 			get := bootEnv(relAllOnEnv(nil))
 			b := &boot{}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			graph, _ := relBootGraphRuntime(b, get, &relBudgetGraphFake{block: true})
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewJSONHandler(&logBuf, nil))
-			srv := api.NewServer(core.URL, "key").
+			srv := api.NewServer("key").
 				WithTelemetry(api.NewTelemetry(log)).
 				WithWaveComputeRequestBudget(rt.lane, 15*time.Millisecond)
 			if err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
@@ -159,13 +159,13 @@ func TestRelationshipsProductionBudgetExpiryAndNonBudgetErrors(t *testing.T) {
 		t.Run(rt.name+"/non_budget_500_504_503_200_404_passthrough", func(t *testing.T) {
 			t.Parallel()
 
-			core, hits := countingCore(t)
+			_, hits := countingCore(t)
 			get := bootEnv(relAllOnEnv(nil))
 			fake := &relBudgetGraphFake{}
 			b := &boot{}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			graph, _ := relBootGraphRuntime(b, get, fake)
-			srv := api.NewServer(core.URL, "key").WithTelemetry(api.NewTelemetry(slog.New(slog.DiscardHandler)))
+			srv := api.NewServer("key").WithTelemetry(api.NewTelemetry(slog.New(slog.DiscardHandler)))
 			if err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph,
 			}); err != nil {

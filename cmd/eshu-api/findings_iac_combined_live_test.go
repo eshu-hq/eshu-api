@@ -190,16 +190,16 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 		requireIaCColumnNecessity(t, db, role, handler)
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := h.coreHits.Load()
 		off, _ := h.boot(t, api.FindingsFlags{})
-		for i, tc := range []iacLiveTarget{iacLiveTargets()[0], iacLiveTargets()[len(iacLiveTargets())-1]} {
+		for _, tc := range []iacLiveTarget{iacLiveTargets()[0], iacLiveTargets()[len(iacLiveTargets())-1]} {
 			rec := iacLiveServe(t, db, off.handler, tc)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("flag OFF %s = %d %.300s, want the core stub's relayed 200", tc.name, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Errorf("flag OFF %s = %d %.300s, want fail-closed 503 unconfigured", tc.name, rec.Code, rec.Body.String())
 			}
-			if got := h.coreHits.Load(); got != before+int64(i+1) {
-				t.Errorf("core hits = %d (was %d), want forward #%d", got, before, i+1)
+			if got := h.coreHits.Load(); got != before {
+				t.Errorf("core hits = %d (was %d), want 0", got, before)
 			}
 		}
 	})

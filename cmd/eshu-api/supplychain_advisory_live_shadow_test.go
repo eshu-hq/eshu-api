@@ -114,9 +114,7 @@ END $$`)
 		}
 	}
 
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), nil))
+	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), nil))
 	if strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("shadow-domain boot wired store-ready; logs:\n%s", logs.String())
 	}

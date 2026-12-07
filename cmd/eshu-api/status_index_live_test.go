@@ -80,9 +80,7 @@ func TestStatusIndexLive(t *testing.T) {
 
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusIndexLiveInputs, gates)
-		core := screamingCore(t)
-		defer core.Close()
-		b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+		b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 		if !strings.Contains(logs.String(), `"graph_ready":true`) {
 			t.Fatalf("boot is not graph-ready; logs:\n%s", logs.String())
 		}
@@ -131,9 +129,7 @@ func TestStatusIndexLive(t *testing.T) {
 	})
 	t.Run("graph neutrality live", func(t *testing.T) {
 		plain := statusGraphReferenceMux(t, ownerDB, nil, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 		for _, target := range []string{"/api/v0/status/governance", "/api/v0/status/pipeline", "/api/v0/status/collectors"} {
 			want := bootScannerIdentical(plain, "key", target, "")
 			got := bootScannerIdentical(b.handler, "key", target, "")
@@ -177,9 +173,7 @@ func TestStatusIndexLive(t *testing.T) {
 		// even with the graph environment fully set.
 		env := statusLiveEnv(db.roleDSN(reader, "auto"), gates)
 		env[api.StatusComputeEnvVar] = ""
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.statusGraph.runner != nil || slices.Contains(closerNames(b), statusGraphPoolCloser) {
 			t.Errorf("flag off opened the status graph pool (closers %v)", closerNames(b))
 		}

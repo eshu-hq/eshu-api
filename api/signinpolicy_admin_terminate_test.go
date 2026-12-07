@@ -71,7 +71,7 @@ func TestAdminSignInPolicyReadTerminatesAheadOfRelay(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -82,8 +82,8 @@ func TestAdminSignInPolicyReadTerminatesAheadOfRelay(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s: status = %d, want 200 from the stub core", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("GET %s: status = %d, want fail-closed 503", target, rec.Code)
 		}
 	}
 	snap := tel.snapshot()
@@ -97,8 +97,8 @@ func TestAdminSignInPolicyReadTerminatesAheadOfRelay(t *testing.T) {
 	if lanes[viaNative] == nil {
 		t.Errorf("family sign_in_policy dispatches = %v, want a native lane row for the shared-key family call", lanes)
 	}
-	if got := lanes[viaNative][outcomeCoreOK]; got != 2 {
-		t.Errorf("family sign_in_policy native core_ok = %d, want 2", got)
+	if got := lanes[viaNative][outcomeLocal503]; got != 2 {
+		t.Errorf("family sign_in_policy native local_503 = %d, want 2", got)
 	}
 }
 
@@ -110,7 +110,7 @@ func TestAdminSignInPolicyReadTerminatesAheadOfRelay(t *testing.T) {
 func TestAdminSignInPolicyUnknownRouteFailClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, route := range []string{
 		"GET /api/v0/auth/admin/sign-in-policy/bogus",
@@ -147,13 +147,13 @@ func TestAdminSignInPolicyAuthorizerAllowFiled(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, authedRequest(http.MethodGet, "/api/v0/auth/admin/sign-in-policy"))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	snap := tel.snapshot()
 	if got := snap.authorizer["sign_in_policy"][decisionAllow]; got != 1 {
@@ -171,10 +171,7 @@ func TestAdminSignInPolicyAuthorizerAllowFiled(t *testing.T) {
 func TestAdminSignInPolicyTerminatedAs_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatal("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		for _, path := range []string{
@@ -224,7 +221,7 @@ func TestAdminSignInPolicyTerminatedAs_Deny403(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/auth/admin/sign-in-policy")
@@ -257,7 +254,7 @@ func TestAdminSignInPolicyReadGate_EmptyKey401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, "")
+	srv := NewServer("")
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -275,28 +272,19 @@ func TestAdminSignInPolicyReadGate_EmptyKey401(t *testing.T) {
 	}
 }
 
-// TestAdminSignInPolicyRelayExplicit_NilCore503 pins that the
-// explicit-relay leg fails closed the same way when no core origin
-// is configured: the permanent 503, never a panic.
-func TestAdminSignInPolicyRelayExplicit_NilCore503(t *testing.T) {
+// TestAdminSignInPolicyGate_ForeignBearer401 pins P8: without unified
+// auth wired, foreign bearer tokens fail closed at the gate with 401.
+func TestAdminSignInPolicyGate_ForeignBearer401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/admin/sign-in-policy", nil)
 	req.Header.Set("Authorization", "Bearer scoped-token")
 	rec := httptest.NewRecorder()
+	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
 
-	func() {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				t.Errorf("panicked with %v, want 503", recovered)
-			}
-		}()
-		srv.adminSignInPolicyRelayExplicit(rec, req)
-	}()
-
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("status = %d, want 503", rec.Code)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
 	}
 }

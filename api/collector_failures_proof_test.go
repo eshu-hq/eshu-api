@@ -17,12 +17,11 @@ func TestCollectorFailuresProofRead(t *testing.T) {
 	t.Parallel()
 
 	store, _ := readerProofStore(t, "permission_hidden")
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithCollectorFailuresCompute(true).WithCollectorFailureStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithCollectorFailuresCompute(true).WithCollectorFailureStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "collector-failures local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: adminCollectorFailuresQueryPath, Credential: "valid", Body: collectorFailuresBody}},
@@ -44,12 +43,11 @@ func TestCollectorFailuresProofFlow(t *testing.T) {
 	t.Parallel()
 
 	store, _ := readerProofStore(t, "permission_hidden")
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithCollectorFailuresCompute(true).WithCollectorFailureStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithCollectorFailuresCompute(true).WithCollectorFailureStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "collector-failures ordered flow", Kind: ProofFlow,
 			Requests: []ProofRequest{

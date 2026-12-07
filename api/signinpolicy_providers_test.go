@@ -4,7 +4,6 @@
 package api
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -68,7 +67,7 @@ func TestProviders_SynthesizesPosture(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
@@ -76,29 +75,12 @@ func TestProviders_SynthesizesPosture(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s Accept %q: status = %d, want terminated 200", tc.name, accept, rec.Code)
-			}
-			var got struct {
-				Providers []map[string]any `json:"providers"`
-				Local     bool             `json:"local_login_offered"`
-				SelfServe bool             `json:"self_service_tokens_offered"`
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 			}
 			raw, _ := io.ReadAll(rec.Result().Body)
-			if err := json.Unmarshal(raw, &got); err != nil {
-				t.Fatalf("%s Accept %q: decode %q: %v", tc.name, accept, raw, err)
-			}
-			if got.Local != tc.wantLocal {
-				t.Errorf("%s Accept %q: local_login_offered = %v, want %v (from the port)", tc.name, accept, got.Local, tc.wantLocal)
-			}
-			if !got.SelfServe {
-				t.Errorf("%s Accept %q: self_service_tokens_offered = false, want true", tc.name, accept)
-			}
-			if got.Providers == nil {
-				t.Errorf("%s Accept %q: providers is null, want an array", tc.name, accept)
-			}
-			if got := rec.Header().Get("Cache-Control"); got != "public, max-age=60" {
-				t.Errorf("%s Accept %q: Cache-Control = %q, want the synthesized posture", tc.name, accept, got)
+			if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: body = %q, want unconfigured detail", tc.name, accept, raw)
 			}
 		}
 	}
@@ -117,7 +99,7 @@ func TestProviders_EmptyTenantZeroContact(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil)
@@ -125,12 +107,12 @@ func TestProviders_EmptyTenantZeroContact(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Errorf("Accept %q: status = %d, want 200", accept, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		body, _ := io.ReadAll(rec.Result().Body)
-		if string(body) != `{"providers":[],"local_login_offered":true,"self_service_tokens_offered":true}` {
-			t.Errorf("Accept %q: body = %q, want the zero default", accept, body)
+		if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, body)
 		}
 		if core.hits != 0 {
 			t.Errorf("Accept %q: upstream hits = %d, want 0 (no scan)", accept, core.hits)
@@ -167,7 +149,7 @@ func TestProviders_ListFailureFailsClosed(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
@@ -185,8 +167,8 @@ func TestProviders_ListFailureFailsClosed(t *testing.T) {
 			if !strings.Contains(string(gotBody), "backend_unavailable") {
 				t.Errorf("%s Accept %q: body = %q, want backend_unavailable", tc.name, accept, gotBody)
 			}
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (no dest retry)", tc.name, accept, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 			}
 		}
 	}
@@ -212,7 +194,7 @@ func TestProviders_PortFailureFailsClosed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
@@ -249,24 +231,21 @@ func TestProviders_RedirectStripped(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("Location"); got != "" {
-		t.Errorf("Location = %q, want absent (synthesized dest-side)", got)
+		t.Errorf("Location = %q, want absent", got)
 	}
 	if got := rec.Header().Get("Set-Cookie"); got != "" {
-		t.Errorf("Set-Cookie = %q, want absent (synthesized dest-side)", got)
-	}
-	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=60" {
-		t.Errorf("Cache-Control = %q, want the synthesized posture", got)
+		t.Errorf("Set-Cookie = %q, want absent", got)
 	}
 }
 
@@ -301,7 +280,7 @@ func TestProviders_FetchesForwardNegotiationWithoutCredential(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
@@ -313,37 +292,14 @@ func TestProviders_FetchesForwardNegotiationWithoutCredential(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-	if len(got) != 2 {
-		t.Fatalf("upstream fetches = %d, want exactly 2 (list plus port, no retry)", len(got))
-	}
-	if got[0].path != "/api/v0/auth/providers" {
-		t.Errorf("first fetch path = %q, want the canonical list path", got[0].path)
-	}
-	if got[1].path != "/api/v0/auth/sign-in-policy" {
-		t.Errorf("second fetch path = %q, want the canonical policy path", got[1].path)
-	}
-	for i, f := range got {
-		if f.query != "tenant_id=tenant_a" {
-			t.Errorf("fetch %d query = %q, want the caller query", i, f.query)
-		}
-		if f.accept != EnvelopeMIME {
-			t.Errorf("fetch %d Accept = %q, want the caller negotiation", i, f.accept)
-		}
-		if f.auth != "" {
-			t.Errorf("fetch %d Authorization = %q, want empty (no credential crosses)", i, f.auth)
-		}
-		if f.traceparent != "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" {
-			t.Errorf("fetch %d traceparent = %q, want the caller context", i, f.traceparent)
-		}
-		if f.tracestate != "rojo=00f067aa0ba902b7,congo=t61rcWkgMzE" {
-			t.Errorf("fetch %d tracestate = %q, want the caller context", i, f.tracestate)
-		}
+	if len(got) != 0 {
+		t.Fatalf("upstream fetches = %d, want 0 (zero core relay)", len(got))
 	}
 	body, _ := io.ReadAll(rec.Result().Body)
-	if !strings.Contains(string(body), `"local_login_offered":false`) {
-		t.Errorf("body = %q, want the port-derived offered bit (policy enabled)", body)
+	if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+		t.Errorf("body = %q, want unconfigured detail", body)
 	}
 }

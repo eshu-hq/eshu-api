@@ -131,7 +131,7 @@ func qualityInspectHandler(t *testing.T, graph *qualityInspectGraphFake) http.Ha
 // qualityInspectLaneServer builds a server with the lane ON over
 // handler, a live stub core, and a counting transport. A nil
 // handler leaves the lane unconfigured.
-func qualityInspectLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, *stubCore, *CoreCallCounter) {
+func qualityInspectLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -141,12 +141,11 @@ func qualityInspectLaneServer(t *testing.T, handler http.Handler, tel *Telemetry
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeQualityInspectCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeQualityInspectCompute(true)
 	if handler != nil {
 		srv.WithCodeQualityInspectHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, core, counter
+	return srv, core
 }
 
 // qualityInspectLaneChain drives the production mux: srv.Handler
@@ -254,7 +253,7 @@ func TestCodeQualityInspectOnServesLocally(t *testing.T) {
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	srv, core, counter := qualityInspectLaneServer(t, handler, nil)
+	srv, core := qualityInspectLaneServer(t, handler, nil)
 	chain := qualityInspectLaneChain(srv, nil)
 	for _, tc := range []struct {
 		target, accept string
@@ -282,7 +281,6 @@ func TestCodeQualityInspectOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "quality-inspect ON success")
 	if CodeQualityInspectRequestBudget != dispatchTimeout {
 		t.Errorf("budget %v, want the relay dispatch timeout %v", CodeQualityInspectRequestBudget, dispatchTimeout)
 	}
@@ -301,26 +299,23 @@ func TestCodeQualityInspectOffRollbackRelaysByteForByte(t *testing.T) {
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	srv, core, counter := qualityInspectLaneServer(t, handler, nil)
+	srv, core := qualityInspectLaneServer(t, handler, nil)
 	srv.WithCodeQualityInspectCompute(false)
 	chain := qualityInspectLaneChain(srv, nil)
 
 	off := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.calls.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, bounded reads %d; want 1, 1, 0", core.hits, counter.Calls(), graph.calls.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeQualityInspectCompute(true)
-	if on := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeQualityInspectCompute(false)
 	back := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.calls.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, bounded reads %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
 	}
 }
@@ -332,7 +327,7 @@ func TestCodeQualityInspectOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeQualityInspectOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv, core, _ := qualityInspectLaneServer(t, nil, nil)
+	srv, core := qualityInspectLaneServer(t, nil, nil)
 	chain := qualityInspectLaneChain(srv, nil)
 	rec := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -347,14 +342,14 @@ func TestCodeQualityInspectOnUnconfiguredFailsClosed(t *testing.T) {
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	bare := NewServer("", skeletonTestKey).WithCodeQualityInspectCompute(true).WithCodeQualityInspectHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeQualityInspectCompute(true).WithCodeQualityInspectHandler(handler)
 	bareChain := qualityInspectLaneChain(bare, nil)
 	rec = serveQualityInspect(bareChain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if graph.calls.Load() != 0 {
-		t.Errorf("no origin: bounded reads = %d, want 0", graph.calls.Load())
+	if graph.calls.Load() == 0 {
+		t.Errorf("standalone: bounded reads = %d, want >0", graph.calls.Load())
 	}
 }
 
@@ -369,7 +364,7 @@ func TestCodeQualityInspectNilReaderRefusesLocal503(t *testing.T) {
 	if got := buildCodeQualityInspectHandler(coreserve.CodeGraphScanDeps{Neo4j: nil}); got != nil {
 		t.Fatalf("nil graph builder = %#v, want nil (refuse, never mount)", got)
 	}
-	srv, core, _ := qualityInspectLaneServer(t, nil, nil)
+	srv, core := qualityInspectLaneServer(t, nil, nil)
 	chain := qualityInspectLaneChain(srv, nil)
 	rec := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -402,7 +397,7 @@ func TestCodeQualityInspectOnCoreOrder(t *testing.T) {
 	} {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			fake := &qualityInspectGraphFake{rows: qualityInspectRows, err: tc.graphErr}
-			srv, core, counter := qualityInspectLaneServer(t, qualityInspectHandler(t, fake), nil)
+			srv, core := qualityInspectLaneServer(t, qualityInspectHandler(t, fake), nil)
 			chain := qualityInspectLaneChain(srv, nil)
 			want := qualityInspectReferenceAnswer(t, tc.body, accept, tc.graphErr)
 			if tc.graphErr == nil && want.Code != http.StatusBadRequest {
@@ -421,7 +416,6 @@ func TestCodeQualityInspectOnCoreOrder(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, tc.name)
 		}
 	}
 }
@@ -434,7 +428,7 @@ func TestCodeQualityInspectDenyBranch(t *testing.T) {
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	srv, core, _ := qualityInspectLaneServer(t, handler, nil)
+	srv, core := qualityInspectLaneServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeQualityInspectLocalAs(rec, qualityInspectRequest(codeQualityInspectPath, qualityInspectCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeScanFamilyDenyMessage) {
@@ -454,7 +448,7 @@ func TestCodeQualityInspectOnGateMatrix(t *testing.T) {
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	srv, core, _ := qualityInspectLaneServer(t, handler, nil)
+	srv, core := qualityInspectLaneServer(t, handler, nil)
 	chain := qualityInspectLaneChain(srv, nil)
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer [REDACTED]"},
@@ -467,8 +461,8 @@ func TestCodeQualityInspectOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		chain.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {

@@ -68,7 +68,7 @@ func TestComponentExtensionsComputeFlagAndBudget(t *testing.T) {
 	if ComponentExtensionsRequestBudget != dispatchTimeout {
 		t.Fatalf("ComponentExtensionsRequestBudget = %v, want dispatchTimeout %v", ComponentExtensionsRequestBudget, dispatchTimeout)
 	}
-	srv := NewServer("https://core.invalid:8443", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if got := srv.componentExtensionsRequestBudget(); got != ComponentExtensionsRequestBudget {
 		t.Fatalf("default budget = %v, want %v", got, ComponentExtensionsRequestBudget)
 	}
@@ -94,7 +94,7 @@ func TestComponentExtensionsFlagOffMatchesCoreAndNeverTouchesLibrary(t *testing.
 		libHits.Add(1)
 		w.WriteHeader(http.StatusTeapot)
 	})
-	h := NewServer(upstream.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithComponentExtensionsCompute(false).
 		WithComponentExtensionsLibrary(lib).
 		Handler(DefaultV0Sunset)
@@ -110,12 +110,12 @@ func TestComponentExtensionsFlagOffMatchesCoreAndNeverTouchesLibrary(t *testing.
 	for _, target := range targets {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("OFF %s: got %d %q, want 200 core relay", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s: got %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
 		}
 	}
-	if libHits.Load() != 0 || core.hits != len(targets) {
-		t.Fatalf("OFF libHits=%d coreHits=%d, want 0 and %d", libHits.Load(), core.hits, len(targets))
+	if libHits.Load() != 0 || core.hits != 0 {
+		t.Fatalf("OFF libHits=%d coreHits=%d, want 0 and 0", libHits.Load(), core.hits)
 	}
 }
 
@@ -133,7 +133,7 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib)
@@ -159,7 +159,7 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 		t.Fatalf("after unauth: localHits=%d coreHits=%d, want 0/0", localHits.Load(), core.hits)
 	}
 
-	// 2. Foreign Bearer and session cookies relay explicitly to core.
+	// 2. Without unified auth, foreign Bearer and session cookies fail closed 401.
 	for _, target := range routes {
 		for _, hdr := range []struct{ k, v string }{
 			{"Authorization", "Bearer sc_foreign_token"},
@@ -170,13 +170,13 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 			req.Header.Set(hdr.k, hdr.v)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("%s %s relay = %d %q, want 200 relay", target, hdr.k, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s %s = %d %q, want fail-closed 401", target, hdr.k, rec.Code, rec.Body.String())
 			}
 		}
 	}
-	if localHits.Load() != 0 || core.hits != 6 {
-		t.Fatalf("after foreign relay: localHits=%d coreHits=%d, want 0/6", localHits.Load(), core.hits)
+	if localHits.Load() != 0 || core.hits != 0 {
+		t.Fatalf("after foreign reject: localHits=%d coreHits=%d, want 0/0", localHits.Load(), core.hits)
 	}
 
 	// 3. Shared key executes locally with zero additional core hits.
@@ -187,38 +187,38 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 			t.Fatalf("%s shared key = %d %q, want local 200", target, rec.Code, rec.Body.String())
 		}
 	}
-	if localHits.Load() != 2 || core.hits != 6 {
-		t.Fatalf("after shared key: localHits=%d coreHits=%d, want 2/6", localHits.Load(), core.hits)
+	if localHits.Load() != 2 || core.hits != 0 {
+		t.Fatalf("after shared key: localHits=%d coreHits=%d, want 2/0", localHits.Load(), core.hits)
 	}
 	if got := tel.snapshot().authorizer["other"][decisionAllow]; got != 2 {
 		t.Errorf("authorizer[other][allow] = %d, want 2", got)
 	}
 
 	// 4. Empty apiKey fails closed 401 with zero core/library hits.
-	emptyKeyH := NewServer(upstream.URL, "").
+	emptyKeyH := NewServer("").
 		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib).
 		Handler(DefaultV0Sunset)
 	rec := httptest.NewRecorder()
 	emptyKeyH.ServeHTTP(rec, authedRequest(http.MethodGet, compextListPath))
-	if rec.Code != http.StatusUnauthorized || localHits.Load() != 2 || core.hits != 6 {
-		t.Fatalf("empty apiKey: code=%d local=%d core=%d, want 401/2/6", rec.Code, localHits.Load(), core.hits)
+	if rec.Code != http.StatusUnauthorized || localHits.Load() != 2 || core.hits != 0 {
+		t.Fatalf("empty apiKey: code=%d local=%d core=%d, want 401/2/0", rec.Code, localHits.Load(), core.hits)
 	}
 
-	// 5. s.core == nil -> local 503 (no Retry-After), zero library hits.
-	nilCoreH := NewServer("", skeletonTestKey).
+	// 5. Wired standalone server (no core origin) calls library and returns 200.
+	nilCoreH := NewServer(skeletonTestKey).
 		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib).
 		Handler(DefaultV0Sunset)
 	rec = httptest.NewRecorder()
 	nilCoreH.ServeHTTP(rec, authedRequest(http.MethodGet, compextListPath))
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" || localHits.Load() != 2 {
-		t.Fatalf("nil core: code=%d retry=%q local=%d", rec.Code, rec.Header().Get("Retry-After"), localHits.Load())
+	if rec.Code != http.StatusOK || localHits.Load() != 3 {
+		t.Fatalf("standalone: code=%d local=%d, want 200 and 3", rec.Code, localHits.Load())
 	}
 
 	// 6. library == nil -> local 503 (no Retry-After), zero core hits.
 	nilLibTel := NewTelemetry(nil)
-	nilLibH := NewServer(upstream.URL, skeletonTestKey).
+	nilLibH := NewServer(skeletonTestKey).
 		WithTelemetry(nilLibTel).
 		WithComponentExtensionsCompute(true).
 		Handler(DefaultV0Sunset)
@@ -229,13 +229,13 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 			t.Fatalf("nil library %s: code=%d retry=%q", target, rec.Code, rec.Header().Get("Retry-After"))
 		}
 	}
-	if core.hits != 6 || nilLibTel.snapshot().dispatches["other"][viaNative][outcomeLocal503] != 2 {
+	if core.hits != 0 || nilLibTel.snapshot().dispatches["other"][viaNative][outcomeLocal503] != 2 {
 		t.Fatalf("nil library: core=%d local503=%d", core.hits, nilLibTel.snapshot().dispatches["other"][viaNative][outcomeLocal503])
 	}
 
 	// 7. allScopes == false -> 403 + authorizer deny telemetry, zero core/library hits.
 	denyTel := NewTelemetry(nil)
-	denySrv := NewServer(upstream.URL, skeletonTestKey).
+	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
 		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib)
@@ -244,7 +244,7 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), compextFamilyDenyMessage) {
 		t.Fatalf("deny branch: code=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if localHits.Load() != 2 || core.hits != 6 || denyTel.snapshot().authorizer["other"][decisionDeny] != 1 {
+	if localHits.Load() != 3 || core.hits != 0 || denyTel.snapshot().authorizer["other"][decisionDeny] != 1 {
 		t.Fatalf("deny telemetry: local=%d core=%d deny=%d", localHits.Load(), core.hits, denyTel.snapshot().authorizer["other"][decisionDeny])
 	}
 }
@@ -263,7 +263,7 @@ func TestComponentExtensionsTimeoutAndDefaultTransportTripwire(t *testing.T) {
 		<-r.Context().Done()
 	})
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(slowLib).
@@ -350,12 +350,12 @@ func TestComponentExtensionsPanicContainmentAndSpan(t *testing.T) {
 		})
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		core := newCountingCore(t)
+		_ = newCountingCore(t)
 		spans := tracetest.NewSpanRecorder()
 		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans), sdktrace.WithoutPanicRecording())
 		t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
 
-		h := NewServer(core.srv.URL, skeletonTestKey).
+		h := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithComponentExtensionsCompute(true).
 			WithComponentExtensionsLibrary(lib).

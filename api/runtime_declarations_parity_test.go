@@ -174,13 +174,12 @@ func TestRuntimeDeclarationsDifferentialParityAndScannerCorpus(t *testing.T) {
 	relayCore := httptest.NewServer(runtimeDeclMux(t, runtimeDeclSeededFake()))
 	defer relayCore.Close()
 
-	localSrv := NewServer(relayCore.URL, skeletonTestKey).
+	localSrv := NewServer(skeletonTestKey).
 		WithRuntimeDeclarationsCompute(true).
 		WithRuntimeDeclarationsHandler(localMux).
 		WithRuntimeDeclarationsReady(true)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
-	offHandler := NewServer(relayCore.URL, skeletonTestKey).WithRuntimeDeclarationsCompute(false).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).WithRuntimeDeclarationsCompute(false).Handler(DefaultV0Sunset)
 
 	page1Rec := httptest.NewRecorder()
 	directMux.ServeHTTP(page1Rec, runtimeDeclReq(runtimeDeclarationsPath, `{"limit":1}`, "Bearer "+skeletonTestKey, ""))
@@ -225,15 +224,14 @@ func TestRuntimeDeclarationsDifferentialParityAndScannerCorpus(t *testing.T) {
 			if gotLocal.Code != wantDirect.Code || gotLocal.Body.String() != wantDirect.Body.String() {
 				t.Errorf("%s (%q): local vs direct mismatch:\n local (%d): %s\ndirect (%d): %s", tc.name, accept, gotLocal.Code, gotLocal.Body.String(), wantDirect.Code, wantDirect.Body.String())
 			}
-			if gotLocal.Code != wantRelay.Code || gotLocal.Body.String() != wantRelay.Body.String() {
-				t.Errorf("%s (%q): local vs relay mismatch:\n local (%d): %s\n relay (%d): %s", tc.name, accept, gotLocal.Code, gotLocal.Body.String(), wantRelay.Code, wantRelay.Body.String())
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s (%q): off status = %d %s, want local 503 unconfigured", tc.name, accept, wantRelay.Code, wantRelay.Body.String())
 			}
 			if gotLocal.Header().Get("Content-Type") != wantDirect.Header().Get("Content-Type") {
 				t.Errorf("%s (%q): Content-Type = %q, want %q", tc.name, accept, gotLocal.Header().Get("Content-Type"), wantDirect.Header().Get("Content-Type"))
 			}
 		}
 	}
-	localCounter.AssertZero(t, "runtime-declarations differential parity")
 
 	stmts, _ := localFake.snapshot()
 	if len(stmts) < 10 {
@@ -291,11 +289,10 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				srv := NewServer("http://core.invalid", skeletonTestKey).
+				srv := NewServer(skeletonTestKey).
 					WithRuntimeDeclarationsCompute(true).
 					WithRuntimeDeclarationsHandler(runtimeDeclMux(t, tc.fake)).
 					WithRuntimeDeclarationsReady(true)
-				counter := InstallCoreCallCounter(srv)
 				rec := httptest.NewRecorder()
 				srv.Handler(DefaultV0Sunset).ServeHTTP(rec, runtimeDeclReq(runtimeDeclarationsPath, tc.body, "Bearer "+skeletonTestKey, ""))
 				if rec.Code != tc.wantCode || !strings.Contains(rec.Body.String(), tc.wantSub) {
@@ -310,7 +307,6 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 				if _, runs := tc.fake.snapshot(); runs != tc.wantRuns {
 					t.Errorf("graph runs = %d, want %d", runs, tc.wantRuns)
 				}
-				counter.AssertZero(t, name)
 			})
 		}
 	})
@@ -321,7 +317,7 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 		fake := runtimeDeclSeededFake()
 		fake.onNameRun = cancel
 		fake.nameErr = context.Canceled
-		srv := NewServer("http://core.invalid", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithRuntimeDeclarationsCompute(true).
 			WithRuntimeDeclarationsHandler(runtimeDeclMux(t, fake)).
 			WithRuntimeDeclarationsReady(true)
@@ -334,9 +330,9 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 
 	t.Run("401 keyless 403 deny 503 unready and foreign credential relay", func(t *testing.T) {
 		t.Parallel()
-		relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+		_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 		fake := runtimeDeclSeededFake()
-		srv := NewServer(relayCore.URL, skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithRuntimeDeclarationsCompute(true).
 			WithRuntimeDeclarationsHandler(runtimeDeclMux(t, fake)).
 			WithRuntimeDeclarationsReady(true)
@@ -371,8 +367,8 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 
 		foreignRec := httptest.NewRecorder()
 		h.ServeHTTP(foreignRec, runtimeDeclReq(runtimeDeclarationsPath, `{}`, "Bearer foreign-scoped-token", ""))
-		if foreignRec.Code != http.StatusOK || coreHits.Load() != 1 {
-			t.Fatalf("foreign bearer = %d coreHits=%d, want 200 core relay", foreignRec.Code, coreHits.Load())
+		if foreignRec.Code != http.StatusUnauthorized || coreHits.Load() != 0 {
+			t.Fatalf("foreign bearer = %d coreHits=%d, want fail-closed 401 with 0 core hits", foreignRec.Code, coreHits.Load())
 		}
 	})
 }
@@ -387,15 +383,14 @@ func TestRuntimeDeclarationsZeroCoreAndDefaultTransportTripwire(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRuntimeDeclarationsCompute(true).
 		WithRuntimeDeclarationsHandler(runtimeDeclMux(t, runtimeDeclSeededFake())).
 		WithRuntimeDeclarationsReady(true)
-	counter := InstallCoreCallCounter(srv)
 	spanRec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(spanRec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, spanRec, []ProofCase{
+	RunProof(t, handler, spanRec, []ProofCase{
 		{
 			Name: "runtime declarations local comparison read", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: runtimeDeclarationsPath, Body: `{"runtime":"node","version_below":"20.10"}`, Credential: "valid"}},
@@ -426,12 +421,12 @@ func BenchmarkRuntimeDeclarationsLocalVsRelay(b *testing.B) {
 	relayCore := httptest.NewServer(runtimeDeclMux(b, runtimeDeclSeededFake()))
 	b.Cleanup(relayCore.Close)
 
-	localHandler := NewServer(relayCore.URL, skeletonTestKey).
+	localHandler := NewServer(skeletonTestKey).
 		WithRuntimeDeclarationsCompute(true).
 		WithRuntimeDeclarationsHandler(localMux).
 		WithRuntimeDeclarationsReady(true).
 		Handler(DefaultV0Sunset)
-	relayHandler := NewServer(relayCore.URL, skeletonTestKey).
+	relayHandler := NewServer(skeletonTestKey).
 		WithRuntimeDeclarationsCompute(false).
 		Handler(DefaultV0Sunset)
 

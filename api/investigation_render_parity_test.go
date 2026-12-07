@@ -108,17 +108,16 @@ func TestInvestigationPacketRenderDifferentialParity(t *testing.T) {
 	relayCore := newLingerServer(t, investigationRenderMux(t))
 	t.Cleanup(relayCore.Close)
 
-	localSrv := NewServer(relayCore.URL, skeletonTestKey).
+	localSrv := NewServer(skeletonTestKey).
 		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(localMux).
 		WithInvestigationPacketRenderReady(true)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
-	offHandler := NewServer(relayCore.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithInvestigationPacketRenderCompute(false).
 		Handler(DefaultV0Sunset)
 
@@ -166,7 +165,9 @@ func TestInvestigationPacketRenderDifferentialParity(t *testing.T) {
 				t.Errorf("%s: Content-Type = %q, want %q", label, gotLocal.Header().Get("Content-Type"), tc.wantCT)
 			}
 			assertInvestigationRenderParity(t, label+" vs direct", gotLocal, wantDirect)
-			assertInvestigationRenderParity(t, label+" vs relay", gotLocal, wantRelay)
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 
 			if strings.HasPrefix(tc.target, "/api/v1/") && gotLocal.Header().Get("Deprecation") != "" {
 				t.Errorf("%s: v1 response unexpectedly carried Deprecation=%q", label, gotLocal.Header().Get("Deprecation"))
@@ -176,7 +177,6 @@ func TestInvestigationPacketRenderDifferentialParity(t *testing.T) {
 			}
 		}
 	}
-	localCounter.AssertZero(t, "investigation packet render differential parity")
 }
 
 // TestInvestigationPacketRenderZeroEgressTripwire proves the flag-ON local
@@ -189,11 +189,10 @@ func TestInvestigationPacketRenderZeroEgressTripwire(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(investigationRenderMux(t)).
 		WithInvestigationPacketRenderReady(true)
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, format := range []string{"json", "markdown", "html"} {
@@ -210,7 +209,6 @@ func TestInvestigationPacketRenderZeroEgressTripwire(t *testing.T) {
 		t.Fatalf("keyless status = %d, want 401", unauthRec.Code)
 	}
 
-	counter.AssertZero(t, "investigation packet render zero egress")
 	if got := tripwire.calls.Load(); got != 0 {
 		t.Fatalf("http.DefaultTransport calls = %d, want 0", got)
 	}
@@ -222,8 +220,8 @@ func TestInvestigationPacketRenderZeroEgressTripwire(t *testing.T) {
 func TestInvestigationPacketRenderAuthMatrix(t *testing.T) {
 	t.Parallel()
 
-	relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
-	srv := NewServer(relayCore.URL, skeletonTestKey).
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	srv := NewServer(skeletonTestKey).
 		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(investigationRenderMux(t)).
 		WithInvestigationPacketRenderReady(true)
@@ -271,31 +269,31 @@ func TestInvestigationPacketRenderAuthMatrix(t *testing.T) {
 	}
 	srv.WithInvestigationPacketRenderReady(true)
 
-	// 5. Foreign bearer and session cookies relay explicitly to core.
+	// 5. Foreign bearer and session cookies fail closed 401 with zero core hits.
 	foreignRec := httptest.NewRecorder()
 	handler.ServeHTTP(foreignRec, investigationRenderReq(investigationRenderPath, body, "Bearer foreign-scoped-token", ""))
-	if foreignRec.Code != http.StatusOK || foreignRec.Body.String() != `{"relayed":true}` {
-		t.Fatalf("foreign bearer = %d %q, want 200 core relay", foreignRec.Code, foreignRec.Body.String())
+	if foreignRec.Code != http.StatusUnauthorized {
+		t.Fatalf("foreign bearer = %d %q, want fail-closed 401", foreignRec.Code, foreignRec.Body.String())
 	}
 	for _, cookieName := range []string{"eshu_session", "__Host-eshu_session"} {
 		cReq := investigationRenderReq(investigationRenderPath, body, "", "")
 		cReq.AddCookie(&http.Cookie{Name: cookieName, Value: "sess-val"})
 		cRec := httptest.NewRecorder()
 		handler.ServeHTTP(cRec, cReq)
-		if cRec.Code != http.StatusOK || cRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("cookie %s = %d %q, want 200 core relay", cookieName, cRec.Code, cRec.Body.String())
+		if cRec.Code != http.StatusUnauthorized {
+			t.Fatalf("cookie %s = %d %q, want fail-closed 401", cookieName, cRec.Code, cRec.Body.String())
 		}
 	}
-	if coreHits.Load() != 3 {
-		t.Fatalf("coreHits after foreign bearer + 2 session cookies = %d, want 3", coreHits.Load())
+	if coreHits.Load() != 0 {
+		t.Fatalf("coreHits = %d, want 0 (zero core relay)", coreHits.Load())
 	}
 
-	// 6. Flag OFF forwards shared-key callers to core unchanged.
+	// 6. Flag OFF fails closed locally 503.
 	srv.WithInvestigationPacketRenderCompute(false)
 	offRec := httptest.NewRecorder()
 	handler.ServeHTTP(offRec, investigationRenderReq(investigationRenderPath, body, "Bearer "+skeletonTestKey, ""))
-	if offRec.Code != http.StatusOK || offRec.Body.String() != `{"relayed":true}` || coreHits.Load() != 4 {
-		t.Fatalf("flag OFF = %d %q coreHits=%d, want 200 core forward (4 hits)", offRec.Code, offRec.Body.String(), coreHits.Load())
+	if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
+		t.Fatalf("flag OFF = %d %q coreHits=%d, want 503 unconfigured (0 hits)", offRec.Code, offRec.Body.String(), coreHits.Load())
 	}
 }
 
@@ -306,12 +304,12 @@ func BenchmarkInvestigationPacketRenderLocal(b *testing.B) {
 	relayCore := httptest.NewServer(investigationRenderMux(b))
 	b.Cleanup(relayCore.Close)
 
-	localHandler := NewServer(relayCore.URL, skeletonTestKey).
+	localHandler := NewServer(skeletonTestKey).
 		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(localMux).
 		WithInvestigationPacketRenderReady(true).
 		Handler(DefaultV0Sunset)
-	relayHandler := NewServer(relayCore.URL, skeletonTestKey).
+	relayHandler := NewServer(skeletonTestKey).
 		WithInvestigationPacketRenderCompute(false).
 		Handler(DefaultV0Sunset)
 

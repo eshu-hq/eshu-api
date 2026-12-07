@@ -30,7 +30,7 @@ func TestRunListenFailureReturnsError(t *testing.T) {
 	const addr = "127.0.0.1:99999"
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	runErr := run([]string{"--addr", addr, "--core-base-url", "https://core:8443"}, logger)
+	runErr := run([]string{"--addr", addr}, logger)
 	var opErr *net.OpError
 	if !errors.As(runErr, &opErr) || opErr.Op != "listen" {
 		t.Fatalf("run() error = %v, want the listener's *net.OpError (Op listen) for %s", runErr, addr)

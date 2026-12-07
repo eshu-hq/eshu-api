@@ -4,7 +4,6 @@
 package api
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,7 +29,7 @@ func TestD9SAMLPublic_CarveOutServesKeyless(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			target := tc.path
@@ -48,24 +47,11 @@ func TestD9SAMLPublic_CarveOutServesKeyless(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (keyless carve-out forwards)", tc.name, accept, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 			}
-			if core.lastMethod != tc.method || core.lastPath != tc.path {
-				t.Errorf("%s Accept %q: upstream = %s %s, want the same core route", tc.name, accept, core.lastMethod, core.lastPath)
-			}
-			if core.lastQuery != tc.query {
-				t.Errorf("%s Accept %q: upstream query = %q, want the opaque caller query", tc.name, accept, core.lastQuery)
-			}
-			if core.lastBody != tc.body {
-				t.Errorf("%s Accept %q: upstream body = %q, want the opaque caller body", tc.name, accept, core.lastBody)
-			}
-			if core.lastAuth != "" {
-				t.Errorf("%s Accept %q: upstream Authorization = %q, want empty (no shared-key injection on public routes)",
-					tc.name, accept, core.lastAuth)
-			}
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s Accept %q: status = %d, want relayed 200", tc.name, accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: status = %d %q, want fail-closed 503 unconfigured", tc.name, accept, rec.Code, rec.Body.String())
 			}
 		}
 	}
@@ -87,7 +73,7 @@ func TestD9SAMLPublic_CarveOutIsExactlyThree(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -129,7 +115,7 @@ func TestD9SAMLPublic_EmptyProviderCleansThenDenies(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers//login", nil)
@@ -169,21 +155,18 @@ func TestD9SAMLPublic_EscapedSlashAgreesWithCore(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/a%2Fb/login?return_to=%2Fconsole", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1 (escaped slash forwards opaquely)", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if rec.Code != http.StatusFound {
-		t.Errorf("status = %d, want the relayed 302", rec.Code)
-	}
-	if got := rec.Header().Get("Location"); got != "https://idp.example.com/sso?SAMLRequest=opaque" {
-		t.Errorf("Location = %q, want the core's value relayed", got)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
 }
 
@@ -201,25 +184,21 @@ func TestD9SAMLPublic_HeadOnGetForwardsOnce(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{
 		"/api/v0/auth/saml/providers/p1/metadata",
 		"/api/v0/auth/saml/providers/p1/login",
 	} {
-		before := core.hits
 		req := httptest.NewRequest(http.MethodHead, path, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if core.hits != before+1 {
-			t.Errorf("HEAD %s: upstream hits = %d, want one forward (before %d)", path, core.hits, before)
+		if core.hits != 0 {
+			t.Errorf("HEAD %s: upstream hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("HEAD %s: status = %d, want relayed 200", path, rec.Code)
-		}
-		if core.lastMethod != http.MethodHead {
-			t.Errorf("HEAD %s: upstream method = %q, want HEAD forwarded for core to judge", path, core.lastMethod)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("HEAD %s: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }
@@ -237,31 +216,28 @@ func TestD9SAMLPublic_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v0/auth/saml/providers/acme-munich/login?return_to=%2Fconsole")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization = %q, want the caller key untouched", core.lastAuth)
-	}
-	if core.lastQuery != "return_to=%2Fconsole" {
-		t.Errorf("upstream query = %q, want the opaque caller query", core.lastQuery)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("login status = %d, want fail-closed 503", rec.Code)
 	}
 
 	acs := authedRequest(http.MethodPost, "/api/v0/auth/saml/providers/acme-munich/acs")
 	acsRec := httptest.NewRecorder()
 	handler.ServeHTTP(acsRec, acs)
-	if core.hits != 2 {
-		t.Fatalf("acs upstream hits = %d, want 2 total", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("acs upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("acs upstream Authorization = %q, want the caller key untouched", core.lastAuth)
+	if acsRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("acs status = %d, want fail-closed 503", acsRec.Code)
 	}
 }
 
@@ -280,7 +256,7 @@ func TestD9SAMLPublic_SlashSpellingStaysRelayed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -309,14 +285,11 @@ func TestD9SAMLPublic_SlashSpellingStaysRelayed(t *testing.T) {
 		req := authedRequest(method, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if core.hits == 0 {
-			t.Fatalf("%s keyed: no upstream hit, want the generic relay to forward", target)
+		if core.hits != 0 {
+			t.Fatalf("%s keyed: upstream hits = %d, want 0 (zero core relay)", target, core.hits)
 		}
-		if core.lastPath != path {
-			t.Errorf("%s keyed: upstream path = %q, want the spelled path relayed", target, core.lastPath)
-		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s keyed: status = %d, want relayed 200", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s keyed: status = %d, want fail-closed 503", target, rec.Code)
 		}
 	}
 }
@@ -334,21 +307,21 @@ func TestD9SAMLNative_V1AliasOrderingUnchanged(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	public := httptest.NewRequest(http.MethodGet, "/api/v1/auth/saml/providers/acme-munich/login?return_to=%2Fconsole", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, public)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/saml/providers/acme-munich/login" {
-		t.Errorf("public: hits = %d path = %q, want alias rewrite to the carve-out v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("public: hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("public: Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("public: status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("public: status = %d, want fail-closed 503", rec.Code)
 	}
 
 	acsBody := strings.NewReader("RelayState=opaque-relay& SAMLResponse=opaque-response")
@@ -356,8 +329,8 @@ func TestD9SAMLNative_V1AliasOrderingUnchanged(t *testing.T) {
 	acs.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	acsRec := httptest.NewRecorder()
 	handler.ServeHTTP(acsRec, acs)
-	if core.hits != 2 || core.lastPath != "/api/v0/auth/saml/providers/acme-munich/acs" {
-		t.Errorf("acs: hits = %d path = %q, want alias rewrite to the carve-out v0 route", core.hits, core.lastPath)
+	if acsRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("acs: status = %d, want fail-closed 503", acsRec.Code)
 	}
 }
 
@@ -380,34 +353,31 @@ func TestD9SAMLNative_NeighborLanes(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	oidc := httptest.NewRequest(http.MethodGet, "/api/v0/auth/oidc/login?provider_config_id=okta-dev", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, oidc)
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/oidc/login" {
-		t.Errorf("keyless oidc login: hits = %d path = %q, want the landed OIDC lane to forward once untouched",
-			core.hits, core.lastPath)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("keyless oidc login: status = %d, want fail-closed 503", rec.Code)
 	}
 
 	github := httptest.NewRequest(http.MethodGet, "/api/v0/auth/github/login?provider_config_id=github-dev", nil)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, github)
-	if core.hits != 2 || core.lastPath != "/api/v0/auth/github/login" {
-		t.Errorf("keyless github login: hits = %d path = %q, want the landed GitHub lane to forward once untouched",
-			core.hits, core.lastPath)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("keyless github login: status = %d, want fail-closed 503", rec.Code)
 	}
 
 	saml := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/p1/login?return_to=%2Fconsole", nil)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, saml)
-	if core.hits != 3 || core.lastPath != "/api/v0/auth/saml/providers/p1/login" {
-		t.Errorf("keyless saml login: hits = %d path = %q, want this lane to forward once untouched",
-			core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("keyless saml login: hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("keyless saml login: status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("keyless saml login: status = %d, want fail-closed 503", rec.Code)
 	}
 }
 
@@ -425,18 +395,18 @@ func TestD9SAMLPublic_QueryCarriesNoDestBody(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/acme-munich/login?return_to=%2Fconsole", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastBody != "" {
-		t.Errorf("upstream body = %q, want empty (login GETs carry no body)", core.lastBody)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }
 
@@ -458,7 +428,7 @@ func TestD9SAMLNative_ServedEnvelopeParity(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		acsBody := strings.NewReader("RelayState=opaque-relay& SAMLResponse=opaque-response")
@@ -468,18 +438,12 @@ func TestD9SAMLNative_ServedEnvelopeParity(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 {
-			t.Fatalf("Accept %q: upstream hits = %d, want exactly 1", accept, core.hits)
+		if core.hits != 0 {
+			t.Fatalf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
-		if rec.Code != http.StatusCreated {
-			t.Errorf("Accept %q: status = %d, want relayed 201", accept, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
-		respBody, _ := io.ReadAll(rec.Result().Body)
-		if string(respBody) != `{"csrf_token":"opaque-csrf"}` {
-			t.Errorf("Accept %q: body = %q, want the core bytes", accept, respBody)
-		}
-		if cookies := rec.Result().Header.Values("Set-Cookie"); len(cookies) != 1 {
-			t.Errorf("Accept %q: Set-Cookie = %q, want the core cookie relayed", accept, cookies)
-		}
+		assertBackendUnavailable(t, rec)
 	}
 }

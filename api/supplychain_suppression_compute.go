@@ -132,12 +132,6 @@ func (s *Server) serveSuppressionRouted(w http.ResponseWriter, r *http.Request) 
 // is filed from the answer actually written.
 func (s *Server) serveSupplyChainSuppressionLocal(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	library := s.supplyChainSuppressionLibrary
 	if library == nil || !s.supplyChainSuppressionWriteReady {
 		// The upsert stops here when the boot built no writer mux

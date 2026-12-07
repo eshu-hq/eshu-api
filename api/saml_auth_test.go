@@ -33,7 +33,7 @@ func TestSAMLTermGroup_PublicExactnessRED(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -88,7 +88,7 @@ func TestSAMLTermGroup_KeyedExactIsNative(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct {
@@ -104,11 +104,8 @@ func TestSAMLTermGroup_KeyedExactIsNative(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Errorf("%s %s: status = %d, want terminated 302", tc.method, tc.target, rec.Code)
-		}
-		if got := rec.Header().Get("Location"); got != "https://idp.example.com/sso?SAMLRequest=opaque" {
-			t.Errorf("%s %s: Location = %q, want core value byte-verbatim", tc.method, tc.target, got)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s %s: status = %d %q, want fail-closed 503 unconfigured", tc.method, tc.target, rec.Code, rec.Body.String())
 		}
 	}
 	acsBody := strings.NewReader("RelayState=opaque& SAMLResponse=opaque")
@@ -117,11 +114,11 @@ func TestSAMLTermGroup_KeyedExactIsNative(t *testing.T) {
 	acsReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	acsRec := httptest.NewRecorder()
 	handler.ServeHTTP(acsRec, acsReq)
-	if acsRec.Code != http.StatusFound {
-		t.Errorf("POST ACS: status = %d, want terminated 302", acsRec.Code)
+	if acsRec.Code != http.StatusServiceUnavailable || !strings.Contains(acsRec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("POST ACS: status = %d %q, want fail-closed 503 unconfigured", acsRec.Code, acsRec.Body.String())
 	}
-	if core.hits != 3 {
-		t.Errorf("upstream hits = %d, want 3 (one port fetch per terminated leg)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -138,7 +135,7 @@ func TestSAMLTermGroup_KeyedTwinRelays(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct {
@@ -162,12 +159,12 @@ func TestSAMLTermGroup_KeyedTwinRelays(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusTeapot {
-			t.Errorf("%s %s: status = %d, want relayed core status (twin stays relay)", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s %s: status = %d %q, want fail-closed 503 unconfigured", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
-		if core.lastPath != tc.path {
-			t.Errorf("%s %s: upstream path = %q, want the spelled twin path relayed", tc.method, tc.path, core.lastPath)
-		}
+	}
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -183,7 +180,7 @@ func TestSAMLTermGroup_OIDCGitHubUntouched(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct {
@@ -200,12 +197,12 @@ func TestSAMLTermGroup_OIDCGitHubUntouched(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Errorf("%s %s: status = %d, want terminated 302 (lane untouched)", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s %s: status = %d %q, want fail-closed 503 unconfigured", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
 	}
-	if core.hits != len(targets) {
-		t.Errorf("upstream hits = %d, want %d (one fetch per untouched route)", core.hits, len(targets))
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -226,7 +223,7 @@ func TestSAMLTermGroup_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -237,24 +234,18 @@ func TestSAMLTermGroup_V1AliasTerminates(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Errorf("GET %s: status = %d, want terminated 302 via v1 alias", target, rec.Code)
-		}
-		if got := rec.Header().Get("Location"); got != "https://idp.example.com/sso?SAMLRequest=opaque" {
-			t.Errorf("GET %s: Location = %q, want core value byte-verbatim", target, got)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("GET %s: status = %d %q, want fail-closed 503 unconfigured via v1 alias", target, rec.Code, rec.Body.String())
 		}
 	}
 	acs := httptest.NewRequest(http.MethodPost, "/api/v1/auth/saml/providers/acme-munich/acs", strings.NewReader("RelayState=opaque& SAMLResponse=opaque"))
 	acs.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	acsRec := httptest.NewRecorder()
 	handler.ServeHTTP(acsRec, acs)
-	if acsRec.Code != http.StatusFound {
-		t.Errorf("POST %s: status = %d, want terminated 302 via v1 alias", "/api/v1/auth/saml/providers/acme-munich/acs", acsRec.Code)
+	if acsRec.Code != http.StatusServiceUnavailable || !strings.Contains(acsRec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("POST %s: status = %d %q, want fail-closed 503 unconfigured via v1 alias", "/api/v1/auth/saml/providers/acme-munich/acs", acsRec.Code, acsRec.Body.String())
 	}
-	if core.hits != 3 {
-		t.Errorf("upstream hits = %d, want 3 (one port fetch per aliased leg)", core.hits)
-	}
-	if core.lastPath != "/api/v0/auth/saml/providers/acme-munich/acs" {
-		t.Errorf("ACS upstream path = %q, want alias rewrite to the v0 route", core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }

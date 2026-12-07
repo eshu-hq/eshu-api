@@ -47,18 +47,17 @@ func TestAnswerQualityScoreDifferentialParity(t *testing.T) {
 	t.Cleanup(relayCore.Close)
 
 	tel := NewTelemetry(nil)
-	localSrv := NewServer(relayCore.URL, skeletonTestKey).
+	localSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, localMux).
 		WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
-	offHandler := NewServer(relayCore.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneAnswerQualityScore, false).
 		Handler(DefaultV0Sunset)
 
@@ -119,7 +118,9 @@ func TestAnswerQualityScoreDifferentialParity(t *testing.T) {
 				t.Errorf("%s: body=%q missing %q", label, gotLocal.Body.String(), tc.wantSubstr)
 			}
 			assertAnswerQualityParity(t, label+" vs direct", gotLocal, wantDirect)
-			assertAnswerQualityParity(t, label+" vs relay", gotLocal, wantRelay)
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 
 			if strings.HasPrefix(tc.target, "/api/v1/") && gotLocal.Header().Get("Deprecation") != "" {
 				t.Errorf("%s: v1 response unexpectedly carried Deprecation=%q", label, gotLocal.Header().Get("Deprecation"))
@@ -130,7 +131,6 @@ func TestAnswerQualityScoreDifferentialParity(t *testing.T) {
 		}
 	}
 
-	localCounter.AssertZero(t, "answer quality score differential parity")
 	fam := classifyFamily(answerQualityScoreTestPath)
 	if got := tel.snapshot().dispatches[fam][viaNative][outcomeLocalOK]; got < uint64(len(cases)*3) {
 		t.Errorf("viaNative outcomeLocalOK (%s) = %d, want >= %d", fam, got, len(cases)*3)

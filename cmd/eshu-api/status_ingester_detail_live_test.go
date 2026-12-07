@@ -63,9 +63,7 @@ func TestStatusIngesterDetailLive(t *testing.T) {
 	targets := []string{"/api/v0/status/ingesters/repository", "/api/v0/ingesters/repository"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusIngesterDetailLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		detail := bootScannerIdentical(b.handler, "key", "/api/v0/status/ingesters/repository", "")
 		if !strings.Contains(detail.Body.String(), `"outstanding":1`) || !strings.Contains(detail.Body.String(), `"instance_id":"st-coll"`) {
 			t.Errorf("seeded detail = %s, want queue outstanding 1 and st-coll", detail.Body.String())

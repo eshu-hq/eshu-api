@@ -31,7 +31,7 @@ func contentSearchBenchServer(b *testing.B, body string) (*httptest.Server, *Ser
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	return upstream, NewServer(upstream.URL, skeletonTestKey)
+	return upstream, NewServer(skeletonTestKey)
 }
 
 // contentSearchBenchPost builds one shared-key search POST with a

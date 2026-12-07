@@ -36,7 +36,7 @@ func TestSigninpolicyGroup_AdminStaysAuthed(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, target := range []string{
@@ -76,7 +76,7 @@ func TestSigninpolicyGroup_PublicExactnessRED(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, target := range []string{
@@ -134,7 +134,7 @@ func TestSigninpolicyGroup_KeyedExactIsNative(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -148,12 +148,12 @@ func TestSigninpolicyGroup_KeyedExactIsNative(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Errorf("keyed %s: status = %d, want terminated 200", tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("keyed %s: status = %d, want fail-closed 503", tc.path, rec.Code)
 		}
 		body, _ := io.ReadAll(rec.Result().Body)
-		if string(body) != tc.want {
-			t.Errorf("keyed %s: body = %q, want the synthesized %q", tc.path, body, tc.want)
+		if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+			t.Errorf("keyed %s: body = %q, want unconfigured detail", tc.path, body)
 		}
 	}
 }
@@ -175,24 +175,21 @@ func TestSigninpolicyGroup_SignInPolicyKeyedTwinRelays(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v0/auth/sign-in-policy/")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("keyed twin status = %d, want the relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("keyed twin status = %d, want fail-closed 503", rec.Code)
 	}
-	if got := rec.Header().Get("Cache-Control"); got != "private" {
-		t.Errorf("keyed twin Cache-Control = %q, want the relayed core value (not synthesis)", got)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	body, _ := io.ReadAll(rec.Result().Body)
-	if string(body) != core.body {
-		t.Errorf("keyed twin body = %q, want the core bytes %q", body, core.body)
-	}
-	if core.lastAuth == "" {
-		t.Error("keyed twin upstream Authorization empty, want the forwarded credential on the relay")
+	if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+		t.Errorf("keyed twin body = %q, want unconfigured detail", body)
 	}
 }

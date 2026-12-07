@@ -150,7 +150,7 @@ func TestSessionWriteFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	bootFlag(t, false)
 	t.Setenv(authwrite.SessionWriteDSNEnv, g4SessionWriteDSN)
 	t.Setenv(authwrite.SessionWriteMaxConnsEnv, "lots")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
+	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build(flag off) = %v", err)
 	}

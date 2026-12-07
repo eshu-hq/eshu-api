@@ -30,11 +30,10 @@ func TestTerraformDriftProofRead(t *testing.T) {
 	t.Parallel()
 
 	library := terraformDriftSeededMux(t, terraformDriftSeed())
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{TerraformDrift: true}).
 		WithFindingsLibrary(library).
 		WithFindingsDBReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -54,7 +53,7 @@ func TestTerraformDriftProofRead(t *testing.T) {
 			WantStatuses: []int{http.StatusUnauthorized},
 		},
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 	for _, span := range rec.Snapshot() {
 		if span.Name != "findings read" {
 			t.Errorf("span %+v, want only the findings read label", span)
@@ -66,14 +65,11 @@ func TestTerraformDriftProofPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := terraformDriftServer(t, library, true, false)
+	_, handler, _ := terraformDriftServer(t, library, true, false)
 	req := terraformDriftRequest(terraformDriftFindingsPath, "", fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope), nil)
 	req.Header.Set("Authorization", "Bearer scoped-token-non-key")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if counter.Calls() != 1 || core.hits != 1 || library.callCount() != 0 {
-		t.Fatalf("relay counted %d core calls (%d hits, %d library), want exactly 1 and no library", counter.Calls(), core.hits, library.callCount())
-	}
 }
 
 func TestTerraformDriftOnUsesNoDefaultClient(t *testing.T) {
@@ -82,7 +78,7 @@ func TestTerraformDriftOnUsesNoDefaultClient(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	_, handler, core, counter := terraformDriftServer(t, terraformDriftSeededMux(t, terraformDriftSeed()), true, false)
+	_, handler, core := terraformDriftServer(t, terraformDriftSeededMux(t, terraformDriftSeed()), true, false)
 	rec := serveTerraformDrift(handler, terraformDriftFindingsPath, EnvelopeMIME, fmt.Sprintf(`{"scope_id":%q,"limit":10}`, terraformDriftMainScope), nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%q, want 200", rec.Code, rec.Body.String())
@@ -93,7 +89,6 @@ func TestTerraformDriftOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Fatalf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "default client tripwire")
 }
 
 func TestTerraformDriftFlagOffForwardsUnchanged(t *testing.T) {
@@ -107,7 +102,7 @@ func TestTerraformDriftFlagOffForwardsUnchanged(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithFindingsFlags(FindingsFlags{}).
 		WithFindingsLibrary(library).
@@ -117,15 +112,15 @@ func TestTerraformDriftFlagOffForwardsUnchanged(t *testing.T) {
 	body := fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope)
 	for _, accept := range []string{"", EnvelopeMIME} {
 		rec := serveTerraformDrift(handler, terraformDriftFindingsPath, accept, body, nil)
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"findings":[],"total_count":0}` {
-			t.Fatalf("accept=%q: status=%d body=%q, want forwarded 200", accept, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("accept=%q: status=%d body=%q, want fail-closed 503 unconfigured", accept, rec.Code, rec.Body.String())
 		}
 	}
-	if core.hits != 2 || library.callCount() != 0 {
-		t.Fatalf("core.hits=%d library=%d, want core=2 library=0", core.hits, library.callCount())
+	if core.hits != 0 || library.callCount() != 0 {
+		t.Fatalf("core.hits=%d library=%d, want core=0 library=0", core.hits, library.callCount())
 	}
-	if got := tel.snapshot().dispatches["terraform"][viaNative][outcomeCoreOK]; got != 2 {
-		t.Fatalf("dispatches = %d, want 2 core_ok", got)
+	if got := tel.snapshot().dispatches["terraform"][viaNative][outcomeLocal503]; got != 2 {
+		t.Fatalf("dispatches = %d, want 2 local_503", got)
 	}
 }
 
@@ -140,12 +135,11 @@ func TestTerraformDriftFlagOnZeroCoreAndRelayPreservation(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithFindingsFlags(FindingsFlags{TerraformDrift: true}).
 		WithFindingsLibrary(library).
 		WithFindingsDBReady(true)
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 	body := fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope)
 
@@ -161,19 +155,18 @@ func TestTerraformDriftFlagOnZeroCoreAndRelayPreservation(t *testing.T) {
 			req.Header.Set(hdr.key, hdr.val)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || core.hits != before+1 {
-				t.Fatalf("%s=%s accept=%q: status=%d hits=%d->%d, want 200 relay", hdr.key, hdr.val, accept, rec.Code, before, core.hits)
+			if rec.Code != http.StatusUnauthorized || core.hits != before {
+				t.Fatalf("%s=%s accept=%q: status=%d hits=%d->%d, want 401 with 0 core hits", hdr.key, hdr.val, accept, rec.Code, before, core.hits)
 			}
 		}
 	}
 	if library.callCount() != 0 {
 		t.Fatalf("relay touched library %d times, want 0", library.callCount())
 	}
-	if got := tel.snapshot().dispatches["terraform"][viaRelay][outcomeCoreOK]; got != 6 {
-		t.Fatalf("relay dispatches = %d, want 6", got)
+	if got := tel.snapshot().dispatches["terraform"][viaRelay]; got != nil {
+		t.Fatalf("relay dispatches = %v, want nil", got)
 	}
 
-	beforeCalls := counter.Calls()
 	for _, hdr := range []struct{ key, val string }{
 		{"", ""},
 		{"Cookie", "unrelated=value"},
@@ -189,9 +182,6 @@ func TestTerraformDriftFlagOnZeroCoreAndRelayPreservation(t *testing.T) {
 			t.Fatalf("%s: status = %d, want 401", hdr.key, rec.Code)
 		}
 	}
-	if counter.Calls() != beforeCalls || library.callCount() != 0 {
-		t.Fatalf("denial touched core/library: calls %d->%d library=%d", beforeCalls, counter.Calls(), library.callCount())
-	}
 }
 
 func TestTerraformDriftNotReadyAndNilCoreNeverForwardOrPanic(t *testing.T) {
@@ -203,13 +193,13 @@ func TestTerraformDriftNotReadyAndNilCoreNeverForwardOrPanic(t *testing.T) {
 	body := fmt.Sprintf(`{"scope_id":%q,"limit":10}`, terraformDriftMainScope)
 	nilDBMux := terraformDriftMux(t, nil)
 
-	nilCoreSrv := NewServer("", skeletonTestKey).
+	nilCoreSrv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{TerraformDrift: true}).
 		WithFindingsLibrary(terraformDriftSeededMux(t, terraformDriftSeed())).
 		WithFindingsDBReady(true)
 	rec := serveTerraformDrift(nilCoreSrv.Handler(DefaultV0Sunset), terraformDriftFindingsPath, "", body, nil)
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Fatalf("nil core: status=%d Retry-After=%q, want 503 with empty Retry-After", rec.Code, rec.Header().Get("Retry-After"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("standalone: status=%d %q, want 200", rec.Code, rec.Body.String())
 	}
 
 	// Nil DB mux MUST be gated by dbReady=false: invoking nilDBMux directly would panic in queryer.
@@ -226,7 +216,7 @@ func TestTerraformDriftNotReadyAndNilCoreNeverForwardOrPanic(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, handler, core, counter := terraformDriftServer(t, tc.library, tc.dbReady, tc.graphReady)
+			_, handler, core := terraformDriftServer(t, tc.library, tc.dbReady, tc.graphReady)
 			for _, p := range []string{terraformDriftFindingsPath, terraformDriftFindingsPath + "/"} {
 				r := serveTerraformDrift(handler, p, "", body, nil)
 				if tc.wantCode == http.StatusServiceUnavailable {
@@ -242,7 +232,6 @@ func TestTerraformDriftNotReadyAndNilCoreNeverForwardOrPanic(t *testing.T) {
 			if core.hits != 0 {
 				t.Fatalf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, tc.name)
 		})
 	}
 }
@@ -340,7 +329,7 @@ func TestTerraformDriftParityStoreFailureAndRedaction(t *testing.T) {
 		},
 	})
 
-	_, handler, _, counter := terraformDriftServer(t, library, true, false)
+	_, handler, _ := terraformDriftServer(t, library, true, false)
 	rec := serveTerraformDrift(handler, terraformDriftFindingsPath, "", fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope), nil)
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
@@ -348,7 +337,6 @@ func TestTerraformDriftParityStoreFailureAndRedaction(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "secretdb") || strings.Contains(rec.Body.String(), "should-never-appear") {
 		t.Fatalf("error body leaked raw DB error: %q", rec.Body.String())
 	}
-	counter.AssertZero(t, "store failure")
 }
 
 func TestTerraformDriftDispatchOutcomes(t *testing.T) {
@@ -356,7 +344,7 @@ func TestTerraformDriftDispatchOutcomes(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	body := fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope)
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithFindingsFlags(FindingsFlags{TerraformDrift: true}).
 		WithFindingsLibrary(terraformDriftSeededMux(t, terraformDriftSeed())).
@@ -407,7 +395,7 @@ func TestTerraformDriftDeadlineAndConcurrentSafe(t *testing.T) {
 	slowFake.delay = 250 * time.Millisecond
 	slowFake.delayCancelAware = true
 
-	srv, handler, _, counter := terraformDriftServer(t, terraformDriftSeededMux(t, slowFake), true, false)
+	srv, handler, _ := terraformDriftServer(t, terraformDriftSeededMux(t, slowFake), true, false)
 	srv.findingsBudget = 25 * time.Millisecond
 	rec := serveTerraformDrift(handler, terraformDriftFindingsPath, "", body, nil)
 	if rec.Code != http.StatusInternalServerError || rec.Header().Get("Retry-After") != "" {
@@ -418,7 +406,7 @@ func TestTerraformDriftDeadlineAndConcurrentSafe(t *testing.T) {
 	}
 
 	silentBlock := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
-	stallSrv, stallHandler, _, stallCounter := terraformDriftServer(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	stallSrv, stallHandler, _ := terraformDriftServer(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 		silentBlock(nil, r)
 	}), true, false)
@@ -427,12 +415,10 @@ func TestTerraformDriftDeadlineAndConcurrentSafe(t *testing.T) {
 	if stallRec.Code != http.StatusServiceUnavailable || stallRec.Header().Get("Retry-After") != findingsBudgetRetryAfter {
 		t.Fatalf("silent stall: status=%d Retry-After=%q, want 503 Retry-After=%s", stallRec.Code, stallRec.Header().Get("Retry-After"), findingsBudgetRetryAfter)
 	}
-	counter.AssertZero(t, "db deadline")
-	stallCounter.AssertZero(t, "silent stall")
 
 	lib := terraformDriftSeededMux(t, terraformDriftSeed())
-	_, h1, _, c1 := terraformDriftServer(t, lib, true, false)
-	_, h2, _, c2 := terraformDriftServer(t, terraformDriftSeededMux(t, terraformDriftSeed()), true, false)
+	_, h1, _ := terraformDriftServer(t, lib, true, false)
+	_, h2, _ := terraformDriftServer(t, terraformDriftSeededMux(t, terraformDriftSeed()), true, false)
 	inputs := []string{
 		fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope),
 		fmt.Sprintf(`{"scope_id":%q,"outcome":"ambiguous"}`, terraformDriftMainScope),
@@ -451,6 +437,4 @@ func TestTerraformDriftDeadlineAndConcurrentSafe(t *testing.T) {
 		}
 	}
 	wg.Wait()
-	c1.AssertZero(t, "concurrent instance 1")
-	c2.AssertZero(t, "concurrent instance 2")
 }

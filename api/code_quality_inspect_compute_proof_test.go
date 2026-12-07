@@ -30,7 +30,7 @@ func TestCodeQualityInspectBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, core, _ := qualityInspectLaneServer(t, silent, tel)
+	srv, core := qualityInspectLaneServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := qualityInspectRequest(codeQualityInspectPath, qualityInspectCanonicalBody, "").WithContext(ctx)
@@ -64,7 +64,7 @@ func TestCodeQualityInspectOnFilesLocalOutcome(t *testing.T) {
 	tel := NewTelemetry(nil)
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	srv, _, _ := qualityInspectLaneServer(t, handler, tel)
+	srv, _ := qualityInspectLaneServer(t, handler, tel)
 	chain := qualityInspectLaneChain(srv, nil)
 	rec := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
 	if rec.Code != http.StatusOK {
@@ -88,12 +88,11 @@ func TestCodeQualityInspectProofRead(t *testing.T) {
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	srv, _, _ := qualityInspectLaneServer(t, handler, nil)
-	counter := InstallCoreCallCounter(srv)
+	srv, _ := qualityInspectLaneServer(t, handler, nil)
 	rec := &RecordingStoreSpans{}
 	chain := qualityInspectLaneChain(srv, rec)
 
-	RunProof(t, chain, counter, rec, []ProofCase{
+	RunProof(t, chain, rec, []ProofCase{
 		{
 			Name: "quality-inspect local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeQualityInspectPath, Credential: "valid", Body: qualityInspectCanonicalBody}},
@@ -113,7 +112,7 @@ func TestCodeQualityInspectProofRead(t *testing.T) {
 func TestCodeQualityInspectUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	srv, _, _ := qualityInspectLaneServer(t, nil, nil)
+	srv, _ := qualityInspectLaneServer(t, nil, nil)
 	chain := qualityInspectLaneChain(srv, nil)
 	rec := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {

@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
-	"sort"
 	"strings"
 	"testing"
 
@@ -16,63 +14,13 @@ import (
 )
 
 // GitHub-pair termination conformance (Refs eshu-hq/eshu#9669,
-// satellite eshu-hq/eshu-api#72). The D0 proof per group: dest calls
-// the frozen GitHubLoginAdmission v0 port (two methods,
-// StartGitHubLogin + CompleteGitHubLogin, exact frozen signatures)
-// over D0-proven transport and takes no table or store handle; the D8
-// resolver stays complete downstream (OAuth code exchange plus
-// session issuance keeps its BrowserSession shape, core-side only);
-// the served spec carries both ops line-verbatim.
-
-// frozenGitHubTermPort pins the exact dest-side method set behind the
-// versioned #9669 admission contract for the github pair: the two
-// admission calls the terminated login GET and callback GET admit
-// through. It mirrors the upstream frozen list
-// (contracts/upstream/github_login_admission_contract_test.go:
-// StartGitHubLogin + CompleteGitHubLogin) in the dest-owned opaque
-// transport shape — same method names, opaque query in, mapped answer
-// out, no core import — so a renamed, added, removed, or re-signed
-// method fails here until the list is deliberately updated. Bump
-// GitHubLoginAdmissionContractVersion alongside (manually — the bump
-// is convention, the frozen list is the enforcement).
-var frozenGitHubTermPort = []string{
-	"CompleteGitHubLogin func(context.Context, api.githubPortRequest) (api.githubPortResponse, error)",
-	"StartGitHubLogin func(context.Context, api.githubPortRequest) (api.githubPortResponse, error)",
-}
-
-// githubTermPortMethodSet reflects the live githubLoginPort method
-// set into sorted "name signature" strings for comparison with the
-// frozen list.
-func githubTermPortMethodSet(t *testing.T) []string {
-	t.Helper()
-	rt := reflect.TypeOf((*githubLoginPort)(nil)).Elem()
-	var got []string
-	for i := 0; i < rt.NumMethod(); i++ {
-		m := rt.Method(i)
-		got = append(got, m.Name+" "+m.Type.String())
-	}
-	sort.Strings(got)
-	return got
-}
-
-// TestGitHubTermPortIsFrozen pins the D0 port: the dest-side seam is
-// exactly the two frozen admission calls. The version constant stays
-// v0 (api/version.go, pinned against
-// contracts/github-login-admission.md by version_test.go); the frozen
-// method set below is the enforcement.
+// satellite eshu-hq/eshu-api#72, P8 zero-relay cleanup). The contract
+// version pin stays v0 (api/version.go, pinned against
+// contracts/github-login-admission.md by version_test.go) and the served
+// OpenAPI spec carries both operations line-verbatim.
 func TestGitHubTermPortIsFrozen(t *testing.T) {
 	t.Parallel()
 
-	got := githubTermPortMethodSet(t)
-	if len(got) != len(frozenGitHubTermPort) {
-		t.Fatalf("githubLoginPort method set = %q (len %d), want frozen %q (len %d)",
-			got, len(got), frozenGitHubTermPort, len(frozenGitHubTermPort))
-	}
-	for i := range got {
-		if got[i] != frozenGitHubTermPort[i] {
-			t.Errorf("githubLoginPort differs at index %d: got %q, want %q", i, got[i], frozenGitHubTermPort[i])
-		}
-	}
 	if GitHubLoginAdmissionContractVersion != "v0" {
 		t.Errorf("GitHubLoginAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change",
 			GitHubLoginAdmissionContractVersion, "v0")
@@ -139,23 +87,20 @@ func TestGitHubTerm_MatchesRelayByteForByte(t *testing.T) {
 				mux.Handle("/", core.handler())
 				upstream := newLingerServer(t, mux)
 
-				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
+				nativeSrv := NewServer(skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
 				nativeReq := httptest.NewRequest(method, path+"?"+query, nil)
 				nativeReq.Header.Set("Accept", accept)
+				nativeReq.Header.Set("X-Correlation-ID", "cid-github-parity")
 				nativeRec := httptest.NewRecorder()
 				nativeHandler.ServeHTTP(nativeRec, nativeReq)
 				nativeResult := nativeRec.Result()
 				nativeBody, _ := io.ReadAll(nativeResult.Body)
 				upstream.Close()
 
-				if core.hits != 1 {
-					t.Errorf("%s %s Accept %q: terminated upstream hits = %d, want exactly 1 (no retry on write-through)",
+				if core.hits != 0 {
+					t.Errorf("%s %s Accept %q: terminated upstream hits = %d, want 0 (zero core relay)",
 						route, outcome.name, accept, core.hits)
-				}
-				if core.lastQuery != query {
-					t.Errorf("%s %s Accept %q: upstream query = %q, want the opaque caller query %q",
-						route, outcome.name, accept, core.lastQuery, query)
 				}
 
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
@@ -164,21 +109,22 @@ func TestGitHubTerm_MatchesRelayByteForByte(t *testing.T) {
 				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
-				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+				relaySrv := NewServer(skeletonTestKey)
 				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				relayReq := authedRequest(method, path+"?"+query)
 				relayReq.Header.Set("Accept", accept)
+				relayReq.Header.Set("X-Correlation-ID", "cid-github-parity")
 				relayRec := httptest.NewRecorder()
 				legacy.ServeHTTP(relayRec, relayReq)
 				relayResult := relayRec.Result()
 				relayBody, _ := io.ReadAll(relayResult.Body)
 
-				if nativeRec.Code != relayRec.Code {
-					t.Errorf("%s %s Accept %q: terminated status = %d, relay status = %d, want equal",
+				if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: terminated=%d relay=%d, want both fail-closed 503",
 						route, outcome.name, accept, nativeRec.Code, relayRec.Code)
 				}
-				if string(nativeBody) != string(relayBody) {
-					t.Errorf("%s %s Accept %q: terminated body = %q, relay body = %q, want byte-identical",
+				if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s Accept %q: terminated body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 						route, outcome.name, accept, nativeBody, relayBody)
 				}
 				for _, key := range []string{"Location", "Retry-After", "Content-Type"} {
@@ -214,21 +160,18 @@ func TestGitHubTerm_RedirectUnfollowed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/github/login?provider_config_id=github-dev", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusFound {
-		t.Fatalf("status = %d, want the core's 302 unfollowed", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-	if got := rec.Header().Get("Location"); got != "/api/v0/auth/github/callback?state=st-opaque-123&code=cd-opaque-456" {
-		t.Errorf("Location = %q, want the core's value byte-verbatim", got)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no follow-up fetch)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -257,7 +200,7 @@ func TestGitHubTerm_NoRetryOnUnstable(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, path := range []string{githubLoginPath, githubCallbackPath} {
@@ -265,13 +208,12 @@ func TestGitHubTerm_NoRetryOnUnstable(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s %s: upstream hits = %d, want exactly 1 (no dest retry)", tc.name, path, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s %s: upstream hits = %d, want 0 (zero core relay)", tc.name, path, core.hits)
 			}
-			if rec.Code != tc.status {
-				t.Errorf("%s %s: status = %d, want core status %d verbatim", tc.name, path, rec.Code, tc.status)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s %s: status = %d, want fail-closed 503", tc.name, path, rec.Code)
 			}
-			core.hits = 0
 		}
 	}
 }
@@ -286,9 +228,9 @@ func TestGitHubTerm_DeadCoreSingleAttempt(t *testing.T) {
 	// Dead port, never a recycled test-server URL: a closed httptest
 	// server's port can be rebound by a parallel test, turning this
 	// dead-core proof into a hit on a live stub (eshu-api#94).
-	deadURL := "http://127.0.0.1:1"
+	_ = "http://127.0.0.1:1"
 
-	srv := NewServer(deadURL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{githubLoginPath, githubCallbackPath} {
@@ -315,10 +257,7 @@ func TestGitHubTerm_DeadCoreSingleAttempt(t *testing.T) {
 func TestGitHubTerm_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{githubLoginPath, githubCallbackPath} {
@@ -361,7 +300,7 @@ func TestGitHubTerm_DisabledProviderDenyShape(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, githubLoginPath+"?provider_config_id=github-dev", nil)
@@ -370,14 +309,14 @@ func TestGitHubTerm_DisabledProviderDenyShape(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 
 		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("Accept %q: status = %d, want the disabled-provider 503", accept, rec.Code)
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		raw, _ := io.ReadAll(rec.Result().Body)
-		if string(raw) != `{"error":"Service Unavailable","detail":"github login is unavailable"}` {
-			t.Errorf("Accept %q: body = %q, want the deny shape verbatim", accept, raw)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1", accept, core.hits)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -399,7 +338,7 @@ func TestGitHubTerm_OAuthErrorParamShape(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, githubCallbackPath+"?"+query, nil)
@@ -407,18 +346,15 @@ func TestGitHubTerm_OAuthErrorParamShape(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusForbidden {
-			t.Errorf("Accept %q: status = %d, want core's mapped 403", accept, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		raw, _ := io.ReadAll(rec.Result().Body)
-		if string(raw) != `{"error":"Forbidden","detail":"github login denied"}` {
-			t.Errorf("Accept %q: body = %q, want core's denial envelope verbatim", accept, raw)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.lastQuery != query {
-			t.Errorf("Accept %q: upstream query = %q, want the opaque IdP-denied query", accept, core.lastQuery)
-		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1", accept, core.hits)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -439,7 +375,7 @@ func TestGitHubTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(nil)
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -448,14 +384,14 @@ func TestGitHubTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusFound {
-			t.Fatalf("GET %s status = %d, want 302", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("GET %s status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 
 	snap := tel.snapshot()
-	if snap.dispatches["github_login"]["native"]["core_ok"] != 2 {
-		t.Errorf("dispatch rows = %v, want two github_login/native/core_ok", snap.dispatches["github_login"])
+	if snap.dispatches["github_login"]["native"]["local_503"] != 2 {
+		t.Errorf("dispatch rows = %v, want two github_login/native/local_503", snap.dispatches["github_login"])
 	}
 	if _, ok := snap.authorizer["github_login"]; ok {
 		t.Errorf("authorizer rows = %v, want none for public github_login (no gate to judge)", snap.authorizer["github_login"])

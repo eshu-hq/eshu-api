@@ -36,7 +36,7 @@ func TestApplyImpactComputeOffReadsOnlyTheFlag(t *testing.T) {
 	vars[api.ImpactComputeEnvVar] = ""
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyImpactCompute(srv, env.get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -59,7 +59,7 @@ func TestApplyImpactComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	get := bootEnv(impactEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyImpactCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane unmounted", err)
 	}
@@ -78,7 +78,7 @@ func TestApplyImpactComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 	get := bootEnv(impactEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyImpactCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.ImpactComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want a refusal under the impact flag without the password", err)
@@ -95,7 +95,7 @@ func TestApplyImpactComputeGraphAbsentBootsNotReady(t *testing.T) {
 	get := bootEnv(map[string]string{api.ImpactComputeEnvVar: "1"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyImpactCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane not-ready", err)
 	}
@@ -118,7 +118,7 @@ func TestApplyImpactComputeWiresGraphReady(t *testing.T) {
 	get := bootEnv(impactEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyImpactCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -144,7 +144,7 @@ func TestApplyImpactComputeWiresDBReadyFromReader(t *testing.T) {
 	get := bootEnv(impactEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	ready := (&countingImpactSource{reader: &impactReader{DB: pool}}).source
 	if err := applyImpactCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -170,7 +170,7 @@ func TestApplyImpactComputeReaderMissingKeepsGraphReady(t *testing.T) {
 	get := bootEnv(impactEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	missing := (&countingImpactSource{missing: []string{"reader pool (ESHU_API_IMPACT_READ_DSN)"}}).source
 	if err := applyImpactCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the PG legs unconfigured", err)
@@ -194,7 +194,7 @@ func TestApplyImpactComputeReaderErrorRefusesBoot(t *testing.T) {
 
 	get := bootEnv(impactEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	broken := (&countingImpactSource{err: errImpactSeamBoom}).source
 	err := applyImpactCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.ImpactComputeEnvVar) {
@@ -240,7 +240,7 @@ func TestImpactBootMatrixSharedGraph(t *testing.T) {
 		b := &boot{}
 		get := bootEnv(vars)
 		graph := newGraphReadRuntime(b, get)
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		var deltaErr error
 		if deltaOn {
 			deltaErr = applyDeltaUnionCompute(srv, get, deltaSource, graph, discard)

@@ -199,13 +199,13 @@ func TestEntitiesDifferentialParity(t *testing.T) {
 	upstream := newLingerServer(t, library)
 	t.Cleanup(upstream.Close)
 
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithEntitiesCompute(true).
 		WithEntitiesLibrary(library).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).
 		Handler(DefaultV0Sunset)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -255,15 +255,16 @@ func TestEntitiesDifferentialParity(t *testing.T) {
 			if onCode != tc.wantStatus {
 				t.Fatalf("ON status = %d, want %d (body=%s)", onCode, tc.wantStatus, onBody)
 			}
-			if onCode != offCode || onBody != offBody {
-				t.Errorf("ON (%d %s) != OFF (%d %s)", onCode, onBody, offCode, offBody)
+			if offCode != http.StatusServiceUnavailable || !strings.Contains(offBody, `"reason":"unconfigured"`) {
+				t.Errorf("OFF = %d %s, want local 503 unconfigured", offCode, offBody)
 			}
 			if !strings.HasSuffix(tc.target, "/") && (onCode != libCode || onBody != libBody) {
 				t.Errorf("ON (%d %s) != direct library (%d %s)", onCode, onBody, libCode, libBody)
 			}
-			if onHdr.Get("Content-Type") != offHdr.Get("Content-Type") {
-				t.Errorf("Content-Type ON=%q OFF=%q", onHdr.Get("Content-Type"), offHdr.Get("Content-Type"))
+			if offHdr.Get("Content-Type") == "" {
+				t.Errorf("OFF Content-Type unexpectedly empty")
 			}
+			_ = onHdr
 		})
 	}
 }

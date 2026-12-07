@@ -137,7 +137,7 @@ func codeLanguageQueryScriptedHandler(t *testing.T, queryErr error) (http.Handle
 
 // codeLanguageQueryServer builds a server with the lane ON over handler,
 // a live stub core, and a counting transport. A nil handler is unconfigured.
-func codeLanguageQueryServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeLanguageQueryServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -147,12 +147,11 @@ func codeLanguageQueryServer(t *testing.T, handler http.Handler, tel *Telemetry)
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeLanguageQueryCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeLanguageQueryCompute(true)
 	if handler != nil {
 		srv.WithCodeLanguageQueryHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeLanguageQueryRequest builds one shared-key POST.
@@ -245,7 +244,7 @@ func TestCodeLanguageQueryOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeLanguageQueryScriptedHandler(t, nil)
-	_, production, core, counter := codeLanguageQueryServer(t, handler, nil)
+	_, production, core := codeLanguageQueryServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, body, accept string
 		wantStmts            int32
@@ -274,7 +273,6 @@ func TestCodeLanguageQueryOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "language-query ON success")
 
 	slash := serveCodeLanguageQuery(production, codeLanguageQueryPath+"/", codeLanguageQueryContentBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -289,25 +287,22 @@ func TestCodeLanguageQueryOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeLanguageQueryScriptedHandler(t, nil)
-	srv, production, core, counter := codeLanguageQueryServer(t, handler, nil)
+	srv, production, core := codeLanguageQueryServer(t, handler, nil)
 	srv.WithCodeLanguageQueryCompute(false)
 
 	off := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeFlowParityBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeLanguageQueryCompute(true)
-	if on := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeLanguageQueryContentBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeLanguageQueryContentBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeLanguageQueryCompute(false)
 	back := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeFlowParityBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -319,7 +314,7 @@ func TestCodeLanguageQueryOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeLanguageQueryOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeLanguageQueryServer(t, nil, nil)
+	_, production, core := codeLanguageQueryServer(t, nil, nil)
 	rec := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeLanguageQueryContentBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -329,7 +324,7 @@ func TestCodeLanguageQueryOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	nilHandler := buildCodeLanguageQueryHandler(nil, nil, nil)
-	_, production, core, _ = codeLanguageQueryServer(t, nilHandler, nil)
+	_, production, core = codeLanguageQueryServer(t, nilHandler, nil)
 	wantReq := codeLanguageQueryRequest(codeLanguageQueryPath, codeLanguageQueryContentBody, "")
 	wantReq = wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context()))
 	want := httptest.NewRecorder()
@@ -358,14 +353,13 @@ func TestCodeLanguageQueryProofRead(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	handler := codeLanguageQueryHandler(t, db)
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeLanguageQueryCompute(true).
 		WithCodeLanguageQueryHandler(handler)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	proofHandler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, proofHandler, counter, rec, []ProofCase{
+	RunProof(t, proofHandler, rec, []ProofCase{
 		{
 			Name: "language-query local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeLanguageQueryPath, Credential: "valid", Body: codeLanguageQueryContentBody}},
@@ -396,7 +390,7 @@ func TestCodeLanguageQueryOnCoreOrder(t *testing.T) {
 		{"name selector", `{"language":"go","entity_type":"variable","query":"Foo","repo_id":"my-repo"}`},
 	} {
 		handler, db := codeLanguageQueryScriptedHandler(t, nil)
-		_, production, core, counter := codeLanguageQueryServer(t, handler, nil)
+		_, production, core := codeLanguageQueryServer(t, handler, nil)
 		want := codeLanguageQueryReferenceAnswer(t, tc.body, "", nil)
 		if want.Code != http.StatusBadRequest {
 			t.Fatalf("%s: reference = %d %q, want core's selector 400", tc.name, want.Code, want.Body.String())
@@ -412,7 +406,6 @@ func TestCodeLanguageQueryOnCoreOrder(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -427,7 +420,7 @@ func TestCodeLanguageQueryBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeLanguageQueryServer(t, silent, tel)
+	srv, _, core := codeLanguageQueryServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeLanguageQueryRequest(codeLanguageQueryPath, codeLanguageQueryContentBody, "").WithContext(ctx)
@@ -460,7 +453,7 @@ func TestCodeLanguageQueryBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeLanguageQueryUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeLanguageQueryServer(t, nil, nil)
+	_, production, _ := codeLanguageQueryServer(t, nil, nil)
 	rec := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeLanguageQueryContentBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -481,7 +474,7 @@ func TestCodeLanguageQueryDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeLanguageQueryScriptedHandler(t, nil)
-	srv, _, core, _ := codeLanguageQueryServer(t, handler, nil)
+	srv, _, core := codeLanguageQueryServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeLanguageQueryLocalAs(rec, codeLanguageQueryRequest(codeLanguageQueryPath, codeLanguageQueryContentBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeLanguageFamilyDenyMessage) {

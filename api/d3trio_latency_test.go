@@ -30,7 +30,7 @@ func BenchmarkD3TrioTerminatedRead(b *testing.B) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct{ name, target string }{

@@ -107,15 +107,9 @@ func deadCodeInvestigateScriptedStores(t *testing.T) (*codeStores, *deadCodeInve
 func TestApplyCodeDeadCodeInvestigateComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.DeadCodeInvestigateComputeEnvVar: ""}}
 	src := &deadCodeInvestigateCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeInvestigateCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -125,8 +119,8 @@ func TestApplyCodeDeadCodeInvestigateComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeDeadCodeInvestigate(srv, `{"language":"go"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -147,10 +141,8 @@ func TestApplyCodeDeadCodeInvestigateComputeWithMissingStoresServesLocal503(t *t
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeDeadCodeInvestigateCompute(srv, bootEnv(map[string]string{api.DeadCodeInvestigateComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -171,7 +163,7 @@ func TestApplyCodeDeadCodeInvestigateComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeDeadCodeInvestigateCompute(srv, bootEnv(map[string]string{api.DeadCodeInvestigateComputeEnvVar: "1"}), (&deadCodeInvestigateCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.DeadCodeInvestigateComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
@@ -184,10 +176,8 @@ func TestApplyCodeDeadCodeInvestigateComputeRefusesOnSourceError(t *testing.T) {
 func TestApplyCodeDeadCodeInvestigateComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	stores, db := deadCodeInvestigateScriptedStores(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeInvestigateCompute(srv, bootEnv(map[string]string{api.DeadCodeInvestigateComputeEnvVar: "1"}), (&deadCodeInvestigateCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}

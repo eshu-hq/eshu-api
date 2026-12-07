@@ -90,9 +90,7 @@ func assertNoG6cSecrets(t *testing.T, what, text string) {
 // auth_g6c_mounted=true, and the wiring line names auth-G6c. No other G6 or
 // G7 class mounts.
 func TestAuthG6cBootMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g6cTestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g6cTestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -159,13 +157,11 @@ func TestAuthG6cBootWithoutPoolMountsNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.providerRead {
 				pools = g6cTestPools(t, tc.session, tc.audit, tc.providerRead)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, nil), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, nil), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -217,7 +213,7 @@ func TestAuthG6cBootWithoutPoolMountsNothing(t *testing.T) {
 // pools x every reason, all zero before any failure, and the audit counter
 // still the single G2 series (the G6c decorator shares it).
 func TestAuthG6cBootRegistersPoolStats(t *testing.T) {
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g6cTestPools(t, true, true, true))
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g6cTestPools(t, true, true, true))
 	if err != nil || lib.g6c == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G6c mounted %v)", err, lib != nil && lib.g6c != nil)
 	}

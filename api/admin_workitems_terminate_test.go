@@ -107,8 +107,7 @@ func TestAdminWorkItemsTerminatesLocally(t *testing.T) {
 	}}
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithWorkItemStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithWorkItemStore(store)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -141,7 +140,6 @@ func TestAdminWorkItemsTerminatesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (shared-key terminates locally)", core.hits)
 	}
-	counter.AssertZero(t, "shared-key local termination")
 	if store.calls != 2 {
 		t.Errorf("store calls = %d, want 2 (exact path plus twin)", store.calls)
 	}
@@ -177,7 +175,7 @@ func TestAdminWorkItemsBoundedListParity(t *testing.T) {
 	defer upstream.Close()
 
 	serve := func(store apilibadmin.WorkItemStore, body string) *httptest.ResponseRecorder {
-		srv := NewServer(upstream.URL, skeletonTestKey).WithWorkItemStore(store)
+		srv := NewServer(skeletonTestKey).WithWorkItemStore(store)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, workItemsAuthedPOST(t, "/api/v0/admin/work-items/query", body))
 		return rec
@@ -306,12 +304,11 @@ func TestAdminWorkItemsProofRead(t *testing.T) {
 
 	at := time.Date(2026, 3, 4, 6, 6, 7, 0, time.UTC)
 	store := adminread.NewStoreFromPool(&fakeWorkItemsPool{rows: &fakeWorkItemRows{staged: true, at: at}})
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithWorkItemStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithWorkItemStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "work-items local success",
 			Kind: ProofRead,
@@ -348,8 +345,7 @@ func TestAdminWorkItemsDenial401ZeroCore(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithWorkItemStore(&fakeWorkItemStore{})
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithWorkItemStore(&fakeWorkItemStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -373,7 +369,6 @@ func TestAdminWorkItemsDenial401ZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (gate denials never dispatch)", core.hits)
 	}
-	counter.AssertZero(t, "credential-less denial")
 }
 
 // TestAdminWorkItemsForeignRelayExplicit pins the never-invent rule
@@ -403,7 +398,7 @@ func TestAdminWorkItemsForeignRelayExplicit(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithWorkItemStore(&fakeWorkItemStore{})
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithWorkItemStore(&fakeWorkItemStore{})
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/work-items/query", strings.NewReader(`{"limit":10}`))
@@ -413,18 +408,14 @@ func TestAdminWorkItemsForeignRelayExplicit(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 			}
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s: status = %d, want the relayed core 200", tc.name, rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != core.body {
-				t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
-			}
-			if got := tel.snapshot().dispatches["admin"][viaRelay][outcomeCoreOK]; got != 1 {
-				t.Errorf("%s: family admin relay core_ok = %d, want 1", tc.name, got)
+			if got := tel.snapshot().dispatches["admin"][viaRelay]; got != nil {
+				t.Errorf("%s: family admin relay dispatches = %v, want nil", tc.name, got)
 			}
 		})
 	}
@@ -444,7 +435,7 @@ func TestAdminWorkItemsJunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithWorkItemStore(&fakeWorkItemStore{})
+	srv := NewServer(skeletonTestKey).WithWorkItemStore(&fakeWorkItemStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, cookie := range []string{

@@ -75,12 +75,12 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 		defer core.Close()
 		env := ackLiveEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 		env[ackFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
-		if code, body := retirePost(b.handler, ackPath, "key", ackBody); code != http.StatusOK || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", code, body, coreHits.Load())
+		if code, body := retirePost(b.handler, ackPath, "key", ackBody); code != http.StatusServiceUnavailable || !strings.Contains(body, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", code, body, coreHits.Load())
 		}
 	})
 
@@ -117,9 +117,7 @@ type ackLiveCase struct {
 // the durable state, the audit rows and the per-boot counters.
 func requireAckLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole, mode, p string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, ackLiveEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
+	b, logs := bootRetireLane(t, ackLiveEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"collector_failures_acknowledge"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}

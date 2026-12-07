@@ -211,10 +211,9 @@ func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL strin
 			wrappedRef.ServeHTTP(w, r)
 		}))
 		t.Cleanup(refServer.Close)
-		coreURL = refServer.URL
 	}
 
-	srv := api.NewServer(coreURL, searchLiveSharedSecret)
+	srv := api.NewServer(searchLiveSharedSecret)
 	b := &boot{api: srv}
 	rt := newSearchReaderRuntime(b, srv, getenv, log)
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })

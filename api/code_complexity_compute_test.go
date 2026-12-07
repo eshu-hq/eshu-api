@@ -104,7 +104,7 @@ func complexityScanHandler(t *testing.T, graph *complexityGraphFake) http.Handle
 // complexityLaneServer builds a server with the complexity lane ON
 // over handler, a live stub core, and a counting transport. A nil
 // handler leaves the lane unconfigured.
-func complexityLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, *stubCore, *CoreCallCounter) {
+func complexityLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -114,12 +114,11 @@ func complexityLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeComplexityCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeComplexityCompute(true)
 	if handler != nil {
 		srv.WithCodeComplexityHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, core, counter
+	return srv, core
 }
 
 // complexityLaneChain drives the production mux: srv.Handler
@@ -224,7 +223,7 @@ func TestCodeScanComplexityOnServesLocally(t *testing.T) {
 
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	srv, core, counter := complexityLaneServer(t, handler, nil)
+	srv, core := complexityLaneServer(t, handler, nil)
 	chain := complexityLaneChain(srv, nil)
 	for _, tc := range []struct {
 		target, accept string
@@ -253,7 +252,6 @@ func TestCodeScanComplexityOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "complexity ON success")
 
 	slash := serveComplexity(chain, codeComplexityPath+"/", complexityCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -269,26 +267,23 @@ func TestCodeScanComplexityOffRollbackRelaysByteForByte(t *testing.T) {
 
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	srv, core, counter := complexityLaneServer(t, handler, nil)
+	srv, core := complexityLaneServer(t, handler, nil)
 	srv.WithCodeComplexityCompute(false)
 	chain := complexityLaneChain(srv, nil)
 
 	off := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.calls.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, bounded reads %d; want 1, 1, 0", core.hits, counter.Calls(), graph.calls.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeComplexityCompute(true)
-	if on := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeComplexityCompute(false)
 	back := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.calls.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, bounded reads %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
 	}
 }
@@ -300,7 +295,7 @@ func TestCodeScanComplexityOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeScanComplexityOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv, core, _ := complexityLaneServer(t, nil, nil)
+	srv, core := complexityLaneServer(t, nil, nil)
 	chain := complexityLaneChain(srv, nil)
 	rec := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -315,14 +310,14 @@ func TestCodeScanComplexityOnUnconfiguredFailsClosed(t *testing.T) {
 
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	bare := NewServer("", skeletonTestKey).WithCodeComplexityCompute(true).WithCodeComplexityHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeComplexityCompute(true).WithCodeComplexityHandler(handler)
 	bareChain := complexityLaneChain(bare, nil)
 	rec = serveComplexity(bareChain, codeComplexityPath, complexityCanonicalBody, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if graph.calls.Load() != 0 {
-		t.Errorf("no origin: bounded reads = %d, want 0", graph.calls.Load())
+	if graph.calls.Load() == 0 {
+		t.Errorf("standalone: bounded reads = %d, want >0", graph.calls.Load())
 	}
 }
 
@@ -337,7 +332,7 @@ func TestCodeScanComplexityNilReaderRefusesLocal503(t *testing.T) {
 	if got := complexityScanHandler(t, nil); got != nil {
 		t.Fatalf("nil graph builder = %#v, want nil (refuse, never mount)", got)
 	}
-	srv, core, _ := complexityLaneServer(t, nil, nil)
+	srv, core := complexityLaneServer(t, nil, nil)
 	chain := complexityLaneChain(srv, nil)
 	rec := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -356,7 +351,7 @@ func TestCodeScanComplexityDenyBranch(t *testing.T) {
 
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	srv, core, _ := complexityLaneServer(t, handler, nil)
+	srv, core := complexityLaneServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeComplexityLocalAs(rec, complexityRequest(codeComplexityPath, complexityCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeScanFamilyDenyMessage) {
@@ -376,7 +371,7 @@ func TestCodeScanComplexityOnGateMatrix(t *testing.T) {
 
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	srv, core, _ := complexityLaneServer(t, handler, nil)
+	srv, core := complexityLaneServer(t, handler, nil)
 	chain := complexityLaneChain(srv, nil)
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer [REDACTED]"},
@@ -389,8 +384,8 @@ func TestCodeScanComplexityOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		chain.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {
@@ -421,7 +416,7 @@ func TestCodeScanComplexityBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, core, _ := complexityLaneServer(t, silent, tel)
+	srv, core := complexityLaneServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := complexityRequest(codeComplexityPath, complexityCanonicalBody, "").WithContext(ctx)
@@ -455,7 +450,7 @@ func TestCodeScanComplexityOnFilesLocalOutcome(t *testing.T) {
 	tel := NewTelemetry(nil)
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	srv, _, _ := complexityLaneServer(t, handler, tel)
+	srv, _ := complexityLaneServer(t, handler, tel)
 	chain := complexityLaneChain(srv, nil)
 	rec := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, "")
 	if rec.Code != http.StatusOK {
@@ -479,12 +474,11 @@ func TestCodeScanComplexityProofRead(t *testing.T) {
 
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	srv, _, _ := complexityLaneServer(t, handler, nil)
-	counter := InstallCoreCallCounter(srv)
+	srv, _ := complexityLaneServer(t, handler, nil)
 	rec := &RecordingStoreSpans{}
 	chain := complexityLaneChain(srv, rec)
 
-	RunProof(t, chain, counter, rec, []ProofCase{
+	RunProof(t, chain, rec, []ProofCase{
 		{
 			Name: "complexity local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeComplexityPath, Credential: "valid", Body: complexityCanonicalBody}},

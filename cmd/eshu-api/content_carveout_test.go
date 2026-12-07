@@ -133,7 +133,7 @@ func TestContentSemanticSearchRefusalTable(t *testing.T) {
 			source := &countingContentSource{reader: &contentReader{DB: statusFakePool(t, 2)}}
 			builder := &countingContentBuilder{}
 			log, logs := jsonBootLog()
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			env := contentBootEnv(map[string]string{contentEmbedderEnv: embedder, contentProviderProfilesEnv: registry})
 			if err := applyContentCompute(srv, bootEnv(env), "key", source.source, builder.build, log); err != nil {
 				t.Fatalf("embedder %q registry %q: err = %v", embedder, registry, err)

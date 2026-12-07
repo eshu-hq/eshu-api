@@ -186,7 +186,7 @@ func TestFixture_AuthG7aDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the SAML routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
+	off := api.NewServer(g2FixtureKey)
 	g7aRaw(off.Handler(""), g7aCase{method: http.MethodGet, path: g7aBase + "/metadata"})
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)

@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // retirementRoute is the single native-dispatch route of the
 // AdminRetirement family (tier C-a): the operator repository retirement
@@ -47,17 +45,14 @@ func (s *Server) retirementWriteThrough(w http.ResponseWriter, r *http.Request) 
 // is configured, so the native route can never dereference an
 // unconfigured origin.
 func (s *Server) retirementWriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	if !authorizeRetirementAdmin(allScopes) {
 		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
 			"all-scopes operator authorization is required")
 		return
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // authorizeRetirementAdmin reports whether an identity carrying

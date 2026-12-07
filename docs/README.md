@@ -1,8 +1,9 @@
 # eshu-api docs
 
-Welcome in. `eshu-api` is Eshu's HTTP front door: it checks who's
-calling, works out where the request goes, and hands it to the Eshu
-core over HTTP. If you're new here, start with
+Welcome in. `eshu-api` is Eshu's standalone HTTP API server: it
+authenticates callers, handles versioned `/api/v0` and `/api/v1` routing,
+and executes compute lanes natively via pinned `apilib`/`coreserve`
+contracts (zero outbound HTTP relay to a core origin). If you're new here, start with
 [Getting started](getting-started/README.md) and come back for the
 rest as you need it.
 

@@ -120,7 +120,7 @@ func TestCorrelationsBootCacheCleanupOnGC(t *testing.T) {
 		}
 		t.Cleanup(func() { tel.shutdown(context.Background()) })
 
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		stubDB := newCorrStubDB(t, 2)
 		wp := registerCorrelationsBootResolved(t, srv, tel, stubDB)
 		waitCorrelationsBootCacheEvicted(t, wp)
@@ -136,7 +136,7 @@ func TestCorrelationsBootConcurrentWireSameBoot(t *testing.T) {
 	}
 	t.Cleanup(func() { tel.shutdown(context.Background()) })
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{
 		api:           srv,
 		contentReader: &contentReaderRuntime{tel: tel},

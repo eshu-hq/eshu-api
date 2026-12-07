@@ -87,15 +87,15 @@ func TestSecretsIAMSummaryCombinedLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := h.coreHits.Load()
 		b, _ := h.boot(t, api.FindingsFlags{})
 		rec := h.get(b, summary)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF summary = %d %.300s, want the core stub's relayed 200", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF summary = %d %.300s, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 		}
-		if got := h.coreHits.Load(); got != before+1 {
-			t.Errorf("core hits = %d (was %d), want exactly one forward", got, before)
+		if got := h.coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 }

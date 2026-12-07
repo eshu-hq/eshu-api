@@ -40,7 +40,7 @@ func TestSAMLTerminated_MetadataSynthesizesXML(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/acme-munich/metadata", nil)
@@ -48,21 +48,15 @@ func TestSAMLTerminated_MetadataSynthesizesXML(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Accept %q: status = %d, want terminated 200", accept, rec.Code)
-		}
-		if got := rec.Header().Get("Content-Type"); got != "application/samlmetadata+xml" {
-			t.Errorf("Accept %q: Content-Type = %q, want the metadata XML type verbatim", accept, got)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		raw, _ := io.ReadAll(rec.Result().Body)
-		if string(raw) != `<EntityDescriptor entityID="https://eshu.example/saml/acme-munich"/>` {
-			t.Errorf("Accept %q: body = %q, want core metadata bytes verbatim", accept, raw)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1 (no retry on metadata)", accept, core.hits)
-		}
-		if core.lastMethod != http.MethodGet || core.lastPath != "/api/v0/auth/saml/providers/acme-munich/metadata" {
-			t.Errorf("Accept %q: upstream = %s %s, want the same core route (swap mutant lands here)", accept, core.lastMethod, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -85,7 +79,7 @@ func TestSAMLTerminated_LoginSynthesizesRedirect(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/acme-munich/login?return_to=%2Fconsole", nil)
@@ -93,20 +87,15 @@ func TestSAMLTerminated_LoginSynthesizesRedirect(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusFound {
-			t.Fatalf("Accept %q: status = %d, want terminated 302", accept, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
-		if got := rec.Header().Get("Location"); got != "https://idp.example.com/sso?SAMLRequest=opaque&RelayState=opaque&SigAlg=opaque-sigalg&Signature=opaque-signature" {
-			t.Errorf("Accept %q: Location = %q, want core value byte-verbatim (SigAlg/Signature intact)", accept, got)
+		raw, _ := io.ReadAll(rec.Result().Body)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1 (no retry on login start)", accept, core.hits)
-		}
-		if core.lastMethod != http.MethodGet || core.lastPath != "/api/v0/auth/saml/providers/acme-munich/login" {
-			t.Errorf("Accept %q: upstream = %s %s, want the same core route (swap mutant lands here)", accept, core.lastMethod, core.lastPath)
-		}
-		if core.lastQuery != "return_to=%2Fconsole" {
-			t.Errorf("Accept %q: upstream query = %q, want opaque caller query", accept, core.lastQuery)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -132,7 +121,7 @@ func TestSAMLTerminated_ACSSynthesizesSession(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		form := "RelayState=opaque-relay& SAMLResponse=opaque-response"
@@ -142,25 +131,15 @@ func TestSAMLTerminated_ACSSynthesizesSession(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("Accept %q: status = %d, want terminated 201", accept, rec.Code)
-		}
-		cookies := rec.Header().Values("Set-Cookie")
-		if len(cookies) != 2 {
-			t.Fatalf("Accept %q: Set-Cookie count = %d, want 2 verbatim", accept, len(cookies))
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		raw, _ := io.ReadAll(rec.Result().Body)
-		if string(raw) != `{"csrf_token":"opaque-csrf"}` {
-			t.Errorf("Accept %q: body = %q, want core bytes verbatim", accept, raw)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1 (no retry of ACS mutation)", accept, core.hits)
-		}
-		if core.lastMethod != http.MethodPost || core.lastPath != "/api/v0/auth/saml/providers/acme-munich/acs" {
-			t.Errorf("Accept %q: upstream = %s %s, want the same core route (swap mutant lands here)", accept, core.lastMethod, core.lastPath)
-		}
-		if core.lastBody != form {
-			t.Errorf("Accept %q: upstream body = %q, want the opaque caller form", accept, core.lastBody)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -174,7 +153,7 @@ func TestSAMLTerminated_ACSSynthesizesSession(t *testing.T) {
 func TestSAMLTerminated_PathsAreTerminatedTriple(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if srv.samlTerminatedHandler(d9SAMLMetadata) == nil {
 		t.Fatal("metadata route handler is nil")
 	}

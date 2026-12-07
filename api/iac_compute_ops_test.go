@@ -40,7 +40,7 @@ func TestIaCConcurrentRequestsMatchSerial(t *testing.T) {
 	t.Parallel()
 
 	library := iacSeededMux(t, iacSeed(), &iacGraphFake{})
-	_, handler, _, counter := iacServer(t, library, true, true)
+	_, handler, _ := iacServer(t, library, true, true)
 	requests := iacConcurrencyRequests()
 	baseline := map[string]string{}
 	for _, in := range requests {
@@ -66,7 +66,6 @@ func TestIaCConcurrentRequestsMatchSerial(t *testing.T) {
 	for e := range errs {
 		t.Error(e)
 	}
-	counter.AssertZero(t, "iac concurrent serve")
 }
 
 // TestIaCTwoInstancesAnswerIdentically builds two independent servers,
@@ -75,8 +74,8 @@ func TestIaCConcurrentRequestsMatchSerial(t *testing.T) {
 func TestIaCTwoInstancesAnswerIdentically(t *testing.T) {
 	t.Parallel()
 
-	_, first, _, _ := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
-	_, second, _, _ := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
+	_, first, _ := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
+	_, second, _ := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
 	for _, in := range iacParityRequests() {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			a := serveIaC(first, in, accept, nil)
@@ -94,7 +93,7 @@ func TestIaCDispatchOutcomes(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	library := iacSeededMux(t, iacSeed(), &iacGraphFake{})
-	srv, _, _, _ := iacServer(t, library, true, true)
+	srv, _, _ := iacServer(t, library, true, true)
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 	for _, in := range iacValidRequests() {
@@ -123,7 +122,7 @@ func TestIaCPostgresDeadline(t *testing.T) {
 
 	fake := iacSeed()
 	fake.delay = 2 * time.Second
-	srv, handler, core, _ := iacServer(t, iacSeededMux(t, fake, &iacGraphFake{}), true, true)
+	srv, handler, core := iacServer(t, iacSeededMux(t, fake, &iacGraphFake{}), true, true)
 	srv.findingsBudget = 30 * time.Millisecond
 	for _, in := range iacValidRequests() {
 		start := time.Now()

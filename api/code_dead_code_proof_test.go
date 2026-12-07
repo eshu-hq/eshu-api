@@ -42,16 +42,15 @@ func deadCodeComputeProofHandler(t *testing.T) http.Handler {
 func TestDeadCodeProofRead(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithDeadCodeCompute(true).
 		WithDeadCodeHandler(deadCodeComputeProofHandler(t))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
 	statements := deadCodeComputeCanonicalStatements(t)
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "dead-code local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: deadCodeScanPath, Credential: "valid", Body: deadCodeComputeCanonicalBody}},

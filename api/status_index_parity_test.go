@@ -46,7 +46,7 @@ func TestStatusIndexParityVsLibraryStandalone(t *testing.T) {
 
 	graph := newStatusFakeGraph()
 	library := statusGraphLibraryMux(t, graph)
-	srv, handler, core, counter := statusGraphServer(t, library, true, true, nil)
+	srv, handler, core := statusGraphServer(t, library, true, true, nil)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range indexParityInputs {
@@ -57,7 +57,6 @@ func TestStatusIndexParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status index parity")
 	if graph.callCount() != 0 {
 		t.Errorf("graph calls at DB nil = %d, want 0 (snapshot leg first)", graph.callCount())
 	}
@@ -69,13 +68,18 @@ func TestStatusIndexParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := statusGraphLibraryMux(t, newStatusFakeGraph())
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true).WithStatusGraphReady(true)
+	srv := NewServer(skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true).WithStatusGraphReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range indexParityInputs {
 		srv.WithStatusCompute(false)
-		want := serveScannerIdentical(handler, in.target, in.accept)
+		off := serveScannerIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		srv.WithStatusCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
@@ -92,7 +96,7 @@ func TestStatusIndexOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := statusGraphLibraryMux(t, newStatusFakeGraph())
-	_, handler, core, counter := statusGraphServer(t, library, true, true, nil)
+	_, handler, core := statusGraphServer(t, library, true, true, nil)
 	for _, in := range indexParityInputs {
 		serveScanner(handler, in.target, in.accept)
 	}
@@ -102,7 +106,6 @@ func TestStatusIndexOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status index real-library serve")
 }
 
 // TestStatusIndexDBNilMux500 executes the census DB-nil verdict
@@ -161,11 +164,11 @@ func TestStatusGraphMuxNeutralForFlippedRoutes(t *testing.T) {
 	t.Parallel()
 
 	plain := statusGraphLibraryMux(t, nil)
-	_, plainHandler, plainCore, _ := statusGraphServer(t, plain, true, true, nil)
+	_, plainHandler, plainCore := statusGraphServer(t, plain, true, true, nil)
 
 	graph := newStatusFakeGraph()
 	withGraph := statusGraphLibraryMux(t, graph)
-	_, graphHandler, graphCore, _ := statusGraphServer(t, withGraph, true, true, nil)
+	_, graphHandler, graphCore := statusGraphServer(t, withGraph, true, true, nil)
 
 	for _, target := range flippedStatusSpellings {
 		want := serveScannerIdentical(plainHandler, target, "")

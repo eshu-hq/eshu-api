@@ -75,9 +75,7 @@ func TestStatusGovernanceLive(t *testing.T) {
 	targets := []string{"/api/v0/status/governance"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusGovernanceLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		gov := bootScannerIdentical(b.handler, "key", "/api/v0/status/governance", "")
 		for _, want := range []string{`"event_count":4`, `"denied_decision_count":2`, `"unavailable_decision_count":1`, `"event_type_count":2`, `"state":"observed"`} {
 			if !strings.Contains(gov.Body.String(), want) {
@@ -88,9 +86,7 @@ func TestStatusGovernanceLive(t *testing.T) {
 	t.Run("governance env set", func(t *testing.T) {
 		ref := supplyReferenceMux(t, ownerDB, statusGovernanceSetArm)
 		requireStatusSnapshotMatrix(t, db, reader, ref, statusGovernanceLiveInputs, statusGovernanceSetArm)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), statusGovernanceSetArm))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), statusGovernanceSetArm))
 		gov := bootScannerIdentical(b.handler, "key", "/api/v0/status/governance", "")
 		for _, want := range []string{`"mode":"hosted_single_tenant"`, `"state":"enforcing"`, `"event_count":4`, `"denied_decision_count":2`} {
 			if !strings.Contains(gov.Body.String(), want) {

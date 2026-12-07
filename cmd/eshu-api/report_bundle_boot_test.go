@@ -6,13 +6,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -85,13 +83,12 @@ func TestReportBundleInitRegistersWaveLaneWirers(t *testing.T) {
 func TestReportBundleBootOffTouchesNothing(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{
 		g2PureQueryProfileEnv: "local_lightweight",
 	}}
 	b := &boot{}
 	var telCalls int
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key",
 		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
@@ -112,20 +109,14 @@ func TestReportBundleBootOffTouchesNothing(t *testing.T) {
 		{reportBundleCapturePath, reportBundleSampleCaptureBody(t)},
 		{reportBundleValidatePath, `{}`},
 	} {
-		if rec := serveReportBundle(h, tc.path, tc.body, "Bearer key"); rec.Code != http.StatusOK {
-			t.Fatalf("OFF %s status = %d, want 200 core forward", tc.path, rec.Code)
+		if rec := serveReportBundle(h, tc.path, tc.body, "Bearer key"); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s status = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 2 {
-		t.Fatalf("OFF core hits = %d, want 2", hits.Load())
 	}
 }
 
 func TestReportBundleBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
-
-	core := screamingCore(t)
-	defer core.Close()
 
 	b := &boot{}
 	get := bootEnv(map[string]string{
@@ -134,7 +125,7 @@ func TestReportBundleBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	})
 	log, buf := bootLog()
 	var telCalls int
-	srv := api.NewServer(core.URL, "")
+	srv := api.NewServer("")
 	if err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: get, APIKey: "", Log: log,
 		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
@@ -165,7 +156,7 @@ func TestReportBundleBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 		}
 	}
 
-	unwiredSrv := api.NewServer(core.URL, "key")
+	unwiredSrv := api.NewServer("key")
 	if err := applyWaveComputeLanes(unwiredSrv, reportBundleWirers(), waveLaneBootDeps{
 		Boot: &boot{}, Server: unwiredSrv, Getenv: get, APIKey: "", Log: log,
 	}); err != nil {
@@ -183,9 +174,6 @@ func TestReportBundleBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 func TestReportBundleBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	get := bootEnv(map[string]string{
 		api.ReportBundleCaptureComputeEnvVar:  "true",
 		api.ReportBundleValidateComputeEnvVar: "1",
@@ -193,7 +181,7 @@ func TestReportBundleBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: get, APIKey: "key", Log: log,
 	}); err != nil {
@@ -324,51 +312,44 @@ func TestReportBundleBootOnIndependentPerLaneToggles(t *testing.T) {
 
 	capBody := reportBundleSampleCaptureBody(t)
 	for _, tc := range []struct {
-		name             string
-		env              map[string]string
-		wantCap, wantVal string
+		name               string
+		env                map[string]string
+		capStatus, valCode int
+		wantCap, wantVal   string
 	}{
 		{
-			name:    "capture ON validate OFF",
-			env:     map[string]string{api.ReportBundleCaptureComputeEnvVar: "1"},
-			wantCap: `"schema_version":"wrong_answer_report.v1"`,
-			wantVal: `{"core":true}`,
+			name:      "capture ON validate OFF",
+			env:       map[string]string{api.ReportBundleCaptureComputeEnvVar: "1"},
+			capStatus: http.StatusOK,
+			wantCap:   `"schema_version":"wrong_answer_report.v1"`,
+			valCode:   http.StatusServiceUnavailable,
+			wantVal:   `"reason":"unconfigured"`,
 		},
 		{
-			name:    "capture OFF validate ON",
-			env:     map[string]string{api.ReportBundleValidateComputeEnvVar: "1"},
-			wantCap: `{"core":true}`,
-			wantVal: `"valid":false`,
+			name:      "capture OFF validate ON",
+			env:       map[string]string{api.ReportBundleValidateComputeEnvVar: "1"},
+			capStatus: http.StatusServiceUnavailable,
+			wantCap:   `"reason":"unconfigured"`,
+			valCode:   http.StatusOK,
+			wantVal:   `"valid":false`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var hits atomic.Int64
-			core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				hits.Add(1)
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.WriteHeader(http.StatusOK)
-				_, _ = io.WriteString(w, `{"core":true}`)
-			}))
-			defer core.Close()
-
 			b := &boot{}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(tc.env), APIKey: "key",
 			}); err != nil {
 				t.Fatalf("applyWaveComputeLanes = %v", err)
 			}
 			h := srv.Handler(api.DefaultV0Sunset)
-			if rec := serveReportBundle(h, reportBundleCapturePath, capBody, "Bearer key"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), tc.wantCap) {
-				t.Fatalf("capture = %d %s, want 200 containing %s", rec.Code, rec.Body.String(), tc.wantCap)
+			if rec := serveReportBundle(h, reportBundleCapturePath, capBody, "Bearer key"); rec.Code != tc.capStatus || !strings.Contains(rec.Body.String(), tc.wantCap) {
+				t.Fatalf("capture = %d %s, want %d containing %s", rec.Code, rec.Body.String(), tc.capStatus, tc.wantCap)
 			}
-			if rec := serveReportBundle(h, reportBundleValidatePath, `{}`, "Bearer key"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), tc.wantVal) {
-				t.Fatalf("validate = %d %s, want 200 containing %s", rec.Code, rec.Body.String(), tc.wantVal)
-			}
-			if hits.Load() != 1 {
-				t.Fatalf("core hits = %d, want 1", hits.Load())
+			if rec := serveReportBundle(h, reportBundleValidatePath, `{}`, "Bearer key"); rec.Code != tc.valCode || !strings.Contains(rec.Body.String(), tc.wantVal) {
+				t.Fatalf("validate = %d %s, want %d containing %s", rec.Code, rec.Body.String(), tc.valCode, tc.wantVal)
 			}
 		})
 	}
@@ -381,7 +362,7 @@ func TestReportBundleBootOnErrorPropagation(t *testing.T) {
 		t.Run(envVar, func(t *testing.T) {
 			t.Parallel()
 			b := &boot{}
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			errBoom := errors.New("otel boom")
 			err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(map[string]string{envVar: "1"}), APIKey: "key",
@@ -421,10 +402,7 @@ func TestReportBundleBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	h, err := testHandler(t, newServer(core.URL, "key", nil))
+	h, err := testHandler(t, newServer("key", nil))
 	if err != nil {
 		t.Fatalf("build() with flags ON = %v", err)
 	}
@@ -446,36 +424,21 @@ func TestReportBundleBinaryBuildFullStack(t *testing.T) {
 		}
 	}
 
-	var relayHits atomic.Int64
-	relayCore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		relayHits.Add(1)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"relayed":true}`)
-	}))
-	defer relayCore.Close()
-
-	rh, err := testHandler(t, newServer(relayCore.URL, "key", nil))
-	if err != nil {
-		t.Fatalf("build(relayCore) = %v", err)
-	}
+	// Without unified auth, foreign credentials fail closed with 401.
 	for _, tc := range routes {
-		if rec := serveReportBundle(rh, tc.v0, tc.body, "Bearer foreign-scoped-token"); rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("foreign bearer %s = %d %q, want 200 relay", tc.v0, rec.Code, rec.Body.String())
+		if rec := serveReportBundle(h, tc.v0, tc.body, "Bearer foreign-scoped-token"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign bearer %s = %d %q, want 401", tc.v0, rec.Code, rec.Body.String())
 		}
 		cReq := reportBundleReq(tc.v0, tc.body, "")
 		cReq.AddCookie(&http.Cookie{Name: "eshu_session", Value: "sess-1"})
 		cRec := httptest.NewRecorder()
-		rh.ServeHTTP(cRec, cReq)
-		if cRec.Code != http.StatusOK || cRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("session cookie %s = %d %q, want 200 relay", tc.v0, cRec.Code, cRec.Body.String())
+		h.ServeHTTP(cRec, cReq)
+		if cRec.Code != http.StatusUnauthorized {
+			t.Fatalf("session cookie %s = %d %q, want 401", tc.v0, cRec.Code, cRec.Body.String())
 		}
 	}
-	if relayHits.Load() != 4 {
-		t.Fatalf("relayHits = %d, want 4", relayHits.Load())
-	}
 
-	emptyH, err := testHandler(t, newServer(core.URL, "", nil))
+	emptyH, err := testHandler(t, newServer("", nil))
 	if err != nil {
 		t.Fatalf("build(empty apiKey) = %v", err)
 	}

@@ -65,21 +65,14 @@ func TestZeroCore_CollectorExtractionReadinessLocal(t *testing.T) {
 func TestCollectorExtractionReadinessFlagOffByteIdenticalAndNeverCallsLibrary(t *testing.T) {
 	t.Parallel()
 
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"core_echo":"` + r.URL.Path + `"}`))
-	}))
-	t.Cleanup(core.Close)
-
 	var libHits atomic.Int32
 	lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		libHits.Add(1)
 		w.WriteHeader(http.StatusTeapot)
 	})
 
-	bare := NewServer(core.URL, skeletonTestKey).Handler("")
-	withOff := NewServer(core.URL, skeletonTestKey).
+	bare := NewServer(skeletonTestKey).Handler("")
+	withOff := NewServer(skeletonTestKey).
 		WithCollectorExtractionReadinessCompute(false).
 		WithCollectorExtractionReadinessLibrary(lib).
 		Handler("")
@@ -88,11 +81,15 @@ func TestCollectorExtractionReadinessFlagOffByteIdenticalAndNeverCallsLibrary(t 
 		g2CollectorExtractionReadinessPath + "?limit=3",
 		g2CollectorExtractionReadinessPath + "/git",
 	} {
+		reqBare := g2AuthedReq(http.MethodGet, path, "")
+		reqBare.Header.Set("X-Correlation-ID", "readiness-off")
 		recBare := httptest.NewRecorder()
-		bare.ServeHTTP(recBare, g2AuthedReq(http.MethodGet, path, ""))
+		bare.ServeHTTP(recBare, reqBare)
 
+		reqOff := g2AuthedReq(http.MethodGet, path, "")
+		reqOff.Header.Set("X-Correlation-ID", "readiness-off")
 		recOff := httptest.NewRecorder()
-		withOff.ServeHTTP(recOff, g2AuthedReq(http.MethodGet, path, ""))
+		withOff.ServeHTTP(recOff, reqOff)
 
 		if recOff.Code != recBare.Code || recOff.Body.String() != recBare.Body.String() {
 			t.Fatalf("%s flag-off diverged:\ngot:  %d %s\nwant: %d %s",
@@ -117,7 +114,7 @@ func TestCollectorExtractionReadinessAuthMatrix(t *testing.T) {
 	})
 
 	tel := NewTelemetry(nil)
-	h := NewServer(core.srv.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(wrappedLib).
@@ -152,21 +149,19 @@ func TestCollectorExtractionReadinessAuthMatrix(t *testing.T) {
 		{"eshu_session cookie", "Cookie", "eshu_session=sess-123"},
 		{"__Host-eshu_session cookie", "Cookie", "__Host-eshu_session=host-sess-123"},
 	}
-	wantCore := int64(0)
 	for _, tc := range foreignCases {
 		for _, p := range routes {
 			req := g2UnauthedReq(http.MethodGet, p, "")
 			req.Header.Set(tc.header, tc.value)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			wantCore++
-			if rec.Code != http.StatusTeapot {
-				t.Fatalf("foreign %s %s status = %d, want 418", tc.name, p, rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign %s %s status = %d, want fail-closed 401", tc.name, p, rec.Code)
 			}
 		}
 	}
-	if core.calls.Load() != wantCore || libHits.Load() != 2 {
-		t.Fatalf("after foreign relay: coreCalls=%d (want %d), libHits=%d (want 2)", core.calls.Load(), wantCore, libHits.Load())
+	if core.calls.Load() != 0 || libHits.Load() != 2 {
+		t.Fatalf("after foreign reject: coreCalls=%d (want 0), libHits=%d (want 2)", core.calls.Load(), libHits.Load())
 	}
 
 	// 3. Keyless, non-Bearer, junk cookie, and empty apiKey fail closed at 401.
@@ -190,12 +185,12 @@ func TestCollectorExtractionReadinessAuthMatrix(t *testing.T) {
 			}
 		}
 	}
-	if core.calls.Load() != wantCore || libHits.Load() != 2 {
-		t.Fatalf("after 401s: coreCalls=%d (want %d), libHits=%d (want 2)", core.calls.Load(), wantCore, libHits.Load())
+	if core.calls.Load() != 0 || libHits.Load() != 2 {
+		t.Fatalf("after 401s: coreCalls=%d (want 0), libHits=%d (want 2)", core.calls.Load(), libHits.Load())
 	}
 
 	// Empty apiKey fails closed at 401 with zero core and zero library calls.
-	emptyKeyH := NewServer(core.srv.URL, "").
+	emptyKeyH := NewServer("").
 		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(wrappedLib).
 		Handler("")
@@ -206,8 +201,8 @@ func TestCollectorExtractionReadinessAuthMatrix(t *testing.T) {
 			t.Fatalf("empty apiKey %s status = %d, want 401", p, rec.Code)
 		}
 	}
-	if core.calls.Load() != wantCore || libHits.Load() != 2 {
-		t.Fatalf("after empty apiKey: coreCalls=%d (want %d), libHits=%d (want 2)", core.calls.Load(), wantCore, libHits.Load())
+	if core.calls.Load() != 0 || libHits.Load() != 2 {
+		t.Fatalf("after empty apiKey: coreCalls=%d (want 0), libHits=%d (want 2)", core.calls.Load(), libHits.Load())
 	}
 }
 
@@ -223,23 +218,30 @@ func TestCollectorExtractionReadinessFailClosed503And403(t *testing.T) {
 		g2CollectorExtractionReadinessPath + "/git",
 	}
 
-	// s.core == nil -> permanent local 503 without Retry-After.
-	nilCoreH := NewServer("", skeletonTestKey).
+	// Wired standalone server (no core origin) calls library and succeeds.
+	var standaloneHits atomic.Int32
+	standaloneH := NewServer(skeletonTestKey).
 		WithCollectorExtractionReadinessCompute(true).
-		WithCollectorExtractionReadinessLibrary(lib).
+		WithCollectorExtractionReadinessLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			standaloneHits.Add(1)
+			w.WriteHeader(http.StatusOK)
+		})).
 		Handler("")
 	for _, p := range routes {
 		rec := httptest.NewRecorder()
-		nilCoreH.ServeHTTP(rec, g2AuthedReq(http.MethodGet, p, ""))
-		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-			t.Fatalf("core=nil %s status=%d Retry-After=%q, want 503 empty Retry-After", p, rec.Code, rec.Header().Get("Retry-After"))
+		standaloneH.ServeHTTP(rec, g2AuthedReq(http.MethodGet, p, ""))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("standalone %s status=%d, want 200", p, rec.Code)
 		}
+	}
+	if standaloneHits.Load() != int32(len(routes)) {
+		t.Fatalf("standaloneHits = %d, want %d", standaloneHits.Load(), len(routes))
 	}
 
 	// library == nil -> permanent local 503 with outcomeLocal503 and no Retry-After.
 	core := newCountingCore(t)
 	tel := NewTelemetry(nil)
-	nilLibH := NewServer(core.srv.URL, skeletonTestKey).
+	nilLibH := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithCollectorExtractionReadinessCompute(true).
 		Handler("")
@@ -263,7 +265,7 @@ func TestCollectorExtractionReadinessFailClosed503And403(t *testing.T) {
 
 	// allScopes == false -> 403 with g2FamilyDenyMessage.
 	denyTel := NewTelemetry(nil)
-	denySrv := NewServer(core.srv.URL, skeletonTestKey).
+	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
 		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(lib)
@@ -304,7 +306,7 @@ func TestCollectorExtractionReadinessPathAndMethodConfinement(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	srv := NewServer(core.srv.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(lib)
 	h := srv.Handler("")
@@ -350,20 +352,20 @@ func TestCollectorExtractionReadinessPathAndMethodConfinement(t *testing.T) {
 		t.Fatalf("direct rejected calls hit library: %v", seen)
 	}
 
-	// Wired HTTP mux: non-GET/HEAD methods fall through to generic /api/ relay (0 library hits).
+	// Wired HTTP mux: non-GET/HEAD methods fail closed locally without touching library.
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodOptions} {
 		for _, p := range []string{g2CollectorExtractionReadinessPath, g2CollectorExtractionReadinessPath + "/git"} {
 			before := core.calls.Load()
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, g2AuthedReq(method, p, ""))
-			if core.calls.Load() != before+1 || len(seen) != 0 {
-				t.Fatalf("wired %s %s coreDelta=%d seen=%v, want 1 and []", method, p, core.calls.Load()-before, seen)
+			if rec.Code != http.StatusServiceUnavailable || core.calls.Load() != before || len(seen) != 0 {
+				t.Fatalf("wired %s %s status=%d coreDelta=%d seen=%v, want 503/0/[]", method, p, rec.Code, core.calls.Load()-before, seen)
 			}
 		}
 	}
 
 	// Local 404 and nil-library 503 record localLatency > 0.
-	nilLibSrv := NewServer(core.srv.URL, skeletonTestKey).WithCollectorExtractionReadinessCompute(true)
+	nilLibSrv := NewServer(skeletonTestKey).WithCollectorExtractionReadinessCompute(true)
 	rec404 := &dispatchRecord{via: viaNative}
 	req404 := g2AuthedReq(http.MethodGet, g2CollectorExtractionReadinessPath+"/git/extra", "")
 	req404 = req404.WithContext(context.WithValue(req404.Context(), dispatchRecordKey{}, rec404))
@@ -464,12 +466,12 @@ func TestCollectorExtractionReadinessTimeoutAndPanicContainment(t *testing.T) {
 		})
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		core := newCountingCore(t)
+		_ = newCountingCore(t)
 		spans := tracetest.NewSpanRecorder()
 		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans), sdktrace.WithoutPanicRecording())
 		t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
 
-		h := NewServer(core.srv.URL, skeletonTestKey).
+		h := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithCollectorExtractionReadinessCompute(true).
 			WithCollectorExtractionReadinessLibrary(lib).

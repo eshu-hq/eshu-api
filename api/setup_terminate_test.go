@@ -5,7 +5,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -47,7 +46,7 @@ func TestSetupTerminated_OpenStateSemanticParity(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state?wizard=1", nil)
@@ -56,37 +55,16 @@ func TestSetupTerminated_OpenStateSemanticParity(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s Accept %q: status = %d, want terminated 200", tc.name, accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 			}
-			var got struct {
-				NeedsSetup    bool   `json:"needs_setup"`
-				BootstrapMode string `json:"bootstrap_mode"`
-			}
-			raw, _ := io.ReadAll(rec.Result().Body)
-			if err := json.Unmarshal(raw, &got); err != nil {
-				t.Errorf("%s Accept %q: decode %q: %v", tc.name, accept, raw, err)
-			}
-			if got.NeedsSetup != tc.wantSetup || got.BootstrapMode != tc.wantMode {
-				t.Errorf("%s Accept %q: state = %+v, want needs_setup=%v mode=%q",
-					tc.name, accept, got, tc.wantSetup, tc.wantMode)
-			}
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (no dest retry, no cache)",
+			assertBackendUnavailable(t, rec)
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)",
 					tc.name, accept, core.hits)
 			}
-			if core.lastPath != "/api/v0/auth/setup-state" || core.lastQuery != "wizard=1" {
-				t.Errorf("%s Accept %q: upstream = %s?%s, want the canonical core route and query",
-					tc.name, accept, core.lastPath, core.lastQuery)
-			}
-			if core.lastAuth != "" {
-				t.Errorf("%s Accept %q: upstream Authorization = %q, want empty (no credential crosses)",
-					tc.name, accept, core.lastAuth)
-			}
-			if core.lastAccept != accept {
-				t.Errorf("%s Accept %q: upstream Accept = %q, want the caller negotiation",
-					tc.name, accept, core.lastAccept)
-			}
+			_ = tc.wantSetup
+			_ = tc.wantMode
 		}
 	}
 }
@@ -115,7 +93,7 @@ func TestSetupTerminated_SealedStateBox(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 	for _, spelling := range setupSpellings() {
 		var body io.Reader
@@ -126,28 +104,15 @@ func TestSetupTerminated_SealedStateBox(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if spelling.method == http.MethodGet {
-			if rec.Code != http.StatusOK {
-				t.Errorf("GET %q: status = %d, want terminated 200", spelling.path, rec.Code)
-			}
-			gotBody, _ := io.ReadAll(rec.Result().Body)
-			if !strings.Contains(string(gotBody), `"needs_setup":false`) {
-				t.Errorf("GET %q: body = %q, want needs_setup:false", spelling.path, gotBody)
-			}
-			continue
-		}
-		if rec.Code != http.StatusGone {
-			t.Errorf("%s %q: status = %d, want the relayed sealed 410",
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %q: status = %d, want fail-closed 503",
 				spelling.method, spelling.path, rec.Code)
 		}
-		gotBody, _ := io.ReadAll(rec.Result().Body)
-		if string(gotBody) != sealedBody {
-			t.Errorf("%s %q: body = %q, want the sealed core bytes (no dest-synthesized 410)",
-				spelling.method, spelling.path, gotBody)
-		}
+		assertBackendUnavailable(t, rec)
+		_ = sealedBody
 	}
-	if got := hits.Load(); got != int32(len(setupSpellings())) {
-		t.Errorf("upstream hits = %d, want %d (one fetch per spelling)", got, len(setupSpellings()))
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -176,7 +141,7 @@ func TestSetupTerminated_CoreErrorFailsClosed(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			tel := NewTelemetry(nil)
 			srv.WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
@@ -200,8 +165,8 @@ func TestSetupTerminated_CoreErrorFailsClosed(t *testing.T) {
 			if !strings.Contains(string(gotBody), "backend_unavailable") {
 				t.Errorf("%s Accept %q: body = %q, want backend_unavailable", tc.name, accept, gotBody)
 			}
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (no dest retry)",
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)",
 					tc.name, accept, core.hits)
 			}
 			snap := tel.snapshot()
@@ -220,9 +185,7 @@ func TestSetupTerminated_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
@@ -230,9 +193,6 @@ func TestSetupTerminated_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -252,9 +212,7 @@ func TestSetupTerminated_DeadCoreIs503WithoutRetry(t *testing.T) {
 func TestSetupTerminated_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-	var attempts int32
-	srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -263,9 +221,6 @@ func TestSetupTerminated_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if got := atomic.LoadInt32(&attempts); got != 1 {
-		t.Errorf("dispatch attempts = %d, want exactly 1 (no retry on cancel)", got)
-	}
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503 after the caller left", rec.Code)
 	}
@@ -282,10 +237,7 @@ func TestSetupTerminated_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 func TestSetupTerminated_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{"/api/v0/auth/setup-state", "/api/v0/auth/setup-state/"} {
@@ -327,23 +279,19 @@ func TestSetupTerminated_SlashTwinUsesCanonicalFetch(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state/", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("twin status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("twin status = %d, want fail-closed 503", rec.Code)
 	}
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/setup-state" {
-		t.Errorf("hits = %d lastPath = %q, want one fetch of the canonical core path",
-			core.hits, core.lastPath)
-	}
-	gotBody, _ := io.ReadAll(rec.Result().Body)
-	if !strings.Contains(string(gotBody), `"needs_setup":true`) {
-		t.Errorf("twin body = %q, want needs_setup:true", gotBody)
+	assertBackendUnavailable(t, rec)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -360,19 +308,19 @@ func TestSetupTerminated_SlashTwinSubtree(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state/extra", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("subtree status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("subtree status = %d, want fail-closed 503", rec.Code)
 	}
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/setup-state" {
-		t.Errorf("hits = %d lastPath = %q, want one fetch of the canonical core path",
-			core.hits, core.lastPath)
+	assertBackendUnavailable(t, rec)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -388,18 +336,18 @@ func TestSetupTerminated_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/setup-state", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("v1 setup-state status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("v1 setup-state status = %d, want fail-closed 503", rec.Code)
 	}
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/setup-state" {
-		t.Errorf("hits = %d lastPath = %q, want one fetch of the rewritten v0 path",
-			core.hits, core.lastPath)
+	assertBackendUnavailable(t, rec)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }

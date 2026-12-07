@@ -46,7 +46,7 @@ func TestApplyContentComputeQueryProfile(t *testing.T) {
 	} {
 		source := &countingContentSource{reader: &contentReader{DB: statusFakePool(t, 2)}}
 		builder := &countingContentBuilder{}
-		srv := api.NewServer("http://core.invalid", tc.apiKey)
+		srv := api.NewServer(tc.apiKey)
 		log, logged := jsonBootLog()
 		env := contentBootEnv(map[string]string{contentQueryProfileEnv: tc.value})
 		err := applyContentCompute(srv, bootEnv(env), tc.apiKey, source.source, builder.build, log)
@@ -80,7 +80,7 @@ func TestApplyContentComputeOffNeverReadsQueryProfile(t *testing.T) {
 
 	env := &recordingEnv{vars: map[string]string{contentQueryProfileEnv: "local_authoritative"}}
 	source, builder := &countingContentSource{}, &countingContentBuilder{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyContentCompute(srv, env.get, "key", source.source, builder.build, nil); err != nil {
 		t.Fatalf("OFF: err = %v, want no refusal", err)
 	}

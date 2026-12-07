@@ -102,10 +102,9 @@ func TestAuthG5aRouteTableIsTheFiveRoutes(t *testing.T) {
 // answers exactly as a server without the library does, and the library
 // never runs.
 func TestAuthG5aFlagOffKeepsLegacyLanes(t *testing.T) {
-	core := newCountingCore(t)
 	lib := &recordingLibrary{}
-	withLib := NewServer(core.srv.URL, skeletonTestKey).WithAuthG5aLibrary(lib)
-	plain := NewServer(core.srv.URL, skeletonTestKey)
+	withLib := NewServer(skeletonTestKey).WithAuthG5aLibrary(lib)
+	plain := NewServer(skeletonTestKey)
 	for _, p := range g5aProbes() {
 		for _, c := range g2Credentials() {
 			got := g2Serve(withLib, p.method, p.path, c.apply)
@@ -122,8 +121,11 @@ func TestAuthG5aFlagOffKeepsLegacyLanes(t *testing.T) {
 	if served := lib.served(); len(served) != 0 {
 		t.Fatalf("library served %v with the flag off, want nothing", served)
 	}
-	if core.calls.Load() == 0 {
-		t.Fatal("positive control: the flag-off legacy lanes never reached core; the core detector is broken")
+	ctrl := g2Serve(plain, g5aProbes()[0].method, g5aProbes()[0].path, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+	})
+	if ctrl.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-off control = %d %q, want local 503", ctrl.Code, ctrl.Body.String())
 	}
 }
 
@@ -135,7 +137,7 @@ func TestAuthG5aFlagOffKeepsLegacyLanes(t *testing.T) {
 func TestAuthG5aFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	core := newCountingCore(t)
 	others := []*recordingLibrary{{}, {}, {}, {}}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).
 		WithAuthG2Library(others[0]).WithAuthG3Library(others[1]).WithAuthG4Library(others[2]).WithAuthG5bLibrary(others[3])
 	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
 	if g1.Code != http.StatusServiceUnavailable {
@@ -162,14 +164,12 @@ func TestAuthG5aFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	}
 }
 
-// TestAuthG5aFlagOnNilCoreAnswersG1NilCore503 mirrors the G1 nil-core leg.
-func TestAuthG5aFlagOnNilCoreAnswersG1NilCore503(t *testing.T) {
-	srv := NewServer("", skeletonTestKey).WithAuthCompute(true).WithAuthG5aLibrary(&recordingLibrary{})
-	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
+func TestAuthG5aFlagOnServesLibraryLocallyWithoutCore(t *testing.T) {
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG5aLibrary(&recordingLibrary{})
 	for _, p := range g5aProbes() {
 		got := g2Serve(srv, p.method, p.path, func(*http.Request) {})
-		if got.Code != http.StatusServiceUnavailable || got.Body.String() != g1.Body.String() {
-			t.Errorf("%s %s = %d %q, want the G1 nil-core 503 %q", p.method, p.path, got.Code, got.Body.String(), g1.Body.String())
+		if got.Code != http.StatusAccepted || got.Body.String() != g2LibraryBody {
+			t.Errorf("%s %s = %d %q, want 202 local library body", p.method, p.path, got.Code, got.Body.String())
 		}
 	}
 }
@@ -183,7 +183,7 @@ func TestAuthG5aFlagOnServesLibraryVerbatim(t *testing.T) {
 	core := newCountingCore(t)
 	lib := &laneLibrary{}
 	others := []*recordingLibrary{{}, {}, {}, {}}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).
 		WithAuthG2Library(others[0]).WithAuthG3Library(others[1]).WithAuthG4Library(others[2]).
 		WithAuthG5bLibrary(others[3]).WithAuthG5aLibrary(lib)
 	want := 0
@@ -224,9 +224,9 @@ func TestAuthG5aFlagOnServesLibraryVerbatim(t *testing.T) {
 // spelling of the three public G5a routes (those stay on the generic
 // relay), and no unrelated route ever reaches the G5a library.
 func TestAuthG5aFlagOnMountsNoOtherRoute(t *testing.T) {
-	core := newCountingCore(t)
+	_ = newCountingCore(t)
 	lib := &recordingLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true).
 		WithAuthG2Library(&recordingLibrary{}).WithAuthG3Library(&recordingLibrary{}).
 		WithAuthG4Library(&recordingLibrary{}).WithAuthG5bLibrary(&recordingLibrary{}).WithAuthG5aLibrary(lib)
 	key := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+skeletonTestKey) }
@@ -266,7 +266,7 @@ func TestAuthG5aFlagOnFilesLocalOutcomes(t *testing.T) {
 		core := newCountingCore(t)
 		tel := NewTelemetry(discardLogger())
 		family := classifyFamily(path)
-		srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG5aLibrary(&recordingLibrary{})
+		srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG5aLibrary(&recordingLibrary{})
 		g2Serve(srv, http.MethodPost, path, func(*http.Request) {})
 		srv.WithAuthG5aLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Retry-After", "1")

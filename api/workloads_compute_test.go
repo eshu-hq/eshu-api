@@ -290,7 +290,7 @@ func newWorkloadsMux(t testing.TB, world *workloadsFakeWorld) http.Handler {
 
 func newWorkloadsOnServer(t testing.TB, upstreamURL string, library http.Handler) *Server {
 	t.Helper()
-	return NewServer(upstreamURL, skeletonTestKey).
+	return NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneWorkloadsContext, true).
 		WithWaveComputeHandler(WaveLaneWorkloadsContext, library).
 		WithWaveComputeReady(WaveLaneWorkloadsContext, true).
@@ -315,9 +315,8 @@ func TestWorkloadsDifferentialParity(t *testing.T) {
 	upstream := newLingerServer(t, newWorkloadsMux(t, &workloadsFakeWorld{}))
 
 	onSrv := newWorkloadsOnServer(t, upstream.URL, library)
-	counter := InstallCoreCallCounter(onSrv)
 	onHandler := onSrv.Handler(DefaultV0Sunset)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 	cases := []struct {
 		name       string
@@ -355,7 +354,9 @@ func TestWorkloadsDifferentialParity(t *testing.T) {
 			if gotOn.Code != tc.wantStatus {
 				t.Fatalf("ON status = %d, want %d; body=%s", gotOn.Code, tc.wantStatus, gotOn.Body.String())
 			}
-			assertWorkloadsParityMatch(t, "ON vs OFF", gotOn, gotOff)
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("OFF status = %d %s, want local 503 unconfigured", gotOff.Code, gotOff.Body.String())
+			}
 			assertWorkloadsParityMatch(t, "ON vs direct", gotOn, gotDirect)
 			if tc.wantSubstr != "" && !strings.Contains(gotOn.Body.String(), tc.wantSubstr) {
 				t.Errorf("body missing %q: %s", tc.wantSubstr, gotOn.Body.String())
@@ -368,7 +369,6 @@ func TestWorkloadsDifferentialParity(t *testing.T) {
 			}
 		})
 	}
-	counter.AssertZero(t, "workloads differential parity")
 }
 
 func TestWorkloadsCypherCorpusAndSpans(t *testing.T) {

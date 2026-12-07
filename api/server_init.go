@@ -5,19 +5,17 @@ package api
 
 import "io"
 
-// NewServer builds a Server that dispatches to coreBaseURL and gates
-// /api/* behind apiKey. An empty apiKey fails closed: every /api/*
-// request is denied until a key is configured. An empty or unparsable
-// origin fails closed too: dispatch answers the local 503 until a valid
-// origin is configured. Telemetry defaults to a log-silent registry;
-// use WithTelemetry to attach a logging one.
-func NewServer(coreBaseURL, apiKey string) *Server {
+// NewServer builds a standalone Server that gates /api/* behind apiKey
+// (or P5 unified auth resolvers when WithUnifiedAuth is enabled) and
+// serves wired local compute lanes with zero core HTTP relay. An empty
+// apiKey fails closed unless another enforcement source is wired via
+// unified auth. Unconfigured or flag-off routes answer the local 503.
+// Telemetry defaults to a log-silent registry; use WithTelemetry to
+// attach a logging one.
+func NewServer(apiKey string) *Server {
 	return &Server{
-		coreBaseURL: coreBaseURL,
-		apiKey:      apiKey,
-		core:        parseCoreOrigin(coreBaseURL),
-		httpClient:  dispatchClient(),
-		telemetry:   NewTelemetry(nil),
+		apiKey:    apiKey,
+		telemetry: NewTelemetry(nil),
 	}
 }
 

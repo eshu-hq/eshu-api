@@ -17,9 +17,7 @@ import (
 // 30 s), changes nothing, and leaves no ledger or audit row.
 func requireRefinalizeLaneFence(t *testing.T, db *retireLiveDB, writer liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, refinalizeLaneEnv(db.roleDSN(writer, "auto")))
+	b, _ := bootRetireLane(t, refinalizeLaneEnv(db.roleDSN(writer, "auto")))
 	h := b.handler
 
 	// The seed lands before the fence is held: seeding inserts
@@ -69,12 +67,10 @@ func requireRefinalizeLaneFence(t *testing.T, db *retireLiveDB, writer liveRole)
 // the burst.
 func requireRefinalizeLaneContention(t *testing.T, db *retireLiveDB, writer liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := refinalizeLaneEnv(db.roleDSN(writer, "auto"))
 	env[refinalizeWriterMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 
 	s := refinalizeSeed(t, db, "rc")

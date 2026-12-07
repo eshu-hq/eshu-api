@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
@@ -34,19 +33,19 @@ func TestProviders_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers?tenant_id=tenant_a", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("v1 status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("v1 status = %d, want fail-closed 503", rec.Code)
 	}
 	body, _ := io.ReadAll(rec.Result().Body)
-	if !strings.Contains(string(body), `"providers":[]`) {
-		t.Errorf("v1 body = %q, want the synthesized posture", body)
+	if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+		t.Errorf("v1 body = %q, want unconfigured detail", body)
 	}
 }
 
@@ -55,18 +54,13 @@ func TestProviders_V1AliasTerminates(t *testing.T) {
 func TestProviders_DeadCoreSingleAttempt(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-	var attempts int32
-	srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if got := atomic.LoadInt32(&attempts); got != 1 {
-		t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-	}
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503", rec.Code)
 	}
@@ -93,22 +87,22 @@ func TestProviders_KeyedTwinRelaysNotSynthesizes(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v0/auth/providers/")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("keyed twin status = %d, want the relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("keyed twin status = %d, want fail-closed 503", rec.Code)
 	}
-	if got := rec.Header().Get("Cache-Control"); got != "private" {
-		t.Errorf("keyed twin Cache-Control = %q, want the relayed core value (not synthesis)", got)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	body, _ := io.ReadAll(rec.Result().Body)
-	if string(body) != core.body {
-		t.Errorf("keyed twin body = %q, want the core bytes %q", body, core.body)
+	if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+		t.Errorf("keyed twin body = %q, want unconfigured detail", body)
 	}
 }
 
@@ -132,7 +126,7 @@ func TestProviders_ExplicitNullProvidersFailsClosed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
@@ -147,13 +141,12 @@ func TestProviders_ExplicitNullProvidersFailsClosed(t *testing.T) {
 	}
 }
 
-// TestProviders_UnreadableBodyFailsClosed pins the unreadable-body
-// mapping on the providers leg with the shared error-body transport.
-func TestProviders_UnreadableBodyFailsClosed(t *testing.T) {
+// TestProviders_FlagOffFailsClosedLocally pins P8 zero-relay on the
+// providers route when auth compute is OFF: answers local 503 with no Retry-After.
+func TestProviders_FlagOffFailsClosedLocally(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	srv.httpClient = &http.Client{Transport: errBodyRoundTripper{}}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant_a", nil)
@@ -165,21 +158,5 @@ func TestProviders_UnreadableBodyFailsClosed(t *testing.T) {
 	}
 	if got := rec.Header().Get("Retry-After"); got != "" {
 		t.Errorf("Retry-After = %q, want absent (permanent 503)", got)
-	}
-}
-
-// TestProviders_UnbuildableFetchFailsClosed pins the defensive
-// mapping on the posture fetch: an unbuildable target fails the
-// fetch with the sentinel.
-func TestProviders_UnbuildableFetchFailsClosed(t *testing.T) {
-	t.Parallel()
-
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	if _, err := srv.fetchProvidersPosture(t.Context(), signInPolicyFetchParams{
-		tenant:      "tenant_a",
-		query:       "tenant_id=\x7f",
-		correlation: "corr-1",
-	}); err != errSignInPolicyFetch {
-		t.Errorf("fetch error = %v, want the sentinel", err)
 	}
 }

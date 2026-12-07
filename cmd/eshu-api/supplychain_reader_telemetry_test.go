@@ -36,7 +36,7 @@ func TestSupplyAndCollectorReadersShareOwnedTelemetry(t *testing.T) {
 			t.Parallel()
 
 			log, _ := bootLog()
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			// The delta-union reader opened above publishes its demand

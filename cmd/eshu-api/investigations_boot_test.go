@@ -52,7 +52,7 @@ func investigationsReadyEnv(extra map[string]string) map[string]string {
 
 func wireTestInvestigationsBoot(t *testing.T, getenv func(string) string) (*boot, *api.Server, *graphReadRuntime, *atomic.Int32) {
 	t.Helper()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	var opens atomic.Int32
@@ -108,16 +108,10 @@ func TestInvestigationsBootRegisteredInInit(t *testing.T) {
 
 func TestInvestigationsBootAllOffOpensNothing(t *testing.T) {
 	t.Parallel()
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer core.Close()
 
 	env := &recordingEnv{vars: investigationsReadyEnv(map[string]string{contentQueryProfileEnv: "staging"})}
 	b, _, graph, opens := wireTestInvestigationsBoot(t, env.get)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b.api = srv
 
 	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
@@ -133,12 +127,9 @@ func TestInvestigationsBootAllOffOpensNothing(t *testing.T) {
 	for _, tc := range investigationsLaneCases {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveBootReq(http.MethodGet, tc.path, "", "Bearer key"))
-		if rec.Code != http.StatusAccepted {
-			t.Fatalf("OFF %s = %d, want 202 core forward", tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
 		}
-	}
-	if coreHits.Load() != int64(len(investigationsLaneCases)) {
-		t.Fatalf("OFF coreHits = %d, want %d", coreHits.Load(), len(investigationsLaneCases))
 	}
 }
 
@@ -190,11 +181,9 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 	for _, tc := range investigationsLaneCases {
 		t.Run("missing_stores_503/"+string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			vars := map[string]string{tc.envVar: "true"}
 			b, _, graph, opens := wireTestInvestigationsBoot(t, bootEnv(vars))
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			b.api = srv
 			log, buf := bootLog()
 			if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{

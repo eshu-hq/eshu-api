@@ -254,7 +254,7 @@ func TestApplyCodeSearchComputeThreadsBootRanker(t *testing.T) {
 	d := &codeSearchBootScriptedDB{}
 	db := sql.OpenDB(d)
 	t.Cleanup(func() { _ = db.Close() })
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	src := &searchCountingSource{stores: &codeStores{contentDB: db}}
 	if err := applyCodeSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON with semantic env = %v", err)

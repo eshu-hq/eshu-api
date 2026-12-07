@@ -66,7 +66,7 @@ func TestRepositoriesL6FlagOnRelayPreservation(t *testing.T) {
 		t.Run(tc.route, func(t *testing.T) {
 			t.Parallel()
 			library := &repositoriesCountingMux{Handler: repositoriesStoryMux(t, repositoriesStorySeed())}
-			_, handler, core, _ := repositoriesL1Server(t, library, true)
+			_, handler, core := repositoriesL1Server(t, library, true)
 			serve := func(class string) *httptest.ResponseRecorder {
 				req := authedRequest(http.MethodGet, tc.path)
 				switch class {
@@ -85,18 +85,10 @@ func TestRepositoriesL6FlagOnRelayPreservation(t *testing.T) {
 				handler.ServeHTTP(rec, req)
 				return rec
 			}
-			for _, class := range []string{"foreign", "session"} {
-				before := core.hits
+			for _, class := range []string{"foreign", "session", "junk", "none"} {
 				rec := serve(class)
-				if core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", class, rec.Code, rec.Body.String(), before, core.hits)
-				}
-			}
-			for _, class := range []string{"junk", "none"} {
-				before := core.hits
-				rec := serve(class)
-				if rec.Code != http.StatusUnauthorized || core.hits != before {
-					t.Errorf("%s: %d with core hits %d->%d, want the standing 401 and no core contact", class, rec.Code, before, core.hits)
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 {
+					t.Errorf("%s: %d with core hits=%d, want standing 401 and no core contact", class, rec.Code, core.hits)
 				}
 			}
 			if got := library.calls.Load(); got != 0 {
@@ -118,7 +110,7 @@ func TestRepositoriesL6OnUsesNoDefaultClient(t *testing.T) {
 	for _, tc := range repositoriesL6ZeroRoutes {
 		seed := repositoriesStorySeed()
 		library := repositoriesStoryMux(t, seed)
-		_, handler, core, counter := repositoriesL1Server(t, library, true)
+		_, handler, core := repositoriesL1Server(t, library, true)
 
 		recorder := &storespans.RecordingStoreSpans{}
 		req := authedRequest(http.MethodGet, tc.path)
@@ -134,7 +126,6 @@ func TestRepositoriesL6OnUsesNoDefaultClient(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
 		}
-		counter.AssertZero(t, "repositories l6 "+tc.route+" real-library serve")
 		// Non-vacuous: the served bytes carry the graph
 		// identity, the read-model summary, and one real row
 		// per story panel, and the graph legs emit the neo4j
@@ -192,10 +183,9 @@ func TestRepositoriesL6ReadinessGates(t *testing.T) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(t, mux)
 			t.Cleanup(upstream.Close)
-			srv := NewServer(upstream.URL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 				WithRepositoriesGraphReady(tc.graph).WithRepositoriesDBReady(tc.db)
-			counter := InstallCoreCallCounter(srv)
 			rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), tc.target, "")
 			if rec.Code != tc.wantStatus || !strings.Contains(rec.Body.String(), tc.wantBody) {
 				t.Errorf("got %d %q, want %d containing %q", rec.Code, rec.Body.String(), tc.wantStatus, tc.wantBody)
@@ -210,7 +200,6 @@ func TestRepositoriesL6ReadinessGates(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "repositories l6 readiness "+tc.name)
 		})
 	}
 }
@@ -225,7 +214,7 @@ func TestRepositoriesL6ReadinessGates(t *testing.T) {
 func TestRepositoriesStoryDenyParity(t *testing.T) {
 	t.Parallel()
 
-	newServer := func() *Server { return NewServer("http://127.0.0.1:1", skeletonTestKey) }
+	newServer := func() *Server { return NewServer(skeletonTestKey) }
 	storyCode, storyBody := func() (int, string) {
 		srv := newServer()
 		req := authedRequest(http.MethodGet, "/api/v0/repositories/repo-current/story")
@@ -268,7 +257,7 @@ func TestRepositoriesStoryDenyParity(t *testing.T) {
 func TestRepositoriesL6DeadDBShapes(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
+	_, handler, core := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesDeadDB(t)), true)
 	// The graph legs succeed over the shaped fake, so the dead
 	// DB surfaces at the first fatal PG touchpoint per
 	// selector class.
@@ -296,7 +285,6 @@ func TestRepositoriesL6DeadDBShapes(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l6 dead-DB shapes")
 }
 
 // TestRepositoriesL6ClientCancelParity pins the 499: with the
@@ -310,7 +298,7 @@ func TestRepositoriesL6ClientCancelParity(t *testing.T) {
 
 	seed := repositoriesStorySeed()
 	library := repositoriesStoryMux(t, seed)
-	srv, handler, core, counter := repositoriesL1Server(t, library, true)
+	srv, handler, core := repositoriesL1Server(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -325,7 +313,6 @@ func TestRepositoriesL6ClientCancelParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "repositories l6 cancel story")
 }
 
 // TestRepositoriesL6ScopedRelayEquality pins the denial leg on
@@ -340,7 +327,7 @@ func TestRepositoriesL6ScopedRelayEquality(t *testing.T) {
 	library := &repositoriesCountingMux{Handler: repositoriesStoryMux(t, repositoriesStorySeed())}
 	coreServer := newLingerServer(t, library.Handler)
 	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 

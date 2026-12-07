@@ -23,7 +23,7 @@ import (
 func TestDocumentationConcurrentRequestsMatchSerial(t *testing.T) {
 	t.Parallel()
 
-	_, handler, _, counter := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
+	_, handler, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
 	inputs := documentationParityTargets()
 	baseline := map[string]string{}
 	for _, in := range inputs {
@@ -49,7 +49,6 @@ func TestDocumentationConcurrentRequestsMatchSerial(t *testing.T) {
 	for e := range errs {
 		t.Error(e)
 	}
-	counter.AssertZero(t, "documentation concurrent serve")
 }
 
 // TestDocumentationTwoInstancesAnswerIdentically builds two independent
@@ -58,8 +57,8 @@ func TestDocumentationConcurrentRequestsMatchSerial(t *testing.T) {
 func TestDocumentationTwoInstancesAnswerIdentically(t *testing.T) {
 	t.Parallel()
 
-	_, first, _, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
-	_, second, _, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
+	_, first, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
+	_, second, _ := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
 	for _, in := range documentationParityTargets() {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			a := serveSecretsIAMIdentical(first, in.target, accept, nil)

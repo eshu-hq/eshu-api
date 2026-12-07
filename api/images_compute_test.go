@@ -174,7 +174,7 @@ func newImagesTestMux(tb testing.TB, fake graphread.SessionFactory) http.Handler
 }
 
 func newImagesTestServer(coreURL string, on, ready bool, mux http.Handler, tel *Telemetry) *Server {
-	srv := NewServer(coreURL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if tel != nil {
 		srv.WithTelemetry(tel)
 	}
@@ -211,7 +211,6 @@ func TestImagesDifferentialParityAndScannerCorpus(t *testing.T) {
 	t.Cleanup(relayCore.Close)
 
 	localSrv := newImagesTestServer(relayCore.URL, true, true, localMux, nil)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 	offHandler := newImagesTestServer(relayCore.URL, false, true, localMux, nil).Handler(DefaultV0Sunset)
 
@@ -281,16 +280,15 @@ func TestImagesDifferentialParityAndScannerCorpus(t *testing.T) {
 				t.Errorf("%s (%q): local vs direct mismatch:\n local(%d): %s\ndirect(%d): %s",
 					tc.name, accept, gotLocal.Code, gotLocal.Body.String(), wantDirect.Code, wantDirect.Body.String())
 			}
-			if gotLocal.Code != wantRelay.Code || gotLocal.Body.String() != wantRelay.Body.String() {
-				t.Errorf("%s (%q): local vs relay mismatch:\n local(%d): %s\n relay(%d): %s",
-					tc.name, accept, gotLocal.Code, gotLocal.Body.String(), wantRelay.Code, wantRelay.Body.String())
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s (%q): off=%d %s, want local 503 unconfigured",
+					tc.name, accept, wantRelay.Code, wantRelay.Body.String())
 			}
 			if gotLocal.Header().Get("Content-Type") != wantDirect.Header().Get("Content-Type") {
 				t.Errorf("%s (%q): Content-Type=%q want=%q", tc.name, accept, gotLocal.Header().Get("Content-Type"), wantDirect.Header().Get("Content-Type"))
 			}
 		}
 	}
-	localCounter.AssertZero(t, "images differential parity")
 
 	stmts, _ := localFake.snapshot()
 	var sawImg, sawOffset, sawAfterKey, sawNullTail bool
@@ -320,12 +318,11 @@ func TestImagesZeroCoreDefaultTransportAndSpans(t *testing.T) {
 
 	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	srv := newImagesTestServer(core.URL, true, true, newImagesTestMux(t, imagesSeededFake()), nil)
-	counter := InstallCoreCallCounter(srv)
 	spanRec := &RecordingStoreSpans{}
 	h := withStoreSpanRecorder(spanRec, srv.Handler(DefaultV0Sunset))
 
 	thQuery := "?repository_id=" + url.QueryEscape(imagesTestRepoID) + "&tag=v1.2.3"
-	RunProof(t, h, counter, spanRec, []ProofCase{
+	RunProof(t, h, spanRec, []ProofCase{
 		{
 			Name: "#231 local read", Kind: ProofRead, WantStatuses: []int{http.StatusOK},
 			Requests:  []ProofRequest{{Method: http.MethodGet, Path: imagesListPath, Credential: "valid"}},
@@ -360,21 +357,20 @@ func TestImagesZeroCoreDefaultTransportAndSpans(t *testing.T) {
 	if tripwire.calls.Load() != 0 || coreHits.Load() != 0 {
 		t.Fatalf("outbound HTTP detected: DefaultTransport=%d coreHits=%d", tripwire.calls.Load(), coreHits.Load())
 	}
-	counter.AssertZero(t, "images 4-layer zero core")
 
-	// Positive control: restore transport, flag OFF hits core with 0 graph runs.
+	// Flag OFF fails closed locally with 503 and 0 graph runs or core hits.
 	http.DefaultTransport = original
 	offFake := imagesSeededFake()
 	offH := newImagesTestServer(core.URL, false, true, newImagesTestMux(t, offFake), nil).Handler(DefaultV0Sunset)
 	for _, target := range []string{imagesListPath, imagesTagHistoryPath + thQuery} {
 		rec := httptest.NewRecorder()
 		offH.ServeHTTP(rec, waveReq(http.MethodGet, target, "", "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("flag OFF %s = %d %q, want core forward", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("flag OFF %s = %d %q, want local 503 unconfigured", target, rec.Code, rec.Body.String())
 		}
 	}
-	if _, runs := offFake.snapshot(); runs != 0 || coreHits.Load() != 2 {
-		t.Fatalf("flag OFF runs=%d coreHits=%d, want 0 and 2", runs, coreHits.Load())
+	if _, runs := offFake.snapshot(); runs != 0 || coreHits.Load() != 0 {
+		t.Fatalf("flag OFF runs=%d coreHits=%d, want 0/0", runs, coreHits.Load())
 	}
 }
 
@@ -405,7 +401,6 @@ func TestImagesErrorsAuthAndFailClosed(t *testing.T) {
 				for _, accept := range []string{"", EnvelopeMIME} {
 					fake := &imagesGraphFake{runErr: tc.runErr}
 					srv := newImagesTestServer("http://core.invalid", true, true, newImagesTestMux(t, fake), nil)
-					counter := InstallCoreCallCounter(srv)
 					rec := httptest.NewRecorder()
 					srv.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(http.MethodGet, route.target, "", "Bearer "+skeletonTestKey, accept))
 					if rec.Code != tc.wantCode || rec.Header().Get("Retry-After") != tc.wantRetry {
@@ -418,7 +413,6 @@ func TestImagesErrorsAuthAndFailClosed(t *testing.T) {
 					if _, runs := fake.snapshot(); runs != tc.wantRuns {
 						t.Errorf("%s %s (%q): runs=%d want=%d", tc.name, route.name, accept, runs, tc.wantRuns)
 					}
-					counter.AssertZero(t, tc.name+" "+route.name)
 				}
 			}
 		}
@@ -461,16 +455,16 @@ func TestImagesErrorsAuthAndFailClosed(t *testing.T) {
 			} {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, rel)
-				if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-					t.Fatalf("relay %s = %d %q, want 200 relay", target, rec.Code, rec.Body.String())
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("foreign %s = %d %q, want 401", target, rec.Code, rec.Body.String())
 				}
 			}
 		}
-		if _, runs := fake.snapshot(); runs != 0 || coreHits.Load() != 6 {
-			t.Fatalf("relay runs=%d core=%d, want 0 and 6", runs, coreHits.Load())
+		if _, runs := fake.snapshot(); runs != 0 || coreHits.Load() != 0 {
+			t.Fatalf("foreign runs=%d core=%d, want 0/0", runs, coreHits.Load())
 		}
-		if got := tel.snapshot().dispatches["images"][viaRelay][outcomeCoreOK]; got != 6 {
-			t.Errorf("images relay core_ok = %d, want 6", got)
+		if got := tel.snapshot().dispatches["images"][viaRelay][outcomeCoreOK]; got != 0 {
+			t.Errorf("images relay core_ok = %d, want 0", got)
 		}
 
 		// !graphReady fails closed locally with 503 (no Retry-After, 0 core, 0 graph).
@@ -482,15 +476,15 @@ func TestImagesErrorsAuthAndFailClosed(t *testing.T) {
 				t.Fatalf("!graphReady %s = %d retry=%q, want 503 with no Retry-After", target, rec.Code, rec.Header().Get("Retry-After"))
 			}
 		}
-		if _, runs := fake.snapshot(); runs != 0 || coreHits.Load() != 6 {
+		if _, runs := fake.snapshot(); runs != 0 || coreHits.Load() != 0 {
 			t.Fatalf("!graphReady touched backends: runs=%d core=%d", runs, coreHits.Load())
 		}
 
 		// Empty apiKey fails closed 401 with zero core calls.
-		emptyH := NewServer(core.URL, "").WithWaveCompute(WaveLaneImages, true).WithWaveCompute(WaveLaneImagesTagHistory, true).Handler(DefaultV0Sunset)
+		emptyH := NewServer("").WithWaveCompute(WaveLaneImages, true).WithWaveCompute(WaveLaneImagesTagHistory, true).Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		emptyH.ServeHTTP(rec, waveReq(http.MethodGet, imagesListPath, "", "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusUnauthorized || coreHits.Load() != 6 {
+		if rec.Code != http.StatusUnauthorized || coreHits.Load() != 0 {
 			t.Fatalf("empty apiKey = %d core=%d, want 401 and no core hit", rec.Code, coreHits.Load())
 		}
 	})

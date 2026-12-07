@@ -140,7 +140,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 
 			var logBuf bytes.Buffer
 			tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-			srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			lane.mount(srv, panicker)
 
 			ts := httptest.NewServer(srv.Handler(""))
@@ -207,7 +207,7 @@ func TestLocalPanicRecoveryEdges(t *testing.T) {
 		t.Parallel()
 		var logBuf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/status/ingesters", nil)
 		status := 0
@@ -231,7 +231,7 @@ func TestLocalPanicRecoveryEdges(t *testing.T) {
 		t.Parallel()
 		var logBuf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/status/ingesters", nil)
 		status := http.StatusOK
@@ -258,7 +258,7 @@ func TestLocalPanicRecoveryEdges(t *testing.T) {
 	t.Run("nil telemetry and nil logger still recover to 500", func(t *testing.T) {
 		t.Parallel()
 		for _, tel := range []*Telemetry{nil, NewTelemetry(nil)} {
-			srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/status/ingesters", nil)
 			status := 0

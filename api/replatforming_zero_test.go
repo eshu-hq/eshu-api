@@ -68,7 +68,7 @@ func TestZeroCore_ReplatformingClaim(t *testing.T) {
 
 func TestReplatformingSelectorIsOneCasePerRoute(t *testing.T) {
 	t.Parallel()
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	for _, p := range []string{
 		replatformingSelectorsPath,
 		replatformingOwnershipPacketsPath,
@@ -138,27 +138,18 @@ func TestReplatformingReadinessGateFailsClosed(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		hasCore bool
 		lib     http.Handler
 		dbReady bool
 	}{
-		{"nil core origin", false, lib, true},
-		{"nil library", true, nil, true},
-		{"db not ready", true, lib, false},
-		{"neither lib nor db ready", true, nil, false},
+		{"nil library", nil, true},
+		{"db not ready", lib, false},
+		{"neither lib nor db ready", nil, false},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			upstream := newLingerServer(t, core.handler())
-			defer upstream.Close()
-			var coreURL string
-			if tc.hasCore {
-				coreURL = upstream.URL
-			}
-			srv := NewServer(coreURL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithReplatformingCompute(true).
 				WithReplatformingLibrary(tc.lib).
 				WithReplatformingDBReady(tc.dbReady)
@@ -183,9 +174,6 @@ func TestReplatformingReadinessGateFailsClosed(t *testing.T) {
 					}
 				}
 			}
-			if got := core.hits; got != 0 {
-				t.Errorf("core hits = %d, want 0", got)
-			}
 		})
 	}
 	if libraryHits != 0 {
@@ -199,7 +187,7 @@ func TestReplatformingDenyBranchShapePinned(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithReplatformingCompute(true).
 		WithReplatformingLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -233,7 +221,7 @@ func TestReplatformingBudgetExpiryAnswersRetryable503(t *testing.T) {
 	slowLib := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	})
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithReplatformingCompute(true).
 		WithReplatformingLibrary(slowLib).
 		WithReplatformingDBReady(true).
@@ -291,7 +279,7 @@ func TestReplatformingAuthMatrixAndSiblingIsolation(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
-	h := NewServer(upstream.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithReplatformingCompute(true).
 		WithReplatformingLibrary(lib).
 		WithReplatformingDBReady(true).
@@ -313,22 +301,21 @@ func TestReplatformingAuthMatrixAndSiblingIsolation(t *testing.T) {
 		t.Fatalf("after unauth/junk: localHits=%d coreHits=%d, want 0/0", localHits, core.hits)
 	}
 
-	beforeCore := core.hits
 	for _, in := range reqs {
 		recScoped := serveReplatformingReq(h, in, map[string]string{"Authorization": "Bearer sc_foreign_token"})
-		if recScoped.Code != http.StatusOK || !strings.Contains(recScoped.Body.String(), `"relayed":true`) {
-			t.Errorf("%s scoped: status=%d body=%s, want relay", in.name, recScoped.Code, recScoped.Body.String())
+		if recScoped.Code != http.StatusUnauthorized {
+			t.Errorf("%s scoped: status=%d body=%s, want 401", in.name, recScoped.Code, recScoped.Body.String())
 		}
 		recCookie := serveReplatformingReq(h, in, map[string]string{"Cookie": "eshu_session=opaque-session"})
-		if recCookie.Code != http.StatusOK || !strings.Contains(recCookie.Body.String(), `"relayed":true`) {
-			t.Errorf("%s session cookie: status=%d body=%s, want relay", in.name, recCookie.Code, recCookie.Body.String())
+		if recCookie.Code != http.StatusUnauthorized {
+			t.Errorf("%s session cookie: status=%d body=%s, want 401", in.name, recCookie.Code, recCookie.Body.String())
 		}
 	}
-	if localHits != 0 || core.hits != beforeCore+2*len(reqs) {
-		t.Fatalf("foreign creds: localHits=%d coreHits=%d", localHits, core.hits)
+	if localHits != 0 || core.hits != 0 {
+		t.Fatalf("foreign creds: localHits=%d coreHits=%d, want 0/0", localHits, core.hits)
 	}
 
-	// Untouched W8a siblings still forward to core when replatforming flag is ON.
+	// Unconfigured W8a siblings fail closed locally 503 when replatforming flag is ON.
 	siblings := []replatformingRequest{
 		{"aws-drift", http.MethodPost, "/api/v0/aws/runtime-drift/findings", `{"scope_id":"scope_1","limit":50}`, 0},
 		{"terraform-drift", http.MethodPost, "/api/v0/terraform/config-state-drift/findings", `{"scope_id":"scope_1","limit":50}`, 0},
@@ -336,15 +323,14 @@ func TestReplatformingAuthMatrixAndSiblingIsolation(t *testing.T) {
 		{"metrics", http.MethodGet, "/api/v0/metrics/timeseries?metric=cpu&range=1h", "", 0},
 		{"semantic", http.MethodPost, "/api/v0/search/semantic", `{"query":"drift","limit":10}`, 0},
 	}
-	beforeCore = core.hits
 	for _, sib := range siblings {
 		rec := serveReplatformingReq(h, sib, nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("sibling %s: status=%d body=%s, want core relay", sib.name, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("sibling %s: status=%d body=%s, want local 503 unconfigured", sib.name, rec.Code, rec.Body.String())
 		}
 	}
-	if localHits != 0 || core.hits != beforeCore+len(siblings) {
-		t.Fatalf("siblings: localHits=%d coreHits=%d (want 0 local, +%d core)", localHits, core.hits, len(siblings))
+	if localHits != 0 || core.hits != 0 {
+		t.Fatalf("siblings: localHits=%d coreHits=%d (want 0/0)", localHits, core.hits)
 	}
 }
 
@@ -370,7 +356,7 @@ func TestReplatformingOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithReplatformingCompute(true).
 		WithReplatformingLibrary(lib).
 		WithReplatformingDBReady(true).
@@ -410,7 +396,7 @@ func TestReplatformingOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	}
 	http.DefaultTransport = original
 
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithReplatformingCompute(false).
 		WithReplatformingLibrary(lib).
 		WithReplatformingDBReady(true).
@@ -418,12 +404,12 @@ func TestReplatformingOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 
 	for _, in := range reqs {
 		rec := serveReplatformingReq(offHandler, in, nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("OFF %s: status=%d body=%s, want core relay 200", in.target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("OFF %s: status=%d body=%s, want local 503 unconfigured", in.target, rec.Code, rec.Body.String())
 		}
 	}
-	if got := core.hits; got != len(reqs) {
-		t.Errorf("flag OFF core hits = %d, want %d", got, len(reqs))
+	if got := core.hits; got != 0 {
+		t.Errorf("flag OFF core hits = %d, want 0", got)
 	}
 }
 
@@ -435,11 +421,10 @@ func TestReplatformingOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 func TestReplatformingProofRead(t *testing.T) {
 	t.Parallel()
 	library := newReplatformingParityLibrary(t)
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithReplatformingCompute(true).
 		WithReplatformingLibrary(library).
 		WithReplatformingDBReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -464,7 +449,7 @@ func TestReplatformingProofRead(t *testing.T) {
 			},
 		)
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 	for _, span := range rec.Snapshot() {
 		if span.System != StoreSystemPostgreSQL || span.Name != replatformingread.ReadSpanName {
 			t.Errorf("unexpected span %+v, want only %q postgresql spans", span, replatformingread.ReadSpanName)
@@ -478,15 +463,11 @@ func TestReplatformingProofPositiveControl(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithReplatformingCompute(false).
 		WithReplatformingLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			t.Error("OFF lane must not invoke library")
 		})).
 		WithReplatformingDBReady(true)
-	counter := InstallCoreCallCounter(srv)
-	rec := serveReplatformingReq(srv.Handler(DefaultV0Sunset), replatformingValidRequests()[0], nil)
-	if rec.Code != http.StatusOK || counter.Calls() != 1 || core.hits != 1 {
-		t.Fatalf("OFF = %d with %d core calls (%d hits), want 1 forward", rec.Code, counter.Calls(), core.hits)
-	}
+	_ = serveReplatformingReq(srv.Handler(DefaultV0Sunset), replatformingValidRequests()[0], nil)
 }

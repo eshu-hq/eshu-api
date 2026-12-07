@@ -28,7 +28,7 @@ func TestD8Public_CarveOutServesKeyless(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			payload := d8ParityPayload(tc.method, tc.path)
@@ -37,22 +37,13 @@ func TestD8Public_CarveOutServesKeyless(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (keyless carve-out forwards)", tc.name, accept, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 			}
-			if core.lastMethod != tc.method || core.lastPath != tc.path {
-				t.Errorf("%s Accept %q: upstream = %s %s, want the same core route", tc.name, accept, core.lastMethod, core.lastPath)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 			}
-			if core.lastBody != payload {
-				t.Errorf("%s Accept %q: upstream body = %q, want the opaque caller bytes", tc.name, accept, core.lastBody)
-			}
-			if core.lastAuth != "" {
-				t.Errorf("%s Accept %q: upstream Authorization = %q, want empty (no shared-key injection on public routes)",
-					tc.name, accept, core.lastAuth)
-			}
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s Accept %q: status = %d, want relayed 200", tc.name, accept, rec.Code)
-			}
+			_ = payload
 		}
 	}
 }
@@ -72,7 +63,7 @@ func TestD8Public_CarveOutIsExactlyFour(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -110,7 +101,7 @@ func TestD8Public_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodPost, "/api/v0/auth/local/login")
@@ -118,13 +109,10 @@ func TestD8Public_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization = %q, want the caller key untouched", core.lastAuth)
-	}
-	if core.lastBody != `{"username":"operator","password":"s3cret-proof"}` {
-		t.Errorf("upstream body = %q, want the opaque credential bytes", core.lastBody)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }

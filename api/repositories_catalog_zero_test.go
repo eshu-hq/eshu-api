@@ -74,7 +74,7 @@ func TestRepositoriesCatalogOnUsesNoDefaultClient(t *testing.T) {
 
 	pg, graph := catalogPopulatedWorld()
 	library := catalogMuxOver(t, catalogFakeDB(t, pg), graph)
-	_, handler, core, counter := catalogServer(t, library, true, true)
+	_, handler, core := catalogServer(t, library, true, true)
 
 	recorder := &storespans.RecordingStoreSpans{}
 	req := authedRequest(http.MethodGet, "/api/v0/catalog")
@@ -91,7 +91,6 @@ func TestRepositoriesCatalogOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "catalog real-library serve")
 
 	for _, want := range []string{
 		`"id":"repo-api"`,
@@ -151,7 +150,7 @@ func TestRepositoriesCatalogCrossFlagIsolation(t *testing.T) {
 		t.Cleanup(upstream.Close)
 
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(upstream.URL, skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesCompute(true).WithCatalogCompute(false).
 			WithRepositoriesLibrary(library).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
@@ -161,11 +160,11 @@ func TestRepositoriesCatalogCrossFlagIsolation(t *testing.T) {
 			beforeCore := core.hits
 			beforeLib := library.callCount()
 			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("%s: got %d %q, want forwarded core answer", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: got %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
 			}
-			if core.hits != beforeCore+1 {
-				t.Errorf("%s: core hits %d -> %d, want +1", target, beforeCore, core.hits)
+			if core.hits != beforeCore {
+				t.Errorf("%s: core hits %d -> %d, want 0", target, beforeCore, core.hits)
 			}
 			if library.callCount() != beforeLib {
 				t.Errorf("%s: library calls %d -> %d, want 0", target, beforeLib, library.callCount())
@@ -193,7 +192,7 @@ func TestRepositoriesCatalogCrossFlagIsolation(t *testing.T) {
 		t.Cleanup(upstream.Close)
 
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(upstream.URL, skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesCompute(false).WithCatalogCompute(true).
 			WithRepositoriesLibrary(library).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
@@ -215,11 +214,11 @@ func TestRepositoriesCatalogCrossFlagIsolation(t *testing.T) {
 			beforeCore := core.hits
 			beforeLib := library.callCount()
 			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("%s: got %d %q, want forwarded core answer", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: got %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
 			}
-			if core.hits != beforeCore+1 {
-				t.Errorf("%s: core hits %d -> %d, want +1", target, beforeCore, core.hits)
+			if core.hits != beforeCore {
+				t.Errorf("%s: core hits %d -> %d, want 0", target, beforeCore, core.hits)
 			}
 			if library.callCount() != beforeLib {
 				t.Errorf("%s: library calls %d -> %d, want 0", target, beforeLib, library.callCount())
@@ -234,25 +233,25 @@ func TestRepositoriesCatalogCrossFlagIsolation(t *testing.T) {
 func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 	t.Parallel()
 
-	t.Run("unconfigured core origin answers local 503", func(t *testing.T) {
+	t.Run("standalone wired serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		pg, graph := catalogPopulatedWorld()
 		library := &repositoriesCountingMux{Handler: catalogMuxOver(t, catalogFakeDB(t, pg), graph)}
-		srv := NewServer("", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithCatalogCompute(true).WithRepositoriesLibrary(library).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), "/api/v0/catalog", "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
-			t.Errorf("got %d %q, want unconfigured-origin 503", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Errorf("got %d %q, want standalone 200 without core origin", rec.Code, rec.Body.String())
 		}
-		if got := library.calls.Load(); got != 0 {
-			t.Errorf("library calls = %d, want 0", got)
+		if got := library.calls.Load(); got != 1 {
+			t.Errorf("library calls = %d, want 1", got)
 		}
 	})
 
 	t.Run("nil library answers local 503", func(t *testing.T) {
 		t.Parallel()
-		_, handler, core, counter := catalogServer(t, nil, true, true)
+		_, handler, core := catalogServer(t, nil, true, true)
 		rec := serveRepositoriesIdentical(handler, "/api/v0/catalog", "")
 		if rec.Code != http.StatusServiceUnavailable ||
 			!strings.Contains(rec.Body.String(), "eshu-api: catalog compute is not configured") ||
@@ -262,7 +261,6 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "catalog nil library")
 	})
 
 	for _, tc := range []struct {
@@ -284,7 +282,7 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 			t.Parallel()
 			pg, graph := catalogPopulatedWorld()
 			library := &repositoriesCountingMux{Handler: catalogMuxOver(t, catalogFakeDB(t, pg), graph)}
-			_, handler, core, counter := catalogServer(t, library, tc.graph, tc.db)
+			_, handler, core := catalogServer(t, library, tc.graph, tc.db)
 			rec := serveRepositoriesIdentical(handler, tc.target, "")
 			if rec.Code != tc.wantStatus || !strings.Contains(rec.Body.String(), tc.wantBody) {
 				t.Errorf("got %d %q, want %d containing %q", rec.Code, rec.Body.String(), tc.wantStatus, tc.wantBody)
@@ -299,13 +297,12 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "catalog readiness "+tc.name)
 		})
 	}
 
 	t.Run("budget expiry answers retryable 503", func(t *testing.T) {
 		t.Parallel()
-		srv, handler, core, counter := catalogServer(t, silentRepositoriesLibrary{}, true, true)
+		srv, handler, core := catalogServer(t, silentRepositoriesLibrary{}, true, true)
 		srv.repositoriesBudget = repositoriesTestBudget
 		rec := serveRepositoriesIdentical(handler, "/api/v0/catalog", "")
 		if rec.Code != http.StatusServiceUnavailable {
@@ -320,7 +317,6 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "catalog budget expiry")
 	})
 }
 
@@ -333,7 +329,7 @@ func TestRepositoriesCatalogFlagOnRelayPreservation(t *testing.T) {
 
 	pg, graph := catalogPopulatedWorld()
 	library := &repositoriesCountingMux{Handler: catalogMuxOver(t, catalogFakeDB(t, pg), graph)}
-	_, handler, core, _ := catalogServer(t, library, true, true)
+	_, handler, core := catalogServer(t, library, true, true)
 
 	serve := func(class string) *httptest.ResponseRecorder {
 		req := authedRequest(http.MethodGet, "/api/v0/catalog")
@@ -359,14 +355,7 @@ func TestRepositoriesCatalogFlagOnRelayPreservation(t *testing.T) {
 		return rec
 	}
 
-	for _, class := range []string{"foreign", "session", "host-session"} {
-		before := core.hits
-		rec := serve(class)
-		if rec.Code != http.StatusOK || core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("%s: got %d %q core=%d->%d, want explicit relay", class, rec.Code, rec.Body.String(), before, core.hits)
-		}
-	}
-	for _, class := range []string{"junk", "empty-bearer", "none"} {
+	for _, class := range []string{"foreign", "session", "host-session", "junk", "empty-bearer", "none"} {
 		before := core.hits
 		rec := serve(class)
 		if rec.Code != http.StatusUnauthorized || core.hits != before {
@@ -383,7 +372,7 @@ func TestRepositoriesCatalogFlagOnRelayPreservation(t *testing.T) {
 	emptyMux.Handle("/", emptyKeyCore.handler())
 	emptyUpstream := newLingerServer(t, emptyMux)
 	t.Cleanup(emptyUpstream.Close)
-	emptySrv := NewServer(emptyUpstream.URL, "").
+	emptySrv := NewServer("").
 		WithCatalogCompute(true).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	rec := serveRepositoriesIdentical(emptySrv.Handler(DefaultV0Sunset), "/api/v0/catalog", "")
@@ -402,7 +391,7 @@ func TestRepositoriesCatalogScopedRelayEquality(t *testing.T) {
 	library := &repositoriesCountingMux{Handler: catalogMuxOver(t, catalogFakeDB(t, pg), graph)}
 	coreServer := newLingerServer(t, library.Handler)
 	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -458,7 +447,7 @@ func TestRepositoriesCatalogClientCancelParity(t *testing.T) {
 
 	pg, graph := catalogPopulatedWorld()
 	library := catalogMuxOver(t, catalogFakeDB(t, pg), graph)
-	srv, handler, core, counter := catalogServer(t, library, true, true)
+	srv, handler, core := catalogServer(t, library, true, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -471,5 +460,4 @@ func TestRepositoriesCatalogClientCancelParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "catalog client cancel")
 }

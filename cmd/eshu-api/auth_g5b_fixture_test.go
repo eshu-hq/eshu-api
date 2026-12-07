@@ -72,7 +72,7 @@ func TestFixture_AuthG5bDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G5b routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
+	off := api.NewServer(g2FixtureKey)
 	g5bDo(t, off.Handler(""), p.dest.owner, g5bCase("/api/v0/auth/local/users/"+g5bTarget+"/disable", `{}`,
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
 	if n := calls.Load(); n != 1 {

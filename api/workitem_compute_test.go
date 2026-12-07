@@ -58,7 +58,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithWorkItemEvidenceCompute(false).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -71,11 +71,11 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		rec := httptest.NewRecorder()
 		srv.Handler("").ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"core"`) {
-			t.Fatalf("got %d %q, want core 200", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("got %d %q, want fail-closed local 503", rec.Code, rec.Body.String())
 		}
-		if coreHits.Load() != 1 || libHits.Load() != 0 {
-			t.Fatalf("hits core=%d lib=%d, want 1/0", coreHits.Load(), libHits.Load())
+		if coreHits.Load() != 0 || libHits.Load() != 0 {
+			t.Fatalf("hits core=%d lib=%d, want 0/0", coreHits.Load(), libHits.Load())
 		}
 	})
 
@@ -88,7 +88,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +154,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -175,8 +175,8 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 			req.Header.Set(tc.header, tc.value)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || coreHits.Load() != before+1 {
-				t.Fatalf("%s = %d core %d->%d, want relay 200", tc.name, rec.Code, before, coreHits.Load())
+			if rec.Code != http.StatusUnauthorized || coreHits.Load() != before {
+				t.Fatalf("%s = %d core %d->%d, want fail-closed 401/0", tc.name, rec.Code, before, coreHits.Load())
 			}
 		}
 
@@ -208,7 +208,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 	t.Run("s.core nil returns permanent local 503 without Retry-After", func(t *testing.T) {
 		t.Parallel()
 		var libHits atomic.Int32
-		srv := NewServer("", apiKey).
+		srv := NewServer(apiKey).
 			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -219,14 +219,11 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		rec := httptest.NewRecorder()
 		srv.Handler("").ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("code = %d, want 503", rec.Code)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("standalone code = %d, want 200 without core origin", rec.Code)
 		}
-		if ra := rec.Header().Get("Retry-After"); ra != "" {
-			t.Fatalf("Retry-After = %q, want empty on permanent 503", ra)
-		}
-		if libHits.Load() != 0 {
-			t.Fatalf("libHits = %d, want 0", libHits.Load())
+		if libHits.Load() != 1 {
+			t.Fatalf("libHits = %d, want 1", libHits.Load())
 		}
 	})
 
@@ -246,7 +243,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 			{"db unready even with non-nil handler", false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { libHits.Add(1) })},
 			{"nil handler even with dbReady true", true, nil},
 		} {
-			srv := NewServer(core.URL, apiKey).
+			srv := NewServer(apiKey).
 				WithWorkItemEvidenceCompute(true).
 				WithWorkItemEvidenceDBReady(tc.dbReady).
 				WithWorkItemEvidenceHandler(tc.handler)
@@ -273,7 +270,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		tel := NewTelemetry(nil)
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithTelemetry(tel).
 			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
@@ -306,7 +303,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		core := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceBudget(15 * time.Millisecond).
@@ -338,7 +335,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		core := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceBudget(15 * time.Millisecond).
@@ -366,7 +363,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		started := make(chan struct{})
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceBudget(5 * time.Second).

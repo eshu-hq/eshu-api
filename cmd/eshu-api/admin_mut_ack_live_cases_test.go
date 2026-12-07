@@ -169,12 +169,10 @@ func requireAckLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			target := ackSeed(t, db, fmt.Sprintf("fc%d", i), true, 5*time.Minute)
 			key := fmt.Sprintf("fc%d-key", i)
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, ackLiveEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, ackLiveEnv(tc.writerDSN, tc.auditDSN))
 			code, answer := retirePost(b.handler, ackPath, "key", target.body("fail closed", key))
 			if code != http.StatusServiceUnavailable || !strings.Contains(answer, `"reason":"unconfigured"`) {
 				t.Fatalf("fail-closed boot = %d %s, want the local unconfigured 503", code, answer)
@@ -194,10 +192,8 @@ func requireAckLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, ackLiveEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, ackLiveEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -212,13 +208,11 @@ func requireAckLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows
 // the database records no deadlock in either run.
 func requireAckLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := ackLiveEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[ackWriterMaxConnsEnv] = "4"
 	env[retireAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	target := ackSeed(t, db, "cn", true, 5*time.Minute)
 	deadlocksBefore := db.deadlocks(t)
 

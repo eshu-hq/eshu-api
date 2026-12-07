@@ -80,7 +80,7 @@ func TestBootFailureClosesOpenedPool(t *testing.T) {
 			t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 			setup(t)
 			pool := &closeCountPool{}
-			srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+			srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 			srv.openAdminRead = func(context.Context, adminread.Config) (*adminread.Store, error) {
 				return adminread.NewStoreFromPool(pool), nil
 			}
@@ -101,7 +101,7 @@ func TestBootNoPoolsMountedHandsBackServer(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
+	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want a boot", err)
 	}

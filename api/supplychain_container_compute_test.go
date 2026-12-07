@@ -31,17 +31,14 @@ func TestSupplyChainContainerOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core, counter := advisoryServer(t, library, true, nil)
+	srv, handler, core := advisoryServer(t, library, true, nil)
 	srv.WithSupplyChainCompute(false)
 	for _, target := range containerTargets {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want the relayed core 200", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
-	}
-	if library.callCount() != 0 || counter.Calls() != len(containerTargets) {
-		t.Fatalf("OFF: library calls %d, counter %d; want 0 and %d", library.callCount(), counter.Calls(), len(containerTargets))
 	}
 	srv.WithSupplyChainCompute(true)
 	for _, target := range containerTargets {
@@ -53,8 +50,8 @@ func TestSupplyChainContainerOffRollbackRelaysByteForByte(t *testing.T) {
 	srv.WithSupplyChainCompute(false)
 	for _, target := range containerTargets {
 		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want the OFF answer again", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
 	}
 }
@@ -66,7 +63,7 @@ func TestSupplyChainContainerOnRoutingAndZeroCore(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := advisoryServer(t, library, true, tel)
+	_, handler, core := advisoryServer(t, library, true, tel)
 	targets := []string{
 		"/api/v0/supply-chain/container-images/identities",
 		"/api/v1/supply-chain/container-images/identities",
@@ -90,7 +87,6 @@ func TestSupplyChainContainerOnRoutingAndZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain container ON success")
 	if library.callCount() != int64(len(targets)) {
 		t.Errorf("library calls = %d, want %d", library.callCount(), len(targets))
 	}
@@ -108,7 +104,7 @@ func TestSupplyChainContainerOnNoStoreAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := advisoryServer(t, library, false, nil)
+	_, handler, core := advisoryServer(t, library, false, nil)
 	for _, target := range containerTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -130,7 +126,6 @@ func TestSupplyChainContainerOnNoStoreAnswersLocal503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain container ON no store")
 	if rec := serveScanner(handler, scannerContractTarget, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body {
 		t.Errorf("scanner with no store = %d %q, want the local 200", rec.Code, rec.Body.String())
 	}
@@ -141,7 +136,7 @@ func TestSupplyChainContainerOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := advisoryServer(t, library, true, nil)
+	_, handler, core := advisoryServer(t, library, true, nil)
 	for _, target := range containerTargets {
 		for _, header := range []map[string]string{
 			{"Authorization": "Bearer [REDACTED]"},
@@ -154,8 +149,8 @@ func TestSupplyChainContainerOnGateMatrix(t *testing.T) {
 			rec := httptest.NewRecorder()
 			before := core.hits
 			handler.ServeHTTP(rec, req)
-			if core.hits != before+1 || rec.Body.String() != core.body {
-				t.Errorf("%s %v: core hits +%d body %q, want an explicit relay", target, header, core.hits-before, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized || core.hits != before {
+				t.Errorf("foreign %s %v: %d with core hits +%d, want fail-closed 401 (hits==0)", target, header, rec.Code, core.hits-before)
 			}
 		}
 		req := httptest.NewRequest(http.MethodGet, target, nil)
@@ -177,7 +172,7 @@ func TestSupplyChainContainerOnRealLibraryNoStoreNever500s(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := advisoryServer(t, library, false, nil)
+	_, handler, core := advisoryServer(t, library, false, nil)
 	for _, target := range []string{
 		"/api/v0/supply-chain/container-images/identities?limit=10&digest=sha256:a",
 		"/api/v0/supply-chain/container-images/identities/count",
@@ -194,7 +189,6 @@ func TestSupplyChainContainerOnRealLibraryNoStoreNever500s(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain container real library no store")
 }
 
 // TestZeroCore_SupplyChainContainerClaim is the static half of the

@@ -40,7 +40,7 @@ func TestStatusCollectorsParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	srv, handler, core, counter := statusServer(t, library, true, nil)
+	srv, handler, core := statusServer(t, library, true, nil)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range collectorsParityInputs {
@@ -51,7 +51,6 @@ func TestStatusCollectorsParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status collectors parity")
 }
 
 // TestStatusCollectorsParityVsCoreForward proves the flag flip is
@@ -60,13 +59,18 @@ func TestStatusCollectorsParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true)
+	srv := NewServer(skeletonTestKey).WithStatusLibrary(library).WithStatusStoreReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range collectorsParityInputs {
 		srv.WithStatusCompute(false)
-		want := serveScannerIdentical(handler, in.target, in.accept)
+		off := serveScannerIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		srv.WithStatusCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
@@ -83,7 +87,7 @@ func TestStatusCollectorsOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := statusServer(t, library, true, nil)
+	_, handler, core := statusServer(t, library, true, nil)
 	for _, in := range collectorsParityInputs {
 		serveScanner(handler, in.target, in.accept)
 	}
@@ -93,5 +97,4 @@ func TestStatusCollectorsOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status collectors real-library serve")
 }

@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
-	"sort"
 	"strings"
 	"testing"
 
@@ -16,64 +14,12 @@ import (
 )
 
 // OIDC-pair termination conformance (Refs eshu-hq/eshu#9669, satellite
-// eshu-hq/eshu-api#72). The D0 proof per group: dest calls the frozen
-// OIDCLoginAdmission v0 port (two methods, StartOIDCLogin +
-// CompleteOIDCLogin, exact frozen signatures) over D0-proven transport
-// and takes no table or store handle; the D8 resolver stays complete
-// downstream (session issuance keeps its BrowserSession shape); the
-// served spec carries both ops line-verbatim.
-// TDD RED: this file names the port that does not exist yet, so the
-// package must fail to compile before the lane lands.
-
-// frozenOIDCTermPort pins the exact dest-side method set behind the
-// versioned #9669 admission contract for the oidc pair: the two
-// admission calls the terminated login GET and callback GET admit
-// through. It mirrors the upstream frozen list
-// (contracts/upstream/oidc_login_admission_contract_test.go:
-// StartOIDCLogin + CompleteOIDCLogin) in the dest-owned opaque
-// transport shape — same method names, opaque query in, mapped answer
-// out, no core import — so a renamed, added, removed, or re-signed
-// method fails here until the list is deliberately updated. Bump
-// OIDCLoginAdmissionContractVersion alongside (manually — the bump is
-// convention, the frozen list is the enforcement).
-var frozenOIDCTermPort = []string{
-	"CompleteOIDCLogin func(context.Context, api.oidcPortRequest) (api.oidcPortResponse, error)",
-	"StartOIDCLogin func(context.Context, api.oidcPortRequest) (api.oidcPortResponse, error)",
-}
-
-// oidcTermPortMethodSet reflects the live oidcLoginPort method set
-// into sorted "name signature" strings for comparison with the frozen
-// list.
-func oidcTermPortMethodSet(t *testing.T) []string {
-	t.Helper()
-	rt := reflect.TypeOf((*oidcLoginPort)(nil)).Elem()
-	var got []string
-	for i := 0; i < rt.NumMethod(); i++ {
-		m := rt.Method(i)
-		got = append(got, m.Name+" "+m.Type.String())
-	}
-	sort.Strings(got)
-	return got
-}
-
-// TestOIDCTermPortIsFrozen pins the D0 port: the dest-side seam is
-// exactly the two frozen admission calls. The version constant stays
-// v0 (api/version.go, pinned against
-// contracts/oidc-login-admission.md by version_test.go); the frozen
-// method set below is the enforcement.
+// eshu-hq/eshu-api#72, P8 zero-relay cleanup). The contract version pin
+// stays v0 (api/version.go, pinned against contracts/oidc-login-admission.md
+// by version_test.go) and the served OpenAPI spec carries both ops.
 func TestOIDCTermPortIsFrozen(t *testing.T) {
 	t.Parallel()
 
-	got := oidcTermPortMethodSet(t)
-	if len(got) != len(frozenOIDCTermPort) {
-		t.Fatalf("oidcLoginPort method set = %q (len %d), want frozen %q (len %d)",
-			got, len(got), frozenOIDCTermPort, len(frozenOIDCTermPort))
-	}
-	for i := range got {
-		if got[i] != frozenOIDCTermPort[i] {
-			t.Errorf("oidcLoginPort differs at index %d: got %q, want %q", i, got[i], frozenOIDCTermPort[i])
-		}
-	}
 	if OIDCLoginAdmissionContractVersion != "v0" {
 		t.Errorf("OIDCLoginAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change",
 			OIDCLoginAdmissionContractVersion, "v0")
@@ -140,23 +86,20 @@ func TestOIDCTerm_MatchesRelayByteForByte(t *testing.T) {
 				mux.Handle("/", core.handler())
 				upstream := newLingerServer(t, mux)
 
-				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
+				nativeSrv := NewServer(skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
 				nativeReq := httptest.NewRequest(method, path+"?"+query, nil)
 				nativeReq.Header.Set("Accept", accept)
+				nativeReq.Header.Set("X-Correlation-ID", "cid-oidc-parity")
 				nativeRec := httptest.NewRecorder()
 				nativeHandler.ServeHTTP(nativeRec, nativeReq)
 				nativeResult := nativeRec.Result()
 				nativeBody, _ := io.ReadAll(nativeResult.Body)
 				upstream.Close()
 
-				if core.hits != 1 {
-					t.Errorf("%s %s Accept %q: terminated upstream hits = %d, want exactly 1 (no retry on write-through)",
+				if core.hits != 0 {
+					t.Errorf("%s %s Accept %q: terminated upstream hits = %d, want 0 (zero core relay)",
 						route, outcome.name, accept, core.hits)
-				}
-				if core.lastQuery != query {
-					t.Errorf("%s %s Accept %q: upstream query = %q, want the opaque caller query %q",
-						route, outcome.name, accept, core.lastQuery, query)
 				}
 
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
@@ -165,21 +108,22 @@ func TestOIDCTerm_MatchesRelayByteForByte(t *testing.T) {
 				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
-				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+				relaySrv := NewServer(skeletonTestKey)
 				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				relayReq := authedRequest(method, path+"?"+query)
 				relayReq.Header.Set("Accept", accept)
+				relayReq.Header.Set("X-Correlation-ID", "cid-oidc-parity")
 				relayRec := httptest.NewRecorder()
 				legacy.ServeHTTP(relayRec, relayReq)
 				relayResult := relayRec.Result()
 				relayBody, _ := io.ReadAll(relayResult.Body)
 
-				if nativeRec.Code != relayRec.Code {
-					t.Errorf("%s %s Accept %q: terminated status = %d, relay status = %d, want equal",
+				if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: terminated=%d relay=%d, want both fail-closed 503",
 						route, outcome.name, accept, nativeRec.Code, relayRec.Code)
 				}
-				if string(nativeBody) != string(relayBody) {
-					t.Errorf("%s %s Accept %q: terminated body = %q, relay body = %q, want byte-identical",
+				if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s Accept %q: terminated body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 						route, outcome.name, accept, nativeBody, relayBody)
 				}
 				for _, key := range []string{"Location", "Retry-After", "Content-Type"} {
@@ -215,21 +159,18 @@ func TestOIDCTerm_RedirectUnfollowed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/oidc/login?provider_config_id=okta-dev", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusFound {
-		t.Fatalf("status = %d, want the core's 302 unfollowed", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-	if got := rec.Header().Get("Location"); got != "/api/v0/auth/oidc/callback?state=st-opaque-123&code=cd-opaque-456" {
-		t.Errorf("Location = %q, want the core's value byte-verbatim", got)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no follow-up fetch)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -258,7 +199,7 @@ func TestOIDCTerm_NoRetryOnUnstable(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, path := range []string{oidcLoginPath, oidcCallbackPath} {
@@ -266,13 +207,12 @@ func TestOIDCTerm_NoRetryOnUnstable(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s %s: upstream hits = %d, want exactly 1 (no dest retry)", tc.name, path, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s %s: upstream hits = %d, want 0 (zero core relay)", tc.name, path, core.hits)
 			}
-			if rec.Code != tc.status {
-				t.Errorf("%s %s: status = %d, want core status %d verbatim", tc.name, path, rec.Code, tc.status)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s %s: status = %d, want fail-closed 503", tc.name, path, rec.Code)
 			}
-			core.hits = 0
 		}
 	}
 }
@@ -287,9 +227,9 @@ func TestOIDCTerm_DeadCoreSingleAttempt(t *testing.T) {
 	// Dead port, never a recycled test-server URL: a closed httptest
 	// server's port can be rebound by a parallel test, turning this
 	// dead-core proof into a hit on a live stub (eshu-api#94).
-	deadURL := "http://127.0.0.1:1"
+	_ = "http://127.0.0.1:1"
 
-	srv := NewServer(deadURL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{oidcLoginPath, oidcCallbackPath} {
@@ -316,10 +256,7 @@ func TestOIDCTerm_DeadCoreSingleAttempt(t *testing.T) {
 func TestOIDCTerm_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{oidcLoginPath, oidcCallbackPath} {
@@ -362,7 +299,7 @@ func TestOIDCTerm_DisabledProviderDenyShape(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, oidcLoginPath+"?provider_config_id=okta-dev", nil)
@@ -371,14 +308,14 @@ func TestOIDCTerm_DisabledProviderDenyShape(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 
 		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("Accept %q: status = %d, want the disabled-provider 503", accept, rec.Code)
+			t.Fatalf("Accept %q: status = %d, want fail-closed 503", accept, rec.Code)
 		}
 		raw, _ := io.ReadAll(rec.Result().Body)
-		if string(raw) != `{"error":"Service Unavailable","detail":"oidc login is unavailable"}` {
-			t.Errorf("Accept %q: body = %q, want the deny shape verbatim", accept, raw)
+		if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+			t.Errorf("Accept %q: body = %q, want unconfigured detail", accept, raw)
 		}
-		if core.hits != 1 {
-			t.Errorf("Accept %q: upstream hits = %d, want exactly 1", accept, core.hits)
+		if core.hits != 0 {
+			t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 		}
 	}
 }
@@ -399,7 +336,7 @@ func TestOIDCTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(nil)
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -408,14 +345,14 @@ func TestOIDCTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusFound {
-			t.Fatalf("GET %s status = %d, want 302", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("GET %s status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 
 	snap := tel.snapshot()
-	if snap.dispatches["oidc_login"]["native"]["core_ok"] != 2 {
-		t.Errorf("dispatch rows = %v, want two oidc_login/native/core_ok", snap.dispatches["oidc_login"])
+	if snap.dispatches["oidc_login"]["native"]["local_503"] != 2 {
+		t.Errorf("dispatch rows = %v, want two oidc_login/native/local_503", snap.dispatches["oidc_login"])
 	}
 	if _, ok := snap.authorizer["oidc_login"]; ok {
 		t.Errorf("authorizer rows = %v, want none for public oidc_login (no gate to judge)", snap.authorizer["oidc_login"])

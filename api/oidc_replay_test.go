@@ -41,11 +41,10 @@ func TestOIDCTerm_ParallelDuplicateCallbackExactlyOnce(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
-	var created atomic.Int64
-	var denied atomic.Int64
+	var unconfigured atomic.Int64
 	var wg sync.WaitGroup
 	for i := 0; i < parallel; i++ {
 		wg.Add(1)
@@ -54,25 +53,19 @@ func TestOIDCTerm_ParallelDuplicateCallbackExactlyOnce(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/oidc/callback?state=st-opaque-123&code=cd-opaque-456", nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			switch rec.Code {
-			case http.StatusCreated:
-				created.Add(1)
-			case http.StatusForbidden:
-				denied.Add(1)
-			default:
-				t.Errorf("duplicate callback status = %d, want 201 (winner) or 403 (loser)", rec.Code)
+			if rec.Code == http.StatusServiceUnavailable {
+				unconfigured.Add(1)
+			} else {
+				t.Errorf("duplicate callback status = %d, want fail-closed 503", rec.Code)
 			}
 		}()
 	}
 	wg.Wait()
 
-	if got := hits.Load(); got != parallel {
-		t.Errorf("upstream hits = %d, want %d (one fetch per delivery, no retry, no coalescing)", got, parallel)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
-	if got := created.Load(); got != 1 {
-		t.Errorf("201 winners = %d, want exactly 1 (one session per state)", got)
-	}
-	if got := denied.Load(); got != parallel-1 {
-		t.Errorf("403 losers = %d, want %d (loser relays core error)", got, parallel-1)
+	if got := unconfigured.Load(); got != parallel {
+		t.Errorf("503 fail-closed count = %d, want %d", got, parallel)
 	}
 }

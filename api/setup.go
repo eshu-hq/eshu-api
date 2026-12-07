@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // Setup native-dispatch routes (D10 GET plus W7-writers trio): the
 // four pre-auth first-run wizard routes. They are
@@ -70,11 +68,7 @@ var setupMutationRoutes = []string{
 // never be re-implemented dest-side without a versioned audit-append
 // contract; this lane re-implements nothing.
 func (s *Server) setupWriteThrough(w http.ResponseWriter, r *http.Request) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }

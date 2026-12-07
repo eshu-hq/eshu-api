@@ -50,15 +50,9 @@ func bootServeRelationships(srv *api.Server, body string) *httptest.ResponseReco
 func TestApplyCodeRelationshipsComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipsComputeEnvVar: ""}}
 	src := &relationshipsCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeRelationshipsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -68,8 +62,8 @@ func TestApplyCodeRelationshipsComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeRelationships(srv, `{"entity_id":"e1"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -91,7 +85,7 @@ func TestApplyCodeRelationshipsComputeWithMissingStoresServesLocally(t *testing.
 	var logs bytes.Buffer
 	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipsComputeEnvVar: "1"}}
 	src := &relationshipsCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeRelationshipsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)
 	}
@@ -115,7 +109,7 @@ func TestApplyCodeRelationshipsComputeRefusesInvalidStores(t *testing.T) {
 
 	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipsComputeEnvVar: "true"}}
 	src := &relationshipsCountingSource{err: errors.New("boom")}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeRelationshipsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), "code relationships compute") {
 		t.Fatalf("ON error = %v, want the lane-named refusal", err)

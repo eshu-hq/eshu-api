@@ -31,7 +31,7 @@ func TestSetupSpecPosture_StaysCoreSide(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	// The four carve-out routes stay public: no credential, no dest
@@ -44,12 +44,12 @@ func TestSetupSpecPosture_StaysCoreSide(t *testing.T) {
 		req := httptest.NewRequest(spelling.method, spelling.path, body)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code == http.StatusUnauthorized {
-			t.Errorf("%s %q: status = 401, want public (forwarded, not gated)", spelling.method, spelling.path)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %q: status = %d, want fail-closed 503 (public, not 401)", spelling.method, spelling.path, rec.Code)
 		}
 	}
-	if core.hits != len(setupSpellings()) {
-		t.Errorf("upstream hits = %d, want %d (every setup spelling forwards)", core.hits, len(setupSpellings()))
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 
 	// The served spec is public like core's: the same unauthenticated

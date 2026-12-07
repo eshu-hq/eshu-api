@@ -99,7 +99,7 @@ func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
 func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	secretsFlipped := map[string]bool{secretsIAMPostureSummaryPath: true}
 	for _, p := range secretsIAMFlippedPaths {
 		secretsFlipped[p] = true
@@ -170,7 +170,7 @@ func TestFindingsLocalGate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			library := &countingLibrary{body: `{"local":true}`}
-			srv := NewServer("http://core.invalid", skeletonTestKey).WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsDBReady(tc.dbReady)
+			srv := NewServer(skeletonTestKey).WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsDBReady(tc.dbReady)
 			if tc.library {
 				srv.WithFindingsLibrary(library)
 			}
@@ -207,18 +207,16 @@ func TestFindingsOnStillRequiresACoreOrigin(t *testing.T) {
 	targets = append(targets, documentationRouteTargets...)
 	for _, target := range targets {
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithFindingsFlags(FindingsFlags{Documentation: true, SecretsIAM: true}).
 			WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") ||
-			rec.Header().Get("Retry-After") != "" {
-			t.Errorf("%s = %d %q Retry-After %q, want the unconfigured-origin 503 without Retry-After",
-				target, rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"local":true`) {
+			t.Errorf("%s = %d %q, want standalone local 200", target, rec.Code, rec.Body.String())
 		}
-		if got := library.callCount(); got != 0 {
-			t.Errorf("%s: library calls = %d, want 0", target, got)
+		if got := library.callCount(); got != 1 {
+			t.Errorf("%s: library calls = %d, want 1", target, got)
 		}
 	}
 }
@@ -230,7 +228,7 @@ func TestFindingsGraphGate(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
+	srv := NewServer(skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
 	rec := httptest.NewRecorder()
 	srv.serveFindingsLocalAs(rec, authedRequest(http.MethodGet, "/api/v0/secrets-iam/posture-summary?scope_id=S"), true, true, true)
 	if rec.Code != http.StatusServiceUnavailable || library.callCount() != 0 {
@@ -261,7 +259,7 @@ func TestFindingsRequestBudgetExpiry(t *testing.T) {
 	if FindingsRequestBudget != 30*time.Second {
 		t.Fatalf("FindingsRequestBudget = %v, want the sibling 30s", FindingsRequestBudget)
 	}
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithFindingsLibrary(findingsStallingLibrary{}).WithFindingsDBReady(true)
+	srv := NewServer(skeletonTestKey).WithFindingsLibrary(findingsStallingLibrary{}).WithFindingsDBReady(true)
 	srv.findingsBudget = 20 * time.Millisecond
 	rec := httptest.NewRecorder()
 	srv.serveFindingsLocalAs(rec, authedRequest(http.MethodGet, secretsIAMFlippedPaths[1]+"?scope_id=S&limit=10"), true, true, false)
@@ -281,7 +279,7 @@ func TestFindingsDispatchOutcomes(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithFindingsDBReady(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithFindingsDBReady(true)
 	target := secretsIAMFlippedPaths[2] + "?scope_id=S&limit=10"
 	serve := func(library http.Handler, allScopes bool) *httptest.ResponseRecorder {
 		srv.WithFindingsLibrary(library)
@@ -316,18 +314,14 @@ func TestFindingsFlagOffForwardsByteForByte(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 		upstream := newLingerServer(t, core.handler())
 		t.Cleanup(upstream.Close)
-		srv := NewServer(upstream.URL, skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, p+"?scope_id=S&limit=10"))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Errorf("%s: OFF = %d %q, want the core bytes", p, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: OFF = %d %q, want local 503 unconfigured", p, rec.Code, rec.Body.String())
 		}
-		if core.hits != 1 || counter.Calls() != 1 || library.callCount() != 0 {
-			t.Errorf("%s: OFF core hits %d, counted %d, library %d; want 1, 1, 0", p, core.hits, counter.Calls(), library.callCount())
-		}
-		if core.lastPath != p || core.lastQuery != "scope_id=S&limit=10" {
-			t.Errorf("%s: forwarded %s?%s, want the caller's path and query", p, core.lastPath, core.lastQuery)
+		if core.hits != 0 || library.callCount() != 0 {
+			t.Errorf("%s: core=%d library=%d, want 0/0", p, core.hits, library.callCount())
 		}
 	}
 }
@@ -337,7 +331,7 @@ func TestFindingsFlagOffForwardsByteForByte(t *testing.T) {
 func TestFindingsWiringsDefaultOff(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if srv.findingsFlags.Any() || srv.findingsLibrary != nil || srv.findingsDBReady || srv.findingsGraphReady {
 		t.Fatalf("zero-value findings lane = %+v, want all off", srv.findingsLanes)
 	}

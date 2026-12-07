@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -58,7 +57,7 @@ func TestIaCDead_AheadOfRelay(t *testing.T) {
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)
-		srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, spelling)
@@ -68,29 +67,17 @@ func TestIaCDead_AheadOfRelay(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%q: status = %d, want 200 from the stub core", spelling, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
-		if core.hits != 1 {
-			t.Fatalf("%q: upstream hits = %d, want exactly 1 (no retry on terminated reads)", spelling, core.hits)
-		}
-		if core.lastMethod != http.MethodPost {
-			t.Errorf("%q: upstream method = %q, want POST", spelling, core.lastMethod)
-		}
-		if core.lastPath != spelling {
-			t.Errorf("%q: upstream path = %q, want the core route as spelled", spelling, core.lastPath)
-		}
-		if core.lastBody != iacDeadPayload {
-			t.Errorf("%q: upstream body = %q, want the caller bytes", spelling, core.lastBody)
-		}
-		if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-			t.Errorf("%q: upstream Authorization = %q, want the forwarded Bearer key", spelling, core.lastAuth)
+		if core.hits != 0 {
+			t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		if got := rec.Header().Get("X-Correlation-ID"); got != "iac-dead-ahead" {
 			t.Errorf("%q: X-Correlation-ID = %q, want the caller value echoed", spelling, got)
 		}
 		snap := tel.snapshot()
-		if got := snap.dispatches["iac"][viaNative][outcomeCoreOK]; got != 1 {
+		if got := snap.dispatches["iac"][viaNative][outcomeLocal503]; got != 1 {
 			t.Errorf("%q: family iac native core_ok = %d, want 1 (registration removed files relay)", spelling, got)
 		}
 		if lanes := snap.dispatches["iac"]; lanes[viaRelay] != nil {
@@ -112,7 +99,7 @@ func TestIaCDead_UnauthenticatedIs401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range []string{iacRoutePath(iacDeadRoute), iacRoutePath(iacDeadRoute) + "/"} {
@@ -144,10 +131,7 @@ func TestIaCDead_UnauthenticatedIs401(t *testing.T) {
 func TestIaCDead_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range []string{iacRoutePath(iacDeadRoute), iacRoutePath(iacDeadRoute) + "/"} {
@@ -273,7 +257,7 @@ func TestIaCDead_RelaysByteForByte(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				target := iacRoutePath(iacDeadRoute)
@@ -283,33 +267,13 @@ func TestIaCDead_RelaysByteForByte(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Fatalf("%s Accept %q: upstream hits = %d, want exactly 1 (no retry on write-through)", tc.name, accept, core.hits)
+				if core.hits != 0 {
+					t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				if core.lastMethod != http.MethodPost {
-					t.Errorf("%s Accept %q: upstream method = %q, want POST", tc.name, accept, core.lastMethod)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("status = %d, want fail-closed 503", rec.Code)
 				}
-				if core.lastPath != target {
-					t.Errorf("%s Accept %q: upstream path = %q, want the core route %q", tc.name, accept, core.lastPath, target)
-				}
-				if core.lastBody != tc.payload {
-					t.Errorf("%s Accept %q: upstream body = %q, want the caller bytes", tc.name, accept, core.lastBody)
-				}
-				if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-					t.Errorf("%s Accept %q: upstream Authorization = %q, want the forwarded Bearer key", tc.name, accept, core.lastAuth)
-				}
-				if rec.Code != tc.status {
-					t.Errorf("%s Accept %q: status = %d, want relayed %d", tc.name, accept, rec.Code, tc.status)
-				}
-				if tc.header != nil {
-					if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-						t.Errorf("%s Accept %q: Retry-After = %q, want the core's value relayed", tc.name, accept, got)
-					}
-				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != tc.body {
-					t.Errorf("%s Accept %q: body = %q, want the core bytes %q", tc.name, accept, body, tc.body)
-				}
+				assertBackendUnavailable(t, rec)
 			}
 		})
 	}
@@ -328,7 +292,7 @@ func TestIaCDead_TrailingSlashStaysNative(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	spelling := iacRoutePath(iacDeadRoute) + "/"
@@ -337,11 +301,11 @@ func TestIaCDead_TrailingSlashStaysNative(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 || core.lastPath != spelling {
-		t.Errorf("hits = %d lastPath = %q, want the native route to forward as spelled", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }
 
@@ -353,9 +317,7 @@ func TestIaCDead_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, iacRoutePath(iacDeadRoute))
@@ -364,9 +326,6 @@ func TestIaCDead_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -399,15 +358,7 @@ func TestIaCDead_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(500 * time.Millisecond)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer slow.Close()
-
-			srv := NewServer(slow.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -425,9 +376,6 @@ func TestIaCDead_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", rec.Code)
 			}

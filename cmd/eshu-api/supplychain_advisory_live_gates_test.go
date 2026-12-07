@@ -94,9 +94,7 @@ var supplyGateInputs = []struct {
 // rows when it is on).
 func requireSupplyGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, gates map[string]string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
@@ -163,8 +161,7 @@ func requireSupplyGateInequalities(t *testing.T, db *retireLiveDB, reader liveRo
 	t.Helper()
 	answers := map[string]gateAnswers{}
 	for _, combo := range supplyGateCombos() {
-		core := screamingCore(t)
-		b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), combo.gates))
+		b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), combo.gates))
 		if !strings.Contains(logs.String(), `"store_ready":true`) {
 			t.Fatalf("%s: lane not wired store-ready; logs:\n%s", combo.name, logs.String())
 		}
@@ -181,7 +178,6 @@ func requireSupplyGateInequalities(t *testing.T, db *retireLiveDB, reader liveRo
 			catalogData:       ask(gateProbeTargets.catalogData),
 			unanchored:        ask(gateProbeTargets.unanchored),
 		}
-		core.Close()
 	}
 	onOn := answers["rollup_on_winners_on"]
 	onOff := answers["rollup_on_winners_off"]
@@ -270,9 +266,7 @@ func requireSupplyWinnersNotReady(t *testing.T, db *retireLiveDB, reader liveRol
 ON CONFLICT (scope_id) DO NOTHING`)
 	defer db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = 'sl-repo'`)
 	reference := supplyReferenceMux(t, ownerDB, gates)
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
 	for _, in := range []struct {
 		name   string
@@ -309,9 +303,7 @@ func requireSupplyGrantRevoked(t *testing.T, db *retireLiveDB, reader liveRole) 
 		supplyChainRollupGateEnv:  "false",
 		supplyChainWinnersGateEnv: "false",
 	}
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}

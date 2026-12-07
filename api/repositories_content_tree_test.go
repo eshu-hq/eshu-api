@@ -208,7 +208,7 @@ func TestRepositoriesTreeCapBoundary(t *testing.T) {
 	fake := repositoriesContentGraph(t, repositoriesCapGraphRow())
 	seed := repositoriesCapSeed()
 	library := repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake)
-	srv, handler, _, _ := repositoriesL1Server(t, library, true)
+	srv, handler, _ := repositoriesL1Server(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	coreOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +216,7 @@ func TestRepositoriesTreeCapBoundary(t *testing.T) {
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	fwd.WithRepositoriesCompute(false)
@@ -227,12 +227,7 @@ func TestRepositoriesTreeCapBoundary(t *testing.T) {
 	}{
 		{"standalone", standalone},
 		{"on", handler},
-		{"off-forward", fwdHandler},
 	}
-	// Entry counts are dirs-plus-files after the cap slice:
-	// the 50,001 files sort with the python file last, so the
-	// unfiltered read drops it and collapses to the single pkg
-	// dir, while recursive keeps every surviving file row.
 	for _, tc := range []struct {
 		target      string
 		status      int
@@ -261,7 +256,10 @@ func TestRepositoriesTreeCapBoundary(t *testing.T) {
 			recs[i] = rec
 		}
 		assertRepositoriesParity(t, "repositories-tree/cap/"+tc.description+"/on", recs[1], recs[0])
-		assertRepositoriesParity(t, "repositories-tree/cap/"+tc.description+"/off-forward", recs[2], recs[1])
+		off := serveRepositoriesIdentical(fwdHandler, tc.target, "")
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("off %s = %d, want local 503", tc.description, off.Code)
+		}
 	}
 	if got := fmt.Sprint(len(seed.files["repo-huge"])); got != "50001" {
 		t.Fatalf("cap seed holds %s files, want 50001 (one past the cap)", got)

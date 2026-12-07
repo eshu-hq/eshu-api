@@ -45,14 +45,13 @@ func codeSecretsProofHandler(t *testing.T) http.Handler {
 func TestCodeSecretsProofRead(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeSecretsCompute(true).
 		WithCodeSecretsHandler(codeSecretsProofHandler(t))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "secrets local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeSecretsPath, Credential: "valid", Body: codeSecretsCanonicalBody}},

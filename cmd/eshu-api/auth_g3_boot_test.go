@@ -112,9 +112,7 @@ func assertNoG3Secrets(t *testing.T, what, text string) {
 // screaming core would fail the test), the boot logs no WARN, and the G2
 // mux is a different handler.
 func TestAuthG3BootAllPoolsMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g3TestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g3TestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -178,13 +176,11 @@ func TestAuthG3BootWithoutAdminReadPoolMountsNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.adminRead {
 				pools = g3TestPools(t, tc.session, tc.audit, tc.adminRead)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, nil), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, nil), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -222,7 +218,7 @@ func TestAuthG3BootWithoutAdminReadPoolMountsNothing(t *testing.T) {
 // connect-failure rows on GET /metrics beside the two G2 pools: three
 // pools x nine reasons, all zero before any failure.
 func TestAuthG3BootRegistersPoolStats(t *testing.T) {
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g3TestPools(t, true, true, true))
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g3TestPools(t, true, true, true))
 	if err != nil || lib.g3 == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G3 mounted %v)", err, lib != nil && lib.g3 != nil)
 	}
@@ -269,7 +265,7 @@ func TestAuthG3ConnectFailuresCountAdminRead(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), pools)
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), pools)
 	if err != nil || lib.g3 == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G3 mounted %v)", err, lib != nil && lib.g3 != nil)
 	}
@@ -302,7 +298,7 @@ func TestBootWiresAuthG3ThroughBuild(t *testing.T) {
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
 	t.Setenv(authwrite.AdminReadDSNEnv, g3AdminReadTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.DiscardHandler)).build()
+	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}

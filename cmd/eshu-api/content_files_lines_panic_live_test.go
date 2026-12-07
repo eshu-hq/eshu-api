@@ -109,15 +109,16 @@ VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now()
 		}
 	})
 
-	t.Run("flag off relays identical 200 from core", func(t *testing.T) {
+	t.Run("flag off fails closed locally and flag on matches reference 200", func(t *testing.T) {
 		off := h.dest(t, contentDestOptions{env: onlyContentFlag(route, "false")})
 		for i, body := range contentFilesLinesPanicRows {
 			got, core, library := off.serve(contentLivePost(route, body))
-			if got.status != http.StatusOK || core != 1 || library != 0 {
-				t.Errorf("OFF POST %s: %d (core %d library %d) %s, want 200 via core relay", body, got.status, core, library, got.body)
+			if got.status != http.StatusServiceUnavailable || !strings.Contains(got.body, "unconfigured") || core != 0 || library != 0 {
+				t.Errorf("OFF POST %s: %d (core %d library %d) %s, want 503 unconfigured / 0 / 0", body, got.status, core, library, got.body)
 			}
-			if d := diffContentAnswers(onByRow[i], got); d != "" {
-				t.Errorf("ON vs OFF POST %s differs: %s", body, d)
+			want := contentAnswerOf(serveContentLive(h.reference, contentLivePost(route, body)))
+			if onByRow[i].status != want.status || onByRow[i].body != want.body {
+				t.Errorf("ON vs reference POST %s: %d %s vs %d %s", body, onByRow[i].status, onByRow[i].body, want.status, want.body)
 			}
 		}
 	})

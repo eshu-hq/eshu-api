@@ -55,15 +55,9 @@ const callGraphMetricsCanonicalBody = `{"repo_id":"repository:r_payments","metri
 func TestApplyCodeCallGraphMetricsComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeCallGraphMetricsComputeEnvVar: ""}}
 	src := &callGraphMetricsCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeCallGraphMetricsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -73,8 +67,8 @@ func TestApplyCodeCallGraphMetricsComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeCallGraphMetrics(srv, "/api/v0/code/call-graph/metrics", callGraphMetricsCanonicalBody)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -95,10 +89,8 @@ func TestApplyCodeCallGraphMetricsComputeWithMissingStoresServesLocal503(t *test
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -120,10 +112,8 @@ func TestApplyCodeCallGraphMetricsComputeWithMissingStoresServesLocal503(t *test
 func TestApplyCodeCallGraphMetricsComputeRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &callGraphMetricsCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
 	if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
@@ -146,7 +136,7 @@ func TestApplyCodeCallGraphMetricsComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "1"}), (&callGraphMetricsCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCallGraphMetricsComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
@@ -160,8 +150,6 @@ func TestApplyCodeCallGraphMetricsComputeRefusesOnSourceError(t *testing.T) {
 func TestApplyCodeCallGraphMetricsComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
@@ -175,7 +163,7 @@ func TestApplyCodeCallGraphMetricsComputeWiresHandler(t *testing.T) {
 		t.Fatal("Reader() = nil, want the shared executor")
 	}
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &callGraphMetricsCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
 	if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)

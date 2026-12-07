@@ -23,7 +23,7 @@ import (
 // the verdict spot checks.
 func mustRepositoriesContentBFallbackHandler(t *testing.T, seed *repositoriesPGSeed) http.Handler {
 	t.Helper()
-	_, handler, _, _ := repositoriesL1Server(t, repositoriesContentBMux(t, seed), true)
+	_, handler, _ := repositoriesL1Server(t, repositoriesContentBMux(t, seed), true)
 	return handler
 }
 
@@ -132,7 +132,7 @@ func TestRepositoriesL4ClientCancelParity(t *testing.T) {
 				seed.fail = map[string]error{tc.frag: errFakeHonorCtx}
 			}
 			library := repositoriesContentBMux(t, seed)
-			srv, handler, core, counter := repositoriesL1Server(t, library, true)
+			srv, handler, core := repositoriesL1Server(t, library, true)
 			standalone := deprecationHeadersMiddleware(
 				v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -147,7 +147,6 @@ func TestRepositoriesL4ClientCancelParity(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "repositories l4 cancel "+tc.route)
 		})
 	}
 }
@@ -164,7 +163,7 @@ func TestRepositoriesL4ScopedRelayEquality(t *testing.T) {
 	library := &repositoriesCountingMux{Handler: repositoriesContentBMux(t, repositoriesContentBSeed())}
 	coreServer := newLingerServer(t, library.Handler)
 	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 

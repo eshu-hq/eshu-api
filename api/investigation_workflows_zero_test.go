@@ -49,14 +49,13 @@ func TestInvestigationWorkflowsZeroEgressTripwire(t *testing.T) {
 	mux := newInvestigationWorkflowsMux(t)
 	sample := pickInvestigationWorkflowSample(t, mux)
 
-	srv := NewServer(screaming.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, mux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflows, true).
 		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, mux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflowsResolve, true)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -81,7 +80,6 @@ func TestInvestigationWorkflowsZeroEgressTripwire(t *testing.T) {
 		}
 	}
 
-	counter.AssertZero(t, "investigation workflows zero egress")
 	if got := tripwire.calls.Load(); got != 0 {
 		t.Fatalf("http.DefaultTransport calls = %d, want 0", got)
 	}
@@ -97,10 +95,10 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 
 	mux := newInvestigationWorkflowsMux(t)
 	sample := pickInvestigationWorkflowSample(t, mux)
-	relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(relayCore.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, mux).
@@ -108,7 +106,6 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, mux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflowsResolve, true)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	routes := []struct {
@@ -127,7 +124,6 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 			t.Fatalf("shared-key %s = %d %q, want local 200", rt.path, rec.Code, rec.Body.String())
 		}
 	}
-	counter.AssertZero(t, "shared-key local serve")
 	if coreHits.Load() != 0 {
 		t.Fatalf("coreHits after local serve = %d, want 0", coreHits.Load())
 	}
@@ -151,15 +147,13 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 			}
 		}
 	}
-	counter.AssertZero(t, "local 401 rejections")
 
 	// 3. Empty apiKey fails closed with local 401 and zero core contact.
-	emptySrv := NewServer(relayCore.URL, "").
+	emptySrv := NewServer("").
 		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, mux).
 		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, mux)
-	emptyCounter := InstallCoreCallCounter(emptySrv)
 	emptyH := emptySrv.Handler(DefaultV0Sunset)
 	for _, rt := range routes {
 		for _, auth := range []string{"", "Bearer " + skeletonTestKey} {
@@ -170,7 +164,6 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 			}
 		}
 	}
-	emptyCounter.AssertZero(t, "empty apiKey rejections")
 
 	// 4. Authorizer deny branch returns 403 without touching core.
 	for _, rt := range routes {
@@ -181,16 +174,14 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 			t.Fatalf("deny %s status=%d, want 403", rt.path, denyRec.Code)
 		}
 	}
-	counter.AssertZero(t, "authorizer deny branch")
 
-	// 5. Foreign bearers and browser session cookies explicitly relay viaRelay (positive control).
+	// 5. Foreign bearers and browser session cookies fail closed 401 locally without unified auth.
 	relayHeaders := []map[string]string{
 		{"Authorization": "Bearer foreign-scoped-token"},
 		{"Authorization": "Bearer wrong-shared-key"},
 		{"Cookie": "eshu_session=sess-1"},
 		{"Cookie": "__Host-eshu_session=sess-2"},
 	}
-	var wantRelays int64
 	for _, rt := range routes {
 		for _, hdrs := range relayHeaders {
 			req := invWorkflowsParityReq(rt.method, rt.path, rt.body, "", "")
@@ -199,18 +190,14 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			wantRelays++
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("relay %s headers=%v = %d %q, want 200 relayed", rt.path, hdrs, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign %s headers=%v = %d %q, want 401", rt.path, hdrs, rec.Code, rec.Body.String())
 			}
 		}
 	}
-	if int64(counter.Calls()) != wantRelays || coreHits.Load() != wantRelays {
-		t.Fatalf("positive control counter=%d coreHits=%d, want %d", counter.Calls(), coreHits.Load(), wantRelays)
-	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["investigation_workflows"][viaRelay][outcomeCoreOK]; got != uint64(wantRelays) {
-		t.Errorf("telemetry viaRelay core_ok = %d, want %d", got, wantRelays)
+	if got := snap.dispatches["investigation_workflows"][viaRelay][outcomeCoreOK]; got != 0 {
+		t.Errorf("telemetry viaRelay core_ok = %d, want 0", got)
 	}
 	if got := snap.dispatches["investigation_workflows"][viaNative][outcomeLocalOK]; got != 2 {
 		t.Errorf("telemetry viaNative local_ok = %d, want 2", got)
@@ -224,7 +211,7 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"from":"core"}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"from":"core"}`)
 	var localHits atomic.Int64
 	local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		localHits.Add(1)
@@ -241,8 +228,8 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 		{WaveLaneInvestigationWorkflowsResolve, http.MethodPost, invWorkflowsResolvePath, `{"workflow_id":"w1"}`},
 	}
 
-	// Flag OFF forwards byte-identically to core and never touches local handler.
-	offSrv := NewServer(core.URL, skeletonTestKey).
+	// Flag OFF fails closed locally with 503 and never touches local handler or core.
+	offSrv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneInvestigationWorkflows, false).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, local).
 		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, false).
@@ -251,24 +238,24 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 	for _, rt := range routes {
 		rec := httptest.NewRecorder()
 		offH.ServeHTTP(rec, invWorkflowsParityReq(rt.method, rt.path, rt.body, "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"from":"core"}` {
-			t.Fatalf("OFF %s = %d %q, want 200 core", rt.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
+			t.Fatalf("OFF %s = %d %q, want local 503 unconfigured", rt.path, rec.Code, rec.Body.String())
 		}
 	}
-	if localHits.Load() != 0 || coreHits.Load() != 2 {
-		t.Fatalf("OFF hits local=%d core=%d, want 0 and 2", localHits.Load(), coreHits.Load())
+	if localHits.Load() != 0 || coreHits.Load() != 0 {
+		t.Fatalf("OFF hits local=%d core=%d, want 0/0", localHits.Load(), coreHits.Load())
 	}
 
 	// Unwired (nil handler) and unready (ready=false) fail closed 503 (no Retry-After, 0 core hits).
 	for _, rt := range routes {
-		unwired := NewServer(core.URL, skeletonTestKey).WithWaveCompute(rt.lane, true)
+		unwired := NewServer(skeletonTestKey).WithWaveCompute(rt.lane, true)
 		rec := httptest.NewRecorder()
 		unwired.Handler(DefaultV0Sunset).ServeHTTP(rec, invWorkflowsParityReq(rt.method, rt.path, rt.body, "Bearer "+skeletonTestKey, ""))
 		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 			t.Fatalf("unwired %s = %d retry=%q %q, want 503 unconfigured no Retry-After", rt.path, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 		}
 
-		unready := NewServer(core.URL, skeletonTestKey).
+		unready := NewServer(skeletonTestKey).
 			WithWaveCompute(rt.lane, true).
 			WithWaveComputeHandler(rt.lane, local).
 			WithWaveComputeReady(rt.lane, false)
@@ -279,7 +266,7 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 		}
 
 		// Local budget expiry returns 503 with Retry-After: 1 and zero core hits.
-		slow := NewServer(core.URL, skeletonTestKey).
+		slow := NewServer(skeletonTestKey).
 			WithWaveCompute(rt.lane, true).
 			WithWaveComputeRequestBudget(rt.lane, 10*time.Millisecond).
 			WithWaveComputeHandler(rt.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -293,7 +280,7 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 			}
 		}
 	}
-	if coreHits.Load() != 2 || localHits.Load() != 0 {
-		t.Fatalf("503 paths touched core=%d or local=%d, want 2 and 0", coreHits.Load(), localHits.Load())
+	if coreHits.Load() != 0 || localHits.Load() != 0 {
+		t.Fatalf("503 paths touched core=%d or local=%d, want 0 and 0", coreHits.Load(), localHits.Load())
 	}
 }

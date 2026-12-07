@@ -35,7 +35,7 @@ import (
 // spot checks.
 func mustRepositoriesContextHandler(t *testing.T) http.Handler {
 	t.Helper()
-	_, handler, _, _ := repositoriesL1Server(t, repositoriesContextMux(t, repositoriesContextSeed()), true)
+	_, handler, _ := repositoriesL1Server(t, repositoriesContextMux(t, repositoriesContextSeed()), true)
 	return handler
 }
 
@@ -249,7 +249,7 @@ func TestRepositoriesContextSeedOrderInvariance(t *testing.T) {
 // over a caller-built library.
 func runRepositoriesContextDifferential(t *testing.T, route string, inputs []repositoriesParityInput, library http.Handler) {
 	t.Helper()
-	srv, handler, core, counter := repositoriesL1Server(t, library, true)
+	srv, handler, core := repositoriesL1Server(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range inputs {
@@ -260,7 +260,6 @@ func runRepositoriesContextDifferential(t *testing.T, route string, inputs []rep
 	if core.hits != 0 {
 		t.Errorf("%s: core hits = %d, want 0", route, core.hits)
 	}
-	counter.AssertZero(t, "repositories l5 "+route+" parity")
 
 	coreHits := &countingLibrary{body: "unused"}
 	coreOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -269,22 +268,22 @@ func runRepositoriesContextDifferential(t *testing.T, route string, inputs []rep
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range inputs {
+		want := serveRepositoriesIdentical(standalone, in.target, in.accept)
 		fwd.WithRepositoriesCompute(false)
-		before := coreHits.callCount()
-		want := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if got := coreHits.callCount(); got != before+1 {
-			t.Errorf("%s/%s: OFF leg core-origin hits %d -> %d, want exactly one forward", route, in.name, before, got)
+		off := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", route, in.name, off.Code, off.Body.String())
 		}
 		fwd.WithRepositoriesCompute(true)
 		got := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if hits := coreHits.callCount(); hits != before+1 {
-			t.Errorf("%s/%s: ON leg core-origin hits %d -> %d, want no core contact", route, in.name, before+1, hits)
+		if hits := coreHits.callCount(); hits != 0 {
+			t.Errorf("%s/%s: core-origin hits = %d, want 0", route, in.name, hits)
 		}
-		assertRepositoriesParity(t, route+"/off-forward/"+in.name, got, want)
+		assertRepositoriesParity(t, route+"/re-enabled/"+in.name, got, want)
 	}
 }
 

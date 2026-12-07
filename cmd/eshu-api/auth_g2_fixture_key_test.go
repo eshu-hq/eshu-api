@@ -39,7 +39,7 @@ func TestFixture_AuthG2EmptyKeyNeverServesAValidCookie(t *testing.T) {
 	}
 
 	empty, mounted := g2EmptyKeyDest(t, core.URL, env)
-	off := api.NewServer(core.URL, "").Handler("")
+	off := api.NewServer("").Handler("")
 	for _, path := range g2Paths {
 		for _, c := range []g2Case{valid, {name: "no_credential", apply: func(*http.Request) {}}} {
 			got := g2Do(t, empty, f.owner, path, c)
@@ -79,7 +79,7 @@ func g2EmptyKeyDest(t *testing.T, core string, env map[string]string) (http.Hand
 		t.Fatalf("authwrite.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	srv := api.NewServer(core, "")
+	srv := api.NewServer("")
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), "", pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)

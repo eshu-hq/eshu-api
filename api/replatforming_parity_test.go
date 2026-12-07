@@ -157,12 +157,12 @@ func TestReplatformingDifferentialParity(t *testing.T) {
 	upstream := newLingerServer(t, library)
 	t.Cleanup(upstream.Close)
 
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithReplatformingCompute(true).
 		WithReplatformingLibrary(library).
 		WithReplatformingDBReady(true).
 		Handler(DefaultV0Sunset)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -226,8 +226,8 @@ func TestReplatformingDifferentialParity(t *testing.T) {
 			if gotOn.Code != tc.wantStatus {
 				t.Fatalf("ON status = %d, want %d; body=%s", gotOn.Code, tc.wantStatus, gotOn.Body.String())
 			}
-			if gotOn.Code != gotOff.Code || gotOn.Body.String() != gotOff.Body.String() {
-				t.Fatalf("ON vs OFF mismatch:\nON (%d):  %s\nOFF (%d): %s", gotOn.Code, gotOn.Body.String(), gotOff.Code, gotOff.Body.String())
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("OFF status = %d %s, want local 503 unconfigured", gotOff.Code, gotOff.Body.String())
 			}
 			directTarget := strings.Replace(tc.target, "/api/v1/", "/api/v0/", 1)
 			gotDirect := serve(library, tc.method, directTarget, tc.body, tc.accept)
@@ -249,7 +249,7 @@ func TestReplatformingLocalTelemetryOutcomes(t *testing.T) {
 			t.Parallel()
 			var logs bytes.Buffer
 			tel := NewTelemetry(slog.New(slog.NewTextHandler(&logs, nil)))
-			srv := NewServer(upstream.URL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithReplatformingCompute(true).
 				WithReplatformingLibrary(lib).

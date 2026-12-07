@@ -40,13 +40,6 @@ func TestEvidenceBootRegistersAllFourWirersAndOffOpensNothing(t *testing.T) {
 		}
 	}
 
-	var coreHits atomic.Int32
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer core.Close()
-
 	env := &recordingEnv{vars: map[string]string{
 		evidenceread.DSNEnv:    evidenceBootTestDSN,
 		statusread.DSNEnv:      evidenceBundleStatusTestDSN,
@@ -55,7 +48,7 @@ func TestEvidenceBootRegistersAllFourWirersAndOffOpensNothing(t *testing.T) {
 		statusSummaryReadEnv:   "true",
 		statusSummaryStaleEnv:  "junk",
 	}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	b.statusReader = newStatusReaderRuntime(b, srv, env.get, discardLog())
 	b.statusGraph = newStatusGraphRuntime(b, env.get, nil, discardLog())
@@ -94,12 +87,9 @@ func TestEvidenceBootRegistersAllFourWirersAndOffOpensNothing(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusAccepted {
-			t.Fatalf("OFF %s %s = %d, want 202 core forward", req.Method, req.URL.Path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s %s = %d %q, want local unconfigured 503", req.Method, req.URL.Path, rec.Code, rec.Body.String())
 		}
-	}
-	if coreHits.Load() != 4 {
-		t.Fatalf("OFF core hits = %d, want 4", coreHits.Load())
 	}
 }
 
@@ -109,7 +99,7 @@ func TestEvidenceBootInvalidQueryProfileRefusesBoot(t *testing.T) {
 	for _, lane := range allEvidenceWaveLanes {
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			env := bootEnv(map[string]string{api.WaveComputeEnvVar(lane): "true", contentQueryProfileEnv: "local_lightweight"})
 			err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key"})
@@ -126,10 +116,7 @@ func TestEvidenceBootInvalidQueryProfileRefusesBoot(t *testing.T) {
 func TestEvidenceBootPGSharedPoolAndMuxAcrossThreeLanes(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -216,10 +203,8 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				core := screamingCore(t)
-				defer core.Close()
 				log, buf := bootLog()
-				srv := api.NewServer(core.URL, tc.apiKey)
+				srv := api.NewServer(tc.apiKey)
 				b := &boot{api: srv}
 				if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 					Boot: b, Server: srv, Getenv: bootEnv(tc.vars), APIKey: tc.apiKey, Log: log,
@@ -294,9 +279,7 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 func newReadyBundleBoot(t *testing.T, vars map[string]string) (*api.Server, *boot, func(string) string) {
 	t.Helper()
 	env := bootEnv(vars)
-	core := screamingCore(t)
-	t.Cleanup(core.Close)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	sr := newStatusReaderRuntime(b, srv, env, discardLog())
@@ -327,10 +310,8 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				core := screamingCore(t)
-				defer core.Close()
 				log, buf := bootLog()
-				srv := api.NewServer(core.URL, "key")
+				srv := api.NewServer("key")
 				b := &boot{api: srv}
 				if !tc.nilRuntimes {
 					sr := &statusReaderRuntime{built: true}
@@ -432,7 +413,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				env := bootEnv(tc.vars)
-				srv := api.NewServer("http://core.invalid", "key")
+				srv := api.NewServer("key")
 				b := &boot{api: srv}
 				b.statusReader = newStatusReaderRuntime(b, srv, env, discardLog())
 				b.statusGraph = newStatusGraphRuntime(b, env, nil, discardLog())
