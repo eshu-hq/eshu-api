@@ -29,3 +29,15 @@
 - Missing credentials or junk cookies -> local `401` (`0` core hits, `0` store spans).
 - Foreign `Bearer` (scoped token / OIDC) and session cookies (`eshu_session`, `__Host-eshu_session`) -> explicitly relayed (`viaRelay`) to core whether the flag is OFF or ON (`0` library invocations).
 - Shared-key responses match `coreserve.NewCoreServeMux` and flag-OFF forwarding identically across `"application/json; charset=utf-8"` and `"application/eshu.envelope+json"` (`Accept`), including `400` validation errors, `404` on `/findings/` trailing slashes, and filtered/paginated results.
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes,
+so there is no `Transfer-Encoding: chunked` vs `Content-Length` split
+between flag off and flag on: flag off fails closed with the locally
+written `503 backend_unavailable` and flag on serves the locally written
+answer, and a flag change alters status and body, never framing. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (503 with `Content-Length`,
+no transfer coding); this lane's parity tests compare status, headers
+and body through a recorder, which is framing-neutral by design.

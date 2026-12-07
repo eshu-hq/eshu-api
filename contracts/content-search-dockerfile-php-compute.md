@@ -20,8 +20,10 @@ change. Rollback for local compute is the flag.
 The declared header and framing deltas of
 `contracts/content-point-reads-wave.md` ("Local compute (dark, ...)") hold
 for these two routes: `/api/v1/` callers lose `Deprecation` and `Sunset`
-with a flag on (`eshu-hq/eshu-api#715`), and `Content-Length` and
-`Transfer-Encoding` differ.
+with a flag on (`eshu-hq/eshu-api#715`), and since ADR-0002 Phase P8
+(`#818`) `Content-Length` and `Transfer-Encoding` no longer differ
+between the flag-off 503 leg and the flag-on local leg — both are
+locally written with `Content-Length` and no `Transfer-Encoding`.
 
 ## Proof
 

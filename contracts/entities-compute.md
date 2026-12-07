@@ -76,3 +76,15 @@ Explicitly out of scope:
 | Upstream SHA-256 lock (34 files at `coreserve v0.9.3` / `17d640193f8d`) + 4-table / 22-column (2 JSONB-probed: `content_entities.metadata`, `ingestion_scopes.payload`) / 2-function manifest + live PG 18 proof | `internal/entityread` (`grants_pin_test.go`, `TestEntityReadLive`) |
 | Boot wiring, 30-term `poolbudget` boundary, Wave 5 telemetry reuse, closer order | `cmd/eshu-api/entities_boot_test.go`, `boot_lane_refusal_boot_test.go`, `boot_open_order_test.go` |
 | Live dual-store PG 18 + Neo4j combined parity (`CALL ()` anchor + PG fallback + `#408` + `42501` + flag-OFF control) | `cmd/eshu-api.TestEntitiesCombinedLive` (`live-impact` CI) |
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes,
+so there is no `Transfer-Encoding: chunked` vs `Content-Length` split
+between flag off and flag on: flag off fails closed with the locally
+written `503 backend_unavailable` and flag on serves the locally written
+answer, and a flag change alters status and body, never framing. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (503 with `Content-Length`,
+no transfer coding); this lane's parity tests compare status, headers
+and body through a recorder, which is framing-neutral by design.

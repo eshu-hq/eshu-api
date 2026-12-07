@@ -148,3 +148,15 @@ Before turning `ESHU_API_SERVICES_COMPUTE` or `ESHU_API_SERVICE_INTELLIGENCE_REP
    `eshu-api` PostgreSQL `"services read"` spans, Neo4j graph store spans,
    and (for `#280`) `supply_chain_read` `eshu_api_db_pool_*` gauges /
    `eshu_dp_supply_chain_impact_read_duration_seconds` observations.
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes,
+so there is no `Transfer-Encoding: chunked` vs `Content-Length` split
+between flag off and flag on: flag off fails closed with the locally
+written `503 backend_unavailable` and flag on serves the locally written
+answer, and a flag change alters status and body, never framing. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (503 with `Content-Length`,
+no transfer coding); this lane's parity tests compare status, headers
+and body through a recorder, which is framing-neutral by design.

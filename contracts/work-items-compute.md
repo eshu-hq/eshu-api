@@ -17,3 +17,15 @@
   - Parity excludes three cases: (1) identity store unavailable (`503` + `DecisionUnavailable` row on core vs local answer with zero audit rows); (2) other identity-store error (`401` + denial row on core vs local answer); (3) shared key also issued as a scoped token (scoped principal on core vs shared principal locally).
   - Pre-live-enablement checks before enabling `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`: record on `#69`/`#313` owner acceptance of the carve-out, a read-only check confirming the shared-key hash is absent from the identity token table and `ESHU_SCOPED_TOKENS_FILE`, operator alerting status on `DecisionUnavailable` / `eshu_dp_auth_identity_store_unavailable_total`, and matching `ESHU_QUERY_PROFILE` (`production`/unset) + `ESHU_API_V0_SUNSET_DATE`. See `docs/decisions/work-items-census.md` and `cmd/eshu-api/w8bnarrow_pg_carveout_test.go`.
 - **Live proof (`live-postgres-w8bnarrow-pg`):** `internal/workitemread.TestWorkItemReadGrantsLive` + `cmd/eshu-api.TestWorkItemEvidenceLive` verify least-privilege grants, zero write privileges (`42501`), superuser/read-only refusals, all-14 per-column necessity (`Probe` + `500`), telemetry spans/gauges, and differential parity.
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes,
+so there is no `Transfer-Encoding: chunked` vs `Content-Length` split
+between flag off and flag on: flag off fails closed with the locally
+written `503 backend_unavailable` and flag on serves the locally written
+answer, and a flag change alters status and body, never framing. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (503 with `Content-Length`,
+no transfer coding); this lane's parity tests compare status, headers
+and body through a recorder, which is framing-neutral by design.

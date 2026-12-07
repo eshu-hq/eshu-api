@@ -57,7 +57,11 @@ answers the local 503. The pool is the fourteenth of twenty-two primary-line ter
 
 The declared header delta (`Sunset`, `/api/v1/`) and framing delta
 (`Content-Length`/`Transfer-Encoding`) in `contracts/content-point-reads-wave.md` apply to these
-two routes unchanged. `TestContentSearchFlagChangeAltersOnlyFraming` pins the framing delta for
+two routes unchanged: since ADR-0002 Phase P8 (`#818`) both the flag-off
+503 leg and the flag-on local leg are locally written, so each carries
+`Content-Length` with no `Transfer-Encoding` and a flag change alters
+status and body, never framing.
+`TestContentSearchFlagChangeAltersOnlyFraming` pins the framing delta for
 both, served and subtree rows.
 
 ## Proof

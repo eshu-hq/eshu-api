@@ -99,3 +99,15 @@ locally inside `eshu-api` behind `ESHU_API_VISUALIZATIONS_COMPUTE`
 - Boot carve-out characterization (`TestG2PureMuxDepsAndCarveOutCharacterization`)
   proves an erroring `ScopedTokenResolver` rejects the shared key with `401` on
   `coreLike` while the local mux answers `200` on both `#312` and `#445`.
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes,
+so there is no `Transfer-Encoding: chunked` vs `Content-Length` split
+between flag off and flag on: flag off fails closed with the locally
+written `503 backend_unavailable` and flag on serves the locally written
+answer, and a flag change alters status and body, never framing. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (503 with `Content-Length`,
+no transfer coding); this lane's parity tests compare status, headers
+and body through a recorder, which is framing-neutral by design.

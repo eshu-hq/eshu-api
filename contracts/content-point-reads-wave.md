@@ -130,16 +130,18 @@ standard `404 page not found` on both sides, the local lane with no
 core or library contact.
 
 Declared framing delta (proved by
-`TestContentFlagChangeAltersOnlyFraming`). In this contract "byte for
+`TestContentFlagChangeAltersOnlyFraming` and
+`TestDispatchFallbackFramingIsContentLength`). In this contract "byte for
 byte" covers status, body and every response header except the
 message-framing fields `Content-Length` and `Transfer-Encoding` (`Date`,
-which differs between any two responses, is not compared either). The
-forward flushes as it relays and drops core's length
-(`api/dispatch.go`), so over HTTP/1.1 it answers `Transfer-Encoding:
-chunked` with no `Content-Length`. The local lane does not flush, so
-net/http frames it as it frames core-api's own answer: `Content-Length`
-for small bodies, chunked for large ones. On this axis a flag change
-changes framing and nothing else.
+which differs between any two responses, is not compared either). Since
+ADR-0002 Phase P8 (`#818`) there is no relay leg that flushes as it
+copies (`api/dispatch.go` is the local `503 backend_unavailable`
+fallback): flag off fails closed with a locally written 503 and flag on
+serves the locally written answer, and both legs are single buffered
+writes, so over HTTP/1.1 net/http frames each with `Content-Length` and
+no `Transfer-Encoding`. On this axis a flag change changes status and
+body and nothing else; framing is identical on both sides.
 
 ## Per-family record
 

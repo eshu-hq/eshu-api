@@ -111,6 +111,9 @@ func TestContentFlagChangeAltersOnlyFraming(t *testing.T) {
 			if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
 				t.Fatalf("flag off: core %d, library %d, status %d, want 0/0/503", offCore, offLibrary, off.status)
 			}
+			if len(off.transferEncoding) != 0 || off.contentLength != int64(len(off.body)) {
+				t.Errorf("flag off framing: TransferEncoding %q, ContentLength %d, want none and %d", off.transferEncoding, off.contentLength, len(off.body))
+			}
 			if onCore != 0 || onLibrary != leg.libraryHits {
 				t.Fatalf("flag on: core %d, library %d, want 0 and %d", onCore, onLibrary, leg.libraryHits)
 			}
