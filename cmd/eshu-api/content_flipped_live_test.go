@@ -118,8 +118,8 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 		}
 	})
 
-	t.Run("subtree spellings answer core's 404 on both sides; the lane reaches neither core nor library", func(t *testing.T) {
-		assertContentSubtreeParity(t, bare, off, on, c)
+	t.Run("subtree spellings fail closed flag-off and answer local 404 flag-on with zero core or library contact", func(t *testing.T) {
+		assertContentSubtreeParity(t, bare, off, on, h.reference, c)
 	})
 
 	t.Run("v1 alias matches reference byte-for-byte with neither Deprecation nor Sunset", func(t *testing.T) {

@@ -22,8 +22,9 @@ import (
 // governance audit rows, and table state after every request. Every route
 // must have answered 2xx on the dest at least once, so a harness that
 // denies everything cannot pass. The dest core origin counts calls: none
-// of the G6a requests reaches it, and the flag-off positive control proves
-// the counter fires. Failure output names the case, never a URL beyond the
+// of the G6a requests reaches it, and the flag-off control fails closed
+// locally with 503 backend_unavailable (unconfigured) and zero core
+// contact. Failure output names the case, never a URL beyond the
 // fixture path.
 func TestFixture_AuthG6aDifferential(t *testing.T) {
 	core, calls := failingCore(t)
@@ -73,11 +74,9 @@ func TestFixture_AuthG6aDifferential(t *testing.T) {
 		t.Fatalf("dest contacted core %d times on the G6a routes, want 0", n)
 	}
 	off := api.NewServer(g2FixtureKey)
-	g6aDo(t, off.Handler(""), p.dest.owner, g6aCase(http.MethodPost, "/api/v0/auth/admin/role-assignments", g6aGrantBody(g6aMember, "r-reader"),
+	offAns := g6aDo(t, off.Handler(""), p.dest.owner, g6aCase(http.MethodPost, "/api/v0/auth/admin/role-assignments", g6aGrantBody(g6aMember, "r-reader"),
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
 }
 
 // TestFixture_AuthG6aStoreDown points every dest pool and the reference at

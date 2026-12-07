@@ -20,8 +20,9 @@ import (
 // rows, and table state after every request. Every route must have
 // answered 2xx on the dest at least once, so a harness that denies
 // everything cannot pass. The dest core origin counts calls: none of the
-// G5b requests reaches it, and the flag-off positive control proves the
-// counter fires. The sign-in policy legs (g5bPolicyLegs) pin that the
+// G5b requests reaches it, and the flag-off control fails closed locally
+// with 503 backend_unavailable (unconfigured) and zero core contact. The
+// sign-in policy legs (g5bPolicyLegs) pin that the
 // identity_write role reads the tenant policy: invitation create fails
 // open on a read error. Failure output is redacted: no body secret is
 // printed.
@@ -73,11 +74,9 @@ func TestFixture_AuthG5bDifferential(t *testing.T) {
 		t.Fatalf("dest contacted core %d times on the G5b routes, want 0", n)
 	}
 	off := api.NewServer(g2FixtureKey)
-	g5bDo(t, off.Handler(""), p.dest.owner, g5bCase("/api/v0/auth/local/users/"+g5bTarget+"/disable", `{}`,
+	offAns := g5bDo(t, off.Handler(""), p.dest.owner, g5bCase("/api/v0/auth/local/users/"+g5bTarget+"/disable", `{}`,
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
 }
 
 // TestFixture_AuthG5bStoreDown points every dest pool and the reference at

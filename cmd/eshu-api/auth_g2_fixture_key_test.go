@@ -7,6 +7,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -89,4 +92,60 @@ func g2EmptyKeyDest(t *testing.T, core string, env map[string]string) (http.Hand
 		t.Fatal("flag-on boot returned no library holder")
 	}
 	return srv.Handler(""), lib.g2 != nil
+}
+
+// assertAuthFlagOffFailClosed pins P8 zero-relay semantics for a flag-OFF auth
+// control request: the server fails closed locally with 503 backend_unavailable
+// (reason unconfigured) and never contacts core.
+func assertAuthFlagOffFailClosed(t *testing.T, status int, body string, coreCalls *atomic.Int64) {
+	t.Helper()
+	if status != http.StatusServiceUnavailable || !strings.Contains(body, "backend_unavailable") || !strings.Contains(body, "unconfigured") {
+		t.Fatalf("flag-off control = %d %q, want 503 backend_unavailable (unconfigured)", status, body)
+	}
+	if n := coreCalls.Load(); n != 0 {
+		t.Fatalf("flag-off control reached core %d times, want 0", n)
+	}
+}
+
+// TestAuthGFlagOffControlsFailClosed pins that every auth-G2..G7a differential
+// fixture's flag-OFF control route fails closed locally with 503
+// backend_unavailable (unconfigured) and zero core contact under P8 zero-relay
+// semantics, without requiring a live PostgreSQL cluster.
+func TestAuthGFlagOffControlsFailClosed(t *testing.T) {
+	t.Parallel()
+
+	_, calls := failingCore(t)
+	h := api.NewServer(g2FixtureKey).Handler("")
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		apply  func(*http.Request)
+	}{
+		{"G2", http.MethodGet, "/api/v0/auth/profile", "", bearer(g2FixtureKey)},
+		{"G3", http.MethodGet, "/api/v0/auth/admin/roles", "", bearer(g2FixtureKey)},
+		{"G4", http.MethodGet, "/api/v0/auth/local/api-tokens", "", bearer(g2FixtureKey)},
+		{"G5a", http.MethodPost, g5aLoginPath, g5aLoginBody("g5a-nobody", g5aPassword, "", ""), g5aNoCred},
+		{"G5b", http.MethodPost, "/api/v0/auth/local/users/" + g5bTarget + "/disable", `{}`, bearer(g2FixtureKey)},
+		{"G6a", http.MethodPost, "/api/v0/auth/admin/role-assignments", g6aGrantBody(g6aMember, "r-reader"), bearer(g2FixtureKey)},
+		{"G6b", http.MethodPost, "/api/v0/auth/admin/provider-configs/" + g6bSeed + "/disable", `{}`, bearer(g2FixtureKey)},
+		{"G6c", http.MethodGet, "/api/v0/auth/admin/provider-configs", "", bearer(g2FixtureKey)},
+		{"G6d", http.MethodPost, g6dTestPath(g6dOIDC), `{}`, bearer(g2FixtureKey)},
+		{"G7a", http.MethodGet, g7aBase + "/metadata", "", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			if tc.apply != nil {
+				tc.apply(req)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			assertAuthFlagOffFailClosed(t, rec.Code, rec.Body.String(), calls)
+		})
+	}
 }

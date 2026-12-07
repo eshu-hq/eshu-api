@@ -50,18 +50,21 @@ func withoutDeprecation(answer contentAnswer) contentAnswer {
 	return answer
 }
 
-// assertContentSubtreeParity pins the subtree spellings: bare, flag-off,
-// and flag-on all answer core's standard 404 locally with zero core and
-// zero library contact.
-func assertContentSubtreeParity(t *testing.T, bare, off, on *contentDest, c contentOpCorpus) {
+// assertContentSubtreeParity pins the subtree spellings under P8 zero-relay
+// semantics: bare and flag-off fail closed locally with 503 unconfigured
+// (zero core and zero library contact) and match each other, while flag-on
+// answers core's standard 404 locally matching the reference chain with zero
+// core and zero library contact.
+func assertContentSubtreeParity(t *testing.T, bare, off, on *contentDest, reference http.Handler, c contentOpCorpus) {
 	t.Helper()
 	body := c.cases[0].body
+	refChain := coreAPIChain(reference, api.DefaultV0Sunset)
 	for _, path := range contentSubtreePaths(c.route) {
 		want, bareCore, bareLibrary := bare.serve(contentLivePost(path, body))
 		gotOff, offCore, offLibrary := off.serve(contentLivePost(path, body))
 		gotOn, onCore, onLibrary := on.serve(contentLivePost(path, body))
-		if bareCore != 0 || bareLibrary != 0 || want.status != http.StatusNotFound || want.body != "404 page not found\n" {
-			t.Errorf("no-wiring POST %s = %d %q (core %d lib %d), want local 404", path, want.status, want.body, bareCore, bareLibrary)
+		if bareCore != 0 || bareLibrary != 0 || want.status != http.StatusServiceUnavailable || !strings.Contains(want.body, "unconfigured") {
+			t.Errorf("no-wiring POST %s = %d %q (core %d lib %d), want local 503 unconfigured", path, want.status, want.body, bareCore, bareLibrary)
 		}
 		if offCore != 0 || offLibrary != 0 {
 			t.Errorf("OFF POST %s: core %d library %d, want 0/0", path, offCore, offLibrary)
@@ -69,11 +72,12 @@ func assertContentSubtreeParity(t *testing.T, bare, off, on *contentDest, c cont
 		if d := diffContentAnswers(gotOff, want); d != "" {
 			t.Errorf("OFF POST %s differs from no wiring: %s", path, d)
 		}
-		if onCore != 0 || onLibrary != 0 {
-			t.Errorf("ON POST %s: core %d library %d, want neither", path, onCore, onLibrary)
+		if onCore != 0 || onLibrary != 0 || gotOn.status != http.StatusNotFound || gotOn.body != "404 page not found\n" {
+			t.Errorf("ON POST %s = %d %q (core %d lib %d), want local 404 with zero contact", path, gotOn.status, gotOn.body, onCore, onLibrary)
 		}
-		if d := diffContentAnswers(gotOn, gotOff); d != "" {
-			t.Errorf("ON POST %s differs from OFF: %s", path, d)
+		refWant := contentAnswerOf(serveContentLive(refChain, contentLivePost(path, body)))
+		if d := diffContentAnswers(gotOn, refWant); d != "" {
+			t.Errorf("ON POST %s differs from reference: %s", path, d)
 		}
 		assertContentV0Deprecation(t, "ON", path, gotOn)
 	}

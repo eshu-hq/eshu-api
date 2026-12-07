@@ -117,7 +117,8 @@ func g5aGatedCases() []g4Case {
 // at least once (login, rotate, and break-glass 200, begin 201, confirm
 // 204), so a harness that denies everything cannot pass. The dest core
 // origin counts calls: none of the G5a requests reaches it, and the
-// flag-off positive control proves the counter fires.
+// flag-off control fails closed locally with 503 backend_unavailable
+// (unconfigured) and zero core contact.
 func TestFixture_AuthG5aDifferential(t *testing.T) {
 	core, calls := failingCore(t)
 	p := newG5aPair(t, core.URL)
@@ -172,10 +173,8 @@ func TestFixture_AuthG5aDifferential(t *testing.T) {
 		t.Fatalf("dest contacted core %d times on the G5a routes, want 0", n)
 	}
 	off := api.NewServer(g2FixtureKey)
-	g4Raw(off.Handler(""), g5aPost("control", g5aLoginPath, g5aLoginBody("g5a-nobody", g5aPassword, "", ""), g5aNoCred))
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	offRec := g4Raw(off.Handler(""), g5aPost("control", g5aLoginPath, g5aLoginBody("g5a-nobody", g5aPassword, "", ""), g5aNoCred))
+	assertAuthFlagOffFailClosed(t, offRec.Code, offRec.Body.String(), calls)
 }
 
 // TestFixture_AuthG5aStoreDown points every dest pool and the reference at

@@ -194,10 +194,13 @@ func normalizeContentBody(body string) string {
 	return contentCorrelation.ReplaceAllString(body, contentCorrelationZ)
 }
 
-// normalizeContentHeaders drops Date and zeroes Server-Timing durations.
+// normalizeContentHeaders drops Date and X-Correlation-Id (which api.Server
+// echoes or mints on every response while the standalone reference mux does
+// not) and zeroes Server-Timing durations.
 func normalizeContentHeaders(h http.Header) http.Header {
 	out := h.Clone()
 	out.Del("Date")
+	out.Del("X-Correlation-Id")
 	for i, v := range out.Values("Server-Timing") {
 		out["Server-Timing"][i] = contentTimingDur.ReplaceAllString(v, "dur=0")
 	}
@@ -280,4 +283,41 @@ func libraryOver(t *testing.T, pool *sql.DB, embedder string) http.Handler {
 		t.Fatalf("buildContentMux(%q): %v", embedder, err)
 	}
 	return mux
+}
+
+// TestContentNormalizeHeadersDropsCorrelationID pins that
+// normalizeContentHeaders drops api.Server's X-Correlation-Id header (along
+// with Date and Server-Timing durations) so ON responses from api.Server match
+// standalone coreserve reference answers without hiding real header diffs.
+func TestContentNormalizeHeadersDropsCorrelationID(t *testing.T) {
+	t.Parallel()
+
+	onRec := httptest.NewRecorder()
+	onRec.Header().Set("Content-Type", "application/json; charset=utf-8")
+	onRec.Header().Set("Deprecation", "true")
+	onRec.Header().Set("Sunset", "Wed, 31 Dec 2026 00:00:00 GMT")
+	onRec.Header().Set("X-Correlation-Id", contentDestCorrelationID)
+	onRec.Header().Set("Date", "Mon, 07 Dec 2026 00:00:00 GMT")
+	onRec.Header().Set("Server-Timing", "content;dur=12.3")
+	onRec.WriteHeader(http.StatusOK)
+	_, _ = onRec.WriteString(`{"ok":true}`)
+
+	refRec := httptest.NewRecorder()
+	refRec.Header().Set("Content-Type", "application/json; charset=utf-8")
+	refRec.Header().Set("Deprecation", "true")
+	refRec.Header().Set("Sunset", "Wed, 31 Dec 2026 00:00:00 GMT")
+	refRec.Header().Set("Server-Timing", "content;dur=4.5")
+	refRec.WriteHeader(http.StatusOK)
+	_, _ = refRec.WriteString(`{"ok":true}`)
+
+	got, want := contentAnswerOf(onRec), contentAnswerOf(refRec)
+	if d := diffContentAnswers(got, want); d != "" {
+		t.Fatalf("ON vs reference differed only by X-Correlation-Id/Date/Server-Timing dur, got diff: %s", d)
+	}
+
+	// Negative control: a real header difference must still fail diffContentAnswers.
+	onRec.Header().Set("X-Content-Type-Options", "nosniff")
+	if d := diffContentAnswers(contentAnswerOf(onRec), want); d == "" {
+		t.Fatal("diffContentAnswers missed X-Content-Type-Options mismatch")
+	}
 }

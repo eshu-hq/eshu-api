@@ -97,8 +97,9 @@ func g7aRunACS(t *testing.T, h http.Handler, owner *sql.DB, idp *g7aIdP, leg g7a
 //
 // The success legs must succeed on the dest, so a harness that denies
 // everything cannot pass. The dest core origin counts calls: none of the
-// SAML requests reaches it, and the flag-off positive control proves the
-// counter fires. Failure output is redacted.
+// SAML requests reaches it, and the flag-off control fails closed locally
+// with 503 backend_unavailable (unconfigured) and zero core contact.
+// Failure output is redacted.
 func TestFixture_AuthG7aDifferential(t *testing.T) {
 	core, calls := failingCore(t)
 	p := newG7aPair(t, core.URL)
@@ -187,10 +188,8 @@ func TestFixture_AuthG7aDifferential(t *testing.T) {
 		t.Fatalf("dest contacted core %d times on the SAML routes, want 0", n)
 	}
 	off := api.NewServer(g2FixtureKey)
-	g7aRaw(off.Handler(""), g7aCase{method: http.MethodGet, path: g7aBase + "/metadata"})
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	offRec := g7aRaw(off.Handler(""), g7aCase{method: http.MethodGet, path: g7aBase + "/metadata"})
+	assertAuthFlagOffFailClosed(t, offRec.Code, offRec.Body.String(), calls)
 }
 
 // TestFixture_AuthG7aStoreDown points every dest pool and the reference at

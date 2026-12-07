@@ -211,8 +211,9 @@ func diffG2(got, want g2Answer) string {
 // database and requires identical status, observable headers, body, and
 // governance audit rows. The success legs must actually succeed, so a
 // harness that 401s everything cannot pass. The dest core origin
-// counts calls: it must see none, and the flag-off positive control
-// proves the counter fires.
+// counts calls: neither the flag-on dest nor the flag-off control
+// reaches it, and the flag-off control fails closed locally with 503
+// backend_unavailable (unconfigured).
 func TestFixture_AuthG2Differential(t *testing.T) {
 	f := newG2Fixture(t)
 	core, calls := failingCore(t)
@@ -268,10 +269,8 @@ func TestFixture_AuthG2Differential(t *testing.T) {
 		t.Fatalf("dest contacted core %d times, want 0", n)
 	}
 	off := api.NewServer(g2FixtureKey)
-	g2Do(t, off.Handler(""), f.owner, "/api/v0/auth/profile", g2Case{name: "control", apply: bearer(g2FixtureKey)})
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane reached core %d times, want 1", n)
-	}
+	offAns := g2Do(t, off.Handler(""), f.owner, "/api/v0/auth/profile", g2Case{name: "control", apply: bearer(g2FixtureKey)})
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
 }
 
 // g2StoreDownExpects503 reports whether credential class c presents a

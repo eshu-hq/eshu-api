@@ -20,8 +20,9 @@ import (
 // body, governance audit rows, and table state after every request. Every
 // route must have answered 2xx on the dest at least once, so a harness
 // that denies everything cannot pass. The dest core origin counts calls:
-// none of the G4 requests reaches it, and the flag-off positive control
-// proves the counter fires.
+// none of the G4 requests reaches it, and the flag-off control fails
+// closed locally with 503 backend_unavailable (unconfigured) and zero
+// core contact.
 func TestFixture_AuthG4Differential(t *testing.T) {
 	core, calls := failingCore(t)
 	p := newG4Pair(t, core.URL)
@@ -70,13 +71,11 @@ func TestFixture_AuthG4Differential(t *testing.T) {
 		t.Fatalf("dest contacted core %d times on the G4 routes, want 0", n)
 	}
 	off := api.NewServer(g2FixtureKey)
-	g4Do(t, off.Handler(""), p.dest.owner, g4Case{
+	offAns := g4Do(t, off.Handler(""), p.dest.owner, g4Case{
 		name: "control", method: http.MethodGet,
 		path: "/api/v0/auth/local/api-tokens", apply: bearer(g2FixtureKey),
 	})
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
 }
 
 // TestFixture_AuthG4StoreDown points every dest pool and the reference at
