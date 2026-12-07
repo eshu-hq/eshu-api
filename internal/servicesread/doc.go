@@ -56,7 +56,8 @@
 // coreserve.MountServiceIntelligenceReport (coreserve v0.9.3) behind its own
 // dark flag (ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE), sharing this pool
 // for entity enrichment + durable incident evidence alongside supplyread for
-// durable supply-chain impact aggregates (zero extra poolbudget terms).//
+// durable supply-chain impact aggregates (zero extra poolbudget terms).
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

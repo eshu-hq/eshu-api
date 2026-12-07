@@ -289,6 +289,11 @@ func TestProbeQueryChecksExcessPrivilege(t *testing.T) {
 		"pg_has_role('pg_read_all_data', 'MEMBER')",
 		"pg_has_role('pg_write_server_files', 'MEMBER')",
 		"pg_has_role('pg_execute_server_program', 'MEMBER')",
+		"'role rolsuper'",
+		"'role rolcreaterole'",
+		"'role rolcreatedb'",
+		"'role rolreplication'",
+		"'role rolbypassrls'",
 	} {
 		if !strings.Contains(probeQuery, want) {
 			t.Errorf("probeQuery lacks excess check %q", want)

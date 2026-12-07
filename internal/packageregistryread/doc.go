@@ -54,7 +54,8 @@
 // TestPackageRegistryCombinedLive (live-impact) boots eshu-api over
 // both live stores across all seven package-registry routes (#248-#254).
 // Remaining non-blocking deferrals are tracked in
-// docs/decisions/package-registry-census.md.//
+// docs/decisions/package-registry-census.md.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

@@ -30,7 +30,8 @@
 //     privileges, zero eshu_schema_migrations requirement).
 //   - Telemetry: pool metrics label "replatforming_read", store read span
 //     name "replatforming read", connect-failure counter keyed by closed
-//     adminwrite.ConnectReason without echoing DSN text.//
+//     adminwrite.ConnectReason without echoing DSN text.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

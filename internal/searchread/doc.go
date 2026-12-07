@@ -38,7 +38,8 @@
 //     never reads eshu_schema_migrations. grants_pin_test.go SHA-256 pins the 37
 //     upstream search, embedder runtime, router adapter, postgres search store,
 //     and core table/partition DDL migration files at the pinned go/coreserve
-//     version so module bumps fail here until re-censused.//
+//     version so module bumps fail here until re-censused.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

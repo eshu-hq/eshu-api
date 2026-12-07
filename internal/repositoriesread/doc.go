@@ -79,7 +79,8 @@
 //     non-repositories handlers run over the same DB handle).
 //     Grants covers only the 11 D4 repositories/catalog legs plus
 //     the story single named in grants.go; it is not a general
-//     content-read role, and no other lane may ride this pool.//
+//     content-read role, and no other lane may ride this pool.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

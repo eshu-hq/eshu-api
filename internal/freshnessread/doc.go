@@ -15,7 +15,8 @@
 //   - strict redaction of DSN credentials in errors, fmt formatting, JSON
 //     marshaling, and structured logs; and
 //   - catalog OID-based schema and privilege probing before exposing read
-//     readiness.//
+//     readiness.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

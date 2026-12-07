@@ -40,7 +40,8 @@
 // Pool budget: DefaultMaxConns = 2 (internal/poolbudget: nineteenth term
 // via Wave 2 reservePrimaryLinePool; 71 of 124 per replica across all
 // twenty-two primary-line consumers, 53 spare, 894 of 1000 on 1+1
-// replicas, 965 of 1000 on 2+1 replicas on ops-qa).//
+// replicas, 965 of 1000 on 2+1 replicas on ops-qa).
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

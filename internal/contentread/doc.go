@@ -59,7 +59,8 @@
 // 965 of 1000 on 2+1 replicas; ops-prod remains uncensused). Live
 // enablement of content
 // flags still waits on the deployed boot probe and the ruled latency
-// and pool-sizing harness run on the deployed build.//
+// and pool-sizing harness run on the deployed build.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

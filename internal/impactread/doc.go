@@ -65,7 +65,8 @@
 //     general content-read role, and no other lane may ride this
 //     pool. grants_pin_test.go digest-pins the census sources,
 //     so a core edit to any censused leg fails here until the
-//     closure is re-censused.//
+//     closure is re-censused.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

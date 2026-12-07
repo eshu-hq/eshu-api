@@ -44,7 +44,8 @@
 //     queries eshu_schema_migrations. grants_pin_test.go digest-pins
 //     every core file the census rests on and asserts the parent and
 //     coreserve module versions by name, so any bump or edit fails a
-//     test here until the legs are re-censused.//
+//     test here until the legs are re-censused.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

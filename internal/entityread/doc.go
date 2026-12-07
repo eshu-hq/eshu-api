@@ -29,7 +29,8 @@
 // omitting content_files.content, content_files.content_lower, and
 // eshu_schema_migrations. Probe judges the manifest in one catalog
 // query (including pg_catalog.jsonb checks on metadata and payload)
-// without probing eshu_schema_migrations.//
+// without probing eshu_schema_migrations.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

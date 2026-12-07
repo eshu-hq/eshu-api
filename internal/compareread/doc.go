@@ -47,7 +47,8 @@
 // incompatible (see the excess paragraph below). The manifest names exactly 8 columns on
 // 1 table (public.content_files, explicitly omitting content_lower) and
 // zero SQL functions. The graph legs ride the shared graphread
-// QueryRunner, not this pool.//
+// QueryRunner, not this pool.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

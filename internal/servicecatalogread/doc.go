@@ -41,7 +41,8 @@
 //     USAGE on schema public. Probe validates both fact_records.payload
 //     and ingestion_scopes.payload as pg_catalog.jsonb and never queries
 //     eshu_schema_migrations. grants_pin_test.go digest-pins every core
-//     file the census rests on.//
+//     file the census rests on.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

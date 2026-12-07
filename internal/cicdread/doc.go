@@ -21,7 +21,8 @@
 // eshu_api_cicd_read plus schema USAGE on public, with zero views, zero
 // custom SQL functions, zero Neo4j access, and zero eshu_schema_migrations
 // probes. Probe checks every row in one world-readable pg_catalog OID
-// query and classifies the schema as compatible, incompatible, or absent.//
+// query and classifies the schema as compatible, incompatible, or absent.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

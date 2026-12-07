@@ -203,11 +203,19 @@ func TestProbeQueryChecksExcessPrivilege(t *testing.T) {
 		"has_table_privilege(rel.relid, 'TRUNCATE')",
 		"has_table_privilege(rel.relid, 'MAINTAIN')",
 		"has_column_privilege(rel.relid, ea.attnum, 'INSERT')",
+		"has_column_privilege(rel.relid, ea.attnum, 'UPDATE')",
 		"pg_has_role(rel.relowner, 'MEMBER')",
 		"has_schema_privilege(n.oid, 'CREATE')",
 		"pg_catalog.pg_roles",
 		"pg_has_role('pg_write_all_data', 'MEMBER')",
 		"pg_has_role('pg_read_all_data', 'MEMBER')",
+		"pg_has_role('pg_write_server_files', 'MEMBER')",
+		"pg_has_role('pg_execute_server_program', 'MEMBER')",
+		"'role rolsuper'",
+		"'role rolcreaterole'",
+		"'role rolcreatedb'",
+		"'role rolreplication'",
+		"'role rolbypassrls'",
 	} {
 		if !strings.Contains(probeQuery, want) {
 			t.Errorf("probeQuery lacks excess check %q", want)

@@ -307,10 +307,19 @@ probes non-compatible and leaves *all* store-backed supply
 routes — the L-ADV advisory reads included, not only the three
 container-image routes — on the local 503 (the static scanner
 route still serves) until the role is re-granted and the
-process restarted. The probe is at-least: it proves the role
-holds every census grant, so excess grants boot `compatible`;
-least-privilege exactness is the provisioning instruction, not
-a probe verdict.
+process restarted. The probe is at-least only on sufficiency: it proves
+the role holds every census grant, but it is not at-least on
+destructive or uncensused privilege (#709) — table or column
+INSERT, UPDATE, DELETE, TRUNCATE, or MAINTAIN on a census
+table, census-table owner membership, schema CREATE, an
+elevated role attribute, or membership in pg_write_all_data,
+pg_read_all_data, pg_write_server_files, or
+pg_execute_server_program, held directly or through any member
+role, probes incompatible naming the excess, so an
+already-provisioned role holding any of those now leaves the
+lane on the local 503 until it is re-censused and the process
+restarted; least-privilege exactness on those axes is a probe
+verdict, not only a provisioning instruction.
 
 Proofs: the seam matrix and RouteClaims
 (`api/supplychain_container_compute_test.go`), hermetic
@@ -701,10 +710,18 @@ any fact kind. Suppression-only holds one level up: dest hands
 the pool only to core's store (the writer mux builds the
 suppression mutation store from CoreServeDeps.DB and no other),
 so the only statements the role ever serves are the Upsert
-transaction's. The boot probe is at-least: it proves the role
-holds every census grant (sufficiency), so a role carrying
-excess grants still boots compatible; least-privilege exactness
-is the provisioning instruction, not a probe verdict.
+transaction's. The boot probe is at-least only on sufficiency: it
+proves the role holds every census grant, but it is not
+at-least on destructive or uncensused privilege (#709) —
+DELETE or TRUNCATE on a census table, INSERT or UPDATE on a
+non-census column, census-table owner membership, schema
+CREATE, an elevated role attribute, or a predefined
+escalation-role membership probes incompatible naming the
+excess (the census INSERT/UPDATE/SELECT columns are never
+excess), so an already-provisioned role holding any of those
+now leaves the upsert on the local 503 until it is re-censused
+and the process restarted; least-privilege exactness on those
+axes is a probe verdict, not only a provisioning instruction.
 
 Grant census, derived live from the Upsert transaction only
 (`postgres.VulnerabilitySuppressionStore.Upsert` and helpers at

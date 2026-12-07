@@ -45,7 +45,8 @@
 //     verdicts. grants_pin_test.go pins the pinned
 //     parent the census was taken against, so a coreserve bump
 //     fails a test here until the SQL is re-censused — the
-//     failureread vocabulary-pin approach.//
+//     failureread vocabulary-pin approach.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

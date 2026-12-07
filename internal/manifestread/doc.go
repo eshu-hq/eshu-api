@@ -47,7 +47,8 @@
 //     presence, privilege, and minimal-shape probe over pg_catalog OID
 //     joins with compatible, incompatible, and absent verdicts.
 //     grants_pin_test.go digest-pins every core file the census rests on
-//     and asserts the parent and coreserve module versions by name.//
+//     and asserts the parent and coreserve module versions by name.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

@@ -104,8 +104,10 @@ type Report struct {
 // statement (#709), with the writer variant: the census
 // INSERT/UPDATE/SELECT columns are the lane's purpose and are never
 // excess, so INSERT and UPDATE count only on non-census columns of a
-// census table (a table-level grant surfaces there through
-// has_column_privilege), alongside per-table DELETE and TRUNCATE,
+// census table (a table-level grant surfaces only on a census table
+// that carries a column outside its INSERT/UPDATE census; a fully
+// write-censused table such as fact_records does not), alongside
+// per-table DELETE and TRUNCATE,
 // census-table owner membership, per census schema CREATE, and the
 // nine constant role rows (five pg_roles attributes over the member
 // closure, fail-closed, and four predefined escalation-role

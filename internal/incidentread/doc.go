@@ -43,7 +43,8 @@
 //     container_image_identity_current_supports (requiring relkind IN ('r','p')
 //     on all other tables). grants_pin_test.go digest-pins every core file
 //     the census rests on and asserts the parent and coreserve module versions
-//     by name.//
+//     by name.
+//
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
 // TRUNCATE, or MAINTAIN on a census table, membership in a census

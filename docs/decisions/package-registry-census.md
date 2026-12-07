@@ -215,7 +215,9 @@ Neo4j has now been added and wired into CI:
 Whether `ResolveExactForAccess` reaches a Content read for a
 `repository_id` selector under the shared key, and the Content
 grant columns that read would need. The vehicle grants name none:
-the probe is at-least and additive, so the #248 leaf adds those
+the probe is at-least on sufficiency (not on destructive
+or uncensused privilege, #709) and additive on the census,
+so the #248 leaf adds those
 columns to `internal/packageregistryread.Grants` and re-pins if its
 census finds a Content read. Until then `correlations` and
 `dependency-chains` must not flip.
