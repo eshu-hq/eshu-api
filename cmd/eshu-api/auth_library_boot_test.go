@@ -111,12 +111,7 @@ func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 	if lib == nil || lib.wiring == nil || lib.wiring.BrowserSessions == nil || lib.wiring.AuthProviders == nil {
 		t.Fatalf("applyAuthCompute() flag on holder = %+v, want the library wiring built", lib)
 	}
-	if !strings.Contains(logs, "library auth wiring built") || strings.Count(logs, "library auth wiring built") != 1 {
-		t.Fatalf("flag on logs = %q, want one library-wiring info line", logs)
-	}
-	if !strings.Contains(logs, "level=INFO") || !strings.Contains(logs, "auth_keyring=configured") {
-		t.Fatalf("flag on logs = %q, want level=INFO and auth_keyring=configured", logs)
-	}
+	requireLibraryAuthBootLogLine(t, logs, "level=INFO", "configured")
 	read := map[string]bool{}
 	for _, key := range spy.keys() {
 		read[key] = true
@@ -144,8 +139,28 @@ func TestApplyAuthComputeOnUnsetDEKBuildsDegradedWiring(t *testing.T) {
 	if lib == nil || lib.wiring == nil || lib.wiring.BrowserSessions == nil || lib.wiring.AuthProviders == nil {
 		t.Fatalf("applyAuthCompute() flag on unset DEK holder = %+v, want library wiring built", lib)
 	}
-	if !strings.Contains(logs, "library auth wiring built") || !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "auth_keyring=nil_degraded") {
-		t.Fatalf("unset DEK logs = %q, want level=WARN with auth_keyring=nil_degraded", logs)
+	requireLibraryAuthBootLogLine(t, logs, "level=WARN", "nil_degraded")
+}
+
+// requireLibraryAuthBootLogLine locates the single boot log record
+// containing "library auth wiring built" and asserts both its level
+// and auth_keyring attribute on that exact line (preventing unrelated
+// wave-unmounted WARN lines from masking a downgraded boot level).
+func requireLibraryAuthBootLogLine(t *testing.T, logs, wantLevel, wantKeyring string) {
+	t.Helper()
+	var matches []string
+	for _, line := range strings.Split(logs, "\n") {
+		if strings.Contains(line, "library auth wiring built") {
+			matches = append(matches, line)
+		}
+	}
+	if len(matches) != 1 {
+		t.Fatalf("found %d \"library auth wiring built\" log lines, want 1; full logs:\n%s", len(matches), logs)
+	}
+	line := matches[0]
+	wantAttr := "auth_keyring=" + wantKeyring
+	if !strings.Contains(line, wantLevel) || !strings.Contains(line, wantAttr) {
+		t.Fatalf("boot log line = %q, want %q and %q on that line", line, wantLevel, wantAttr)
 	}
 }
 

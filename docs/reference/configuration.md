@@ -1003,8 +1003,10 @@ nothing; the live flip is its own change.
   itself. Its handlers write the identity write pool; it judges every
   credential on the same chain as the G2 reads (session pool); the routes
   that audit append through the audit pool. The setup steps open the
-  sealed bootstrap credential with `ESHU_AUTH_SECRET_ENC_KEY`, the key
-  the wiring already requires. Nothing reaches core. The answers are the
+  sealed bootstrap credential with `ESHU_AUTH_SECRET_ENC_KEY` (optional
+  with the flag on under `v0.9.7 / #12273`; unset starts degraded with
+  `auth_keyring=nil_degraded` and secret-backed setup steps fail closed
+  until configured — see the DEK bullet above). Nothing reaches core. The answers are the
   library's bytes, unchanged, under the same write budget as the G4
   routes: a late `2xx` passes through unchanged (an invitation or
   break-glass code, the setup recovery codes and session are shown only
@@ -1094,8 +1096,10 @@ own change.
   credential on the same chain as the G2 reads (session pool); every
   route appends its audit row through the audit pool. Create and update
   seal the client secret or SP signing material with
-  `ESHU_AUTH_SECRET_ENC_KEY`, the key the wiring already requires, so a
-  secret sealed here opens on core with the same key. Nothing reaches
+  `ESHU_AUTH_SECRET_ENC_KEY` (optional with the flag on under
+  `v0.9.7 / #12273`; unset starts degraded with `auth_keyring=nil_degraded`
+  and provider-secret writes fail closed until configured — see the DEK
+  bullet above), so a secret sealed here opens on core with the same key. Nothing reaches
   core. The answers are the library's bytes, unchanged, under the same
   write budget as the G4 routes: a late `2xx` passes through unchanged,
   and any other late answer is the outcome-unknown `503`.
