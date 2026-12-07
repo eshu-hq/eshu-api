@@ -29,8 +29,8 @@ var entityParityLegs = []struct {
 	target string
 	body   string
 }{
-	{"POST /api/v0/entities/resolve", http.MethodPost, "/api/v0/entities/resolve", `{"name":"handleWire","entity_type":"Function"}`},
-	{"POST /api/v0/entities/resolve", http.MethodPost, "/api/v0/entities/resolve", `{"name":"handleWire","entity_type":"Function","repo_id":"repo_1"}`},
+	{"POST /api/v0/entities/resolve", http.MethodPost, "/api/v0/entities/resolve", `{"name":"handleWire","type":"Function"}`},
+	{"POST /api/v0/entities/resolve", http.MethodPost, "/api/v0/entities/resolve", `{"name":"handleWire","type":"Function","repo_id":"repo_1"}`},
 	{"GET /api/v0/entities/{entity_id}/context", http.MethodGet, "/api/v0/entities/ent_1/context", ""},
 	{"GET /api/v0/investigations/services/{service_name}", http.MethodGet, "/api/v0/investigations/services/payments", ""},
 	{"GET /api/v0/workloads/{workload_id}/context", http.MethodGet, "/api/v0/workloads/wl_1/context", ""},

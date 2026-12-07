@@ -46,9 +46,12 @@ func TestFixture_AuthG5bReadYourWrites(t *testing.T) {
 		t.Fatalf("the accepted user is not disabled after the 204")
 	}
 
-	for _, path := range []string{"/api/v0/auth/setup/claim", "/api/v0/auth/setup/admin"} {
-		if rec := g4Raw(dest, g5bCase(path, g5bSetupBody(g5bSetupPassword), none)); rec.Code != http.StatusOK {
-			t.Fatalf("POST %s = %d, want 200", path, rec.Code)
+	for _, step := range []struct{ path, body string }{
+		{"/api/v0/auth/setup/claim", g5bSetupBody(g5bSetupPassword)},
+		{"/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword)},
+	} {
+		if rec := g4Raw(dest, g5bCase(step.path, step.body, none)); rec.Code != http.StatusOK {
+			t.Fatalf("POST %s = %d, want 200", step.path, rec.Code)
 		}
 	}
 	wizard := g5bSetupMFA(t, g4Raw(dest, g5bCase("/api/v0/auth/setup/mfa", g5bSetupBody(g5bSetupPassword), none)))

@@ -73,7 +73,7 @@ func contentPHPConfigCases() []contentDifferentialCase {
 		ok(`{` + mem + `,"limit":0}`),
 		ok(`{` + mem + `,"limit":1}`),
 		ok(`{` + mem + `,"limit":200}`),
-		ok(`{` + mem + `,"extra":true}`),
+		bad(`{` + mem + `,"extra":true}`),
 		ok(`{"directive":"no_such_directive"}`),
 		ok(`{"directive":"` + strings.Repeat("d", 128) + `"}`),
 		ok(`{"mode":"mod_php"}`),

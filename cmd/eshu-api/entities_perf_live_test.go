@@ -138,7 +138,7 @@ func runEntitiesHighCardinalityLive(
 			name:   "resolve_repo_scoped_200",
 			method: http.MethodPost,
 			target: "/api/v0/entities/resolve",
-			body:   fmt.Sprintf(`{"name":%q,"entity_type":"Function","repo_id":%q}`, seed.hotFnName, seed.hotRepoID),
+			body:   fmt.Sprintf(`{"name":%q,"type":"Function","repo_id":%q}`, seed.hotFnName, seed.hotRepoID),
 		},
 		{
 			name:   "resolve_name_first_200",

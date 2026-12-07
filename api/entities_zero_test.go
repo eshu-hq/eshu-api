@@ -20,7 +20,7 @@ type entitiesRouteTarget struct {
 }
 
 var entitiesRouteTargets = []entitiesRouteTarget{
-	{http.MethodPost, "/api/v0/entities/resolve", `{"name":"handleWire","entity_type":"Function"}`},
+	{http.MethodPost, "/api/v0/entities/resolve", `{"name":"handleWire","type":"Function"}`},
 	{http.MethodGet, "/api/v0/entities/ent-1/context", ""},
 }
 

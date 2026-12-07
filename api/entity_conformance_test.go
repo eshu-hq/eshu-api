@@ -101,7 +101,7 @@ func TestEntityWaveAheadOfRelay(t *testing.T) {
 			var req *http.Request
 			if entry.Method == http.MethodPost {
 				req = authedRequest(http.MethodPost, target)
-				body := `{"name":"handleWire","entity_type":"Function"}`
+				body := `{"name":"handleWire","type":"Function"}`
 				req.Body = io.NopCloser(strings.NewReader(body))
 				req.ContentLength = int64(len(body))
 				req.Header.Set("Content-Type", "application/json")

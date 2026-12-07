@@ -97,7 +97,7 @@ func TestFixture_AuthG5bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	run("/api/v0/auth/local/users/"+g5bTarget+"/disable", `{}`, shared)
 	run("/api/v0/auth/setup/claim", g5bSetupBody("g5b-canary-wrong-pw"), none)
 	run("/api/v0/auth/setup/claim", g5bSetupBody(g5bSetupPassword), none)
-	run("/api/v0/auth/setup/admin", g5bSetupBody(g5bSetupPassword), none)
+	run("/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword), none)
 	mfa := run("/api/v0/auth/setup/mfa", g5bSetupBody(g5bSetupPassword), none)
 	wizard := g5bSetupMFA(t, mfa)
 	canaries = append(canaries, wizard.codes...)

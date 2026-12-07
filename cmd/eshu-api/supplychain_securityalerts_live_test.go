@@ -402,7 +402,7 @@ func requireSecurityAlertsLeastPrivilege(t *testing.T, db *retireLiveDB, r liveR
 	}
 	denied := []string{
 		`SELECT stable_fact_key FROM fact_records`,
-		`SELECT collector_kind FROM ingestion_scopes`,
+		`SELECT parent_scope_id FROM ingestion_scopes`,
 		`SELECT trigger_kind FROM scope_generations`,
 		`SELECT mode FROM collector_instances`,
 		`SELECT last_failure_message FROM workflow_work_items`,

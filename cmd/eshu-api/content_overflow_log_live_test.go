@@ -72,28 +72,37 @@ func TestContentOverflowScanSeesNumbers(t *testing.T) {
 }
 
 // contentPointOverflowRequests send a number past int4 to every point
-// read, in start_line and end_line where the route takes them and as an
-// ignored field elsewhere. nul is a body whose NUL byte makes the same
-// route's statement fail.
-var contentPointOverflowRequests = []struct{ route, body, nul string }{
-	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`, contentPointNULFile},
-	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`, contentPointNULFile},
-	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":1,"end_line":4242424242}`, contentPointNULFile},
-	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242}`, contentPointNULFile},
-	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main","start_line":4242424242,"end_line":4242424242}`, `{"entity_id":"content-entity-main\u0000"}`},
+// read: in start_line and end_line where the route takes them (200 from
+// the library, executing a postgres.query span) and as an unknown field
+// elsewhere (rejected pre-SQL with 400 under strict JSON decoding since
+// coreserve v0.9.7 / eshu-hq/eshu#12278, so zero postgres.query spans).
+// nul is a body whose NUL byte makes the same route's statement fail.
+var contentPointOverflowRequests = []struct {
+	route, body, nul string
+	wantStatus       int
+	wantQuery        bool
+}{
+	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`, contentPointNULFile, http.StatusBadRequest, false},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`, contentPointNULFile, http.StatusOK, true},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":1,"end_line":4242424242}`, contentPointNULFile, http.StatusOK, true},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242}`, contentPointNULFile, http.StatusOK, true},
+	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main","start_line":4242424242,"end_line":4242424242}`, `{"entity_id":"content-entity-main\u0000"}`, http.StatusBadRequest, false},
 }
 
 // contentPointNULFile is the file point reads' NUL-byte body.
 const contentPointNULFile = `{"repo_id":"repo-alpha","relative_path":"src/main.go\u0000"}`
 
 // TestContentPointReadOverflowLive proves the point reads never leak a
-// request integer past int4: each flag-on request answers 200 from the
-// library with core unreachable, writes no postgres.store.error record,
-// and the number reaches no dest log line, slog.Default line, metric, or
-// span exported in its window. So the absence checks are not blind, the
-// window must hold the call's own eshu-api.content.local span and a
-// library postgres.query span, the dest log must hold the call's request
-// line, a NUL byte must then make the same server write the store-error
+// request integer past int4: files/lines answers 200 from the library
+// (with a library postgres.query span) while files/read and
+// entities/read reject the unknown line fields pre-SQL with 400 (zero
+// postgres.query spans), all with core unreachable, no
+// postgres.store.error record, and the number reaching no response body,
+// dest log line, slog.Default line, metric, or span exported in its
+// window. So the absence checks are not blind, the window must hold the
+// call's own eshu-api.content.local span (and a library postgres.query
+// span on files/lines), the dest log must hold the call's request line,
+// a NUL byte must then make the same server write the store-error
 // record, and a line written to slog.Default must reach its capture. It
 // needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
 // live-postgres-content CI job selects it by name and fails on a skip.
@@ -112,17 +121,19 @@ func TestContentPointReadOverflowLive(t *testing.T) {
 		before := len(canary.ended(t, on.rt.tel))
 		logBefore, defaultBefore := on.logs.Len(), defaultLog.Len()
 		got, core, library := on.serve(contentLivePost(request.route, request.body))
-		if got.status != http.StatusOK || core != 0 || library != 1 {
-			t.Errorf("POST %s %s: %d (core %d library %d) %s, want 200 from the library", request.route, request.body, got.status, core, library, got.body)
+		if got.status != request.wantStatus || core != 0 || library != 1 {
+			t.Errorf("POST %s %s: %d (core %d library %d) %s, want %d from the library", request.route, request.body, got.status, core, library, got.body, request.wantStatus)
 		}
 		window := canary.ended(t, on.rt.tel)[before:]
-		if n := contentSpanCounts(window, request.route); n.local != 1 || n.query == 0 {
-			t.Errorf("POST %s %s: %d eshu-api.content.local and %d postgres.query spans in the scanned window, want 1 and at least 1", request.route, request.body, n.local, n.query)
+		n := contentSpanCounts(window, request.route)
+		if n.local != 1 || (request.wantQuery && n.query == 0) || (!request.wantQuery && n.query != 0) {
+			t.Errorf("POST %s %s: %d eshu-api.content.local and %d postgres.query spans in the scanned window, want 1 and wantQuery=%v", request.route, request.body, n.local, n.query, request.wantQuery)
 		}
 		if lines := on.logs.String()[logBefore:]; !strings.Contains(lines, `"msg":"api request"`) {
 			t.Errorf("POST %s %s: the scanned log lacks the call's request line: %q", request.route, request.body, lines)
 		}
 		sinks := map[string]string{
+			"body":        got.body,
 			"logs":        contentUntimedLogs(on.logs.String()),
 			"default log": contentUntimedLogs(defaultLog.String()[defaultBefore:]),
 			"metrics":     on.metrics(t),
