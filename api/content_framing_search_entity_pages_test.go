@@ -9,13 +9,16 @@ import (
 	"testing"
 )
 
-// TestContentEntityPageSearchesAlterOnlyFraming is the framing row of
-// the dockerfile-installs and php-config searches (#400, #406): over
-// real HTTP/1.1, flag off (the forward, which flushes as it relays) and
-// flag on (the local lane, which does not) agree on status, body and
-// every response header except Content-Length and Date, on each route
-// and on one subtree spelling of each.
-func TestContentEntityPageSearchesAlterOnlyFraming(t *testing.T) {
+// TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming is the small-answer framing
+// row of the dockerfile-installs and php-config searches (#400, #406):
+// over real HTTP/1.1, flag off fails closed with a locally written 503
+// and flag on serves the local answer, and both small legs carry the body
+// length with no transfer coding (post-P8 there is no chunked relay leg;
+// large flag-on answers chunk above 2048 bytes, pinned by
+// TestContentLargeAnswerFramingChunked and
+// TestContentBoundaryAnswerFramingCutover), on each route and on one
+// subtree spelling of each.
+func TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming(t *testing.T) {
 	t.Parallel()
 
 	const answer = `{"from":"either side"}`
@@ -52,6 +55,9 @@ func TestContentEntityPageSearchesAlterOnlyFraming(t *testing.T) {
 				on, onCore, onLibrary := contentWireLeg(t, map[string]string{route.flag: "true"}, leg.path, leg.core, sameAnswer)
 				if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
 					t.Fatalf("off core %d library %d status %d, want 0, 0, 503", offCore, offLibrary, off.status)
+				}
+				if len(off.transferEncoding) != 0 || off.contentLength != int64(len(off.body)) {
+					t.Errorf("off framing: TransferEncoding %q, ContentLength %d, want none and %d", off.transferEncoding, off.contentLength, len(off.body))
 				}
 				if onCore != 0 || onLibrary != leg.libraryHits {
 					t.Fatalf("on core %d library %d; want 0, %d", onCore, onLibrary, leg.libraryHits)

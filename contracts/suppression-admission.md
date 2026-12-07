@@ -113,8 +113,18 @@ proof — idempotency, single-transaction atomicity,
 scope-row-lock contention, least-privilege, zero core calls —
 is `TestSupplyChainSuppressionsLive` in `cmd/eshu-api`.
 Rollback is the suppression flag alone, restoring the pilot
-write-through byte-for-byte with no data migration (both
-dispatches write through the same core store).
+write-through with no data migration (post-P8 the write-through leg
+itself fails closed with the locally written 503: both
+dispatches terminate locally).
+
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+P8 (`#818`) there is no relay leg that flushes as it copies, so both
+flag legs are single buffered writes with no flush (OFF via
+`writeError` through `writeJSON` in `suppressionWriteThrough`, ON via
+the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's
+parity proofs compare status, headers and body through a recorder,
+which is framing-neutral by design; the shared wire mechanism is pinned
+over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 
 ## Native spec, D0 backfill (satellite-design Decision 5(c))
 

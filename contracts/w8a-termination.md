@@ -38,11 +38,18 @@ authorizer judgment and runs under a 30 s request budget.
 HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
 `GET ...` registration, so the flag switch of these five serves HEAD too.
 With the flag on, a shared-key HEAD is answered locally with the GET's
-status, an empty body, and zero core calls. One framing difference from
-the flag-off forward: the local answer carries `Content-Length` when
-core served directly would, and the forward sends none.
-`TestSecretsIAMParityHead` and `TestSecretsIAMSummaryParityHead` pin
-this.
+status, an empty body, and zero core calls. With the flag off there is
+no forward to differ from: post-P8 `serveW8aTerminated` fails closed
+with the locally written 503, so the HEAD answer is that 503 with an
+empty body. Framing on both legs follows the lane rule
+(`contracts/secretsiam-read-admission.md`, `eshu-hq/eshu-api#716`):
+net/http strips the HEAD body but keeps the `Content-Length` the
+buffered write produced at or below 2048 bytes; above 2048 bytes a HEAD
+answer carries neither `Content-Length` nor `Transfer-Encoding`
+(net/http never chunks a HEAD response). `TestSecretsIAMParityHead` and
+`TestSecretsIAMSummaryParityHead` pin the status and empty body over
+real wire; `TestDispatchFallbackHeadFramingCarriesNoTransferCoding` pins
+the framing half on the same single-write production path.
 
 One auth difference from core: core-api builds its auth chain over its
 database (`cmd/core-api/main.go`, `internal/core/auth/scoped_token.go`),

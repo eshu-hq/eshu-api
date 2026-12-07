@@ -64,8 +64,19 @@ here. No serialization anywhere in this lane.
   mint SHA (`scripts/check-parity.sh`).
 - Seam inert: the D4 loop routes through
   `d4FamilyTerminal`; the repositories switch names no
-  route, so every terminal is the untouched forward (OFF-leg
-  test).
+  route, so every terminal on the OFF leg is the locally written 503
+  (post-P8 there is no forward transport).
+- Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+  P8 (`#818`) there is no relay leg that flushes as it copies — the
+  flag-OFF leg on the flipped repositories routes is the locally
+  written `503 backend_unavailable` (`serveD4Terminated` /
+  `serveStoryTerminated` via `writeError` through `writeJSON`), and
+  the flag-ON leg is the local library lane; both are single buffered
+  writes with no flush. The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only.
+  This lane's parity proofs compare status, headers and body through a
+  recorder, which is framing-neutral by design; the shared wire
+  mechanism is pinned over real HTTP/1.1 by
+  `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 - Ahead of relay / byte parity / zero-core / latency-pool:
   owed per leaf (L1–L5), not claimed here.
 
@@ -73,5 +84,5 @@ here. No serialization anywhere in this lane.
 
 Remove the `d4FamilyTerminal` call in the D4 loop of
 `routes()` (or this lane's files): all 10 D4 repository GETs
-return to the shared `serveD4Terminated` forward. No data
-migrates and no other family moves.
+return to the shared `serveD4Terminated` local 503 (post-P8 there is no
+forward to restore). No data migrates and no other family moves.

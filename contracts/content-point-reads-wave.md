@@ -130,16 +130,30 @@ standard `404 page not found` on both sides, the local lane with no
 core or library contact.
 
 Declared framing delta (proved by
-`TestContentFlagChangeAltersOnlyFraming`). In this contract "byte for
-byte" covers status, body and every response header except the
-message-framing fields `Content-Length` and `Transfer-Encoding` (`Date`,
-which differs between any two responses, is not compared either). The
-forward flushes as it relays and drops core's length
-(`api/dispatch.go`), so over HTTP/1.1 it answers `Transfer-Encoding:
-chunked` with no `Content-Length`. The local lane does not flush, so
-net/http frames it as it frames core-api's own answer: `Content-Length`
-for small bodies, chunked for large ones. On this axis a flag change
-changes framing and nothing else.
+`TestContentFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming`,
+`TestContentLargeAnswerFramingChunked`,
+`TestContentBoundaryAnswerFramingCutover`,
+`TestDispatchFallbackFramingIsContentLength`,
+`TestDispatchFallbackFramingFollowsSizeRule`, and
+`TestDispatchFallbackHeadFramingCarriesNoTransferCoding`). In this
+contract "byte for byte" covers status, body and every response header
+except the message-framing fields `Content-Length` and
+`Transfer-Encoding` (`Date`, which differs between any two responses, is
+not compared either). Since ADR-0002 Phase P8 (`#818`) there is no relay
+leg that flushes as it copies (`api/dispatch.go` is the local `503
+backend_unavailable` fallback): flag off fails closed with a locally
+written 503 and flag on serves the locally written answer, and both legs
+are single buffered writes through `writeJSON`. Over HTTP/1.1 net/http
+frames each leg by the size of that one buffered write, in body bytes as
+`writeJSON` wrote them: `Content-Length` with no `Transfer-Encoding` at
+or below 2048 bytes, `Transfer-Encoding: chunked` with no
+`Content-Length` above 2048 bytes (2049 B and up — exactly 2048 B still
+carries `Content-Length`). The flag-off 503 carries `Content-Length`
+for ordinary requests, but it echoes the caller's `X-Correlation-ID`
+verbatim (`api/auth.go`), so a very long correlation id pushes that same
+503 past the buffer and it goes out chunked. On this axis a flag change
+changes status and body, and changes framing on large (above 2048 B)
+local answers — and only there.
 
 ## Per-family record
 

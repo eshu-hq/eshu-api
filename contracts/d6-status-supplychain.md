@@ -124,7 +124,8 @@ flag, and the rest of the claim rests on the handler being static.
 The lane still requires a configured core origin to serve
 (`s.core==nil` answers the local 503, like the sibling lanes):
 zero core-origin calls for the request, not core-independence.
-Flag OFF is byte-for-byte the D6 forward above; flag ON with no
+Flag OFF is the locally written `503 backend_unavailable` (post-P8 there
+is no D6 forward leg); flag ON with no
 enforcement source at boot leaves the lane unmounted, never the
 relay — with an empty key callers get the gate's standing 401
 before any terminal runs, so the unconfigured local 503 is a
@@ -133,6 +134,17 @@ production path; foreign credential classes keep the explicit
 relay. The other 16 SupplyChain rows stay on the wave forward
 until their leaves land. Rollback is the one boolean; no state
 changes.
+
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+P8 (`#818`) the flag-OFF leg on the flipped SupplyChain routes is the
+locally written `503 backend_unavailable`, not the D6 forward — both
+flag legs are single buffered writes with no flush (OFF via
+`writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's parity proofs
+(`api/supplychain_parity_test.go`,
+`api/supplychain_advisory_parity_test.go`) compare status, headers and
+body through a recorder, which is framing-neutral by design; the shared
+wire mechanism is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 
 Advisory leaf (L-ADV, `eshu-hq/eshu-api#295`, `#296`, `#310`):
 behind the same flag, `GET supply-chain/advisories`,
@@ -149,7 +161,8 @@ locally while the three advisory routes answer the lane's local
 503 at boot, never the relay and never the 500 (that claim is
 boot-time only: a grant revoked after a ready boot answers the
 library's store-down 500 at request time, exactly as core
-answers it); flag OFF is byte-for-byte the D6 forward. The mux
+answers it); flag OFF is the locally written `503 backend_unavailable`
+(post-P8, no D6 forward leg). The mux
 mirrors the operator's catalog-rollup and impact-winners gate
 settings from dest's own environment (exactly those two keys),
 so both read models resolve as core-as-configured resolves
@@ -179,7 +192,8 @@ container-image identity and aggregate stores from it — with
 zero core-origin HTTP calls for the request. Flag ON without a
 probed reader answers these routes with the lane's local 503 at
 boot (never the relay, never the library's store-down 500);
-flag OFF is byte-for-byte the D6 forward. The stores read only
+flag OFF is the locally written `503 backend_unavailable` (post-P8, no
+D6 forward leg). The stores read only
 the security-invoker view
 `container_image_identity_current_supports`; the boot probe
 admits that one named view only with `security_invoker=true`,

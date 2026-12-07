@@ -104,9 +104,9 @@ QueryProfile are handler behavior OUT of every pin.
 ## Dark local compute overrides
 
 Fifteen of the 15 W8b-narrow routes carry dark, flag-gated local compute paths
-dispatched via `w8bNarrowWaveTerminal` (default OFF; OFF keeps the versioned
-forward transport above byte-for-byte, and foreign credential classes still
-relay even when ON):
+dispatched via `w8bNarrowWaveTerminal` (default OFF; OFF keeps the
+terminated local 503 post-P8 — there is no versioned forward transport
+anymore — and foreign credential classes still relay even when ON):
 
 - Direct switch overrides (2):
   - `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
@@ -120,7 +120,8 @@ Shared-key callers terminate on the native lane; foreign credential
 classes (scoped token, OIDC bearer, session cookie) relay explicitly
 on the relay lane so core judges them; credential-less callers — and
 junk-cookie carriers — keep the standing dest 401 with zero core
-contact. On the core-forward path, the only dest-synthesized errors on
+contact. On the terminated path (post-P8 there is no core-forward path),
+the only dest-synthesized errors on
 the terminated path are the gate 401, the future-resolver family 403,
 and the permanent local 503 when no core origin is configured (never
 Retry-After); an opted-in local-compute lane additionally synthesizes a
@@ -135,7 +136,8 @@ relay behind RequireAuth.
 `w8bNarrowWaveTerminal` (`api/wave_compute_terminal.go`) defaults every frozen
 entry to `serveW8bNarrowTerminated` and routes opted-in leaves to their
 flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
-(all default OFF, keeping the core forward byte for byte when unset):
+(all default OFF, keeping the terminated local 503 when unset — post-P8
+there is no core forward):
 
 - **`GET /api/v0/dependencies`** (`eshu-hq/eshu-api#212`,
   `ESHU_API_DEPENDENCIES_COMPUTE`, default OFF): implemented in
@@ -190,3 +192,15 @@ entries: `POST /api/v0/runtime-declarations/query`,
 `GET /api/v0/semantic/documentation-observations` — switch to local
 compute when their own flags are enabled, leaving 0 forward-only
 entries).
+
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+P8 (`#818`) there is no relay leg that flushes as it copies, so both
+flag legs on every flipped route here are single buffered writes with
+no flush (OFF via `writeError` through `writeJSON` in
+`serveW8bNarrowTerminated`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's parity proofs (including the
+shared `waveComputeTerminal` rows) compare status, headers and body
+through a recorder, which is framing-neutral by design; the shared wire
+mechanism is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`. The 2 direct-switch and 10
+shared-lane rows' own compute contracts state the same delta for their
+leaves.

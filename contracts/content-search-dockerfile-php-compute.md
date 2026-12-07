@@ -20,8 +20,15 @@ change. Rollback for local compute is the flag.
 The declared header and framing deltas of
 `contracts/content-point-reads-wave.md` ("Local compute (dark, ...)") hold
 for these two routes: `/api/v1/` callers lose `Deprecation` and `Sunset`
-with a flag on (`eshu-hq/eshu-api#715`), and `Content-Length` and
-`Transfer-Encoding` differ.
+with a flag on (`eshu-hq/eshu-api#715`), and since ADR-0002 Phase P8
+(`#818`) both the flag-off 503 leg and the flag-on local leg are locally
+written single buffered writes through `writeJSON`: the flag-off 503
+carries `Content-Length` with no `Transfer-Encoding` for ordinary
+requests (it echoes the caller's `X-Correlation-ID`, so a very long one
+pushes it past the buffer into chunked), while the flag-on answer carries
+`Content-Length` at or below 2048 bytes of body as written and
+`Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes
+status and body, and framing on large answers only.
 
 ## Proof
 
@@ -54,7 +61,7 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
   replays every flipped route's rows, both shapes, from 16 concurrent
   callers on the default reader pool. Neither route has a time budget or a
   partial answer, so no row is excluded.
-- Wire framing: `TestContentEntityPageSearchesAlterOnlyFraming`.
+- Wire framing: `TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming`.
 - No governance-audit row: the wiring guarantee is
   `TestContentMuxDepsCarryNoResolverOrAudit`; the live counts are
   observations.

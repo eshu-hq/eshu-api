@@ -92,6 +92,14 @@ pin as coverage; citing Entity, CodeGraph, IaC, or
 CoreReadContractsVersion here is void. The story route rides
 the sibling story pin, never this one (see Explicitly OUT).
 
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): the serving record for
+these routes lives in `contracts/repositories-termination.md` and
+`contracts/repository-story-termination.md`. The invariant is the same:
+since ADR-0002 Phase P8 (`#818`) there is no relay leg, so both flag
+legs are single buffered writes with no flush (flag-off terminated
+503 via `writeError` through `writeJSON`, flag-on local library lane).
+The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes.
+
 ## Explicitly OUT (not widened by this pin)
 
 - The repository story read (`GET

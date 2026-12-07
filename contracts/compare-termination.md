@@ -79,7 +79,8 @@ Behind `ESHU_API_COMPARE_COMPUTE` (epic `#69`, Option A in
 while keeping `compareReadGate` untouched:
 
 - **`ESHU_API_COMPARE_COMPUTE` OFF (default):** delegates directly to
-  `serveCompareTerminated` (core forward byte for byte); opens neither
+  `serveCompareTerminated` (post-P8: the locally written `503
+  backend_unavailable`, no core forward); opens neither
   the graph source nor the compare reader pool.
 - **`ESHU_API_COMPARE_COMPUTE` ON:** shared-key calls serve locally
   through the pinned `coreserve.NewCoreServeMux` (`v0.9.0`) over the
@@ -97,6 +98,13 @@ while keeping `compareReadGate` untouched:
 - Foreign credentials (non-key Bearer, session cookies) keep relaying
   explicitly on `viaRelay`; credential-less and junk-cookie callers keep
   taking dest `401`.
+- **Wire framing (`eshu-hq/eshu-api#716`, post-P8):** since ADR-0002
+  Phase P8 (`#818`) there is no relay leg that flushes as it copies, so
+  both flag legs are single buffered writes with no flush (OFF via
+  `writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's parity proofs compare
+  status, headers and body through a recorder, which is framing-neutral
+  by design; the shared wire mechanism is pinned over real HTTP/1.1 by
+  `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 - Rollback to relay-leg termination is unsetting
   `ESHU_API_COMPARE_COMPUTE`.
 

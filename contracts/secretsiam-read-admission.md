@@ -60,8 +60,19 @@ Four are PG-only (`identity-trust-chains`, `posture-gaps`,
 same pinned handler reads the S3 grant-posture section through the
 eshu-api read-only graph adapter, which this pin does not cover (see
 "Explicitly OUT" below). Every foreign credential class keeps the
-relay path. With the flag off all five routes forward as before. The
+relay path. With the flag off all five routes fail closed with the
+locally written `503 backend_unavailable` (post-P8 there is no forward
+leg: `serveW8aTerminated` answers). The
 lane still requires a configured core origin.
+
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+P8 (`#818`) there is no relay leg that flushes as it copies, so both
+flag legs are single buffered writes with no flush (OFF via
+`writeError` through `writeJSON` in `serveW8aTerminated`, ON via the
+findings local lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's
+parity proofs compare status, headers and body through a recorder,
+which is framing-neutral by design; the shared wire mechanism is pinned
+over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 
 The local errors are a 503 without `Retry-After` while the lane or a
 store it needs is not ready, a 503 with `Retry-After: 1` when the

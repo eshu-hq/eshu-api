@@ -6,8 +6,10 @@ relay. Wave-2 terminated the last 2: the context fallback leg (owed
 satisfier landed core-side as `entity/content/fallback.Builder`,
 #10745 + #10779) and the investigations service leg (owed pin
 extension landed in the 27->30 pin, #10747). With all dark local
-compute flags OFF (default), all 9 legs use the forward transport to
-core; when `ESHU_API_ENTITIES_COMPUTE` (`#220`, `#408`, dark by
+compute flags OFF (default), all 9 legs fail closed with the locally
+written `503 backend_unavailable` (post-P8 there is no forward
+transport to core: `serveEntityTerminated` via `writeError` through
+`writeJSON`); when `ESHU_API_ENTITIES_COMPUTE` (`#220`, `#408`, dark by
 default) is ON, shared-key callers on `POST /api/v0/entities/resolve`
 and `GET /api/v0/entities/{entity_id}/context` serve locally through
 pinned `coreserve.NewCoreServeMux` (`internal/entityread` + shared
@@ -31,7 +33,7 @@ re-signed rejection, and production-store mirror.
 
 | Route | Family | Gate |
 |---|---|---|
-| `POST /api/v0/entities/resolve` | entities | entityReadGate (forward transport with `ESHU_API_ENTITIES_COMPUTE` OFF, local compute when ON — see `contracts/entities-compute.md`) |
+| `POST /api/v0/entities/resolve` | entities | entityReadGate (terminated local 503 with `ESHU_API_ENTITIES_COMPUTE` OFF post-P8, local compute when ON — see `contracts/entities-compute.md`) |
 | `GET /api/v0/workloads/{workload_id}/context` | workloads | entityReadGate |
 | `GET /api/v0/workloads/{workload_id}/story` | workloads | entityReadGate |
 | `GET /api/v0/services/{service_name}/context` | service_intel | entityReadGate |
@@ -46,13 +48,22 @@ session cookie) relays explicitly on the relay lane so core judges it;
 credential-less callers — and junk-cookie carriers — get the standing
 401 with zero core contact. The family authorizer
 (authorizeEntitySharedKey) allows only the shared-key (AllScopes)
-identity dest can construct; on the flag-OFF forward path (and on
-foreign-credential relays), core re-judges every forwarded call as
-backstop. On the flag-OFF forward path, the only dest-synthesized
+identity dest can construct; on the flag-OFF terminated path (post-P8
+there is no forward path: `serveEntityTerminated` answers the local
+503), core re-judges nothing — both legs are local. On the flag-OFF
+terminated path, the only dest-synthesized
 errors on the terminated path are the gate 401, the future-resolver
 family 403 ("all-scopes operator authorization is required"), and the
 permanent local 503 when no core origin is configured (never
-Retry-After). When `ESHU_API_ENTITIES_COMPUTE` is ON, shared-key
+Retry-After).
+
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): both flag legs are
+single buffered writes with no flush (OFF via `writeError` through
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This
+lane's parity proofs compare status, headers and body through a
+recorder, which is framing-neutral by design; the shared wire mechanism
+is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`. When `ESHU_API_ENTITIES_COMPUTE` is ON, shared-key
 callers on `POST /api/v0/entities/resolve` and
 `GET /api/v0/entities/{entity_id}/context` serve locally through
 pinned `coreserve.NewCoreServeMux` (`internal/entityread` + shared
@@ -66,21 +77,24 @@ written (see `contracts/entities-compute.md`).
 
 | Route | Standing | Owed item (met) |
 |---|---|---|
-| `GET /api/v0/entities/{entity_id}/context` | native (shared-key gate; forward transport with `ESHU_API_ENTITIES_COMPUTE` OFF, local compute when ON — see `contracts/entities-compute.md`) | satisfier `entity/content/fallback.Builder` merged core-side (#10745 + #10779); the pin freezes its two exercised reads |
-| `GET /api/v0/investigations/services/{service_name}` | native (shared-key gate; forward transport with `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` OFF, local compute when ON — see `contracts/investigations-compute.md`) | pin extension 27->30 merged core-side (#10747): `ListRepoEntitiesByTypes`, `RepositoryReadModelSummary`, `SearchFileReferenceAnyRepo` |
+| `GET /api/v0/entities/{entity_id}/context` | native (shared-key gate; terminated local 503 with `ESHU_API_ENTITIES_COMPUTE` OFF post-P8, local compute when ON — see `contracts/entities-compute.md`) | satisfier `entity/content/fallback.Builder` merged core-side (#10745 + #10779); the pin freezes its two exercised reads |
+| `GET /api/v0/investigations/services/{service_name}` | native (shared-key gate; terminated local 503 with `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` OFF post-P8, local compute when ON — see `contracts/investigations-compute.md`) | pin extension 27->30 merged core-side (#10747): `ListRepoEntitiesByTypes`, `RepositoryReadModelSummary`, `SearchFileReferenceAnyRepo` |
 
 When `ESHU_API_ENTITIES_COMPUTE` (`#220`, `#408`, dark by default) is OFF,
 `POST /api/v0/entities/resolve` and `GET /api/v0/entities/{entity_id}/context`
-keep the forward transport above byte for byte; when ON, shared-key callers
-serve locally through pinned `coreserve.NewCoreServeMux` (`internal/entityread`
-+ shared `internal/graphread`, zero core calls), while foreign credential
-classes keep relaying explicitly and keyless/bad-key callers keep dest `401`
-(see `contracts/entities-compute.md`).
+fail closed with the locally written 503 (`serveEntityTerminated`, zero
+core calls — post-P8 there is no forward transport); when ON, shared-key
+callers serve locally through pinned `coreserve.NewCoreServeMux`
+(`internal/entityread` + shared `internal/graphread`, zero core calls),
+while foreign credential classes keep relaying explicitly and
+keyless/bad-key callers keep dest `401` (see
+`contracts/entities-compute.md`).
 
-When `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`, dark by default) is
-OFF, `GET /api/v0/investigations/services/{service_name}` keeps the forward
-transport above byte for byte; when ON, shared-key callers serve locally
-through pinned `coreserve.NewCoreServeMux` (`internal/impactread` +
+When `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`, dark by default)
+is OFF, `GET /api/v0/investigations/services/{service_name}` fails closed
+with the locally written 503 (zero core calls — post-P8 there is no
+forward transport); when ON, shared-key callers serve locally through
+pinned `coreserve.NewCoreServeMux` (`internal/impactread` +
 `internal/graphread`, zero core calls), while foreign credential classes
 keep relaying explicitly and keyless/bad-key callers keep dest `401` (see
 `contracts/investigations-compute.md`).
@@ -125,10 +139,11 @@ route may cite this pin as coverage.
 
 ## Scope honesty
 
-On the flag-OFF forward path, handler behavior stays core-side behind
-the forward transport and unpinned here: grant checks, the repository
-selector, fixed failure messages, QueryProfile. When
-`ESHU_API_ENTITIES_COMPUTE` is ON, shared-key `#220`/`#408` execution
+On the flag-OFF terminated path there is no core-side behavior to pin:
+the leg answers the local 503 with zero core contact, so grant checks,
+the repository selector, fixed core failure messages, and QueryProfile do
+not run. When `ESHU_API_ENTITIES_COMPUTE` is ON, shared-key
+`#220`/`#408` execution
 runs locally in pinned `coreserve.NewCoreServeMux` (`internal/entityread`
 + shared `internal/graphread`, zero core calls; see
 `contracts/entities-compute.md`). No suppression leg exists on these
@@ -140,9 +155,9 @@ reduction anywhere in this lane.
 
 - **Entities local compute (`ESHU_API_ENTITIES_COMPUTE`):** unset
   `ESHU_API_ENTITIES_COMPUTE`. `POST /api/v0/entities/resolve` and
-  `GET /api/v0/entities/{entity_id}/context` return byte-for-byte to
-  the flag-OFF forward transport on `serveEntityTerminated`, with zero
-  data or schema migration.
+  `GET /api/v0/entities/{entity_id}/context` fail closed with the local
+  503 on `serveEntityTerminated` (post-P8 there is no forward transport
+  to return to), with zero data or schema migration.
 - **Full W5 entity termination wave:** remove the
   `s.registerEntityWave(mux)` call in routes() (or this lane's files):
   all 9 routes return to the generic relay behind RequireAuth. No data

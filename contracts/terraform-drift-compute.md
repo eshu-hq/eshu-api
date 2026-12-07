@@ -8,7 +8,7 @@
 ## Routing & Switching
 
 1. The route keeps its `w8aWave` mount (`api/w8a_wave.go`) and untouched `w8aReadGate` (`api/w8a_terminate.go`), terminating at `w8aWaveTerminal` -> `findingsTerminal` -> `terraformDriftTerminal`.
-2. **Flag OFF (default)**: `serveTerraformDriftFindingsRouted` calls `serveW8aTerminated`, preserving the existing W8a core forward byte for byte.
+2. **Flag OFF (default)**: `serveTerraformDriftFindingsRouted` calls `serveW8aTerminated`, which fails closed with the locally written 503 (post-P8 there is no W8a core forward).
 3. **Flag ON**: `serveTerraformDriftFindingsRouted` calls `serveTerraformDriftFindingsLocal` -> `serveFindingsLocalAs(w, r, true, true, false)` (`allScopes=true, needsDB=true, needsGraph=false`).
    - `serveTerraformDriftFindingsLocal` is a separate closure from `serveW8aTerminated` and has zero static call path to `forwardToCore`, `dispatch`, `http.DefaultClient`, or `net.Dial` (`TestZeroCore_TerraformDriftClaim`).
 
@@ -28,4 +28,15 @@
 
 - Missing credentials or junk cookies -> local `401` (`0` core hits, `0` store spans).
 - Foreign `Bearer` (scoped token / OIDC) and session cookies (`eshu_session`, `__Host-eshu_session`) -> explicitly relayed (`viaRelay`) to core whether the flag is OFF or ON (`0` library invocations).
-- Shared-key responses match `coreserve.NewCoreServeMux` and flag-OFF forwarding identically across `"application/json; charset=utf-8"` and `"application/eshu.envelope+json"` (`Accept`), including `400` validation errors, `404` on `/findings/` trailing slashes, and filtered/paginated results.
+- Shared-key responses on the flag-ON leg match `coreserve.NewCoreServeMux` identically across `"application/json; charset=utf-8"` and `"application/eshu.envelope+json"` (`Accept`), including `400` validation errors, `404` on `/findings/` trailing slashes, and filtered/paginated results (the flag-OFF leg is the local 503, not a forward).
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
+flag off fails closed with the locally written `503
+backend_unavailable` and flag on serves the locally written answer, both
+as single buffered writes through `writeJSON`. The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
+status, headers and body through a recorder, which is framing-neutral by
+design.

@@ -120,3 +120,14 @@ Before turning any `ESHU_API_EVIDENCE_*_COMPUTE` flag ON in a live environment:
 4. Capture a flag-ON live proof confirming zero core-origin HTTP calls plus
    `eshu-api` PostgreSQL (`"evidence read"` / `"status read"`) and (`#222`)
    graph store spans.
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
+flag off fails closed with the locally written `503
+backend_unavailable` and flag on serves the locally written answer, both
+as single buffered writes through `writeJSON`. The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
+status, headers and body through a recorder, which is framing-neutral by
+design.

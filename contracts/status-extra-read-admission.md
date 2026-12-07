@@ -61,14 +61,24 @@ this D6 phase-2 pin, governance (`StatusGovernanceReadAdmission v0`),
 hosted-readiness (`StatusHostedReadinessReadAdmission v0`), and
 answer-narration (`StatusReadAdmission v0` — `NarrationPosture` is a
 handler func field, not a port, dest-supplied via `coreserve.BuildAsk`
-on the flag-on local lane under `ESHU_API_STATUS_COMPUTE=1` and
-core-side only on the flag-off forward) terminated in the W8a lane
+on the flag-on local lane under `ESHU_API_STATUS_COMPUTE=1`; the
+flag-off leg is the locally written 503 post-P8) terminated in the W8a
+lane
 (`contracts/w8a-termination.md`) and serve locally behind
 `ESHU_API_STATUS_COMPUTE` (`docs/decisions/status-read-census.md`); the
 Neo4j-count legs on the index routes remain unpinned under the forward
 transport (shared `GraphQuery` port — pinning it would be a blanket pin)
 and serve locally through the allowlisted `internal/graphread` adapter
 when `ESHU_API_STATUS_COMPUTE=1`.
+
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+P8 (`#818`) there is no relay leg that flushes as it copies, so both
+flag legs are single buffered writes with no flush (OFF via
+`writeError` through `writeJSON` in the terminated terminals, ON via
+the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's
+parity proofs compare status, headers and body through a recorder,
+which is framing-neutral by design; the shared wire mechanism is pinned
+over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 
 ## Enforcement
 

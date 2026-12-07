@@ -2,7 +2,7 @@
 
 - **Flag:** `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` (default OFF).
 - **Reader pool:** `ESHU_API_WORK_ITEMS_READ_DSN`, `ESHU_API_WORK_ITEMS_READ_MAX_CONNS` (`DefaultMaxConns = 2`, `MinMaxConns = 2`, `PoolName = "work_items_read"`, role `eshu_api_work_items_read`).
-- **Flag OFF invariant:** Reader config and DSN are not read; no pool opens; requests forward byte-for-byte to core through `w8bNarrowReadGate`.
+- **Flag OFF invariant:** Reader config and DSN are not read; no pool opens; requests fail closed with the locally written 503 through `w8bNarrowReadGate` (post-P8 there is no forward transport).
 - **Flag ON invariants (zero-core guarantee for valid shared-key callers):**
   1. `ESHU_QUERY_PROFILE` must be blank or `"production"`, otherwise boot fails closed.
   2. `s.core == nil` answers permanent local `503` (no `Retry-After`) without entering the library.
@@ -17,3 +17,14 @@
   - Parity excludes three cases: (1) identity store unavailable (`503` + `DecisionUnavailable` row on core vs local answer with zero audit rows); (2) other identity-store error (`401` + denial row on core vs local answer); (3) shared key also issued as a scoped token (scoped principal on core vs shared principal locally).
   - Pre-live-enablement checks before enabling `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`: record on `#69`/`#313` owner acceptance of the carve-out, a read-only check confirming the shared-key hash is absent from the identity token table and `ESHU_SCOPED_TOKENS_FILE`, operator alerting status on `DecisionUnavailable` / `eshu_dp_auth_identity_store_unavailable_total`, and matching `ESHU_QUERY_PROFILE` (`production`/unset) + `ESHU_API_V0_SUNSET_DATE`. See `docs/decisions/work-items-census.md` and `cmd/eshu-api/w8bnarrow_pg_carveout_test.go`.
 - **Live proof (`live-postgres-w8bnarrow-pg`):** `internal/workitemread.TestWorkItemReadGrantsLive` + `cmd/eshu-api.TestWorkItemEvidenceLive` verify least-privilege grants, zero write privileges (`42501`), superuser/read-only refusals, all-14 per-column necessity (`Probe` + `500`), telemetry spans/gauges, and differential parity.
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
+flag off fails closed with the locally written `503
+backend_unavailable` and flag on serves the locally written answer, both
+as single buffered writes through `writeJSON`. The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+shared fallback leg is pinned over real HTTP/1.1 by
+`TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
+status, headers and body through a recorder, which is framing-neutral by
+design.

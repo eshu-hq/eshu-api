@@ -58,10 +58,22 @@ core judges them on the forwarded call.
 `files/search` and `entities/search` each have a content compute flag
 (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`,
 `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`; eshu-hq/eshu-api#405, #402),
-off by default. Off is the forward above, byte for byte. On, the
+off by default. Off is the locally written `503 backend_unavailable`
+(post-P8 there is no forward leg: `serveContentSearchTerminated` fails
+closed). On, the
 shared-key leg of that route no longer reaches core:
 `contracts/content-search-files-entities-compute.md` is the record. The
-other two search routes always forward on this build.
+other two search routes ride the same terminated 503 when their flags
+are off.
+
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): both flag legs are
+single buffered writes with no flush (OFF via `writeError` through
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+small-answer half is pinned over real HTTP/1.1 per route by
+`TestContentSearchFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming`
+and `TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming`,
+and the large-answer half by `TestContentLargeAnswerFramingChunked` and
+the exact cutover by `TestContentBoundaryAnswerFramingCutover`.
 
 ## D0 / wiring evidence
 
