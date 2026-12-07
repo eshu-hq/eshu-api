@@ -311,6 +311,73 @@ func TestReaderProbesExcessLive(t *testing.T) {
 		})
 	}
 
+	for _, laneName := range []string{"contentread", "impactread"} {
+		t.Run("NOINHERIT membership "+laneName, func(t *testing.T) {
+			lane := probeLaneByName(t, laneName)
+			grants := lane.grants()
+			schema, table, column := firstCensusTable(t, grants)
+			disp := tableDisplay(schema, table)
+			cases := []struct{ name, extra, want string }{
+				{"group DELETE", "GRANT DELETE ON {{qtable}} TO {{group}}", "excess table " + disp + " DELETE"},
+				{"group column UPDATE", "GRANT UPDATE ({{column}}) ON {{qtable}} TO {{group}}", "excess table " + disp + " UPDATE"},
+				{"group schema CREATE", "GRANT CREATE ON SCHEMA {{schema}} TO {{group}}", "excess schema " + schema + " CREATE"},
+				{"group CREATEDB", "ALTER ROLE {{group}} CREATEDB", "excess role rolcreatedb"},
+			}
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					r, _ := groupExcessRole(t, db, lane.prefix+"g", grants, schema, table, column, tc.extra)
+					assertExcess(t, db, lane, r, tc.want)
+				})
+			}
+			t.Run("group DELETE is real via SET ROLE", func(t *testing.T) {
+				r, group := groupExcessRole(t, db, lane.prefix+"s", grants, schema, table, column, "GRANT USAGE ON SCHEMA {{schema}} TO {{group}}", "GRANT DELETE ON {{qtable}} TO {{group}}")
+				if got := db.sqlStateAs(t, r, "DELETE FROM "+schema+"."+table); got != sqlStateDenied {
+					t.Fatalf("direct DELETE as NOINHERIT member = %q, want %q (not session-effective)", got, sqlStateDenied)
+				}
+				pool, err := sql.Open("pgx", db.roleDSN(r, "auto"))
+				if err != nil {
+					t.Fatalf("open role pool: %v", err)
+				}
+				defer func() { _ = pool.Close() }()
+				pool.SetMaxOpenConns(1)
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				conn, err := pool.Conn(ctx)
+				if err != nil {
+					t.Fatalf("role conn: %v", err)
+				}
+				defer func() { _ = conn.Close() }()
+				if _, err := conn.ExecContext(ctx, "SET ROLE "+group); err != nil {
+					t.Fatalf("SET ROLE %s: %v", group, err)
+				}
+				if _, err := conn.ExecContext(ctx, "DELETE FROM "+schema+"."+table); err != nil {
+					t.Fatalf("DELETE after SET ROLE %s: %v, want success (membership-reachable write is real)", group, err)
+				}
+				assertExcess(t, db, lane, r, "excess table "+disp+" DELETE")
+			})
+			t.Run("transitive group DELETE", func(t *testing.T) {
+				gWrite := createGroupRole(t, db)
+				db.exec(t, "GRANT DELETE ON "+schema+"."+table+" TO "+gWrite)
+				gMid := createGroupRole(t, db)
+				db.exec(t, "GRANT "+gWrite+" TO "+gMid+" WITH INHERIT FALSE")
+				r := db.createLoginRole(t, lane.prefix+"t", grants)
+				db.exec(t, "GRANT "+gMid+" TO "+r.name+" WITH INHERIT FALSE")
+				assertExcess(t, db, lane, r, "excess table "+disp+" DELETE")
+			})
+			t.Run("read-only group compatible", func(t *testing.T) {
+				r, _ := groupExcessRole(t, db, lane.prefix+"r", grants, schema, table, column, "GRANT USAGE ON SCHEMA {{schema}} TO {{group}}", "GRANT SELECT ON {{qtable}} TO {{group}}")
+				assertCompatible(t, db, lane, r)
+			})
+			t.Run("group-delivered documented grants compatible", func(t *testing.T) {
+				group := createGroupRole(t, db)
+				grantAllTo(t, db, group, grants)
+				r := db.createLoginRole(t, lane.prefix+"d", nil)
+				db.exec(t, "GRANT "+group+" TO "+r.name+" WITH INHERIT TRUE")
+				assertCompatible(t, db, lane, r)
+			})
+		})
+	}
+
 	t.Run("writer variant supplywrite", func(t *testing.T) {
 		lane := probeLaneByName(t, "supplywrite")
 		grants := lane.grants()
@@ -338,6 +405,21 @@ func TestReaderProbesExcessLive(t *testing.T) {
 		}
 		t.Run("table owner membership", func(t *testing.T) {
 			assertOwnerExcess(t, db, lane, schema, table, disp)
+		})
+		t.Run("NOINHERIT group DELETE", func(t *testing.T) {
+			r, _ := groupExcessRole(t, db, lane.prefix+"g", grants, schema, table, nonCensus, "GRANT DELETE ON {{qtable}} TO {{group}}")
+			assertExcess(t, db, lane, r, "excess table "+disp+" DELETE")
+		})
+		t.Run("NOINHERIT group non-census UPDATE", func(t *testing.T) {
+			r, _ := groupExcessRole(t, db, lane.prefix+"u", grants, schema, table, nonCensus, "GRANT UPDATE ({{column}}) ON {{qtable}} TO {{group}}")
+			assertExcess(t, db, lane, r, "excess table "+disp+" UPDATE")
+		})
+		t.Run("census-only group compatible", func(t *testing.T) {
+			group := createGroupRole(t, db)
+			grantAllTo(t, db, group, grants)
+			r := db.createLoginRole(t, lane.prefix+"c", grants)
+			db.exec(t, "GRANT "+group+" TO "+r.name+" WITH INHERIT FALSE")
+			assertCompatible(t, db, lane, r)
 		})
 	})
 }

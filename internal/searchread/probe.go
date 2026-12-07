@@ -53,8 +53,13 @@ type columnSpec struct {
 // label rides column_name and priv_ok = NOT excess, covering per census table
 // INSERT, UPDATE, DELETE, TRUNCATE, and MAINTAIN (INSERT and UPDATE also by
 // column), census-table owner membership, per census schema CREATE, five
-// pg_roles attributes (fail-closed), and four predefined escalation-role
-// memberships.
+// pg_roles attributes over the member closure (fail-closed), and four
+// predefined escalation-role memberships. Privileges are judged
+// held directly or through any role the session role is a member of,
+// inherited or not, so a NOINHERIT write group reachable by SET ROLE
+// files excess; an INHERIT FALSE, SET FALSE membership still files
+// excess, an accepted over-approximation consistent with the owner and
+// predefined membership rows.
 const probeQuery = `
 WITH want_schemas AS (
     SELECT s AS schema_name
@@ -149,42 +154,42 @@ SELECT kind, schema_name, table_name, column_name, exists_ok, priv_ok, type_ok
 FROM col_check
 WHERE table_exists
 UNION ALL
-SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' INSERT', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.relid AND ea.attnum > 0 AND NOT ea.attisdropped AND has_column_privilege(rel.relid, ea.attnum, 'INSERT')) END), TRUE
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' INSERT', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.relid, 'INSERT')) OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.relid AND ea.attnum > 0 AND NOT ea.attisdropped AND (has_column_privilege(rel.relid, ea.attnum, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.relid, ea.attnum, 'INSERT')))) END), TRUE
 FROM excess_rel AS rel
 UNION ALL
-SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' UPDATE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.relid AND ea.attnum > 0 AND NOT ea.attisdropped AND has_column_privilege(rel.relid, ea.attnum, 'UPDATE')) END), TRUE
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' UPDATE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.relid, 'UPDATE')) OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.relid AND ea.attnum > 0 AND NOT ea.attisdropped AND (has_column_privilege(rel.relid, ea.attnum, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.relid, ea.attnum, 'UPDATE')))) END), TRUE
 FROM excess_rel AS rel
 UNION ALL
-SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' DELETE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'DELETE') END), TRUE
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' DELETE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'DELETE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.relid, 'DELETE')) END), TRUE
 FROM excess_rel AS rel
 UNION ALL
-SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' TRUNCATE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'TRUNCATE') END), TRUE
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' TRUNCATE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'TRUNCATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.relid, 'TRUNCATE')) END), TRUE
 FROM excess_rel AS rel
 UNION ALL
-SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' MAINTAIN', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'MAINTAIN') END), TRUE
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' MAINTAIN', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'MAINTAIN') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.relid, 'MAINTAIN')) END), TRUE
 FROM excess_rel AS rel
 UNION ALL
 SELECT 'excess'::text, rel.schema_name, rel.table_name, 'owner table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END), TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE COALESCE(pg_has_role(rel.relowner, 'MEMBER'), FALSE) END), TRUE
 FROM excess_rel AS rel
 UNION ALL
 SELECT 'excess'::text, ws.schema_name, '', 'schema ' || ws.schema_name || ' CREATE', TRUE,
-       NOT COALESCE((SELECT has_schema_privilege(n.oid, 'CREATE') FROM pg_catalog.pg_namespace n WHERE n.nspname = ws.schema_name), FALSE), TRUE
+       NOT COALESCE((SELECT has_schema_privilege(n.oid, 'CREATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_schema_privilege(mr.oid, n.oid, 'CREATE')) FROM pg_catalog.pg_namespace n WHERE n.nspname = ws.schema_name), FALSE), TRUE
 FROM want_schemas ws
 UNION ALL
 SELECT 'excess'::text, '', '', 'role rolsuper', TRUE,
-       NOT COALESCE((SELECT r.rolsuper FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       NOT COALESCE((SELECT bool_or(r.rolsuper) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess'::text, '', '', 'role rolcreaterole', TRUE,
-       NOT COALESCE((SELECT r.rolcreaterole FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       NOT COALESCE((SELECT bool_or(r.rolcreaterole) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess'::text, '', '', 'role rolcreatedb', TRUE,
-       NOT COALESCE((SELECT r.rolcreatedb FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       NOT COALESCE((SELECT bool_or(r.rolcreatedb) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess'::text, '', '', 'role rolreplication', TRUE,
-       NOT COALESCE((SELECT r.rolreplication FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       NOT COALESCE((SELECT bool_or(r.rolreplication) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess'::text, '', '', 'role rolbypassrls', TRUE,
-       NOT COALESCE((SELECT r.rolbypassrls FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       NOT COALESCE((SELECT bool_or(r.rolbypassrls) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess'::text, '', '', 'role pg_write_all_data', TRUE,
        NOT COALESCE(pg_has_role('pg_write_all_data', 'MEMBER'), FALSE), TRUE

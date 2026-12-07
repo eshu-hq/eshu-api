@@ -56,7 +56,11 @@
 // membership, schema CREATE, an elevated role attribute, or a
 // predefined escalation-role membership probes incompatible naming
 // the excess, so least-privilege exactness on those axes is a probe
-// verdict, not only a provisioning instruction. The census
+// verdict, not only a provisioning instruction. Privileges are
+// judged held directly or through any role the session role is a
+// member of, inherited or not, so a NOINHERIT group DELETE or
+// non-census write reachable only by SET ROLE still files excess.
+// The census
 // INSERT/UPDATE/SELECT columns are never excess — they are the
 // lane's purpose — and SELECT beyond the census remains unjudged,
 // exactly as on the reader lanes.

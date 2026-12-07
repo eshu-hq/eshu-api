@@ -29,9 +29,13 @@
 // attribute (superuser, CREATEROLE, CREATEDB, REPLICATION, or
 // BYPASSRLS), or membership in pg_write_all_data, pg_read_all_data,
 // pg_write_server_files, or pg_execute_server_program probes
-// incompatible naming "excess ...", never absent and never a probe
-// error, so a documented-grants role carrying any of those no longer
-// boots its lane compatible. SELECT beyond the census, REFERENCES,
+// incompatible naming "excess ..." — absent only when a census
+// table is also absent, which still names the excess in Missing —
+// and never a probe error, so a documented-grants role carrying
+// any of those no longer boots its lane compatible. Privileges are
+// judged held directly or through any role the session role is a
+// member of, inherited or not, so a write group reachable only by
+// SET ROLE still files excess. SELECT beyond the census, REFERENCES,
 // and TRIGGER remain unjudged: the shared mux runs non-lane handlers
 // over the same handle beyond the censused legs.
 

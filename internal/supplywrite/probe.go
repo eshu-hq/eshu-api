@@ -107,10 +107,19 @@ type Report struct {
 // census table (a table-level grant surfaces there through
 // has_column_privilege), alongside per-table DELETE and TRUNCATE,
 // census-table owner membership, per census schema CREATE, and the
-// nine constant role rows (five pg_roles attributes, fail-closed,
-// and four predefined escalation-role memberships). Probe files any
-// held excess as a Missing "excess ..." row, incompatible and never
-// absent.
+// nine constant role rows (five pg_roles attributes over the member
+// closure, fail-closed, and four predefined escalation-role
+// memberships). Privileges are judged held directly or through any
+// role the session role is a member of, inherited or not, so a
+// NOINHERIT write group reachable by SET ROLE files excess; the
+// INSERT/UPDATE membership term stays inside the non-census-column
+// scoping above, so census columns remain never-excess even via a
+// group. This intentionally over-approximates an INHERIT FALSE,
+// SET FALSE membership, which SET ROLE cannot assume yet still files
+// excess. Probe files any held excess as a Missing "excess ..."
+// row, incompatible — never absent on excess alone, though an
+// absent census table in the same probe still files absent with the
+// excess named in Missing.
 const probeQuery = `
 WITH want AS (
     SELECT w.schema_name, w.table_name, w.column_name, w.privilege_name
@@ -192,12 +201,14 @@ UNION ALL
 SELECT 'excess', 'table ' || rel.table_name || ' DELETE', TRUE,
        CASE WHEN rel.relid IS NULL THEN FALSE
             ELSE has_table_privilege(rel.relid, 'DELETE')
+                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.relid, 'DELETE'))
        END, TRUE
 FROM rel
 UNION ALL
 SELECT 'excess', 'table ' || rel.table_name || ' TRUNCATE', TRUE,
        CASE WHEN rel.relid IS NULL THEN FALSE
             ELSE has_table_privilege(rel.relid, 'TRUNCATE')
+                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.relid, 'TRUNCATE'))
        END, TRUE
 FROM rel
 UNION ALL
@@ -209,7 +220,7 @@ SELECT 'excess', 'table ' || rel.table_name || ' INSERT', TRUE,
                 WHERE ea.attrelid = rel.relid
                   AND ea.attnum > 0
                   AND NOT ea.attisdropped
-                  AND has_column_privilege(rel.relid, ea.attnum, 'INSERT')
+                  AND (has_column_privilege(rel.relid, ea.attnum, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.relid, ea.attnum, 'INSERT')))
                   AND NOT EXISTS (
                       SELECT 1
                       FROM want AS w
@@ -230,7 +241,7 @@ SELECT 'excess', 'table ' || rel.table_name || ' UPDATE', TRUE,
                 WHERE ea.attrelid = rel.relid
                   AND ea.attnum > 0
                   AND NOT ea.attisdropped
-                  AND has_column_privilege(rel.relid, ea.attnum, 'UPDATE')
+                  AND (has_column_privilege(rel.relid, ea.attnum, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.relid, ea.attnum, 'UPDATE')))
                   AND NOT EXISTS (
                       SELECT 1
                       FROM want AS w
@@ -250,23 +261,23 @@ SELECT 'excess', 'owner table ' || rel.table_name, TRUE,
 FROM rel
 UNION ALL
 SELECT 'excess', 'schema ' || s.schema_name || ' CREATE', TRUE,
-       COALESCE((SELECT has_schema_privilege(n.oid, 'CREATE') FROM pg_catalog.pg_namespace AS n WHERE n.nspname = s.schema_name), FALSE), TRUE
+       COALESCE((SELECT has_schema_privilege(n.oid, 'CREATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_schema_privilege(mr.oid, n.oid, 'CREATE')) FROM pg_catalog.pg_namespace AS n WHERE n.nspname = s.schema_name), FALSE), TRUE
 FROM (SELECT DISTINCT schema_name FROM rel) AS s
 UNION ALL
 SELECT 'excess', 'role rolsuper', TRUE,
-       COALESCE((SELECT r.rolsuper FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       COALESCE((SELECT bool_or(r.rolsuper) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess', 'role rolcreaterole', TRUE,
-       COALESCE((SELECT r.rolcreaterole FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       COALESCE((SELECT bool_or(r.rolcreaterole) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess', 'role rolcreatedb', TRUE,
-       COALESCE((SELECT r.rolcreatedb FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       COALESCE((SELECT bool_or(r.rolcreatedb) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess', 'role rolreplication', TRUE,
-       COALESCE((SELECT r.rolreplication FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       COALESCE((SELECT bool_or(r.rolreplication) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess', 'role rolbypassrls', TRUE,
-       COALESCE((SELECT r.rolbypassrls FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+       COALESCE((SELECT bool_or(r.rolbypassrls) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE), TRUE
 UNION ALL
 SELECT 'excess', 'role pg_write_all_data', TRUE,
        COALESCE(pg_has_role('pg_write_all_data', 'MEMBER'), FALSE), TRUE

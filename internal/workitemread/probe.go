@@ -157,32 +157,32 @@ UNION ALL
 SELECT rel.schema_name, '', '', false, true, true, true, true, false,
     'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' INSERT',
     CASE WHEN rel.rel_oid IS NULL THEN FALSE
-        ELSE has_table_privilege(rel.rel_oid, 'INSERT')
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.rel_oid AND ea.attnum > 0 AND NOT ea.attisdropped AND has_column_privilege(rel.rel_oid, ea.attnum, 'INSERT'))
+        ELSE has_table_privilege(rel.rel_oid, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'INSERT'))
+            OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.rel_oid AND ea.attnum > 0 AND NOT ea.attisdropped AND (has_column_privilege(rel.rel_oid, ea.attnum, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.rel_oid, ea.attnum, 'INSERT'))))
     END
 FROM dist_rel AS rel
 UNION ALL
 SELECT rel.schema_name, '', '', false, true, true, true, true, false,
     'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' UPDATE',
     CASE WHEN rel.rel_oid IS NULL THEN FALSE
-        ELSE has_table_privilege(rel.rel_oid, 'UPDATE')
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.rel_oid AND ea.attnum > 0 AND NOT ea.attisdropped AND has_column_privilege(rel.rel_oid, ea.attnum, 'UPDATE'))
+        ELSE has_table_privilege(rel.rel_oid, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'UPDATE'))
+            OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.rel_oid AND ea.attnum > 0 AND NOT ea.attisdropped AND (has_column_privilege(rel.rel_oid, ea.attnum, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.rel_oid, ea.attnum, 'UPDATE'))))
     END
 FROM dist_rel AS rel
 UNION ALL
 SELECT rel.schema_name, '', '', false, true, true, true, true, false,
     'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' DELETE',
-    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'DELETE') END
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'DELETE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'DELETE')) END
 FROM dist_rel AS rel
 UNION ALL
 SELECT rel.schema_name, '', '', false, true, true, true, true, false,
     'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' TRUNCATE',
-    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'TRUNCATE') END
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'TRUNCATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'TRUNCATE')) END
 FROM dist_rel AS rel
 UNION ALL
 SELECT rel.schema_name, '', '', false, true, true, true, true, false,
     'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' MAINTAIN',
-    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'MAINTAIN') END
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'MAINTAIN') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'MAINTAIN')) END
 FROM dist_rel AS rel
 UNION ALL
 SELECT rel.schema_name, '', '', false, true, true, true, true, false,
@@ -192,28 +192,28 @@ FROM dist_rel AS rel
 UNION ALL
 SELECT rel.schema_name, '', '', false, true, true, true, true, false,
     'schema ' || rel.schema_name || ' CREATE',
-    CASE WHEN rel.schema_oid IS NULL THEN FALSE ELSE has_schema_privilege(rel.schema_oid, 'CREATE') END
+    CASE WHEN rel.schema_oid IS NULL THEN FALSE ELSE has_schema_privilege(rel.schema_oid, 'CREATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_schema_privilege(mr.oid, rel.schema_oid, 'CREATE')) END
 FROM (SELECT DISTINCT schema_name, schema_oid FROM rel) AS rel
 UNION ALL
 SELECT '', '', '', false, true, true, true, true, false,
     'role rolsuper',
-    COALESCE((SELECT r.rolsuper FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE)
+    COALESCE((SELECT bool_or(r.rolsuper) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
 UNION ALL
 SELECT '', '', '', false, true, true, true, true, false,
     'role rolcreaterole',
-    COALESCE((SELECT r.rolcreaterole FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE)
+    COALESCE((SELECT bool_or(r.rolcreaterole) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
 UNION ALL
 SELECT '', '', '', false, true, true, true, true, false,
     'role rolcreatedb',
-    COALESCE((SELECT r.rolcreatedb FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE)
+    COALESCE((SELECT bool_or(r.rolcreatedb) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
 UNION ALL
 SELECT '', '', '', false, true, true, true, true, false,
     'role rolreplication',
-    COALESCE((SELECT r.rolreplication FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE)
+    COALESCE((SELECT bool_or(r.rolreplication) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
 UNION ALL
 SELECT '', '', '', false, true, true, true, true, false,
     'role rolbypassrls',
-    COALESCE((SELECT r.rolbypassrls FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE)
+    COALESCE((SELECT bool_or(r.rolbypassrls) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
 UNION ALL
 SELECT '', '', '', false, true, true, true, true, false,
     'role pg_write_all_data',
@@ -260,7 +260,13 @@ type probeRow struct {
 // schema USAGE yields VerdictIncompatible instead of a permission error,
 // and never queries eshu_schema_migrations. It also judges excess
 // privilege (#709) in the same statement: trailing excess rows file
-// incompatible naming "excess ...", never absent. A nil db is refused.
+// incompatible naming "excess ..." — absent only when a census
+// table is also absent, which still names the excess in Missing.
+// Privileges are judged held directly or through any role the
+// session role is a member of, inherited or not, so a NOINHERIT
+// write group reachable by SET ROLE files excess; an INHERIT FALSE,
+// SET FALSE membership still files excess, an accepted
+// over-approximation. A nil db is refused.
 func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	if db == nil {
 		return Report{}, errors.New("workitemread: Probe called with nil *sql.DB")
