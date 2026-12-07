@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -139,4 +141,60 @@ func TestCodeFlowReaderBudgetOverflowRefusesBoot(t *testing.T) {
 	if err != nil || len(missing) != 0 || handler == nil || opens2.Load() != 1 {
 		t.Fatalf("control source = (%v, %v, %v) opens %d, want 121 + 2 = 123 to wire the lane", handler, missing, err, opens2.Load())
 	}
+}
+
+type failingProbeDialer struct{ err error }
+
+func (d failingProbeDialer) Connect(context.Context) (driver.Conn, error) { return nil, d.err }
+func (failingProbeDialer) Driver() driver.Driver                          { return refuseDriver{} }
+
+// TestProbeAdminMutationSchemaAcceptsCodeReaderGrants pins the
+// coreserve v0.9.6 (#12261) shape-table fix inside eshu-api: both
+// CodeFlowReadGrants and CodeContentReadGrants must clear probeInput
+// and reach the database dialer (returning the dial error, never
+// ErrAdminMutationSchemaProbeInput), while an unshaped grant still
+// fails fast in probeInput before dialing.
+func TestProbeAdminMutationSchemaAcceptsCodeReaderGrants(t *testing.T) {
+	t.Parallel()
+
+	dialErr := errors.New("probe regression test: dial refused")
+	db := sql.OpenDB(failingProbeDialer{err: dialErr})
+	t.Cleanup(func() { _ = db.Close() })
+
+	for _, tc := range []struct {
+		name   string
+		grants []coreserve.AdminMutationGrant
+	}{
+		{name: "CodeFlowReadGrants", grants: coreserve.CodeFlowReadGrants()},
+		{name: "CodeContentReadGrants", grants: coreserve.CodeContentReadGrants()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := coreserve.ProbeAdminMutationSchema(context.Background(), db, tc.grants)
+			if errors.Is(err, coreserve.ErrAdminMutationSchemaProbeInput) {
+				t.Fatalf("ProbeAdminMutationSchema(%s) refused input: %v", tc.name, err)
+			}
+			if !errors.Is(err, dialErr) {
+				t.Fatalf("ProbeAdminMutationSchema(%s) err = %v, want dial error %v", tc.name, err, dialErr)
+			}
+		})
+	}
+
+	t.Run("unshaped grant fails before dial", func(t *testing.T) {
+		t.Parallel()
+		unshaped := []coreserve.AdminMutationGrant{{
+			Kind:      coreserve.AdminMutationObjectTable,
+			Schema:    "public",
+			Table:     "no_such_probe_table",
+			Privilege: coreserve.AdminMutationPrivilegeSelect,
+			Columns:   []string{"id"},
+		}}
+		_, err := coreserve.ProbeAdminMutationSchema(context.Background(), db, unshaped)
+		if !errors.Is(err, coreserve.ErrAdminMutationSchemaProbeInput) {
+			t.Fatalf("ProbeAdminMutationSchema(unshaped) err = %v, want ErrAdminMutationSchemaProbeInput", err)
+		}
+		if errors.Is(err, dialErr) {
+			t.Fatalf("ProbeAdminMutationSchema(unshaped) reached dialer: %v", err)
+		}
+	})
 }

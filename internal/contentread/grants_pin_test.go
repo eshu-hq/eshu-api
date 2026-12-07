@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and the lane's execution rest on, at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261206184725-828c009e9af9,
-// coreserve v0.9.5 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261207000314-097414b9d2f8,
+// coreserve v0.9.6 — both versions asserted in TestPinnedCensusSource):
 // the serve wiring that builds the content reader and ContentHandler
 // from CoreServeDeps.DB (serve_router.go); every non-test file of the
 // content handler package, which decides which store method each of
@@ -93,8 +93,8 @@ var pinnedCensusSources = map[string]string{
 // version assertions make every bump fail here by name, so re-pinning
 // is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261206184725-828c009e9af9"
-	pinnedCoreserveVersion = "v0.9.5"
+	pinnedParentVersion    = "v0.0.0-20261207000314-097414b9d2f8"
+	pinnedCoreserveVersion = "v0.9.6"
 )
 
 // TestPinnedCensusSource fails when the linked core module's content

@@ -63,15 +63,14 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.5 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.4 on parent 828c009e9af9 with
-# 456 migrations unchanged, carrying ScopedTokenDeps.HTTPClient (#11945),
-# identity-store outage 503 (#11802), SAML single-conn fix (#11863),
-# incident pre-LIMIT grants (#11852), GetFileLines inverted-range guard
-# (#12041), and admin retirement 409 / atomic backfill 404 (#11949/#11778);
-# tag go/coreserve/v0.9.5 sits on eshu-hq/eshu 9194a8715640, and
-# coreserve_want below holds the pinned version. The v0.9.5 closure
-# golden records +0 packages vs v0.9.4, 542 lines).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.6 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.5 on parent 097414b9d2f8 with
+# 465 migrations (+9: 400, 401, 434-440), carrying 297-column probe
+# shapes for CodeFlowReadGrants and CodeContentReadGrants (#12261);
+# tag go/coreserve/v0.9.6 sits on eshu-hq/eshu cff6180eab, and
+# coreserve_want below holds the pinned version. The v0.9.6 closure
+# golden records +1 package vs v0.9.5, 543 lines:
+# internal/reducer/maintenance/backstop).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -87,8 +86,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.5"
-  local closure_golden="scripts/coreserve-v0.9.5-closure.txt"
+  local coreserve_want="v0.9.6"
+  local closure_golden="scripts/coreserve-v0.9.6-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
