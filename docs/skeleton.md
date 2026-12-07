@@ -12,7 +12,7 @@ HTTP proxy remains at runtime.
 
 - `go.mod`: module `github.com/eshu-hq/eshu-api`, stdlib only. No import
   of a core implementation package exists anywhere in this tree.
-- `api/`: the HTTP surface, plus the Leaf E telemetry registry (`family.go`, `telemetry.go`, `exposition.go`, `instrument.go`; see `docs/telemetry.md`): per-family request/dispatch/authorizer/audit-drop signals on public `GET /metrics`, one structured log line per dispatch request keyed on the echoed-or-minted correlation ID, trace-context propagation to the core. `version.go` pins `CoreReadContractsVersion`
+- `api/`: the HTTP surface, plus the Leaf E telemetry registry (`family.go`, `telemetry.go`, `exposition.go`, `instrument.go`; see `docs/telemetry.md`): per-family request/dispatch/authorizer/audit-drop signals on public `GET /metrics`, one structured log line per dispatch request keyed on the echoed-or-minted correlation ID, and incoming trace context forwarded into local OTEL spans (zero outbound core calls). `version.go` pins `CoreReadContractsVersion`
   and the seventeen admission versions (`Suppression`, `TerminalFailure`,
   `ReplayLedger`, `SignInPolicy`, `Retirement`, `AdminIdentity`,
   `Setup`, `ProviderConfigMutation`, `ProviderConfigRead`, `OIDCLogin`,
@@ -44,30 +44,33 @@ HTTP proxy remains at runtime.
 
 ## Credential posture
 
-One source only: `ESHU_API_KEY`. The value never appears in flags,
-logs, health output, or error bodies. Scoped-token and OIDC resolvers are
-still open (see NOT_CHECKED); the shared-key gate is the only resolver.
+One source sets the shared key: `ESHU_API_KEY` (never passed as a CLI
+flag). Secret values never appear in flags, logs, health output, or
+error bodies. When `ESHU_API_UNIFIED_AUTH=1` and the auth DSNs (and/or
+`ESHU_SCOPED_TOKENS_FILE` / OIDC verifier config) are configured, unified
+auth resolves shared keys, scoped tokens, OIDC bearers, API tokens, and
+session cookies locally with zero outbound core calls.
 
 ## Proof (local, this increment)
 
 - `go build ./...`, `go vet ./...`, `go test ./... -count=1`, and the
   race suite pass; `golangci-lint run ./...` and `golangci-lint fmt`
   are clean.
-- `bash scripts/check-parity.sh` still passes: the contract surface is
-  unchanged by this increment.
+- `bash scripts/check-parity.sh` passes: the contract surface matches
+  every pinned interface and OpenAPI snapshot operation.
 - The built binary serves `/health`, `/readyz`, and `/metrics` without a credential; probes stay public and unchanged;
   `/api/v0/*` without one 401s with the live envelope shape and the v0
-  deprecation headers; `/api/v1/*` 401s without them; authed calls relay
-  the stub core's status, headers, and body byte-for-byte in tests, and a
-  dead core answers `503 backend_unavailable` with no Retry-After.
-- Dispatch timeout (30s) is pinned equal to the read-contract client
-  bound; redirects are never followed; the credential crosses to the core
-  only in the Authorization header.
+  deprecation headers; `/api/v1/*` 401s without them; authed calls run
+  through local `coreserve`/`apilib` compute lanes when configured, and
+  unconfigured or disabled lanes answer `503 backend_unavailable` locally
+  (`details.reason = "unconfigured"`, zero `Retry-After`) with zero
+  outbound HTTP relay.
+- Local compute dispatch runs under bounded 30s budgets pinned equal to
+  `internal/readclient.DefaultTimeout`; zero outbound core HTTP client or
+  `Authorization` forwarding to a core origin exists.
 
 ## NOT_CHECKED
 
-Suppression and other admission routes beyond the relay, scoped-token/OIDC
-resolvers, QA deployment from the destination artifact, parity re-proof
-against the live core path, concurrency and partial-failure proof,
-rehearsed rollback, owner production acceptance, and in-tree removal.
-Those stay open under `eshu-hq/eshu#8872`.
+QA/production deployment verification from the destination artifact, live
+partial-failure soak, rehearsed rollback, owner production acceptance, and
+in-tree core removal stay open under `eshu-hq/eshu#8872`.

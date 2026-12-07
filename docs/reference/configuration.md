@@ -268,16 +268,18 @@ and the pages that help you sign in. They are:
 - Docs and login picker (4): `GET /api/v0/docs`, `GET /api/v0/redoc`,
   `GET /api/v0/auth/providers`, `GET /api/v0/auth/sign-in-policy`
 - Spec (1): `GET /api/v0/openapi.json` (exact path only — the
-  trailing-slash twin stays on the gated relay, like the login-picker
+  trailing-slash twin sits behind the auth gate, like the login-picker
   twins)
 
 Public here means "no shared-key check at this layer", not "no checks
-at all". Credential bodies and query values cross to the core as
-opaque bytes, the shared key is never injected on these routes, and
-the core still decides who gets in (including sealing setup with a
-`410` once an identity exists). Method matters too: a non-GET spelling
-of a public GET keeps the usual `401`, and trailing-slash spellings
-mostly stay on the gated relay. If you're auditing the surface, read
+at all". These routes execute local pre-auth discovery, login/callback,
+or setup-state compute handlers (or fail closed locally with `503
+backend_unavailable` when their compute flag or store is unconfigured;
+setup seals with `410` once an identity exists). Method matters too: a
+non-GET spelling of a public GET keeps the usual `401`, and
+unregistered trailing-slash spellings hit the gated `/api/` fallback
+(`401` unauthenticated, `503 backend_unavailable` authenticated, zero
+outbound core relay). If you're auditing the surface, read
 the registration comments in `api/router.go` and `api/router_auth.go`
 alongside this list.
 They're the source of truth.
@@ -437,8 +439,9 @@ all differ, or the boot refuses.
 The handler reads the collector instance projection, not its
 configuration: an enabled instance whose projection is not current
 answers `500` "collector terminal failure acknowledgement failed" on this
-lane, where the forward to core acknowledges. Keep the flag off until no
-enabled instance reports a stale projection.
+lane (with the flag off it fails closed locally with `503
+backend_unavailable`). Keep the flag off until no enabled instance
+reports a stale projection.
 
 ### `reopen` lane
 
@@ -926,13 +929,13 @@ G1 and G2 reads.
 `POST /api/v0/auth/local/break-glass/session`, and `POST
 /api/v0/auth/local/mfa/totp/begin` and `.../confirm` switch on
 `ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#581`). The three public routes
-switch on their exact paths only (their slash spellings stay on the
-generic relay); the two TOTP routes switch their trailing-slash spellings
+switch on their exact paths only (unregistered slash spellings hit the
+gated `/api/` fallback); the two TOTP routes switch their trailing-slash spellings
 too. Merging this change enables nothing; the live flip is its own
 change.
 
-- **Flag off (the default):** the routes answer exactly as before (the
-  D8 public write-through and the D8 gate to core).
+- **Flag off (the default):** the routes fail closed locally with
+  `503 backend_unavailable` (zero outbound core relay).
 - **Flag on with `ESHU_API_AUTH_IDENTITY_LOGIN_DSN`, both G2 DSNs, and an
   enforcement source:** the pinned core library answers these routes
   itself. Its handlers read and write the identity login pool (password
@@ -985,12 +988,12 @@ without it.
 and `POST /api/v0/auth/setup/claim`, `.../setup/admin` and
 `.../setup/mfa` switch on `ESHU_API_AUTH_COMPUTE`
 (`eshu-hq/eshu-api#582`). Every slash twin rides the same switch except
-the invitation pair (`.../invitations/` stays on the generic relay, and
+the invitation pair (`.../invitations/` hits the gated `/api/` fallback, and
 invitation accept is exact-path only). Merging this change enables
 nothing; the live flip is its own change.
 
-- **Flag off (the default):** the routes answer exactly as before (the
-  D8 gate, the public relay, or the setup relay).
+- **Flag off (the default):** the routes fail closed locally with
+  `503 backend_unavailable` (zero outbound core relay).
 - **Flag on with `ESHU_API_AUTH_IDENTITY_WRITE_DSN`, both G2 DSNs, and an
   enforcement source:** the pinned core library answers these routes
   itself. Its handlers write the identity write pool; it judges every
@@ -1213,10 +1216,11 @@ deployment, and the image bump sets the DSN in the same change.
 `GET /api/v0/auth/saml/providers/{provider_id}/metadata`, `GET
 .../login` and `POST .../acs` switch on `ESHU_API_AUTH_COMPUTE`
 (`eshu-hq/eshu-api#606`). The SAML loop registers exact paths only, so
-the slash spellings keep the generic relay. Merging this change enables
-nothing; the live flip is its own change.
+unregistered slash spellings hit the gated `/api/` fallback. Merging
+this change enables nothing; the live flip is its own change.
 
-- **Flag off (the default):** the routes answer exactly as before.
+- **Flag off (the default):** the routes fail closed locally with
+  `503 backend_unavailable` (zero outbound core relay).
 - **Flag on with `ESHU_API_AUTH_SAML_LOGIN_DSN`, both G2 DSNs, and an
   enforcement source:** the pinned core library answers these routes
   itself. Its handlers read and write the SAML login pool: login writes
@@ -1380,8 +1384,9 @@ within a 2 s bound inside the 5 s pool-close bound.
 `ESHU_API_DELTA_UNION_COMPUTE` is the only consent for this route: a
 mounted graph credential never moves it, and rollback is unsetting that
 one flag. Flag off (the default), `cmd/eshu-api` reads no other variable
-for this lane and the route forwards to core exactly as before (the
-shared graph source itself may still open under
+for this lane and the route fails closed locally with `503
+backend_unavailable` (`details.reason = "unconfigured"`, zero outbound
+core relay) (the shared graph source itself may still open under
 `ESHU_API_IMPACT_COMPUTE`; with both flags off `internal/graphread` is
 never loaded or opened). Flag on:
 
@@ -1433,7 +1438,8 @@ The graph adapter's loader rules still hold:
 `ESHU_API_IMPACT_COMPUTE` is the only consent for the flipped impact
 routes, and rollback is unsetting that one flag (no data migrates).
 Flag off (the default), the boot reads no other variable for this lane
-and all 13 impact POSTs forward exactly as before. Flag on:
+and all 13 impact POSTs fail closed locally with `503 backend_unavailable`
+(zero outbound core relay). Flag on:
 
 - The lane reuses the five `ESHU_API_GRAPH_READ_*` names and the one
   shared graph source: the first on lane (delta-union or impact) loads
@@ -1468,7 +1474,8 @@ probed reader pool, but flips independently behind
 `ESHU_API_CATALOG_COMPUTE`, so `ESHU_API_REPOSITORIES_COMPUTE` is
 neither its consent nor its rollback. With both flags off (the
 default), the boot reads no other variable for this lane and all
-repositories and catalog routes forward exactly as before. L1–L6 flip
+repositories and catalog routes fail closed locally with `503
+backend_unavailable` (zero outbound core relay). L1–L6 flip
 the repositories routes behind `ESHU_API_REPOSITORIES_COMPUTE`, while
 Catalog (#198) flips `GET /api/v0/catalog` behind
 `ESHU_API_CATALOG_COMPUTE`. With either flag on:
@@ -1520,8 +1527,8 @@ Catalog (#198) flips `GET /api/v0/catalog` behind
   (#260) behind the same flag: it is graph-AND-Postgres-legged
   (graph selector/ref legs plus the content refs and fallback
   legs), so it needs the graph opt-in and the probed reader
-  pool, and either missing answers the local 503, never a
-  forward.
+  pool, and either missing answers the local 503 (never an outbound
+  relay).
 - L3 flips `GET /api/v0/repositories/by-language` (#258),
   `GET /api/v0/repositories/language-inventory` (#259), and
   `GET /api/v0/repositories/{repo_id}/tree` (#267) behind the
@@ -1585,8 +1592,9 @@ strictly lazy `b.findingsReader` runtime so Wave 2 semantic compute lanes
 `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE`,
 `docs/decisions/semantic-census.md`) can lazily reuse
 `b.findingsReader.source()` (`+0` grants, `+0` `poolbudget` terms) when
-enabled with `ESHU_API_KEY` set — and every findings route forwards
-exactly as before. When both findings and semantic flags are off, zero DSN
+enabled with `ESHU_API_KEY` set — and every findings route fails closed
+locally with `503 backend_unavailable` (zero outbound core relay). When
+both findings and semantic flags are off, zero DSN
 reads and zero pool opens occur.
 
 With any flag on:
@@ -1599,8 +1607,8 @@ With any flag on:
 - The mux carries the probed findings reader pool
   (`ESHU_API_FINDINGS_READ_DSN`, role `eshu_api_findings_read`) when its
   probe passes; otherwise it has no Postgres handle and every
-  Postgres-legged flipped route answers the not-configured 503, never a
-  forward and never the library's own 500.
+  Postgres-legged flipped route answers the not-configured 503,
+  failing closed locally and never returning the library's own 500.
 - The mux mirrors no environment variable (the secrets/IAM and
   documentation censuses name none) and appends no read-authz audit
   rows. Governance comes
@@ -1656,8 +1664,8 @@ is on and `ESHU_API_FINDINGS_READ_DSN` is set).
 /api/v0/terraform/config-state-drift/findings` (`#444`, census
 `docs/decisions/terraform-drift-census.md`) behind the shared `findingsread`
 pool with `+0` connections and `+0` grants (a strict subset of
-`iacGrants`), keeping `w8aReadGate` foreign-credential relay and local
-401 denials intact.
+`iacGrants`), enforcing local 401/403 denials across all credential
+classes (zero outbound core relay).
 `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` flips `POST
 /api/v0/aws/runtime-drift/findings` (`#369`) alone behind the untouched
 W8a wave gate (`w8aReadGate`) over the same findings reader pool with

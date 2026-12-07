@@ -41,14 +41,15 @@ after the move.
   admission alias; the D6 scope (12 snapshot-pure Status GETs plus 17
   SupplyChain read GETs plus the 3 phase-2 extra-port Status legs, with
   the three extra-port Status aspects terminated natively in the W8a lane
-  and the impact packet and the suppressions mutation row staying relay
-  by disclosure) terminates natively per
-  `contracts/d6-status-supplychain.md` on the `StatusReadAdmission
-  v0`, `SupplyChainReadAdmission v0`, and (phase 2)
-  `StatusExtraReadAdmission v0` port transports; the gap-04 Compare
-  POST terminates natively per `contracts/compare-termination.md` on
-  the `CompareReadAdmission v0` port transport; and the rest
-  stay on the generic relay until their D waves land.
+  and impact packet and suppressions having since terminated natively)
+  terminates natively per `contracts/d6-status-supplychain.md` on the
+  `StatusReadAdmission v0`, `SupplyChainReadAdmission v0`, and (phase 2)
+  `StatusExtraReadAdmission v0` port transports; the gap-04 Compare POST
+  terminates natively per `contracts/compare-termination.md` on the
+  `CompareReadAdmission v0` port transport; and after ADR-0002 Phase P8,
+  every mounted operation runs natively (unconfigured or unmounted routes
+  fail closed locally with `503 backend_unavailable` and zero outbound
+  core HTTP relay).
 - Mutation HTTP shapes (all 50 `mutation` rows): the routes move, the
   stores do not. Each persists through an explicit versioned core
   admission contract; the versioned in-tree seams are the suppression,
@@ -152,59 +153,51 @@ after the move.
 
 The frozen 18 routes / 8 families terminate natively per
 `contracts/leafb-native-now.md`: explicit per-route registrations
-ahead of the generic relay, the shared-key family authorizer with the
+ahead of the `/api/` fallback, the family authorizer with the
 documented deny shape, byte-parity dispatch/conformance proof vs the
-relayed reference, extended `viaNative`/`viaRelay` telemetry, and the
-satellite-owned read-latency gate (`docs/leafb-latency.md`). Data
-still comes from the versioned core read API (dest holds no
-table/queue handle); identity classes dest cannot resolve relay
-explicitly. Termination claims stay provisional until the arbiter
-re-reviews the D0 evidence (blocker B1).
+historical reference, `viaNative` telemetry, and the satellite-owned
+read-latency gate (`docs/leafb-latency.md`). (Under P8 standalone
+serving and P5 unified auth, all credential classes resolve locally and
+zero outbound core HTTP relay remains.)
 
 ## Native termination (D3)
 
 The 16 D1-pinned admin/identity/recovery read routes terminate
 natively per `contracts/d3-admin-reads.md`: explicit gated routes
-ahead of the generic relay, the shared-key family authorizer with the
-documented deny shape (plus the D2 follow-up cookie lesson — only
-session-cookie-shaped credentials relay, junk cookies stay dest-401),
-byte-parity dispatch/conformance proof vs the relayed reference,
-extended `viaNative`/`viaRelay` telemetry, and the satellite-owned
+ahead of the `/api/` fallback, the family authorizer with the
+documented deny shape, byte-parity dispatch/conformance proof vs the
+historical reference, `viaNative` telemetry, and the satellite-owned
 read-latency gate (`docs/d3-latency.md`: GET 0.55x, POST 0.79x vs the
-1.50 budget). Data still comes from the versioned core read API (dest
-holds no table/queue handle). Termination claims stay provisional
-until the arbiter re-reviews the D0 evidence (blocker B1).
+1.50 budget). Under P8 standalone serving, all mounted routes execute
+natively or fail closed locally (`503 backend_unavailable`) with zero
+outbound core HTTP relay.
 
 ## Native termination (D4)
 
 The 45 Native-next read routes (CICD, Documentation, Infra,
 PackageRegistry, Repositories, Evidence, InvestigationWorkflows,
 Playbooks) terminate natively per `contracts/d4-native-next.md`:
-explicit gated routes ahead of the generic relay, the shared-key
-family authorizer with the documented deny shape, byte-parity
-dispatch/conformance proof vs the relayed reference, extended
-`viaNative`/`viaRelay` telemetry, and the satellite-owned
-read-latency gate (`docs/d4-latency.md` with the relay-route
-disclosure). The transport pin is `CoreReadContractsVersion v0` with
-no per-family admission alias — the minting rule forbids inventing
-one, and all 45 rows are reader-port reads. The story GET terminated
-natively in the W5 story lane (its spec fragment is served via
+explicit gated routes ahead of the `/api/` fallback, the family
+authorizer with the documented deny shape, byte-parity dispatch and
+conformance proof vs the historical reference, `viaNative` telemetry,
+and the satellite-owned read-latency gate (`docs/d4-latency.md`). The
+transport pin is `CoreReadContractsVersion v0` with no per-family
+admission alias — the minting rule forbids inventing one, and all 45
+rows are reader-port reads. The story GET terminated natively in the W5
+story lane (its spec fragment is served via
 `openapi/paths/repository/repository_story.go` interpolating
-`schema.EvidenceBoundaries`). Divergences stay
-disclosed in the contract: the admission-decisions 501 waits for
-core to define the response, four literals skip the duplicate slash
-registration (their slash spellings still terminate under the parent
-subtree), and the D2/D3 relay legs ride dependencies and
-change-surface via foreign-bearer explicit relay (both have since
-terminated natively for the shared key — dependencies in W8b-narrow,
-change-surface in the impact lane's Wave-3 — so the shared-key shape
-would run terminated-vs-terminated). Termination claims stay
-provisional until the arbiter re-reviews the D0 evidence
-(blocker B1).
+`schema.EvidenceBoundaries`). Historical milestone notes: the
+admission-decisions 501 waited for core's response shape, four literals
+skip duplicate slash registration (their slash spellings still
+terminate under the parent subtree), and dependencies/change-surface
+have since terminated natively (dependencies in W8b-narrow,
+change-surface in the impact lane's Wave-3). In P8 standalone mode,
+zero outbound core HTTP relay exists for any credential class.
 
-Six documentation GETs in this wave can serve locally behind
-`ESHU_API_DOCUMENTATION_COMPUTE` (default off); the amendment in
-`contracts/d4-native-next.md` records that second terminal and its
+Six documentation GETs in this wave serve locally behind
+`ESHU_API_DOCUMENTATION_COMPUTE` (default off; failing closed locally
+with `503 backend_unavailable` when unconfigured); the amendment in
+`contracts/d4-native-next.md` records that compute terminal and its
 errors.
 
 ## Native termination (D6)
@@ -212,277 +205,94 @@ errors.
 The 32 pinned Status + SupplyChain read routes (12 snapshot-pure
 Status GETs, 17 SupplyChain read GETs, plus the 3 phase-2 extra-port
 Status legs) terminate natively per
-`contracts/d6-status-supplychain.md`: explicit gated routes ahead of
-the generic relay, the shared-key family authorizer with the
-documented deny shape, byte-parity dispatch/conformance proof vs the
-relayed reference, extended `viaNative`/`viaRelay` telemetry, and the
-satellite-owned read-latency gate (`docs/d6-latency.md` with the
-relay-route disclosure). The transport pins are `StatusReadAdmission
-v0` (aliases `status.Reader`, 2 methods), `SupplyChainReadAdmission
-v0` (embeds the 17 family-owned reader ports, 23 methods), and
+`contracts/d6-status-supplychain.md`: explicit gated routes ahead of the
+`/api/` fallback, the family authorizer with the documented deny shape,
+byte-parity dispatch/conformance proof vs the historical reference,
+`viaNative` telemetry, and the satellite-owned read-latency gate
+(`docs/d6-latency.md`). The transport pins are `StatusReadAdmission v0`
+(aliases `status.Reader`, 2 methods), `SupplyChainReadAdmission v0`
+(embeds the 17 family-owned reader ports, 23 methods), and
 `StatusExtraReadAdmission v0` (embeds the LiveActivity and retirement
 readers, 2 methods). Decision 2 stays a proven split: parity exercises
 suppression-state filtering (`suppression_state`,
 `include_suppressed`, `provider_state`, `reconciliation_status`), and
-the suppressions mutation row stays the Never-satellite survivor via
-SuppressionAdmission. Divergences stay disclosed in the contract: the
-three extra-port Status aspects (governance, answer-narration,
-hosted-readiness) terminate natively in the W8a lane, the impact
-packet stays relay (writer responder plus shared ports), Compare
-terminates in its gap-04 lane on the now-recorded deliberate later
-pin (`CompareReadAdmission v0` in
-`contracts/compare-read-admission.md`; see
-`contracts/compare-termination.md`), the status reads fragment ports
-only the seven snapshot lane keys (the phase-2 index and operations
-keys ride their own fragments), and the D2-D4 relay legs ride
-dependencies via foreign-bearer explicit relay (dependencies has since
-terminated natively in W8b-narrow, so the shared-key shape would run
-terminated-vs-terminated). Termination
-claims stay provisional until the arbiter re-reviews the D0 evidence
-(blocker B1).
+the suppressions mutation row uses `SuppressionAdmission`. Historical
+milestone notes: the three extra-port Status aspects (governance,
+answer-narration, hosted-readiness) terminated natively in the W8a lane,
+Compare terminated in its gap-04 lane on `CompareReadAdmission v0`
+(`contracts/compare-read-admission.md`; `contracts/compare-termination.md`),
+dependencies terminated natively in W8b-narrow, and the status reads
+fragment ports the seven snapshot lane keys (the phase-2 index and
+operations keys ride their own fragments). Under P8 standalone serving,
+zero outbound core HTTP relay remains.
 
 ## Native termination (Wave-1 Freshness)
 
 The 3 pinned Freshness GETs (`freshness/changed-since`,
 `freshness/generations`, `freshness/services/changed-since`) terminate
 natively per `contracts/freshness-wave.md`: explicit gated routes ahead
-of the generic relay, the shared-key family authorizer with the
-documented deny shape, byte-parity dispatch/conformance proof vs the
-relayed reference (including the filter-query forwarding cases the pin
-shape requires), lane-file hygiene (no dest-side store or parse) plus
-filter-value opacity in logs and metrics, extended
-`viaNative`/`viaRelay` telemetry, and the satellite-owned read-latency
-gate (`docs/freshness-latency.md`: 1.02x, 1.00x, 1.03x vs the 1.50
-budget). The transport pin is `FreshnessReadAdmission v0`
-(re-declares the 3 StatusStore signatures, sealed — no ledger,
-summary-reader, or snapshot surface); the three spec fragments port
-whole-file byte-identical (all standalone entries, so no disclosed
-absence was needed). Divergences stay disclosed in the contract: the
-earlier-lane freshness-path reads (repository freshness, documentation
-freshness, freshness causality) keep their own lanes and families, and
-the out-of-pin legs stay out with no wire change. Termination claims
-stay provisional until the arbiter re-reviews the D0 evidence
-(blocker B1).
+of the `/api/` fallback, the family authorizer with the documented deny
+shape, byte-parity dispatch/conformance proof vs the historical
+reference (including the filter-query cases the pin shape requires),
+filter-value opacity in logs and metrics, `viaNative` telemetry, and the
+satellite-owned read-latency gate (`docs/freshness-latency.md`: 1.02x,
+1.00x, 1.03x vs the 1.50 budget). The transport pin is
+`FreshnessReadAdmission v0`; the three spec fragments port whole-file
+byte-identical. Earlier-lane freshness-path reads keep their own lanes
+and families, and under P8 standalone serving zero outbound core HTTP
+relay exists.
 
 ## Native termination (Wave-2 Content)
 
 The 3 pinned Content POSTs (`content/files/read`,
 `content/files/lines`, `content/entities/read`) terminate natively per
-`contracts/content-point-reads-wave.md`: explicit gated routes ahead
-of the generic relay, the shared-key family authorizer with the
-documented deny shape, byte-parity dispatch/conformance proof vs the
-relayed reference (including the line-range slicing-edge bodies the
-pin shape requires), lane-file hygiene (no dest-side store or parse)
-plus body-value opacity in logs and metrics, extended
-`viaNative`/`viaRelay` telemetry, and the satellite-owned read-latency
-gate (`docs/content-latency.md`: 0.98x, 0.99x, 1.04x vs the 1.50
-budget). The transport pin is `ContentPointReadAdmission v0`
-(re-declares the 3 ContentStore signatures, sealed — no search, no
-list, no ledger/summary/snapshot surface); the three spec entries port
-as a line-verbatim subset (mid-list entries, so no disclosed absence
-was needed). Divergences stay disclosed in the contract: the
-out-of-pin search legs keep relaying with their fragments core-side,
-the list and scoped-entity legs keep their own standing, and non-POST
-spellings stay unregistered. Termination claims stay provisional until
-the arbiter re-reviews the D0 evidence (blocker B1).
+`contracts/content-point-reads-wave.md`: explicit gated routes ahead of
+the `/api/` fallback, the family authorizer with the documented deny
+shape, byte-parity dispatch/conformance proof vs the historical
+reference (including line-range slicing-edge bodies), body-value opacity
+in logs and metrics, `viaNative` telemetry, and the satellite-owned
+read-latency gate (`docs/content-latency.md`: 0.98x, 0.99x, 1.04x vs the
+1.50 budget). The transport pin is `ContentPointReadAdmission v0`; the
+three spec entries port as a line-verbatim subset. Subsequent waves
+terminated content search/list/scoped-entity natively and P8 deleted the
+outbound core HTTP relay.
 
-## Tier-C dispatch clones (D7)
+## D7 admin-four mutations (historically Tier-C clones, now local P8 compute)
 
-The four D7-pinned admin-four mutations (backfill, dead-letter,
-reindex, skip) cross as tier-C dispatch clones per
-`contracts/d7-admin-four.md`: explicit routes inside `RequireAuth`
-ahead of the generic relay with the AllScopes family authorizer,
-method, path, query, headers, and body forwarded to the same core
-route, core bytes relayed back unmodified. Dest mints no idempotency
-key, keeps no ledger row, appends no audit event, and runs no
-finalize — since eshu-hq/eshu#11783 the optional `Idempotency-Key`
-header claim and complete on the shared `admin_replay_requests` ledger
-and the accepted and deny audit events run core-side on every
-forwarded request. Proof per clone:
-failing-first conformance, idempotency-key bytes forwarded untouched
-(validity stays core's judgment), the optional `Idempotency-Key` header
-forwarded exactly as sent with an omitted header staying absent
-(`TestD7Native_IdempotencyKeyHeaderReachesCore`), zero dest retries with the
-unstable-core matrix (500, retryable and permanent 503s, dead core,
-pre-cancel and mid-flight cancel — exactly one upstream hit each),
-response-envelope parity vs the legacy relay (byte-identical status,
-headers, body across the outcome matrix in both shapes), duplicate
-deliveries no worse than direct core (2 hits, recorded outcome
-replayed; a keyless backfill records a second row — not even
-state-idempotent, disclosed), no-core-import, the contract with revert-to-relay
-rollback, and the satellite-owned clone-latency gate
-(`docs/d7-latency.md`: dead-letter 0.91x, reindex 0.90x vs the 1.50
-budget). Scope honesty: tier-C dispatch only — not termination, not
-removal readiness. Serialization dest-side is no substitute for
-core's ledger. Termination stays last among
-mutations on D0-proven transport.
+The four D7-pinned admin-four mutations (backfill, dead-letter, reindex,
+skip) were initially validated as Tier-C dispatch clones
+(`contracts/d7-admin-four.md`, `TestD7Native_...`, `docs/d7-latency.md`:
+dead-letter 0.91x, reindex 0.90x vs the 1.50 budget) and have since
+terminated into native PostgreSQL compute lanes (`ESHU_API_ADMIN_MUTATION_*_COMPUTE`)
+executing `MountAdmin*` handlers directly against `admin_replay_requests`
+and audit pools. Under ADR-0002 Phase P8, zero core HTTP forwarding
+remains: unconfigured or disabled lanes fail closed locally with
+`503 backend_unavailable`.
 
-## Tier-C dispatch clones (D8)
+## D8 session/token lifecycle (historically Tier-C clones, now auth-G4/G5 compute)
 
 The 22 D8-pinned session/token-lifecycle routes (BrowserSessions 4,
-SessionList, Profile, LocalIdentity 16; pins re-anchored byte-identical
-at `aa58debd` from the stale `91f2df28db` pin — re-anchor, no content
-change) cross as tier-C dispatch clones per
-`contracts/d8-session-resolver.md`: the 18 authed routes
-inside the credential-class gate ahead of the generic relay with the
-family authorizer (shared-key callers ride the native write-through;
-scoped tokens, OIDC bearers, and session-cookie carriers relay
-explicitly so core judges them; credential-less callers keep the
-standing 401), and the 4 pre-auth public routes (local login,
-invitations accept, break-glass session, password rotate) on exact
-paths outside every gate with credential bodies crossing as opaque
-bytes. Method, path, query, headers, and body forward to the same
-core route; core bytes come back unmodified. Dest holds no session,
-identity, token, or TOTP state, mints nothing, keeps no ledger,
-appends no audit, and runs no finalize. Proof per family:
-failing-first conformance, the credential-class gate (foreign
-credentials relay, junk cookies stay 401), per-exact-route
-public-carve-out proof (only the four paths leave the gate; no
-shared-key injection; slash spellings stay relayed), the bootstrap
-per-route review (gated half, operator seal stays core-side),
-zero dest retries with the unstable-core matrix (500, retryable and
-permanent 503s, dead core, pre-cancel and mid-flight cancel —
-exactly one upstream hit each), response-envelope parity vs the
-legacy relay (byte-identical status, headers, body across the outcome
-matrix in both shapes), duplicate deliveries no worse than direct
-core (2 hits, matching landed statuses), no-core-import, the
-contract with revert-to-relay rollback, and the satellite-owned
-clone-latency gate (`docs/d8-latency.md`: five legs 0.98–1.01x vs
-the 1.50 budget). Scope honesty: tier-C dispatch only — not
-termination, not removal readiness. The resolver, ledger,
-client-stable keys, and finalize/audit stack stay open termination
-obligations for the later lane. Termination stays last on
-D0-proven transport only.
+SessionList, Profile, LocalIdentity 16; `contracts/d8-session-resolver.md`,
+`docs/d8-latency.md`: five legs 0.98–1.01x vs the 1.50 budget) were
+initially staged as Tier-C dispatch clones (18 authenticated routes plus
+the 4 pre-auth routes: local login, invitations accept, break-glass
+session, password rotate) and subsequently terminated natively through the
+auth-G2/G4/G5 compute lanes (`ESHU_API_AUTH_COMPUTE`). Under P5 unified
+auth and ADR-0002 Phase P8, all credential classes resolve locally and
+zero outbound core HTTP relay remains (disabled lanes fail closed
+locally with `503 backend_unavailable`).
 
-## Tier-C dispatch clones (D9 OIDC)
+## D9 federated login (OIDC, GitHub, SAML — historically Tier-C clones, now auth-G7 compute)
 
-The 2 D9-pinned OIDC-login routes (login start, callback) cross as
-tier-C dispatch clones per `contracts/d9-oidc-login.md` — the first
-of three sequential family lanes (OIDC, then GitHub, then SAML):
-both pre-auth public GETs on exact paths outside every gate ahead of
-the generic relay, with the credential query values (state, code,
-provider IDs, return_to) crossing as opaque bytes. Method, path,
-query, headers, and (empty) body forward to the same core route;
-core bytes come back unmodified — including the 302/303 redirect
-status with its Location (never followed dest-side), the multiple
-Set-Cookie session cookies, and the 503/400/401/403 error envelopes.
-Dest holds no OIDC state, session, or provider material, mints
-nothing, keeps no ledger, appends no audit, and runs no finalize.
-Proof per family: failing-first conformance, per-exact-route
-public-carve-out proof (only the two GET paths leave the gate; no
-shared-key injection; slash spellings and non-GET spellings stay
-relayed; GitHub/SAML stay gated for their own lanes), the
-redirect-unfollowed pin (dispatchClient ErrUseLastResponse, proved by
-a Location that points back at the stub with exactly one hit), zero
-dest retries with the unstable-core matrix (500, retryable and
-permanent 503s, dead core, pre-cancel and mid-flight cancel —
-exactly one upstream hit each; these GETs are census mutations, so
-one forward is the whole exactly-once story dest-side),
-response-envelope parity vs the legacy relay (byte-identical status,
-headers, body across the outcome matrix in both shapes), duplicate
-deliveries no worse than direct core (2 hits, matching landed
-statuses), the disabled-provider row (core conditionally mounts —
-the relay carries core's real unmounted 404, synthesizing nothing),
-credential-hygiene proof (dest reads no query values; no RequestURI,
-Location, or Set-Cookie value in logs, metrics, or spans),
-no-core-import, the contract with revert-to-relay rollback, and the
-satellite-owned clone-latency gate (`docs/d9-latency.md`: five legs
-0.73–0.95x vs the 1.50 budget). Scope honesty: tier-C dispatch only
-— not termination, not removal readiness. The state store, replay
-cache, session mint, and finalize/audit stack stay open termination
-obligations for a later lane. Termination stays last on D0-proven
-transport only.
-
-## Tier-C dispatch clones (D9 GitHub)
-
-The 2 D9-pinned GitHub-login routes (login start, callback) cross as
-tier-C dispatch clones per `contracts/d9-github-login.md` — the
-second of three sequential family lanes (OIDC, then GitHub, then
-SAML): both pre-auth public GETs on exact paths outside every gate
-ahead of the generic relay, with the credential query values (state,
-code, provider IDs, return_to) crossing as opaque bytes. Method,
-path, query, headers, and (empty) body forward to the same core
-route; core bytes come back unmodified — including the 302/303
-redirect status with its Location (never followed dest-side), the
-multiple Set-Cookie session cookies, and the 503/400/401/403 error
-envelopes. Dest holds no GitHub state, session, or provider
-material, mints nothing, keeps no ledger, appends no audit, and runs
-no finalize. Proof per family: failing-first conformance,
-per-exact-route public-carve-out proof (only the two GET paths leave
-the gate; no shared-key injection; slash spellings and non-GET
-spellings stay relayed; OIDC stays on its own landed lane and SAML
-stays gated for its own lane), the redirect-unfollowed pin
-(dispatchClient ErrUseLastResponse, proved by a Location that points
-back at the stub with exactly one hit), zero dest retries with the
-unstable-core matrix (500, retryable and permanent 503s, dead core,
-pre-cancel and mid-flight cancel — exactly one upstream hit each;
-these GETs are census mutations, so one forward is the whole
-exactly-once story dest-side), response-envelope parity vs the legacy
-relay (byte-identical status, headers, body across the outcome matrix
-in both shapes), duplicate deliveries no worse than direct core (2
-hits, matching landed statuses), the disabled-provider row (core
-conditionally mounts — the relay carries core's real unmounted 404,
-synthesizing nothing), credential-hygiene proof (dest reads no query
-values; no RequestURI, Location, or Set-Cookie value in logs,
-metrics, or spans), no-core-import, the contract with revert-to-relay
-rollback, and the satellite-owned clone-latency gate
-(`docs/d9-latency.md`: five legs 0.90–0.99x vs the 1.50 budget).
-Scope honesty: tier-C dispatch only — not termination, not removal
-readiness. The state store, replay cache, session mint, and
-finalize/audit stack stay open termination obligations for a later
-lane. Termination stays last on D0-proven transport only.
-
-## Tier-C dispatch clones (D9 SAML)
-
-The 3 D9-pinned SAML-login routes (metadata GET, login-start GET,
-ACS POST) cross as tier-C dispatch clones per
-`contracts/d9-saml-login.md` — the third of three sequential family
-lanes (OIDC, then GitHub, then SAML): the two pre-auth public GETs
-plus the pre-auth public ACS POST on exact paths outside every gate
-ahead of the generic relay, with the provider path value, the
-`return_to` query value, and the IdP-posted form fields
-(`RelayState`, `SAMLResponse`) crossing as opaque bytes. Method,
-path, query, headers, and body forward to the same core route; core
-bytes come back unmodified — including the metadata XML with its
-content type, the 302 login-start redirect with its Location (never
-followed dest-side), the multiple Set-Cookie session cookies, and the
-400/401/404 error envelopes. Dest holds no provider material,
-session, replay reservation, or request record, mints nothing, keeps
-no ledger, appends no audit, runs no finalize, parses no form, and
-applies no body cap of its own. Proof per family: failing-first
-conformance, per-exact-route public-carve-out proof (only the three
-paths leave the gate; no shared-key injection; slash spellings,
-wrong-method spellings, the empty-provider and multi-segment
-spellings, and the escaped-slash agreement row all stay relayed or
-denied with zero core contact; HEAD rows forward once with core
-re-judging; OIDC and GitHub stay on their own landed lanes), the
-redirect-unfollowed pin (dispatchClient ErrUseLastResponse, proved by
-a Location that points back at the stub with exactly one hit), zero
-dest retries with the unstable-core matrix (500, retryable and
-permanent 503s, dead core, pre-cancel and mid-flight cancel — exactly
-one upstream attempt each, including POST ACS on every shape; start
-and ACS are census mutations, so one forward is the whole
-exactly-once story dest-side), response-envelope parity vs the legacy
-relay (byte-identical status, headers, body across the outcome matrix
-in both negotiated shapes, including the metadata content type and
-the ACS form echo), duplicate deliveries no worse than direct core (2
-hits, matching landed statuses), the disabled-provider row (core
-conditionally mounts only `if a.SAML != nil` — the relay carries
-core's real unmounted 404, synthesizing nothing), body-opacity proof
-(near-1MiB and over-1MiB ACS bodies forward byte-intact with one
-attempt each and core's answer relayed unmodified; grep plus source
-tests prove zero form/body reads dest-side; telemetry capture proves
-no `RelayState`, `SAMLResponse`, `Location`, `Set-Cookie`, or
-`RequestURI` in logs, metrics, or spans), key-material absence (the
-no-core-import proof plus the negative grep over the decision-3
-symbols), no-core-import, the contract with revert-to-relay rollback,
-and the satellite-owned clone-latency gate (`docs/d9-latency.md`:
-five legs 0.92–1.00x vs the 1.50 budget, the ACS leg against a
-same-bytes relay POST). Scope honesty: tier-C dispatch only — not
-termination, not removal readiness. The provider-material store,
-replay reservation, session mint, and finalize/audit stack stay open
-termination obligations for a later lane. Termination stays last on
-D0-proven transport only. The D9 wave is complete with this lane.
+The D9-pinned federated login routes — OIDC (`login`, `callback`,
+`contracts/d9-oidc-login.md`), GitHub (`login`, `callback`,
+`contracts/d9-github-login.md`), and SAML (`metadata`, `login`, `acs`,
+`contracts/d9-saml-login.md`), historically measured at `docs/d9-latency.md` —
+were initially staged as Tier-C dispatch clones and later terminated into
+the auth-G7a/G7b local compute lanes (`ESHU_API_AUTH_COMPUTE`). Under
+ADR-0002 Phase P8, zero core HTTP relay remains: enabled compute lanes
+execute OIDC/GitHub/SAML flows locally in `eshu-api`, and disabled or
+unconfigured lanes fail closed locally with `503 backend_unavailable`.
 
 ## Record-only pins (O2/O6)
 
@@ -496,9 +306,8 @@ The O2 audit-append pin (`AuditAppendAdmission v0` in
 `TerraformDriftReadAdmission v0`,
 `contracts/terraform-drift-read-admission.md`; widened
 `IaCReadAdmission v0`, `contracts/iac-read-admission.md`) are
-recorded byte-identical at `14a5bf8a52` with no wiring, no behavior
-change, and no route moves: every leg stays on its current relay or
-tier-C lane until its termination lane lands with arbiter review.
+recorded at `14a5bf8a52`; every mounted route executes on its local P8
+compute lane or fails closed locally (`503 backend_unavailable`).
 
 ## What stays in the core
 

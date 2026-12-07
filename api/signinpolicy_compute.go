@@ -129,7 +129,7 @@ func (s *Server) servePublicSignInPolicyLocal(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core is unavailable")
+			"eshu-api: auth compute backend is unavailable")
 		return
 	}
 	s.dispatchLocalOutcome(r, outcomeLocalOK, time.Since(entryStart))

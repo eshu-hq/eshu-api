@@ -11,8 +11,8 @@ CVE in the pushed digest. The `build-binary` job cross-compiles the
 additionally cuts a GitHub Release carrying the SBOM and both compiled
 binaries; a push to `main` publishes the moving `main`,
 `latest`, and `sha-<full-sha>` tags with the same hardening and no
-Release. Nothing here deploys: QA wiring lives in
-`iac-eks-eshu` and stays non-authoritative until core dispatch lands.
+Release. Nothing here deploys: QA and production deployment wiring
+lives in `iac-eks-eshu`.
 
 ## Cut a release
 
@@ -105,5 +105,6 @@ binary asset, so no release yet satisfies the cutover bar
 SBOM/provenance attestations). The first tag cut after the
 `build-binary` lane lands is the first binary-carrying release; verify
 its binary boot and `/health` checks above before deploying it
-anywhere. Core dispatch (`eshu-hq/eshu#8872`) still gates any
-QA deploy and any cutover.
+anywhere; QA deploy and cutover remain tracked under
+`eshu-hq/eshu#8872` (standalone zero-relay serving landed in ADR-0002
+Phase P8).
