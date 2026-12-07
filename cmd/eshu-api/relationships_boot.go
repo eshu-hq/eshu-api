@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"time"
 	"weak"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -51,10 +49,11 @@ import (
 //     ResponseWriter, letting waveComputeTerminal return 503
 //     backend_unavailable + Retry-After: 1 (outcome="local_retryable_503")
 //     while real non-budget 500s and 504s (live budget) and 503s pass straight
-//     through untouched. Expiry is judged by the deadline instant, not only
-//     the sampled ctx.Err(), so a 504 synthesized while timer cancellation
-//     delivery lags past the deadline is still suppressed
-//     (eshu-hq/eshu-api#824).
+//     through untouched. Expiry is decided by api.WaveBudgetExpired, the
+//     same predicate the wave terminal applies: the deadline instant
+//     counts, not only the sampled ctx.Err(), so a 504 synthesized while
+//     timer cancellation delivery lags past the deadline is still
+//     suppressed (eshu-hq/eshu-api#824).
 
 const (
 	relationshipsQueryProfile  = coreserve.QueryProfile("production")
@@ -193,32 +192,11 @@ func (w *relationshipsBudgetWriter) WriteHeader(code int) {
 		return
 	}
 	w.wrote = true
-	if (code == http.StatusInternalServerError || code == http.StatusGatewayTimeout) && relationshipsBudgetExpired(w.ctx) {
+	if (code == http.StatusInternalServerError || code == http.StatusGatewayTimeout) && api.WaveBudgetExpired(w.ctx) {
 		w.suppressed = true
 		return
 	}
 	w.ResponseWriter.WriteHeader(code)
-}
-
-// relationshipsBudgetExpired reports whether ctx's request budget has
-// expired, judging by the deadline instant itself as well as the
-// sampled Err(). A goroutine descheduled past the deadline can observe
-// Err() == nil after wall-clock time has passed the deadline because
-// timer cancellation delivery lags (eshu-hq/eshu-api#824); a graph
-// deadline error synthesized in that window surfaces as a 504 that an
-// Err()-only check would pass through instead of suppressing for the
-// wave terminal's 503. A nil context, a context with no deadline, a
-// live deadline, or a plain cancel is unexpired, so genuine graph
-// 504s with a live budget still pass through untouched.
-func relationshipsBudgetExpired(ctx context.Context) bool {
-	if ctx == nil {
-		return false
-	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return true
-	}
-	dl, ok := ctx.Deadline()
-	return ok && !time.Now().Before(dl)
 }
 
 func (w *relationshipsBudgetWriter) Write(b []byte) (int, error) {

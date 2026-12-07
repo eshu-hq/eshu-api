@@ -5,6 +5,9 @@ package api
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -70,8 +73,95 @@ func TestWaveBudgetExpired(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := waveBudgetExpired(tc.ctx()); got != tc.want {
-				t.Errorf("waveBudgetExpired(%s) = %v, want %v", tc.name, got, tc.want)
+			if got := WaveBudgetExpired(tc.ctx()); got != tc.want {
+				t.Errorf("WaveBudgetExpired(%s) = %v, want %v", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestWaveBudgetTerminal503OnLaggingDeadline is the terminal-level
+// regression for #824: a lane handler that wrote nothing (its 504 was
+// suppressed upstream, leaving the status at 0) after the budget
+// deadline instant passed, while ctx.Err() still reports nil because
+// timer cancellation delivery lags, must receive the terminal's 503
+// backend_unavailable timeout answer instead of falling through to an
+// implicit 200. serveWaveComputeLocalAs derives its budget context
+// with context.WithTimeout, so this lag state cannot be held
+// deterministically through the full handler; the test drives the
+// extracted post-handler decision (writeWaveBudgetExpiry503) through
+// the real status writers both terminal branches use.
+func TestWaveBudgetTerminal503OnLaggingDeadline(t *testing.T) {
+	t.Parallel()
+
+	const budgetMessage = "eshu-api: the wave compute library did not answer within the request budget; retry"
+
+	assertBudget503 := func(t *testing.T, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d body = %q, want 503", rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Retry-After"); got != "1" {
+			t.Errorf("Retry-After = %q, want 1", got)
+		}
+		if body := rec.Body.String(); !strings.Contains(body, "backend_unavailable") || !strings.Contains(body, `"reason":"timeout"`) {
+			t.Errorf("body = %q, want backend_unavailable with reason timeout", body)
+		}
+	}
+
+	t.Run("supply chain writer with lagging deadline answers 503", func(t *testing.T) {
+		t.Parallel()
+		rec := httptest.NewRecorder()
+		sw := &supplyChainStatusWriter{ResponseWriter: rec}
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/catalog", nil)
+		lagCtx := laggingDeadlineContext{deadline: time.Now().Add(-time.Second), hasDeadline: true}
+		writeWaveBudgetExpiry503(sw, req, sw.status, lagCtx, budgetMessage)
+		assertBudget503(t, rec)
+		if sw.status != http.StatusServiceUnavailable || !sw.retryAfter {
+			t.Errorf("writer status = %d retryAfter = %v, want 503 with Retry-After recorded", sw.status, sw.retryAfter)
+		}
+	})
+
+	t.Run("code flow writer with lagging deadline answers 503", func(t *testing.T) {
+		t.Parallel()
+		rec := httptest.NewRecorder()
+		sw := &codeFlowLocalStatusWriter{ResponseWriter: rec}
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/catalog", nil)
+		lagCtx := laggingDeadlineContext{deadline: time.Now().Add(-time.Second), hasDeadline: true}
+		writeWaveBudgetExpiry503(sw, req, sw.status, lagCtx, budgetMessage)
+		assertBudget503(t, rec)
+		if sw.status != http.StatusServiceUnavailable || !sw.retryAfter {
+			t.Errorf("writer status = %d retryAfter = %v, want 503 with Retry-After recorded", sw.status, sw.retryAfter)
+		}
+	})
+
+	for _, tc := range []struct {
+		name   string
+		ctx    func() context.Context
+		status int
+	}{
+		{name: "live deadline with nothing written stays silent", ctx: func() context.Context {
+			return laggingDeadlineContext{deadline: time.Now().Add(time.Hour), hasDeadline: true}
+		}, status: 0},
+		{name: "no budget context with nothing written stays silent", ctx: context.Background, status: 0},
+		{name: "lagging deadline after a written 504 stays silent", ctx: func() context.Context {
+			return laggingDeadlineContext{deadline: time.Now().Add(-time.Second), hasDeadline: true}
+		}, status: http.StatusGatewayTimeout},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rec := httptest.NewRecorder()
+			sw := &supplyChainStatusWriter{ResponseWriter: rec, status: tc.status}
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/catalog", nil)
+			writeWaveBudgetExpiry503(sw, req, sw.status, tc.ctx(), budgetMessage)
+			if rec.Body.Len() != 0 {
+				t.Errorf("body = %q, want nothing written", rec.Body.String())
+			}
+			if got := rec.Header().Get("Retry-After"); got != "" {
+				t.Errorf("Retry-After = %q, want unset", got)
+			}
+			if sw.status != tc.status {
+				t.Errorf("writer status = %d, want untouched %d", sw.status, tc.status)
 			}
 		})
 	}
