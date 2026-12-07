@@ -78,10 +78,14 @@ budget.
 HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
 `GET ...` registration, so the flag switch of these six serves HEAD too.
 With the flag on, a shared-key HEAD is answered locally with the GET's
-status, an empty body, and zero core calls. One framing difference from
-the flag-off forward: the local answer carries `Content-Length` when
-core served directly would, and the forward sends none.
-`TestDocumentationParityHead` pins this.
+status, an empty body, and zero core calls. With the flag off there is
+no forward to differ from: post-P8 the OFF branch is `serveD4Terminated`,
+the locally written 503, so the HEAD answer is that 503 with an empty
+body. Framing on both legs follows the lane rule
+(`eshu-hq/eshu-api#716`): net/http strips the HEAD body but keeps the
+`Content-Length` the buffered write produced while it fits the 2048-byte
+buffer, and sends `Transfer-Encoding: chunked` with no `Content-Length`
+at or above it. `TestDocumentationParityHead` pins this over real wire.
 
 One auth difference from core: core-api builds its auth chain over its
 database (`cmd/core-api/main.go`, `internal/core/auth/scoped_token.go`),
