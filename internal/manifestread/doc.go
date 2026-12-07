@@ -50,8 +50,9 @@
 //     and asserts the parent and coreserve module versions by name.
 //
 // Probe also judges excess privilege in the same statement
-// (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
-// TRUNCATE, or MAINTAIN on a census table, membership in a census
+// (eshu-hq/eshu-api#709): table INSERT, UPDATE, DELETE, TRUNCATE,
+// or MAINTAIN on a census table (INSERT and UPDATE also by column),
+// membership in a census
 // table's owner role, CREATE on a census schema, an elevated role
 // attribute (superuser, CREATEROLE, CREATEDB, REPLICATION, or
 // BYPASSRLS), or membership in pg_write_all_data, pg_read_all_data,

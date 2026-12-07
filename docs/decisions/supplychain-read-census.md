@@ -309,9 +309,10 @@ container-image routes — on the local 503 (the static scanner
 route still serves) until the role is re-granted and the
 process restarted. The probe is at-least only on sufficiency: it proves
 the role holds every census grant, but it is not at-least on
-destructive or uncensused privilege (#709) — table or column
-INSERT, UPDATE, DELETE, TRUNCATE, or MAINTAIN on a census
-table, census-table owner membership, schema CREATE, an
+destructive or uncensused privilege (#709) — table INSERT,
+UPDATE, DELETE, TRUNCATE, or MAINTAIN on a census table
+(INSERT and UPDATE also by column), census-table owner
+membership, schema CREATE, an
 elevated role attribute, or membership in pg_write_all_data,
 pg_read_all_data, pg_write_server_files, or
 pg_execute_server_program, held directly or through any member
