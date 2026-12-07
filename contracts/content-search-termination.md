@@ -68,15 +68,12 @@ are off.
 
 Wire framing (`eshu-hq/eshu-api#716`, post-P8): both flag legs are
 single buffered writes with no flush (OFF via `writeError` through
-`writeJSON`, ON via the local library lane). The small flag-off 503
-always carries `Content-Length` with no `Transfer-Encoding`; a flag-on
-answer carries `Content-Length` below net/http's 2048-byte write buffer
-and `Transfer-Encoding: chunked` at or above it — so a flag change
-alters status and body always, and framing on large answers only. The
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
 small-answer half is pinned over real HTTP/1.1 per route by
 `TestContentSearchFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming`
 and `TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming`,
-and the large-answer half by `TestContentLargeAnswerFramingChunked`.
+and the large-answer half by `TestContentLargeAnswerFramingChunked` and
+the exact cutover by `TestContentBoundaryAnswerFramingCutover`.
 
 ## D0 / wiring evidence
 

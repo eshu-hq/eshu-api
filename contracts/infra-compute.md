@@ -120,13 +120,8 @@ dark-by-default behind `ESHU_API_ECOSYSTEM_COMPUTE` (census
 Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer, both
-as single buffered writes through `writeJSON`. The small flag-off 503
-always carries `Content-Length` with no `Transfer-Encoding`; a flag-on
-answer carries `Content-Length` below net/http's 2048-byte write buffer
-and `Transfer-Encoding: chunked` at or above it — so a flag change
-alters status and body always, and framing on large answers only. The
+as single buffered writes through `writeJSON`. The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
 shared fallback leg is pinned over real HTTP/1.1 by
-`TestDispatchFallbackFramingIsContentLength` (small 503 with
-`Content-Length`, no transfer coding); this lane's parity tests compare
+`TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by
 design.

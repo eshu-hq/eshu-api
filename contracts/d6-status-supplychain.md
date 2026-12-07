@@ -139,18 +139,12 @@ Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
 P8 (`#818`) the flag-OFF leg on the flipped SupplyChain routes is the
 locally written `503 backend_unavailable`, not the D6 forward — both
 flag legs are single buffered writes with no flush (OFF via
-`writeError` through `writeJSON`, ON via the local library lane). The
-small flag-off 503 always carries `Content-Length` with no
-`Transfer-Encoding`; a flag-on answer carries `Content-Length` below
-net/http's 2048-byte write buffer and `Transfer-Encoding: chunked` at
-or above it — so a flag change alters status and body always, and
-framing on large answers only. This lane's parity proofs
+`writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's parity proofs
 (`api/supplychain_parity_test.go`,
 `api/supplychain_advisory_parity_test.go`) compare status, headers and
 body through a recorder, which is framing-neutral by design; the shared
 wire mechanism is pinned over real HTTP/1.1 by
-`TestDispatchFallbackFramingIsContentLength` and
-`TestContentLargeAnswerFramingChunked`.
+`TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 
 Advisory leaf (L-ADV, `eshu-hq/eshu-api#295`, `#296`, `#310`):
 behind the same flag, `GET supply-chain/advisories`,

@@ -2,7 +2,7 @@
 
 - **Flag:** `ESHU_API_SERVICE_CATALOG_COMPUTE` (default OFF).
 - **Reader pool:** `ESHU_API_SERVICE_CATALOG_READ_DSN`, `ESHU_API_SERVICE_CATALOG_READ_MAX_CONNS` (`DefaultMaxConns = 2`, `MinMaxConns = 2`, `PoolName = "service_catalog_read"`, role `eshu_api_service_catalog_read`).
-- **Flag OFF invariant:** Reader config and DSN are not read; no pool opens; requests forward byte-for-byte to core through `w8bNarrowReadGate`.
+- **Flag OFF invariant:** Reader config and DSN are not read; no pool opens; requests fail closed with the locally written 503 through `w8bNarrowReadGate` (post-P8 there is no forward transport).
 - **Flag ON invariants (zero-core guarantee for valid shared-key callers):**
   1. `ESHU_QUERY_PROFILE` must be blank or `"production"`, otherwise boot fails closed.
   2. `s.core == nil` answers permanent local `503` (no `Retry-After`) without entering the library.
@@ -24,13 +24,8 @@
 Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer, both
-as single buffered writes through `writeJSON`. The small flag-off 503
-always carries `Content-Length` with no `Transfer-Encoding`; a flag-on
-answer carries `Content-Length` below net/http's 2048-byte write buffer
-and `Transfer-Encoding: chunked` at or above it — so a flag change
-alters status and body always, and framing on large answers only. The
+as single buffered writes through `writeJSON`. The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
 shared fallback leg is pinned over real HTTP/1.1 by
-`TestDispatchFallbackFramingIsContentLength` (small 503 with
-`Content-Length`, no transfer coding); this lane's parity tests compare
+`TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by
 design.

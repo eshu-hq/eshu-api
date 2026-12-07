@@ -24,12 +24,12 @@ wholesale, and the D6 pin alone is not packet coverage.
 
 | Route | Family | Gate | Standing |
 |---|---|---|---|
-| `GET /api/v0/investigations/supply-chain/impact/packet` | supply_chain | packetReadGate | native (shared-key gate; forward transport with `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` OFF, local compute when ON — see `contracts/investigations-compute.md`) |
+| `GET /api/v0/investigations/supply-chain/impact/packet` | supply_chain | packetReadGate | native (shared-key gate; terminated local 503 with `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` OFF post-P8, local compute when ON — see `contracts/investigations-compute.md`) |
 
 The wave gate answers every credential shape per the entity/impact/
 story lane rule; the family authorizer (authorizePacketSharedKey)
 allows only the shared-key (AllScopes) identity; the only
-dest-synthesized errors on the flag-OFF forward path are the gate 401,
+dest-synthesized errors on the flag-OFF terminated path are the gate 401,
 the future-resolver family 403, and the permanent local 503 (never
 Retry-After). With `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE`
 (`#243`, dark by default) OFF, shared-key callers get the locally
@@ -71,15 +71,10 @@ Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
 P8 (`#818`) there is no relay leg that flushes as it copies, so both
 flag legs are single buffered writes with no flush (OFF via
 `writeError` through `writeJSON` in `servePacketTerminated`, ON via
-the shared `waveComputeTerminal` local lane). The small flag-off 503
-always carries `Content-Length` with no `Transfer-Encoding`; a flag-on
-answer carries `Content-Length` below net/http's 2048-byte write buffer
-and `Transfer-Encoding: chunked` at or above it — so a flag change
-alters status and body always, and framing on large answers only. This
+the shared `waveComputeTerminal` local lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This
 lane's parity proofs compare status, headers and body through a
 recorder, which is framing-neutral by design; the shared wire mechanism
-is pinned over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`
-and `TestContentLargeAnswerFramingChunked`.
+is pinned over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
 
 ## Proofs
 

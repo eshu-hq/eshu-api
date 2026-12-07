@@ -83,9 +83,12 @@ no forward to differ from: post-P8 the OFF branch is `serveD4Terminated`,
 the locally written 503, so the HEAD answer is that 503 with an empty
 body. Framing on both legs follows the lane rule
 (`eshu-hq/eshu-api#716`): net/http strips the HEAD body but keeps the
-`Content-Length` the buffered write produced while it fits the 2048-byte
-buffer, and sends `Transfer-Encoding: chunked` with no `Content-Length`
-at or above it. `TestDocumentationParityHead` pins this over real wire.
+`Content-Length` the buffered write produced at or below 2048 bytes;
+above 2048 bytes a HEAD answer carries neither `Content-Length` nor
+`Transfer-Encoding` (net/http never chunks a HEAD response).
+`TestDocumentationParityHead` pins the status and empty body over real
+wire; `TestDispatchFallbackHeadFramingCarriesNoTransferCoding` pins the
+framing half on the same single-write production path.
 
 One auth difference from core: core-api builds its auth chain over its
 database (`cmd/core-api/main.go`, `internal/core/auth/scoped_token.go`),

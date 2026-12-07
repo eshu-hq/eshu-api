@@ -98,10 +98,7 @@ these routes lives in `contracts/repositories-termination.md` and
 since ADR-0002 Phase P8 (`#818`) there is no relay leg, so both flag
 legs are single buffered writes with no flush (flag-off terminated
 503 via `writeError` through `writeJSON`, flag-on local library lane).
-The small flag-off 503 always carries `Content-Length` with no
-`Transfer-Encoding`; a flag-on answer carries `Content-Length` below
-net/http's 2048-byte write buffer and `Transfer-Encoding: chunked` at
-or above it.
+The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes.
 
 ## Explicitly OUT (not widened by this pin)
 

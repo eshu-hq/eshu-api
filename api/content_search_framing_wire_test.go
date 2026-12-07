@@ -15,9 +15,9 @@ import (
 // flag off fails closed with a locally written 503 and flag on serves the
 // local answer, and both small legs carry the body length with no transfer
 // coding (post-P8 there is no chunked relay leg; large flag-on answers
-// chunk at or above net/http's 2048-byte write buffer, pinned by
-// TestContentLargeAnswerFramingChunked). Each route has a served row
-// and a subtree row the library never sees.
+// chunk above 2048 bytes, pinned by TestContentLargeAnswerFramingChunked
+// and TestContentBoundaryAnswerFramingCutover). Each route has a served
+// row and a subtree row the library never sees.
 func TestContentSearchFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming(t *testing.T) {
 	t.Parallel()
 
