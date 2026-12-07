@@ -28,7 +28,8 @@ import (
 // Total: USAGE on public plus 8 column SELECT grants on
 // public.content_files (explicitly omitting content_lower and every
 // other table) and 0 SQL functions (built-in coalesce only). Probe
-// semantics are at-least and additive.
+// semantics are at-least only on sufficiency, not on destructive
+// or uncensused privilege (#709).
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{

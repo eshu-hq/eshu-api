@@ -22,8 +22,9 @@ import (
 //     fact_records, ingestion_scopes, and scope_generations (all subsets
 //     of #199).
 //
-// Probe semantics are at-least and additive; zero views, zero custom SQL
-// functions, and zero write privileges are included.
+// Probe semantics are at-least only on sufficiency, not on
+// destructive or uncensused privilege (#709); zero views, zero
+// custom SQL functions, and zero write privileges are included.
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{

@@ -28,7 +28,8 @@ import (
 //
 // Total: USAGE on public plus 11 column SELECT grants across 3 tables,
 // and 0 SQL functions (built-ins COALESCE, cardinality, ANY, and JSONB
-// operators only). Probe semantics are at-least and additive.
+// operators only). Probe semantics are at-least only on
+// sufficiency, not on destructive or uncensused privilege (#709).
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{

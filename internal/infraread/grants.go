@@ -27,8 +27,10 @@ import (
 // POST /api/v0/infra/resources/search (#429) are Neo4j-only and never
 // touch PostgreSQL.
 //
-// Probe semantics are at-least and additive; zero JSONB columns, zero
-// views, zero SQL functions, and zero write privileges are included.
+// Probe semantics are at-least only on sufficiency, not on
+// destructive or uncensused privilege (#709); zero JSONB columns,
+// zero views, zero SQL functions, and zero write privileges are
+// included.
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{

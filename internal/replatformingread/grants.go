@@ -21,9 +21,10 @@ import (
 //     POST /api/v0/replatforming/rollups (#437):
 //     CountActiveFindings / ListActiveFindings
 //
-// Probe semantics are at-least and additive; zero views, zero SQL
-// functions, zero write privileges, and no eshu_schema_migrations read
-// are included.
+// Probe semantics are at-least only on sufficiency, not on
+// destructive or uncensused privilege (#709); zero views, zero SQL
+// functions, zero write privileges, and no eshu_schema_migrations
+// read are included.
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{

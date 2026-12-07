@@ -59,7 +59,11 @@ type columnSpec struct {
 // inherited or not, so a NOINHERIT write group reachable by SET ROLE
 // files excess; an INHERIT FALSE, SET FALSE membership still files
 // excess, an accepted over-approximation consistent with the owner and
-// predefined membership rows.
+// predefined membership rows. Held excess files a verdict, never a
+// probe error; the excess branches emit a census-determined row
+// count in every database state (absent tables included), so an
+// incomplete or over-long excess row set instead fails the probe —
+// the unreturned rows would leave privilege unjudged.
 const probeQuery = `
 WITH want_schemas AS (
     SELECT s AS schema_name
@@ -256,7 +260,7 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	if err := rows.Err(); err != nil {
 		return Report{}, fmt.Errorf("searchread: iterate probe rows: %w", err)
 	}
-	return classifyProbeRows(parsed)
+	return classifyProbeRows(parsed, excessRowCount(schemas, tableSchemas, tableNames))
 }
 
 func buildProbeInputs(grants []coreserve.AdminMutationGrant) ([]string, []string, []string, []columnSpec) {
@@ -284,12 +288,32 @@ func buildProbeInputs(grants []coreserve.AdminMutationGrant) ([]string, []string
 	return schemas, tableSchemas, tableNames, cols
 }
 
-func classifyProbeRows(rows []probeRow) (Report, error) {
+// excessRowCount is the number of trailing excess rows probeQuery
+// emits (#709): per distinct census table INSERT, UPDATE, DELETE,
+// TRUNCATE, MAINTAIN, and owner membership, per distinct census
+// schema CREATE, and the nine constant role rows. Distinctness is
+// over schema.table, mirroring excess_rel's DISTINCT, and the
+// count holds in every database state: an absent census table
+// still emits its six excess rows with priv_ok = TRUE.
+func excessRowCount(schemas, tableSchemas, tableNames []string) int {
+	distinctSchemas := map[string]bool{}
+	for _, s := range schemas {
+		distinctSchemas[s] = true
+	}
+	distinctTables := map[string]bool{}
+	for i := range tableNames {
+		distinctTables[tableSchemas[i]+"."+tableNames[i]] = true
+	}
+	return len(distinctTables)*6 + len(distinctSchemas) + 9
+}
+
+func classifyProbeRows(rows []probeRow, wantExcess int) (Report, error) {
 	if len(rows) == 0 {
 		return Report{}, errors.New("searchread: probe returned no rows")
 	}
 	var missing []string
 	var absentTable bool
+	excessRows := 0
 	for _, r := range rows {
 		switch r.kind {
 		case "schema":
@@ -306,12 +330,16 @@ func classifyProbeRows(rows []probeRow) (Report, error) {
 				missing = append(missing, qualifyObject(r.schemaName, r.tableName)+"."+r.columnName)
 			}
 		case "excess":
+			excessRows++
 			if !r.privOK {
 				missing = append(missing, "excess "+r.columnName)
 			}
 		default:
 			return Report{}, fmt.Errorf("searchread: unexpected probe row kind %q", r.kind)
 		}
+	}
+	if excessRows != wantExcess {
+		return Report{}, fmt.Errorf("searchread: probe read %d excess rows, want %d", excessRows, wantExcess)
 	}
 	sort.Strings(missing)
 	if len(missing) == 0 {
