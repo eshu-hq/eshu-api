@@ -617,10 +617,14 @@ boot whenever core-api would:
 
 - **Flag off (the default):** none of the variables below is read.
 - **`ESHU_AUTH_SECRET_ENC_KEY` or `ESHU_AUTH_SECRET_ENC_KEY_FILE`:**
-  required with the flag on. The provider-config key must be standard
-  base64 of exactly 32 bytes. Unset or malformed refuses the boot with
-  `configure provider secret keyring`, naming the flag. Use the same
-  key core-api uses.
+  standard base64 of exactly 32 bytes (use the same key core-api uses).
+  Under `go/coreserve v0.9.7` (`eshu#12273`), leaving both unset with the
+  flag on starts degraded (logged at `WARN` with
+  `auth_keyring=nil_degraded`): provider-config secret writes, TOTP
+  enrollment/verification, and DB-backed OIDC/GitHub/SAML login fail
+  closed at request time until a DEK is configured, while env-file
+  providers keep working. A malformed or short key still refuses the boot
+  with `configure provider secret keyring`, naming the flag.
 - **`ESHU_AUTH_COOKIE_SECURE`:** empty means `auto`. A value the library
   does not recognize refuses the boot.
 - **Provider login (`ESHU_AUTH_OIDC_*`, `ESHU_AUTH_GITHUB_*`,
@@ -999,8 +1003,10 @@ nothing; the live flip is its own change.
   itself. Its handlers write the identity write pool; it judges every
   credential on the same chain as the G2 reads (session pool); the routes
   that audit append through the audit pool. The setup steps open the
-  sealed bootstrap credential with `ESHU_AUTH_SECRET_ENC_KEY`, the key
-  the wiring already requires. Nothing reaches core. The answers are the
+  sealed bootstrap credential with `ESHU_AUTH_SECRET_ENC_KEY` (optional
+  with the flag on under `v0.9.7 / #12273`; unset starts degraded with
+  `auth_keyring=nil_degraded` and secret-backed setup steps fail closed
+  until configured — see the DEK bullet above). Nothing reaches core. The answers are the
   library's bytes, unchanged, under the same write budget as the G4
   routes: a late `2xx` passes through unchanged (an invitation or
   break-glass code, the setup recovery codes and session are shown only
@@ -1090,8 +1096,10 @@ own change.
   credential on the same chain as the G2 reads (session pool); every
   route appends its audit row through the audit pool. Create and update
   seal the client secret or SP signing material with
-  `ESHU_AUTH_SECRET_ENC_KEY`, the key the wiring already requires, so a
-  secret sealed here opens on core with the same key. Nothing reaches
+  `ESHU_AUTH_SECRET_ENC_KEY` (optional with the flag on under
+  `v0.9.7 / #12273`; unset starts degraded with `auth_keyring=nil_degraded`
+  and provider-secret writes fail closed until configured — see the DEK
+  bullet above), so a secret sealed here opens on core with the same key. Nothing reaches
   core. The answers are the library's bytes, unchanged, under the same
   write budget as the G4 routes: a late `2xx` passes through unchanged,
   and any other late answer is the outcome-unknown `503`.

@@ -161,10 +161,12 @@ removed in that bump.
   number.
   `TestContentPointReadOverflowLive` is the proof for the point reads
   below.
-- **Point reads.** `files/read`, `files/lines` (`start_line` and
-  `end_line` past `int4`) and `entities/read` write no store record, and
-  the number reaches no dest log line, `slog.Default` line, metric or
-  span.
+- **Point reads.** `files/lines` (`start_line` and `end_line` past `int4`,
+  answering `200` with at least one `postgres.query` span) plus `files/read`
+  and `entities/read` (which reject unknown `start_line`/`end_line` fields
+  pre-SQL with `400` under `v0.9.7` / `eshu#12278` strict JSON decoding and
+  emit zero `postgres.query` spans) write no store record, and the number
+  reaches no dest log line, `slog.Default` line, metric or span.
 - **Live enablement.** Binding
   [eshu-api#69 ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736),
   verbatim:

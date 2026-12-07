@@ -28,8 +28,14 @@ type g5bRoute struct {
 // same expires_at.
 var g5bFuture = time.Now().UTC().Add(72 * time.Hour).Truncate(time.Second).Format(time.RFC3339)
 
-// g5bSetupBody is a setup step body proving the sealed credential.
+// g5bSetupBody is a setup claim/mfa body proving the sealed credential.
 func g5bSetupBody(password string) string {
+	return `{"username":"` + g5bSetupUser + `","password":"` + password + `"}`
+}
+
+// g5bSetupAdminBody is a setup admin body proving the sealed credential
+// and supplying the replacement administrator password.
+func g5bSetupAdminBody(password string) string {
 	return `{"username":"` + g5bSetupUser + `","password":"` + password + `","new_password":"` + g5bSetupNewPassword + `"}`
 }
 
@@ -51,7 +57,7 @@ func g5bRoutes() []g5bRoute {
 		{"/api/v0/auth/local/users/" + g5bTarget + "/mfa-reset", `{"recovery_codes":["g5b-reset-rc"]}`, true},
 		{"/api/v0/auth/local/users/" + g5bTarget + "/disable", `{}`, true},
 		{"/api/v0/auth/setup/claim", g5bSetupBody(g5bSetupPassword), true},
-		{"/api/v0/auth/setup/admin", g5bSetupBody(g5bSetupPassword), true},
+		{"/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword), true},
 		{"/api/v0/auth/setup/mfa", g5bSetupBody(g5bSetupPassword), true},
 	}
 }

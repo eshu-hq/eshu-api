@@ -201,7 +201,7 @@ func TestFixture_AuthG5bContention(t *testing.T) {
 			}
 		}, true)
 
-	both("setup/admin x setup/admin", hashN, post("/api/v0/auth/setup/admin", g5bSetupBody(g5bSetupPassword), func(*http.Request) {}),
+	both("setup/admin x setup/admin", hashN, post("/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword), func(*http.Request) {}),
 		func(side string, db *sql.DB, a []g4RaceAnswer) {
 			only("setup/admin x setup/admin", side, a, http.StatusOK)
 			c := activeCreds(db, "u-g5b-admin")

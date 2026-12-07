@@ -9,11 +9,11 @@
 // test guard and are out of this proof's scope). Since v0.2.0 (issue #508)
 // it also builds the authed mux from the exported auth builders
 // (BuildAuthWiring, BuildScopedTokenAuth, GovernanceStatusConfigFromEnv)
-// and pins the missing-DEK refusal.
+// and pins DEK-less degraded startup plus the malformed-DEK refusal.
 //
 // Status: LANDED. This module requires exactly
-// github.com/eshu-hq/eshu/go/coreserve v0.9.6 (tag on eshu-hq/eshu
-// cff6180eab, parent 097414b9d2f8), and the proof command
+// github.com/eshu-hq/eshu/go/coreserve v0.9.7 (tag on eshu-hq/eshu
+// b6961fa4e9, parent db6deb4e5fa1), and the proof command
 // `cd coreserveconsumer && go vet ./... && go test -race ./... -count=1`
 // passes locally and in the coreserve-consumer CI job. No replace directive
 // is present in the committed go.mod. Production paths (cmd/eshu-api,

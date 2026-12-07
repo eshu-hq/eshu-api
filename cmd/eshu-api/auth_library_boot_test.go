@@ -111,9 +111,7 @@ func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 	if lib == nil || lib.wiring == nil || lib.wiring.BrowserSessions == nil || lib.wiring.AuthProviders == nil {
 		t.Fatalf("applyAuthCompute() flag on holder = %+v, want the library wiring built", lib)
 	}
-	if !strings.Contains(logs, "library auth wiring built") || strings.Count(logs, "library auth wiring built") != 1 {
-		t.Fatalf("flag on logs = %q, want one library-wiring info line", logs)
-	}
+	requireLibraryAuthBootLogLine(t, logs, "level=INFO", "configured")
 	read := map[string]bool{}
 	for _, key := range spy.keys() {
 		read[key] = true
@@ -125,8 +123,49 @@ func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 	}
 }
 
-// TestApplyAuthComputeOnRefusals pins every flag-ON boot refusal: an
-// unset or malformed DEK, a bad cookie mode, and any provider-login
+// TestApplyAuthComputeOnUnsetDEKBuildsDegradedWiring pins the v0.9.7
+// (#12273) contract: flag ON with an unset DEK still builds the library
+// wiring with a nil keyring and logs a WARN boot line carrying
+// auth_keyring=nil_degraded so operators can distinguish degraded boots
+// from configured boots.
+func TestApplyAuthComputeOnUnsetDEKBuildsDegradedWiring(t *testing.T) {
+	lib, logs, err := applyLibraryAuth(t, bootEnv(map[string]string{
+		api.AuthComputeEnvVar: "1",
+	}))
+	if err != nil {
+		t.Fatalf("applyAuthCompute() flag on with unset DEK = %v, want degraded startup", err)
+	}
+	shutdownLibraryAuth(t, lib)
+	if lib == nil || lib.wiring == nil || lib.wiring.BrowserSessions == nil || lib.wiring.AuthProviders == nil {
+		t.Fatalf("applyAuthCompute() flag on unset DEK holder = %+v, want library wiring built", lib)
+	}
+	requireLibraryAuthBootLogLine(t, logs, "level=WARN", "nil_degraded")
+}
+
+// requireLibraryAuthBootLogLine locates the single boot log record
+// containing "library auth wiring built" and asserts both its level
+// and auth_keyring attribute on that exact line (preventing unrelated
+// wave-unmounted WARN lines from masking a downgraded boot level).
+func requireLibraryAuthBootLogLine(t *testing.T, logs, wantLevel, wantKeyring string) {
+	t.Helper()
+	var matches []string
+	for _, line := range strings.Split(logs, "\n") {
+		if strings.Contains(line, "library auth wiring built") {
+			matches = append(matches, line)
+		}
+	}
+	if len(matches) != 1 {
+		t.Fatalf("found %d \"library auth wiring built\" log lines, want 1; full logs:\n%s", len(matches), logs)
+	}
+	line := matches[0]
+	wantAttr := "auth_keyring=" + wantKeyring
+	if !strings.Contains(line, wantLevel) || !strings.Contains(line, wantAttr) {
+		t.Fatalf("boot log line = %q, want %q and %q on that line", line, wantLevel, wantAttr)
+	}
+}
+
+// TestApplyAuthComputeOnRefusals pins every flag-ON boot refusal: a
+// malformed or short DEK, a bad cookie mode, and any provider-login
 // configuration (OIDC, GitHub, SAML), which needs the Postgres handle
 // this leaf leaves nil. Each error names the compute flag.
 func TestApplyAuthComputeOnRefusals(t *testing.T) {
@@ -134,7 +173,6 @@ func TestApplyAuthComputeOnRefusals(t *testing.T) {
 		vars map[string]string
 		want string
 	}{
-		"unset DEK":       {map[string]string{}, "configure provider secret keyring"},
 		"malformed DEK":   {map[string]string{"ESHU_AUTH_SECRET_ENC_KEY": "not-base64!"}, "configure provider secret keyring"},
 		"short DEK":       {map[string]string{"ESHU_AUTH_SECRET_ENC_KEY": base64.StdEncoding.EncodeToString([]byte("16-bytes-only!!!"))}, "configure provider secret keyring"},
 		"bad cookie mode": {map[string]string{"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t), "ESHU_AUTH_COOKIE_SECURE": "sometimes"}, "cookie mode"},
@@ -229,7 +267,7 @@ func TestBootLibraryAuthRefusalClosesOpenedPool(t *testing.T) {
 	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv(api.BootstrapModeEnvVar, "")
-	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", "")
+	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", "not-base64!")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY_FILE", "")
 	pool := &closeCountPool{}
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -237,7 +275,7 @@ func TestBootLibraryAuthRefusalClosesOpenedPool(t *testing.T) {
 		return adminread.NewStoreFromPool(pool), nil
 	}
 	if b, err := srv.build(); err == nil {
-		t.Fatalf("build() = %v, want the unset-DEK boot refusal", b)
+		t.Fatalf("build() = %v, want the malformed-DEK boot refusal", b)
 	}
 	if got := pool.closes.Load(); got != 1 {
 		t.Errorf("admin reader pool closed %d times after the refused boot, want 1", got)

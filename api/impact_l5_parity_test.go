@@ -121,6 +121,12 @@ func TestImpactL5ChangeSurfaceScopedRelayEquality(t *testing.T) {
 	runL4ScopedRelayEquality(t, l5ChangeSurfaceCase)
 }
 
+const (
+	l5InvestigateGraphTargetBody         = `{"target":"payments","target_type":"repository"}`
+	l5PreChangeGraphTargetBody           = `{"target":"payments","target_type":"repository"}`
+	l5DeveloperChangePlanGraphTargetBody = `{"target":"payments","target_type":"repository","developer_intent":"refactor auth"}`
+)
+
 var l5InvestigateCase = l4RouteCase{
 	route:  "change-surface/investigate",
 	path:   impactChangeSurfaceInvestigatePath,
@@ -133,7 +139,7 @@ var l5InvestigateCase = l4RouteCase{
 		`{"repo_id":"repo_1","topic":"auth refresh"}`, []l4ParityInput{
 			{"changed paths (PG)", impactChangeSurfaceInvestigatePath, `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, ""},
 			{"topic corpus-wide (PG)", impactChangeSurfaceInvestigatePath, `{"topic":"auth refresh"}`, ""},
-			{"graph target", impactChangeSurfaceInvestigatePath, `{"target":"payments","kind":"repository"}`, ""},
+			{"graph target", impactChangeSurfaceInvestigatePath, l5InvestigateGraphTargetBody, ""},
 			{"repo only (nothing to investigate)", impactChangeSurfaceInvestigatePath, `{"repo_id":"repo_1"}`, ""},
 			{"changed paths without repo", impactChangeSurfaceInvestigatePath, `{"changed_paths":["src/a.go"]}`, ""},
 		}),
@@ -156,6 +162,9 @@ func TestImpactL5InvestigateParity(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("PG body %s = %d %q, want the content-leg 503", body, rec.Code, rec.Body.String())
 		}
+	}
+	if rec := serveBlastIdentical(handler, impactChangeSurfaceInvestigatePath, l5InvestigateGraphTargetBody, ""); rec.Code != http.StatusOK {
+		t.Errorf("graph target = %d %q, want 200", rec.Code, rec.Body.String())
 	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
@@ -189,7 +198,7 @@ var l5PreChangeCase = l4RouteCase{
 			{"changes form (PG)", impactPreChangePath, `{"repo_id":"repo_1","changes":[{"path":"src/a.go","status":"modified"}]}`, ""},
 			{"refs with changed paths (PG)", impactPreChangePath, `{"repo_id":"repo_1","base_ref":"main","head_ref":"feature","changed_paths":["src/a.go"]}`, ""},
 			{"topic form (PG)", impactPreChangePath, `{"repo_id":"repo_1","topic":"auth refresh"}`, ""},
-			{"graph target", impactPreChangePath, `{"target":"payments","kind":"repository"}`, ""},
+			{"graph target", impactPreChangePath, l5PreChangeGraphTargetBody, ""},
 			{"repo only (nothing to assess)", impactPreChangePath, `{"repo_id":"repo_1"}`, ""},
 			{"changed paths without repo", impactPreChangePath, `{"changed_paths":["src/a.go"]}`, ""},
 			{"unsafe changed path", impactPreChangePath, `{"repo_id":"repo_1","changed_paths":["../auth.go"]}`, ""},
@@ -212,6 +221,9 @@ func TestImpactL5PreChangeParity(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("PG body %s = %d %q, want the content-leg 503", body, rec.Code, rec.Body.String())
 		}
+	}
+	if rec := serveBlastIdentical(handler, impactPreChangePath, l5PreChangeGraphTargetBody, ""); rec.Code != http.StatusOK {
+		t.Errorf("graph target = %d %q, want 200", rec.Code, rec.Body.String())
 	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
@@ -247,7 +259,7 @@ var l5DeveloperChangePlanCase = l4RouteCase{
 			{"changes form (PG)", impactDeveloperChangePlanPath, `{"repo_id":"repo_1","changes":[{"path":"src/a.go","status":"modified"}],"developer_intent":"refactor auth"}`, ""},
 			{"topic form (PG)", impactDeveloperChangePlanPath, `{"repo_id":"repo_1","topic":"auth refresh","developer_intent":"refactor auth"}`, ""},
 			{"no intent (PG)", impactDeveloperChangePlanPath, `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, ""},
-			{"graph target", impactDeveloperChangePlanPath, `{"target":"payments","kind":"repository","developer_intent":"refactor auth"}`, ""},
+			{"graph target", impactDeveloperChangePlanPath, l5DeveloperChangePlanGraphTargetBody, ""},
 			{"intent only (nothing to assess)", impactDeveloperChangePlanPath, `{"developer_intent":"refactor auth"}`, ""},
 		}),
 }
@@ -268,6 +280,9 @@ func TestImpactL5DeveloperChangePlanParity(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("PG body %s = %d %q, want the content-leg 503", body, rec.Code, rec.Body.String())
 		}
+	}
+	if rec := serveBlastIdentical(handler, impactDeveloperChangePlanPath, l5DeveloperChangePlanGraphTargetBody, ""); rec.Code != http.StatusOK {
+		t.Errorf("graph target = %d %q, want 200", rec.Code, rec.Body.String())
 	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)

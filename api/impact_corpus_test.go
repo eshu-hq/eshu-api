@@ -179,10 +179,10 @@ var corpusRoutes = []corpusRoute{
 		// PG-first: the topic body reads the content store
 		// before any graph statement can render.
 		{body: `{"repo_id":"repo_1","topic":"auth refresh"}`, min: 0},
-		{body: `{"target":"payments","kind":"repository"}`, min: 10, legs: changeSurfaceLegs},
+		{body: `{"target":"payments"}`, min: 10, legs: changeSurfaceLegs},
 		// Unresolved anchor: the full generic resolver ladder
 		// renders, no traversal follows.
-		{body: `{"target":"corpus-unresolved","kind":"repository"}`, min: 10},
+		{body: `{"target":"corpus-unresolved"}`, min: 10},
 	}},
 	{path: "/api/v0/impact/contracts", graphOnly: true, probes: []corpusProbe{
 		{body: `{"provider_repo_id":"repo_1"}`, min: 1, legs: []corpusLeg{
@@ -200,8 +200,8 @@ var corpusRoutes = []corpusRoute{
 		// PG-first: changed paths read the content store
 		// before any graph statement can render.
 		{body: `{"repo_id":"repo_1","changed_paths":["src/a.go"],"developer_intent":"refactor"}`, min: 0},
-		{body: `{"target":"payments","kind":"repository","developer_intent":"refactor"}`, min: 10, legs: changeSurfaceLegs},
-		{body: `{"target":"corpus-unresolved","kind":"repository","developer_intent":"refactor"}`, min: 10},
+		{body: `{"target":"payments","developer_intent":"refactor"}`, min: 10, legs: changeSurfaceLegs},
+		{body: `{"target":"corpus-unresolved","developer_intent":"refactor"}`, min: 10},
 	}},
 	{path: "/api/v0/impact/entity-map", graphOnly: true, probes: []corpusProbe{
 		// Repository anchors render the incoming traversal
@@ -234,8 +234,8 @@ var corpusRoutes = []corpusRoute{
 		// PG-first: changed paths read the content store
 		// before any graph statement can render.
 		{body: `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, min: 0},
-		{body: `{"target":"payments","kind":"repository"}`, min: 10, legs: changeSurfaceLegs},
-		{body: `{"target":"corpus-unresolved","kind":"repository"}`, min: 10},
+		{body: `{"target":"payments"}`, min: 10, legs: changeSurfaceLegs},
+		{body: `{"target":"corpus-unresolved"}`, min: 10},
 	}},
 	{path: "/api/v0/impact/resource-investigation", graphOnly: true, probes: []corpusProbe{
 		{body: `{"resource_id":"res_1"}`, min: 15, legs: []corpusLeg{

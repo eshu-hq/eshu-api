@@ -38,9 +38,9 @@ var l5QuartetRoutes = []struct {
 	needsDB bool
 }{
 	{"change-surface", impactChangeSurfacePath, `{"target":"payments","kind":"repository"}`, false},
-	{"change-surface/investigate", impactChangeSurfaceInvestigatePath, `{"target":"payments","kind":"repository"}`, true},
-	{"pre-change", impactPreChangePath, `{"target":"payments","kind":"repository"}`, true},
-	{"developer-change-plan", impactDeveloperChangePlanPath, `{"target":"payments","kind":"repository","developer_intent":"refactor auth"}`, true},
+	{"change-surface/investigate", impactChangeSurfaceInvestigatePath, `{"target":"payments","target_type":"repository"}`, true},
+	{"pre-change", impactPreChangePath, `{"target":"payments","target_type":"repository"}`, true},
+	{"developer-change-plan", impactDeveloperChangePlanPath, `{"target":"payments","target_type":"repository","developer_intent":"refactor auth"}`, true},
 }
 
 // TestImpactL5FlagOnRelayPreservation pins, per flipped

@@ -133,16 +133,36 @@ func TestAuthedMuxViaLibraryBuilders(t *testing.T) {
 	}
 }
 
-// TestBuildAuthWiringRefusesMissingDEK is the negative control: without a
-// provider-config DEK the library builder refuses, the same startup
-// failure core-api has. No exported sentinel exists in v0.3.0, so the
-// documented message substring is the contract.
-func TestBuildAuthWiringRefusesMissingDEK(t *testing.T) {
-	_, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
+// TestBuildAuthWiringStartsWithoutDEK pins the v0.9.7 (#12273) contract:
+// an unset provider-config DEK builds degraded wiring with a nil keyring
+// instead of refusing startup, while a malformed DEK still refuses with
+// "configure provider secret keyring".
+func TestBuildAuthWiringStartsWithoutDEK(t *testing.T) {
+	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
 		Getenv: func(string) string { return "" },
 	})
+	if err != nil {
+		t.Fatalf("BuildAuthWiring with empty env = %v, want degraded startup without error", err)
+	}
+	if wiring == nil || wiring.BrowserSessions == nil || wiring.SessionList == nil || wiring.AuthProviders == nil {
+		t.Fatalf("BuildAuthWiring with empty env = %+v, want the session and provider handlers built", wiring)
+	}
+}
+
+// TestBuildAuthWiringRefusesMalformedDEK is the negative control: a
+// malformed provider-config DEK still refuses startup, the same failure
+// core-api has.
+func TestBuildAuthWiringRefusesMalformedDEK(t *testing.T) {
+	_, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
+		Getenv: func(name string) string {
+			if name == "ESHU_AUTH_SECRET_ENC_KEY" {
+				return "not-base64!"
+			}
+			return ""
+		},
+	})
 	if err == nil {
-		t.Fatal("BuildAuthWiring with empty env = nil error, want the keyring refusal")
+		t.Fatal("BuildAuthWiring with malformed DEK = nil error, want the keyring refusal")
 	}
 	if !strings.Contains(err.Error(), "configure provider secret keyring") {
 		t.Fatalf("BuildAuthWiring error = %v, want it to name configure provider secret keyring", err)

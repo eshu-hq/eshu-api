@@ -51,7 +51,7 @@ var entitiesBenchCases = []entitiesBenchCase{
 		name:       "resolve_repo_scoped_200",
 		method:     http.MethodPost,
 		target:     entityResolvePath,
-		body:       `{"name":"handleWire","entity_type":"Function","repo_id":"repo-1"}`,
+		body:       `{"name":"handleWire","type":"Function","repo_id":"repo-1"}`,
 		wantStatus: http.StatusOK,
 		wantSubstr: "ent-fn-1",
 	},

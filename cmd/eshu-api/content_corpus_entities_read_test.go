@@ -13,7 +13,8 @@ var contentEntitiesReadCorpus = contentOpCorpus{
 	route: "/api/v0/content/entities/read",
 	cases: []contentDifferentialCase{
 		{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main"}`, http.StatusOK},
-		{"/api/v0/content/entities/read", `{"entity_id":"content-entity-pkg","extra":true}`, http.StatusOK},
+		{"/api/v0/content/entities/read", `{"entity_id":"content-entity-pkg"}`, http.StatusOK},
+		{"/api/v0/content/entities/read", `{"entity_id":"content-entity-pkg","extra":true}`, http.StatusBadRequest},
 		{"/api/v0/content/entities/read", `{"entity_id":"content-entity-missing"}`, http.StatusNotFound},
 		{"/api/v0/content/entities/read", `{"entity_id":" content-entity-main "}`, http.StatusNotFound},
 		{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main\u0000"}`, http.StatusInternalServerError},

@@ -287,7 +287,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 			{"context neo4j v1 envelope", http.MethodGet, "/api/v1/entities/" + seed.neoEntityID + "/context", "", api.EnvelopeMIME, http.StatusOK, seed.neoFnName},
 			{"context pg fallback 200", http.MethodGet, "/api/v0/entities/" + seed.pgEntityID + "/context", "", "", http.StatusOK, seed.pgFnName},
 			{"context 404 unknown", http.MethodGet, "/api/v0/entities/ent-none-" + suffix + "/context", "", "", http.StatusNotFound, ""},
-			{"resolve neo4j 200", http.MethodPost, "/api/v0/entities/resolve", fmt.Sprintf(`{"name":%q,"entity_type":"Function","repo_id":%q}`, seed.neoFnName, seed.repoID), "", http.StatusOK, seed.neoEntityID},
+			{"resolve neo4j 200", http.MethodPost, "/api/v0/entities/resolve", fmt.Sprintf(`{"name":%q,"type":"Function","repo_id":%q}`, seed.neoFnName, seed.repoID), "", http.StatusOK, seed.neoEntityID},
 			{"resolve pg content 200", http.MethodPost, "/api/v0/entities/resolve", fmt.Sprintf(`{"name":%q,"repo_id":%q}`, seed.pgFnName, seed.repoID), api.EnvelopeMIME, http.StatusOK, seed.pgEntityID},
 			{"resolve bad 400", http.MethodPost, "/api/v0/entities/resolve", `{}`, "", http.StatusBadRequest, ""},
 		}

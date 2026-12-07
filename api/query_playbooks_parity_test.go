@@ -317,7 +317,7 @@ func TestQueryPlaybooksResolveDifferentialParity(t *testing.T) {
 		wantEnvError string
 	}{
 		{"200 valid resolution", queryPlaybooksResolvePath, validBody, http.StatusOK, ""},
-		{"200 unknown json fields ignored", queryPlaybooksResolvePath, unknownFieldBody, http.StatusOK, ""},
+		{"400 unknown json fields rejected", queryPlaybooksResolvePath, unknownFieldBody, http.StatusBadRequest, "invalid_argument"},
 		{"200 v1 alias", queryPlaybooksResolveV1Path, validBody, http.StatusOK, ""},
 		{"400 invalid json", queryPlaybooksResolvePath, `{`, http.StatusBadRequest, "invalid_argument"},
 		{"400 blank playbook_id", queryPlaybooksResolvePath, `{"playbook_id":"   "}`, http.StatusBadRequest, "invalid_argument"},

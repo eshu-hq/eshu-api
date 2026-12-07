@@ -110,7 +110,7 @@ func impactNecessityColumns(t *testing.T) []impactNecessityColumn {
 	}
 	widened := map[string][]string{
 		"collector_instances": {"claims_enabled", "configuration", "instance_id"},
-		"ingestion_scopes":    {"source_key", "status"},
+		"ingestion_scopes":    {"collector_kind", "source_key", "status"},
 		"supply_chain_impact_finding_supports": {
 			"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem",
 			"finding_id", "has_payload_finding_id", "image_ref", "impact_status",

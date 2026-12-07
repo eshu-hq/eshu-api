@@ -73,7 +73,7 @@ func contentDockerfileCases() []contentDifferentialCase {
 		ok(`{"package":"curl","repo_id":"repo-alpha","limit":0}`),
 		ok(`{"package":"curl","limit":1}`),
 		ok(`{"package":"curl","limit":50}`),
-		ok(`{"package":"curl","repo_id":"repo-alpha","extra":true}`),
+		bad(`{"package":"curl","repo_id":"repo-alpha","extra":true}`),
 		ok(`{"package":"no-such-package","repo_id":"repo-alpha"}`),
 		ok(`{"package":"` + strings.Repeat("p", 256) + `"}`),
 		ok(`{"package":"` + strings.Repeat("é", 128) + `"}`),

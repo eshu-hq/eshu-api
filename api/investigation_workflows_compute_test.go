@@ -251,7 +251,7 @@ func TestInvestigationWorkflowsDifferentialParity(t *testing.T) {
 
 		// #430 POST /api/v0/investigation-workflows/resolve
 		{"#430 valid resolve", http.MethodPost, invWorkflowsResolvePath, sample.validBody, http.StatusOK, false, false},
-		{"#430 unknown fields ignored", http.MethodPost, invWorkflowsResolvePath, sample.unknownFieldBody, http.StatusOK, false, false},
+		{"#430 400 unknown fields rejected", http.MethodPost, invWorkflowsResolvePath, sample.unknownFieldBody, http.StatusBadRequest, false, true},
 		{"#430 v1 alias", http.MethodPost, invWorkflowsResolveV1Path, sample.validBody, http.StatusOK, false, false},
 		{"#430 trailing slash 404", http.MethodPost, invWorkflowsResolvePath + "/", sample.validBody, http.StatusNotFound, false, false},
 		{"#430 v1 trailing slash 404", http.MethodPost, invWorkflowsResolveV1Path + "/", sample.validBody, http.StatusNotFound, false, false},
@@ -296,12 +296,12 @@ func TestInvestigationWorkflowsDifferentialParity(t *testing.T) {
 			if accept == "" && tc.name == "#430 valid resolve" {
 				plainValidBody = gotLocal.Body.String()
 			}
-			if accept == "" && tc.name == "#430 unknown fields ignored" {
+			if accept == "" && tc.name == "#430 400 unknown fields rejected" {
 				plainUnknownBody = gotLocal.Body.String()
 			}
 		}
 	}
-	if plainValidBody == "" || plainValidBody != plainUnknownBody {
-		t.Errorf("unknown JSON fields altered #430 response:\nvalid:   %s\nunknown: %s", plainValidBody, plainUnknownBody)
+	if plainValidBody == "" || !strings.Contains(plainUnknownBody, "unknown_extra_field") {
+		t.Errorf("strict JSON rejection (#12278) did not name unknown field:\nvalid:   %s\nunknown: %s", plainValidBody, plainUnknownBody)
 	}
 }

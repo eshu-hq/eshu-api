@@ -94,7 +94,7 @@ func TestFixture_AuthG5bSetupWizardEndToEnd(t *testing.T) {
 	step("claim", "/api/v0/auth/setup/claim", g5bSetupBody(g5bSetupPassword), http.StatusOK)
 	step("admin, new password too short", "/api/v0/auth/setup/admin",
 		`{"username":"`+g5bSetupUser+`","password":"`+g5bSetupPassword+`","new_password":"short"}`, http.StatusBadRequest)
-	step("admin", "/api/v0/auth/setup/admin", g5bSetupBody(g5bSetupPassword), http.StatusOK)
+	step("admin", "/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword), http.StatusOK)
 
 	mfa := g5bCase("/api/v0/auth/setup/mfa", g5bSetupBody(g5bSetupPassword), none)
 	refRec, destRec := g4Raw(p.refH, mfa), g4Raw(p.destH, mfa)
@@ -125,8 +125,12 @@ func TestFixture_AuthG5bSetupWizardEndToEnd(t *testing.T) {
 		t.Fatalf("after the wizard session's write: table state differs: %s", d)
 	}
 
-	for _, path := range []string{"/api/v0/auth/setup/claim", "/api/v0/auth/setup/admin", "/api/v0/auth/setup/mfa"} {
-		step("sealed "+path, path, g5bSetupBody(g5bSetupPassword), http.StatusGone)
+	for _, s := range []struct{ path, body string }{
+		{"/api/v0/auth/setup/claim", g5bSetupBody(g5bSetupPassword)},
+		{"/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword)},
+		{"/api/v0/auth/setup/mfa", g5bSetupBody(g5bSetupPassword)},
+	} {
+		step("sealed "+s.path, s.path, s.body, http.StatusGone)
 	}
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times during the wizard, want 0", n)
@@ -152,10 +156,14 @@ func TestFixture_AuthG5bSetupSealedAnswers410(t *testing.T) {
 		mustExec(t, p.dest.owner, seal.stmt)
 		mustExec(t, p.ref.owner, seal.stmt)
 		before := g5bState(t, p.dest.owner)
-		for _, path := range []string{"/api/v0/auth/setup/claim", "/api/v0/auth/setup/admin", "/api/v0/auth/setup/mfa"} {
+		for _, s := range []struct{ path, body string }{
+			{"/api/v0/auth/setup/claim", g5bSetupBody(g5bSetupPassword)},
+			{"/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword)},
+			{"/api/v0/auth/setup/mfa", g5bSetupBody(g5bSetupPassword)},
+		} {
 			for _, c := range creds {
-				name := seal.name + ": POST " + path + " [" + c.name + "]"
-				if got := g5bLeg(t, p, name, g5bCase(path, g5bSetupBody(g5bSetupPassword), c)); got.status != http.StatusGone {
+				name := seal.name + ": POST " + s.path + " [" + c.name + "]"
+				if got := g5bLeg(t, p, name, g5bCase(s.path, s.body, c)); got.status != http.StatusGone {
 					t.Errorf("%s: dest answered %d, want 410", name, got.status)
 				}
 			}
