@@ -218,7 +218,7 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 // column (eshu-hq/eshu-api#712). The fake driver cannot evaluate SQL,
 // so this pins the statement text.
 func TestProbeQueryResolvesByCatalogOID(t *testing.T) {
-	for _, banned := range []string{"to_regclass(", "to_regprocedure(", "has_schema_privilege(want", "has_column_privilege(want", "has_function_privilege('public"} {
+	for _, banned := range []string{"to_regclass(", "to_regprocedure(", "has_schema_privilege(want", "has_column_privilege(want", "has_function_privilege('"} {
 		if strings.Contains(probeQuery, banned) {
 			t.Errorf("probeQuery resolves a name with %q: it raises without schema USAGE", banned)
 		}
@@ -261,8 +261,9 @@ func TestProbeIncompatibleOnMissingFunctionExecute(t *testing.T) {
 
 // TestProbeIncompatibleOnAbsentFunction pins that a database without
 // a readiness function (behind migration 057 in function terms even
-// if the state table answers) probes incompatible, never a failed
-// probe: has_function_privilege must sit behind an existence guard.
+// if the state table answers) probes incompatible: an absent
+// function must file a missing row, not raise — has_function_privilege
+// is called on the resolved OID and COALESCEd to FALSE.
 func TestProbeIncompatibleOnAbsentFunction(t *testing.T) {
 	rows := fullCensusRows()
 	for i, row := range rows {

@@ -150,3 +150,42 @@ func TestReaderProbesMissingUsageLive(t *testing.T) {
 		})
 	}
 }
+
+// TestImpactReadAbsentFunctionLive is the #712 live proof that an
+// absent readiness function files a missing row instead of raising:
+// has_function_privilege is called on the resolved OID (NULL once
+// the function is gone) and COALESCEd to FALSE, so dropping one
+// census function probes incompatible naming only that function.
+// It needs ESHU_TEST_PG_DSN naming a superuser on a throwaway
+// cluster; the live-postgres CI job selects it and fails on a skip.
+func TestImpactReadAbsentFunctionLive(t *testing.T) {
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the impact absent-function proof needs a live database")
+	}
+	db := newRetireLiveDB(t, base)
+
+	var lane readerProbeLane
+	for _, l := range convertedProbeLanes() {
+		if l.name == "impactread" {
+			lane = l
+		}
+	}
+	if lane.name == "" {
+		t.Fatal("impactread lane missing from convertedProbeLanes")
+	}
+	role := db.createLoginRole(t, lane.prefix, lane.grants())
+	if verdict, missing, err := probeAsRole(t, db, lane, role); err != nil || verdict != "compatible" || len(missing) != 0 {
+		t.Fatalf("documented grants: probe = (%q, %v, %v), want compatible with nothing missing", verdict, missing, err)
+	}
+
+	const dropped = "eshu_require_content_substring_indexes_ready()"
+	db.exec(t, `DROP FUNCTION public.`+dropped)
+	verdict, missing, err := probeAsRole(t, db, lane, role)
+	if err != nil {
+		t.Fatalf("absent function: probe error = %v, want an incompatible report naming only the function (never a raised probe)", err)
+	}
+	if verdict != "incompatible" || !slices.Equal(missing, []string{"function " + dropped}) {
+		t.Fatalf("absent function: probe = (%q, %v, nil), want incompatible missing only [function %s]", verdict, missing, dropped)
+	}
+}

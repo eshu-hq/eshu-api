@@ -158,8 +158,9 @@ func TestFindingsReaderLive(t *testing.T) {
 	})
 
 	// Destructive: runs last. Renaming the table away turns the role's
-	// probe absent (to_regclass resolves the census name, which is gone)
-	// without failing on dependents the full core schema adds.
+	// probe absent (the pg_class join on the census name no longer
+	// matches once the name is gone, so the rename still cannot fail
+	// on OID-tracked dependents the full core schema adds).
 	t.Run("renamed table probes absent", func(t *testing.T) {
 		db.exec(t, `ALTER TABLE public.scope_generations RENAME TO scope_generations_absent_probe`)
 		roleDB, err := sql.Open("pgx", db.roleDSN(role, "auto"))
