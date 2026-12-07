@@ -171,7 +171,7 @@ func (s *Server) serveWaveComputeLocalAs(w http.ResponseWriter, r *http.Request,
 	if spec.containPanic {
 		sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
 		s.callLibraryWithPanicContainment(ctx, sw, r, spec.path, lane.handler)
-		if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if sw.status == 0 && waveBudgetExpired(ctx) {
 			sw.Header().Set("Retry-After", waveComputeBudgetRetryAfter)
 			writeBackendUnavailable(sw, r, spec.budgetMessage, reasonTimeout)
 		}
@@ -182,9 +182,30 @@ func (s *Server) serveWaveComputeLocalAs(w http.ResponseWriter, r *http.Request,
 	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
 		lane.handler.ServeHTTP(sw, r.WithContext(ctx))
 	})
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if sw.status == 0 && waveBudgetExpired(ctx) {
 		sw.Header().Set("Retry-After", waveComputeBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, spec.budgetMessage, reasonTimeout)
 	}
 	s.fileSupplyChainOutcome(r, sw, time.Since(start))
+}
+
+// waveBudgetExpired reports whether ctx's request budget has expired,
+// judging by the deadline instant itself as well as the sampled Err().
+// A goroutine descheduled past the deadline can observe Err() == nil
+// after wall-clock time has passed the deadline because timer
+// cancellation delivery lags (eshu-hq/eshu-api#824); deciding the
+// terminal 503 on Err() alone would let a suppressed lane response in
+// that window fall through to an implicit 200. A nil context, a
+// context with no deadline, a live deadline, or a plain cancel is
+// unexpired, so callers without a budget deadline see exactly the
+// Err()-only behavior.
+func waveBudgetExpired(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	dl, ok := ctx.Deadline()
+	return ok && !time.Now().Before(dl)
 }

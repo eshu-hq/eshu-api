@@ -259,5 +259,63 @@ func TestRelationshipsProductionBudgetExpiryAndNonBudgetErrors(t *testing.T) {
 		if passRec.Body.String() != "ok" {
 			t.Fatalf("direct Write body = %q, want ok", passRec.Body.String())
 		}
+
+		// Timer-delivery lag window (eshu-hq/eshu-api#824): the deadline
+		// instant has passed but Err() still reports nil. A graph-deadline
+		// 504 synthesized in that window must be suppressed like a 500 so
+		// the wave terminal can answer its 503 instead.
+		lagCtx := laggingDeadlineContext{deadline: time.Now().Add(-time.Second)}
+		for _, code := range []int{http.StatusInternalServerError, http.StatusGatewayTimeout} {
+			lagRec := httptest.NewRecorder()
+			lw := &relationshipsBudgetWriter{ResponseWriter: lagRec, ctx: lagCtx}
+			lw.WriteHeader(code)
+			if !lw.suppressed {
+				t.Errorf("lagging deadline WriteHeader(%d) suppressed = false, want true", code)
+			}
+			if _, err := lw.Write([]byte("suppressed")); err != nil {
+				t.Errorf("lagging deadline suppressed Write(%d) = %v", code, err)
+			}
+			if lagRec.Body.Len() != 0 {
+				t.Errorf("lagging deadline %d body leaked %q", code, lagRec.Body.String())
+			}
+		}
+
+		// A genuine graph 504 with a live budget, and a 503 even after
+		// the deadline instant, still pass straight through.
+		liveCtx := laggingDeadlineContext{deadline: time.Now().Add(time.Minute)}
+		liveRec := httptest.NewRecorder()
+		liveW := &relationshipsBudgetWriter{ResponseWriter: liveRec, ctx: liveCtx}
+		liveW.WriteHeader(http.StatusGatewayTimeout)
+		if liveW.suppressed || liveRec.Code != http.StatusGatewayTimeout {
+			t.Errorf("live budget 504 suppressed = %v code = %d, want pass-through 504", liveW.suppressed, liveRec.Code)
+		}
+		pass503Rec := httptest.NewRecorder()
+		w503 := &relationshipsBudgetWriter{ResponseWriter: pass503Rec, ctx: lagCtx}
+		w503.WriteHeader(http.StatusServiceUnavailable)
+		if w503.suppressed || pass503Rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("lagging deadline 503 suppressed = %v code = %d, want pass-through 503", w503.suppressed, pass503Rec.Code)
+		}
 	})
 }
+
+// laggingDeadlineContext is a deterministic stub for the context timer
+// delivery lag window (eshu-hq/eshu-api#824): Deadline reports deadline
+// while Err reports err, with no coupling between the two, so a test can
+// hold the exact state a descheduled goroutine observes when wall-clock
+// time is past the deadline but cancellation has not been delivered yet.
+type laggingDeadlineContext struct {
+	deadline time.Time
+	err      error
+}
+
+// Deadline returns the stub's fixed deadline instant.
+func (c laggingDeadlineContext) Deadline() (time.Time, bool) { return c.deadline, true }
+
+// Done returns nil: the stub never delivers cancellation.
+func (laggingDeadlineContext) Done() <-chan struct{} { return nil }
+
+// Err returns the stub's fixed error, independent of the deadline.
+func (c laggingDeadlineContext) Err() error { return c.err }
+
+// Value returns nil for every key; the stub carries no values.
+func (laggingDeadlineContext) Value(any) any { return nil }
