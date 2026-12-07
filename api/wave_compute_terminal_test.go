@@ -40,28 +40,37 @@ func (laggingDeadlineContext) Value(any) any { return nil }
 func TestWaveBudgetExpired(t *testing.T) {
 	t.Parallel()
 
-	expired, cancelExpired := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
-	defer cancelExpired()
-	canceled, cancel := context.WithCancel(context.Background())
-	cancel()
-
 	for _, tc := range []struct {
 		name string
-		ctx  context.Context
+		ctx  func() context.Context
 		want bool
 	}{
-		{name: "deadline instant passed but Err nil", ctx: laggingDeadlineContext{deadline: time.Now().Add(-time.Second), hasDeadline: true}, want: true},
-		{name: "deadline instant ahead and Err nil", ctx: laggingDeadlineContext{deadline: time.Now().Add(time.Minute), hasDeadline: true}, want: false},
-		{name: "no deadline", ctx: laggingDeadlineContext{}, want: false},
-		{name: "background", ctx: context.Background(), want: false},
-		{name: "real expired deadline", ctx: expired, want: true},
-		{name: "Err deadline exceeded without deadline", ctx: laggingDeadlineContext{err: context.DeadlineExceeded}, want: true},
-		{name: "canceled", ctx: canceled, want: false},
-		{name: "nil context", ctx: nil, want: false},
+		{name: "deadline instant passed but Err nil", ctx: func() context.Context {
+			return laggingDeadlineContext{deadline: time.Now().Add(-time.Second), hasDeadline: true}
+		}, want: true},
+		{name: "deadline instant ahead and Err nil", ctx: func() context.Context {
+			return laggingDeadlineContext{deadline: time.Now().Add(time.Hour), hasDeadline: true}
+		}, want: false},
+		{name: "no deadline", ctx: func() context.Context { return laggingDeadlineContext{} }, want: false},
+		{name: "background", ctx: context.Background, want: false},
+		{name: "real expired deadline", ctx: func() context.Context {
+			expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+			t.Cleanup(cancel)
+			return expired
+		}, want: true},
+		{name: "Err deadline exceeded without deadline", ctx: func() context.Context {
+			return laggingDeadlineContext{err: context.DeadlineExceeded}
+		}, want: true},
+		{name: "canceled", ctx: func() context.Context {
+			canceled, cancel := context.WithCancel(context.Background())
+			cancel()
+			return canceled
+		}, want: false},
+		{name: "nil context", ctx: func() context.Context { return nil }, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := waveBudgetExpired(tc.ctx); got != tc.want {
+			if got := waveBudgetExpired(tc.ctx()); got != tc.want {
 				t.Errorf("waveBudgetExpired(%s) = %v, want %v", tc.name, got, tc.want)
 			}
 		})
