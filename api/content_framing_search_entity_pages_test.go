@@ -9,12 +9,14 @@ import (
 	"testing"
 )
 
-// TestContentEntityPageSearchesAlterOnlyFraming is the framing row of
-// the dockerfile-installs and php-config searches (#400, #406): over
-// real HTTP/1.1, flag off fails closed with a locally written 503 and
-// flag on serves the local answer, and both legs carry the body length
-// with no transfer coding (post-P8 there is no chunked relay leg), on
-// each route and on one subtree spelling of each.
+// TestContentEntityPageSearchesAlterOnlyFraming is the small-answer framing
+// row of the dockerfile-installs and php-config searches (#400, #406):
+// over real HTTP/1.1, flag off fails closed with a locally written 503
+// and flag on serves the local answer, and both small legs carry the body
+// length with no transfer coding (post-P8 there is no chunked relay leg;
+// large flag-on answers chunk at or above net/http's 2048-byte write
+// buffer, pinned by TestContentLargeAnswerFramingChunked), on each route
+// and on one subtree spelling of each.
 func TestContentEntityPageSearchesAlterOnlyFraming(t *testing.T) {
 	t.Parallel()
 

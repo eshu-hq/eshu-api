@@ -21,9 +21,12 @@ The declared header and framing deltas of
 `contracts/content-point-reads-wave.md` ("Local compute (dark, ...)") hold
 for these two routes: `/api/v1/` callers lose `Deprecation` and `Sunset`
 with a flag on (`eshu-hq/eshu-api#715`), and since ADR-0002 Phase P8
-(`#818`) `Content-Length` and `Transfer-Encoding` no longer differ
-between the flag-off 503 leg and the flag-on local leg — both are
-locally written with `Content-Length` and no `Transfer-Encoding`.
+(`#818`) both the flag-off 503 leg and the flag-on local leg are locally
+written single buffered writes through `writeJSON`: the small flag-off
+503 always carries `Content-Length` with no `Transfer-Encoding`, while
+the flag-on answer carries `Content-Length` below net/http's 2048-byte
+write buffer and `Transfer-Encoding: chunked` at or above it — so a flag
+change alters status and body always, and framing on large answers only.
 
 ## Proof
 

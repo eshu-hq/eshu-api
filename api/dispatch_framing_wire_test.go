@@ -44,10 +44,13 @@ func TestDispatchFallbackFramingIsContentLength(t *testing.T) {
 	// Live remainder of eshu-hq/eshu-api#716 after ADR-0002 Phase P8
 	// (#818): no relay flushes as it copies, so the fallback cannot
 	// answer Transfer-Encoding: chunked with no Content-Length. The
-	// unconfigured 503 is locally written (writeBackendUnavailable via
-	// writeJSON, one buffered write) and net/http-framed exactly like a
-	// local compute answer: Content-Length, no transfer coding. A flag
-	// change alters status and body on these routes, never framing.
+	// unconfigured 503 is small and locally written
+	// (writeBackendUnavailable via writeJSON, one buffered write), so
+	// net/http frames it with Content-Length and no transfer coding —
+	// the same framing a small local compute answer gets. (A large local
+	// answer, at or above net/http's 2048-byte write buffer, goes out
+	// chunked instead.) A flag change alters status and body on these
+	// routes always, and framing on large answers only.
 	if len(resp.TransferEncoding) != 0 || resp.ContentLength != int64(len(body)) {
 		t.Errorf("fallback framing: TransferEncoding %q, ContentLength %d, want none and %d", resp.TransferEncoding, resp.ContentLength, len(body))
 	}

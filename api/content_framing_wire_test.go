@@ -76,9 +76,12 @@ func withoutFramingAndDate(h http.Header) http.Header {
 }
 
 // TestContentFlagChangeAltersOnlyFraming pins standalone P8 behavior over real
-// HTTP/1.1: flag off fails closed locally with 503 unconfigured (zero core and
-// zero library contact), while flag on serves locally buffered (Content-Length
-// set, no chunked Transfer-Encoding).
+// HTTP/1.1 for small answers: flag off fails closed locally with 503
+// unconfigured (zero core and zero library contact), while flag on serves
+// the locally buffered answer (Content-Length set, no chunked
+// Transfer-Encoding). Large flag-on answers (at or above net/http's
+// 2048-byte write buffer) go out chunked instead; that half of the delta
+// is pinned by TestContentLargeAnswerFramingChunked.
 func TestContentFlagChangeAltersOnlyFraming(t *testing.T) {
 	t.Parallel()
 
@@ -125,6 +128,64 @@ func TestContentFlagChangeAltersOnlyFraming(t *testing.T) {
 			}
 			if len(on.transferEncoding) != 0 || on.contentLength != int64(len(on.body)) {
 				t.Errorf("flag on framing: TransferEncoding %q, ContentLength %d, want none and %d", on.transferEncoding, on.contentLength, len(on.body))
+			}
+		})
+	}
+}
+
+// TestContentLargeAnswerFramingChunked pins the large-answer half of the
+// declared framing delta over real HTTP/1.1: a flag-on local answer well
+// above net/http's 2048-byte write buffer goes out Transfer-Encoding:
+// chunked (ContentLength -1), while the small flag-off 503 on the same
+// route keeps Content-Length. The body is comfortably above the buffer so
+// this test does not depend on the exact cutover point.
+func TestContentLargeAnswerFramingChunked(t *testing.T) {
+	t.Parallel()
+
+	large := `{"pad":"` + strings.Repeat("x", 8192) + `"}`
+	largeAnswer := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, large)
+	}
+
+	legs := []struct {
+		name string
+		flag string
+		path string
+		core http.HandlerFunc
+	}{
+		{"files read", ContentFilesReadComputeEnvVar, contentFilesReadPath, largeAnswer},
+		{"files lines", ContentFilesLinesComputeEnvVar, contentFilesLinesPath, largeAnswer},
+		{"entities read", ContentEntitiesReadComputeEnvVar, contentEntitiesReadPath, largeAnswer},
+		{"files search", ContentFilesSearchComputeEnvVar, contentFilesSearchPath, largeAnswer},
+		{"entities search", ContentEntitiesSearchComputeEnvVar, contentEntitiesSearchPath, largeAnswer},
+		{"dockerfile installs", ContentDockerfileInstallsSearchComputeEnvVar, contentDockerfileInstallsSearchPath, largeAnswer},
+		{"php config", ContentPHPConfigSearchComputeEnvVar, contentPHPConfigSearchPath, largeAnswer},
+	}
+	for _, leg := range legs {
+		t.Run(leg.name, func(t *testing.T) {
+			t.Parallel()
+
+			off, offCore, offLibrary := contentWireLeg(t, nil, leg.path, leg.core, largeAnswer)
+			on, onCore, onLibrary := contentWireLeg(t, map[string]string{leg.flag: "true"}, leg.path, leg.core, largeAnswer)
+
+			if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
+				t.Fatalf("flag off: core %d, library %d, status %d, want 0/0/503", offCore, offLibrary, off.status)
+			}
+			if len(off.transferEncoding) != 0 || off.contentLength != int64(len(off.body)) {
+				t.Errorf("flag off framing: TransferEncoding %q, ContentLength %d, want none and %d", off.transferEncoding, off.contentLength, len(off.body))
+			}
+			if onCore != 0 || onLibrary != 1 {
+				t.Fatalf("flag on: core %d, library %d, want 0 and 1", onCore, onLibrary)
+			}
+			if on.status != http.StatusOK {
+				t.Errorf("flag on status %d, want 200", on.status)
+			}
+			if on.body != large {
+				t.Errorf("flag on body %d B, want %d B large answer", len(on.body), len(large))
+			}
+			if on.contentLength != -1 || len(on.transferEncoding) == 0 {
+				t.Errorf("flag on large framing: TransferEncoding %q, ContentLength %d, want chunked and -1", on.transferEncoding, on.contentLength)
 			}
 		})
 	}

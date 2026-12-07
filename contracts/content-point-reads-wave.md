@@ -130,7 +130,8 @@ standard `404 page not found` on both sides, the local lane with no
 core or library contact.
 
 Declared framing delta (proved by
-`TestContentFlagChangeAltersOnlyFraming` and
+`TestContentFlagChangeAltersOnlyFraming`,
+`TestContentLargeAnswerFramingChunked`, and
 `TestDispatchFallbackFramingIsContentLength`). In this contract "byte for
 byte" covers status, body and every response header except the
 message-framing fields `Content-Length` and `Transfer-Encoding` (`Date`,
@@ -139,9 +140,13 @@ ADR-0002 Phase P8 (`#818`) there is no relay leg that flushes as it
 copies (`api/dispatch.go` is the local `503 backend_unavailable`
 fallback): flag off fails closed with a locally written 503 and flag on
 serves the locally written answer, and both legs are single buffered
-writes, so over HTTP/1.1 net/http frames each with `Content-Length` and
-no `Transfer-Encoding`. On this axis a flag change changes status and
-body and nothing else; framing is identical on both sides.
+writes through `writeJSON`. The flag-off 503 is small, so over HTTP/1.1
+net/http always frames it with `Content-Length` and no
+`Transfer-Encoding`; a flag-on answer is framed with `Content-Length`
+while it fits net/http's 2048-byte write buffer and with
+`Transfer-Encoding: chunked` at or above it. On this axis a flag change
+always changes status and body, and changes framing on large (at or
+above 2048 B) local answers — and only there.
 
 ## Per-family record
 

@@ -58,9 +58,12 @@ answers the local 503. The pool is the fourteenth of twenty-two primary-line ter
 The declared header delta (`Sunset`, `/api/v1/`) and framing delta
 (`Content-Length`/`Transfer-Encoding`) in `contracts/content-point-reads-wave.md` apply to these
 two routes unchanged: since ADR-0002 Phase P8 (`#818`) both the flag-off
-503 leg and the flag-on local leg are locally written, so each carries
-`Content-Length` with no `Transfer-Encoding` and a flag change alters
-status and body, never framing.
+503 leg and the flag-on local leg are locally written single buffered
+writes through `writeJSON`. The small flag-off 503 always carries
+`Content-Length` with no `Transfer-Encoding`; the flag-on answer carries
+`Content-Length` below net/http's 2048-byte write buffer and
+`Transfer-Encoding: chunked` at or above it — so a flag change alters
+status and body always, and framing on large answers only.
 `TestContentSearchFlagChangeAltersOnlyFraming` pins the framing delta for
 both, served and subtree rows.
 
