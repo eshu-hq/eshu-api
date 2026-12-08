@@ -52,8 +52,10 @@ locally inside `eshu-api` behind `ESHU_API_VISUALIZATIONS_COMPUTE`
   dispatch, which answers the locally written 503 with zero core
   contact (post-P8 there is no generic core relay; never invoking the
   local library).
-- **Null origin / null library:** `s.core == nil` or `library == nil` answers
-  permanent local `503` (`outcomeLocal503`, empty `Retry-After`). Behind
+- **Nil library (unconfigured lane):** `library == nil` answers
+  permanent local `503` (`outcomeLocal503`, empty `Retry-After`) —
+  `api/g2_compute.go:158-161`; with the flag OFF the route terminates
+  via `serveG2TerminatedAs` with the locally written 503. Behind
   `g2ReadGate`, empty `apiKey` answers `401` before reaching the handler;
   `library == nil -> local 503` is defense-in-depth for direct calls.
 - **Authorizer telemetry, bounded timeout & panic containment:**

@@ -165,8 +165,9 @@ the RequireAuth IaC routes).
   is no relay leg; `api/w8a_auth_test.go:27-88` pins upstream hits = 0);
   credential-less callers, junk cookies, and empty-key configs keep the
   local 401.
-- Fail-closed local 503 (no `Retry-After`) when `s.core == nil`, the
-  findings library is nil, or `!findingsDBReady`; 30 s request budget
+- Fail-closed local 503 (no `Retry-After`) when the findings library
+  is nil or `!findingsDBReady` (`api/findings_lanes.go:233`; this lane
+  runs with `needsDB=true, needsGraph=false`); 30 s request budget
   (stalled library with nothing written answers 503 `Retry-After: 1`,
   cancelled PG leg answers the library's fixed 500).
 - Proofs: in `api/` (`TestZeroCore_AWSRuntimeDriftClaim`,
@@ -182,7 +183,9 @@ the RequireAuth IaC routes).
   `TestAWSRuntimeDriftParityRelayClasses` (pre-P8 name),
   `TestAWSRuntimeDriftBudgetExpiryAndOps`,
   `BenchmarkAWSRuntimeDriftLocalRead` /
-  `BenchmarkAWSRuntimeDriftRelayRead` (pre-P8 name); in `cmd/eshu-api/`
+  `BenchmarkAWSRuntimeDriftRelayRead` (pre-P8 name; relay leg removed in
+  `#818` — body disposition owned by `eshu-hq/eshu-api#830`, not runnable
+  verification); in `cmd/eshu-api/`
   (`TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph`,
   `TestAWSRuntimeDriftLive` on live PostgreSQL 18). Rollback is
   unsetting the flag; no data migrates.

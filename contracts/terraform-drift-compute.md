@@ -14,7 +14,7 @@
 
 ## Fail-Closed Guarantees
 
-- **`s.core == nil` (even with Flag ON)**: answers local `503` without `Retry-After`, matching sibling local-compute lanes.
+- **Unconfigured findings lane (even with flag ON)**: `findingsLibrary == nil` or `!findingsDBReady` answers local `503` without `Retry-After` (`api/findings_lanes.go:233`; this lane runs with `needsDB=true, needsGraph=false`), matching sibling local-compute lanes.
 - **`findingsLibrary == nil` or `!findingsDBReady`**: answers local `503` without `Retry-After` (`"eshu-api: findings compute is not configured"`) and NEVER enters `coreserve.NewCoreServeMux` (preventing nil-DB queryer panics on both exact and `/` trailing slash paths).
 - **Zero Graph / Neo4j dependency**: `findingsNeedsGraph` (`cmd/eshu-api/findings_boot.go`) excludes `TerraformDrift`. Booting with `ESHU_API_TERRAFORM_DRIFT_COMPUTE=1` alone does not read or dial Neo4j, logs `"graph_ready":false`, and serves `200` with `findingsGraphReady == false`.
 - **Budget expiry**: `FindingsRequestBudget` (30 s) wraps every library call; if the library stalls without writing when the context expires, `serveFindingsLocalAs` answers `503` with `Retry-After: 1` (`outcomeLocalRetryable`). A cancelled PostgreSQL query written by the library answers `500` without `Retry-After`.

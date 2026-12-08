@@ -64,11 +64,14 @@ Frozen sibling separation:
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` with zero core contact.
 3. **Strict multi-store readiness gate (zero silent fallback):**
-   - Wave 1 requires ALL of `s.core != nil`, `library != nil`,
-     `graphReady == true`, and `dbReady == true`.
-   - `#280` requires **all three** stores: `s.core != nil`,
-     `library != nil`, `servicesDBReady == true`, `supplyChainDBReady == true`,
-     and `graphReady == true`. `buildServiceIntelligenceReportMux` refuses
+   - Wave 1 requires ALL of `library != nil`,
+     `graphReady == true`, and `dbReady == true`
+     (`api/services_compute.go:175`).
+   - `#280` requires **all three** stores: `library != nil`,
+     `servicesDBReady == true`, `supplyChainDBReady == true`,
+     and `graphReady == true`
+     (`api/service_intelligence_compute.go:187`).
+     `buildServiceIntelligenceReportMux` refuses
      to mount unless both PG pools and Neo4j are non-nil (never passing
      `SupplyChainDB: nil` onto `services_read`), and reads
      `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` explicitly into

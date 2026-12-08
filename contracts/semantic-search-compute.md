@@ -12,11 +12,10 @@
 
 ## Fail-Closed Status Semantics
 
-1. `s.core == nil` -> permanent local `503` (no `Retry-After`).
-2. Non-shared authorization failure -> local `403`.
-3. `providerProfilesBlocked` (`ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` non-empty and `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER` blank) -> uniform local `503` across `keyword`, `hybrid`, and `semantic`, with zero DB, mux, core, or outbound HTTP calls.
-4. `library == nil || !dbReady` (unset `ESHU_API_SEARCH_READ_DSN` or non-compatible role probe) -> local `503` without invoking `coreserve.NewCoreServeMux`.
-5. Local execution exceeding the `30s` request budget with nothing written by the library -> retryable `503` with `Retry-After: 1`; if the pinned library writes its own status on context deadline (for example `500`), that library response passes through unchanged with no `Retry-After`.
+1. Non-shared authorization failure -> local `403`.
+2. `providerProfilesBlocked` (`ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` non-empty and `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER` blank) -> uniform local `503` across `keyword`, `hybrid`, and `semantic`, with zero DB, mux, core, or outbound HTTP calls.
+3. `library == nil || !dbReady` (unset `ESHU_API_SEARCH_READ_DSN` or non-compatible role probe) -> permanent local `503` (no `Retry-After`) without invoking `coreserve.NewCoreServeMux` (`api/semantic_search_compute.go:122-124`).
+4. Local execution exceeding the `30s` request budget with nothing written by the library -> retryable `503` with `Retry-After: 1`; if the pinned library writes its own status on context deadline (for example `500`), that library response passes through unchanged with no `Retry-After`.
 
 ## Envelope & Truth Freshness
 

@@ -65,11 +65,11 @@ D0 evidence (blocker B1). What this lane proves per the D-wave ruling
 is the required proof list: explicit routes ahead of relay,
 byte-identical fragments under `scripts/check-parity.sh`, authorizer +
 deny-shape tests with scope-honesty labels, byte-parity
-dispatch/conformance tests vs the relayed reference (including the
-suppression-state filtering cases the Decision 2 split requires), the
-no-core-import check, extended `viaNative`/`viaRelay` telemetry, the
-satellite latency gate with before/after numbers, and this contract
-section with rollback.
+dispatch/conformance tests terminated-vs-terminated against the ON-library
+differential (including the suppression-state filtering cases the Decision 2
+split requires), the no-core-import check, extended `viaNative`/`viaRelay`
+telemetry, the satellite latency gate with terminated-vs-terminated
+before/after numbers, and this contract section with rollback.
 
 ## Production binding
 

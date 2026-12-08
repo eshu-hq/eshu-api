@@ -43,8 +43,9 @@ Explicitly out of scope:
      and `dbReady == true` (`GraphBackend: GraphBackendNeo4j`,
      `GraphDriven: false`, `Profile: "production"`, `ScopedTokenResolver: nil`,
      `GovernanceAudit: nil`, empty `Getenv`).
-   - Local serving requires ALL of `s.core != nil`, `library != nil`,
-     `graphReady == true`, and `dbReady == true`; otherwise shared-key
+   - Local serving requires ALL of `library != nil`,
+     `graphReady == true`, and `dbReady == true`
+     (`api/entities_compute.go:162`); otherwise shared-key
      callers receive permanent dest local `503` (no `Retry-After`, zero
      core contact — preventing upstream silent nil-Neo4j / nil-Content fallback).
 4. **Request budget and deadline handling:**

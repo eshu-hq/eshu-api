@@ -46,17 +46,17 @@ satellite eshu-hq/eshu-api#111) — they are not claimed here.
 What this lane proves per the D-wave ruling is the required proof
 list: explicit routes ahead of relay, byte-identical fragments under
 `scripts/check-parity.sh`, authorizer + deny-shape tests with the
-scope-honesty label, byte-parity dispatch/conformance tests vs the
-relayed reference (including the line-range slicing-edge bodies the
-pin shape requires), the no-core-import check, extended
-`viaNative`/`viaRelay` telemetry, the satellite latency evidence
-(terminated-vs-relay ratios, no same-shape before/after: the
-baseline was the file-search proxy route until the W4 lane terminated
-it, then the wave-mounted impact change-surface POST via
+scope-honesty label, byte-parity dispatch/conformance tests
+terminated-vs-terminated against the ON-library differential (including the
+line-range slicing-edge bodies the pin shape requires), the no-core-import
+check, extended `viaNative`/`viaRelay` telemetry, the satellite latency
+evidence (terminated-vs-terminated ratios — no same-shape relay baseline
+survives: the baseline was the file-search proxy route until the W4 lane
+terminated it, then the wave-mounted impact change-surface POST via
 foreign-bearer explicit relay (`BenchmarkContentRelayRead` (pre-P8 name),
 pinned by `TestContentRelayLegStaysRelayed` (pre-P8 name) — change-surface has since
 terminated natively in the impact lane's Wave-3, so the shared-key
-shape would run terminated-vs-terminated —
+shape runs terminated-vs-terminated —
 `docs/content-latency.md`), and this
 contract section with rollback.
 

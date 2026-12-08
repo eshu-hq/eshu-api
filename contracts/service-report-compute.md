@@ -61,9 +61,11 @@ Boundary and parity contract for serving `POST /api/v0/service/report/compose`
   fall through to the catch-all `/api/` dispatch, which answers the
   locally written 503 with zero core contact (post-P8 there is no
   generic core relay; never invoking the local library).
-- **Null origin / null library:** `s.core == nil` or `library == nil` answers
-  permanent local `503` (`backend_unavailable`, `outcomeLocal503`, empty
-  `Retry-After`). Behind `leafbWaveGate`, empty `apiKey` answers `401` before
+- **Nil library (unconfigured lane):** `s.serviceReport.library == nil`
+  answers permanent local `503` (`backend_unavailable`, `outcomeLocal503`,
+  empty `Retry-After`) — `api/service_report_compute.go:83-86`; with the
+  flag OFF the route terminates via `serveLeafBTerminated` with the locally
+  written 503. Behind `leafbWaveGate`, empty `apiKey` answers `401` before
   reaching the handler; `library == nil -> local 503` is defense-in-depth for
   direct calls.
 - **Authorizer telemetry, bounded timeout & panic containment:**
