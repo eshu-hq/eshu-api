@@ -16,15 +16,15 @@ package api
 // behavior lives in d4_terminate.go; the proofs in
 // d4_conformance_test.go and the per-family suites.
 //
-// Production binding (carried from the D0 shim proof via the D2/D3
-// waves): dest owns each route (caller gate, family authorizer,
-// response mapping) and calls the versioned core read API as its port
-// transport — bounded client, forwarded credential and negotiation
-// headers, no retry, no table/queue handles dest-side. Authz stays
-// atomic core-side: dest allows only the shared-key (AllScopes)
-// identity it can construct and core re-judges every forwarded call as
-// backstop (tenant scope, permission catalog, governance mode).
-// That binding is the forward terminal. The flag-on local terminals
+// Production binding (post-P8, ADR-0002 Phase P8 `#818`): dest owns
+// each route (caller gate, family authorizer, response mapping) and
+// answers locally — no versioned core read port, no forwarded
+// credential, no negotiation headers, and no core-side backstop
+// re-judging any call. The shared-key (AllScopes) class terminates on
+// the local terminal; credential classes dest cannot resolve fail
+// closed at the wave gate (the gate 401, zero core contact); and
+// credential-less callers keep the standing dest 401. That binding is
+// the terminated leg. The flag-on local terminals
 // (the repositories rows, api/repositories_compute.go, and the six
 // documentation GETs, api/findings_documentation.go) run core's library
 // handlers inside eshu-api over dest store handles instead.

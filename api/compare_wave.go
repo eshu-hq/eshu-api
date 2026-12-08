@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-// Compare relay-leg termination (Refs eshu-hq/eshu#9669, satellite
+// Compare terminated-leg termination (Refs eshu-hq/eshu#9669, satellite
 // eshu-hq/eshu-api#72, gap 04). This file owns the frozen wave table:
 // the single Compare POST the deliberate later pin covers. The
 // behavior lives in compare_terminate.go; the proofs in
@@ -16,14 +16,15 @@ import (
 // posture in openapi/spec_compare_test.go; the record in
 // contracts/compare-termination.md.
 //
-// Production binding (carried from the D0 shim proof via the D2-D6
-// waves): dest owns the route (caller gate, family authorizer,
-// response mapping) and calls the versioned core read API as its port
-// transport — bounded client, forwarded credential and negotiation
-// headers, no retry, no table/queue handles dest-side. Authz stays
-// atomic core-side: dest allows only the shared-key (AllScopes)
-// identity it can construct and core re-judges every forwarded call
-// as backstop (tenant scope, permission catalog, governance mode).
+// Production binding (post-P8, ADR-0002 Phase P8 `#818`): dest owns
+// the route (caller gate, family authorizer, response mapping) and
+// answers locally — no versioned core read port, no forwarded
+// credential, no negotiation headers, and no core-side backstop
+// re-judging any call. The shared-key (AllScopes) class terminates on
+// the local terminal; credential classes dest cannot resolve fail
+// closed at the wave gate (the gate 401, zero core contact); and
+// credential-less callers keep the standing dest 401. That binding is
+// the terminated leg.
 //
 // Transport pin: CompareReadAdmission v0
 // (contracts/compare-read-admission.md, recorded at the core merge
@@ -36,13 +37,14 @@ import (
 // coverage — and this lane cites no other pin.
 //
 // The route stays inside RequireAuth: the wave gate below answers
-// every credential shape (shared-key terminate, foreign-class relay,
-// credential-less 401), so no keyless caller gains a new public
+// every credential shape (shared-key terminate, foreign-class local
+// 401, credential-less 401), so no keyless caller gains a new public
 // surface here. There is no public carve-out in this lane — the
 // Compare POST is an authed read.
 
 // Compare satellite serve kind. The route is wave-gated: a shared
-// key terminates, unresolvable credential classes relay explicitly,
+// key terminates, unresolvable credential classes fail closed locally
+// at the wave gate (the gate 401, zero core contact),
 // credential-less callers (and junk-cookie carriers) keep the
 // standing dest 401.
 const compareServeGated = "gated"
@@ -72,10 +74,12 @@ var compareWave = []compareRoute{
 }
 
 // registerCompareWave mounts the gap-04 Compare wave gate ahead of the
-// generic proxy: shared-key callers terminate (or compute locally when
-// ESHU_API_COMPARE_COMPUTE is on, via compareWaveTerminal), foreign
-// classes relay explicitly, credential-less callers keep the standing
-// 401, and the slash twin rides along never-split. Lives here (not in
+// /api/ dispatch catch-all local 503: shared-key callers terminate
+// (or compute locally when ESHU_API_COMPARE_COMPUTE is on, via
+// compareWaveTerminal), foreign classes fail closed locally at the
+// wave gate (the gate 401, zero core contact), credential-less
+// callers keep the standing 401, and the slash twin rides along
+// never-split. Lives here (not in
 // routes()) so the shared router stays under the file-size cap.
 func (s *Server) registerCompareWave(mux *http.ServeMux) {
 	for _, entry := range compareWave {

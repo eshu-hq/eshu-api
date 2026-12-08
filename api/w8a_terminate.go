@@ -10,15 +10,15 @@ import "net/http"
 // w8a_wave.go; this file owns the serving contract: the wave gate
 // and the terminated reader.
 //
-// Lane rule (arbiter W8a ruling, via the D2-D6 waves): shared-key
-// callers terminate natively; credential classes dest cannot resolve
-// (scoped tokens, OIDC bearers, browser sessions) relay explicitly —
-// core judges, core bytes come back untouched, dest invents no 401,
-// 403, 404, or 500 for them; credential-less callers get the
-// standing dest 401. The dest-synthesized errors on the terminated
-// path are the gate 401, the future-resolver family 403, and the
-// permanent local 503 when no core origin is configured (never
-// Retry-After). A route a findings selector serves locally (the
+// Lane rule (arbiter W8a ruling, via the D2-D6 waves, post-P8):
+// shared-key callers terminate natively; credential classes dest
+// cannot resolve (scoped tokens, OIDC bearers, browser sessions) fail
+// closed locally at the wave gate (the gate 401, never a relay —
+// credentials never cross, no core handler runs, P8 zero-relay);
+// credential-less callers get the standing dest 401. The
+// dest-synthesized errors on the terminated path are the gate 401,
+// the future-resolver family 403, and the permanent local 503 when no
+// local compute lane is wired (never Retry-After). A route a findings selector serves locally (the
 // secrets/IAM GETs behind ESHU_API_SECRETS_IAM_COMPUTE,
 // api/findings_lanes.go) adds two: the local 503 when the findings
 // library or a store it needs is not ready (no Retry-After; the
@@ -35,19 +35,20 @@ import "net/http"
 // and otherwise fail closed locally with 401; junk cookies always
 // return 401 with zero outbound calls.
 //
-// Rollback is revert-to-relay: remove the s.registerW8aWave(mux)
-// call in routes() (or this lane's files) and re-add the 16 routes to
-// the D6 disclosed relay lists; the routes return to the generic
-// relay behind RequireAuth. No data migrates and no other family
-// moves.
+// Rollback: unsetting a compute flag returns its route to the
+// terminated local 503; removing the s.registerW8aWave(mux) call in
+// routes() (or this lane's files) returns the 16 W8a wave routes to
+// the /api/ dispatch catch-all local 503 behind RequireAuth
+// (api/dispatch.go) — never to a generic relay, which no longer
+// exists. No data migrates and no other family moves.
 
 // authorizeW8aSharedKey reports whether an identity carrying
 // allScopes may terminate a W8a read natively. The only identity
 // dest can construct today is the shared-key holder, which core maps
-// to AllScopes, so the wave gate passes true and core re-judges
-// every forwarded call as backstop (tenant scope, permission catalog,
-// governance mode — which is also where the live 403s and
-// mode-dependent denials come from). The false branch is the hookup
+// to AllScopes, so the wave gate passes true and no forwarded call
+// exists for any backstop to re-judge — post-P8 denials are
+// dest-synthesized (the gate 401, the family 403). The false branch
+// is the hookup
 // point for the day dest gains a scoped/session resolver; until then
 // it stays a plain deny (no invented reason codes, no audit
 // widening). One shared authorizer covers all 16 W8a wave routes:
@@ -103,12 +104,13 @@ func (s *Server) serveW8aTerminatedAs(w http.ResponseWriter, r *http.Request, al
 // w8aReadGate fronts the 16 W8a wave routes. A valid shared key
 // terminates (next); a request carrying any other credential — a
 // non-key Bearer [REDACTED] a foreign credential class (scoped
-// token, OIDC) or a session-cookie-shaped Cookie — relays explicitly
-// to the same core route on the relay lane, so core judges the class
-// dest cannot resolve and dest invents no failure for it; a
-// credential-less request (or a junk-cookie carrier, per the D2
-// follow-up lesson) gets the standing dest 401 with zero core
-// contact. An empty configured key fails closed like RequireAuth.
+// token, OIDC) or a session-cookie-shaped Cookie — fails closed
+// locally at requireAuthGate (the gate 401 with zero core contact;
+// unifiedAuth ON judges it locally through coreserve.WrapCoreAuth,
+// never relaying); a credential-less request (or a junk-cookie
+// carrier, per the D2 follow-up lesson) gets the standing dest 401
+// with zero core contact. An empty configured key fails closed like
+// RequireAuth.
 // The route stays authed in this gate: no public carve-out exists in
 // this lane, and keyless callers keep the standing 401 here.
 func (s *Server) w8aReadGate(next http.Handler) http.Handler {

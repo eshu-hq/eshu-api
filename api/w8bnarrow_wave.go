@@ -38,7 +38,7 @@ import (
 //
 // Pre-edit gate (MUST read before editing): entry point is
 // Server.routes in api/router.go, which calls
-// registerW8bNarrowWave ahead of the generic proxy; phase order is
+// registerW8bNarrowWave ahead of the /api/ dispatch catch-all; phase order is
 // pin record first, wave registration second, parity/latency proofs
 // third; data dependency is the fourteen v0 pins recorded
 // satellite-side in contracts/w8b-narrow-termination.md plus the
@@ -47,16 +47,15 @@ import (
 // family plus spec_scope and the disclosed absences that move with
 // this lane.
 //
-// Production binding (carried from the D0 shim proof via the D2-D6
-// waves, the Wave-7 G-a graph lane, and the W8a lane): dest owns the
-// route (caller gate, family authorizer, response mapping) and calls
-// the versioned core read API as its port transport — the shared-key
-// credential and negotiation headers forwarded, no retry, no
-// table/queue handles dest-side. Authz stays atomic core-side: dest
-// allows only the shared-key (AllScopes) identity it can construct
-// and core re-judges every forwarded call as backstop (tenant scope,
-// permission catalog, governance mode — which is also where the live
-// 403s and mode-dependent denials come from). The contract record is
+// Production binding (post-P8, ADR-0002 Phase P8 `#818`): dest owns
+// the route (caller gate, family authorizer, response mapping) and
+// answers locally — no versioned core read port, no forwarded
+// credential, no negotiation headers, and no core-side backstop
+// re-judging any call. The shared-key (AllScopes) class terminates on
+// the local terminal; credential classes dest cannot resolve fail
+// closed at the wave gate (the gate 401, zero core contact); and
+// credential-less callers keep the standing dest 401. That binding is
+// the terminated leg. The contract record is
 // contracts/w8b-narrow-termination.md.
 //
 // Transport pins (recorded byte-identical at the core HEAD
@@ -70,8 +69,8 @@ import (
 // contracts/w8b-narrow-termination.md for the pin table). Each pin
 // carries no transport constructor by design: when its dark local
 // compute flag is off (the default for all 15 routes), dest serves the
-// read through the versioned forward transport only, and any other
-// backend pairing needs a new arbiter ruling. All 15 routes carry dark
+// terminated local 503, and any other backend pairing needs a new
+// arbiter ruling. All 15 routes carry dark
 // local compute flags dispatched via w8bNarrowWaveTerminal (the
 // work-items and service-catalog direct overrides, the dependencies,
 // graph/entities, and codeowners opt-ins, plus ten waveComputeTerminal
@@ -84,7 +83,7 @@ import (
 // other family may cite these pins.
 //
 // The routes stay inside RequireAuth: the wave gate answers every
-// credential shape (shared-key terminate, foreign-class relay,
+// credential shape (shared-key terminate, foreign-class local 401,
 // credential-less 401), so no keyless caller gains a new public
 // surface here. There is no public carve-out in this lane.
 
@@ -130,11 +129,12 @@ var w8bNarrowWave = []w8bNarrowRoute{
 }
 
 // registerW8bNarrowWave mounts the W8b-narrow wave gate ahead of the
-// generic proxy: a valid shared key terminates on the native lane; a
-// foreign credential class (scoped token, OIDC bearer, session
-// cookie) relays explicitly on the relay lane so core judges it;
-// credential-less callers — and junk-cookie carriers, per the D2
-// follow-up lesson — get the standing 401. Each trailing-slash
+// /api/ dispatch catch-all local 503: a valid shared key terminates
+// on the native lane; a foreign credential class (scoped token, OIDC
+// bearer, session cookie) fails closed locally at the wave gate (the
+// gate 401, zero core contact); credential-less callers — and
+// junk-cookie carriers, per the D2 follow-up lesson — get the
+// standing 401. Each trailing-slash
 // spelling stays on the wave route for the same never-split reason,
 // except the incident context route whose {incident_id} segment keeps
 // a single spelling (the trailing-slash twin rides the same gate).
