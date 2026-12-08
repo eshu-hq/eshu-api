@@ -1073,9 +1073,58 @@ check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/cloud/routes.go" 
   "openapi/paths/cloud/routes.go" \
   "393f69d6bf1f71a5cd271c3e62fabb44ab22bf2a1ab3010243fe90ee30d478db"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/infrastructure/routes.go" \
-  "openapi/paths/infrastructure/routes.go" \
-  "6ce1fdca8609a6c4d6c56c7adf3ecfa6d31387ad64077c4780c62d245d03e136"
+# infrastructure/routes.go carries two documented description-line
+# updates for #824 (the relationships catalog and edges routes answer
+# the local retryable 503 once the 30s wave request budget has expired,
+# including for a graph-deadline 504 produced at or after the budget
+# instant; a graph deadline under a live budget still answers 504).
+# The gate pins the core file's sha256, proves the pinned core carries
+# the replaced sentence on both description lines (Routes payload
+# lines 217 and 268), proves each dest line is exactly that core line
+# with the documented sentence substituted, and proves every other
+# payload line matches byte-for-byte.
+check_infra_routes_description_at() {
+  local sha="$SRC_SHA_WAVE"
+  local fetched
+  fetched="$(fetch_at "$sha" "go/internal/query/openapi/paths/infrastructure/routes.go")"
+  local got_hash
+  got_hash="$(sha256sum "$fetched" | cut -d' ' -f1)"
+  if [[ "$got_hash" != "6ce1fdca8609a6c4d6c56c7adf3ecfa6d31387ad64077c4780c62d245d03e136" ]]; then
+    echo "FAIL: go/internal/query/openapi/paths/infrastructure/routes.go at ${sha} hash ${got_hash} != recorded 6ce1fdca8609a6c4d6c56c7adf3ecfa6d31387ad64077c4780c62d245d03e136" >&2
+    exit 1
+  fi
+  local core_sentence='A graph read that exceeds its deadline answers 504.'
+  local dest_sentence='A graph read that exceeds its deadline while the request budget is still live answers 504. When the 30s request budget itself has expired, the route instead answers the local retryable 503 backend_unavailable with reason timeout and Retry-After: 1, including for a graph-deadline 504 produced at or after the budget instant.'
+  local dest_payload core_payload
+  dest_payload="$(awk '/^const Routes = `$/{flag=1;next} flag && /^`$/{exit} flag' "${REPO_ROOT}/openapi/paths/infrastructure/routes.go")"
+  core_payload="$(awk '/^const Routes = `$/{flag=1;next} flag && /^`$/{exit} flag' "$fetched")"
+  if [[ -z "$dest_payload" || -z "$core_payload" ]]; then
+    echo "FAIL: empty Routes payload in dest or pinned core source at ${sha}" >&2
+    exit 1
+  fi
+  local n core_line dest_line want_line
+  for n in 217 268; do
+    core_line="$(sed -n "${n}p" <<<"$core_payload")"
+    dest_line="$(sed -n "${n}p" <<<"$dest_payload")"
+    if [[ "$core_line" != *"$core_sentence"* ]]; then
+      echo "FAIL: pinned core Routes payload line ${n} at ${sha} no longer carries the recorded 504 sentence" >&2
+      exit 1
+    fi
+    want_line="${core_line/"$core_sentence"/"$dest_sentence"}"
+    if [[ "$dest_line" != "$want_line" ]]; then
+      echo "FAIL: dest Routes payload line ${n} differs from the documented #824 description override" >&2
+      exit 1
+    fi
+  done
+  if ! diff <(awk 'NR!=217 && NR!=268' <<<"$dest_payload") <(awk 'NR!=217 && NR!=268' <<<"$core_payload") > /dev/null; then
+    echo "FAIL: dest Routes payload differs from pinned core source outside the documented description lines" >&2
+    diff <(awk 'NR!=217 && NR!=268' <<<"$dest_payload") <(awk 'NR!=217 && NR!=268' <<<"$core_payload") >&2 || true
+    exit 1
+  fi
+  echo "OK: openapi/paths/infrastructure/routes.go matches pinned core source modulo the documented #824 descriptions"
+}
+
+check_infra_routes_description_at
 
 check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/infrastructure/resource_aggregate.go" \
   "openapi/paths/infrastructure/resource_aggregate.go" \

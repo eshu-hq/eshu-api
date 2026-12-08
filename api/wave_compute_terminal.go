@@ -171,10 +171,7 @@ func (s *Server) serveWaveComputeLocalAs(w http.ResponseWriter, r *http.Request,
 	if spec.containPanic {
 		sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
 		s.callLibraryWithPanicContainment(ctx, sw, r, spec.path, lane.handler)
-		if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			sw.Header().Set("Retry-After", waveComputeBudgetRetryAfter)
-			writeBackendUnavailable(sw, r, spec.budgetMessage, reasonTimeout)
-		}
+		writeWaveBudgetExpiry503(sw, r, sw.status, ctx, spec.budgetMessage)
 		s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
 		return
 	}
@@ -182,9 +179,43 @@ func (s *Server) serveWaveComputeLocalAs(w http.ResponseWriter, r *http.Request,
 	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
 		lane.handler.ServeHTTP(sw, r.WithContext(ctx))
 	})
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		sw.Header().Set("Retry-After", waveComputeBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, spec.budgetMessage, reasonTimeout)
-	}
+	writeWaveBudgetExpiry503(sw, r, sw.status, ctx, spec.budgetMessage)
 	s.fileSupplyChainOutcome(r, sw, time.Since(start))
+}
+
+// writeWaveBudgetExpiry503 is the post-handler terminal decision shared
+// by both serveWaveComputeLocalAs branches: if the lane handler wrote
+// nothing (status is still 0, for example because its response was
+// suppressed upstream) and the request budget has expired, it answers
+// the retryable 503 backend_unavailable timeout with Retry-After. It
+// writes through w itself so the caller's status writer records the
+// 503 and the Retry-After exactly as before.
+func writeWaveBudgetExpiry503(w http.ResponseWriter, r *http.Request, status int, ctx context.Context, budgetMessage string) {
+	if status == 0 && WaveBudgetExpired(ctx) {
+		w.Header().Set("Retry-After", waveComputeBudgetRetryAfter)
+		writeBackendUnavailable(w, r, budgetMessage, reasonTimeout)
+	}
+}
+
+// WaveBudgetExpired reports whether ctx's request budget has expired,
+// judging by the deadline instant itself as well as the sampled Err().
+// A goroutine descheduled past the deadline can observe Err() == nil
+// after wall-clock time has passed the deadline because timer
+// cancellation delivery lags (eshu-hq/eshu-api#824); deciding the
+// terminal 503 on Err() alone would let a suppressed lane response in
+// that window fall through to an implicit 200. A nil context, a
+// context with no deadline, a live deadline, or a plain cancel is
+// unexpired, so callers without a budget deadline see exactly the
+// Err()-only behavior. Lane handlers wired outside this package (for
+// example the relationships boot writer) call it to decide budget
+// expiry with the same rule the wave terminal applies.
+func WaveBudgetExpired(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	dl, ok := ctx.Deadline()
+	return ok && !time.Now().Before(dl)
 }

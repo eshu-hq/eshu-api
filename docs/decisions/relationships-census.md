@@ -73,14 +73,23 @@ scans clean under `internal/graphread/cypher_scan.go` with zero write tokens:
     `layer_count`).
   - `503` on nil `Graph` via `WriteError` (plain JSON); `503`/`504` on graph
     outage/deadline via `WriteGraphReadError` (`Accept` envelope-aware,
-    `Retry-After: 2` on `503`); `500` via `WriteServerFailure` (plain).
+    `Retry-After: 2` on `503`); `500` via `WriteServerFailure` (plain). On
+    the flag-on local lane the `504` (and `500`) only answers while the
+    `30s` wave request budget is still live: once the budget instant has
+    passed, `relationshipsBudgetWriter` suppresses it and the wave
+    terminal answers the local retryable `503` `backend_unavailable`
+    (reason `timeout`, `Retry-After: 1`) instead (`eshu-hq/eshu-api#824`).
 - **`#434` (`POST /api/v0/relationships/edges`):**
   - JSON body `{verb, source_tool?, limit?}` (`limit` clamped to `[1, 200]`,
     default `50`).
   - `400 Bad Request` on bad JSON, missing/unknown `verb`, or unknown
     `source_tool` via `WriteError` (plain JSON, ignores `Accept`).
   - `503`/`504` via `WriteGraphReadError` (`Retry-After: 2` on `503`); `500`
-    via `WriteServerFailure` (plain); trailing slashes return `404`.
+    via `WriteServerFailure` (plain); trailing slashes return `404`. Same
+    budget rule as `#433` on the flag-on local lane: a `504`/`500` at or
+    after the `30s` wave budget instant is answered as the local
+    retryable `503` `backend_unavailable` (reason `timeout`,
+    `Retry-After: 1`), not the graph `504` (`eshu-hq/eshu-api#824`).
 
 ## 5. Auth matrix and rollback
 

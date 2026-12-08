@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -45,11 +44,16 @@ import (
 //     GovernanceAudit: nil.
 //   - Wraps mux in relationshipsHandler: rewrites /api/v1/ -> /api/v0/ for direct
 //     lane-handler calls and guards writes with relationshipsBudgetWriter so an
-//     inner 500 produced by context.DeadlineExceeded during WaveComputeRequestBudget
-//     expiry is suppressed before touching the underlying ResponseWriter, letting
-//     waveComputeTerminal return 503 backend_unavailable + Retry-After: 1
-//     (outcome="local_retryable_503") while real non-budget 500s, 504s, and 503s
-//     pass straight through untouched.
+//     inner 500 or graph-deadline 504 produced once the WaveComputeRequestBudget
+//     deadline instant has passed is suppressed before touching the underlying
+//     ResponseWriter, letting waveComputeTerminal return 503
+//     backend_unavailable + Retry-After: 1 (outcome="local_retryable_503")
+//     while real non-budget 500s and 504s (live budget) and 503s pass straight
+//     through untouched. Expiry is decided by api.WaveBudgetExpired, the
+//     same predicate the wave terminal applies: the deadline instant
+//     counts, not only the sampled ctx.Err(), so a 504 synthesized while
+//     timer cancellation delivery lags past the deadline is still
+//     suppressed (eshu-hq/eshu-api#824).
 
 const (
 	relationshipsQueryProfile  = coreserve.QueryProfile("production")
@@ -188,7 +192,7 @@ func (w *relationshipsBudgetWriter) WriteHeader(code int) {
 		return
 	}
 	w.wrote = true
-	if code == http.StatusInternalServerError && errors.Is(w.ctx.Err(), context.DeadlineExceeded) {
+	if (code == http.StatusInternalServerError || code == http.StatusGatewayTimeout) && api.WaveBudgetExpired(w.ctx) {
 		w.suppressed = true
 		return
 	}
@@ -229,8 +233,9 @@ func (h *relationshipsMuxHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 
 // relationshipsHandler wraps mux in a pointer struct so direct /api/v1/* calls
 // rewrite identically to api's v1PrefixAliasMiddleware, handlers remain
-// comparable by pointer identity, and budget-expired 500s are suppressed so
-// waveComputeTerminal writes 503 backend_unavailable + Retry-After: 1.
+// comparable by pointer identity, and budget-expired 500s and 504s are
+// suppressed so waveComputeTerminal writes 503 backend_unavailable +
+// Retry-After: 1.
 func relationshipsHandler(mux http.Handler) http.Handler {
 	return &relationshipsMuxHandler{mux: mux}
 }
