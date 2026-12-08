@@ -75,7 +75,7 @@ describe history, not live legs.
   streamed the body unbounded; the transport no longer exists),
   forwarded credential and negotiation headers,
   guaranteed correlation ID, fail-closed local 503 (permanent, never
-  `Retry-After`) when no core origin is configured.
+  `Retry-After`) when the lane is unmounted.
 - Envelope negotiation (eshu-hq/eshu-api#66): success shape stays
   core-owned. Pre-P8 the edge forwarded the caller `Accept` verbatim
   and relayed the core bytes verbatim — it never wrapped a flat core
@@ -153,9 +153,9 @@ writer (`api/v1alias.go:19-93`) removes both headers from every
 answer on every leg, relayed legs included, so `/api/v1/` callers
 carry neither header whether a flag is on or off (pinned by the
 `v1 alias` subtest: OFF and ON v1 answers carry neither). Follow-up:
-`eshu-hq/eshu-api#715`. Subtree spellings (`<route>/x`) answer core's
-standard `404 page not found` on both sides, the local lane with no
-core or library contact.
+`eshu-hq/eshu-api#715`. Subtree spellings (`<route>/x`) answer the reference
+standard `404 page not found` on the ON leg with no core or library
+contact, while bare and OFF stay the local 503 (`assertContentSubtreeParity`).
 
 Declared framing delta (proved by
 `TestContentFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming`,

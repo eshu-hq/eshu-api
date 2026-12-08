@@ -182,7 +182,11 @@ still carries `Content-Length`). The flag-off 503 carries
 correlation ID (`X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed
 per `api/auth.go` `CorrelationID`), so a very long
 correlation id pushes that same 503 past the buffer and it goes out
-chunked. A served G5b library answer streams through the lane's
+chunked. HEAD is the exception: it carries neither `Transfer-Encoding`
+nor a body — `Content-Length` the buffered write produced at or below
+2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above
+2048 bytes (net/http never chunks a HEAD response). A served G5b library
+answer streams through the lane's
 passthrough writer, so its framing follows the library's own
 writes; the lane's own 503 legs (unmounted mux, post-expiry
 outcome-unknown) are buffered single writes under the same size

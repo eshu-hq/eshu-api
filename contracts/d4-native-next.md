@@ -198,7 +198,7 @@ streaming/forwarding verbs below describe history, not live legs.
   streamed the body unbounded; the transport no longer exists),
   forwarded credential and negotiation headers,
   guaranteed correlation ID, fail-closed local 503 (permanent, never
-  `Retry-After`) when no core origin is configured.
+  `Retry-After`) when the lane is unmounted.
 - Envelope negotiation (eshu-hq/eshu-api#66): success shape stays
   core-owned. Pre-P8 the edge forwarded the caller `Accept` verbatim
   and relayed the core bytes verbatim — it never wrapped a flat core

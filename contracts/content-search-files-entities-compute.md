@@ -45,8 +45,10 @@ and a missing piece answers the local 503, never a forward. Off, the default, ru
 terminate handler, which since ADR-0002 Phase P8 (`#818`) writes the local 503 with zero core
 contact (there is no core forward). Scoped tokens, OIDC bearers and session cookies answer the local 401 at
 `contentSearchReadGate` with zero core contact (post-P8 there is no relay leg); no credential and a
-junk cookie keep the dest 401. Subtree spellings (`<route>/x`) answer core's `404 page not found`
-on both sides. Rollback is the flag; no data migrates.
+junk cookie keep the dest 401. Subtree spellings (`<route>/x`) answer the reference
+`404 page not found` on the ON leg with zero core or library contact
+(`assertContentSubtreeParity`, `TestContentLocalSubtreeAnswersCoreNotFound`);
+bare and OFF stay the local 503. Rollback is the flag; no data migrates.
 
 The content reader pool opens only with a content flag on, a valid local embedder value, a blank or
 `production` `ESHU_QUERY_PROFILE`, a shared key and a set `ESHU_API_CONTENT_READ_DSN`; the library
