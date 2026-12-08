@@ -10,9 +10,10 @@
 // Each file holds exactly one exported string constant. This package
 // imports nothing; openapi/spec.go imports this package, never the other
 // way around. The fragment files are byte-identical ports of the pinned
-// core sources (see scripts/check-parity.sh), except the two documented
-// #824 description lines in routes.go, which describe the local lane's
-// retryable 503 on wave-budget expiry (see
+// core sources (see scripts/check-parity.sh), except exactly two documented
+// #824 payload description lines (plus the satellite comment header) in
+// routes.go, which describe the local lane's retryable 503 on
+// wave-budget expiry (see
 // check_infra_routes_description_at in scripts/check-parity.sh); keep
 // them in lockstep with the handlers and contracts/d4-native-next.md.
 package infrastructure
