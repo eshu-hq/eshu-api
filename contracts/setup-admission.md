@@ -179,7 +179,8 @@ of body as written, `Transfer-Encoding: chunked` with no
 `Content-Length` above 2048 bytes (2049 B and up — exactly 2048 B
 still carries `Content-Length`). The flag-off 503 carries
 `Content-Length` for ordinary requests, but it echoes the caller's
-`X-Correlation-ID` verbatim (`api/auth.go`), so a very long
+correlation ID (`X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed
+per `api/auth.go` `CorrelationID`), so a very long
 correlation id pushes that same 503 past the buffer and it goes out
 chunked. A served G5b library answer streams through the lane's
 passthrough writer, so its framing follows the library's own
@@ -199,11 +200,11 @@ parses as its own contract — see below). Since ADR-0002 Phase P8 (`#818`) the 
 transport is gone: with the flag off every trio spelling answers the
 permanent local 503 `backend_unavailable` through
 `writeError`/`writeJSON` with zero core contact
-(`TestSetupWriter_TerminatesAheadOfRelay` pins all six spellings at
+(`TestSetupWriter_TerminatesAheadOfRelay` (pre-P8 name) pins all six spellings at
 503 with zero upstream hits, `TestSetupWriter_NilCore503Filed` pins
 the `local_503` filing), and the native-vs-relay differential pins
 both legs fail-closed 503 and identical
-(`TestSetupWriter_MatchesRelayByteForByte`). With the flag on the
+(`TestSetupWriter_MatchesRelayByteForByte` (pre-P8 name)). With the flag on the
 trio rides the G5b write lane (`serveAuthG5Routed` over the
 `identity_write` library mux, `api/auth_g5_seam.go`): the library
 serves the write and dest files the write-lane outcome, or answers
@@ -214,7 +215,7 @@ local legs — never parsed, logged, or telemetered
 injects its shared key, because there is no outbound request to
 carry it (`TestSetupNative_NoSharedKeyInjection`). No pre-fetch
 invents upstream contact: no `SetupNeeded` or setup-state call
-precedes any POST (`TestSetupWriter_TerminatesAheadOfRelay`).
+precedes any POST (`TestSetupWriter_TerminatesAheadOfRelay` (pre-P8 name)).
 
 Scope honesty: label the POSTs terminated-writers (local-503
 transport post-P8, W7 writers) and the GET terminated-local — not
@@ -283,7 +284,7 @@ writer trio files `local_503` on every leg it answers locally (OFF
 always, ON when unmounted), and the served G5b library answers file
 through the write lane's outcome filing — on the native lane in all
 cases (`TestSetupWriter_NilCore503Filed`,
-`TestSetupWriter_TerminatesAheadOfRelay`). No authorizer judgment
+`TestSetupWriter_TerminatesAheadOfRelay` (pre-P8 name)). No authorizer judgment
 is filed on this family (the routes are public).
 (`TestSetupTerminated_TelemetryExtended`).
 

@@ -75,8 +75,9 @@ With the flag on, a shared-key call to one of these GETs is answered by
 the pinned `coreserve` library mux over the findings reader pool
 (`internal/findingsread`), with zero core calls. All six are
 PostgreSQL-only; none has a graph leg. The lane never falls back to
-core. Zero core calls is not core independence: like the sibling lanes
-it still requires a configured core origin. The call keeps one
+core. Zero core calls is not core independence: the flag-on lane still
+needs its reader pool ready — but there is no core origin to configure.
+The call keeps one
 shared-key authorizer judgment (the findings lane's, the same rule and
 deny message as `authorizeD4SharedKey`) and runs under a 30 s request
 budget.
@@ -115,7 +116,7 @@ pins this over the pinned library.
 
 Errors on the local terminal:
 
-- No core origin configured: the local 503, no `Retry-After`.
+- Lane unconfigured (flag off): the local 503, no `Retry-After`.
 - Library not mounted or reader not probed: the local 503, no
   `Retry-After`.
 - The request budget expires and the library returned without writing:
@@ -149,23 +150,25 @@ Proofs, in `api/`:
 `TestDocumentationSelectorClaimsExactlyTheSixRoutes`,
 `TestDocumentationPatternsPinTheirTerminals`,
 `TestServeD4TerminatedIgnoresDocumentationPatterns`,
-`TestDocumentationSwitchLeavesOtherD4FamiliesForwarding`,
-`TestDocumentationFlagOffForwardsByteForByte`,
-`TestFindingsOnStillRequiresACoreOrigin`,
+`TestDocumentationSwitchLeavesOtherD4FamiliesForwarding` (pre-P8 name),
+`TestDocumentationFlagOffForwardsByteForByte` (pre-P8 name),
+`TestFindingsOnStillRequiresACoreOrigin` (inverted pre-P8 name; the body
+pins the origin-free local 200),
 `TestDocumentationNotReadyNeverRelays`,
 `TestDocumentationDispatchOutcomes`,
 `TestZeroCore_DocumentationClaims`, `TestDocumentationProofRead`,
-`TestDocumentationFlagOnRelayPreservation`,
+`TestDocumentationFlagOnRelayPreservation` (pre-P8 name),
 `TestDocumentationEmptyAPIKeyFailsClosed`,
 `TestDocumentationOnUsesNoDefaultClient`, `TestDocumentationParity`,
 `TestDocumentationParityStatusClasses`,
 `TestDocumentationParityStoreFailure`,
-`TestDocumentationParityRelayClasses`,
+`TestDocumentationParityRelayClasses` (pre-P8 name),
 `TestDocumentationParityHead`, and
 `TestDocumentationBudgetExpiresInPostgresLeg`. The live PostgreSQL
 proof is `TestDocumentationReaderLive` (`cmd/eshu-api/`). The parity
-suites compare against the standalone library mux and a test origin
-running it; neither is a live-core proof. Rollback is unsetting the
+suites compare the ON leg against the standalone library mux (the OFF
+leg asserts the local 503; the test origin the helper spins up is never
+wired into the serving path); neither is a live-core proof. Rollback is unsetting the
 flag; no data migrates. Merging the lane does not authorize live
 enablement: the census "Live-enablement blockers" still apply.
 
@@ -281,8 +284,9 @@ Known divergences (disclosed, not hidden):
   comparison now runs terminated-vs-terminated. The story GET
   `/api/v0/repositories/{repo_id}/story` likewise terminated natively
   in the W5 story lane (`storyWave`, pinned by
-  `TestStoryWaveAheadOfRelay`); `d4RelayLegs` in `api/d4_wave.go` is
-  retired empty and `TestD4StoryRelayLegOnGenericProxy` is retired
+  `TestStoryWaveAheadOfRelay` (pre-P8 name)); `d4RelayLegs` in `api/d4_wave.go` is
+  retired (the symbol is absent from the file entirely) and
+  `TestD4StoryRelayLegOnGenericProxy` (pre-P8 name) is retired
   with it. The D3 relay-leg benchmarks ride the same now-native routes
   (`BenchmarkD3RelayRead` is a pre-P8 name; both sides answer locally),
   so every lane gates terminated-vs-terminated.

@@ -276,8 +276,9 @@ serves local `503`.
   restore), with no data migration.
 - Proof: `api/iac_compute_zero_test.go` (zero-core claims, auth gate,
   readiness 503s, tripwire), `api/iac_compute_parity_test.go`
-  (differential parity against the standalone library and the OFF
-  forward), `api/iac_compute_ops_test.go` (replica safety, dispatch
+  (differential parity of the ON leg against the standalone library,
+  plus the OFF leg's local-503 pin with zero core hits),
+  `api/iac_compute_ops_test.go` (replica safety, dispatch
   outcomes, PostgreSQL deadline), `api/iac_compute_corpus_test.go`
   (scanner corpus), `api/iac_compute_pattern_test.go` (every registered
   pattern and slash twin to its terminal),

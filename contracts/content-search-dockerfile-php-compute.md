@@ -30,8 +30,10 @@ since ADR-0002 Phase P8
 writes with no flush (OFF via `writeError` through `writeJSON`, ON via
 the local library lane): the flag-off 503
 carries `Content-Length` with no `Transfer-Encoding` for ordinary
-requests (it echoes the caller's `X-Correlation-ID`, so a very long one
-pushes it past the buffer into chunked), while the flag-on answer carries
+requests (it echoes the caller's correlation ID — `X-Correlation-ID`
+or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) —
+so a very long one pushes it past the buffer into chunked), while the
+flag-on answer carries
 `Content-Length` at or below 2048 bytes of body as written and
 `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes
 status and body, and framing on large answers only.

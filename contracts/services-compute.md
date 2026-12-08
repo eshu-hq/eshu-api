@@ -118,7 +118,7 @@ Frozen sibling separation:
 | Guarantee | Test |
 |---|---|
 | `entityWave` & `leafbWave` frozen + lane file hygiene | `api.TestEntityWaveFrozen`, `api.TestLeafBWaveFrozen`, `api.TestW5LaneFileHygiene`, `api.TestServiceReport_LeafBLaneFileHygiene` |
-| AST & runtime zero-core boundary + flag-OFF control | `api.TestZeroCore_ServicesClaim`, `api.TestZeroCore_ServiceIntelligenceReportClaim`, `api.TestServicesOnUsesNoCoreAndFlagOffForwards`, `api.TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffForwards` |
+| AST & runtime zero-core boundary + flag-OFF control | `api.TestZeroCore_ServicesClaim`, `api.TestZeroCore_ServiceIntelligenceReportClaim`, `api.TestServicesOnUsesNoCoreAndFlagOffForwards` (pre-P8 name), `api.TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffForwards` (pre-P8 name) |
 | Auth matrix, readiness fail-closed (incl. 3-store `#280`), 30 s budget 503 + `Retry-After: 1`, sibling isolation | `api/services_zero_test.go`, `api/service_intelligence_compute_test.go` |
 | Differential parity across `#277,#278,#279,#281` and `#280` (200, 400, 404, 409, `/api/v1/`, trailing slash, plain + envelope) | `api.TestServicesDifferentialParity`, `api.TestServiceIntelligenceReportDifferentialParity` |
 | Upstream SHA-256 source/pin lock + grant/probe unit tests (`136` cols) | `internal/servicesread/grants_pin_test.go`, `grants_test.go`, `probe_test.go`, `config_test.go`, `pool_test.go` |
@@ -159,7 +159,7 @@ Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer — both
 flag legs are local writes with no flush (OFF via `writeError` through
-`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). The
 shared fallback leg is pinned over real HTTP/1.1 by
 `TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by

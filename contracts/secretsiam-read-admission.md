@@ -65,13 +65,14 @@ local 401 at the gate with zero core contact (post-P8 there is no relay
 path). With the flag off all five routes fail closed with the
 locally written `503 backend_unavailable` (post-P8 there is no forward
 leg: `serveW8aTerminated` answers). The
-lane still requires a configured core origin.
+lane needs no configured core origin (there is no origin knob to
+configure post-P8).
 
 Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
 P8 (`#818`) there is no relay leg that flushes as it copies, so both
 flag legs are single buffered writes with no flush (OFF via
 `writeError` through `writeJSON` in `serveW8aTerminated`, ON via the
-findings local lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's
+findings local lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). This lane's
 parity proofs compare status, headers and body through a recorder,
 which is framing-neutral by design; the shared wire mechanism is pinned
 over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.

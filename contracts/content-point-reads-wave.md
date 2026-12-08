@@ -4,9 +4,13 @@ Versioned read-termination record for the Wave-2 Content wave (Refs
 `eshu-hq/eshu#9669`, D13 tracker `eshu-hq/eshu#10491`, satellite
 `eshu-hq/eshu-api#72`). This lane terminates exactly the 3 Content
 point-read POSTs natively against the D0-proven terminated transport:
-dest owns the route (caller gate, family authorizer, response mapping)
-and calls the versioned core read API as its port transport. Dest holds
-no table or queue handle; authz stays atomic core-side.
+dest owns the route (caller gate, family authorizer, response mapping).
+Pre-P8 dest called the versioned core read API as its port transport
+and authz stayed atomic core-side; since ADR-0002 Phase P8 (`#818`)
+there is no forwarding transport — shared-key legs answer the locally
+written 503 (or the flag-on local lane) and foreign or credential-less
+callers answer the local 401 at the gate, all with zero core contact.
+Dest holds no table or queue handle.
 
 Scope source: the ContentPointReadAdmission v0 pin
 (`contracts/content-point-read-admission.md` at core `c987f73`, merge of
@@ -49,8 +53,8 @@ pin shape requires), the no-core-import check, extended
 (terminated-vs-relay ratios, no same-shape before/after: the
 baseline was the file-search proxy route until the W4 lane terminated
 it, then the wave-mounted impact change-surface POST via
-foreign-bearer explicit relay (`BenchmarkContentRelayRead`, pinned by
-`TestContentRelayLegStaysRelayed` — change-surface has since
+foreign-bearer explicit relay (`BenchmarkContentRelayRead` (pre-P8 name),
+pinned by `TestContentRelayLegStaysRelayed` (pre-P8 name) — change-surface has since
 terminated natively in the impact lane's Wave-3, so the shared-key
 shape would run terminated-vs-terminated —
 `docs/content-latency.md`), and this
@@ -174,9 +178,10 @@ frames each leg by the size of that one buffered write, in body bytes as
 or below 2048 bytes, `Transfer-Encoding: chunked` with no
 `Content-Length` above 2048 bytes (2049 B and up — exactly 2048 B still
 carries `Content-Length`). The flag-off 503 carries `Content-Length`
-for ordinary requests, but it echoes the caller's `X-Correlation-ID`
-verbatim (`api/auth.go`), so a very long correlation id pushes that same
-503 past the buffer and it goes out chunked. On this axis a flag change
+for ordinary requests, but it echoes the caller's correlation ID
+(`X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed per
+`api/auth.go` `CorrelationID`), so a very long correlation id pushes
+that same 503 past the buffer and it goes out chunked. On this axis a flag change
 changes status and body, and changes framing on large (above 2048 B)
 local answers — and only there.
 
@@ -217,9 +222,8 @@ Known divergences (disclosed, not hidden):
   the catch-all `/api/` dispatch, which answers the locally written
   503 with zero core contact (post-P8 there is no generic relay and
   no core method judgment).
-- Unconfigured origin answers the permanent local 503 on terminated
-  routes where core nil-safe handlers would answer zero-defaults —
-  the standing fail-closed rule, uniform across native lanes.
+- An unconfigured lane answers the permanent local 503 on terminated
+  routes — the standing fail-closed rule, uniform across native lanes.
 
 ## Spec posture
 
@@ -232,8 +236,9 @@ paths-closing entry shaped like the Compare fragment — so the subset
 concatenates without re-shaping and no disclosed absence is recorded.
 The core file's search entries shipped with the W4 lane in
 `openapi/paths/search/content_search.go`
-(`contracts/content-search-termination.md`) — no served key duplicates
-a relayed route. The lane adds
+(`contracts/content-search-termination.md`); the point-read entries
+land under distinct keys, so the assembled document carries no
+duplicate path key. The lane adds
 the two schemas its entries reference (`FileContent`,
 `EntityContent`), ported line-verbatim into `openapi/components.json`
 from the pinned core components source. No fragment carries a

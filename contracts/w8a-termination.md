@@ -31,8 +31,9 @@ PG-only. `posture-summary` also has a graph leg: its S3 grant-posture
 section is read through the shared read-only graph adapter
 (`internal/graphread`, `ESHU_API_GRAPH_READ_*`), so it needs both the
 reader and the graph ready. The lane never falls back to core. Zero
-core calls is not core independence: like the sibling lanes it still
-requires a configured core origin. The call keeps the one family
+core calls is not core independence: the flag-on lane still needs its
+reader pool (and the graph adapter for `posture-summary`) ready — but
+there is no core origin to configure. The call keeps the one family
 authorizer judgment and runs under a 30 s request budget.
 
 HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
@@ -70,7 +71,7 @@ pins this over the pinned library.
 
 Errors on the local terminal:
 
-- No core origin configured: the local 503, no `Retry-After`.
+- Lane unconfigured (flag off): the local 503, no `Retry-After`.
 - Library not mounted, reader not probed, or (`posture-summary` only)
   graph not ready: the local 503, no `Retry-After`.
 - The request budget expires and the library returned without writing:
@@ -115,20 +116,21 @@ off, which since ADR-0002 Phase P8 (`#818`) fail closed with the locally
 written 503 (no forward model remains).
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
-`TestFindingsFlagOffForwardsByteForByte`,
-`TestFindingsOnStillRequiresACoreOrigin`, `TestFindingsGraphGate`;
+`TestFindingsFlagOffForwardsByteForByte` (pre-P8 name),
+`TestFindingsOnStillRequiresACoreOrigin` (inverted pre-P8 name; the body
+pins the origin-free local 200), `TestFindingsGraphGate`;
 for the four list reads `TestZeroCore_SecretsIAMClaims`,
 `TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
 `TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
 `TestSecretsIAMParityHead`, and
-`TestSecretsIAMParityRelayClasses`; for `posture-summary`
+`TestSecretsIAMParityRelayClasses` (pre-P8 name); for `posture-summary`
 `TestZeroCore_SecretsIAMPostureSummaryClaim`,
 `TestSecretsIAMSummaryProofRead`,
 `TestSecretsIAMSummaryNotReadyNeverRelays`,
-`TestSecretsIAMSummaryFlagOffForwards`,
+`TestSecretsIAMSummaryFlagOffForwards` (pre-P8 name),
 `TestSecretsIAMSummaryParityShaped`,
 `TestSecretsIAMSummaryStatusClasses`,
-`TestSecretsIAMSummaryParityRelayClasses`,
+`TestSecretsIAMSummaryParityRelayClasses` (pre-P8 name),
 `TestSecretsIAMSummaryParityHead`,
 `TestSecretsIAMSummaryBudgetExpiresInGraphLeg`, and
 `TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg`. The dual-store
@@ -171,16 +173,16 @@ the RequireAuth IaC routes).
   `TestAWSRuntimeDriftSelectorAndFlagIndependence`,
   `TestAWSRuntimeDriftProofRead`,
   `TestAWSRuntimeDriftProofPositiveControl`,
-  `TestAWSRuntimeDriftFlagOnRelayPreservation`,
+  `TestAWSRuntimeDriftFlagOnRelayPreservation` (pre-P8 name),
   `TestAWSRuntimeDriftFailClosedAndGraphIndependence`,
   `TestAWSRuntimeDriftOnUsesNoDefaultClient`,
   `TestAWSRuntimeDriftParityShaped`,
   `TestAWSRuntimeDriftParityStatusClasses`,
   `TestAWSRuntimeDriftParityEmptyAndFailure`,
-  `TestAWSRuntimeDriftParityRelayClasses`,
+  `TestAWSRuntimeDriftParityRelayClasses` (pre-P8 name),
   `TestAWSRuntimeDriftBudgetExpiryAndOps`,
   `BenchmarkAWSRuntimeDriftLocalRead` /
-  `BenchmarkAWSRuntimeDriftRelayRead`); in `cmd/eshu-api/`
+  `BenchmarkAWSRuntimeDriftRelayRead` (pre-P8 name); in `cmd/eshu-api/`
   (`TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph`,
   `TestAWSRuntimeDriftLive` on live PostgreSQL 18). Rollback is
   unsetting the flag; no data migrates.
@@ -217,19 +219,21 @@ behind the untouched `w8aReadGate`:
   answer the local 401 at `w8aReadGate` with zero core contact (post-P8
   there is no relay leg); credential-less and
   junk-cookie callers keep the local 401.
-- Fail-closed local 503 (no `Retry-After`) when `s.core == nil` or the
+- Fail-closed local 503 (no `Retry-After`) when the
   status library mux is nil; 30 s request budget (`Retry-After: 1` on
   silent expiry).
-- Proofs: in `api/` (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`,
+- Proofs: in `api/` (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`
+  (pre-P8 name),
   `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
   `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
-  `TestStatusAnswerNarrationOnNoCoreOrigin503`,
+  `TestStatusAnswerNarrationOnNoCoreOrigin503` (inverted pre-P8 name;
+  the body pins the origin-free local 200),
   `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
   `TestStatusAnswerNarrationOnGateMatrix`,
   `TestStatusAnswerNarrationOnDenyBranchShapePinned`,
   `TestZeroCore_StatusAnswerNarrationClaim`,
   `TestStatusAnswerNarrationParityVsLibraryStandalone`,
-  `TestStatusAnswerNarrationParityVsCoreForward`,
+  `TestStatusAnswerNarrationParityVsCoreForward` (pre-P8 name),
   `TestStatusAnswerNarrationOnUsesNoDefaultClient`); in `cmd/eshu-api/`
   (`TestBootStatusAnswerNarrationAndAskMatrix`,
   `TestBootStatusAnswerNarrationCollisionGuardFailsClosed`). Rollback is
@@ -296,8 +300,8 @@ pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
 (`serveW8aTerminated`) does no direct-store serving (no
 `*WithReadStore`/`*WithQueryer` satisfier): since ADR-0002 Phase P8
 (`#818`) it fails closed with the locally written 503 and holds no
-core transport (`forwardToCore` no longer exists; zero outbound core
-HTTP calls). The flag-on local terminals on the W8a wave are
+core transport (`forwardToCore` no longer exists in non-test code;
+zero outbound core HTTP calls). The flag-on local terminals on the W8a wave are
 the exceptions: the five secrets/IAM reads in the amendment above
 (`ESHU_API_SECRETS_IAM_COMPUTE`), `POST
 /api/v0/terraform/config-state-drift/findings`
@@ -336,7 +340,7 @@ outside W8a are the six documentation GETs behind
   intact with unmodified core bytes back) is pre-P8 history, not
   this leg: nothing crosses to core. The byte-parity tests
   (`TestW8aGetTerminatedMatchesRelayByteForByte`,
-  `TestW8aPostTerminatedMatchesRelayByteForByte`) compare the
+  `TestW8aPostTerminatedMatchesRelayByteForByte`, both pre-P8 names) compare the
   terminated local 503 against the catch-all dispatch local 503
   across the fragment-documented outcomes (200, 400, 403, 404,
   fixed-message 500, core 503 permanent, retryable 503 with
@@ -374,18 +378,18 @@ outside W8a are the six documentation GETs behind
 
 - `TestW8aWaveFrozen`: the wave is exactly the 16 pinned W8a
   reads; nothing else may enter it silently.
-- `TestW8aWaveAheadOfRelay` (+ slash spellings): shared-key calls
+- `TestW8aWaveAheadOfRelay` (pre-P8 name) (+ slash spellings): shared-key calls
   file their dispatch on the native lane ahead of the catch-all
   dispatch (post-P8 there is no generic proxy) with the local 503
   and `outcomeLocal503` filing — nothing is forwarded.
 - `TestW8aTerminated_ForwardsCallerBytes` (pre-P8 name; the body is
   the truth): the test pins the local 503 and the caller
-  `X-Correlation-ID` echoed on the answer — no method, path, query,
+  correlation ID echoed on the answer — no method, path, query,
   credential, or body crosses anywhere.
 - `TestW8aAuthorizerCountersPinned`: one allow judgment on the
   called family per terminated call, none on neighbors.
 - Latency: `BenchmarkW8aTerminatedRead` per wave family vs
-  `BenchmarkW8aRelayRead`, gated by
+  `BenchmarkW8aRelayRead` (pre-P8 name; both sides answer locally), gated by
   `scripts/measure-w8a-latency.sh` (fail past 1.50x).
 - Spec scope as the lane shipped: 16 newly mounted operations and 16
   disclosed absences (mounted 180 -> 196, absent 11 -> 27). The
