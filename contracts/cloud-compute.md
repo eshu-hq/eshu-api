@@ -30,8 +30,9 @@ trimmed; default OFF):
      with zero core-origin HTTP calls (`via="native"`, `outcome="local_ok"`,
      `core_latency_ms=0`).
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`via="relay"`), never touching the local cloud mux.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at the wave
+     gate with zero core contact (post-P8 there is no relay leg),
+     never touching the local cloud mux.
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` with zero core contact.
 3. **Strict readiness guards (fail-closed `503`):**
@@ -86,7 +87,7 @@ trimmed; default OFF):
 | Live PG 18 role probe, column necessity sweep, write/superuser/read-only refusals | `internal/cloudread/probe_live_test.go` (`live-postgres` CI) |
 | Boot wirers, single shared pool across 4 flags, strict readiness guards, profile/DSN/graph/budget refusals, `#204` SSM bounds allowlist parity | `cmd/eshu-api/cloud_boot_test.go` |
 | Differential parity across `#202,#203,#204,#370` (200, 400, 503 unset SSM bounds, HEAD, `/api/v1/`, trailing-slash 404, plain + envelope) | `api/cloud_parity_test.go` |
-| Zero core-origin hits, `via="native"` / `outcome="local_ok"` / `core_latency_ms=0`, 401/relay auth matrix, budget-expiry `503 + Retry-After: 1`, dispatch micro-benchmark | `api/cloud_zero_test.go`, `api/wave_compute_goal69_test.go` |
+| Zero core-origin hits, `via="native"` / `outcome="local_ok"` / `core_latency_ms=0`, 401 auth matrix (foreign credentials 401, no relay post-P8), budget-expiry `503 + Retry-After: 1`, dispatch micro-benchmark | `api/cloud_zero_test.go`, `api/wave_compute_goal69_test.go` |
 
 ## Pre-live enablement checks
 

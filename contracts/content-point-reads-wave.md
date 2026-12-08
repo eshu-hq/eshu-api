@@ -30,7 +30,7 @@ Transport pins:
 The minting rule forbids inventing pins beyond it: the list legs
 (`ListRepoFiles`, `ListRepoEntities`, twins) and the scoped-entity
 leg (`GetEntityContentInRepositories`) stay explicitly out per the pin
-record and stay relay with the reason disclosed per route below. The
+record and keep their own standing as disclosed per route below. The
 search legs (`SearchFileContent`, `SearchEntityContent`, twins) were
 out of this pin and relayed until the W4 lane terminated them under
 their own pin (`ContentSearchReadAdmission v0`,
@@ -58,26 +58,34 @@ contract section with rollback.
 
 ## Production binding
 
+Pre-P8 design record (preserved for the D-wave ruling diff): since
+ADR-0002 Phase P8 (`#818`) there is no forwarding edge — every leg
+answers locally (shared-key unflagged POSTs the local 503, flag-on
+POSTs the local library answer, foreign and credential-less callers
+the local 401 at the gate), so the streaming/forwarding verbs below
+describe history, not live legs.
+
 - Transport: the existing versioned core HTTP read API
   (`CoreReadContractsVersion v0`), bounded client (30s, no redirect,
-  no retry; no dest-side byte budget — `forwardToCore` streams the
-  body unbounded), forwarded credential and negotiation headers,
+  no retry; no dest-side byte budget — pre-P8 `forwardToCore`
+  streamed the body unbounded; the transport no longer exists),
+  forwarded credential and negotiation headers,
   guaranteed correlation ID, fail-closed local 503 (permanent, never
   `Retry-After`) when no core origin is configured.
 - Envelope negotiation (eshu-hq/eshu-api#66): success shape stays
-  core-owned. The edge forwards the caller `Accept` verbatim and
-  relays the core bytes verbatim — it never wraps a flat core answer
-  into `{data, truth}`. Dest-synthesized errors stay envelope-aware
-  via `writeError`.
+  core-owned. Pre-P8 the edge forwarded the caller `Accept` verbatim
+  and relayed the core bytes verbatim — it never wrapped a flat core
+  answer into `{data, truth}`. Dest-synthesized errors stay
+  envelope-aware via `writeError`.
 - Trust model: dest's only constructible identity is the shared key,
-  which core maps to AllScopes. The dest authorizer allows it; core
-  re-judges every forwarded call as backstop (tenant scope, permission
-  catalog, governance mode) — which is also where the live 403s and
-  mode-dependent denials come from. Dest adds no handler validation and
-  emits no audit: request/response semantics stay core-owned. Scoped
-  tokens receive only granted repositories per the pin fragments; an
-  ungranted selector is core's not-found. The dest gate relays those
-  classes explicitly so core judges them.
+  which core maps to AllScopes. The dest authorizer allows it; pre-P8
+  core re-judged every forwarded call as backstop (tenant scope,
+  permission catalog, governance mode). Dest adds no handler
+  validation and emits no audit: request/response semantics stay
+  core-owned. Scoped tokens receive only granted repositories per the
+  pin fragments; an ungranted selector is core's not-found. Post-P8
+  the dest gate answers those classes with the local 401 instead of
+  relaying them for core judgment.
 - Reads emit no governance audit events on either path: the in-tree
   content handlers gate on the repository grant but never append, so
   there is no audit write to keep atomic; idempotency is the POST
@@ -94,9 +102,10 @@ core contact (there is no forward leg). On,
 the shared-key leg is answered by the pinned coreserve library mux over
 the content reader pool (`api/content_local.go`,
 `cmd/eshu-api/content_boot.go`). It makes zero core calls, and a missing
-piece answers the local 503, never a forward. The relay legs and the
-dest 401 do not change. The design record, the files/lines panic
-carve-out and the live proof list are in
+piece answers the local 503, never a forward. Foreign-credential and
+credential-less callers answer the local 401 at the gate with zero core
+contact (post-P8 there is no relay leg), unchanged. The design record,
+the files/lines panic carve-out and the live proof list are in
 `docs/decisions/content-census.md`; the point-read latency results are
 in `docs/decisions/content-census-point-read-latency.md`. Rollback for
 local compute is the flag.
@@ -133,8 +142,9 @@ core-api's date to a different value and still requires the local
 lane to answer dest's default (`gotOn.Sunset ==
 api.DefaultV0Sunset` with zero core calls), so only dest's
 `ESHU_API_V0_SUNSET_DATE` affects the local lane — no core/dest
-agreement is required — while the explicit-relay legs still carry
-core-api's `Sunset` byte for byte. On `/api/v1/` the alias strip
+agreement is required (post-P8 there is no relay leg, so no leg
+carries core-api's `Sunset`; the reference-mux comparison in
+`assertContentSunsetSkew` is modulo `Sunset`). On `/api/v1/` the alias strip
 writer (`api/v1alias.go:19-93`) removes both headers from every
 answer on every leg, relayed legs included, so `/api/v1/` callers
 carry neither header whether a flag is on or off (pinned by the
@@ -174,21 +184,25 @@ local answers — and only there.
 
 Scope-honesty label (content family): the dest authorizer covers the
 shared-key (AllScopes) identity only. Scoped tokens, OIDC bearers, and
-browser sessions relay explicitly — core judges, core bytes come back
-untouched, dest invents no 401/403/404/500 for them — until the D8
-session resolver lands. The deny branch (`allScopes=false`) is pinned
-for that day and unreachable on live routes.
+browser sessions answer the local 401 at the wave gate with zero core
+contact (post-P8 there is no relay leg; `contentReadGate` is
+`requireAuthGate`, exactly `RequireAuth` with unified auth OFF) —
+until the D8 session resolver lands under `ESHU_API_UNIFIED_AUTH=1`,
+which resolves them in-process, never via core. The deny branch
+(`allScopes=false`) is pinned for that day and unreachable on live
+routes.
 
 | Family | Routes | Serve | Authorizer note |
 | --- | --- | --- | --- |
-| Content | 3 POSTs (`content/files/read`, `content/files/lines`, `content/entities/read`) | wave-gated terminate / relay-explicit | shared-key allow |
+| Content | 3 POSTs (`content/files/read`, `content/files/lines`, `content/entities/read`) | wave-gated terminate (post-P8: local 503 / local 401, no relay leg) | shared-key allow |
 
 Cookie rule (D2 follow-up lesson, shared with the D3/D4/D6 and Wave-1
-gates): only session-cookie-shaped credentials relay — a Cookie member
-named `eshu_session` (or `__Host-eshu_session`, the two names the core
-caller-credential reader accepts) relays explicitly; any other Cookie
-content is junk, not a browser session, and stays dest-401 with zero
-core contact.
+gates): post-P8 no credential class relays. A Cookie member named
+`eshu_session` (or `__Host-eshu_session`, the two names the core
+caller-credential reader accepts) answers the local 401 at the wave
+gate like any other foreign credential, with zero core contact; any
+other Cookie content is junk, not a browser session, and likewise
+stays dest-401 with zero core contact.
 
 Known divergences (disclosed, not hidden):
 
@@ -199,9 +213,10 @@ Known divergences (disclosed, not hidden):
   legs left the relay with the W4 lane —
   `contracts/content-search-termination.md`.)
 - Non-POST spellings of the 3 paths are not registered: a keyless GET
-  keeps the standing 401 at the key gate; a keyed GET crosses the
-  generic relay and core judges the method (core allowlists these
-  routes POST-only).
+  keeps the standing 401 at the key gate; a keyed GET falls through to
+  the catch-all `/api/` dispatch, which answers the locally written
+  503 with zero core contact (post-P8 there is no generic relay and
+  no core method judgment).
 - Unconfigured origin answers the permanent local 503 on terminated
   routes where core nil-safe handlers would answer zero-defaults —
   the standing fail-closed rule, uniform across native lanes.
@@ -231,11 +246,14 @@ the only served marker stays the permanently-public login-picker entry
 
 Single-commit revert: remove the `s.registerContentPointReads(mux)`
 call in `api/router.go` (with `api/content_wave.go`,
-`api/content_terminate.go`, and their tests) and the lane reverts to
-the generic byte-relay with zero state change (core untouched, no
-durable dest state, no data migration). The served spec drops the 3
-keys with the fragment; the relay legs keep serving them from core.
-Verify by re-running the lane conformance suite against the reverted
-tree: the ahead-of-relay assertions go red (routes relay again) while
-every other suite stays green. No Plan A rehearsal is consumed by this
-rollback — it restores a proxy path, not durable state.
+`api/content_terminate.go`, and their tests); the 3 routes fall
+through to the catch-all `/api/` dispatch, which answers the locally
+written 503 (post-P8 there is no generic byte-relay to revert to and
+no relay leg to keep serving from core). Zero state change (core
+untouched, no durable dest state, no data migration). The served spec
+drops the 3 keys with the fragment. Verify by re-running the lane
+conformance suite against the reverted tree: the ahead-of-relay
+assertions go red (routes leave the native lane for the catch-all
+503) while every other suite stays green. No Plan A rehearsal is
+consumed by this rollback — it removes a local lane, not durable
+state.

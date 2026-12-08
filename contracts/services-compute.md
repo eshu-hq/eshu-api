@@ -31,7 +31,10 @@ case-insensitive, trimmed):
 
 Frozen sibling separation:
 
-- Turning `ESHU_API_SERVICES_COMPUTE` on leaves `#280` forwarding to core
+- Turning `ESHU_API_SERVICES_COMPUTE` on leaves `#280` on its own
+  flag (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`): with that flag
+  off `#280` answers `serveLeafBTerminated`'s local 503 — post-P8
+  nothing forwards to core
   (and vice versa). `#280` is hooked through `leafbWaveTerminal` in
   `api/wave_compute_terminal.go`, leaving `api/leafb_wave.go` and
   `api/leafb_terminate.go` byte-identical (`TestLeafBWaveFrozen`,
@@ -55,8 +58,9 @@ Frozen sibling separation:
    - Shared-key Bearer: served locally by pinned `coreserve.NewCoreServeMux`
      with zero core-origin HTTP calls.
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`viaRelay`), never touching the local services mux.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at
+     `entityReadGate` / `leafbWaveGate` with zero core contact (post-P8
+     there is no relay leg), never touching the local services mux.
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` with zero core contact.
 3. **Strict multi-store readiness gate (zero silent fallback):**

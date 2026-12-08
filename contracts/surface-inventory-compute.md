@@ -37,7 +37,9 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
   - Shared-key requests execute locally (`coreHits == 0`, verified statically
     via `TestZeroCore_G2PureLocalHandlers` and dynamically via counting core).
   - Scoped bearers, OIDC JWTs, `eshu_session`, and `__Host-eshu_session`
-    relay via `g2RelayExplicit` without touching the local library.
+    answer the local `401` at `g2ReadGate` with zero core contact
+    (post-P8 there is no relay leg; `g2RelayExplicit` does not exist)
+    without touching the local library.
   - Keyless requests, non-Bearer headers, and junk cookies return `401`
     locally (`coreHits == 0`, `libraryHits == 0`).
 - **Path & method confinement:** `api/g2_wave.go` registers the method-qualified
@@ -47,8 +49,10 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
   (which Go's `GET` pattern matches) return `404` locally without invoking the
   library or core; trailing `/` is forwarded to `NewCoreServeMux`, which
   returns `404`. Other methods (`POST`, `PUT`, `OPTIONS`, etc.) do not match
-  the `GET` G2 pattern and fall through to the generic `/api/` core relay
-  (identical to flag-OFF, never invoking the local library).
+  the `GET` G2 pattern and fall through to the catch-all `/api/`
+  dispatch, which answers the locally written 503 with zero core
+  contact (post-P8 there is no generic core relay; never invoking the
+  local library).
 - **Null origin / null library:** `s.core == nil` or `library == nil` answers
   permanent local `503` (`outcomeLocal503`, empty `Retry-After`). Behind
   `g2ReadGate`, empty `apiKey` answers `401` before reaching the handler;

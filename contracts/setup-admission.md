@@ -94,9 +94,10 @@ core-fetching adapter is gone; the termination proof box in
 `api/setup_terminate_test.go` pins the local 503 with zero upstream
 hits under its historical names:
 
-- Sealed box: all four spellings (GET plus twin, three POSTs plus
-  twins) answer the permanent local 503 — dest synthesizes no 200
-  and relays no 410 (`TestSetupTerminated_SealedStateBox`).
+- Sealed box: all eight spellings (the GET plus its twin, and the
+  three POSTs plus their twins) answer the permanent local 503 —
+  dest synthesizes no 200 and relays no 410
+  (`TestSetupTerminated_SealedStateBox`).
 - Fail-closed mapping: every closed shape answers the permanent
   local 503 `backend_unavailable` — never a 410, never a relayed
   failure, never `Retry-After`
@@ -299,8 +300,9 @@ the dest-served `GET /api/v0/openapi.json` serves pre-auth like
 core (Refs eshu-hq/eshu-api#164), so porting the fragment would
 publish setup internals on the public document. The served dest
 spec therefore still covers exactly the
-previously landed families; setup routes stay relayed-from-core for
-spec purposes permanently: the eshu-hq/eshu-api#44 follow-up resolves
+previously landed families; the served OpenAPI document stays
+core-side for the setup paths permanently (no request routing is
+relayed — every leg answers locally): the eshu-hq/eshu-api#44 follow-up resolves
 the posture question in favor of core-side (no later lane moves the
 fragment, no expiry review). The four core operations all carry
 `"security": []`, while `GET /api/v0/openapi.json` serves pre-auth
@@ -317,10 +319,12 @@ without a credential while the spec likewise answers 200 pre-auth
 (Refs eshu-hq/eshu-api#164), and the authed document carries no
 setup path keys and no `"security"` markers.
 
-Rollback: additive. Revert this lane's dest commit (or re-pin the
-prior digest) and the four setup routes fall back to the generic
-byte-relay — where they answer dest 401s until the carve-out
-returns. The terminated GET specifically restores the C-c1
-write-through commit. No core change, no migration, no flag; no
-dest-side setup state exists to unwind (the port adapter is
-request-scoped).
+Rollback: the flag only. Reverting this lane's dest commit (or
+re-pinning the prior digest) leaves the four setup routes on the
+local 503 — OFF answers the locally written 503, ON the local lane —
+with zero core contact: since ADR-0002 Phase P8 (`#818`) there is no
+byte-relay and no C-c1 write-through to restore (the pre-P8
+core-fetching adapter is gone, `api/dispatch.go:38-46`, and
+`serveSetupState` in `api/setup_terminate.go:26-31` writes only the
+local 503). No core change, no migration; the removed port adapter
+needs no unwind and no dest-side setup state exists.

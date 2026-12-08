@@ -41,8 +41,9 @@ Boundary and parity contract for serving `POST /api/v0/service/report/compose`
     `TestZeroCore_ServiceReportComposeLocal`, and dynamically via counting
     core).
   - Foreign credential classes (`scoped bearer`, `OIDC`, `eshu_session`,
-    `__Host-eshu_session`) relay explicitly via `leafbRelayExplicit` without
-    touching the library.
+    `__Host-eshu_session`) answer the local `401` at `leafbWaveGate`
+    with zero core contact (post-P8 there is no relay leg;
+    `leafbRelayExplicit` does not exist) without touching the library.
   - Keyless, non-Bearer, junk-cookie, and CSRF-only-cookie requests return
     `401` locally with zero core and zero library hits.
 - **Path & method confinement:** `api/router.go` registers the frozen Leaf B
@@ -57,8 +58,9 @@ Boundary and parity contract for serving `POST /api/v0/service/report/compose`
   (`/api/v0/service/report/compose/extra`) return standard `net/http` `404`
   locally without hitting the library or core. Other HTTP methods (`GET`,
   `HEAD`, `PUT`, `OPTIONS`, etc.) do not match the `POST` Leaf B pattern and
-  fall through to the generic `/api/` core relay (identical to flag-OFF,
-  never invoking the local library).
+  fall through to the catch-all `/api/` dispatch, which answers the
+  locally written 503 with zero core contact (post-P8 there is no
+  generic core relay; never invoking the local library).
 - **Null origin / null library:** `s.core == nil` or `library == nil` answers
   permanent local `503` (`backend_unavailable`, `outcomeLocal503`, empty
   `Retry-After`). Behind `leafbWaveGate`, empty `apiKey` answers `401` before

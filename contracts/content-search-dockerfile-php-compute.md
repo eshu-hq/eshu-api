@@ -15,13 +15,17 @@ the same terminate handler, which since ADR-0002 Phase P8 (`#818`) writes
 the local 503 with zero core contact (there is no forward leg). On, the shared-key leg is answered by the
 pinned coreserve library mux over the content reader pool
 (`api/content_local.go`) with zero core calls, and a missing piece answers
-the local 503, never a forward. The relay legs and the dest 401 do not
-change. Rollback for local compute is the flag.
+the local 503, never a forward. Foreign-credential and credential-less
+callers answer the local 401 at the gate with zero core contact (post-P8
+there is no relay leg), unchanged. Rollback for local compute is the flag.
 
 The declared header and framing deltas of
 `contracts/content-point-reads-wave.md` ("Local compute (dark, ...)") hold
-for these two routes: `/api/v1/` callers lose `Deprecation` and `Sunset`
-with a flag on (`eshu-hq/eshu-api#715`), and since ADR-0002 Phase P8
+for these two routes: `/api/v1/` answers carry neither `Deprecation`
+nor `Sunset` on any leg — flag-off 503 or flag-on local answer
+(`eshu-hq/eshu-api#715`; `api/v1alias.go:19-93` strips both headers
+from every `/api/v1/` answer, pinned by the `v1 alias` subtest) — and
+since ADR-0002 Phase P8
 (`#818`) both the flag-off 503 leg and the flag-on local leg are local
 writes with no flush (OFF via `writeError` through `writeJSON`, ON via
 the local library lane): the flag-off 503
@@ -39,7 +43,7 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 `content_corpus_php_config_test.go`, every row with its expected status.
 
 - Flags off, flag on with core unreachable, subtree spellings, `/api/v1/`
-  alias, Sunset skew, relayed credentials, local 401s, unset DSN:
+  alias, Sunset skew, foreign-credential 401s (no relay leg post-P8), local 401s, unset DSN:
   `TestContentFlippedRoutesLive`.
 - Library differential over the manifest role, trailing slash included:
   `TestContentDifferentialLive`.

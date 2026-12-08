@@ -33,8 +33,9 @@ Explicitly out of scope:
      (`coreserve v0.9.3`, parent `v0.0.0-20261206054943-17d640193f8d`)
      with zero core-origin HTTP calls.
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`viaRelay`), never touching the local entities mux.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at
+     `entityReadGate` with zero core contact (post-P8 there is no relay
+     leg), never touching the local entities mux.
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` with zero core contact.
 3. **Strict dual-store readiness gate:**

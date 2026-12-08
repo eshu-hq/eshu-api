@@ -62,8 +62,9 @@ dark-by-default behind `ESHU_API_ECOSYSTEM_COMPUTE` (census
    - Shared-key Bearer: served locally with zero core-origin HTTP hits,
      `via="native"`, `outcome="local_ok"`, `core_latency_ms=0`.
    - Non-key Bearer (scoped token, OIDC) and session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`viaRelay`), never touching the local mux.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at `d4ReadGate`
+     with zero core contact (post-P8 there is no relay leg), never
+     touching the local mux.
    - Missing credential or junk cookie: dest `401` with zero core
      contact.
    - Empty server `ESHU_API_KEY`: fails closed unwired — `401` externally

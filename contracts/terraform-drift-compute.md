@@ -27,7 +27,7 @@
 ## Credential Preservation & Parity
 
 - Missing credentials or junk cookies -> local `401` (`0` core hits, `0` store spans).
-- Foreign `Bearer` (scoped token / OIDC) and session cookies (`eshu_session`, `__Host-eshu_session`) -> explicitly relayed (`viaRelay`) to core whether the flag is OFF or ON (`0` library invocations).
+- Foreign `Bearer` (scoped token / OIDC) and session cookies (`eshu_session`, `__Host-eshu_session`) -> local `401` at `w8aReadGate` with zero core contact whether the flag is OFF or ON (post-P8 there is no relay leg; `0` library invocations).
 - Shared-key responses on the flag-ON leg match `coreserve.NewCoreServeMux` identically across `"application/json; charset=utf-8"` and `"application/eshu.envelope+json"` (`Accept`), including `400` validation errors, `404` on `/findings/` trailing slashes, and filtered/paginated results (the flag-OFF leg is the local 503, not a forward).
 
 ## Wire framing (`eshu-hq/eshu-api#716`, post-P8)

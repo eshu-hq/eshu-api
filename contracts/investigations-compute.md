@@ -41,8 +41,9 @@ are modified, and `+0` new primary-line `poolbudget` terms are added.
      (`coreserve v0.9.2`) with zero core-origin HTTP calls (`via="native"`,
      `outcome="local_ok"`, `core_latency_ms=0`).
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`via="relay"`), never entering the local investigations mux.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at the wave
+     gate with zero core contact (post-P8 there is no relay leg),
+     never entering the local investigations mux.
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      externally answered with dest `401` at the wave gate (`d4ReadGate`,
      `driftReadGate`, `entityReadGate`, `packetReadGate`) with zero core
@@ -105,7 +106,7 @@ are modified, and `+0` new primary-line `poolbudget` terms are added.
 |---|---|
 | Init registration, all-OFF opens nothing, invalid `ESHU_QUERY_PROFILE` refusal, empty `apiKey` (unwired lane: `401` at wave gate externally, local `503` on direct terminal calls) and missing reader/graph fail-closed `503` with zero core calls and zero `#240`/`#241` nil panics, invalid/absent graph config refuses/skips before opening PG (`opens=0`), `#243` allowlist, lazy primary-line overflow refusal across all 4 routes | `cmd/eshu-api/investigations_boot_test.go` |
 | Differential parity across `#240,#241,#242,#243` (200, 400, 404, `/api/v1/`, trailing-slash 404, `HEAD`, plain + envelope), `via="native"` / `outcome="local_ok"` / `core_latency_ms=0`, micro-benchmark | `api/investigations_parity_test.go` |
-| Static AST zero-core (`AssertNoCorePath`), auth matrix (`401` keyless/junk/empty key, foreign bearer & session cookie relay), budget-expiry `503` + `Retry-After: 1`, `http.DefaultTransport` tripwire | `api/investigations_zero_test.go` |
+| Static AST zero-core (`AssertNoCorePath`), auth matrix (`401` keyless/junk/empty key plus foreign bearer & session cookie 401 with zero core contact, no relay post-P8), budget-expiry `503` + `Retry-After: 1`, `http.DefaultTransport` tripwire | `api/investigations_zero_test.go` |
 | Wave seam flags, auth gates, and untouched sibling isolation | `api/wave_compute_goal69_test.go` |
 
 ## Pre-live enablement checks

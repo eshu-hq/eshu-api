@@ -43,7 +43,8 @@ the shared-key leg of that route is answered by the pinned coreserve library mux
 reader pool (`api/content_search_terminate.go`, `api/content_local.go`). It makes zero core calls,
 and a missing piece answers the local 503, never a forward. Off, the default, runs the same
 terminate handler, which since ADR-0002 Phase P8 (`#818`) writes the local 503 with zero core
-contact (there is no core forward). Scoped tokens, OIDC bearers and session cookies keep relaying; no credential and a
+contact (there is no core forward). Scoped tokens, OIDC bearers and session cookies answer the local 401 at
+`contentSearchReadGate` with zero core contact (post-P8 there is no relay leg); no credential and a
 junk cookie keep the dest 401. Subtree spellings (`<route>/x`) answer core's `404 page not found`
 on both sides. Rollback is the flag; no data migrates.
 
@@ -78,11 +79,11 @@ origin unreachable.
 
 | Checklist item | Where it is proved |
 | --- | --- |
-| Flags off; flag on with zero core hits; relayed credentials; 401s; unset DSN; subtree; `/api/v1/` and `Sunset` skew | `TestContentFlippedRoutesLive`, over the corpus rows of both routes |
+| Flags off; flag on with zero core hits; foreign-credential 401s (no relay leg post-P8); other 401s; unset DSN; subtree; `/api/v1/` and `Sunset` skew | `TestContentFlippedRoutesLive`, over the corpus rows of both routes |
 | No other path reaches the library handler | `TestContentSeamFlippedRoutesOnly`, `TestContentLocalSubtreeAnswersCoreNotFound` |
 | Library differential: success, 400, 404, 409, 500, selectors, repository sets, limit, offset, cursor, truncation, trailing slash | `TestContentDifferentialLive` with `content_corpus_files_search_test.go` and `content_corpus_entities_search_test.go` |
 | Every row again with the envelope `Accept`: 200, the ambiguous 409 and `rank_cursor` 400s enveloped, every other status the plain bytes | `TestContentDifferentialLive`, `TestContentFlippedRoutesLive` (`content_envelope_live_test.go`) |
-| 16 concurrent callers on the default pool, under `-race`, get the forward's answers (allowance below) | `TestContentFlippedRoutesLive` (`content_flipped_burst_live_test.go`) |
+| 16 concurrent callers on the default pool, under `-race`, get the in-process lane's answers (the subtest keeps its pre-P8 name `get the forward's answers`; post-P8 both sides are local) (allowance below) | `TestContentFlippedRoutesLive` (`content_flipped_burst_live_test.go`) |
 | Grant sufficiency and per-column necessity; rerank equivalence across embedder values | `TestContentDifferentialLive` (`assertContentRequestNecessity`, `assertContentRerankEquivalence`) |
 | Deterministic budget partial, plain and enveloped | `TestContentSearchDegradedLive` |
 | Substring indexes not ready: 503 on both sides | `TestContentSearchDegradedLive` |
@@ -96,10 +97,11 @@ origin unreachable.
 Burst allowance: an unscoped search runs under a clock (the walk's work budget, and on files the
 snippet re-read's statement timeout), so under load one of those rows may answer a declared budget
 partial, or the same page without snippets. The burst accepts only those two answers, only on
-unscoped 200 rows, logs how many it saw, and still requires each row to match the forward at least
-once. A partial counts only if it says `truncated`, its rows are an ordered prefix of the forward's
-page (a row may lack its snippet; the files route encodes zero rows as `null`) and, when enveloped,
-its truth level is `partial` (`content_flipped_burst_budget_test.go`).
+unscoped 200 rows, logs how many it saw, and still requires each row to match the in-process
+reference lane at least once ("the forward" in the test's pre-P8 language; post-P8 both lanes
+are local). A partial counts only if it says `truncated`, its rows are an ordered prefix of the
+reference lane's page (a row may lack its snippet; the files route encodes zero rows as `null`)
+and, when enveloped, its truth level is `partial` (`content_flipped_burst_budget_test.go`).
 
 ## Library behaviour behind these rows
 

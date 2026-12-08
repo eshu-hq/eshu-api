@@ -43,8 +43,9 @@ and non-target sibling routes remain untouched.
      with zero core-origin HTTP calls (`via="native"`, `outcome="local_ok"`,
      `core_latency_ms=0`).
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`viaRelay`), never touching local evidence muxes.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at `d4ReadGate`
+     with zero core contact (post-P8 there is no relay leg), never
+     touching local evidence muxes.
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` externally at `d4ReadGate` with zero core contact (an empty
      server `ESHU_API_KEY` also leaves the lane unwired, with local
@@ -98,7 +99,7 @@ and non-target sibling routes remain untouched.
 | Guarantee | Test |
 |---|---|
 | Static AST & runtime zero-core (`http.DefaultTransport` tripwire, `CoreCallCounter`), `via="native"`, `outcome="local_ok"`, `core_latency_ms=0`, flag-OFF rollback | `api/evidence_zero_test.go` (`TestZeroCore_EvidenceClaim`, `TestEvidenceZeroCoreDefaultTransportAndRollback`) |
-| Auth matrix (`401` keyless/junk, foreign bearer & session cookie relay), fail-closed unready `503`, `30s` budget expiry `503` + `Retry-After: 1` | `api/evidence_zero_test.go` (`TestEvidenceAuthMatrixAndFailClosed`, `TestEvidenceBudgetExpiryAnswersRetryable503`) |
+| Auth matrix (`401` keyless/junk plus foreign bearer & session cookie 401 with zero core contact, no relay post-P8), fail-closed unready `503`, `30s` budget expiry `503` + `Retry-After: 1` | `api/evidence_zero_test.go` (`TestEvidenceAuthMatrixAndFailClosed`, `TestEvidenceBudgetExpiryAnswersRetryable503`) |
 | Differential parity across `#221`, `#222`, `#223`, `#409` (200/400/404, plain + envelope, `/api/v1/`, trailing-slash `404`, `HEAD`, `repository_count=7`) + micro-benchmarks | `api/evidence_parity_test.go` (`TestEvidenceDifferentialParity`, `BenchmarkEvidence*`) |
 | Boot wirer registration, flag-OFF zero reads/opens, shared `evidenceread` pool & mux, `#222` dual-store fail-closed gate, `statusGateGetenv` & invalid stale-after refusal, lazy `statusReader` telemetry reuse & primary-line overflow refusal | `cmd/eshu-api/evidence_boot_test.go`, `cmd/eshu-api/evidence_reader_boot_test.go` |
 | Shared 7-table / 68-column `evidenceread` grants, 24-file SHA-256 pin at `coreserve v0.9.2`, PG 18 OID probe | `internal/evidenceread/*_test.go` |
