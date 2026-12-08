@@ -4,9 +4,11 @@ Versioned admission-contract port for the first-run setup wizard
 mutations at `POST /api/v0/auth/setup/claim`, `POST
 /api/v0/auth/setup/admin`, and `POST /api/v0/auth/setup/mfa` (plus the
 public pre-auth `GET /api/v0/auth/setup-state`) (Refs
-`eshu-hq/eshu#8872`). The API handler keeps the HTTP shape below and
-calls this port; the core-owned Postgres implementation satisfies it.
-The wizard mutations persist through explicit core admission; `eshu-api`
+`eshu-hq/eshu#8872`). The API handler keeps the HTTP shape below. The
+frozen port backs the flag-ON setup-state read (over `SetupNeeded`);
+the POST trio rides the G5b library lane under the same flag. No leg —
+flag off or on — contacts the core, so no core admission runs for
+these routes while the lane answers locally. `eshu-api`
 never takes a direct table handle.
 
 ## Version
@@ -79,81 +81,67 @@ these four paths are the `publicHTTPPaths` bypass entries in
 `SetupHandler.Mount`, `go/cmd/api/setup.go` `CompleteSetupMFA`
 atomic envelope, `go/cmd/api/CUTOVER_OWNERSHIP.md` Setup rows).
 
-### Terminated GET (D10)
+### Terminated setup-state GET (D10, post-P8)
 
-The setup-state GET terminates in `api/setup_terminate.go` via the
-dest-side `SetupNeeded` port: the single seal-signal method of the
-frozen SetupAdmission v0 5-method set
-(`contracts/upstream/setup_admission_contract_test.go`), satisfied
-in production by a core-fetching adapter over D0-proven transport
-(one anonymous GET of the canonical core setup-state route — the
-twin spelling never crosses — no retry). Dest synthesizes the 200
-from the port (`needs_setup` plus the `bootstrap_mode` echo, same
-keys and order as the core `SetupStateResponse`); parity past this
-lane is semantic (decoded keys), not byte-for-byte, and the
-C-c1 byte-relay proofs for this route are superseded by the
-termination proof box in `api/setup_terminate_test.go`:
+The setup-state GET terminates in `api/setup_terminate.go` with zero
+core contact on every leg: `serveSetupStateRouted`
+(`api/setupstate_compute.go`) reads the G1-G7 compute flag per
+request, and with the flag off calls `serveSetupState`, which files
+`local_503` on the native lane and writes the permanent local 503
+`backend_unavailable` through `writeError`/`writeJSON` — never a
+410, never a relay, in both negotiated shapes. The pre-P8
+core-fetching adapter is gone; the termination proof box in
+`api/setup_terminate_test.go` pins the local 503 with zero upstream
+hits under its historical names:
 
-- Sealed box: the three POSTs keep their relayed 410s (dest
-  synthesizes none) while the GET answers the dest-synthesized 200
-  with `needs_setup:false`
-  (`TestSetupTerminated_SealedStateBox`).
-- Fail-closed mapping: any non-200 core answer (the 500 store
-  failure, the defensive 410), an unreadable body, or a missing
-  `needs_setup` key answers the permanent local 503
-  `backend_unavailable` — never a 410, never a relayed failure
-  (`TestSetupTerminated_CoreErrorFailsClosed`). A missing seal key
-  defaults to 503, never to a sealed `false`.
-- Single-hit, no retry: dead-core, caller-cancel, unconfigured
-  origin, and sealed/concurrent-409 POST cases each prove exactly
-  one upstream hit with no `Retry-After`
+- Sealed box: all four spellings (GET plus twin, three POSTs plus
+  twins) answer the permanent local 503 — dest synthesizes no 200
+  and relays no 410 (`TestSetupTerminated_SealedStateBox`).
+- Fail-closed mapping: every closed shape answers the permanent
+  local 503 `backend_unavailable` — never a 410, never a relayed
+  failure, never `Retry-After`
+  (`TestSetupTerminated_CoreErrorFailsClosed`).
+- Zero upstream contact, no retry: dead-core, caller-cancel, and
+  unconfigured-origin cases each prove zero upstream hits
   (`TestSetupTerminated_DeadCoreIs503WithoutRetry`,
   `TestSetupTerminated_CanceledContextFailsClosedWithoutRetry`,
-  `TestSetupTerminated_UnconfiguredOriginFailsClosed`, plus the
-  re-run POST proofs).
-- No credential on the fetch: the caller `Authorization` value —
-  key or bogus — never crosses (the adapter builds an anonymous
-  request), the dest shared key is never injected, and the twin
-  spelling fetches the canonical core path
-  (`TestSetupTerminated_OpenStateSemanticParity`,
-  `TestSetupTerminated_SlashTwinUsesCanonicalFetch`,
-  `TestSetupTerminated_SlashTwinSubtree`,
-  `TestSetupTerminated_V1AliasTerminates`). The caller `Accept`
-  value crosses on the anonymous fetch (forwarded, never judged:
-  core answers the fixed two-key shape regardless), and the parity
-  test asserts it arrives. Envelope negotiation (eshu-hq/eshu-api#66)
-  does not apply to this synthesized 200: dest renders the flat
-  two-key shape exactly like the core `handleState` it replaces (core
-  `WriteJSON`, no negotiation), in both negotiated shapes
-  (`TestEnvelopeNegotiation_SetupStateFlatBothShapes`). Dest never
-  wraps it into `{data, truth}` — same rule as every native lane.
+  `TestSetupTerminated_UnconfiguredOriginFailsClosed`).
+- No credential crosses: there is no outbound request to carry one —
+  the dest shared key is never injected and no caller value is
+  forwarded anywhere (`TestSetupTerminated_OpenStateSemanticParity`).
+  The 503 answers in both negotiated shapes: the envelope error
+  section for envelope callers, the plain `error_code` shape
+  otherwise (`TestEnvelopeNegotiation_SetupStateFlatBothShapes`,
+  `TestSetupTerminated_UnconfiguredOriginFailsClosed`). Dest never
+  wraps a seal into `{data, truth}` — same rule as every native lane.
 - Deep-path disclosure: the Go trailing-slash twin is a subtree
   pattern, so deeper spellings (e.g. `/setup-state/extra`) also
-  terminate with a synthesized 200 from the canonical fetch rather
-  than the 404 the core `Mount` would answer. Same boolean seal
-  signal, no new route, no new surface — pinned by
-  `TestSetupTerminated_SlashTwinSubtree`.
+  terminate with the local 503 rather than the 404 the core `Mount`
+  would answer. Same route, no new surface — pinned by
+  `TestSetupTerminated_SlashTwinSubtree`. The slash twin and the v1
+  alias terminate on the same local 503
+  (`TestSetupTerminated_SlashTwinUsesCanonicalFetch`,
+  `TestSetupTerminated_V1AliasTerminates`).
 - Body-non-logging and telemetry extension without renames: one
   closed-label log line per request, no credential bytes; the family
   files the existing `setup`/`native` lane with the closed outcome
-  vocabulary (`core_ok`, `local_503`) plus the port-fetch core
-  latency, and no authorizer judgment (the route is public)
+  vocabulary (`local_503` on every closed answer, `local_ok` on the
+  flag-ON 200 below — never a core outcome, since no core answers),
+  and no authorizer judgment (the route is public)
   (`TestSetupNative_CredentialBodyNeverLogged` for the POST secrets,
   `TestSetupTerminated_TelemetryExtended` for the GET).
 
 Dest keeps no setup state on the terminated path either: no
-`SetupNeeded` cache (the adapter is request-scoped; repeat GETs
-fetch again), no dest-side gate, and no synthesized 410. Fail-closed
-is total: unconfigured store answers 503, never 410 — mirroring the
-core's own `ready()` 503 when its store is unavailable.
+`SetupNeeded` consultation on the OFF leg, no dest-side gate, no
+synthesized 200 and no 410. Fail-closed is total.
 
 #### Flag-ON local source (G1 third leaf, eshu-hq/eshu-api#195)
 
 Everything above describes the flag-OFF lane, and it stays true:
-OFF still fetches the seal from the core origin and copies the
-`bootstrap_mode` echo from that fetch. Flag ON
-(`ESHU_API_AUTH_COMPUTE`, default OFF) switches the same two
-route spellings to `serveSetupStateLocal`, which reads the seal
+OFF writes the local 503 and fetches nothing — no seal, no mode —
+from anywhere. Flag ON (`ESHU_API_AUTH_COMPUTE`, default OFF)
+switches the same two route spellings to `serveSetupStateLocal`,
+which reads the seal
 from the already-wired reader-role PG store over the frozen
 `SetupNeeded` port — one `SELECT EXISTS` point query over
 `identity_bootstrap_credentials` in the fixed `default`/`default`
@@ -161,116 +149,147 @@ bootstrap slot, selecting no credential column — and echoes the
 deployment `bootstrap_mode` from `ESHU_AUTH_BOOTSTRAP_MODE`
 (empty reads as the generated default; anything outside the closed
 enum refuses the boot; the variable is read only under the flag).
-The mode rides the 200 verbatim and gates nothing, exactly like
-the core echo the OFF lane copies.
+The mode rides the 200 verbatim and gates nothing.
 
-The ON lane keeps every terminated-path guarantee above with two
-disclosed source changes: the seal comes from the local row
-instead of the core fetch (a store outage answers 503 where OFF
-would answer 200-via-core; a dead core answers 200 where OFF
-would 503 — both fail-closed, both `backend_unavailable`), and
-the mode comes from deployment config instead of the fetch. Same
-flat two-key 200, same no-`Cache-Control` posture (the seal is
+The ON lane keeps every terminated-path guarantee above: the seal
+comes from the local row (a store outage answers 503; a successful
+read answers the flat two-key 200 — both fail-closed shapes are
+`backend_unavailable`), and the mode comes from deployment config.
+Same flat two-key 200 (via the existing `writeJSON`, never wrapped
+into `{data, truth}`), same no-`Cache-Control` posture (the seal is
 never cached), same never-410, same single-read no-retry shape,
 same `setup`/`native` family — the success outcome files
-`local_ok` instead of `core_ok`, since no core answered. The POST
-trio is untouched by the flag: every mutating route still
-forwards to the core and the core still re-checks the seal on the
-primary per request.
+`local_ok`, since no core answered. No request reaches the core on
+either leg. The POST trio rides the same flag the other way (see
+the writer trio below): OFF answers the local 503 on every
+mutating route, ON serves the G5b library write lane.
+
+## Wire framing (`eshu-hq/eshu-api#716`, post-P8)
+
+Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these
+four routes: flag off fails closed with the locally written `503
+backend_unavailable` (OFF via `writeError` through `writeJSON`),
+and flag on serves the local lane — the flat two-key 200 through
+`writeJSON` on the setup-state GET, the G5b library write lane on
+the POST trio. The OFF legs and the GET's ON 200 are single
+buffered writes: over HTTP/1.1 net/http frames each with
+`Content-Length` and no `Transfer-Encoding` at or below 2048 bytes
+of body as written, `Transfer-Encoding: chunked` with no
+`Content-Length` above 2048 bytes (2049 B and up — exactly 2048 B
+still carries `Content-Length`). The flag-off 503 carries
+`Content-Length` for ordinary requests, but it echoes the caller's
+`X-Correlation-ID` verbatim (`api/auth.go`), so a very long
+correlation id pushes that same 503 past the buffer and it goes out
+chunked. A served G5b library answer streams through the lane's
+passthrough writer, so its framing follows the library's own
+writes; the lane's own 503 legs (unmounted mux, post-expiry
+outcome-unknown) are buffered single writes under the same size
+rule. The OFF-leg 503s carry no `Retry-After`.
 
 ### Terminated-writer trio (W7 writers)
 
 The three credential POSTs terminate natively as writers (Refs
 `eshu-hq/eshu-api#114`, core writer record `eshu-hq/eshu#10531`),
-with re-implementation forbidden: reaching the seal signal dest-side
-for a mutation would require parsing credential bodies, which this
-lane never does. The transport stays HTTP write-through — method,
-path, query, headers, and opaque body forward to the same core
-route, core bytes come back unmodified with exactly one forward
-attempt and no retry — while ownership and proof move to the
-family: the trio files its dispatch on the native lane ahead of the
-generic proxy (`TestSetupWriter_TerminatesAheadOfRelay`, the
-swap-mutant detector), and the dest-local answer (unconfigured
-origin) files `local_503` on the native lane
-(`TestSetupWriter_NilCore503Filed`). Every C-c1 proof re-runs
-unchanged — the sealed core's three 410s relay byte-for-byte
-(`TestSetupNative_SealedStateSuite`), credential bodies cross as
-opaque bytes never parsed, logged, or telemetered
-(`TestSetupNative_CredentialBodyNeverLogged`), dest never injects
-its shared key (`TestSetupNative_NoSharedKeyInjection`), the core's
-`Set-Cookie` and one-time recovery-code answers relay unmodified, a
-forwarded POST is never retried
-(`TestSetupNative_DeadCoreIs503WithoutRetry`,
-`TestSetupNative_SealedCoreSingleHit`,
-`TestSetupNative_CanceledContextFailsClosedWithoutRetry`,
-`TestSetupNative_WriteThroughRelaysCoreBytes`), and a wrong
-bootstrap credential relays the core's single 401 with no added
-signal (`TestSetupNative_Indistinguishable401`) — and the
-native-vs-relay differential pins the full matrix byte-for-byte
-(200s, password-floor 400, indistinguishable 401, sealed 410 x3,
-MFA winner codes plus concurrent-loser 409, 500, permanent 503
-plus retryable `Retry-After` relay, unfollowed redirect) in both
-negotiated shapes (`TestSetupWriter_MatchesRelayByteForByte`).
-No pre-fetch invents upstream contact: no `SetupNeeded` or
-setup-state call precedes any POST, the upstream method and path are
-the writer route itself, and the claim/admin/mfa legs prove
-exactly one hit (`TestSetupNative_SealedCoreSingleHit`,
-`TestSetupWriter_TerminatesAheadOfRelay`).
+with re-implementation forbidden on the native lane: reaching the
+seal signal dest-side for a mutation would require parsing
+credential bodies, which the native lane never does (the flag-ON
+leg serves the G5b library write lane instead, which judges and
+parses as its own contract — see below). Since ADR-0002 Phase P8 (`#818`) the write-through
+transport is gone: with the flag off every trio spelling answers the
+permanent local 503 `backend_unavailable` through
+`writeError`/`writeJSON` with zero core contact
+(`TestSetupWriter_TerminatesAheadOfRelay` pins all six spellings at
+503 with zero upstream hits, `TestSetupWriter_NilCore503Filed` pins
+the `local_503` filing), and the native-vs-relay differential pins
+both legs fail-closed 503 and identical
+(`TestSetupWriter_MatchesRelayByteForByte`). With the flag on the
+trio rides the G5b write lane (`serveAuthG5Routed` over the
+`identity_write` library mux, `api/auth_g5_seam.go`): the library
+serves the write and dest files the write-lane outcome, or answers
+the same local 503 when the mux is unmounted — still zero core
+contact, never a fallback. Credential bodies stay opaque on the
+local legs — never parsed, logged, or telemetered
+(`TestSetupNative_CredentialBodyNeverLogged`) — and dest never
+injects its shared key, because there is no outbound request to
+carry it (`TestSetupNative_NoSharedKeyInjection`). No pre-fetch
+invents upstream contact: no `SetupNeeded` or setup-state call
+precedes any POST (`TestSetupWriter_TerminatesAheadOfRelay`).
 
-Scope honesty: label the POSTs terminated-writers (HTTP
-write-through transport, W7 writers) and the GET
-terminated-via-`SetupNeeded` — not removal-ready either way. Dest
-holds no setup gate and resolves no caller identity on the POSTs;
-the trust boundary there is the forwarded bootstrap-credential proof
-plus the core-side seal, exactly as on the monolith. Exactly-once
-needs no dest machinery here: claim is replayable, admin is
-repeatable pre-seal, and only the MFA seal is exactly-once — the
-core's advisory-locked critical section decides the winner, dest
-forwards twice and relays both core answers at worst
-(`TestSetupNative_ParallelWriteThrough`). This carve-out expires at
-the flip/removal review: Setup option-C transport plus carve-out
-retirement needs a later arbiter review before core Setup removal.
-Proved, not faked: the MFA step's issued browser session is usable
-through dest end to end — the `__Host-eshu_session`/`eshu_session`
-cookie the core issues is the session-cookie shape the D8 gate
-recognizes, so it relays explicitly for core judgment instead of
-taking a dest 401
-(`TestSetupMFAIssuedSessionUsableThroughD8`). Dest itself still
+Scope honesty: label the POSTs terminated-writers (local-503
+transport post-P8, W7 writers) and the GET terminated-local — not
+removal-ready either way. Split by leg. OFF: dest holds no setup
+gate and resolves no caller identity on the POSTs — the OFF leg
+answers the local 503 with zero core contact, runs no trust
+decision, judges no credential, and mutates nothing. ON: the trio
+is routed by `authG5Seam` to the G5b library (`serveAuthG5Routed`
+over the `identity_write` library mux, `api/auth_g5_seam.go`),
+which judges every credential class itself
+(`api/auth_g5b_wave.go:23-32`): it verifies the bootstrap
+credential (a wrong password answers 401), enforces the seal (410
+once sealed), performs the claim/admin/MFA writes, decides the MFA
+winner (one 200, the losers 401/409/410), and mints a session that
+resolves for later writes — all with zero core contact, as the
+file's own writer-trio paragraph above already states ("rides the
+G5b write lane ... the library serves the write"). On neither leg
+is the core-side seal consulted, because no request reaches the
+core. This carve-out expires at the flip/removal review: Setup
+option-C transport plus carve-out retirement needs a later arbiter
+review before core Setup removal. Proved per leg, not family-wide:
+`TestSetupMFAIssuedSessionUsableThroughD8`
+(`api/setup_terminate_proof_test.go:112-163`) builds a default
+flag-OFF server, so it pins only the OFF leg — the MFA POST
+answers the local 503, a presented session cookie reaches no core,
+and there are zero upstream hits. The ON behavior is proved by the
+G5b wizard and contention fixtures
+(`TestFixture_AuthG5bSetupWizardEndToEnd`,
+`TestFixture_AuthG5bContention`,
+`docs/decisions/auth-g5b-census.md:126-143`). Dest itself still
 resolves no session until the terminating resolver lands (arbiter
-TBD5-resolver); the live session judgments stay core-side.
+TBD5-resolver).
 
-Audit parity: governance audit stays core-side on forwarded
-requests. The in-tree setup handlers emit audit
-(`setup_claimed`, `setup_admin_password_set`, `setup_completed`,
-and every denied cause including the concurrent-completion 409)
-from inside the core handlers that still run on every forwarded
-request, so write-through keeps every audit event core-side with no
-gap. Dest emits none. A family whose handlers emit audit must never
-be re-implemented dest-side without a versioned audit-append
-contract; this lane re-implements no mutation — and the terminated
-GET re-implements no audit either, because the core state handler
-it replaces emits none (`handleState` runs no `auditSetup`).
-`scripts/check-parity.sh` gates the lane with the no-core-import
-proof (`go list -deps` over the runtime packages must show no
-`eshu-hq/eshu` import) alongside the carve-out, sealed-state, 401,
-no-retry, and body-non-logging proofs above.
+Audit parity, per leg: no core-side audit is emitted from these
+four routes on either leg. The in-tree core setup handlers (which
+emit `setup_claimed`, `setup_admin_password_set`,
+`setup_completed`, and every denied cause) never run for this
+family — zero upstream hits on every leg — so there is no
+core-side audit from these routes. The OFF leg emits no audit event
+at all: it answers the local 503 and appends nothing. The ON leg
+appends governance-audit rows dest-side on every outcome through
+the wired `GovernanceAudit` store: the G5b boot builds
+`NewGovernanceAuditStore` over the audit pool through
+`authG4AuditStore` (`cmd/eshu-api/auth_g5b_boot.go`), and the
+census records the setup rows #367 (claim), #366 (admin), and #368
+(MFA) on every outcome, with the differential comparing the
+appended rows on both sides
+(`docs/decisions/auth-g5b-census.md:94-124`;
+`TestAuthG5bAuditAppendSurvivesExpiredRequest` in
+`cmd/eshu-api/auth_g5b_boot_test.go:248-282` pins the decorator
+append and its counting). A family whose handlers emit audit must
+never be re-implemented dest-side without a versioned audit-append
+contract; this lane carries one on the ON leg through the G5b
+audit wiring — and the terminated GET re-implements no audit
+either, because the core state handler it replaced emitted none
+(`handleState` runs no `auditSetup`). `scripts/check-parity.sh` gates the lane with the
+no-core-import proof (`go list -deps` over the runtime packages
+must show no `eshu-hq/eshu` import) alongside the carve-out,
+sealed-state, no-retry, and body-non-logging proofs above.
 
 Telemetry: the family stays `setup` on the existing `native` lane —
 extended, not renamed. The terminated GET files the closed outcome
-vocabulary (`core_ok` on a resolved seal, `local_503` on any closed
-failure) plus the port-fetch core latency; the writer trio files
-`local_503` on the dest-local answer (unconfigured origin) and the
-forwarded legs file through the shared forward path, on the native
-lane in both cases (`TestSetupWriter_NilCore503Filed`,
+vocabulary (`local_503` on every OFF answer and every ON failure,
+`local_ok` on the ON 200) with no core latency ever filed; the
+writer trio files `local_503` on every leg it answers locally (OFF
+always, ON when unmounted), and the served G5b library answers file
+through the write lane's outcome filing — on the native lane in all
+cases (`TestSetupWriter_NilCore503Filed`,
 `TestSetupWriter_TerminatesAheadOfRelay`). No authorizer judgment
 is filed on this family (the routes are public).
 (`TestSetupTerminated_TelemetryExtended`).
 
 Latency: `docs/setup-latency.md` records the before/after on all
-four routes (stub-core medians, 1.50 bound): the terminated GET is
-no slower than the write-through it replaces, and the claim POST is
-unchanged transport. `scripts/measure-setup-latency.sh` gates both
-legs in CI via `.github/workflows/read-latency.yml`.
+four routes (stub-core medians, 1.50 bound): every leg answers
+locally with zero core contact. `scripts/measure-setup-latency.sh`
+gates both legs in CI via `.github/workflows/read-latency.yml`.
 
 OpenAPI: no fragment ported in this lane (satellite-design Decision
 5(c) recorded N/A). The core setup fragment
@@ -291,8 +310,8 @@ eshu-hq/eshu-api#164): porting the fragment would publish setup
 internals on the public document beyond the four arbiter-approved
 setup routes (`api/setup.go` route consts plus the terminated GET in
 `api/setup_terminate.go`). Wizard clients never read the dest spec —
-the POSTs are pure HTTP write-through and the GET synthesizes the
-same core shape — so the fragment is discoverability-only. Pinned by
+every leg answers locally with zero core contact — so the fragment
+is discoverability-only. Pinned by
 `TestSetupSpecPosture_StaysCoreSide`: the four setup routes answer
 without a credential while the spec likewise answers 200 pre-auth
 (Refs eshu-hq/eshu-api#164), and the authed document carries no

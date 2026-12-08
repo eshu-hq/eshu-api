@@ -88,7 +88,9 @@ contract section with rollback.
 Each of the 3 routes also has a content compute flag
 (`ESHU_API_CONTENT_FILES_READ_COMPUTE`, `ESHU_API_CONTENT_FILES_LINES_COMPUTE`,
 `ESHU_API_CONTENT_ENTITIES_READ_COMPUTE`; eshu-hq/eshu-api#404, #403,
-#401), off by default. Off is the forward above, byte for byte. On,
+#401), off by default. Off runs the same terminate handler above,
+which since ADR-0002 Phase P8 (`#818`) writes the local 503 with zero
+core contact (there is no forward leg). On,
 the shared-key leg is answered by the pinned coreserve library mux over
 the content reader pool (`api/content_local.go`,
 `cmd/eshu-api/content_boot.go`). It makes zero core calls, and a missing
@@ -117,14 +119,26 @@ relay p50/p95 and reader `WaitCount`/`WaitDuration` per operation
 ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
 
 Declared header delta (proved by `TestContentFlippedRoutesLive`, its
-`v1 alias` and `sunset skew` subtests). On `/api/v0/` the flag-on answer
-is the flag-off forward byte for byte, `Deprecation: true` and `Sunset`
-included, only while `ESHU_API_V0_SUNSET_DATE` is identical on core-api
-and eshu-api or unset on both, with no surrounding whitespace: the
-forward relays core-api's `Sunset`, the local lane answers eshu-api's.
-On `/api/v1/` status and body match, but the forward relays core-api's
-`Deprecation: true` and `Sunset` while the local lane carries neither,
-so `/api/v1/` callers lose both headers when a flag goes on. Follow-up:
+`v1 alias` and `sunset skew` subtests). Since ADR-0002 Phase P8
+(`#818`) there is no flag-off forward on the shared-key leg: flag off
+answers the locally written 503 with zero core contact. On
+`/api/v0/` every answer on both flag legs carries eshu-api's own
+`Deprecation: true` and `Sunset`: the deprecation middleware is
+outer (`api/router.go:303-313`, `api/deprecation.go:33-48`), so it
+sets both headers before the handler runs — including on the
+locally written OFF 503 — and the flag-on lane answers dest's
+configured `Sunset` (`V0SunsetFromEnv`, default
+`api.DefaultV0Sunset`), never core's. The sunset-skew subtest sets
+core-api's date to a different value and still requires the local
+lane to answer dest's default (`gotOn.Sunset ==
+api.DefaultV0Sunset` with zero core calls), so only dest's
+`ESHU_API_V0_SUNSET_DATE` affects the local lane — no core/dest
+agreement is required — while the explicit-relay legs still carry
+core-api's `Sunset` byte for byte. On `/api/v1/` the alias strip
+writer (`api/v1alias.go:19-93`) removes both headers from every
+answer on every leg, relayed legs included, so `/api/v1/` callers
+carry neither header whether a flag is on or off (pinned by the
+`v1 alias` subtest: OFF and ON v1 answers carry neither). Follow-up:
 `eshu-hq/eshu-api#715`. Subtree spellings (`<route>/x`) answer core's
 standard `404 page not found` on both sides, the local lane with no
 core or library contact.
@@ -142,8 +156,9 @@ except the message-framing fields `Content-Length` and
 not compared either). Since ADR-0002 Phase P8 (`#818`) there is no relay
 leg that flushes as it copies (`api/dispatch.go` is the local `503
 backend_unavailable` fallback): flag off fails closed with a locally
-written 503 and flag on serves the locally written answer, and both legs
-are single buffered writes through `writeJSON`. Over HTTP/1.1 net/http
+written 503 and flag on serves the locally written answer — both
+flag legs are local writes with no flush (OFF via `writeError` through
+`writeJSON`, ON via the local library lane). Over HTTP/1.1 net/http
 frames each leg by the size of that one buffered write, in body bytes as
 `writeJSON` wrote them: `Content-Length` with no `Transfer-Encoding` at
 or below 2048 bytes, `Transfer-Encoding: chunked` with no

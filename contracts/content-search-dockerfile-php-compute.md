@@ -10,8 +10,9 @@ ruling, read surface, grants and carve-outs are in
 ## Switch and rollback
 
 `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE` and
-`ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`, both off by default. Off is
-the forward, byte for byte. On, the shared-key leg is answered by the
+`ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`, both off by default. Off runs
+the same terminate handler, which since ADR-0002 Phase P8 (`#818`) writes
+the local 503 with zero core contact (there is no forward leg). On, the shared-key leg is answered by the
 pinned coreserve library mux over the content reader pool
 (`api/content_local.go`) with zero core calls, and a missing piece answers
 the local 503, never a forward. The relay legs and the dest 401 do not
@@ -21,8 +22,9 @@ The declared header and framing deltas of
 `contracts/content-point-reads-wave.md` ("Local compute (dark, ...)") hold
 for these two routes: `/api/v1/` callers lose `Deprecation` and `Sunset`
 with a flag on (`eshu-hq/eshu-api#715`), and since ADR-0002 Phase P8
-(`#818`) both the flag-off 503 leg and the flag-on local leg are locally
-written single buffered writes through `writeJSON`: the flag-off 503
+(`#818`) both the flag-off 503 leg and the flag-on local leg are local
+writes with no flush (OFF via `writeError` through `writeJSON`, ON via
+the local library lane): the flag-off 503
 carries `Content-Length` with no `Transfer-Encoding` for ordinary
 requests (it echoes the caller's `X-Correlation-ID`, so a very long one
 pushes it past the buffer into chunked), while the flag-on answer carries

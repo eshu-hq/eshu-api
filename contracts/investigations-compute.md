@@ -31,8 +31,10 @@ are modified, and `+0` new primary-line `poolbudget` terms are added.
 
 ## Behavioral contract
 
-1. **Flag OFF (default):** byte-identical to each route's untouched wave
-   forward. Neither `evidenceReaderFor`, `findingsReader`, `impactReader`,
+1. **Flag OFF (default):** the shared-key leg runs the route's terminate
+   handler, which since ADR-0002 Phase P8 (`#818`) fails closed with the
+   locally written 503 (the wave gates keep their ingress separation, but
+   there is no core forward). Neither `evidenceReaderFor`, `findingsReader`, `impactReader`,
    `supplyChainReader`, nor `graphReadRuntime` is called for any OFF lane.
 2. **Flag ON — Auth matrix (via untouched wave gates):**
    - Shared-key Bearer: served locally by pinned `coreserve.NewCoreServeMux`
@@ -131,8 +133,9 @@ environment:
 
 Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
-backend_unavailable` and flag on serves the locally written answer, both
-as single buffered writes through `writeJSON`. The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+backend_unavailable` and flag on serves the locally written answer — both
+flag legs are local writes with no flush (OFF via `writeError` through
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
 shared fallback leg is pinned over real HTTP/1.1 by
 `TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by
