@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 289,
-  "served": 284,
+  "mounted": 290,
+  "served": 285,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -248,6 +248,7 @@
     "POST /api/v0/content/files/read",
     "POST /api/v0/content/files/search",
     "POST /api/v0/content/php-config/search",
+    "POST /api/v0/deployment-config/query",
     "POST /api/v0/ecosystem/graph-summary",
     "POST /api/v0/entities/resolve",
     "POST /api/v0/evidence/citations",
@@ -290,6 +291,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "6df8a7c7f8690f6f9d738b97e741f864da7eafe7fafb18280be456e48f3b8d22",
+  "spec_sha256": "9f29e6136d863a2464dd074e9ed14913a2094e202f7e202c39b93c32bb177859",
   "spec_version": "v0"
 }

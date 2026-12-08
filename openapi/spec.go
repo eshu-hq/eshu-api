@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu-api/openapi/paths/cloud"
 	"github.com/eshu-hq/eshu-api/openapi/paths/code"
 	dead "github.com/eshu-hq/eshu-api/openapi/paths/code/dead"
+	deployconfig "github.com/eshu-hq/eshu-api/openapi/paths/deploy/config"
 	"github.com/eshu-hq/eshu-api/openapi/paths/evidence"
 	"github.com/eshu-hq/eshu-api/openapi/paths/freshness"
 	"github.com/eshu-hq/eshu-api/openapi/paths/iac"
@@ -248,6 +249,7 @@ func familyPaths() string {
 		strings.TrimSpace(repository.RepositoryStory) + "\n" +
 		strings.TrimSpace(repository.DeployedInfrastructure) + "\n" +
 		strings.TrimSpace(repository.RuntimeDeclarations) + "\n" +
+		strings.TrimSpace(deployconfig.Routes) + "\n" +
 		strings.TrimSpace(search.Entities) + "\n" +
 		strings.TrimSpace(search.ServiceStory) + "\n" +
 		strings.TrimSpace(search.GraphEntities) + "\n" +

@@ -180,6 +180,7 @@ var familyPrefixes = []struct {
 	{"/infra/", "infra"},
 	{"/relationships/", "infra"},
 	{"/package-registry", "package_registry"},
+	{"/deployment-config", "repositories"},
 	{"/repositories", "repositories"},
 	{"/catalog", "repositories"},
 	{"/evidence/", "evidence"},

@@ -50,6 +50,8 @@ var impactParityInputs = []struct {
 	{"findings workload", "/api/v0/supply-chain/impact/findings?limit=10&workload_id=deploy/web", ""},
 	{"findings service", "/api/v0/supply-chain/impact/findings?limit=10&service_id=svc:web", ""},
 	{"findings environment", "/api/v0/supply-chain/impact/findings?limit=10&environment=prod", ""},
+	{"findings only_eol", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001&only_eol=true", ""},
+	{"findings only_eol v1 envelope", "/api/v1/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001&only_eol=true", EnvelopeMIME},
 	{"findings combined scope", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001&repository_id=repo:acme/widgets&ecosystem=npm", ""},
 	// #301 findings: profiles.
 	{"findings precise", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001&profile=precise", ""},

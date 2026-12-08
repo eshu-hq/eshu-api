@@ -28,6 +28,7 @@ import "net/http"
 
 const (
 	repositoriesDeployedInfraPath = "/api/v0/repositories/{repo_id}/deployed-infrastructure"
+	deploymentConfigQueryPath     = "/api/v0/deployment-config/query"
 	cloudDNSRecordsPath           = "/api/v0/cloud/dns-records"
 	cloudResourcesSummaryPath     = "/api/v0/cloud/resources/summary"
 	terraformProvidersPath        = "/api/v0/terraform/providers"
@@ -43,13 +44,15 @@ type v0911ReadRoute struct {
 var v0911ReadRoutes = []v0911ReadRoute{
 	{Method: http.MethodGet, Path: cloudDNSRecordsPath, Family: "infra"},
 	{Method: http.MethodGet, Path: cloudResourcesSummaryPath, Family: "infra"},
+	{Method: http.MethodPost, Path: deploymentConfigQueryPath, Family: "repositories"},
 	{Method: http.MethodGet, Path: repositoriesDeployedInfraPath, Family: "repositories"},
 	{Method: http.MethodGet, Path: terraformModulesPath, Family: "terraform"},
 	{Method: http.MethodGet, Path: terraformProvidersPath, Family: "terraform"},
 }
 
-// registerV0911ReadRoutes mounts the five epic #12229 read routes and
-// their trailing-slash twins ahead of the /api/ catch-all fallback.
+// registerV0911ReadRoutes mounts the epic #12229 read routes and #12308
+// deployment-config query route (with trailing-slash twins) ahead of the
+// /api/ catch-all fallback.
 func (s *Server) registerV0911ReadRoutes(mux *http.ServeMux) {
 	for _, entry := range v0911ReadRoutes {
 		pattern := entry.Method + " " + entry.Path
@@ -63,6 +66,8 @@ func (s *Server) v0911ReadTerminal(entry v0911ReadRoute) http.HandlerFunc {
 	switch entry.Path {
 	case repositoriesDeployedInfraPath:
 		return s.serveRepositoriesDeployedInfraRouted
+	case deploymentConfigQueryPath:
+		return s.serveRepositoriesDeploymentConfigRouted
 	case cloudDNSRecordsPath, cloudResourcesSummaryPath:
 		return s.waveComputeSwitch(
 			mustWaveComputeLaneIndex(WaveLaneCloudResources),
@@ -86,6 +91,18 @@ func (s *Server) serveRepositoriesDeployedInfraRouted(w http.ResponseWriter, r *
 }
 
 func (s *Server) serveRepositoriesDeployedInfraLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveRepositoriesLocalAs(w, r, true, true)
+}
+
+func (s *Server) serveRepositoriesDeploymentConfigRouted(w http.ResponseWriter, r *http.Request) {
+	if s.repositoriesCompute {
+		s.serveRepositoriesDeploymentConfigLocal(w, r)
+		return
+	}
+	s.serveD4Terminated(w, r)
+}
+
+func (s *Server) serveRepositoriesDeploymentConfigLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
 }
 

@@ -1091,6 +1091,10 @@ check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/repository/deplo
   "openapi/paths/repository/deployed_infrastructure.go" \
   "c2b8152569d6e7b005a6e718cfae7dee597bf5749fd6fc2a35c75ca27379cbc7"
 
+check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/deploy/config/routes.go" \
+  "openapi/paths/deploy/config/routes.go" \
+  "a33fe0081c9beafe5657e42d4e1186d3fdfa02117c45c5f61f9e40b45ab46133"
+
 # infrastructure/routes.go carries two documented description-line
 # updates for #824 (the relationships catalog and edges routes answer
 # the local retryable 503 once the 30s wave request budget has expired,
