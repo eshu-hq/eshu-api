@@ -47,15 +47,15 @@
 //     dest-owned presence, privilege, and minimal-shape probe
 //     (table relkind, payload/metadata pg_catalog.jsonb) with
 //     compatible, incompatible, and absent verdicts.
-//     grants_pin_test.go digest-pins the 82 core files the
+//     grants_pin_test.go digest-pins the 88 core files the
 //     census rests on at the linked parent — the censused store
 //     SQL, the serve wiring, the leg-dispatch files that decide
-//     which store legs run (including the #198 catalog and
-//     service-catalog correlation files), and the eleven table
-//     migrations — and asserts the parent and coreserve module
-//     versions by name, so any bump or any edit to those files
-//     fails a test here until the legs and their SQL are
-//     re-censused.
+//     which store legs run (including the #198 catalog,
+//     service-catalog correlation, and #12308 deploy/config +
+//     selector files), and the twelve migrations — and asserts
+//     the parent and coreserve module versions by name, so any
+//     bump or any edit to those files fails a test here until
+//     the legs and their SQL are re-censused.
 //
 // Catalog (#198, ESHU_API_CATALOG_COMPUTE):
 //
@@ -70,16 +70,34 @@
 //     and correlation upstream files are digest-pinned in
 //     grants_pin_test.go.
 //
+// Deployment Config (#12308, ESHU_API_REPOSITORIES_COMPUTE):
+//
+//   - POST /api/v0/deployment-config/query shares this reader pool
+//     and grant manifest with zero new Postgres grants and zero new
+//     poolbudget terms. Its Postgres reads —
+//     pgdeployconfig.Store.List (content_entities columns
+//     entity_id, repo_id, relative_path, entity_type, entity_name,
+//     start_line, end_line, language, metadata) and
+//     ContentReader.MatchRepositories (ingestion_scopes columns
+//     scope_id, scope_kind, payload for non-canonical repo_id
+//     selectors) — read only columns already granted in Grants. The
+//     five upstream #12308 files (deploy/config/handler.go,
+//     deploy/config/service_scope.go, selector/selector.go,
+//     storage/postgres/deploy/config/store.go, and migration
+//     453_content_entities_config_kind_partial_idx.sql) are
+//     digest-pinned in grants_pin_test.go.
+//
 // REQUIRED (not closed by this package, named here so no flag-ON
 // claim outruns it):
 //
 //   - The remaining ContentStore surface (entity searches,
-//     GetFileLines, MatchRepositories beyond the repositories
-//     legs, and every other method the shared mux's
-//     non-repositories handlers run over the same DB handle).
-//     Grants covers only the 11 D4 repositories/catalog legs plus
-//     the story single named in grants.go; it is not a general
-//     content-read role, and no other lane may ride this pool.
+//     GetFileLines, MatchRepositories beyond the repositories and
+//     #12308 deployment-config legs, and every other method the
+//     shared mux's non-repositories handlers run over the same DB
+//     handle). Grants covers only the 11 D4 repositories/catalog
+//     legs, the story single, and POST /api/v0/deployment-config/query
+//     (#12308) named in grants.go; it is not a general content-read
+//     role, and no other lane may ride this pool.
 //
 // Probe also judges excess privilege in the same statement
 // (eshu-hq/eshu-api#709): table INSERT, UPDATE, DELETE, TRUNCATE,

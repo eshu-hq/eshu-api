@@ -4,12 +4,15 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,7 +55,20 @@ type deployConfigSQLRecord struct {
 type deployConfigDBStub struct {
 	mu      sync.Mutex
 	seed    []deployConfigSeedRow
+	scopes  []deployConfigScopeRow
 	queries []deployConfigSQLRecord
+}
+
+type deployConfigScopeRow struct {
+	id, name, path, localPath, remoteURL, repoSlug, scopeID string
+	hasRemote                                               bool
+}
+
+func defaultDeployConfigScopes() []deployConfigScopeRow {
+	return []deployConfigScopeRow{
+		{id: "repo-a", name: "payments", repoSlug: "acme/payments", scopeID: "repo-a"},
+		{id: "repo-b", name: "billing", repoSlug: "acme/billing", scopeID: "repo-b"},
+	}
 }
 
 func (s *deployConfigDBStub) record(query string, args []driver.NamedValue) {
@@ -83,29 +99,55 @@ type deployConfigConn struct {
 	stub *deployConfigDBStub
 }
 
-func (deployConfigConn) Prepare(string) (driver.Stmt, error) { return nil, driver.ErrSkip }
-func (deployConfigConn) Close() error                        { return nil }
-func (deployConfigConn) Begin() (driver.Tx, error)           { return nil, driver.ErrSkip }
+func (deployConfigConn) Prepare(string) (driver.Stmt, error)      { return nil, driver.ErrSkip }
+func (deployConfigConn) Close() error                             { return nil }
+func (deployConfigConn) Begin() (driver.Tx, error)                { return nil, driver.ErrSkip }
+func (deployConfigConn) CheckNamedValue(*driver.NamedValue) error { return nil }
 
 func (c deployConfigConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.stub.record(query, args)
-	if !strings.Contains(query, "FROM content_entities") {
+	switch {
+	case strings.Contains(query, "FROM ingestion_scopes") && strings.Contains(query, "scope_id = $1"):
+		sel := ""
+		if len(args) > 0 {
+			sel, _ = args[0].Value.(string)
+		}
+		return &deployConfigScopeRows{rows: matchDeployConfigScopes(c.stub.scopes, sel)}, nil
+	case strings.Contains(query, "FROM content_entities"):
+		filtered := filterDeployConfigSeed(c.stub.seed, query, args)
+		return &deployConfigRows{rows: filtered}, nil
+	default:
 		return &v0911EmptyRows{cols: []string{"c"}}, nil
 	}
-	filtered := filterDeployConfigSeed(c.stub.seed, query, args)
-	return &deployConfigRows{rows: filtered}, nil
+}
+
+func matchDeployConfigScopes(scopes []deployConfigScopeRow, selector string) []deployConfigScopeRow {
+	if len(scopes) == 0 {
+		scopes = defaultDeployConfigScopes()
+	}
+	var out []deployConfigScopeRow
+	for _, r := range scopes {
+		if selector == r.id || selector == r.scopeID || selector == r.name ||
+			(r.repoSlug != "" && selector == r.repoSlug) ||
+			(r.path != "" && selector == r.path) ||
+			(r.localPath != "" && selector == r.localPath) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func filterDeployConfigSeed(seed []deployConfigSeedRow, query string, args []driver.NamedValue) []deployConfigSeedRow {
-	var wantRepo string
+	var wantRepos []string
 	var afterRepo, afterPath, afterEntity string
+	var afterStartLine int64
 	var hasRepoFilter, hasCursor bool
-	var wantKind string
+	var wantKind, wantProvider, wantJNDI, wantHost string
 	var limit int
 
 	// Match the deterministic parameter order from pgdeployconfig.buildListQuery:
 	// optional repo_id (= $1 or ANY($1::text[])), optional config_kind,
-	// optional 4-tuple cursor, trailing LIMIT $N.
+	// provider, jndi_name, host, optional 4-tuple cursor, trailing LIMIT $N.
 	argIdx := 0
 	nextStr := func() string {
 		if argIdx >= len(args) {
@@ -115,35 +157,103 @@ func filterDeployConfigSeed(seed []deployConfigSeedRow, query string, args []dri
 		argIdx++
 		return v
 	}
-	if strings.Contains(query, "AND repo_id = ") && !strings.Contains(query, "ANY(") {
-		wantRepo = nextStr()
+	nextStrSlice := func() []string {
+		if argIdx >= len(args) {
+			return nil
+		}
+		v := args[argIdx].Value
+		argIdx++
+		switch s := v.(type) {
+		case []string:
+			return s
+		case string:
+			return []string{s}
+		default:
+			return nil
+		}
+	}
+	nextInt64 := func() int64 {
+		if argIdx >= len(args) {
+			return 0
+		}
+		v := args[argIdx].Value
+		argIdx++
+		switch n := v.(type) {
+		case int:
+			return int64(n)
+		case int64:
+			return n
+		default:
+			return 0
+		}
+	}
+
+	if strings.Contains(query, "AND repo_id = ANY(") {
+		wantRepos = nextStrSlice()
+		hasRepoFilter = true
+	} else if strings.Contains(query, "AND repo_id = ") {
+		wantRepos = []string{nextStr()}
 		hasRepoFilter = true
 	}
 	if strings.Contains(query, "AND metadata->>'config_kind' = ") {
 		wantKind = nextStr()
 	}
+	if strings.Contains(query, "AND metadata->>'provider' = ") {
+		wantProvider = nextStr()
+	}
+	if strings.Contains(query, "AND metadata->>'jndi_name' = ") {
+		wantJNDI = nextStr()
+	}
+	if strings.Contains(query, "AND metadata->>'host' = ") {
+		wantHost = nextStr()
+	}
 	if strings.Contains(query, "AND (repo_id, relative_path, start_line, entity_id) >") {
 		hasCursor = true
 		afterRepo = nextStr()
 		afterPath = nextStr()
-		argIdx++ // start_line
+		afterStartLine = nextInt64()
 		afterEntity = nextStr()
 	}
 	if argIdx < len(args) {
-		if n, ok := args[argIdx].Value.(int64); ok {
-			limit = int(n)
-		}
+		limit = int(nextInt64())
 	}
 
-	out := make([]deployConfigSeedRow, 0, len(seed))
-	for _, r := range seed {
-		if hasRepoFilter && r.repoID != wantRepo {
+	ordered := slices.Clone(seed)
+	slices.SortFunc(ordered, func(a, b deployConfigSeedRow) int {
+		if a.repoID != b.repoID {
+			return strings.Compare(a.repoID, b.repoID)
+		}
+		if a.relativePath != b.relativePath {
+			return strings.Compare(a.relativePath, b.relativePath)
+		}
+		if a.startLine != b.startLine {
+			return cmp.Compare(a.startLine, b.startLine)
+		}
+		return strings.Compare(a.entityID, b.entityID)
+	})
+
+	out := make([]deployConfigSeedRow, 0, len(ordered))
+	for _, r := range ordered {
+		if hasRepoFilter && !slices.Contains(wantRepos, r.repoID) {
 			continue
 		}
-		if wantKind != "" && !strings.Contains(r.metadata, `"config_kind":"`+wantKind+`"`) {
-			continue
+		if wantKind != "" || wantProvider != "" || wantJNDI != "" || wantHost != "" {
+			var meta map[string]any
+			_ = json.Unmarshal([]byte(r.metadata), &meta)
+			if wantKind != "" && meta["config_kind"] != wantKind {
+				continue
+			}
+			if wantProvider != "" && meta["provider"] != wantProvider {
+				continue
+			}
+			if wantJNDI != "" && meta["jndi_name"] != wantJNDI {
+				continue
+			}
+			if wantHost != "" && meta["host"] != wantHost {
+				continue
+			}
 		}
-		if hasCursor && r.repoID == afterRepo && r.relativePath == afterPath && r.entityID <= afterEntity {
+		if hasCursor && deployConfigBeforeOrAtCursor(r, afterRepo, afterPath, afterStartLine, afterEntity) {
 			continue
 		}
 		out = append(out, r)
@@ -152,6 +262,45 @@ func filterDeployConfigSeed(seed []deployConfigSeedRow, query string, args []dri
 		}
 	}
 	return out
+}
+
+func deployConfigBeforeOrAtCursor(r deployConfigSeedRow, repo, path string, startLine int64, entityID string) bool {
+	if r.repoID != repo {
+		return r.repoID < repo
+	}
+	if r.relativePath != path {
+		return r.relativePath < path
+	}
+	if r.startLine != startLine {
+		return r.startLine < startLine
+	}
+	return r.entityID <= entityID
+}
+
+type deployConfigScopeRows struct {
+	rows []deployConfigScopeRow
+	idx  int
+}
+
+func (r *deployConfigScopeRows) Columns() []string {
+	return []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"}
+}
+func (r *deployConfigScopeRows) Close() error { return nil }
+func (r *deployConfigScopeRows) Next(dest []driver.Value) error {
+	if r.idx >= len(r.rows) {
+		return io.EOF
+	}
+	row := r.rows[r.idx]
+	r.idx++
+	dest[0] = row.id
+	dest[1] = row.name
+	dest[2] = row.path
+	dest[3] = row.localPath
+	dest[4] = row.remoteURL
+	dest[5] = row.repoSlug
+	dest[6] = row.hasRemote
+	dest[7] = row.scopeID
+	return nil
 }
 
 type deployConfigRows struct {

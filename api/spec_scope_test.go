@@ -276,7 +276,7 @@ func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
 	if got := len(specScopeMounted()); got != 290 {
-		t.Fatalf("mounted operations = %d, want 290 (285 + 6 v0.9.11 routes): move the scope with the owning lane", got)
+		t.Fatalf("mounted operations = %d, want 290 (284 + 6 v0.9.11 routes): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 5 {
 		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)

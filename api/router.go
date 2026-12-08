@@ -256,9 +256,10 @@ func (s *Server) routes() *http.ServeMux {
 	// inside their own wave gate, ahead of the /api/ fallback — never merged
 	// into the Wave-2 point-read table. See api/content_search_wave.go.
 	s.registerContentSearchWave(mux)
-	// Epic #12229 read routes mirrored at go/coreserve v0.9.11
-	// (deployed-infrastructure, cloud DNS records, cloud resource summary,
-	// and Terraform provider/module catalog). See api/coreserve_v0911_routes.go.
+	// Epic #12229 and #12308 read routes mirrored at go/coreserve v0.9.11
+	// (six read routes: deployed-infrastructure, deployment-config query,
+	// cloud DNS records, cloud resource summary, and Terraform
+	// provider/module catalog). See api/coreserve_v0911_routes.go.
 	s.registerV0911ReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register

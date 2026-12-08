@@ -5,14 +5,18 @@ package api
 
 import "net/http"
 
-// Epic #12229 read routes mirrored at go/coreserve v0.9.11
-// (parent fe7412f880ed): five read routes mounted behind existing
+// Epic #12229 and #12308 read routes mirrored at go/coreserve v0.9.11
+// (parent fe7412f880ed): six read routes mounted behind existing
 // compute lanes with zero new environment flags or PostgreSQL pools.
 //
 //   - GET /api/v0/repositories/{repo_id}/deployed-infrastructure
 //     (#12222/#12368, trace_repo_to_infrastructure): rides
 //     ESHU_API_REPOSITORIES_COMPUTE over s.repositoriesLibrary
 //     (needsDB=true, graph + repositoriesread ContentReader).
+//   - POST /api/v0/deployment-config/query (#12308,
+//     listDeploymentConfigInventory): rides ESHU_API_REPOSITORIES_COMPUTE
+//     over s.repositoriesLibrary (needsDB=true, needsGraph=true, graph +
+//     repositoriesread pgdeployconfig / ContentReader).
 //   - GET /api/v0/cloud/dns-records (#12224, list_dns_records) and
 //     GET /api/v0/cloud/resources/summary (#12223/#12269): ride
 //     ESHU_API_CLOUD_RESOURCES_COMPUTE (WaveLaneCloudResources) over

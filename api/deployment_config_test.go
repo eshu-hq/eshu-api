@@ -4,6 +4,7 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -119,24 +120,38 @@ func TestDeploymentConfigQuery_ParityAndValidation(t *testing.T) {
 		body       string
 		accept     string
 		wantStatus int
+		wantParts  []string
+		forbidPart string
 	}{
-		{"all repos", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{}`, "", http.StatusOK},
-		{"envelope mime", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"config_kind":"datasource"}`, EnvelopeMIME, http.StatusOK},
-		{"service_name lookup", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"service_name":"payments"}`, "", http.StatusOK},
-		{"repo_id valid", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"repo_id":"repo-a"}`, "", http.StatusOK},
-		{"repo_id canonical unknown 200", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"repo_id":"repo-missing"}`, "", http.StatusOK},
-		{"repo_id selector missing 404", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"repo_id":"missing-service"}`, "", http.StatusNotFound},
-		{"trailing slash 404 parity", "/api/v0/deployment-config/query/", "/api/v1/deployment-config/query/", `{}`, "", http.StatusNotFound},
-		{"empty body 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", ``, "", http.StatusBadRequest},
-		{"malformed json 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{bad`, "", http.StatusBadRequest},
-		{"unknown field 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"bogus":1}`, "", http.StatusBadRequest},
-		{"bad config_kind 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"config_kind":"bogus"}`, "", http.StatusBadRequest},
-		{"limit zero 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"limit":0}`, "", http.StatusBadRequest},
-		{"limit over max 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"limit":201}`, "", http.StatusBadRequest},
+		{"all repos", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{}`, "", http.StatusOK, []string{`"count":3`}, ""},
+		{"envelope mime", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"config_kind":"datasource"}`, EnvelopeMIME, http.StatusOK, []string{`"count":1`, `"ent-1"`}, `"ent-2"`},
+		{"service_name lookup", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"service_name":"payments"}`, "", http.StatusOK, []string{`"count":2`, `"ent-1"`, `"ent-2"`}, `"ent-3"`},
+		{"repo_id valid", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"repo_id":"repo-a"}`, "", http.StatusOK, []string{`"count":2`}, `"ent-3"`},
+		{"repo_id non-canonical selector", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"repo_id":"payments"}`, "", http.StatusOK, []string{`"count":2`, `"ent-1"`, `"ent-2"`}, `"ent-3"`},
+		{"provider filter", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"provider":"postgres"}`, "", http.StatusOK, []string{`"count":1`, `"ent-1"`}, `"ent-2"`},
+		{"jndi_name filter", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"jndi_name":"jdbc/OrdersDS"}`, "", http.StatusOK, []string{`"count":1`, `"ent-2"`}, `"ent-1"`},
+		{"host filter", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"host":"db.internal"}`, "", http.StatusOK, []string{`"count":1`, `"ent-1"`}, `"ent-3"`},
+		{"repo_id canonical unknown 200", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"repo_id":"repo-missing"}`, "", http.StatusOK, []string{`"count":0`}, ""},
+		{"repo_id selector missing 404", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"repo_id":"missing-service"}`, "", http.StatusNotFound, nil, ""},
+		{"trailing slash 404 parity", "/api/v0/deployment-config/query/", "/api/v1/deployment-config/query/", `{}`, "", http.StatusNotFound, nil, ""},
+		{"empty body 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", ``, "", http.StatusBadRequest, nil, ""},
+		{"malformed json 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{bad`, "", http.StatusBadRequest, nil, ""},
+		{"unknown field 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"bogus":1}`, "", http.StatusBadRequest, nil, ""},
+		{"bad config_kind 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"config_kind":"bogus"}`, "", http.StatusBadRequest, nil, ""},
+		{"limit zero 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"limit":0}`, "", http.StatusBadRequest, nil, ""},
+		{"limit over max 400", "/api/v0/deployment-config/query", "/api/v1/deployment-config/query", `{"limit":201}`, "", http.StatusBadRequest, nil, ""},
 	} {
 		want := doDeployConfigPOST(standalone, tc.v0Target, tc.body, skeletonTestKey, tc.accept)
 		if want.Code != tc.wantStatus {
 			t.Fatalf("%s standalone = %d %s, want %d", tc.name, want.Code, want.Body.String(), tc.wantStatus)
+		}
+		for _, sub := range tc.wantParts {
+			if !strings.Contains(want.Body.String(), sub) {
+				t.Fatalf("%s body missing %q: %s", tc.name, sub, want.Body.String())
+			}
+		}
+		if tc.forbidPart != "" && strings.Contains(want.Body.String(), tc.forbidPart) {
+			t.Fatalf("%s body unexpectedly contained %q: %s", tc.name, tc.forbidPart, want.Body.String())
 		}
 		gotV0 := doDeployConfigPOST(armed, tc.v0Target, tc.body, skeletonTestKey, tc.accept)
 		if gotV0.Code != want.Code || gotV0.Body.String() != want.Body.String() {
@@ -164,20 +179,36 @@ func TestDeploymentConfigQuery_ParityAndValidation(t *testing.T) {
 	if page2.Code != http.StatusOK || !strings.Contains(page2.Body.String(), `"ent-2"`) {
 		t.Fatalf("page2 expected ent-2, got %d %s", page2.Code, page2.Body.String())
 	}
+	var env2 struct {
+		NextCursor string `json:"next_cursor"`
+		Truncated  bool   `json:"truncated"`
+	}
+	if err := json.Unmarshal(page2.Body.Bytes(), &env2); err != nil || !env2.Truncated || env2.NextCursor == "" {
+		t.Fatalf("page2 expected truncated=true and non-empty next_cursor, got %+v err=%v body=%s", env2, err, page2.Body.String())
+	}
+	page3 := doDeployConfigPOST(armed, "/api/v0/deployment-config/query", `{"limit":1,"cursor":"`+env2.NextCursor+`"}`, skeletonTestKey, "")
+	if page3.Code != http.StatusOK || !strings.Contains(page3.Body.String(), `"ent-3"`) || strings.Contains(page3.Body.String(), `"truncated":true`) {
+		t.Fatalf("page3 expected ent-3 with truncated=false, got %d %s", page3.Code, page3.Body.String())
+	}
 	if tripwire.calls.Load() != 0 {
 		t.Fatalf("unexpected http.DefaultClient calls = %d", tripwire.calls.Load())
 	}
 }
 
 // TestDeploymentConfigQuery_UnifiedAuthScopedToken proves scoped tokens
-// enforce tenant repository grants under unifiedAuth (filtered repo_id
-// and empty-grant zero-SQL shortcut).
+// enforce tenant repository grants under unifiedAuth (filtered repo_id,
+// cross-tenant 404 denial, multi-repo ANY($1::text[]), empty-grant
+// zero-SQL shortcut, and AllScopes 403 refusal under hosted_multi_tenant).
 func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 	t.Parallel()
 
 	const (
-		scopedRepoAToken = "deploy-cfg-scoped-repo-a"
-		scopedEmptyToken = "deploy-cfg-scoped-empty"
+		scopedRepoAToken     = "deploy-cfg-scoped-repo-a"
+		scopedMultiRepoToken = "deploy-cfg-scoped-multi"
+		scopedEmptyToken     = "deploy-cfg-scoped-empty"
+		scopedAllScopesToken = "deploy-cfg-scoped-all"
+		sessionValue         = "deploy-cfg-session"
+		csrfValue            = "deploy-cfg-csrf"
 	)
 	resolver := standaloneScopedResolver{
 		tokens: map[string]coreserve.AuthContext{
@@ -189,6 +220,14 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 				SubjectIDHash:        "sub-a",
 				AllowedRepositoryIDs: []string{"repo-a"},
 			},
+			scopedMultiRepoToken: {
+				Mode:                 coreserve.AuthModeScoped,
+				TenantID:             "t-multi",
+				WorkspaceID:          "w-multi",
+				SubjectClass:         "service_principal",
+				SubjectIDHash:        "sub-multi",
+				AllowedRepositoryIDs: []string{"repo-a", "repo-b"},
+			},
 			scopedEmptyToken: {
 				Mode:          coreserve.AuthModeScoped,
 				TenantID:      "t-empty",
@@ -196,13 +235,44 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 				SubjectClass:  "service_principal",
 				SubjectIDHash: "sub-empty",
 			},
+			scopedAllScopesToken: {
+				Mode:          coreserve.AuthModeScoped,
+				TenantID:      "t-all",
+				WorkspaceID:   "w-all",
+				SubjectClass:  "service_principal",
+				SubjectIDHash: "sub-all",
+				AllScopes:     true,
+			},
 		},
 	}
+	zeroRowsDB := sql.OpenDB(standaloneZeroRowsConnector{})
+	t.Cleanup(func() { _ = zeroRowsDB.Close() })
+	sessions := standaloneSessionResolver{
+		sessHash:  testSecretHash(sessionValue),
+		csrfHash:  testSecretHash(csrfValue),
+		csrfCheck: coreserve.NewBrowserSessionResolver(zeroRowsDB, nil),
+		ctx: coreserve.AuthContext{
+			Mode:          coreserve.AuthModeBrowserSession,
+			TenantID:      "t-sess",
+			WorkspaceID:   "w-sess",
+			SubjectClass:  "browser_user",
+			SubjectIDHash: "sub-sess",
+			AllScopes:     true,
+		},
+	}
+	multiTenantGov := coreserve.GovernanceStatusConfigFromEnv(func(k string) string {
+		if k == "ESHU_GOVERNANCE_MODE" {
+			return "hosted_multi_tenant"
+		}
+		return ""
+	}, true)
 
 	stub := &deployConfigDBStub{seed: newDeployConfigSeed()}
 	var authDeps coreserve.CoreServeDeps
 	coreMux := newDeployConfigCoreMux(t, stub, func(d *coreserve.CoreServeDeps) {
 		d.ScopedTokenResolver = resolver
+		d.BrowserSessionResolver = sessions
+		d.Governance = multiTenantGov
 		authDeps = *d
 	})
 	handler := NewServer(skeletonTestKey).
@@ -232,11 +302,55 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 	if queries := stub.recordedQueries(); len(queries) != 1 || !strings.Contains(queries[0].query, "repo_id = $1") {
 		t.Fatalf("expected scoped repo_id SQL predicate, got %+v", queries)
 	}
+
+	crossTenantRec := doDeployConfigPOST(handler, "/api/v0/deployment-config/query", `{"repo_id":"repo-b"}`, scopedRepoAToken, "")
+	if crossTenantRec.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant repo-b status = %d %s, want 404", crossTenantRec.Code, crossTenantRec.Body.String())
+	}
+	crossTenantNameRec := doDeployConfigPOST(handler, "/api/v0/deployment-config/query", `{"repo_id":"billing"}`, scopedRepoAToken, "")
+	if crossTenantNameRec.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant billing selector status = %d %s, want 404", crossTenantNameRec.Code, crossTenantNameRec.Body.String())
+	}
+	for _, q := range stub.recordedQueries()[1:] {
+		if strings.Contains(q.query, "FROM content_entities") {
+			t.Fatalf("cross-tenant denial ran unexpected content_entities query: %s", q.query)
+		}
+	}
+
+	multiRec := doDeployConfigPOST(handler, "/api/v0/deployment-config/query", `{}`, scopedMultiRepoToken, "")
+	if multiRec.Code != http.StatusOK || !strings.Contains(multiRec.Body.String(), `"count":3`) ||
+		!strings.Contains(multiRec.Body.String(), `"repo-a"`) || !strings.Contains(multiRec.Body.String(), `"repo-b"`) {
+		t.Fatalf("multi-repo scoped token = %d %s, want 200 with 3 items across repo-a and repo-b", multiRec.Code, multiRec.Body.String())
+	}
+	queries := stub.recordedQueries()
+	lastQuery := queries[len(queries)-1].query
+	if !strings.Contains(lastQuery, "repo_id = ANY($1::text[])") {
+		t.Fatalf("expected ANY($1::text[]) SQL predicate for multi-repo grant, got %s", lastQuery)
+	}
+	queryCountBeforeDenials := len(queries)
+
+	allScopesRec := doDeployConfigPOST(handler, "/api/v0/deployment-config/query", `{}`, scopedAllScopesToken, "")
+	if allScopesRec.Code != http.StatusForbidden {
+		t.Fatalf("hosted_multi_tenant AllScopes scoped token = %d %s, want 403", allScopesRec.Code, allScopesRec.Body.String())
+	}
+
+	sessReq := httptest.NewRequest(http.MethodPost, "/api/v0/deployment-config/query", strings.NewReader(`{}`))
+	sessReq.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: sessionValue})
+	sessReq.Header.Set("X-Eshu-CSRF", csrfValue)
+	sessReq.Header.Set("Content-Type", "application/json")
+	sessRec := httptest.NewRecorder()
+	handler.ServeHTTP(sessRec, sessReq)
+	if sessRec.Code != http.StatusForbidden {
+		t.Fatalf("hosted_multi_tenant AllScopes browser session = %d %s, want 403", sessRec.Code, sessRec.Body.String())
+	}
+	if got := len(stub.recordedQueries()); got != queryCountBeforeDenials {
+		t.Fatalf("AllScopes governance denials ran unexpected SQL queries (count=%d, want %d)", got, queryCountBeforeDenials)
+	}
 }
 
 // TestDeploymentConfigQuery_GrantCensusCoverage verifies that every
-// content_entities column touched by the live coreserve SQL statement is
-// declared in internal/repositoriesread.Grants().
+// content_entities and ingestion_scopes column touched by the live
+// coreserve SQL statements is declared in internal/repositoriesread.Grants().
 func TestDeploymentConfigQuery_GrantCensusCoverage(t *testing.T) {
 	t.Parallel()
 
@@ -249,34 +363,49 @@ func TestDeploymentConfigQuery_GrantCensusCoverage(t *testing.T) {
 		WithRepositoriesDBReady(true).
 		Handler(DefaultV0Sunset)
 
-	rec := doDeployConfigPOST(handler, "/api/v0/deployment-config/query", `{"repo_id":"repo-a","config_kind":"datasource"}`, skeletonTestKey, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d %s", rec.Code, rec.Body.String())
-	}
-	var sqlStmt string
-	for _, q := range stub.recordedQueries() {
-		if strings.Contains(q.query, "FROM content_entities") {
-			sqlStmt = q.query
-			break
+	for _, body := range []string{
+		`{"repo_id":"repo-a","config_kind":"datasource"}`,
+		`{"repo_id":"payments"}`,
+	} {
+		rec := doDeployConfigPOST(handler, "/api/v0/deployment-config/query", body, skeletonTestKey, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d %s", body, rec.Code, rec.Body.String())
 		}
-	}
-	if sqlStmt == "" {
-		t.Fatal("no content_entities SQL query recorded")
 	}
 
-	var granted []string
+	grantedByTable := make(map[string][]string)
 	for _, g := range repositoriesread.Grants() {
-		if g.Table == "content_entities" {
-			granted = g.Columns
-			break
+		if g.Table != "" {
+			grantedByTable[g.Table] = g.Columns
 		}
 	}
-	for _, col := range []string{"entity_id", "repo_id", "relative_path", "entity_type", "entity_name", "start_line", "end_line", "language", "metadata"} {
-		if !strings.Contains(sqlStmt, col) {
-			t.Fatalf("expected recorded SQL to reference %q, got:\n%s", col, sqlStmt)
+
+	seenTables := make(map[string]bool)
+	for _, q := range stub.recordedQueries() {
+		var table string
+		switch {
+		case strings.Contains(q.query, "FROM content_entities"):
+			table = "content_entities"
+		case strings.Contains(q.query, "FROM ingestion_scopes"):
+			table = "ingestion_scopes"
+		default:
+			continue
 		}
-		if !slices.Contains(granted, col) {
-			t.Fatalf("column %q missing from internal/repositoriesread Grants() for content_entities", col)
+		seenTables[table] = true
+		cols := extractSQLColumns(q.query)
+		if len(cols) == 0 {
+			t.Fatalf("parsed 0 columns from %s SQL:\n%s", table, q.query)
+		}
+		granted := grantedByTable[table]
+		for _, col := range cols {
+			if !slices.Contains(granted, col) {
+				t.Fatalf("column %q referenced by %s query is missing from repositoriesread.Grants()\nSQL:\n%s", col, table, q.query)
+			}
+		}
+	}
+	for _, wantTable := range []string{"content_entities", "ingestion_scopes"} {
+		if !seenTables[wantTable] {
+			t.Fatalf("expected recorded SQL query against %s", wantTable)
 		}
 	}
 }
