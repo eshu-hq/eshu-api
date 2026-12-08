@@ -19,29 +19,31 @@ import (
 // untouched leafbWaveGate and authG6Seam.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal
-// runs serveLeafBTerminated, the core forward, and the library is
-// never touched. Flag ON serves the shared-key class locally through
-// the pinned coreserve library mux (NewCoreServeMux with DB: nil,
-// Graph: nil, Getenv: nil, Profile: production, built by
+// runs serveLeafBTerminated (the terminated local 503), and the
+// library is never touched. Flag ON serves the shared-key class
+// locally through the pinned coreserve library mux (NewCoreServeMux
+// with DB: nil, Graph: nil, Getenv: nil, Profile: production, built by
 // cmd/eshu-api/capabilities_boot.go) with zero core-origin HTTP calls,
 // zero PG queries, zero Neo4j queries, and zero poolbudget impact. ON
 // never falls back to core: a missing library answers the local 503
-// (no Retry-After), never the relay (ADR-0002 binary ownership).
+// (no Retry-After), never a relay (ADR-0002 binary ownership).
 // Foreign credential classes (scoped tokens, OIDC bearers, browser
-// session cookies) continue to relay explicitly through leafbWaveGate.
+// session cookies) fail closed locally at leafbWaveGate (the gate 401,
+// zero core contact).
 
 // CapabilitiesComputeEnvVar is the capabilities compute flag. Read
 // once at boot by cmd/eshu-api; unset or any other value keeps the
-// route on its core forward. "1" or "true" (trimmed, case-insensitive)
-// switches the shared-key class to local computation. Rollback is this
-// one boolean, with no data migration or pool teardown.
+// route on serveLeafBTerminated (the terminated local 503). "1" or
+// "true" (trimmed, case-insensitive) switches the shared-key class to
+// local computation. Rollback is this one boolean, with no data
+// migration or pool teardown.
 const CapabilitiesComputeEnvVar = "ESHU_API_CAPABILITIES_COMPUTE"
 
 // capabilitiesPath is the frozen Leaf B wave path for #197.
 const capabilitiesPath = "/api/v0/capabilities"
 
 // CapabilitiesRequestBudget bounds one local capabilities library call
-// end to end. It equals the relay dispatch timeout and stays under the
+// end to end. It equals dispatchTimeout and stays under the
 // server write timeout (45 s), uniform with sibling compute seams.
 const CapabilitiesRequestBudget = 30 * time.Second
 
@@ -53,7 +55,8 @@ const capabilitiesBudgetRetryAfter = "1"
 const capabilitiesBudgetMessage = "eshu-api: the capabilities compute library did not answer within the request budget; retry"
 
 // capabilitiesLane is the capabilities compute lane state held on the
-// Server. The zero value is off: the core forward, byte for byte.
+// Server. The zero value is off: serveLeafBTerminated (the terminated
+// local 503).
 type capabilitiesLane struct {
 	// compute is the flag. Default off.
 	compute bool
@@ -91,7 +94,7 @@ func (s *Server) capabilitiesRequestBudget() time.Duration {
 
 // WithCapabilitiesCompute switches the capabilities compute flag on
 // this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
+// value) is off: serveLeafBTerminated (the terminated local 503).
 func (s *Server) WithCapabilitiesCompute(on bool) *Server {
 	s.capabilities.compute = on
 	return s
@@ -114,11 +117,11 @@ func (s *Server) WithCapabilitiesBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveCapabilitiesRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches stay
-// textually separate so the zero-core census certifies
-// Server.serveCapabilitiesLocal core-free while the OFF lane keeps its
-// documented forward.
+// serveCapabilitiesRouted is the flag switch: OFF serves
+// serveLeafBTerminated (the terminated local 503); ON serves the local
+// lane. The two branches stay textually separate so the zero-core
+// census certifies Server.serveCapabilitiesLocal core-free while the
+// OFF lane keeps its terminated reader.
 func (s *Server) serveCapabilitiesRouted(w http.ResponseWriter, r *http.Request) {
 	if s.capabilities.compute {
 		s.serveCapabilitiesLocal(w, r)
@@ -136,9 +139,9 @@ func (s *Server) serveCapabilitiesLocal(w http.ResponseWriter, r *http.Request) 
 // serveCapabilitiesLocalAs is the testable core of the local lane;
 // allScopes is the resolved caller scope (always true behind the wave
 // gate today). Order mirrors serveLeafBTerminatedAs and sibling local
-// compute lanes: unconfigured origin, family authorizer, then the
-// library under the request budget. The dispatch outcome is filed from
-// the answer actually written.
+// compute lanes: family authorizer (skipped under unifiedAuth, which
+// judges locally), then the library under the request budget. The
+// dispatch outcome is filed from the answer actually written.
 func (s *Server) serveCapabilitiesLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
 	family := classifyFamily(r.URL.Path)

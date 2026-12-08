@@ -191,13 +191,12 @@ func TestFindingsLocalGate(t *testing.T) {
 	}
 }
 
-// TestFindingsOnStillRequiresACoreOrigin pins the sibling-lane
-// convention the censuses state: flag ON makes zero core calls, but
-// with no core origin every flipped route of both wired families
-// answers the local 503 (no Retry-After) before the library is
-// touched, even with both stores ready. Zero core calls is not core
-// independence.
-func TestFindingsOnStillRequiresACoreOrigin(t *testing.T) {
+// TestFindingsOnOriginFreeLocal200 pins the sibling-lane
+// convention the censuses state: flag ON answers the origin-free
+// local 200 with no core origin configured and both stores ready,
+// before any origin check could run. Zero core calls and no origin
+// requirement: the ON lane is core-independent.
+func TestFindingsOnOriginFreeLocal200(t *testing.T) {
 	t.Parallel()
 
 	var targets []string
@@ -302,10 +301,10 @@ func TestFindingsDispatchOutcomes(t *testing.T) {
 	}
 }
 
-// TestFindingsFlagOffForwardsByteForByte is the flag-OFF control: a
-// ready library attached and every findings flag off, the shared-key
-// call still forwards to core exactly once and the library is never
-// touched.
+// TestFindingsFlagOffForwardsByteForByte (pre-P8 name) is the flag-OFF
+// control: a ready library attached and every findings flag off, the
+// shared-key call answers the terminated local 503 (reason
+// unconfigured, zero core hits) and the library is never touched.
 func TestFindingsFlagOffForwardsByteForByte(t *testing.T) {
 	t.Parallel()
 

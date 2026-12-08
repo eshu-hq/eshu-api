@@ -5,40 +5,41 @@ package api
 
 import "net/http"
 
-// W8b-narrow relay-leg termination engine (Refs eshu-hq/eshu#9669,
+// W8b-narrow terminated-leg termination engine (Refs eshu-hq/eshu#9669,
 // satellite eshu-hq/eshu-api#101). The wave table lives in
 // w8bnarrow_wave.go; this file owns the serving contract: the wave
 // gate and the terminated reader.
 //
 // Lane rule (arbiter SUPPLEMENTAL-PIN-OWED rulings on
 // eshu-hq/eshu-api#101, via the D2-D6 waves, the Wave-7 G-a lane, and
-// the W8a lane): shared-key callers terminate natively; credential
-// classes dest cannot resolve (scoped tokens, OIDC bearers, browser
-// sessions) relay explicitly — core judges, core bytes come back
-// untouched, dest invents no 401, 403, 404, 409, 422, or 500 for
-// them; credential-less callers get the standing dest 401. The only
-// dest-synthesized errors on the terminated path are the gate 401,
+// the W8a lane, post-P8): shared-key callers terminate natively;
+// credential classes dest cannot resolve (scoped tokens, OIDC bearers,
+// browser sessions) fail closed locally at the wave gate (the gate 401,
+// never a relay — credentials never cross, no core handler runs, P8
+// zero-relay); credential-less callers get the standing dest 401. The
+// only dest-synthesized errors on the terminated path are the gate 401,
 // the future-resolver family 403, and the permanent local 503 when no
-// core origin is configured (never Retry-After).
+// local compute lane is wired (never Retry-After).
 //
 // Cookie rule: session cookies (eshu_session, __Host-eshu_session)
 // and non-key Bearer tokens require unifiedAuth (ESHU_API_UNIFIED_AUTH=1)
 // and otherwise fail closed locally with 401; junk cookies always
 // return 401 with zero outbound calls.
 //
-// Rollback is revert-to-relay: remove the
-// s.registerW8bNarrowWave(mux) call in routes() (or this lane's
-// files) and the 15 W8b-narrow routes return to the generic relay
-// behind RequireAuth. The spec absences stay disclosed either way.
+// Rollback: unsetting a compute flag returns its route to the
+// terminated local 503; removing the s.registerW8bNarrowWave(mux)
+// call in routes() (or this lane's files) returns the 15 W8b-narrow
+// routes to the /api/ dispatch catch-all local 503 behind RequireAuth
+// (api/dispatch.go) — never to a generic relay, which no longer
+// exists. The spec absences stay disclosed either way.
 // No data migrates and no other family moves.
 
 // authorizeW8bNarrowSharedKey reports whether an identity carrying
 // allScopes may terminate a W8b-narrow read natively. The only
-// identity dest can construct today is the shared-key holder, which
-// core maps to AllScopes, so the wave gate passes true and core
-// re-judges every forwarded call as backstop (tenant scope,
-// permission catalog, governance mode — which is also where the live
-// 403s and mode-dependent denials come from). The false branch is the
+// identity dest can construct today is the shared-key holder, so the
+// wave gate passes true and no forwarded call exists for any backstop
+// to re-judge — post-P8 denials are dest-synthesized (the gate 401,
+// the family 403). The false branch is the
 // hookup point for the day dest gains a scoped/session resolver;
 // until then it stays a plain deny (no invented reason codes, no
 // audit widening). One shared authorizer covers all 15 wave routes:
@@ -56,12 +57,12 @@ const w8bNarrowFamilyDenyMessage = "all-scopes operator authorization is require
 
 // serveW8bNarrowTerminatedAs is the testable core of the terminated
 // reader: allScopes is the resolved caller scope. The wave gate
-// always passes true today (the shared key maps to AllScopes in
-// core); the false branch is the hookup point for the day dest gains
+// always passes true today (only the shared-key identity resolves);
+// the false branch is the hookup point for the day dest gains
 // a scoped/session resolver, and it stays a plain deny until then.
-// Like dispatch, it fails closed with the permanent 503 when no core
-// origin is configured, so a native route can never dereference an
-// unconfigured origin.
+// Like dispatch, it fails closed with the permanent 503 (no local
+// compute lane is wired), so a native route answers locally with zero
+// core contact.
 func (s *Server) serveW8bNarrowTerminatedAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A
@@ -95,9 +96,9 @@ func (s *Server) serveW8bNarrowTerminated(w http.ResponseWriter, r *http.Request
 // w8bNarrowReadGate fronts the 15 W8b-narrow routes. A valid shared
 // key terminates (next); a request carrying any other credential — a
 // non-key bearer naming a foreign credential class (scoped token,
-// OIDC) or a session-cookie-shaped Cookie — relays explicitly to the
-// same core route on the relay lane, so core judges the class dest
-// cannot resolve and dest invents no failure for it; a
+// OIDC) or a session-cookie-shaped Cookie — fails closed locally at
+// requireAuthGate (the gate 401 with zero core contact; unifiedAuth ON
+// judges it locally through coreserve.WrapCoreAuth, never relaying); a
 // credential-less request (or a junk-cookie carrier, per the D2
 // follow-up lesson) gets the standing 401 with zero core contact. An
 // empty configured key fails closed like RequireAuth. The routes stay

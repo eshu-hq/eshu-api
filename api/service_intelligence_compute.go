@@ -20,13 +20,14 @@ import (
 // and leafbWaveTerminal (api/wave_compute_terminal.go) dispatches it through
 // serveServiceIntelligenceReportRouted.
 //
-// Flag OFF (default) leaves the route on serveLeafBTerminated (the core
-// forward, byte for byte) and opens no store. Flag ON never falls back to core
-// for shared-key callers: an unconfigured core origin, a missing library, or
-// any unready store among the three required sources (services DB, supply-chain
-// DB, graph) answers permanent local 503 (no Retry-After). Foreign credential
-// classes (non-key Bearer, session cookie) keep relaying explicitly through
-// leafbWaveGate; credential-less and junk-cookie callers keep taking dest 401
+// Flag OFF (default) leaves the route on serveLeafBTerminated (the
+// terminated local 503) and opens no store. Flag ON never falls back
+// to core for shared-key callers: a missing library or any unready
+// store among the three required sources (services DB, supply-chain
+// DB, graph) answers permanent local 503 (no Retry-After). Foreign
+// credential classes (non-key Bearer, session cookie) fail closed
+// locally at leafbWaveGate (the gate 401, zero core contact);
+// credential-less and junk-cookie callers keep taking dest 401
 // with zero core contact.
 //
 // This lane uses its own dedicated flag
@@ -35,13 +36,14 @@ import (
 
 // ServiceIntelligenceReportComputeEnvVar is the dedicated dark compute flag for
 // GET /api/v0/services/{service_name}/intelligence-report (#280). Read once at
-// boot by cmd/eshu-api; unset or any other value keeps the route on its core
-// forward. "1" or "true" (trimmed, case-insensitive) switches shared-key calls
-// to local computation.
+// boot by cmd/eshu-api; unset or any other value keeps the route on
+// serveLeafBTerminated (the terminated local 503). "1" or "true"
+// (trimmed, case-insensitive) switches shared-key calls to local
+// computation.
 const ServiceIntelligenceReportComputeEnvVar = "ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE"
 
 // ServiceIntelligenceReportRequestBudget bounds one local service intelligence
-// report library call end to end. It equals the relay dispatch timeout and
+// report library call end to end. It equals dispatchTimeout and
 // stays under the server write timeout (45 s).
 const ServiceIntelligenceReportRequestBudget = 30 * time.Second
 
@@ -57,7 +59,7 @@ const serviceIntelligenceReportBudgetRetryAfter = "1"
 const serviceIntelligenceReportBudgetMessage = "eshu-api: the service intelligence report compute library did not answer within the request budget; retry"
 
 // serviceIntelligenceReportLane holds the #280 compute lane state on Server.
-// The zero value is OFF: the core forward, byte for byte.
+// The zero value is OFF: serveLeafBTerminated (the terminated local 503).
 type serviceIntelligenceReportLane struct {
 	compute            bool
 	library            http.Handler
@@ -156,12 +158,12 @@ func (s *Server) serveServiceIntelligenceReportLocal(w http.ResponseWriter, r *h
 }
 
 // serveServiceIntelligenceReportLocalAs is the testable core of the #280 local
-// lane. It verifies a configured core origin, applies authorizeLeafBSharedKey,
-// confines exact GET/HEAD path matching (returning 404 on trailing slash or
-// subtree probes), enforces all three store readiness gates (library != nil &&
-// servicesDBReady && supplyChainDBReady && graphReady), injects core's shared
-// auth context, and executes the mounted coreserve handler under the 30 s
-// request budget.
+// lane. It applies authorizeLeafBSharedKey (skipped under unifiedAuth, which
+// judges locally), confines exact GET/HEAD path matching (returning 404 on
+// trailing slash or subtree probes), enforces all three store readiness
+// gates (library != nil && servicesDBReady && supplyChainDBReady &&
+// graphReady), injects the legacy shared auth context, and executes the
+// mounted library handler under the 30 s request budget.
 func (s *Server) serveServiceIntelligenceReportLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
 	family := classifyFamily(r.URL.Path)

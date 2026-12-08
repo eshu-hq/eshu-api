@@ -15,7 +15,8 @@ import "net/http"
 //     admin user lifecycle, #364 .../users/{user_id}/password, #363
 //     .../mfa-reset and #362 .../disable (all-scope admin). Each slash twin
 //     rides the same seam except .../invitations/, a d8SlashSkip entry that
-//     stays on the generic relay;
+//     falls through to the /api/ dispatch fallback (local 401/503 with
+//     zero outbound relay, see router_auth.go);
 //   - the d8 public loop: #356 POST .../invitations/accept, exact path only;
 //   - the setup loop: #367 POST /api/v0/auth/setup/claim, #366 .../admin,
 //     and #368 .../mfa, public, each with its slash twin.

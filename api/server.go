@@ -125,7 +125,7 @@ type Server struct {
 	reindexProgress apilibadmin.MaintenanceStore
 	// deltaUnionCompute is the delta-union compute flag (see
 	// api/delta_union_compute.go). Default off: the route keeps its
-	// core forward. The binary wires it from
+	// terminated local 503. The binary wires it from
 	// ESHU_API_DELTA_UNION_COMPUTE at boot; tests toggle it directly.
 	deltaUnionCompute bool
 	// deltaUnion is the decorated completeness store behind the
@@ -144,7 +144,7 @@ type Server struct {
 	draining atomic.Bool
 	// collectorFailuresCompute is the collector-failures compute flag
 	// (see api/collector_failures_compute.go). Default off: the route
-	// keeps its core forward. The binary wires it from
+	// keeps its terminated local 503. The binary wires it from
 	// ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE at boot.
 	collectorFailuresCompute bool
 	// collectorFailures is the observed reader-role PG store behind the
@@ -153,7 +153,7 @@ type Server struct {
 	collectorFailures apilibadmin.CollectorFailureStore
 	// collectorAcksCompute is the acknowledgements-query compute flag
 	// (see api/collector_acks_compute.go). Default off: the route keeps
-	// its core forward. The binary wires it from
+	// its terminated local 503. The binary wires it from
 	// ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE at boot.
 	collectorAcksCompute bool
 	// collectorAcks is the observed reader-role PG store behind the
@@ -163,7 +163,7 @@ type Server struct {
 	collectorAcks apilibadmin.TerminalFailureAckReader
 	// supplyChainCompute is the supply-chain compute flag (see
 	// api/supplychain_compute.go). Default off: the family keeps its
-	// core forwards. The binary wires it from
+	// terminated local 503. The binary wires it from
 	// ESHU_API_SUPPLY_CHAIN_COMPUTE at boot; tests toggle it directly.
 	supplyChainCompute bool
 	// supplyChainLibrary is the coreserve library mux behind the
@@ -198,8 +198,8 @@ type Server struct {
 	// on the local 503 before the library is touched. Default false.
 	supplyChainSuppressionWriteReady bool
 	// statusCompute is the status compute flag (see
-	// api/status_compute.go). Default off: the family keeps its core
-	// forwards. The binary wires it from ESHU_API_STATUS_COMPUTE at
+	// api/status_compute.go). Default off: the family keeps its
+	// terminated local 503. The binary wires it from ESHU_API_STATUS_COMPUTE at
 	// boot; tests toggle it directly.
 	statusCompute bool
 	// statusLibrary is the coreserve library mux behind the flag-ON
@@ -224,7 +224,7 @@ type Server struct {
 	statusBudget time.Duration
 	// impactCompute is the impact compute flag (see
 	// api/impact_compute.go). Default off: the family keeps its
-	// core forwards. The binary wires it from
+	// terminated local 503. The binary wires it from
 	// ESHU_API_IMPACT_COMPUTE at boot; tests toggle it directly.
 	impactCompute bool
 	// impactLibrary is the coreserve library mux behind the

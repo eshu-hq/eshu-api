@@ -242,7 +242,7 @@ relay and terminate paths answer a local 503, and so does the ON lane
 core-origin calls for a request but still requires a configured core
 origin. That is not core independence; the binary also refuses to
 start without `--core-base-url`. Pinned by
-`TestFindingsOnStillRequiresACoreOrigin`.
+`TestFindingsOnOriginFreeLocal200`.
 
 Planned zero-core proof: one `RouteClaim{Pattern: "GET
 /api/v0/secrets-iam/<route>", Handler: <local terminal>,

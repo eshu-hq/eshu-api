@@ -25,7 +25,7 @@ const (
 // secretsIAMTerminal is the secrets/IAM selector: one case per flipped
 // route, nil for every other path. The slash twins ride the same
 // terminal (registerW8aWave mounts them on the same handler) and the
-// library 404s them exactly as the core forward does.
+// library 404s them.
 func (s *Server) secretsIAMTerminal(path string) http.HandlerFunc {
 	switch path {
 	case secretsIAMIdentityTrustChainsPath:
@@ -43,9 +43,10 @@ func (s *Server) secretsIAMTerminal(path string) http.HandlerFunc {
 	}
 }
 
-// The routed terminals are the flag switches: OFF serves the W8a core
-// forward untouched; ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane core-free.
+// The routed terminals are the flag switches: OFF serves
+// serveW8aTerminated (the terminated local 503); ON serves the local
+// lane. The two branches stay textually separate so the census can
+// certify the ON lane core-free.
 
 func (s *Server) serveSecretsIAMIdentityTrustChainsRouted(w http.ResponseWriter, r *http.Request) {
 	if s.findingsFlags.SecretsIAM {

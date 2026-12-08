@@ -11,12 +11,13 @@ import (
 	"testing"
 )
 
-// D6 Status + SupplyChain terminated-vs-relay byte parity (Refs
-// eshu-hq/eshu#9669, part of #6707). The terminated reader must not
-// distort the core's answer: for every stub-core outcome its
-// client-visible bytes must equal the generic byte-relay's. This
-// guards the dest-owned response mapping (forwardToCore on the native
-// lane) against future divergence from the relay contract it mirrors.
+// D6 Status + SupplyChain terminated byte parity (Refs
+// eshu-hq/eshu#9669, part of #6707, post-P8). Both legs answer the
+// terminated local 503: for every stub-core outcome the terminated
+// reader's client-visible bytes must equal the /api/ dispatch
+// catch-all's. This guards the dest-owned terminated mapping (filed
+// on the native lane) against future divergence between the two local
+// 503 legs.
 
 // d6ParityRoutes covers one concrete path per gated wave family for
 // the parity matrix. The SupplyChain list entries carry the Decision
@@ -64,13 +65,14 @@ var d6ParityRoutes = []string{
 	"/api/v0/supply-chain/vulnerability-scanner/contract",
 }
 
-// TestD6TerminatedMatchesRelayByteForByte pins that the terminated
-// reader relays core bytes exactly like the generic proxy: same
-// status, same headers (modulo per-hop framing), same body — across
-// the pinned outcome matrix in both negotiated shapes. The matrix runs
-// every gated wave family; the stub answers the pinned wire strings
-// where core owns the text, and opaque bytes where the relay (not the
-// text) is what this test pins.
+// TestD6TerminatedMatchesRelayByteForByte (pre-P8 name) pins
+// terminated-vs-terminated agreement: the terminated reader and the
+// /api/ dispatch catch-all answer the same local 503 — same status,
+// same headers (modulo per-hop framing), same body — across the pinned
+// outcome matrix in both negotiated shapes. The matrix runs every
+// gated wave family; the stub answers the pinned wire strings where
+// the terminated leg owns the text, and opaque bytes where leg
+// agreement (not the text) is what this test pins.
 func TestD6TerminatedMatchesRelayByteForByte(t *testing.T) {
 	t.Parallel()
 
@@ -123,11 +125,11 @@ func TestD6TerminatedMatchesRelayByteForByte(t *testing.T) {
 
 					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
-					// The relay side crosses the same middleware chain
-					// the router builds for the generic proxy
+					// The dispatch side crosses the same middleware chain
+					// the router builds for the /api/ catch-all
 					// (instrumented + key gate), so correlation echo,
 					// deprecation headers, and lane filing match the
-					// production relay path exactly.
+					// production dispatch path exactly.
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
@@ -149,10 +151,10 @@ func TestD6TerminatedMatchesRelayByteForByte(t *testing.T) {
 // obligation: the finding reads consult suppression state only inside
 // reader-store SQL — FindingFilter SuppressionState/IncludeSuppressed
 // and the reconciliation provider-state/reconciliation-status filters
-// — never via the mutation port. The native lane must forward those
-// filter queries to the core untouched, so the split (reads native,
-// suppressions row relayed via SuppressionAdmission) is proven and not
-// merely asserted.
+// — never via the mutation port. The terminated lane answers the local
+// 503 with those filter queries carried intact on the request line and
+// zero core contact, so the split (reads local, suppressions row kept
+// out of the read path) is proven and not merely asserted.
 func TestD6SuppressionFiltersForwarded(t *testing.T) {
 	t.Parallel()
 

@@ -5,7 +5,7 @@ satellite `eshu-hq/eshu-api#100`, D13 tracker
 `eshu-hq/eshu#10491`). The wave table lives in `api/w8a_wave.go`;
 the serving contract in `api/w8a_terminate.go`; the router
 registration in `api/router.go` (`registerW8aWave`, ahead of the
-generic proxy). The Compare POST (`POST
+/api/ dispatch catch-all). The Compare POST (`POST
 /api/v0/compare/environments`) is NOT in this wave: it terminated in
 its gap-04 lane and W8a only re-verifies it (see
 `contracts/compare-termination.md`).
@@ -117,8 +117,7 @@ written 503 (no forward model remains).
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte` (pre-P8 name),
-`TestFindingsOnStillRequiresACoreOrigin` (inverted pre-P8 name; the body
-pins the origin-free local 200), `TestFindingsGraphGate`;
+`TestFindingsOnOriginFreeLocal200`, `TestFindingsGraphGate`;
 for the four list reads `TestZeroCore_SecretsIAMClaims`,
 `TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
 `TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
@@ -229,8 +228,7 @@ behind the untouched `w8aReadGate`:
   (pre-P8 name),
   `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
   `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
-  `TestStatusAnswerNarrationOnNoCoreOrigin503` (inverted pre-P8 name;
-  the body pins the origin-free local 200),
+  `TestStatusAnswerNarrationOriginFreeLocal200`,
   `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
   `TestStatusAnswerNarrationOnGateMatrix`,
   `TestStatusAnswerNarrationOnDenyBranchShapePinned`,
@@ -299,7 +297,7 @@ per-route reasons — each terminated in its own lane or on the
 catch-all local 503; post-P8 nothing stays relay. (`GET /api/v0/iac/resources`
 terminated natively in the W3 lane on its supplemental SearchActive
 pin — see `contracts/iac-read-admission.md`.) The G-a absorption is
-pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
+pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The terminated leg
 (`serveW8aTerminated`) does no direct-store serving (no
 `*WithReadStore`/`*WithQueryer` satisfier): since ADR-0002 Phase P8
 (`#818`) it fails closed with the locally written 503 and holds no

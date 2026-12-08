@@ -25,7 +25,7 @@ snapshot store is `internal/storage/postgres` `StatusStore`.
 
 | Issue | Operation | Store class | Semantics |
 |---|---|---|---|
-| #282 | GET status/answer-narration | handler `NarrationPosture` func (zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`; core-side only on flag-OFF forward) | read — **W8a (landed)** via `coreserve.BuildAsk` `NarrationPosture` export (`v0.9.0+`) |
+| #282 | GET status/answer-narration | handler `NarrationPosture` func (zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`; the terminated local 503 with the flag off) | read — **W8a (landed)** via `coreserve.BuildAsk` `NarrationPosture` export (`v0.9.0+`) |
 | #283 | GET status/collector-readiness (+ collector-readiness alias) | PostgreSQL | read |
 | #284 | GET status/collectors (+ collectors alias) | PostgreSQL | read |
 | #285 | GET status/freshness-causality | PostgreSQL | read |
@@ -46,17 +46,17 @@ switch on both waves (`d6WaveTerminal` exists for supply-chain;
 `w8aWaveTerminal` was added in PR0 and now flips all three W8a status
 leaves — #286 in PR4, #287 in PR5, and #282 in the W8a answer-narration
 leaf, where `NarrationPosture` runs locally with zero PG/Graph handles
-when `ESHU_API_STATUS_COMPUTE=1` and stays core-side only on the
-flag-OFF forward).
+when `ESHU_API_STATUS_COMPUTE=1` and answers the terminated local 503
+with the flag off (`serveW8aTerminated`, zero core contact)).
 
 Auth classes (all 13, current D6/W8a record): shared-key
 (AllScopes) terminates on the native lane; scoped token, OIDC
-bearer, and browser-session cookie callers relay explicitly and are
-core-judged; credential-less and junk-cookie callers get the dest
-401 with zero core contact. Local compute must preserve the full
-matrix, including denial behavior, per ADR-0002 P5. The compute
-claim covers the shared-key class only, exactly as on the
-supply-chain lane.
+bearer, and browser-session cookie callers fail closed locally at the
+wave gate (the gate 401, zero core contact); credential-less and
+junk-cookie callers get the dest 401 with zero core contact. Local
+compute must preserve the full matrix, including denial behavior, per
+ADR-0002 P5. The compute claim covers the shared-key class only,
+exactly as on the supply-chain lane.
 
 Consistency: every status read is an eventual read over
 reducer/coordinator-materialized aggregates with no
@@ -102,10 +102,12 @@ pool in `internal/statusread`.
 Arbiter rulings for this lane (binding, recorded on the drive):
 
 - One flag: `ESHU_API_STATUS_COMPUTE`. OFF (default) is
-  byte-identical `forwardToCore` — the rollback inverse. ON never
-  forwards and never surfaces the library's DB-nil 500: a
-  store-backed route whose store is not ready answers the lane's
-  local 503 before the library is touched.
+  `serveW8aTerminated` — the terminated local 503 with zero core
+  contact (post-P8 there is no forward transport; unsetting the
+  flag is the rollback inverse). ON never forwards and never
+  surfaces the library's DB-nil 500: a store-backed route whose
+  store is not ready answers the lane's local 503 before the
+  library is touched.
 - Own reader pool: `internal/statusread`, env
   `ESHU_API_STATUS_READ_DSN` / `ESHU_API_STATUS_READ_MAX_CONNS`,
   pool label `status_read`, suggested role `eshu_api_status_read`,
@@ -192,7 +194,7 @@ shares the pilot's snapshot selection and grant set), then #286 on
 the W8a switch, then #287/#288 in PR5 behind the graph adapter.
 #282 landed once coreserve exported `BuildAsk` / `NarrationPosture`
 (`v0.9.0+`), with zero PG/Graph handles (`needsStore=false`,
-`needsGraph=false`; core-side only on flag-OFF forward). Grant rows
+`needsGraph=false`; the terminated local 503 with the flag off). Grant rows
 are added per leaf as each leaf's store SQL is opened; no grant is
 widened ahead of its leaf.
 
@@ -753,14 +755,15 @@ route keeps its frozen `w8aWave` entry and the untouched
 `w8aReadGate`, and its terminal swaps through
 `w8aWaveTerminal` behind the same `ESHU_API_STATUS_COMPUTE`
 flag. The shared-key class serves locally; foreign classes
-keep the W8a explicit relay (`w8aRelayExplicit`), credential-
-less and junk-cookie callers keep the dest 401, and flag OFF
-is the byte-identical `serveW8aTerminated` forward. The other
+fail closed locally at `w8aReadGate` (the gate 401, zero core
+contact), credential-less and junk-cookie callers keep the
+dest 401, and flag OFF is the terminated local 503
+(`serveW8aTerminated`, zero core contact). The other
 two W8a status routes did not move in PR4: #287 hosted-readiness
 landed in PR5 behind the graph adapter, and #282 answer-narration has
 since landed on `w8aWaveTerminal` with `NarrationPosture` wired at boot
-(zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`, core-side only
-on the flag-OFF forward).
+(zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`, the terminated
+local 503 with the flag off).
 
 ### #286 governance
 
@@ -931,8 +934,9 @@ records the executed outcome. These are the final two leaves:
 `w8aWaveTerminal` behind the same flag; #288's two spellings
 keep their frozen `d6Wave` entries and swap through
 `d6WaveTerminal`. The shared-key class serves locally;
-foreign classes keep each lane's explicit relay, and flag OFF
-is the byte-identical forward.
+foreign classes fail closed locally at each lane's wave gate
+(`w8aReadGate`/`d6ReadGate`: the gate 401, zero core contact),
+and flag OFF is the terminated local 503 (zero core contact).
 
 Pre-edit gate (recorded): the entry point is
 `cmd/eshu-api` `server.build()` (`boot.go`), which runs the
@@ -1096,7 +1100,8 @@ different byte string from H1) and its
 `allowed_repository_ids` / `allowed_scope_ids` /
 `scope_grant_N` parameters — is unreachable on this lane.
 Foreign credential classes never reach the local terminal
-at all: the D6 gate relays them to core. This is proven,
+at all: the D6 gate fails them closed (the gate 401, zero
+core contact). This is proven,
 not assumed: the adapter refuses the scoped byte string and
 its parameter shapes in unit tests, and the live proof wraps
 the reference mux's graph with a recorder and asserts every
@@ -1364,9 +1369,10 @@ alongside `#286` governance and `#287` hosted-readiness.
   `w8aWaveTerminal` behind `ESHU_API_STATUS_COMPUTE` with
   `needsStore=false` and `needsGraph=false`: zero reader pools opened,
   zero `poolbudget` terms, zero grant rows added. Flag OFF keeps
-  `serveW8aTerminated` (core-side forward) byte for byte; foreign
-  credential classes keep `w8aReadGate`'s explicit relay; shared-key
-  class serves locally.
+  `serveW8aTerminated` (the terminated local 503, zero core contact);
+  foreign credential classes fail closed locally at `w8aReadGate` (the
+  gate 401, zero core contact); the shared-key class serves locally
+  with the flag on.
 
 ### Proofs (executed)
 
@@ -1374,7 +1380,7 @@ alongside `#286` governance and `#287` hosted-readiness.
   (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`,
   `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
   `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
-  `TestStatusAnswerNarrationOnNoCoreOrigin503`,
+  `TestStatusAnswerNarrationOriginFreeLocal200`,
   `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
   `TestStatusAnswerNarrationOnGateMatrix`,
   `TestStatusAnswerNarrationOnDenyBranchShapePinned`, and static AST

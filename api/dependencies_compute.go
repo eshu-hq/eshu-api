@@ -26,21 +26,22 @@ import (
 // graphread QueryRunner (zero PostgreSQL pools, zero core-origin HTTP
 // calls). ON never falls back to core: a missing library or an unready
 // graph answers the local 503 before the library is touched. Foreign
-// credential classes (scoped Bearer, OIDC, session cookie) still relay
-// explicitly through w8bNarrowReadGate; credential-less and junk-cookie
-// callers keep the standing dest 401 with zero core contact.
+// credential classes (scoped Bearer, OIDC, session cookie) fail closed
+// locally at w8bNarrowReadGate (the gate 401, zero core contact);
+// credential-less and junk-cookie callers keep the standing dest 401
+// with zero core contact.
 
 // DependenciesComputeEnvVar is the dependencies compute flag. Read once
 // at boot by cmd/eshu-api; unset or any value other than "1" or "true"
-// (trimmed, case-insensitive) keeps GET /api/v0/dependencies on its core
-// forward. Rollback is unsetting this flag, with no data migration.
+// (trimmed, case-insensitive) keeps GET /api/v0/dependencies on its
+// terminated local 503. Rollback is unsetting this flag, with no data migration.
 const DependenciesComputeEnvVar = "ESHU_API_DEPENDENCIES_COMPUTE"
 
 // dependenciesPath is the W8b-narrow wave path claimed by #212.
 const dependenciesPath = "/api/v0/dependencies"
 
 // DependenciesRequestBudget bounds one local dependencies library call
-// end to end. It equals the relay dispatch timeout and stays under the
+// end to end. It equals dispatchTimeout and stays under the
 // server write timeout (45 s); the handler and graphread QueryRunner each
 // enforce their own 10 s Cypher timeout inside it.
 const DependenciesRequestBudget = 30 * time.Second
@@ -53,7 +54,8 @@ const dependenciesBudgetRetryAfter = "1"
 const dependenciesBudgetMessage = "eshu-api: the dependencies compute library did not answer within the request budget; retry"
 
 // dependenciesLane is the dependencies compute lane state held on Server.
-// The zero value is off: the core forward, byte for byte.
+// The zero value is off: serveW8bNarrowTerminated (the terminated local
+// 503).
 type dependenciesLane struct {
 	// compute is the flag. Default off.
 	compute bool
@@ -95,7 +97,7 @@ func (s *Server) dependenciesRequestBudget() time.Duration {
 
 // WithDependenciesCompute switches the dependencies compute flag on this
 // server and returns the server for chaining. Default (zero value) is
-// off: the core forward, byte for byte.
+// off: serveW8bNarrowTerminated (the terminated local 503).
 func (s *Server) WithDependenciesCompute(on bool) *Server {
 	s.dependencies.compute = on
 	return s
@@ -129,9 +131,10 @@ func (s *Server) WithDependenciesBudget(d time.Duration) *Server {
 }
 
 // serveDependenciesRouted is the flag switch for GET /api/v0/dependencies:
-// OFF serves the W8b-narrow core forward untouched; ON serves the local
-// lane. The two branches stay textually separate so the zero-core census
-// can certify serveDependenciesLocal core-free while OFF keeps its forward.
+// OFF serves serveW8bNarrowTerminated (the terminated local 503); ON
+// serves the local lane. The two branches stay textually separate so the
+// zero-core census can certify serveDependenciesLocal core-free while
+// OFF keeps its terminated reader.
 func (s *Server) serveDependenciesRouted(w http.ResponseWriter, r *http.Request) {
 	if s.dependencies.compute {
 		s.serveDependenciesLocal(w, r)
@@ -149,9 +152,10 @@ func (s *Server) serveDependenciesLocal(w http.ResponseWriter, r *http.Request) 
 // serveDependenciesLocalAs is the testable core of the dependencies local
 // lane; allScopes is the resolved caller scope (always true behind
 // w8bNarrowReadGate today). Order mirrors serveW8bNarrowTerminatedAs and
-// sibling local lanes: unconfigured origin, W8b-narrow family authorizer,
-// readiness gate (library non-nil and graphReady), then library under the
-// request budget. The dispatch outcome is filed from the answer written.
+// sibling local lanes: W8b-narrow family authorizer (skipped under
+// unifiedAuth, which judges locally), readiness gate (library non-nil
+// and graphReady), then library under the request budget. The dispatch
+// outcome is filed from the answer written.
 func (s *Server) serveDependenciesLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
 	family := classifyFamily(r.URL.Path)

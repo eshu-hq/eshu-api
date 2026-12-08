@@ -11,8 +11,8 @@ import "net/http"
 // infra rows delegating to waveComputeTerminal); the evidence,
 // investigation_workflows, and playbooks families dispatch Wave compute
 // routes through waveComputeTerminal (leaving non-target rows on
-// serveD4Terminated); every other D4 row keeps the untouched core
-// forward (serveD4Terminated).
+// serveD4Terminated); every other D4 row keeps serveD4Terminated (the
+// terminated local 503).
 func (s *Server) d4FamilyTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Family {
 	case "cicd":

@@ -4,11 +4,11 @@ Satellite termination of the 15 W8b-narrow reads (Refs
 `eshu-hq/eshu#9669`, satellite `eshu-hq/eshu-api#101`). The wave table
 lives in `api/w8bnarrow_wave.go`; the serving contract in
 `api/w8bnarrow_terminate.go`; the router registration in
-`api/router.go` (`registerW8bNarrowWave`, ahead of the generic
-proxy). The scope-honesty label rides this record: the dest
-authorizer covers the shared-key (AllScopes) identity only, and core
-re-judges every forwarded call as backstop (tenant scope, permission
-catalog, governance mode — where the live 403s come from).
+`api/router.go` (`registerW8bNarrowWave`, ahead of the /api/
+dispatch catch-all). The scope-honesty label rides this record: the dest
+authorizer covers the shared-key (AllScopes) identity only; no
+forwarded call exists post-P8, so there is no backstop re-judging —
+denials are dest-synthesized (the gate 401, the family 403).
 
 ## Pins
 
@@ -44,7 +44,7 @@ whole never authorizes terminating routes beyond the 15: the
 unconsumed pin methods on these routes (none — every pinned read is
 exercised by its route) stay disclosed per pin record.
 
-## Explicitly OUT (stay on the relay)
+## Explicitly OUT (outside this lane's 15)
 
 - The 2 drift routes (`POST /api/v0/cloud/runtime-drift/findings`,
   `GET /api/v0/investigations/drift/packet`) already terminated in
@@ -57,10 +57,10 @@ exercised by its route) stay disclosed per pin record.
   terminated in the Wave-1b lane on the `ComponentExtensionReadAdmission v0`
   pin (see `contracts/component-extension-termination.md`).
   The TODO(w8b-followup) above is done.
-- The 6 no-port routes rode the generic relay — each named an
-  owed item. Four terminated in the G2 lane
+- The 6 no-port routes rode the generic relay pre-P8 — each named
+  an owed item. Four terminated in the G2 lane
   (api/g2_wave.go, contracts/g2-wave.md); the readiness pair below
-  stays on the relay:
+  takes the dispatch catch-all local 503 (no relay leg exists post-P8):
   - TODO(w8b-followup): readiness x2 (`GET
     /api/v0/collector-readiness`, `GET
     /api/v0/status/collector-readiness`) — owed: a readiness
@@ -106,7 +106,8 @@ QueryProfile are handler behavior OUT of every pin.
 Fifteen of the 15 W8b-narrow routes carry dark, flag-gated local compute paths
 dispatched via `w8bNarrowWaveTerminal` (default OFF; OFF keeps the
 terminated local 503 post-P8 — there is no versioned forward transport
-anymore — and foreign credential classes still relay even when ON):
+anymore — and foreign credential classes fail closed locally at
+`w8bNarrowReadGate` even when ON):
 
 - Direct switch overrides (2):
   - `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
@@ -114,22 +115,27 @@ anymore — and foreign credential classes still relay even when ON):
 - Dark local-compute opt-ins (3, detailed below): `GET /api/v0/dependencies` (`#212`), `GET /api/v0/graph/entities` (`#229`), and `GET /api/v0/codeowners/ownership` (`#205`).
 - Shared `waveComputeTerminal` lanes (10, detailed below): `POST /api/v0/runtime-declarations/query` (`#440`), `GET /api/v0/kubernetes/correlations` (`#244`), `GET /api/v0/observability/coverage/correlations` (`#246`), `GET /api/v0/incidents/{incident_id}/context` (`#233`), `GET /api/v0/cloud/inventory` (`#202`, `ESHU_API_CLOUD_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`), `GET /api/v0/cloud/ssm-host-inventory` (`#204`, `ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`), `GET /api/v0/images` (`#231`, `ESHU_API_IMAGES_COMPUTE`, `cmd/eshu-api/images_boot.go`, Neo4j-only via `graphread.QueryRunner`, `docs/decisions/images-census.md`), `GET /api/v0/images/tag-history` (`#232`, `ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`, `cmd/eshu-api/images_boot.go`, Neo4j-only via `graphread.QueryRunner`, `docs/decisions/images-census.md`), `GET /api/v0/semantic/code-hints` (`#274`, `ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE`, `cmd/eshu-api/semantic_boot.go`, reusing `b.findingsReader` at `+0` grants / `+0` `poolbudget`, `docs/decisions/semantic-census.md`), and `GET /api/v0/semantic/documentation-observations` (`#275`, `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE`, `cmd/eshu-api/semantic_boot.go`, reusing `b.findingsReader` at `+0` grants / `+0` `poolbudget`, `docs/decisions/semantic-census.md`).
 
-## Relay posture
+## Relay posture (post-P8: no relay leg)
 
 Shared-key callers terminate on the native lane; foreign credential
-classes (scoped token, OIDC bearer, session cookie) relay explicitly
-on the relay lane so core judges them; credential-less callers — and
-junk-cookie carriers — keep the standing dest 401 with zero core
-contact. On the terminated path (post-P8 there is no core-forward path),
-the only dest-synthesized errors on
-the terminated path are the gate 401, the future-resolver family 403,
-and the permanent local 503 when no core origin is configured (never
+classes (scoped token, OIDC bearer, session cookie) fail closed
+locally at `w8bNarrowReadGate` with zero core contact — `unifiedAuth`
+ON judges them locally through `coreserve.WrapCoreAuth`
+(`api/unified_auth.go:170-180`), OFF falls back to legacy
+`RequireAuth`; `viaRelay` survives only as the telemetry lane label
+on the dispatch local-503 fallback (`api/dispatch.go:42`).
+Credential-less callers — and junk-cookie carriers — keep the standing
+dest 401 with zero core contact. On the terminated path the only
+dest-synthesized errors are the gate 401, the future-resolver family
+403, and the permanent local 503 (no local compute lane wired, never
 Retry-After); an opted-in local-compute lane additionally synthesizes a
 local not-configured 503 when its backend is unready and a
 `Retry-After: 1` 503 when the per-request library budget expires without
-a response. Rollback is revert-to-relay: remove the
-`registerW8bNarrowWave` call and the 15 routes return to the generic
-relay behind RequireAuth.
+a response. Rollback: unsetting the compute flag returns the route to
+the terminated local 503; removing `registerW8bNarrowWave` returns all
+15 to the /api/ dispatch catch-all local 503 behind RequireAuth —
+never to a generic relay, which no longer exists (`api/dispatch.go:40`,
+`api/server.go:21-22`).
 
 ## Dark local-compute opt-ins
 
@@ -147,18 +153,21 @@ there is no core forward):
   delta). Flag ON serves shared-key callers locally via the pinned
   `coreserve` mux (or answers local 503 when unready, never falling back
   to core); `w8bNarrowReadGate` stays untouched so foreign credentials
-  still relay explicitly and unauthenticated callers still receive the
-  standing dest 401. Rollback is unsetting
-  `ESHU_API_DEPENDENCIES_COMPUTE`.
+  fail closed locally (the gate 401) and unauthenticated callers still
+  receive the standing dest 401. The readiness gate is
+  `library != nil && graphReady` (`api/dependencies_compute.go:171`).
+  Rollback is unsetting `ESHU_API_DEPENDENCIES_COMPUTE`.
 - **`GET /api/v0/graph/entities`** (`eshu-hq/eshu-api#229`,
   `ESHU_API_GRAPH_ENTITIES_COMPUTE`, default OFF): implemented in
   `api/graph_entities_compute.go` and wired in
   `cmd/eshu-api/graph_entities_boot.go` over the shared Neo4j
   `internal/graphread` runtime (`DB: nil`, zero PG, zero `poolbudget`
   delta, 30 s end-to-end request budget, fail-closed local 503 when
-  unconfigured or `!graphReady`); foreign credential classes continue to
-  relay explicitly on `viaRelay` and credential-less / junk-cookie callers
-  keep the standing dest 401. Rollback is unsetting
+  unconfigured or `!graphReady`); foreign credential classes fail
+  closed locally at `w8bNarrowReadGate` (the gate 401) and
+  credential-less / junk-cookie callers keep the standing dest 401.
+  The readiness gate is `library != nil && graphReady`
+  (`api/graph_entities_compute.go:182`). Rollback is unsetting
   `ESHU_API_GRAPH_ENTITIES_COMPUTE`.
 - **`GET /api/v0/codeowners/ownership`** (`eshu-hq/eshu-api#205`,
   `ESHU_API_CODEOWNERS_COMPUTE`, default OFF; Option 3A recorded in
@@ -171,12 +180,14 @@ there is no core forward):
   `poolbudget` term `67 -> 69 <= 124`, ahead of the 22nd and final
   compare reader term `69 -> 71 <= 124`, 53 spare, 894 of 1000 on 1+1
   replicas, 965 of 1000 on 2+1 replicas). Flag ON enforces
-  mandatory dual-store readiness (`s.core != nil && library != nil &&
-  graphReady && dbReady`), answering dest local `503` (no `Retry-After`)
-  whenever either store or the core origin is unready, and bounds each
-  local library call to the 30 s `CodeownersRequestBudget` (`Retry-After:
-  1` on silent expiry). Foreign credential classes keep relaying
-  explicitly on `viaRelay`. Rollback is unsetting
+  mandatory dual-store readiness (`library != nil && graphReady &&
+  dbReady`, `api/codeowners_compute.go:166`), answering dest local
+  `503` (no `Retry-After`) whenever either store is unready, and bounds
+  each local library call to the 30 s `CodeownersRequestBudget`
+  (`Retry-After: 1` on silent expiry). Foreign credential classes fail
+  closed locally at `w8bNarrowReadGate` (the gate 401); `viaRelay`
+  survives only as the telemetry lane label on the dispatch local-503
+  fallback (`api/dispatch.go:42`). Rollback is unsetting
   `ESHU_API_CODEOWNERS_COMPUTE`.
 
 With every compute flag at its default OFF state, all 15 frozen wave

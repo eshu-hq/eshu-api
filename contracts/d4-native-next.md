@@ -152,8 +152,7 @@ Proofs, in `api/`:
 `TestServeD4TerminatedIgnoresDocumentationPatterns`,
 `TestDocumentationSwitchLeavesOtherD4FamiliesForwarding` (pre-P8 name),
 `TestDocumentationFlagOffForwardsByteForByte` (pre-P8 name),
-`TestFindingsOnStillRequiresACoreOrigin` (inverted pre-P8 name; the body
-pins the origin-free local 200),
+`TestFindingsOnOriginFreeLocal200`,
 `TestDocumentationNotReadyNeverRelays`,
 `TestDocumentationDispatchOutcomes`,
 `TestZeroCore_DocumentationClaims`, `TestDocumentationProofRead`,

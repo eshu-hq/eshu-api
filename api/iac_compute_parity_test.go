@@ -6,8 +6,9 @@ package api
 // IaC differential parity (eshu-hq/eshu-api#230, #411–#414; census
 // docs/decisions/iac-census.md "Differential request set"): each
 // flipped route's flag-ON answer must be byte-identical to the pinned
-// coreserve library mux served standalone and to the flag-OFF answer
-// relayed from a core origin running that same mux, with and without
+// coreserve library mux served standalone; the flag-OFF leg answers
+// the terminated local 503 (no core origin is contacted — the runner's
+// coreHits counter pins zero hits), with and without
 // the envelope Accept. The set covers success (every resources kind,
 // limit edge, filter, cursor, and facets over the ready and not-ready
 // read model), the empty page, every census 400, the slash twins and
@@ -79,9 +80,9 @@ type iacParityProbe struct {
 }
 
 // runIaCDifferential runs both byte-parity legs over library: ON vs the
-// standalone library mux, and OFF forward vs ON through a core origin
-// running the same mux. Every ON answer is local (no relay lane exists
-// on these routes).
+// standalone library mux, and the OFF terminated-503 leg vs ON through
+// the same mux with zero core-origin hits. Every ON answer is local (no
+// relay lane exists on these routes).
 func runIaCDifferential(t *testing.T, label string, library http.Handler, inputs []iacRequest) {
 	t.Helper()
 	srv, handler, _ := iacServer(t, library, true, true)
