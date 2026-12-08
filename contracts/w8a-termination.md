@@ -5,7 +5,7 @@ satellite `eshu-hq/eshu-api#100`, D13 tracker
 `eshu-hq/eshu#10491`). The wave table lives in `api/w8a_wave.go`;
 the serving contract in `api/w8a_terminate.go`; the router
 registration in `api/router.go` (`registerW8aWave`, ahead of the
-generic proxy). The Compare POST (`POST
+/api/ dispatch catch-all). The Compare POST (`POST
 /api/v0/compare/environments`) is NOT in this wave: it terminated in
 its gap-04 lane and W8a only re-verifies it (see
 `contracts/compare-termination.md`).

@@ -4,8 +4,8 @@ Satellite termination of the 15 W8b-narrow reads (Refs
 `eshu-hq/eshu#9669`, satellite `eshu-hq/eshu-api#101`). The wave table
 lives in `api/w8bnarrow_wave.go`; the serving contract in
 `api/w8bnarrow_terminate.go`; the router registration in
-`api/router.go` (`registerW8bNarrowWave`, ahead of the generic
-proxy). The scope-honesty label rides this record: the dest
+`api/router.go` (`registerW8bNarrowWave`, ahead of the /api/
+dispatch catch-all). The scope-honesty label rides this record: the dest
 authorizer covers the shared-key (AllScopes) identity only; no
 forwarded call exists post-P8, so there is no backstop re-judging —
 denials are dest-synthesized (the gate 401, the family 403).

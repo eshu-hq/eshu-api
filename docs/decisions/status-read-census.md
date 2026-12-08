@@ -102,10 +102,12 @@ pool in `internal/statusread`.
 Arbiter rulings for this lane (binding, recorded on the drive):
 
 - One flag: `ESHU_API_STATUS_COMPUTE`. OFF (default) is
-  byte-identical `forwardToCore` — the rollback inverse. ON never
-  forwards and never surfaces the library's DB-nil 500: a
-  store-backed route whose store is not ready answers the lane's
-  local 503 before the library is touched.
+  `serveW8aTerminated` — the terminated local 503 with zero core
+  contact (post-P8 there is no forward transport; unsetting the
+  flag is the rollback inverse). ON never forwards and never
+  surfaces the library's DB-nil 500: a store-backed route whose
+  store is not ready answers the lane's local 503 before the
+  library is touched.
 - Own reader pool: `internal/statusread`, env
   `ESHU_API_STATUS_READ_DSN` / `ESHU_API_STATUS_READ_MAX_CONNS`,
   pool label `status_read`, suggested role `eshu_api_status_read`,
