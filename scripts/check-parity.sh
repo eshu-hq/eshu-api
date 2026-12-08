@@ -76,8 +76,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # security-alert supports drain (#12346), Cloudflare collector/fact/edge
 # registration (#12336), and delta-union fact-rows cap refusal wording
 # (#12349); tag go/coreserve/v0.9.10 sits on eshu-hq/eshu 78eccdffaf, and
-# coreserve_want below holds the pinned version. The v0.9.10 closure
-# golden records +7 packages vs v0.9.9, 557 lines).
+# coreserve_want below holds the pinned version). The v0.9.10 closure
+# golden records +7 packages vs v0.9.9, 557 lines.
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
