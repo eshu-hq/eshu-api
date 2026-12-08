@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and cloud route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261207193737-b0ace498de8c
-// (coreserve v0.9.9).
+// github.com/eshu-hq/eshu/go v0.0.0-20261207234405-9f4dc03f254b
+// (coreserve v0.9.10).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_readback.go":                          "f23f1aec3913099927e664ea6aaa2287e47c60cbbfc7e3975d3af4dd113657cf",
 	"internal/query/cloud_inventory_read_model.go":                        "34d975ec702f6a455d30319ff2698ecbd51f7478005294721f2caedddd7a9277",
@@ -31,7 +31,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_runtime_drift.go":                               "f849bce5251f0eafcb7debc23735561ebe332ff3e5a20132206b605eb5c26d47",
 	"internal/query/cloud_runtime_drift_store.go":                         "dcd98be09300143838d7a0b668bb2da7fc576a1c093a250ee0390a92aca5ba65",
 	"internal/storage/postgres/cloud_runtime_drift_aggregate_findings.go": "b85a6700fe2dffdd98d7e4182937b1ccdd2e1e871632ff31705b234c45167ab2",
-	"internal/query/serve_router.go":                                      "1b7a0e5f00150a6f625f4f8da57b7e20683b8be65216560c5876d19fadcdd8b8",
+	"internal/query/serve_router.go":                                      "41c1b3f8e612e7ea36607d31af9fb16b7f4be490d78415f58bd3e0c523287166",
 	"internal/query/serve_adapters_core.go":                               "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":       "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":      "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -58,8 +58,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207193737-b0ace498de8c"
-	pinnedCoreserveVersion = "v0.9.9"
+	pinnedParentVersion    = "v0.0.0-20261207234405-9f4dc03f254b"
+	pinnedCoreserveVersion = "v0.9.10"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

@@ -166,3 +166,38 @@ func TestSpec_AdvisoryEvidenceDetailProjection(t *testing.T) {
 		t.Error("listAdvisoryEvidence 200 response schema missing detail property")
 	}
 }
+
+// TestSpec_ImpactKEVReachabilityContract pins the v0.9.10 / #12350
+// OpenAPI parameters (kev, reachability) across impact findings list,
+// count, and inventory.
+func TestSpec_ImpactKEVReachabilityContract(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	for _, path := range []string{
+		"/api/v0/supply-chain/impact/findings",
+		"/api/v0/supply-chain/impact/findings/count",
+		"/api/v0/supply-chain/impact/inventory",
+	} {
+		op := served[path].(map[string]any)["get"].(map[string]any)
+		params := op["parameters"].([]any)
+		byName := make(map[string]map[string]any, len(params))
+		for _, raw := range params {
+			p := raw.(map[string]any)
+			name, _ := p["name"].(string)
+			byName[name] = p
+		}
+		kev, ok := byName["kev"]
+		if !ok {
+			t.Errorf("%s missing query parameter kev", path)
+		} else if schema, _ := kev["schema"].(map[string]any); schema["type"] != "boolean" {
+			t.Errorf("%s kev type = %v, want boolean", path, schema["type"])
+		}
+		reach, ok := byName["reachability"]
+		if !ok {
+			t.Errorf("%s missing query parameter reachability", path)
+		} else if schema, _ := reach["schema"].(map[string]any); schema["type"] != "string" {
+			t.Errorf("%s reachability type = %v, want string", path, schema["type"])
+		}
+	}
+}

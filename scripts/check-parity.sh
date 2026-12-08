@@ -54,6 +54,7 @@ SRC_SHA_COMP_EXT="9bf29e5380e51e1c774122bfec22ab58898babd7"
 SRC_SHA_ROW7="901e44977c4ecdd8ce7203d8ac0e2ff299a91a80"
 SRC_SHA_DELTAUNION="725b5a8903da4888ef3926ef8a854af68d3b1702"
 SRC_SHA_V099="b0ace498de8c151045ab158a291a6fb1aaf901a6"
+SRC_SHA_V0910="9f4dc03f254bc5ebb96f37d06bbb9857d6ddebe5"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -64,17 +65,19 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.9 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.8 on parent b0ace498de8c with
-# 476 migrations (+1: 451), carrying advisory evidence detail projection
-# (#12312/#12331), winners composite index & findings read posture
-# (#12313/#12338), unscoped content search fast path (#12314/#12337,
-# ContentSearchReadAdmission v1), entity cloud_resource resolution
-# (#12315/#12334), delta_union LIMIT (#12328), CORRELATES_DEPLOYABLE_UNIT
-# relationship type (#12333), and security alert satellite envelope
-# decode (#12343); tag go/coreserve/v0.9.9 sits on eshu-hq/eshu
-# 9f4dc03f254b, and coreserve_want below holds the pinned version. The
-# v0.9.9 closure golden records +0 packages vs v0.9.8, 550 lines).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.10 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.9 on parent 9f4dc03f254b with
+# 477 migrations (+1: 452_terraform_catalog_declarations.sql), carrying
+# CloudResource index-ordered prefix seeks & n.uid STARTS WITH (#12363),
+# KEV and reachability rank filters (#12350), NVD CPE-to-Maven/SSM bridge
+# & Java EOL catalog (#12348), AWS image-reference deployment evidence in
+# GroupedInventoryByEnvironment (#12347), Terraform provider/module catalog
+# declarations (#12342), Ansible/Packer runtime extraction (#12345), scoped
+# security-alert supports drain (#12346), Cloudflare collector/fact/edge
+# registration (#12336), and delta-union fact-rows cap refusal wording
+# (#12349); tag go/coreserve/v0.9.10 sits on eshu-hq/eshu 78eccdffaf, and
+# coreserve_want below holds the pinned version. The v0.9.10 closure
+# golden records +7 packages vs v0.9.9, 557 lines).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -90,8 +93,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.9"
-  local closure_golden="scripts/coreserve-v0.9.9-closure.txt"
+  local coreserve_want="v0.9.10"
+  local closure_golden="scripts/coreserve-v0.9.10-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -957,9 +960,9 @@ check_file_at "$SRC_SHA_GAP02" "go/internal/query/admin/shared_projection_tuning
   "contracts/upstream/shared_projection_tuning_report_read_admission_contract_test.go" \
   "ef5b390bf4885124d246fefdeaa651f8a653ce6989a7785fa5952df635c541c4"
 
-check_file_at "$SRC_SHA_GAP02" "go/internal/query/openapi/paths/status/delta_union_completeness.go" \
+check_file_at "$SRC_SHA_V0910" "go/internal/query/openapi/paths/status/delta_union_completeness.go" \
   "openapi/paths/status/delta_union_completeness.go" \
-  "c6bfd5a9c663d3c584ecb247798e1407ceb729531d4d5a61098d9114dd582520"
+  "f82efea46d4ab20a0d8d2c249f2be873627e966d19508adbda8b682bfc0e7cda"
 
 check_file_at "$SRC_SHA_GAP02" "go/internal/query/openapi/paths/status/reindex_progress.go" \
   "openapi/paths/status/reindex_progress.go" \
@@ -1373,9 +1376,9 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/contai
   "openapi/paths/supply/chain/container_image_identity_aggregate.go" \
   "457eaadc8b6c325b96bb399610577c2145fd7d77ba4e9902b8286f71b7b07600"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/impact_aggregate.go" \
+check_file_at "$SRC_SHA_V0910" "go/internal/query/openapi/paths/supply/chain/impact_aggregate.go" \
   "openapi/paths/supply/chain/impact_aggregate.go" \
-  "9bcd0f907ab0012d86a79ee1a82339c16fd39a2535dec58d138cf625e61fec21"
+  "e513259b6b47a357328f43b6cde2d70878922294f4b74b0d73d47adff7c6ea73"
 
 check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/sbom_attestations.go" \
   "openapi/paths/supply/chain/sbom_attestations.go" \
@@ -1422,10 +1425,14 @@ check_fragment_subset_named_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/su
   "7b64a8ce69cc2802157303f1fd50a2914a5cd2c9693743368da0889639852f3e" \
   "ImpactExplain"
 
-check_fragment_subset_named_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/impact_findings.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0910" "go/internal/query/openapi/paths/supply/chain/impact_findings.go" \
   "openapi/paths/supply/chain/impact_findings.go" \
-  "0b0adcf656d2d14b8c470c3e46511d3e8d800a74dde92e68c4ffdde7278dce67" \
+  "9390637913cf0681d4a0b4ebf5f856e7a1d85aba6c7755ee4e8a29569b6ead25" \
   "ImpactFindings"
+
+check_file_at "$SRC_SHA_V0910" "go/internal/query/openapi/paths/supply/chain/readiness_envelope.go" \
+  "openapi/paths/supply/chain/readiness_envelope.go" \
+  "e61408b3e20b13aff72d95b7b3273a22817ee34ade6e02a299bd077f9c4d320a"
 
 check_d6_components_at() {
   local fail=0

@@ -15,15 +15,15 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and the lane's execution rest on, at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261207193737-b0ace498de8c,
-// coreserve v0.9.9 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261207234405-9f4dc03f254b,
+// coreserve v0.9.10 — both versions asserted in TestPinnedCensusSource):
 // the serve wiring (serve_router.go); every non-test file of the
 // manifest handler package (internal/query/manifest); the Postgres fact
 // store, SQL, delta-overlay, retention prune probe, and envelope scanner
 // legs; and the migrations defining the four census tables and delta
 // commit columns.
 var pinnedCensusSources = map[string]string{
-	"internal/query/serve_router.go":                                                             "1b7a0e5f00150a6f625f4f8da57b7e20683b8be65216560c5876d19fadcdd8b8",
+	"internal/query/serve_router.go":                                                             "41c1b3f8e612e7ea36607d31af9fb16b7f4be490d78415f58bd3e0c523287166",
 	"internal/query/manifest/capability.go":                                                      "f9830ce7dd601d469fb236f1a0b216ef3921f7e289b091b3718b027bf3900710",
 	"internal/query/manifest/doc.go":                                                             "768ad3c2ea15bc4a6c54c469a1a3d447d1cb524dee936631051cb812d4e112f0",
 	"internal/query/manifest/handler.go":                                                         "a88895021218b430f567a9eb6162420c355d8508d01a4aedcc788e8c19d9065a",
@@ -47,8 +47,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207193737-b0ace498de8c"
-	pinnedCoreserveVersion = "v0.9.9"
+	pinnedParentVersion    = "v0.0.0-20261207234405-9f4dc03f254b"
+	pinnedCoreserveVersion = "v0.9.10"
 )
 
 // TestPinnedCensusSource fails when the linked core module's manifest

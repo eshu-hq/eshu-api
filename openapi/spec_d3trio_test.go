@@ -4,6 +4,7 @@
 package openapi
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -48,6 +49,24 @@ func TestSpec_ServesD3TrioFamily(t *testing.T) {
 		}
 		if _, hasOpID := op["operationId"]; hasOpID {
 			t.Errorf("%s get carries operationId %v, want none (the pinned fragment has none)", path, op["operationId"])
+		}
+	}
+
+	deltaOp := served["/api/v0/admin/delta-union/completeness"].(map[string]any)["get"].(map[string]any)
+	if desc, _ := deltaOp["description"].(string); !strings.Contains(desc, "fact-rows cap") {
+		t.Errorf("/api/v0/admin/delta-union/completeness description missing fact-rows cap wording (#12349): %q", desc)
+	}
+	deltaResp200, _ := deltaOp["responses"].(map[string]any)["200"].(map[string]any)
+	deltaContent, _ := deltaResp200["content"].(map[string]any)
+	deltaJSON, _ := deltaContent["application/json"].(map[string]any)
+	deltaSchema, _ := deltaJSON["schema"].(map[string]any)
+	delta200Props, ok := deltaSchema["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("/api/v0/admin/delta-union/completeness 200 response missing properties schema")
+	}
+	for _, field := range []string{"repos", "mismatches"} {
+		if _, ok := delta200Props[field]; !ok {
+			t.Errorf("/api/v0/admin/delta-union/completeness 200 schema missing %q", field)
 		}
 	}
 
