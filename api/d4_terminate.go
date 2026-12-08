@@ -40,7 +40,7 @@ import "net/http"
 // family 403). The false branch is the hookup
 // point for the day dest gains a scoped/session resolver; until then
 // it stays a plain deny (no invented reason codes, no audit
-// widening). One shared authorizer covers the forward terminal of all
+// widening). One shared authorizer covers the terminated leg of all
 // 45 D4 wave routes (a flag-on local terminal judges with its own
 // lane's identical rule): they share the shared-key trust root until
 // D8 resolves per-class handling, and the contract record

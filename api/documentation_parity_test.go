@@ -240,10 +240,10 @@ func TestDocumentationBudgetExpiresInPostgresLeg(t *testing.T) {
 	}
 }
 
-// TestDocumentationParityRelayClasses pins the relay classes: a
-// non-key Bearer and a session cookie relay on both legs (the library
-// behind the core origin judges them), so ON-relay bytes equal
-// OFF-relay bytes and the local lane is never asked.
+// TestDocumentationParityRelayClasses (pre-P8 name) pins the foreign
+// classes: a non-key Bearer and a session cookie fail closed with 401
+// on both legs (OFF and ON), so ON bytes equal OFF bytes and the local
+// lane is never asked.
 func TestDocumentationParityRelayClasses(t *testing.T) {
 	t.Parallel()
 

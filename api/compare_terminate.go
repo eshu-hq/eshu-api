@@ -5,7 +5,7 @@ package api
 
 import "net/http"
 
-// Compare relay-leg termination engine (Refs eshu-hq/eshu#9669,
+// Compare terminated-leg termination engine (Refs eshu-hq/eshu#9669,
 // satellite eshu-hq/eshu-api#72, gap 04). The wave table lives in
 // compare_wave.go; this file owns the serving contract: the wave
 // gate and the terminated reader.

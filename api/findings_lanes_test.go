@@ -301,10 +301,10 @@ func TestFindingsDispatchOutcomes(t *testing.T) {
 	}
 }
 
-// TestFindingsFlagOffForwardsByteForByte is the flag-OFF control: a
-// ready library attached and every findings flag off, the shared-key
-// call still forwards to core exactly once and the library is never
-// touched.
+// TestFindingsFlagOffForwardsByteForByte (pre-P8 name) is the flag-OFF
+// control: a ready library attached and every findings flag off, the
+// shared-key call answers the terminated local 503 (reason
+// unconfigured, zero core hits) and the library is never touched.
 func TestFindingsFlagOffForwardsByteForByte(t *testing.T) {
 	t.Parallel()
 

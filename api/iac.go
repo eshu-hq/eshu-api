@@ -13,9 +13,11 @@ import "net/http"
 // it), and POST /api/v0/iac/dead cleared on the supplemental
 // IaCDeadContentAdmission v0 dual pin (eshu-hq/eshu#10642, recorded
 // beside them). Each route is registered explicitly inside RequireAuth,
-// ahead of the generic /api/ proxy, and forwards to the same core
-// route with the caller bytes intact. No IaC read rides the generic
-// relay now; the remaining IaC 5 ride W8a on the same pin.
+// ahead of the generic /api/ proxy, and terminates locally: flipped
+// patterns hand to their routed terminal (local library ON, iacForward
+// local 503 OFF) and every unflipped pattern terminates at iacForward
+// below (the local 503), so no IaC read leaves dest. The remaining
+// IaC 5 ride W8a on the same pin.
 const (
 	iacUnmanagedResourcesRoute            = "POST /api/v0/iac/unmanaged-resources"
 	iacManagementStatusRoute              = "POST /api/v0/iac/management-status"

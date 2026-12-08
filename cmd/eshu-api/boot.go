@@ -295,13 +295,15 @@ func (s *server) build() (*boot, error) {
 	// The relationship-story lane (#391) rides dark behind its own
 	// flag. ON serves locally through core's relationship-story
 	// mount built over the shared stores above
-	// (cmd/eshu-api/code_relationship_story_boot.go); OFF keeps the
-	// core forward and opens nothing further.
+	// (cmd/eshu-api/code_relationship_story_boot.go); OFF returns nil
+	// with no lane wired, so the routes fall through to the dispatch
+	// catch-all local 503, and opens nothing further.
 	if err := applyCodeRelationshipStoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// #375 complexity lane (dark): ON serves via core's mount over the
-	// shared graph + content reader; OFF keeps the core forward.
+	// shared graph + content reader; OFF returns nil with no lane wired,
+	// so the routes fall through to the dispatch catch-all local 503.
 	if err := applyCodeComplexityCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -349,7 +351,9 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #380 divergence-findings lane (dark): ON serves findings locally; OFF keeps the core forward.
+	// #380 divergence-findings lane (dark): ON serves findings locally; OFF
+	// returns nil with no lane wired, so the routes fall through to the
+	// dispatch catch-all local 503.
 	if err := applyCodeDivergenceFindingsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}

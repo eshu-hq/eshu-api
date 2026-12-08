@@ -297,7 +297,7 @@ per-route reasons — each terminated in its own lane or on the
 catch-all local 503; post-P8 nothing stays relay. (`GET /api/v0/iac/resources`
 terminated natively in the W3 lane on its supplemental SearchActive
 pin — see `contracts/iac-read-admission.md`.) The G-a absorption is
-pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
+pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The terminated leg
 (`serveW8aTerminated`) does no direct-store serving (no
 `*WithReadStore`/`*WithQueryer` satisfier): since ADR-0002 Phase P8
 (`#818`) it fails closed with the locally written 503 and holds no

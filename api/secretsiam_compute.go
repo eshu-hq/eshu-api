@@ -25,7 +25,7 @@ const (
 // secretsIAMTerminal is the secrets/IAM selector: one case per flipped
 // route, nil for every other path. The slash twins ride the same
 // terminal (registerW8aWave mounts them on the same handler) and the
-// library 404s them exactly as the core forward does.
+// library 404s them.
 func (s *Server) secretsIAMTerminal(path string) http.HandlerFunc {
 	switch path {
 	case secretsIAMIdentityTrustChainsPath:

@@ -25,7 +25,8 @@ import (
 var answerNarrationTargets = []string{"/api/v0/status/answer-narration", "/api/v1/status/answer-narration"}
 
 // TestStatusAnswerNarrationOffRollbackRelaysByteForByte pins the OFF
-// lane (the untouched W8a forward) and OFF rollback after ON.
+// lane (the terminated local 503 with zero core contact) and OFF
+// rollback after ON.
 func TestStatusAnswerNarrationOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
@@ -149,9 +150,9 @@ func TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503(t *testing.T) {
 }
 
 // TestStatusAnswerNarrationOnGateMatrix pins the untouched W8a gate:
-// foreign classes relay explicitly, credential-less and junk-cookie
-// callers get the dest 401 with zero core hits, and neither reaches the
-// library.
+// foreign classes fail closed locally (the gate 401 with zero core
+// hits), credential-less and junk-cookie callers get the dest 401
+// with zero core hits, and neither reaches the library.
 func TestStatusAnswerNarrationOnGateMatrix(t *testing.T) {
 	t.Parallel()
 

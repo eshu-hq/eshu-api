@@ -16,18 +16,18 @@ import (
 // openapi/spec_w8a_test.go; the record in
 // contracts/w8a-termination.md.
 //
-// Production binding (carried from the D0 shim proof via the D2-D6
-// waves): dest owns the route (caller gate, family authorizer,
-// response mapping) and calls the versioned core read API as its port
-// transport — bounded client, forwarded credential and negotiation
-// headers, no retry, no table/queue handles dest-side. Authz stays
-// atomic core-side: dest allows only the shared-key (AllScopes)
-// identity it can construct and core re-judges every forwarded call
-// as backstop (tenant scope, permission catalog, governance mode).
-// That binding is the forward terminal. The flag-on local terminals
-// (the three status rows, the five secrets/IAM GETs, terraform drift,
-// AWS runtime drift, and metrics timeseries, see registerW8aWave) run
-// core's library handlers inside eshu-api over dest handles instead.
+// Production binding (post-P8, ADR-0002 Phase P8 `#818`): dest owns
+// the route (caller gate, family authorizer, response mapping) and
+// answers locally — no versioned core read port, no forwarded
+// credential, no negotiation headers, and no core-side backstop
+// re-judging any call. The shared-key (AllScopes) class terminates on
+// the local terminal; credential classes dest cannot resolve fail
+// closed at the wave gate (the gate 401, zero core contact); and
+// credential-less callers keep the standing dest 401. That binding is
+// the terminated leg. The flag-on local terminals (the three status
+// rows, the five secrets/IAM GETs, terraform drift, AWS runtime
+// drift, and metrics timeseries, see registerW8aWave) run core's
+// library handlers inside eshu-api over dest handles instead.
 //
 // Transport pins (recorded byte-identical at the core HEAD
 // eshu-hq/eshu#e504e328a7, re-verified in-lane with zero drift since
@@ -56,11 +56,12 @@ import (
 // The answer-narration row clears on StatusReadAdmission v0 alone:
 // NarrationPosture is a handler func field, not a port — it is
 // dest-supplied via coreserve.BuildAsk on the flag-on local lane
-// (ESHU_API_STATUS_COMPUTE=1, zero PG/Graph handles) and rides
-// core-side only on the flag-off forward. The minting rule forbids
+// (ESHU_API_STATUS_COMPUTE=1, zero PG/Graph handles) and answers
+// serveW8aTerminated (the terminated local 503, zero core contact)
+// with the flag off. The minting rule forbids
 // inventing pins beyond these; the S3 external-principal grant leg
-// stays OUT of the secrets pin and blends core-side on the forwarded
-// call (with ESHU_API_SECRETS_IAM_COMPUTE on, the pinned library
+// stays OUT of the secrets pin and answers the terminated local 503
+// with the flag off (with ESHU_API_SECRETS_IAM_COMPUTE on, the pinned library
 // handler blends it over the dest graph adapter, still unpinned);
 // the suppressions mutation stays out via SuppressionAdmission;
 // Compare terminated in its gap-04 lane (see api/compare_wave.go).
@@ -68,8 +69,9 @@ import (
 // Scoping line (hard, from the pin contracts and the arbiter W8a
 // ruling): recording a pin whole never authorizes terminating routes
 // beyond these 16. The IaC legs outside the W3 IaC-6 slice, the
-// index-status Neo4j-count legs, and the impact packet stay relay
-// with the reason disclosed per route in the contract; unused pin
+// index-status Neo4j-count legs, and the impact packet terminate with
+// the reason disclosed per route in the contract (own lane or the
+// dispatch catch-all local 503 — post-P8 nothing stays relay); unused pin
 // methods (the IaC Run/Summary/Reachability trio on these routes)
 // stay unconsumed. (GET /api/v0/iac/resources terminated natively in
 // the W3 lane on its own supplemental pin; the two drift routes
@@ -79,15 +81,16 @@ import (
 // see api/code_graph_wave.go.)
 //
 // The route stays inside RequireAuth: the wave gate below answers
-// every credential shape (shared-key terminate, foreign-class relay,
-// credential-less 401), so no keyless caller gains a new public
+// every credential shape (shared-key terminate, foreign-class local
+// 401, credential-less 401), so no keyless caller gains a new public
 // surface here. There is no public carve-out in this lane — every
 // W8a read is an authed reader-port read.
 
 // W8a satellite serve kind. Every W8a route is wave-gated:
-// shared-key callers terminate, unresolvable credential classes
-// relay explicitly, credential-less callers (and junk-cookie
-// carriers) keep the standing dest 401.
+// shared-key callers terminate, unresolvable credential classes fail
+// closed locally at w8aReadGate (the gate 401, zero core contact),
+// and credential-less callers (and junk-cookie carriers) keep the
+// standing dest 401.
 const w8aServeGated = "gated"
 
 // w8aRoute is one frozen W8a wave entry: the exact cross-repo

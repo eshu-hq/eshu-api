@@ -26,14 +26,15 @@ import (
 // graphread QueryRunner (zero PostgreSQL pools, zero core-origin HTTP
 // calls). ON never falls back to core: a missing library or an unready
 // graph answers the local 503 before the library is touched. Foreign
-// credential classes (scoped Bearer, OIDC, session cookie) still relay
-// explicitly through w8bNarrowReadGate; credential-less and junk-cookie
-// callers keep the standing dest 401 with zero core contact.
+// credential classes (scoped Bearer, OIDC, session cookie) fail closed
+// locally at w8bNarrowReadGate (the gate 401, zero core contact);
+// credential-less and junk-cookie callers keep the standing dest 401
+// with zero core contact.
 
 // DependenciesComputeEnvVar is the dependencies compute flag. Read once
 // at boot by cmd/eshu-api; unset or any value other than "1" or "true"
-// (trimmed, case-insensitive) keeps GET /api/v0/dependencies on its core
-// forward. Rollback is unsetting this flag, with no data migration.
+// (trimmed, case-insensitive) keeps GET /api/v0/dependencies on its
+// terminated local 503. Rollback is unsetting this flag, with no data migration.
 const DependenciesComputeEnvVar = "ESHU_API_DEPENDENCIES_COMPUTE"
 
 // dependenciesPath is the W8b-narrow wave path claimed by #212.

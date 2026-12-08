@@ -5,7 +5,7 @@ package api
 
 import "net/http"
 
-// W8b-narrow relay-leg termination engine (Refs eshu-hq/eshu#9669,
+// W8b-narrow terminated-leg termination engine (Refs eshu-hq/eshu#9669,
 // satellite eshu-hq/eshu-api#101). The wave table lives in
 // w8bnarrow_wave.go; this file owns the serving contract: the wave
 // gate and the terminated reader.

@@ -25,7 +25,7 @@ snapshot store is `internal/storage/postgres` `StatusStore`.
 
 | Issue | Operation | Store class | Semantics |
 |---|---|---|---|
-| #282 | GET status/answer-narration | handler `NarrationPosture` func (zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`; core-side only on flag-OFF forward) | read — **W8a (landed)** via `coreserve.BuildAsk` `NarrationPosture` export (`v0.9.0+`) |
+| #282 | GET status/answer-narration | handler `NarrationPosture` func (zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`; the terminated local 503 with the flag off) | read — **W8a (landed)** via `coreserve.BuildAsk` `NarrationPosture` export (`v0.9.0+`) |
 | #283 | GET status/collector-readiness (+ collector-readiness alias) | PostgreSQL | read |
 | #284 | GET status/collectors (+ collectors alias) | PostgreSQL | read |
 | #285 | GET status/freshness-causality | PostgreSQL | read |
@@ -46,17 +46,17 @@ switch on both waves (`d6WaveTerminal` exists for supply-chain;
 `w8aWaveTerminal` was added in PR0 and now flips all three W8a status
 leaves — #286 in PR4, #287 in PR5, and #282 in the W8a answer-narration
 leaf, where `NarrationPosture` runs locally with zero PG/Graph handles
-when `ESHU_API_STATUS_COMPUTE=1` and stays core-side only on the
-flag-OFF forward).
+when `ESHU_API_STATUS_COMPUTE=1` and answers the terminated local 503
+with the flag off (`serveW8aTerminated`, zero core contact)).
 
 Auth classes (all 13, current D6/W8a record): shared-key
 (AllScopes) terminates on the native lane; scoped token, OIDC
-bearer, and browser-session cookie callers relay explicitly and are
-core-judged; credential-less and junk-cookie callers get the dest
-401 with zero core contact. Local compute must preserve the full
-matrix, including denial behavior, per ADR-0002 P5. The compute
-claim covers the shared-key class only, exactly as on the
-supply-chain lane.
+bearer, and browser-session cookie callers fail closed locally at the
+wave gate (the gate 401, zero core contact); credential-less and
+junk-cookie callers get the dest 401 with zero core contact. Local
+compute must preserve the full matrix, including denial behavior, per
+ADR-0002 P5. The compute claim covers the shared-key class only,
+exactly as on the supply-chain lane.
 
 Consistency: every status read is an eventual read over
 reducer/coordinator-materialized aggregates with no
@@ -192,7 +192,7 @@ shares the pilot's snapshot selection and grant set), then #286 on
 the W8a switch, then #287/#288 in PR5 behind the graph adapter.
 #282 landed once coreserve exported `BuildAsk` / `NarrationPosture`
 (`v0.9.0+`), with zero PG/Graph handles (`needsStore=false`,
-`needsGraph=false`; core-side only on flag-OFF forward). Grant rows
+`needsGraph=false`; the terminated local 503 with the flag off). Grant rows
 are added per leaf as each leaf's store SQL is opened; no grant is
 widened ahead of its leaf.
 
@@ -759,8 +759,8 @@ is the byte-identical `serveW8aTerminated` forward. The other
 two W8a status routes did not move in PR4: #287 hosted-readiness
 landed in PR5 behind the graph adapter, and #282 answer-narration has
 since landed on `w8aWaveTerminal` with `NarrationPosture` wired at boot
-(zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`, core-side only
-on the flag-OFF forward).
+(zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`, the terminated
+local 503 with the flag off).
 
 ### #286 governance
 
@@ -1364,9 +1364,10 @@ alongside `#286` governance and `#287` hosted-readiness.
   `w8aWaveTerminal` behind `ESHU_API_STATUS_COMPUTE` with
   `needsStore=false` and `needsGraph=false`: zero reader pools opened,
   zero `poolbudget` terms, zero grant rows added. Flag OFF keeps
-  `serveW8aTerminated` (core-side forward) byte for byte; foreign
-  credential classes keep `w8aReadGate`'s explicit relay; shared-key
-  class serves locally.
+  `serveW8aTerminated` (the terminated local 503, zero core contact);
+  foreign credential classes fail closed locally at `w8aReadGate` (the
+  gate 401, zero core contact); the shared-key class serves locally
+  with the flag on.
 
 ### Proofs (executed)
 
