@@ -12,18 +12,19 @@ import (
 )
 
 // W8a satellite termination auth proof (Refs eshu-hq/eshu#9669,
-// satellite eshu-hq/eshu-api#100). The D-wave ruling's never-invent
-// rule: a wave-gated route carrying a credential class dest cannot
+// satellite eshu-hq/eshu-api#100). Post-P8 there is no relay leg:
+// a wave-gated route carrying a credential class dest cannot
 // resolve (a scoped token, an OIDC bearer, a browser session cookie)
-// must relay explicitly to the core — the core judges, core bytes
-// come back untouched — and must never answer a dest-invented 401,
-// 403, 404, or 500. Junk cookies stay dest-401 with zero core
+// answers the local dest 401 with zero core contact (the pre-P8
+// never-invent rule relayed such classes explicitly to the core).
+// Junk cookies stay dest-401 with zero core
 // contact.
 
-// TestW8aWaveRelayExplicitForUnresolvableIdentities pins the
-// never-invent rule for the whole wave: every W8a route carrying a
-// foreign credential class relays explicitly on the relay lane with
-// core bytes untouched.
+// TestW8aWaveRelayExplicitForUnresolvableIdentities (pre-P8 name;
+// the body is the truth) pins the
+// post-P8 rule for the whole wave: every W8a route carrying a
+// foreign credential class answers the local 401 with upstream
+// hits = 0 and no relay dispatches.
 func TestW8aWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 	t.Parallel()
 

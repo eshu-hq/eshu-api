@@ -4,9 +4,12 @@ Versioned read-termination record for the D6 wave (Refs
 `eshu-hq/eshu#9669`, part of `eshu-hq/eshu#6707`). This lane terminates
 the 32 pinned read routes natively against the D0-proven terminated
 transport: dest owns the route (caller gate, family authorizer,
-response mapping) and calls the versioned core read API as its port
-transport. Dest holds no table or queue handle; authz stays atomic
-core-side.
+response mapping). Pre-P8 dest called the versioned core read API as
+its port transport and authz stayed atomic core-side; since ADR-0002
+Phase P8 (`#818`) there is no forwarding transport — shared-key legs
+answer the locally written 503 (or the flag-on local lane) and foreign
+or credential-less callers answer the local 401 at the gate, all with
+zero core contact. Dest holds no table or queue handle.
 
 Scope source: `go/cmd/api/CUTOVER_OWNERSHIP.md` at the D6 pin commit
 (`6b66e6b23efe226970b4571c955aed1dc42f987a`, merge of
@@ -50,9 +53,10 @@ The minting rule forbids inventing pins beyond these three: Compare
 admits only through the shared graph/content ports and needs a
 deliberate later pin with arbiter review; the suppressions mutation
 row stays the Never-satellite survivor via SuppressionAdmission
-(already pinned, already on its tier-C write-through lane at this
-pin; its dispatch later gained the L-SUPPRESS local-compute flag
-recorded below, under the same admission contract).
+(already pinned; pre-P8 its dispatch was the tier-C write-through
+lane — post-P8 there is no write-through, only the local 503 — and
+its dispatch later gained the L-SUPPRESS local-compute flag recorded
+below, under the same admission contract).
 
 ## Status
 
@@ -61,24 +65,32 @@ D0 evidence (blocker B1). What this lane proves per the D-wave ruling
 is the required proof list: explicit routes ahead of relay,
 byte-identical fragments under `scripts/check-parity.sh`, authorizer +
 deny-shape tests with scope-honesty labels, byte-parity
-dispatch/conformance tests vs the relayed reference (including the
-suppression-state filtering cases the Decision 2 split requires), the
-no-core-import check, extended `viaNative`/`viaRelay` telemetry, the
-satellite latency gate with before/after numbers, and this contract
-section with rollback.
+dispatch/conformance tests terminated-vs-terminated against the ON-library
+differential (including the suppression-state filtering cases the Decision 2
+split requires), the no-core-import check, extended `viaNative`/`viaRelay`
+telemetry, the satellite latency gate with terminated-vs-terminated
+before/after numbers, and this contract section with rollback.
 
 ## Production binding
 
+Pre-P8 design record (preserved for the D-wave ruling diff): since
+ADR-0002 Phase P8 (`#818`) there is no forwarding edge — every leg
+answers locally (shared-key unflagged rows the local 503, flag-on
+rows the local library answer, foreign and credential-less callers
+the local 401 at the gate), so the streaming/forwarding verbs below
+describe history, not live legs.
+
 - Transport: the existing versioned core HTTP read API
   (`CoreReadContractsVersion v0`), bounded client (30s, no redirect,
-  no retry; no dest-side byte budget — `forwardToCore` streams the
-  body unbounded), forwarded credential and negotiation headers,
+  no retry; no dest-side byte budget — pre-P8 `forwardToCore`
+  streamed the body unbounded; the transport no longer exists),
+  forwarded credential and negotiation headers,
   guaranteed correlation ID, fail-closed local 503 (permanent, never
-  `Retry-After`) when no core origin is configured.
+  `Retry-After`) when the lane is unmounted.
 - Envelope negotiation (eshu-hq/eshu-api#66): success shape stays
-  core-owned. The edge forwards the caller `Accept` verbatim and
-  relays the core bytes verbatim — it never wraps a flat core answer
-  into `{data, truth}`. Where core renders flat (its `WriteJSON`
+  core-owned. Pre-P8 the edge forwarded the caller `Accept` verbatim
+  and relayed the core bytes verbatim — it never wrapped a flat core
+  answer into `{data, truth}`. Where core renders flat (its `WriteJSON`
   reads), an envelope-negotiated caller still receives the flat shape
   with truth inline (`result_limits`, pagination, group fields);
   where core negotiates (its `WriteSuccess` routes), the envelope
@@ -86,11 +98,12 @@ section with rollback.
   read model); dest-synthesized errors stay envelope-aware via
   `writeError`.
 - Trust model: dest's only constructible identity is the shared key,
-  which core maps to AllScopes. The dest authorizer allows it; core
-  re-judges every forwarded call as backstop (tenant scope, permission
-  catalog, governance mode) — which is also where the live 403s and
-  mode-dependent denials come from. Dest adds no handler validation and
-  emits no audit: request/response semantics stay core-owned.
+  which core maps to AllScopes. The dest authorizer allows it; pre-P8
+  core re-judged every forwarded call as backstop (tenant scope,
+  permission catalog, governance mode) — which was also where the
+  live 403s and mode-dependent denials came from. Dest adds no handler
+  validation and emits no audit: request/response semantics stay
+  core-owned.
 - Reads emit no governance audit events on either path: the in-tree
   query handlers gate on permission features but never append, so there
   is no audit write to keep atomic; idempotency is the GET repeat
@@ -100,15 +113,18 @@ section with rollback.
 
 Scope-honesty label (all families): the dest authorizer covers the
 shared-key (AllScopes) identity only. Scoped tokens, OIDC bearers, and
-browser sessions relay explicitly — core judges, core bytes come back
-untouched, dest invents no 401/403/404/500 for them — until the D8
-session resolver lands. The deny branch (`allScopes=false`) is pinned
-for that day and unreachable on live routes.
+browser sessions answer the local 401 at the wave gate with zero core
+contact (post-P8 there is no relay leg; `d6ReadGate` is
+`requireAuthGate`, exactly `RequireAuth` with unified auth OFF) —
+until the D8 session resolver lands under `ESHU_API_UNIFIED_AUTH=1`,
+which resolves them in-process, never via core. The deny branch
+(`allScopes=false`) is pinned for that day and unreachable on live
+routes.
 
 | Family | Routes | Serve | Authorizer note |
 | --- | --- | --- | --- |
-| Status | 15 GETs (`collector-readiness`, `collectors`, `ingesters`, `ingesters/{ingester}` in legacy and `/status/` spellings, plus `status/pipeline`, `status/collector-readiness`, `status/freshness-causality`, `status/operator-control-plane`, `status/semantic-extraction`, plus phase-2 `status/operations`, `status/index`, `index-status`) | wave-gated terminate / relay-explicit | shared-key allow |
-| SupplyChain | 17 GETs (`supply-chain/advisories`, `advisories/evidence`, `container-images/identities` + `count` + `inventory`, `impact/explain`, `impact/findings` + `count` + `inventory`, `sbom-attestations/attachments` + `count` + `inventory`, `security-alerts/reconciliations` + `count` + `inventory`, `vulnerabilities/{advisory_id}`, `vulnerability-scanner/contract`) | wave-gated terminate / relay-explicit | shared-key allow |
+| Status | 15 GETs (`collector-readiness`, `collectors`, `ingesters`, `ingesters/{ingester}` in legacy and `/status/` spellings, plus `status/pipeline`, `status/collector-readiness`, `status/freshness-causality`, `status/operator-control-plane`, `status/semantic-extraction`, plus phase-2 `status/operations`, `status/index`, `index-status`) | wave-gated terminate (post-P8: local 503 / local 401, no relay leg) | shared-key allow |
+| SupplyChain | 17 GETs (`supply-chain/advisories`, `advisories/evidence`, `container-images/identities` + `count` + `inventory`, `impact/explain`, `impact/findings` + `count` + `inventory`, `sbom-attestations/attachments` + `count` + `inventory`, `security-alerts/reconciliations` + `count` + `inventory`, `vulnerabilities/{advisory_id}`, `vulnerability-scanner/contract`) | wave-gated terminate (post-P8: local 503 / local 401, no relay leg) | shared-key allow |
 
 Compute pilot (L-SCAN, `eshu-hq/eshu-api#311`): behind
 `ESHU_API_SUPPLY_CHAIN_COMPUTE`, the scanner-contract route's
@@ -121,8 +137,8 @@ certifies the flag-ON local sub-closure only; the runtime proofs
 through `Handler()` (`api/supplychain_compute_test.go`,
 `api/supplychain_parity_test.go`) bind pattern → registration →
 flag, and the rest of the claim rests on the handler being static.
-The lane still requires a configured core origin to serve
-(`s.core==nil` answers the local 503, like the sibling lanes):
+Serving needs no configured core origin (there is no origin knob; the
+local 503 fires when the lane is unmounted, like the sibling lanes):
 zero core-origin calls for the request, not core-independence.
 Flag OFF is the locally written `503 backend_unavailable` (post-P8 there
 is no D6 forward leg); flag ON with no
@@ -131,15 +147,15 @@ relay — with an empty key callers get the gate's standing 401
 before any terminal runs, so the unconfigured local 503 is a
 defense-in-depth terminal state pinned by unit test, not a
 production path; foreign credential classes keep the explicit
-relay. The other 16 SupplyChain rows stay on the wave forward
-until their leaves land. Rollback is the one boolean; no state
-changes.
+relay. The other 16 SupplyChain rows answer `serveD6Terminated`'s
+local 503 with zero core contact until their leaves land. Rollback
+is the one boolean; no state changes.
 
 Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
 P8 (`#818`) the flag-OFF leg on the flipped SupplyChain routes is the
 locally written `503 backend_unavailable`, not the D6 forward — both
 flag legs are single buffered writes with no flush (OFF via
-`writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's parity proofs
+`writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). This lane's parity proofs
 (`api/supplychain_parity_test.go`,
 `api/supplychain_advisory_parity_test.go`) compare status, headers and
 body through a recorder, which is framing-neutral by design; the shared
@@ -179,8 +195,9 @@ differential parity (`api/supplychain_advisory_parity_test.go`),
 and the live least-privilege differential against the
 owner-backed library mux (`cmd/eshu-api/supplychain_advisory_live_test.go`);
 the grant census is `docs/decisions/supplychain-read-census.md`.
-The other 13 SupplyChain rows stay on the wave forward until
-their leaves land. Rollback is still the one boolean.
+The other 13 SupplyChain rows answer `serveD6Terminated`'s local 503
+with zero core contact until their leaves land. Rollback is still the
+one boolean.
 
 Container-image leaf (L-CIMG, `eshu-hq/eshu-api#297`, `#298`,
 `#299`): behind the same flag and store-ready gate,
@@ -220,8 +237,9 @@ including the revoke-one-column necessity sweep over this
 leaf's new census columns and the seeded definer-view and
 table-masquerade probe boots
 (`cmd/eshu-api/supplychain_container_images_live_test.go`). The
-other 10 SupplyChain rows stay on the wave forward until their
-leaves land. Rollback is still the one boolean.
+other 10 SupplyChain rows answer `serveD6Terminated`'s local 503 with
+zero core contact until their leaves land. Rollback is still the one
+boolean.
 
 Impact leaf (L-IMPACT, `eshu-hq/eshu-api#300`, `#301`, `#302`,
 `#303`): behind the same flag and store-ready gate,
@@ -264,8 +282,9 @@ states including suppression outcomes, the explain shapes, and
 the revoke-one-column necessity sweep
 (`cmd/eshu-api/supplychain_impact_live_test.go` and siblings);
 the grant census is `docs/decisions/supplychain-read-census.md`.
-The other 6 SupplyChain rows stay on the wave forward until
-their leaves land. Rollback is still the one boolean.
+The other 6 SupplyChain rows answer `serveD6Terminated`'s local 503
+with zero core contact until their leaves land. Rollback is still the
+one boolean.
 
 Suppression leaf (L-SUPPRESS, `eshu-hq/eshu-api#443`, P6 — not a
 D6 wave entry; recorded here because this contract carried the
@@ -303,25 +322,27 @@ siblings); the grant census is
 `docs/decisions/supplychain-read-census.md`. Rollback is the
 suppression flag alone.
 
-Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): only
-session-cookie-shaped credentials relay — a Cookie member named
-`eshu_session` (or `__Host-eshu_session`, the two names the core
-caller-credential reader accepts) relays explicitly; any other Cookie
-content is junk, not a browser session, and stays dest-401 with zero
-core contact.
+Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): post-P8
+no credential class relays. A Cookie member named `eshu_session` (or
+`__Host-eshu_session`, the two names the core caller-credential reader
+accepts) answers the local 401 at the wave gate like any other foreign
+credential, with zero core contact; any other Cookie content is junk,
+not a browser session, and likewise stays dest-401 with zero core
+contact.
 
 Known divergences (disclosed, not hidden):
 
 - Phase-2 termination (gap 03 phase 2, `StatusExtraReadAdmission v0`):
   `status/operations` terminates on its live-activity leg and
   `index-status` + `status/index` terminate on their retirements leg.
-  Termination is route-granular over the versioned HTTP read API: dest
-  forwards the whole request and streams core bytes back untouched, so
-  the unpinned legs on the terminated routes (Neo4j repository counts
-  on both index spellings, the narration-posture override readback and
-  env-derived config where they apply) ride the terminated forward as
-  core-served bytes with no dest-owned port — disclosed here, never
-  claimed as pinned.
+  Termination is route-granular over the versioned HTTP read API, and
+  since ADR-0002 Phase P8 (`#818`) every leg answers
+  `serveD6Terminated`'s local 503 with zero core contact: the unpinned
+  legs on the terminated routes (Neo4j repository counts on both index
+  spellings, the narration-posture override readback and env-derived
+  config where they apply) answer the local 503 like every other
+  unflagged row — pre-P8 they rode a terminated forward as
+  core-served bytes, which no longer exists.
 - The three former extra-port Status aspects
   (`status/governance`, `status/answer-narration`,
   `status/hosted-readiness`) terminated in the W8a lane (see
@@ -341,8 +362,11 @@ Known divergences (disclosed, not hidden):
   `contracts/supply-chain-impact-packet-termination.md`): it admits
   through `SupplyChainImpactPacketReadAdmission v0` (the two reducer
   reads plus the shared selector closure the D6 SupplyChain pin
-  explicitly excluded), with the writer `ImpactPacketResponder` and the
-  composers staying core-side by design under the forward transport.
+  explicitly excluded). Pre-P8 the writer `ImpactPacketResponder` and
+  the composers stayed core-side by design under the forward
+  transport; post-P8 there is no forward transport, so that
+  core-side statement is history — the terminated lane answers
+  locally with zero core contact.
 - Compare (`POST /api/v0/compare/environments`) terminated in its
   gap-04 lane (see `contracts/compare-termination.md`): it admitted
   only through the shared graph/content ports, never through
@@ -352,13 +376,17 @@ Known divergences (disclosed, not hidden):
   (`eshu-hq/eshu#10425`) — re-declared the four reads in a
   Compare-scoped shape with no shared-port pin, and the termination
   lane consumed that pin with byte-parity dispatch/conformance proof.
-  The shared-key lane terminates; scoped/OIDC/session classes relay
-  explicitly until D8-grade parity.
+  The shared-key lane terminates; scoped/OIDC/session classes answer
+  the local 401 at the gate with zero core contact (post-P8 there is
+  no relay leg — `compareReadGate` is `requireAuthGate`; the "relays
+  until D8" wording is pre-P8 history).
 - The suppressions mutation row stays out of this read wave (the
   Decision 2 survivor via SuppressionAdmission, not a read port).
-  Its dispatch is the tier-C write-through by default and, since
-  L-SUPPRESS (`eshu-hq/eshu-api#443`, P6), local compute behind
-  `ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE` — a second
+  Pre-P8 its dispatch was the tier-C write-through; since ADR-0002
+  Phase P8 (`#818`) the default (flag off) is the locally written 503
+  with zero core contact (no write-through remains), and since
+  L-SUPPRESS (`eshu-hq/eshu-api#443`, P6), flag ON is local compute
+  behind `ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE` — a second
   suppression-only library mux over the writer pool in
   `internal/supplywrite`, census in
   `docs/decisions/supplychain-read-census.md`. The D6 wave entries
@@ -367,9 +395,14 @@ Known divergences (disclosed, not hidden):
   filtering (`suppression_state`, `include_suppressed` on the
   findings list/count/inventory legs; `provider_state`,
   `reconciliation_status` on the reconciliation legs), and the
-  forwarded-filter test pins the queries arrive core-side intact.
-- Session-dependent aspects relay until D8; scoped/browser identity
-  classes relay explicitly.
+  forwarded-filter test pins only the OFF leg's local 503s (one
+  `503 backend_unavailable` per filter; no query arrives anywhere).
+  ON-lane filter intactness is pinned by the suppression matrix in
+  `api/supplychain_impact_parity_test.go` against the standalone
+  library mux.
+- Session-dependent aspects answer the local 401 at the gate with zero
+  core contact post-P8; scoped/browser identity classes relay only in
+  pre-P8 history (until D8-grade parity lands a local resolver).
 - The status reads fragment ports only the seven snapshot lane
   entries from the shared `routes.go` core file — never the
   governance, answer-narration, hosted-readiness (W8a-terminated with
@@ -402,11 +435,13 @@ landing silently.
 ## Rollback
 
 Single-commit revert: remove the D6 wave registrations in
-`api/router.go` and the lane reverts to the generic byte-relay with
-zero state change (core untouched, no durable dest state, no data
-migration). The served spec drops the D6 keys with the fragments; the
-relay legs keep serving them from core. Verify by re-running the lane
-conformance suite against the reverted tree: the ahead-of-relay
-assertions go red (routes relay again) while every other suite stays
-green. No Plan A rehearsal is consumed by this rollback — it restores
-a proxy path, not durable state.
+`api/router.go`; the routes fall through to the catch-all `/api/`
+dispatch, which answers the locally written 503 (post-P8 there is no
+generic byte-relay to revert to and no relay leg to keep serving
+from core). Zero state change (core untouched, no durable dest
+state, no data migration). The served spec drops the D6 keys with the
+fragments. Verify by re-running the lane conformance suite against
+the reverted tree: the ahead-of-relay assertions go red (routes
+leave the native lane for the catch-all 503) while every other
+suite stays green. No Plan A rehearsal is consumed by this
+rollback — it removes a local lane, not durable state.

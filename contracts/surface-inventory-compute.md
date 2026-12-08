@@ -37,7 +37,9 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
   - Shared-key requests execute locally (`coreHits == 0`, verified statically
     via `TestZeroCore_G2PureLocalHandlers` and dynamically via counting core).
   - Scoped bearers, OIDC JWTs, `eshu_session`, and `__Host-eshu_session`
-    relay via `g2RelayExplicit` without touching the local library.
+    answer the local `401` at `g2ReadGate` with zero core contact
+    (post-P8 there is no relay leg; `g2RelayExplicit` does not exist)
+    without touching the local library.
   - Keyless requests, non-Bearer headers, and junk cookies return `401`
     locally (`coreHits == 0`, `libraryHits == 0`).
 - **Path & method confinement:** `api/g2_wave.go` registers the method-qualified
@@ -47,10 +49,14 @@ locally inside `eshu-api` behind `ESHU_API_SURFACE_INVENTORY_COMPUTE`
   (which Go's `GET` pattern matches) return `404` locally without invoking the
   library or core; trailing `/` is forwarded to `NewCoreServeMux`, which
   returns `404`. Other methods (`POST`, `PUT`, `OPTIONS`, etc.) do not match
-  the `GET` G2 pattern and fall through to the generic `/api/` core relay
-  (identical to flag-OFF, never invoking the local library).
-- **Null origin / null library:** `s.core == nil` or `library == nil` answers
-  permanent local `503` (`outcomeLocal503`, empty `Retry-After`). Behind
+  the `GET` G2 pattern and fall through to the catch-all `/api/`
+  dispatch, which answers the locally written 503 with zero core
+  contact (post-P8 there is no generic core relay; never invoking the
+  local library).
+- **Nil library (unconfigured lane):** `library == nil` answers
+  permanent local `503` (`outcomeLocal503`, empty `Retry-After`) —
+  `api/g2_compute.go:158-161`; with the flag OFF the route terminates
+  via `serveG2TerminatedAs` with the locally written 503. Behind
   `g2ReadGate`, empty `apiKey` answers `401` before reaching the handler;
   `library == nil -> local 503` is defense-in-depth for direct calls.
 - **Authorizer telemetry, bounded timeout & panic containment:**
@@ -105,7 +111,7 @@ Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer — both
 flag legs are local writes with no flush (OFF via `writeError` through
-`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). The
 shared fallback leg is pinned over real HTTP/1.1 by
 `TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by

@@ -94,9 +94,10 @@ core-fetching adapter is gone; the termination proof box in
 `api/setup_terminate_test.go` pins the local 503 with zero upstream
 hits under its historical names:
 
-- Sealed box: all four spellings (GET plus twin, three POSTs plus
-  twins) answer the permanent local 503 — dest synthesizes no 200
-  and relays no 410 (`TestSetupTerminated_SealedStateBox`).
+- Sealed box: all eight spellings (the GET plus its twin, and the
+  three POSTs plus their twins) answer the permanent local 503 —
+  dest synthesizes no 200 and relays no 410
+  (`TestSetupTerminated_SealedStateBox`).
 - Fail-closed mapping: every closed shape answers the permanent
   local 503 `backend_unavailable` — never a 410, never a relayed
   failure, never `Retry-After`
@@ -178,9 +179,14 @@ of body as written, `Transfer-Encoding: chunked` with no
 `Content-Length` above 2048 bytes (2049 B and up — exactly 2048 B
 still carries `Content-Length`). The flag-off 503 carries
 `Content-Length` for ordinary requests, but it echoes the caller's
-`X-Correlation-ID` verbatim (`api/auth.go`), so a very long
+correlation ID (`X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed
+per `api/auth.go` `CorrelationID`), so a very long
 correlation id pushes that same 503 past the buffer and it goes out
-chunked. A served G5b library answer streams through the lane's
+chunked. HEAD is the exception: it carries neither `Transfer-Encoding`
+nor a body — `Content-Length` the buffered write produced at or below
+2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above
+2048 bytes (net/http never chunks a HEAD response). A served G5b library
+answer streams through the lane's
 passthrough writer, so its framing follows the library's own
 writes; the lane's own 503 legs (unmounted mux, post-expiry
 outcome-unknown) are buffered single writes under the same size
@@ -198,11 +204,11 @@ parses as its own contract — see below). Since ADR-0002 Phase P8 (`#818`) the 
 transport is gone: with the flag off every trio spelling answers the
 permanent local 503 `backend_unavailable` through
 `writeError`/`writeJSON` with zero core contact
-(`TestSetupWriter_TerminatesAheadOfRelay` pins all six spellings at
+(`TestSetupWriter_TerminatesAheadOfRelay` (pre-P8 name) pins all six spellings at
 503 with zero upstream hits, `TestSetupWriter_NilCore503Filed` pins
 the `local_503` filing), and the native-vs-relay differential pins
 both legs fail-closed 503 and identical
-(`TestSetupWriter_MatchesRelayByteForByte`). With the flag on the
+(`TestSetupWriter_MatchesRelayByteForByte` (pre-P8 name)). With the flag on the
 trio rides the G5b write lane (`serveAuthG5Routed` over the
 `identity_write` library mux, `api/auth_g5_seam.go`): the library
 serves the write and dest files the write-lane outcome, or answers
@@ -213,7 +219,7 @@ local legs — never parsed, logged, or telemetered
 injects its shared key, because there is no outbound request to
 carry it (`TestSetupNative_NoSharedKeyInjection`). No pre-fetch
 invents upstream contact: no `SetupNeeded` or setup-state call
-precedes any POST (`TestSetupWriter_TerminatesAheadOfRelay`).
+precedes any POST (`TestSetupWriter_TerminatesAheadOfRelay` (pre-P8 name)).
 
 Scope honesty: label the POSTs terminated-writers (local-503
 transport post-P8, W7 writers) and the GET terminated-local — not
@@ -282,7 +288,7 @@ writer trio files `local_503` on every leg it answers locally (OFF
 always, ON when unmounted), and the served G5b library answers file
 through the write lane's outcome filing — on the native lane in all
 cases (`TestSetupWriter_NilCore503Filed`,
-`TestSetupWriter_TerminatesAheadOfRelay`). No authorizer judgment
+`TestSetupWriter_TerminatesAheadOfRelay` (pre-P8 name)). No authorizer judgment
 is filed on this family (the routes are public).
 (`TestSetupTerminated_TelemetryExtended`).
 
@@ -299,8 +305,9 @@ the dest-served `GET /api/v0/openapi.json` serves pre-auth like
 core (Refs eshu-hq/eshu-api#164), so porting the fragment would
 publish setup internals on the public document. The served dest
 spec therefore still covers exactly the
-previously landed families; setup routes stay relayed-from-core for
-spec purposes permanently: the eshu-hq/eshu-api#44 follow-up resolves
+previously landed families; the served OpenAPI document stays
+core-side for the setup paths permanently (no request routing is
+relayed — every leg answers locally): the eshu-hq/eshu-api#44 follow-up resolves
 the posture question in favor of core-side (no later lane moves the
 fragment, no expiry review). The four core operations all carry
 `"security": []`, while `GET /api/v0/openapi.json` serves pre-auth
@@ -317,10 +324,12 @@ without a credential while the spec likewise answers 200 pre-auth
 (Refs eshu-hq/eshu-api#164), and the authed document carries no
 setup path keys and no `"security"` markers.
 
-Rollback: additive. Revert this lane's dest commit (or re-pin the
-prior digest) and the four setup routes fall back to the generic
-byte-relay — where they answer dest 401s until the carve-out
-returns. The terminated GET specifically restores the C-c1
-write-through commit. No core change, no migration, no flag; no
-dest-side setup state exists to unwind (the port adapter is
-request-scoped).
+Rollback: the flag only. Reverting this lane's dest commit (or
+re-pinning the prior digest) leaves the four setup routes on the
+local 503 — OFF answers the locally written 503, ON the local lane —
+with zero core contact: since ADR-0002 Phase P8 (`#818`) there is no
+byte-relay and no C-c1 write-through to restore (the pre-P8
+core-fetching adapter is gone, `api/dispatch.go:38-46`, and
+`serveSetupState` in `api/setup_terminate.go:26-31` writes only the
+local 503). No core change, no migration; the removed port adapter
+needs no unwind and no dest-side setup state exists.

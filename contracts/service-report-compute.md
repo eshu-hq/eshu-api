@@ -41,8 +41,9 @@ Boundary and parity contract for serving `POST /api/v0/service/report/compose`
     `TestZeroCore_ServiceReportComposeLocal`, and dynamically via counting
     core).
   - Foreign credential classes (`scoped bearer`, `OIDC`, `eshu_session`,
-    `__Host-eshu_session`) relay explicitly via `leafbRelayExplicit` without
-    touching the library.
+    `__Host-eshu_session`) answer the local `401` at `leafbWaveGate`
+    with zero core contact (post-P8 there is no relay leg;
+    `leafbRelayExplicit` does not exist) without touching the library.
   - Keyless, non-Bearer, junk-cookie, and CSRF-only-cookie requests return
     `401` locally with zero core and zero library hits.
 - **Path & method confinement:** `api/router.go` registers the frozen Leaf B
@@ -57,11 +58,14 @@ Boundary and parity contract for serving `POST /api/v0/service/report/compose`
   (`/api/v0/service/report/compose/extra`) return standard `net/http` `404`
   locally without hitting the library or core. Other HTTP methods (`GET`,
   `HEAD`, `PUT`, `OPTIONS`, etc.) do not match the `POST` Leaf B pattern and
-  fall through to the generic `/api/` core relay (identical to flag-OFF,
-  never invoking the local library).
-- **Null origin / null library:** `s.core == nil` or `library == nil` answers
-  permanent local `503` (`backend_unavailable`, `outcomeLocal503`, empty
-  `Retry-After`). Behind `leafbWaveGate`, empty `apiKey` answers `401` before
+  fall through to the catch-all `/api/` dispatch, which answers the
+  locally written 503 with zero core contact (post-P8 there is no
+  generic core relay; never invoking the local library).
+- **Nil library (unconfigured lane):** `s.serviceReport.library == nil`
+  answers permanent local `503` (`backend_unavailable`, `outcomeLocal503`,
+  empty `Retry-After`) — `api/service_report_compute.go:83-86`; with the
+  flag OFF the route terminates via `serveLeafBTerminated` with the locally
+  written 503. Behind `leafbWaveGate`, empty `apiKey` answers `401` before
   reaching the handler; `library == nil -> local 503` is defense-in-depth for
   direct calls.
 - **Authorizer telemetry, bounded timeout & panic containment:**
@@ -131,7 +135,7 @@ Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer — both
 flag legs are local writes with no flush (OFF via `writeError` through
-`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
 shared fallback leg is pinned over real HTTP/1.1 by
 `TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by

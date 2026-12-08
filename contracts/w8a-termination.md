@@ -31,8 +31,9 @@ PG-only. `posture-summary` also has a graph leg: its S3 grant-posture
 section is read through the shared read-only graph adapter
 (`internal/graphread`, `ESHU_API_GRAPH_READ_*`), so it needs both the
 reader and the graph ready. The lane never falls back to core. Zero
-core calls is not core independence: like the sibling lanes it still
-requires a configured core origin. The call keeps the one family
+core calls is not core independence: the flag-on lane still needs its
+reader pool (and the graph adapter for `posture-summary`) ready — but
+there is no core origin to configure. The call keeps the one family
 authorizer judgment and runs under a 30 s request budget.
 
 HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
@@ -70,7 +71,7 @@ pins this over the pinned library.
 
 Errors on the local terminal:
 
-- No core origin configured: the local 503, no `Retry-After`.
+- Lane unconfigured (flag off): the local 503, no `Retry-After`.
 - Library not mounted, reader not probed, or (`posture-summary` only)
   graph not ready: the local 503, no `Retry-After`.
 - The request budget expires and the library returned without writing:
@@ -83,13 +84,23 @@ Errors on the local terminal:
   unavailable graph answers the library's 503 with `Retry-After`
   (`docs/decisions/secrets-iam-graph-errors.md`).
 
-Everything below that states the forward model, core-side authz
-re-judging, unmodified core bytes, or exactly one core call per
-terminated call now holds only for foreign credential classes, which
-relay to core either way (credential-less callers keep the 401):
-since ADR-0002 Phase P8 (`#818`) the shared-key flag-off leg on these
-five is the locally written 503 with zero core contact. This amendment
-moves no other wave row. Of the other eleven, governance, hosted-readiness, and
+Since ADR-0002 Phase P8 (`#818`) no leg on these five routes reaches
+core: the shared-key flag-off leg answers the locally written 503
+with zero core contact, and foreign credential classes (scoped
+tokens, OIDC bearers, browser sessions) answer the local 401 at the
+legacy gate — `w8aReadGate` is `requireAuthGate`, which with unified
+auth OFF is exactly `RequireAuth` (`api/auth.go:189-203`), so any
+non-shared-key bearer is denied locally with zero core contact
+(`api/w8a_auth_test.go:27-88` pins upstream hits = 0 on every W8a
+route). Under `ESHU_API_UNIFIED_AUTH=1` with resolvers wired,
+`serveUnifiedGate` resolves those classes in-process through
+`coreserve.WrapCoreAuth` (`api/unified_auth.go:170-180`) — still zero
+core contact, never a relay. Credential-less callers keep the 401.
+The forward-model statements below (forward transport, core-side
+authz re-judging, unmodified core bytes, one core call per
+terminated call) are pre-P8 history, kept only so the diff against
+the D-wave ruling stays reviewable; they describe no live leg. This
+amendment moves no other wave row. Of the other eleven, governance, hosted-readiness, and
 answer-narration have their own switch under `ESHU_API_STATUS_COMPUTE`
 (`docs/decisions/status-read-census.md`, and the answer-narration
 amendment below),
@@ -105,20 +116,21 @@ off, which since ADR-0002 Phase P8 (`#818`) fail closed with the locally
 written 503 (no forward model remains).
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
-`TestFindingsFlagOffForwardsByteForByte`,
-`TestFindingsOnStillRequiresACoreOrigin`, `TestFindingsGraphGate`;
+`TestFindingsFlagOffForwardsByteForByte` (pre-P8 name),
+`TestFindingsOnStillRequiresACoreOrigin` (inverted pre-P8 name; the body
+pins the origin-free local 200), `TestFindingsGraphGate`;
 for the four list reads `TestZeroCore_SecretsIAMClaims`,
 `TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
 `TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
 `TestSecretsIAMParityHead`, and
-`TestSecretsIAMParityRelayClasses`; for `posture-summary`
+`TestSecretsIAMParityRelayClasses` (pre-P8 name); for `posture-summary`
 `TestZeroCore_SecretsIAMPostureSummaryClaim`,
 `TestSecretsIAMSummaryProofRead`,
 `TestSecretsIAMSummaryNotReadyNeverRelays`,
-`TestSecretsIAMSummaryFlagOffForwards`,
+`TestSecretsIAMSummaryFlagOffForwards` (pre-P8 name),
 `TestSecretsIAMSummaryParityShaped`,
 `TestSecretsIAMSummaryStatusClasses`,
-`TestSecretsIAMSummaryParityRelayClasses`,
+`TestSecretsIAMSummaryParityRelayClasses` (pre-P8 name),
 `TestSecretsIAMSummaryParityHead`,
 `TestSecretsIAMSummaryBudgetExpiresInGraphLeg`, and
 `TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg`. The dual-store
@@ -148,27 +160,32 @@ the RequireAuth IaC routes).
   zero core calls. Enabling `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` alone
   never loads or opens the `graphread` runtime, and an unready graph
   never 503s this route.
-- Foreign credential classes (non-key Bearers, session cookies) keep
-  relaying explicitly via `w8aReadGate` (`viaRelay`); credential-less
-  callers, junk cookies, and empty-key configs keep the local 401.
-- Fail-closed local 503 (no `Retry-After`) when `s.core == nil`, the
-  findings library is nil, or `!findingsDBReady`; 30 s request budget
+- Foreign credential classes (non-key Bearers, session cookies) answer
+  the local 401 at `w8aReadGate` with zero core contact (post-P8 there
+  is no relay leg; `api/w8a_auth_test.go:27-88` pins upstream hits = 0);
+  credential-less callers, junk cookies, and empty-key configs keep the
+  local 401.
+- Fail-closed local 503 (no `Retry-After`) when the findings library
+  is nil or `!findingsDBReady` (`api/findings_lanes.go:233`; this lane
+  runs with `needsDB=true, needsGraph=false`); 30 s request budget
   (stalled library with nothing written answers 503 `Retry-After: 1`,
   cancelled PG leg answers the library's fixed 500).
 - Proofs: in `api/` (`TestZeroCore_AWSRuntimeDriftClaim`,
   `TestAWSRuntimeDriftSelectorAndFlagIndependence`,
   `TestAWSRuntimeDriftProofRead`,
   `TestAWSRuntimeDriftProofPositiveControl`,
-  `TestAWSRuntimeDriftFlagOnRelayPreservation`,
+  `TestAWSRuntimeDriftFlagOnRelayPreservation` (pre-P8 name),
   `TestAWSRuntimeDriftFailClosedAndGraphIndependence`,
   `TestAWSRuntimeDriftOnUsesNoDefaultClient`,
   `TestAWSRuntimeDriftParityShaped`,
   `TestAWSRuntimeDriftParityStatusClasses`,
   `TestAWSRuntimeDriftParityEmptyAndFailure`,
-  `TestAWSRuntimeDriftParityRelayClasses`,
+  `TestAWSRuntimeDriftParityRelayClasses` (pre-P8 name),
   `TestAWSRuntimeDriftBudgetExpiryAndOps`,
   `BenchmarkAWSRuntimeDriftLocalRead` /
-  `BenchmarkAWSRuntimeDriftRelayRead`); in `cmd/eshu-api/`
+  `BenchmarkAWSRuntimeDriftRelayRead` (pre-P8 name; relay leg removed in
+  `#818` — body disposition owned by `eshu-hq/eshu-api#830`, not runnable
+  verification); in `cmd/eshu-api/`
   (`TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph`,
   `TestAWSRuntimeDriftLive` on live PostgreSQL 18). Rollback is
   unsetting the flag; no data migrates.
@@ -192,7 +209,8 @@ behind the untouched `w8aReadGate`:
   mounted only when `ESHU_API_ASK_COMPUTE=1`; when
   `ESHU_API_STATUS_COMPUTE=1` and `ESHU_API_ASK_COMPUTE=0`,
   `GET /api/v0/status/answer-narration` serves locally while
-  `POST /api/v0/ask` continues relaying to core.
+  `POST /api/v0/ask` runs the Leaf B terminated local 503 through
+  `serveLeafBTerminated` (post-P8 there is no core forward).
 - Because `NarrationPosture` resolves the governed runtime posture
   in-process without touching DB or Graph, this leaf requires neither a
   PostgreSQL reader pool nor a graph adapter (`needsStore=false`,
@@ -201,21 +219,24 @@ behind the untouched `w8aReadGate`:
   `serveW8aTerminated`, which since ADR-0002 Phase P8 (`#818`) fails
   closed with the locally written 503 (no W8a core forward remains). Foreign
   credential classes (scoped tokens, OIDC bearers, browser sessions)
-  keep relaying explicitly via `w8aReadGate`; credential-less and
+  answer the local 401 at `w8aReadGate` with zero core contact (post-P8
+  there is no relay leg); credential-less and
   junk-cookie callers keep the local 401.
-- Fail-closed local 503 (no `Retry-After`) when `s.core == nil` or the
+- Fail-closed local 503 (no `Retry-After`) when the
   status library mux is nil; 30 s request budget (`Retry-After: 1` on
   silent expiry).
-- Proofs: in `api/` (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`,
+- Proofs: in `api/` (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`
+  (pre-P8 name),
   `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
   `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
-  `TestStatusAnswerNarrationOnNoCoreOrigin503`,
+  `TestStatusAnswerNarrationOnNoCoreOrigin503` (inverted pre-P8 name;
+  the body pins the origin-free local 200),
   `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
   `TestStatusAnswerNarrationOnGateMatrix`,
   `TestStatusAnswerNarrationOnDenyBranchShapePinned`,
   `TestZeroCore_StatusAnswerNarrationClaim`,
   `TestStatusAnswerNarrationParityVsLibraryStandalone`,
-  `TestStatusAnswerNarrationParityVsCoreForward`,
+  `TestStatusAnswerNarrationParityVsCoreForward` (pre-P8 name),
   `TestStatusAnswerNarrationOnUsesNoDefaultClient`); in `cmd/eshu-api/`
   (`TestBootStatusAnswerNarrationAndAskMatrix`,
   `TestBootStatusAnswerNarrationCollisionGuardFailsClosed`). Rollback is
@@ -231,12 +252,13 @@ merge and `e504e328a7`):
 - `SecretsIAMReadAdmission v0`, recorded in
   `contracts/secretsiam-read-admission.md` at the core merge
   (`eshu-hq/eshu#10537`): covers the 5 secrets/IAM rows. The S3
-  external-principal grant leg stays OUT and unpinned; core blends
-  it on the forwarded call from the handler's own `GrantPosture`
-  handle (nil-safe: the section omits instead of failing the
-  rollup). On the flag-on local terminal the pinned library handler
-  blends it over the dest graph adapter instead (see the amendment
-  above); the pin still does not cover it.
+  external-principal grant leg stays OUT and unpinned; on a
+  core-served call core blends it from the handler's own
+  `GrantPosture` handle (nil-safe: the section omits instead of
+  failing the rollup). Post-P8 dest never forwards, so on the
+  flag-on local terminal the pinned library handler blends it over
+  the dest graph adapter instead (see the amendment above); the pin
+  still does not cover it.
 - `StatusGovernanceReadAdmission v0`, recorded in
   `contracts/status-governance-read-admission.md` at the core merge
   (`eshu-hq/eshu#10538`): covers the governance row's Summary leg;
@@ -272,16 +294,17 @@ two drift routes terminate in the Wave-4 Drift lane (see
 code-graph-metrics POST terminates in the Wave-7 G-a lane (see
 `contracts/code-graph-termination.md`), and the IaC legs outside the
 W3 IaC-6 slice, the index-status Neo4j-count legs, the impact
-packet, and the suppressions mutation stay relay (or on their tier-C
-lane) with per-route reasons. (`GET /api/v0/iac/resources`
+packet, and the suppressions mutation stay outside this lane with
+per-route reasons — each terminated in its own lane or on the
+catch-all local 503; post-P8 nothing stays relay. (`GET /api/v0/iac/resources`
 terminated natively in the W3 lane on its supplemental SearchActive
 pin — see `contracts/iac-read-admission.md`.) The G-a absorption is
 pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
 (`serveW8aTerminated`) does no direct-store serving (no
 `*WithReadStore`/`*WithQueryer` satisfier): since ADR-0002 Phase P8
 (`#818`) it fails closed with the locally written 503 and holds no
-core transport (`forwardToCore` no longer exists; zero outbound core
-HTTP calls). The flag-on local terminals on the W8a wave are
+core transport (`forwardToCore` no longer exists in non-test code;
+zero outbound core HTTP calls). The flag-on local terminals on the W8a wave are
 the exceptions: the five secrets/IAM reads in the amendment above
 (`ESHU_API_SECRETS_IAM_COMPUTE`), `POST
 /api/v0/terraform/config-state-drift/findings`
@@ -307,7 +330,7 @@ outside W8a are the six documentation GETs behind
 
 ## Serving
 
-- Shared-key (`AllScopes`) callers on the forward terminal terminate
+- Shared-key (`AllScopes`) callers on the terminated terminal answer
   on the native lane:
   the family authorizer (`authorizeW8aSharedKey`) runs first, then
   since ADR-0002 Phase P8 (`#818`) the shared-key leg answers the
@@ -315,16 +338,17 @@ outside W8a are the six documentation GETs behind
   `writeError`/`writeJSON` with zero core contact
   (`serveW8aTerminatedAs`, `api/w8a_terminate.go:80-101`) — there is
   no forward transport (`forwardToCore` no longer exists in
-  non-test code). Transport wording below (method, path, query,
-  body, negotiation headers, and credential crossing intact with
-  unmodified core bytes back) holds only for the
-  foreign-credential-class relay in the next bullet, not for this
-  leg. Byte parity with the generic relay is pinned by
-  `TestW8aGetTerminatedMatchesRelayByteForByte` and
-  `TestW8aPostTerminatedMatchesRelayByteForByte` across the
-  fragment-documented outcomes (200, 400, 403, 404, fixed-message
-  500, core 503 permanent, retryable 503 with `Retry-After`, 504,
-  unfollowed redirect) in both negotiated envelopes, plus
+  non-test code). The transport wording of the D-wave ruling (method,
+  path, query, body, negotiation headers, and credential crossing
+  intact with unmodified core bytes back) is pre-P8 history, not
+  this leg: nothing crosses to core. The byte-parity tests
+  (`TestW8aGetTerminatedMatchesRelayByteForByte`,
+  `TestW8aPostTerminatedMatchesRelayByteForByte`, both pre-P8 names) compare the
+  terminated local 503 against the catch-all dispatch local 503
+  across the fragment-documented outcomes (200, 400, 403, 404,
+  fixed-message 500, core 503 permanent, retryable 503 with
+  `Retry-After`, 504, unfollowed redirect) in both negotiated
+  envelopes — two local 503s, never a core round-trip — plus
   `TestW8aRouteSpecificParity` for the route-specific legs
   (posture-summary grant section present AND graph-read-error
   503/504, semantic `pending_search_vector` cause, terraform
@@ -332,15 +356,15 @@ outside W8a are the six documentation GETs behind
   IaC scoped-empty pages, governance Summary 503 shape,
   hosted-readiness count AND unknown-backend legs,
   answer-narration override on AND off).
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
-  - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
-  - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
-  - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, or 500 for these classes
-  (`TestW8aWaveRelayExplicitForUnresolvableIdentities`).
+- Foreign credential classes — scoped API tokens (`Bearer [REDACTED]`,
+  any non-key bearer), OIDC bearers (`Bearer eyJ...` carrying an OIDC
+  `iss`), browser sessions (`eshu_session` / `__Host-eshu_session`
+  cookies) — answer the local 401 at the gate with zero core contact
+  (post-P8 there is no relay leg; `TestW8aWaveRelayExplicitForUnresolvableIdentities`
+  pins 401 with upstream hits = 0 on every W8a route, despite its
+  pre-P8 name). Under `ESHU_API_UNIFIED_AUTH=1` with resolvers wired,
+  `serveUnifiedGate` resolves them in-process via
+  `coreserve.WrapCoreAuth` — still zero core contact, never a relay.
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: every route
@@ -348,25 +372,27 @@ outside W8a are the six documentation GETs behind
 - Exactly one family authorizer allow per terminated call
   (`TestW8aAuthorizerCountersPinned`); the deny branch stays
   observable (`TestW8aDenyBranchShapePinned` pins its 403 shape with
-  zero core contact). Exactly one core call per terminated call —
-  no retry, no second fetch (the parity and forwarding proofs assert
-  single upstream hits; the latency gate bounds the overhead at
-  1.50x of the relay).
+  zero core contact). Zero core calls per terminated call — no relay,
+  no retry, no second fetch (the parity tests assert upstream
+  hits = 0; the latency gate bounds the overhead at 1.50x of the
+  in-process reference).
 
 ## D0 / wiring evidence
 
 - `TestW8aWaveFrozen`: the wave is exactly the 16 pinned W8a
   reads; nothing else may enter it silently.
-- `TestW8aWaveAheadOfRelay` (+ slash spellings): shared-key calls
-  file their dispatch on the native lane ahead of the generic
-  proxy, with request bodies forwarded intact.
-- `TestW8aTerminated_ForwardsCallerBytes`: method, path, query,
-  negotiation, credential, and body cross intact with the
-  correlation ID echoed.
+- `TestW8aWaveAheadOfRelay` (pre-P8 name) (+ slash spellings): shared-key calls
+  file their dispatch on the native lane ahead of the catch-all
+  dispatch (post-P8 there is no generic proxy) with the local 503
+  and `outcomeLocal503` filing — nothing is forwarded.
+- `TestW8aTerminated_ForwardsCallerBytes` (pre-P8 name; the body is
+  the truth): the test pins the local 503 and the caller
+  correlation ID echoed on the answer — no method, path, query,
+  credential, or body crosses anywhere.
 - `TestW8aAuthorizerCountersPinned`: one allow judgment on the
   called family per terminated call, none on neighbors.
 - Latency: `BenchmarkW8aTerminatedRead` per wave family vs
-  `BenchmarkW8aRelayRead`, gated by
+  `BenchmarkW8aRelayRead` (pre-P8 name; both sides answer locally), gated by
   `scripts/measure-w8a-latency.sh` (fail past 1.50x).
 - Spec scope as the lane shipped: 16 newly mounted operations and 16
   disclosed absences (mounted 180 -> 196, absent 11 -> 27). The
@@ -385,7 +411,8 @@ from the spec file replaced that.
 
 ## Rollback
 
-Revert-to-relay: remove the `s.registerW8aWave(mux)` call in
-`routes()` (or this lane's files) and re-add the 16 routes to the
-relay disclosures; the routes return to the generic relay behind
-RequireAuth. No data migrates and no other family moves.
+Rollback: remove the `s.registerW8aWave(mux)` call in
+`routes()` (or this lane's files); the 16 routes fall through to the
+catch-all `/api/` dispatch, which answers the locally written 503
+(post-P8 there is no generic relay and no relay disclosure to
+re-add). No data migrates and no other family moves.

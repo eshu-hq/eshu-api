@@ -42,8 +42,9 @@ set is `frozenSecretsIAMReadAdmission` in
 (5 methods). The excerpt stops at the mirror assertion: the
 composition-only satisfier (`secretsIAMReadAdmission`) and its
 `NewReadAdmissionWithReadStore` constructor are minted core-side but
-unconsumed by `eshu-api`: the W8a forward terminal uses the forward
-transport only (see `contracts/w8a-termination.md`), and the local
+unconsumed by `eshu-api`: the W8a terminated terminal answers the
+local 503 (post-P8 there is no forward transport — see
+`contracts/w8a-termination.md`), and the local
 serving below does not construct that satisfier.
 
 ## Local serving
@@ -59,17 +60,19 @@ Four are PG-only (`identity-trust-chains`, `posture-gaps`,
 `posture-summary` (`eshu-hq/eshu-api#271`) also has a graph leg: the
 same pinned handler reads the S3 grant-posture section through the
 eshu-api read-only graph adapter, which this pin does not cover (see
-"Explicitly OUT" below). Every foreign credential class keeps the
-relay path. With the flag off all five routes fail closed with the
+"Explicitly OUT" below). Every foreign credential class answers the
+local 401 at the gate with zero core contact (post-P8 there is no relay
+path). With the flag off all five routes fail closed with the
 locally written `503 backend_unavailable` (post-P8 there is no forward
 leg: `serveW8aTerminated` answers). The
-lane still requires a configured core origin.
+lane needs no configured core origin (there is no origin knob to
+configure post-P8).
 
 Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
 P8 (`#818`) there is no relay leg that flushes as it copies, so both
 flag legs are single buffered writes with no flush (OFF via
 `writeError` through `writeJSON` in `serveW8aTerminated`, ON via the
-findings local lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. This lane's
+findings local lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). This lane's
 parity proofs compare status, headers and body through a recorder,
 which is framing-neutral by design; the shared wire mechanism is pinned
 over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
@@ -106,8 +109,9 @@ but cannot acquire a write it did not bargain for through it.
   `privilege-posture-observations`, `secret-access-paths`,
   `posture-gaps`) admit through their re-declared store lists.
 - `posture-summary` admits through `SummarizeSecretsIAMPosture`;
-  the S3 external-principal grant section blends core-side on the
-  forwarded call from the handler's own `GrantPosture` handle. On the
+  the S3 external-principal grant section blends core-side on a
+  core-served call from the handler's own `GrantPosture` handle (post-P8
+  dest never forwards, so there is no forwarded call). On the
   flag-on local terminal the same pinned handler blends it inside
   `eshu-api` over the dest graph adapter.
 
@@ -131,16 +135,19 @@ keeps its own standing until a deliberate pin covers it):
   profile are handler behavior, not port shape: there is no method
   set to freeze.
 
-## Relay posture
+## Terminated posture (post-P8; "relay posture" is the pre-P8 name)
 
 The secrets/IAM legs terminate in the W8a lane (see
 `contracts/w8a-termination.md`): shared-key callers terminate on the
-native lane ahead of the generic proxy with byte parity to the
-relay (all five answer locally instead when the flag above is on),
-while scoped-token, OIDC-bearer, and browser-session classes
-relay explicitly until D8-grade parity. The pin is recorded here
-first so the termination lane consumes a minted pin, never an
-unminted one.
+native lane ahead of the catch-all dispatch (post-P8 there is no
+generic proxy), with the terminated local 503 compared byte-for-byte
+against the dispatch local 503 (all five answer locally instead when
+the flag above is on),
+while scoped-token, OIDC-bearer, and browser-session classes answer
+the local 401 at the gate with zero core contact (post-P8 there is no
+relay leg; the "relays until D8" wording is pre-P8 history). The pin is
+recorded here first so the termination lane consumes a minted pin,
+never an unminted one.
 
 ## Enforcement
 

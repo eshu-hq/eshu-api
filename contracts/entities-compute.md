@@ -33,8 +33,9 @@ Explicitly out of scope:
      (`coreserve v0.9.3`, parent `v0.0.0-20261206054943-17d640193f8d`)
      with zero core-origin HTTP calls.
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`viaRelay`), never touching the local entities mux.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at
+     `entityReadGate` with zero core contact (post-P8 there is no relay
+     leg), never touching the local entities mux.
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` with zero core contact.
 3. **Strict dual-store readiness gate:**
@@ -42,8 +43,9 @@ Explicitly out of scope:
      and `dbReady == true` (`GraphBackend: GraphBackendNeo4j`,
      `GraphDriven: false`, `Profile: "production"`, `ScopedTokenResolver: nil`,
      `GovernanceAudit: nil`, empty `Getenv`).
-   - Local serving requires ALL of `s.core != nil`, `library != nil`,
-     `graphReady == true`, and `dbReady == true`; otherwise shared-key
+   - Local serving requires ALL of `library != nil`,
+     `graphReady == true`, and `dbReady == true`
+     (`api/entities_compute.go:162`); otherwise shared-key
      callers receive permanent dest local `503` (no `Retry-After`, zero
      core contact — preventing upstream silent nil-Neo4j / nil-Content fallback).
 4. **Request budget and deadline handling:**
@@ -83,7 +85,7 @@ Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer — both
 flag legs are local writes with no flush (OFF via `writeError` through
-`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). The
 shared fallback leg is pinned over real HTTP/1.1 by
 `TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by

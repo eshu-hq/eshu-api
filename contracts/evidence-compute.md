@@ -43,8 +43,9 @@ and non-target sibling routes remain untouched.
      with zero core-origin HTTP calls (`via="native"`, `outcome="local_ok"`,
      `core_latency_ms=0`).
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
-     (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
-     (`viaRelay`), never touching local evidence muxes.
+     (`eshu_session`, `__Host-eshu_session`): local `401` at `d4ReadGate`
+     with zero core contact (post-P8 there is no relay leg), never
+     touching local evidence muxes.
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` externally at `d4ReadGate` with zero core contact (an empty
      server `ESHU_API_KEY` also leaves the lane unwired, with local
@@ -98,7 +99,7 @@ and non-target sibling routes remain untouched.
 | Guarantee | Test |
 |---|---|
 | Static AST & runtime zero-core (`http.DefaultTransport` tripwire, `CoreCallCounter`), `via="native"`, `outcome="local_ok"`, `core_latency_ms=0`, flag-OFF rollback | `api/evidence_zero_test.go` (`TestZeroCore_EvidenceClaim`, `TestEvidenceZeroCoreDefaultTransportAndRollback`) |
-| Auth matrix (`401` keyless/junk, foreign bearer & session cookie relay), fail-closed unready `503`, `30s` budget expiry `503` + `Retry-After: 1` | `api/evidence_zero_test.go` (`TestEvidenceAuthMatrixAndFailClosed`, `TestEvidenceBudgetExpiryAnswersRetryable503`) |
+| Auth matrix (`401` keyless/junk plus foreign bearer & session cookie 401 with zero core contact, no relay post-P8), fail-closed unready `503`, `30s` budget expiry `503` + `Retry-After: 1` | `api/evidence_zero_test.go` (`TestEvidenceAuthMatrixAndFailClosed`, `TestEvidenceBudgetExpiryAnswersRetryable503`) |
 | Differential parity across `#221`, `#222`, `#223`, `#409` (200/400/404, plain + envelope, `/api/v1/`, trailing-slash `404`, `HEAD`, `repository_count=7`) + micro-benchmarks | `api/evidence_parity_test.go` (`TestEvidenceDifferentialParity`, `BenchmarkEvidence*`) |
 | Boot wirer registration, flag-OFF zero reads/opens, shared `evidenceread` pool & mux, `#222` dual-store fail-closed gate, `statusGateGetenv` & invalid stale-after refusal, lazy `statusReader` telemetry reuse & primary-line overflow refusal | `cmd/eshu-api/evidence_boot_test.go`, `cmd/eshu-api/evidence_reader_boot_test.go` |
 | Shared 7-table / 68-column `evidenceread` grants, 24-file SHA-256 pin at `coreserve v0.9.2`, PG 18 OID probe | `internal/evidenceread/*_test.go` |
@@ -129,7 +130,7 @@ Since ADR-0002 Phase P8 (`#818`) there is no relay leg on these routes:
 flag off fails closed with the locally written `503
 backend_unavailable` and flag on serves the locally written answer — both
 flag legs are local writes with no flush (OFF via `writeError` through
-`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's `X-Correlation-ID`, so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. The
+`writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length` with no `Transfer-Encoding` for ordinary requests (it echoes the caller's correlation ID — `X-Correlation-ID` or `X-Request-ID`, whitespace-trimmed (`api/auth.go` `CorrelationID`) — so a very long one pushes it past the buffer into chunked); a flag-on answer carries `Content-Length` at or below 2048 bytes of body as written and `Transfer-Encoding: chunked` above 2048 bytes — so a flag change changes status and body, and framing on large answers only. HEAD is the exception: it carries neither `Transfer-Encoding` nor a body — `Content-Length` the buffered write produced at or below 2048 bytes, and neither `Content-Length` nor `Transfer-Encoding` above 2048 bytes (net/http never chunks a HEAD response). The
 shared fallback leg is pinned over real HTTP/1.1 by
 `TestDispatchFallbackFramingIsContentLength` (ordinary 503 with `Content-Length`, no transfer coding) and `TestDispatchFallbackFramingFollowsSizeRule` (2048 B carries `Content-Length`, larger bodies chunk); this lane's parity tests compare
 status, headers and body through a recorder, which is framing-neutral by

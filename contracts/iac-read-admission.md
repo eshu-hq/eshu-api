@@ -94,9 +94,10 @@ is `frozenIaCInventorySearchAdmission` in
 Explicitly OUT of the supplemental pin: grant checks and fixed failure
 messages are handler behavior, not port shape; every other
 `InventoryStore` method stays unadopted; no dest authorizer rides on
-the forwarded call (dest carries no scoped/session resolver, so a
-dest-side gate would deny scoped callers the core allows — core
-re-judges every forwarded request as backstop).
+these routes (dest carries no scoped/session resolver, so a
+dest-side gate would deny scoped callers the core allows — pre-P8 core
+re-judged every forwarded request as backstop, but post-P8 dest never
+forwards: foreign credentials answer the local 401 at `RequireAuth`).
 
 ## Supplemental pin: IaCDeadContentAdmission v0
 
@@ -127,38 +128,49 @@ method set is `frozenIaCDeadContentAdmission` in
 Explicitly OUT of the supplemental pin: grant checks and fixed failure
 messages are handler behavior, not port shape; every other
 `ContentStore` method stays unadopted; no dest authorizer rides on
-the forwarded call (dest carries no scoped/session resolver, so a
-dest-side gate would deny scoped callers the core allows — core
-re-judges every forwarded request as backstop); no dest-side store,
-port, or parse of `Content` rides on the lane (the four reads stay
-core-side, the caller bytes cross opaquely).
+these routes (dest carries no scoped/session resolver, so a
+dest-side gate would deny scoped callers the core allows — pre-P8 core
+re-judged every forwarded request as backstop, but post-P8 dest never
+forwards: foreign credentials answer the local 401 at `RequireAuth`);
+no dest-side store, port, or parse of `Content` rides on the lane (the
+four reads resolve in the pinned library mux when the flag is on; with
+the flag off every leg answers the local 503 with zero core contact).
 
-## Relay posture
+## Terminated posture (post-P8; "relay posture" is the pre-P8 name)
 
 W3 IaC-6 (Refs eshu-hq/eshu-api#102) terminates all six legs ahead of
-the relay on native write-through routes (`api/iac.go`, registered in
-`api/router.go`; family label `iac` in `api/family.go`): `POST
+the catch-all dispatch on native terminated routes (`api/iac.go`,
+registered in `api/router.go`; family label `iac` in `api/family.go`):
+`POST
 /api/v0/iac/unmanaged-resources`, `POST /api/v0/iac/management-status`,
 `POST /api/v0/iac/management-status/explain`, and `POST
 /api/v0/iac/terraform-import-plan/candidates` cleared on
 `IaCReadAdmission v0`, the resources candidate page `GET
 /api/v0/iac/resources` on its supplemental
 `IaCInventorySearchAdmission v0` pin (`iacResourcesRoutes` in
-`api/iac.go`, same write-through handler), and `POST /api/v0/iac/dead`
+`api/iac.go`, same terminated handler), and `POST /api/v0/iac/dead`
 on its supplemental `IaCDeadContentAdmission v0` dual pin (this
-section, same write-through handler).
+section, same terminated handler). Pre-P8 these were HTTP
+write-through routes (method, path, query, headers, and body forwarded
+to the same core route, core bytes back unmodified); since ADR-0002
+Phase P8 (`#818`) `iacWriteThrough` and `iacForward` answer the locally
+written 503 with zero core contact — the write-through transport is
+gone.
 Termination proof: byte-parity (`api/iac_dispatch_test.go`,
 `api/iac_resources_test.go`, and `api/iac_dead_test.go`, each
-including the native-vs-native equivalence, plus a generic-relay
-comparison leg for the dead route (`TestIaCDeadNative_MatchesGenericRelay`);
-together they double as the revert-to-relay proof),
+including the native-vs-native equivalence, plus a catch-all-dispatch
+comparison leg for the dead route —
+`TestIaCDeadNative_MatchesGenericRelay` is the pre-P8 name and both
+sides answer the local 503; together they double as the
+revert-to-dispatch proof),
 resilience (`api/iac_resilience_test.go` plus the resources and dead
 cancel/parallel probes in `api/iac_resources_test.go`,
 `api/iac_dead_test.go`, and `api/iac_dead_relay_test.go`), and the
 latency gate (`api/iac_latency_test.go` with
 `scripts/measure-iac-latency.sh`, resources leg and dead leg —
 including its derived-branch 10k-file worst case — gated beside the
-POST legs). No IaC read rides the generic relay now; the remaining
+POST legs). No IaC read rides any relay now (post-P8 there is no
+generic relay); the remaining
 IaC 5 ride W8a on the same pin. No traffic flip, no deploy, no
 in-tree removal in this lane:
 the arbiter ruling precedes satellite consumption per the Compare
@@ -168,7 +180,7 @@ gap-04 standing.
 
 `ESHU_API_IAC_COMPUTE` (dark by default, read once at boot;
 eshu-hq/eshu-api#230, #411–#414; census
-`docs/decisions/iac-census.md`) amends the relay posture above for
+`docs/decisions/iac-census.md`) amends the terminated posture above for
 five of the six routes when it is on: `GET /api/v0/iac/resources`,
 `POST /api/v0/iac/unmanaged-resources`,
 `POST /api/v0/iac/management-status`,
@@ -264,8 +276,9 @@ serves local `503`.
   restore), with no data migration.
 - Proof: `api/iac_compute_zero_test.go` (zero-core claims, auth gate,
   readiness 503s, tripwire), `api/iac_compute_parity_test.go`
-  (differential parity against the standalone library and the OFF
-  forward), `api/iac_compute_ops_test.go` (replica safety, dispatch
+  (differential parity of the ON leg against the standalone library,
+  plus the OFF leg's local-503 pin with zero core hits),
+  `api/iac_compute_ops_test.go` (replica safety, dispatch
   outcomes, PostgreSQL deadline), `api/iac_compute_corpus_test.go`
   (scanner corpus), `api/iac_compute_pattern_test.go` (every registered
   pattern and slash twin to its terminal),
