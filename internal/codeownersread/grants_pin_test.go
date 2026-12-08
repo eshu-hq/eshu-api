@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 15 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261208055543-fe7412f880ed,
-// coreserve v0.9.11): the service-catalog correlation SQL
+// (github.com/eshu-hq/eshu/go v0.0.0-20261208100949-b6c9244e4a0b,
+// coreserve v0.9.12): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery), every non-test source of
 // internal/query/codeowners, the router and adapter wiring
 // (serve_router.go, serve_adapters_core.go, serve_adapters_data.go),
@@ -33,7 +33,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/codeowners/ownership_precedence.go":              "a24aaf9f5f3cdf3d1eb7a44748e7b2aa633aab4e083252c9aa9295942314f8b0",
 	"internal/query/codeowners/ownership_read_admission.go":          "c231fcbcf5560ae441c07b0f2e8d7ae7bc99ab7999bcd9126a78a059e08ee9b5",
 	"internal/query/codeowners/ownership_rows.go":                    "76c5853ab8b2cf481fc69dcb913334884d1d9283ece0e6b606d2bc499f06fc65",
-	"internal/query/serve_router.go":                                 "3b0b1e20e831b931b3c9b09d73b65d6c0bcc6546099878bb3768c6326bb20f7a",
+	"internal/query/serve_router.go":                                 "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
 	"internal/query/serve_adapters_core.go":                          "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
 	"internal/query/serve_adapters_data.go":                          "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -54,8 +54,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261208055543-fe7412f880ed"
-	pinnedCoreserveVersion = "v0.9.11"
+	pinnedParentVersion    = "v0.0.0-20261208100949-b6c9244e4a0b"
+	pinnedCoreserveVersion = "v0.9.12"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

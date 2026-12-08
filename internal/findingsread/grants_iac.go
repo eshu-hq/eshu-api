@@ -12,7 +12,7 @@ import (
 // docs/decisions/iac-census.md "SQL bodies: tables and columns") and
 // GET /api/v0/terraform/providers + GET /api/v0/terraform/modules
 // (eshu-hq/eshu#12225/#12342), taken from the store SQL the pinned
-// coreserve mux runs at v0.9.11 (parent fe7412f880ed, see
+// coreserve mux runs at v0.9.12 (parent b6c9244e4a0b, see
 // grants_iac_pin_test.go). The pin paths are under internal/ there.
 //
 // The statements and the columns they reference anywhere (select list,

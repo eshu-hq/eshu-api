@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu-api/openapi/paths/infrastructure"
 	"github.com/eshu-hq/eshu-api/openapi/paths/repository"
 	"github.com/eshu-hq/eshu-api/openapi/paths/search"
+	"github.com/eshu-hq/eshu-api/openapi/paths/security"
 	"github.com/eshu-hq/eshu-api/openapi/paths/service"
 	"github.com/eshu-hq/eshu-api/openapi/paths/status"
 	supplychain "github.com/eshu-hq/eshu-api/openapi/paths/supply/chain"
@@ -241,6 +242,7 @@ func familyPaths() string {
 		strings.TrimSpace(impact.Contract) + "\n" +
 		strings.TrimSpace(impact.Rest) + "\n" +
 		strings.TrimSpace(impact.Exposure) + "\n" +
+		strings.TrimSpace(impact.HostBlastRadius) + "\n" +
 		strings.TrimSpace(infrastructure.Kubernetes) + "\n" +
 		strings.TrimSpace(infrastructure.ObservabilityCoverage) + "\n" +
 		strings.TrimSpace(infrastructure.SecretsIAM) + "\n" +
@@ -255,6 +257,7 @@ func familyPaths() string {
 		strings.TrimSpace(search.GraphEntities) + "\n" +
 		strings.TrimSpace(search.SemanticEvidence) + "\n" +
 		strings.TrimSpace(search.Semantic) + "\n" +
+		strings.TrimSpace(security.Routes) + "\n" +
 		strings.TrimSpace(service.Catalog) + "\n" +
 		strings.TrimSpace(status.AnswerNarration) + "\n" +
 		strings.TrimSpace(status.CollectorExtractionReadiness) + "\n" +
