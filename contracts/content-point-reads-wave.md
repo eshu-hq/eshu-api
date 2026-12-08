@@ -121,15 +121,24 @@ relay p50/p95 and reader `WaitCount`/`WaitDuration` per operation
 Declared header delta (proved by `TestContentFlippedRoutesLive`, its
 `v1 alias` and `sunset skew` subtests). Since ADR-0002 Phase P8
 (`#818`) there is no flag-off forward on the shared-key leg: flag off
-answers the locally written 503, which carries neither `Deprecation`
-nor `Sunset`. On `/api/v0/` the flag-on lane answers eshu-api's own
-`Deprecation: true` and `Sunset` posture, only while
-`ESHU_API_V0_SUNSET_DATE` is identical on core-api and eshu-api or
-unset on both, with no surrounding whitespace, while the
-explicit-relay legs still carry core-api's `Sunset` byte for byte.
-On `/api/v1/` the relayed legs carry core-api's `Deprecation: true`
-and `Sunset` while the local lane carries neither,
-so `/api/v1/` callers lose both headers when a flag goes on. Follow-up:
+answers the locally written 503 with zero core contact. On
+`/api/v0/` every answer on both flag legs carries eshu-api's own
+`Deprecation: true` and `Sunset`: the deprecation middleware is
+outer (`api/router.go:303-313`, `api/deprecation.go:33-48`), so it
+sets both headers before the handler runs — including on the
+locally written OFF 503 — and the flag-on lane answers dest's
+configured `Sunset` (`V0SunsetFromEnv`, default
+`api.DefaultV0Sunset`), never core's. The sunset-skew subtest sets
+core-api's date to a different value and still requires the local
+lane to answer dest's default (`gotOn.Sunset ==
+api.DefaultV0Sunset` with zero core calls), so only dest's
+`ESHU_API_V0_SUNSET_DATE` affects the local lane — no core/dest
+agreement is required — while the explicit-relay legs still carry
+core-api's `Sunset` byte for byte. On `/api/v1/` the alias strip
+writer (`api/v1alias.go:19-93`) removes both headers from every
+answer on every leg, relayed legs included, so `/api/v1/` callers
+carry neither header whether a flag is on or off (pinned by the
+`v1 alias` subtest: OFF and ON v1 answers carry neither). Follow-up:
 `eshu-hq/eshu-api#715`. Subtree spellings (`<route>/x`) answer core's
 standard `404 page not found` on both sides, the local lane with no
 core or library contact.

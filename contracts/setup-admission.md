@@ -190,9 +190,11 @@ rule. The OFF-leg 503s carry no `Retry-After`.
 
 The three credential POSTs terminate natively as writers (Refs
 `eshu-hq/eshu-api#114`, core writer record `eshu-hq/eshu#10531`),
-with re-implementation forbidden: reaching the seal signal dest-side
-for a mutation would require parsing credential bodies, which this
-lane never does. Since ADR-0002 Phase P8 (`#818`) the write-through
+with re-implementation forbidden on the native lane: reaching the
+seal signal dest-side for a mutation would require parsing
+credential bodies, which the native lane never does (the flag-ON
+leg serves the G5b library write lane instead, which judges and
+parses as its own contract — see below). Since ADR-0002 Phase P8 (`#818`) the write-through
 transport is gone: with the flag off every trio spelling answers the
 permanent local 503 `backend_unavailable` through
 `writeError`/`writeJSON` with zero core contact
@@ -215,32 +217,59 @@ precedes any POST (`TestSetupWriter_TerminatesAheadOfRelay`).
 
 Scope honesty: label the POSTs terminated-writers (local-503
 transport post-P8, W7 writers) and the GET terminated-local — not
-removal-ready either way. Dest holds no setup gate and resolves no
-caller identity on the POSTs; no trust decision runs here at all —
-every leg answers locally without judging the credential, and the
-core-side seal is never consulted because no request reaches the
-core. Exactly-once needs no dest machinery here: no mutation runs
-on any leg. This carve-out expires at the flip/removal review:
-Setup option-C transport plus carve-out retirement needs a later
-arbiter review before core Setup removal. Proved, not faked: no
-session is minted or judged on this family — the MFA POST answers
-the local 503, and a presented session cookie reaches no core on
-these routes (`TestSetupMFAIssuedSessionUsableThroughD8` pins the
-503, the local answer on the session route, and zero upstream hits
-under its historical name). Dest itself still resolves no session
-until the terminating resolver lands (arbiter TBD5-resolver).
+removal-ready either way. Split by leg. OFF: dest holds no setup
+gate and resolves no caller identity on the POSTs — the OFF leg
+answers the local 503 with zero core contact, runs no trust
+decision, judges no credential, and mutates nothing. ON: the trio
+is routed by `authG5Seam` to the G5b library (`serveAuthG5Routed`
+over the `identity_write` library mux, `api/auth_g5_seam.go`),
+which judges every credential class itself
+(`api/auth_g5b_wave.go:23-32`): it verifies the bootstrap
+credential (a wrong password answers 401), enforces the seal (410
+once sealed), performs the claim/admin/MFA writes, decides the MFA
+winner (one 200, the losers 401/409/410), and mints a session that
+resolves for later writes — all with zero core contact, as the
+file's own writer-trio paragraph above already states ("rides the
+G5b write lane ... the library serves the write"). On neither leg
+is the core-side seal consulted, because no request reaches the
+core. This carve-out expires at the flip/removal review: Setup
+option-C transport plus carve-out retirement needs a later arbiter
+review before core Setup removal. Proved per leg, not family-wide:
+`TestSetupMFAIssuedSessionUsableThroughD8`
+(`api/setup_terminate_proof_test.go:112-163`) builds a default
+flag-OFF server, so it pins only the OFF leg — the MFA POST
+answers the local 503, a presented session cookie reaches no core,
+and there are zero upstream hits. The ON behavior is proved by the
+G5b wizard and contention fixtures
+(`TestFixture_AuthG5bSetupWizardEndToEnd`,
+`TestFixture_AuthG5bContention`,
+`docs/decisions/auth-g5b-census.md:126-143`). Dest itself still
+resolves no session until the terminating resolver lands (arbiter
+TBD5-resolver).
 
-Audit parity: no audit event is emitted for these four routes on
-either side. The in-tree core setup handlers (which emit
-`setup_claimed`, `setup_admin_password_set`, `setup_completed`,
-and every denied cause) never run for this family — zero upstream
-hits on every leg — so there is no core-side audit from these
-routes, and dest emits none. A family whose handlers emit audit
-must never be re-implemented dest-side without a versioned
-audit-append contract; this lane re-implements no mutation — and
-the terminated GET re-implements no audit either, because the core
-state handler it replaced emitted none (`handleState` runs no
-`auditSetup`). `scripts/check-parity.sh` gates the lane with the
+Audit parity, per leg: no core-side audit is emitted from these
+four routes on either leg. The in-tree core setup handlers (which
+emit `setup_claimed`, `setup_admin_password_set`,
+`setup_completed`, and every denied cause) never run for this
+family — zero upstream hits on every leg — so there is no
+core-side audit from these routes. The OFF leg emits no audit event
+at all: it answers the local 503 and appends nothing. The ON leg
+appends governance-audit rows dest-side on every outcome through
+the wired `GovernanceAudit` store: the G5b boot builds
+`NewGovernanceAuditStore` over the audit pool through
+`authG4AuditStore` (`cmd/eshu-api/auth_g5b_boot.go`), and the
+census records the setup rows #367 (claim), #366 (admin), and #368
+(MFA) on every outcome, with the differential comparing the
+appended rows on both sides
+(`docs/decisions/auth-g5b-census.md:94-124`;
+`TestAuthG5bAuditAppendSurvivesExpiredRequest` in
+`cmd/eshu-api/auth_g5b_boot_test.go:248-282` pins the decorator
+append and its counting). A family whose handlers emit audit must
+never be re-implemented dest-side without a versioned audit-append
+contract; this lane carries one on the ON leg through the G5b
+audit wiring — and the terminated GET re-implements no audit
+either, because the core state handler it replaced emitted none
+(`handleState` runs no `auditSetup`). `scripts/check-parity.sh` gates the lane with the
 no-core-import proof (`go list -deps` over the runtime packages
 must show no `eshu-hq/eshu` import) alongside the carve-out,
 sealed-state, no-retry, and body-non-logging proofs above.

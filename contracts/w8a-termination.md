@@ -310,10 +310,16 @@ outside W8a are the six documentation GETs behind
 - Shared-key (`AllScopes`) callers on the forward terminal terminate
   on the native lane:
   the family authorizer (`authorizeW8aSharedKey`) runs first, then
-  the call crosses the versioned port transport (`forwardToCore` on
-  the native lane) with method, path, query, body, negotiation
-  headers, and credential intact; core bytes come back unmodified.
-  Byte parity with the generic relay is pinned by
+  since ADR-0002 Phase P8 (`#818`) the shared-key leg answers the
+  locally written 503 `backend_unavailable` through
+  `writeError`/`writeJSON` with zero core contact
+  (`serveW8aTerminatedAs`, `api/w8a_terminate.go:80-101`) — there is
+  no forward transport (`forwardToCore` no longer exists in
+  non-test code). Transport wording below (method, path, query,
+  body, negotiation headers, and credential crossing intact with
+  unmodified core bytes back) holds only for the
+  foreign-credential-class relay in the next bullet, not for this
+  leg. Byte parity with the generic relay is pinned by
   `TestW8aGetTerminatedMatchesRelayByteForByte` and
   `TestW8aPostTerminatedMatchesRelayByteForByte` across the
   fragment-documented outcomes (200, 400, 403, 404, fixed-message
