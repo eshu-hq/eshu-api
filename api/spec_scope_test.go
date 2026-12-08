@@ -267,16 +267,16 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 //
 // Arithmetic: the 269 previously mounted operations plus the lanes
 // this proof now enumerates (7 G2 reads + 2 Wave-1b
-// component-extension reads + 6 W3 IaC reads + 5 epic #12229 v0.9.11
-// reads) = 289 mounted (289 native + 0 explicit relay holds); the
+// component-extension reads + 6 W3 IaC reads + 6 v0.9.11 parity
+// routes) = 290 mounted (290 native + 0 explicit relay holds); the
 // by-design exclusion count is 5 (the three mux-level non-API mounts
 // plus the two doc-UI shells), so the served operation count reconciles
-// at 284: the full CUTOVER + v0.9.11 surface.
+// at 285: the full CUTOVER + v0.9.11 surface.
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 289 {
-		t.Fatalf("mounted operations = %d, want 289 (284 + 5 v0.9.11 epic #12229 reads): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 290 {
+		t.Fatalf("mounted operations = %d, want 290 (284 + 6 v0.9.11 routes): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 5 {
 		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)
@@ -284,7 +284,7 @@ func TestSpecScope_Frozen(t *testing.T) {
 }
 
 // TestSpecScope_MountedHasSpec pins the forward wiring: every mounted
-// API operation (284 native + 0 explicit relay holds) has its served
+// API operation (285 native + 0 explicit relay holds) has its served
 // spec entry, for both a configured and an unconfigured core origin.
 // Only the by-design non-API exclusions stay out.
 func TestSpecScope_MountedHasSpec(t *testing.T) {
