@@ -95,7 +95,9 @@
 // any of those no longer boots its lane compatible. Privileges are
 // judged held directly or through any role the session role is a
 // member of, inherited or not, so a write group reachable only by
-// SET ROLE still files excess. SELECT beyond the census, REFERENCES,
+// SET ROLE still files excess — a deliberate fail-closed over-approximation:
+// an INHERIT FALSE, SET FALSE membership that SET ROLE cannot assume still
+// files excess. SELECT beyond the census, REFERENCES,
 // and TRIGGER remain unjudged: the shared mux runs non-lane handlers
 // over the same handle beyond the censused legs.
 
