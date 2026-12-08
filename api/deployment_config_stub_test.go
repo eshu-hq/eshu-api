@@ -333,7 +333,11 @@ type deployConfigGraphStub struct{}
 
 func (deployConfigGraphStub) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	if strings.Contains(cypher, "MATCH (w:Workload)") {
-		if name, _ := params["service_name"].(string); name == "payments" {
+		id, hasID := params["service_id"].(string)
+		name, hasName := params["service_name"].(string)
+		idOK := !hasID || id == "svc-payments"
+		nameOK := !hasName || name == "payments"
+		if (hasID || hasName) && idOK && nameOK {
 			return []map[string]any{
 				{"id": "svc-payments", "repo_id": "repo-a", "defining": []any{"repo-a"}},
 			}, nil
