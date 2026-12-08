@@ -95,8 +95,24 @@ var iacGrants = []coreserve.AdminMutationGrant{
 		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "relationship_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"generation_id", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "resolved_relationships", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"details", "generation_id", "relationship_type", "resolved_id", "source_repo_id", "target_repo_id"},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"generation_id", "ingested_at", "scope_id", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "terraform_module_declarations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"generation_id", "line_number", "module_name", "normalized_source", "raw_version", "relative_path", "repo_id", "scope_id", "source", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "terraform_provider_declarations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"constraints", "generation_id", "hash_count", "line_number", "provider_alias", "provider_name", "provider_source", "raw_version", "relative_path", "repo_id", "scope_id", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch"},
 	},
 }
 

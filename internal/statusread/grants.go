@@ -202,7 +202,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "aws_scan_status", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"account_id", "api_call_count", "budget_exhausted", "collector_instance_id", "commit_status", "credential_failed", "failure_class", "failure_message", "last_completed_at", "last_observed_at", "last_started_at", "last_successful_at", "region", "relationship_count", "resource_count", "service_kind", "status", "tag_observation_count", "throttle_count", "updated_at", "warning_count"},
+		Columns: []string{"account_id", "api_call_count", "budget_exhausted", "collector_instance_id", "commit_status", "credential_failed", "failure_class", "failure_message", "generation_id", "last_completed_at", "last_observed_at", "last_started_at", "last_successful_at", "region", "relationship_count", "resource_count", "scope_id", "service_kind", "status", "tag_observation_count", "throttle_count", "updated_at", "warning_count"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_evidence_summary", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -230,7 +230,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "observed_at", "payload", "scope_id"},
+		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,

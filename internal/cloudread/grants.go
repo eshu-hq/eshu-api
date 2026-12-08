@@ -9,14 +9,17 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the least-privilege 4-table grant manifest of the shared cloud
+// grants is the least-privilege 5-table grant manifest of the shared cloud
 // reader role (epic eshu-hq/eshu-api#69), censused from every Postgres
 // statement executed behind:
 //
 //   - GET /api/v0/cloud/inventory (#202):
 //     fact_records, ingestion_scopes, and scope_generations.
-//   - GET /api/v0/cloud/resources (#203):
+//   - GET /api/v0/cloud/resources (#203) and GET /api/v0/cloud/resources/summary:
 //     graph_node_owner (uid, winning_row), fact_records, ingestion_scopes,
+//     and scope_generations.
+//   - GET /api/v0/cloud/dns-records (#12224):
+//     dns_records_current (all 20 columns), ingestion_scopes (adding status),
 //     and scope_generations.
 //   - GET /api/v0/cloud/ssm-host-inventory (#204):
 //     fact_records.* (all 17 columns from 003_fact_records.sql),
@@ -29,6 +32,17 @@ import (
 // functions, and zero write privileges are included.
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "dns_records_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"account_id", "alias_target_dns_name", "alias_target_hosted_zone_id",
+			"generation_id", "hosted_zone_id", "hosted_zone_name",
+			"is_fingerprinted", "normalized_record_name", "owning_repo_id",
+			"provider", "record_name", "record_type", "record_uid",
+			"region", "scope_id", "target_cloud_resource_uid", "targets",
+			"ttl", "updated_at", "zone_cloud_resource_uid",
+		},
+	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
@@ -44,7 +58,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "scope_id", "scope_kind", "source_key"},
+		Columns: []string{"active_generation_id", "scope_id", "scope_kind", "source_key", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,

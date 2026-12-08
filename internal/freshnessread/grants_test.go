@@ -43,15 +43,15 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 73 {
-		t.Fatalf("total census columns = %d, want 73 (45 core + 28 ledger)", totalCols)
+	if totalCols != 75 {
+		t.Fatalf("total census columns = %d, want 75 (47 core + 28 ledger)", totalCols)
 	}
 	want := []string{
 		`GRANT SELECT ("fact_category", "fact_kind", "scope_id", "stable_fact_key") ON TABLE "public"."changed_since_key_state" TO "eshu_api_freshness_read"`,
 		`GRANT SELECT ("classification", "current_fact_kind", "current_state", "current_tombstoned", "fact_category", "generation_id", "prior_fact_kind", "prior_generation_id", "prior_state", "scope_id", "stable_fact_key") ON TABLE "public"."changed_since_link_deltas" TO "eshu_api_freshness_read"`,
 		`GRANT SELECT ("content_entities_keys", "delta_rows", "digest_version", "facts_keys", "files_keys", "generation_id", "link_kind", "prior_generation_id", "scope_id") ON TABLE "public"."changed_since_links" TO "eshu_api_freshness_read"`,
 		`GRANT SELECT ("digest_version", "scope_id", "state_activation_seq", "state_generation_id") ON TABLE "public"."changed_since_scope_cursor" TO "eshu_api_freshness_read"`,
-		`GRANT SELECT ("fact_kind", "generation_id", "is_tombstone", "payload", "scope_id", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_freshness_read"`,
+		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_freshness_read"`,
 		`GRANT SELECT ("failure_class", "failure_details", "failure_message", "generation_id", "scope_id", "status", "updated_at", "work_item_id") ON TABLE "public"."fact_work_items" TO "eshu_api_freshness_read"`,
 		`GRANT SELECT ("generation_id_hash", "generation_observed_at", "scope_id_hash") ON TABLE "public"."generation_retention_events" TO "eshu_api_freshness_read"`,
 		`GRANT SELECT ("active_generation_id", "collector_kind", "observed_at", "scope_id", "scope_kind", "source_key", "source_system") ON TABLE "public"."ingestion_scopes" TO "eshu_api_freshness_read"`,

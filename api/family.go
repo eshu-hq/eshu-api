@@ -174,6 +174,7 @@ var familyPrefixes = []struct {
 	{"/redoc", "api_router"},
 	{"/ci-cd", "cicd"},
 	{"/documentation/", "documentation"},
+	{"/cloud/dns-records", "infra"},
 	{"/cloud/resources", "infra"},
 	{"/ecosystem", "infra"},
 	{"/infra/", "infra"},

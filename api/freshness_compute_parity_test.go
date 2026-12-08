@@ -111,7 +111,7 @@ func (c *freshnessScriptedConn) QueryContext(_ context.Context, query string, ar
 
 	switch {
 	case strings.Contains(query, "FROM scope_generations AS generation") && strings.Contains(query, "COALESCE(queue.total_count, 0)"):
-		cols := make([]string, 26)
+		cols := make([]string, 27)
 		for i := range cols {
 			cols[i] = "c"
 		}
@@ -125,7 +125,7 @@ func (c *freshnessScriptedConn) QueryContext(_ context.Context, query string, ar
 				"gen-2", true, "scheduled", "fresh", "active",
 				t2, t2, t2, nil,
 				int64(2), int64(0), int64(0), int64(0), int64(2), int64(0), int64(0),
-				"", "", "", nil, "",
+				"", "", "", nil, "[]", "",
 			}},
 		}, nil
 

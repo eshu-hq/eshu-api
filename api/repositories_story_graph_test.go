@@ -79,6 +79,9 @@ func (f *repositoriesFakeGraph) queryStoryGraph(cypher string, params map[string
 			out = append(out, map[string]any{"platform_type": platform})
 		}
 		return out, true
+	case strings.Contains(cypher, "AS cloud_uid") || strings.Contains(cypher, "AS state_uid") || strings.Contains(cypher, "AS dns_uid"):
+		// #12222/#12368 deployed-infrastructure story summary Cypher legs.
+		return nil, true
 	}
 	return nil, false
 }
