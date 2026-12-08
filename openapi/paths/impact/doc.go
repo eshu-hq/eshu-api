@@ -3,9 +3,9 @@
 
 // Package impact holds the ported OpenAPI path fragments for the
 // change- and blast-radius-impact routes: the exported Routes,
-// Contract, Rest, and Exposure, which openapi.Spec concatenates, plus
-// the unexported deploymentConfigInfluence, which only this package
-// reads.
+// Contract, Rest, Exposure, and HostBlastRadius, which openapi.Spec
+// concatenates, plus the unexported deploymentConfigInfluence, which
+// only this package reads.
 //
 // deploymentConfigInfluence is folded into Routes by a source-level
 // `+` in routes.go rather than joined again in openapi/spec.go; do

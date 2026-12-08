@@ -43,8 +43,8 @@ import (
 // fence on Heartbeat, the retries, Fail and Ack now names
 // work_item_id (#11185); Enqueue and its SQL are unchanged and the
 // Upsert path runs no fenced statement, so grants.go is unchanged.
-// v0.9.11: serve_router.go added TerraformCatalog mount on APIRouter
-// (SuppressionMutation unchanged).
+// v0.9.12: serve_router.go added Security mount on APIRouter (v0.9.11 added TerraformCatalog;
+// SuppressionMutation unchanged).
 var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/vulnerability_suppression_store.go":              "112f45cc4701283bfb9da2897b1667c00ee68ef25170c43a3b86179783e96d8c",
 	"internal/storage/postgres/facts_streaming.go":                              "0994bf7b89b9c96d0130609c7d7684eae66a98ebc85eb0eea6074cf0def4be2a",
@@ -55,7 +55,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/projector_queue_sql.go":                          "7cca0fd37e8769f2d60a7bffa93c91eca17768eefebf14b1e2007fbc047173b3",
 	"internal/query/supply/chain/impact/suppression_mutation_postgres.go":       "7830f99c7b2fbee17112cfea745b40208734038d5db90edf405457c569555cab",
 	"internal/query/supply/chain/suppression_mutation.go":                       "90ee9f20149ac8d36883db5c5db33adf9df65c6552573f6ad9317e0544a016d5",
-	"internal/query/serve_router.go":                                            "3b0b1e20e831b931b3c9b09d73b65d6c0bcc6546099878bb3768c6326bb20f7a",
+	"internal/query/serve_router.go":                                            "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":             "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":            "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                 "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",

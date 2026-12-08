@@ -138,6 +138,7 @@ var familyPrefixes = []struct {
 	{"/services/", "service_intel"},
 	{"/investigations/services", "service_intel"},
 	{"/secrets-iam", "secrets_iam"},
+	{"/security", "security"},
 	{"/search/semantic", "semantic_search"},
 	{"/replatforming", "iac"},
 	{"/aws/runtime-drift", "iac"},

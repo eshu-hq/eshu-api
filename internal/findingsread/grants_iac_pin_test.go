@@ -79,7 +79,7 @@ var pinnedIaCSources = map[string]string{
 	"internal/content/artifacts/statements.go":                                    "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
 	"internal/query/content_reader_language.go":                                   "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
 	"internal/query/content_reader_repository_catalog.go":                         "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
-	"internal/query/serve_router.go":                                              "3b0b1e20e831b931b3c9b09d73b65d6c0bcc6546099878bb3768c6326bb20f7a",
+	"internal/query/serve_router.go":                                              "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":               "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":              "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                   "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",

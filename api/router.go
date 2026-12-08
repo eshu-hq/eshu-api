@@ -261,6 +261,11 @@ func (s *Server) routes() *http.ServeMux {
 	// cloud DNS records, cloud resource summary, and Terraform
 	// provider/module catalog). See api/coreserve_v0911_routes.go.
 	s.registerV0911ReadRoutes(mux)
+	// Wave 2B (#12306/#12396) graph-only read routes mirrored at
+	// go/coreserve v0.9.12 behind ESHU_API_IMPACT_COMPUTE (toxic
+	// combinations and host blast radius). See
+	// api/coreserve_v0912_routes.go.
+	s.registerV0912ReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

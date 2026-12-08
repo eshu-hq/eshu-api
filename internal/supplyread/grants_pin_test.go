@@ -19,7 +19,7 @@ import (
 // below, the 77 L-IMPACT files under theirs, the 8 L-SBOM files
 // under theirs, and the 25 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261208055543-fe7412f880ed, coreserve v0.9.11): the store
+// v0.0.0-20261208100949-b6c9244e4a0b, coreserve v0.9.12): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -47,7 +47,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/catalog_handler.go":                     "685f3273bc04fc9cd4ed0b4cd068fe3402f32dcfda27cc73be029be8d9436492",
 	"internal/query/supply/chain/evidence_handler.go":                    "5d479a60d6d072debd97621aebbe1b22eb8495a7556141e5314072b69689fb9d",
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "c64a8cade9d848a4c7c7a69ed2312c4a1173ad2e719fdbb167ad419ad504be11",
-	"internal/query/serve_router.go":                                     "3b0b1e20e831b931b3c9b09d73b65d6c0bcc6546099878bb3768c6326bb20f7a",
+	"internal/query/serve_router.go":                                     "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
 	"internal/query/serve_adapters_data.go":                              "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
 	"internal/query/selector/selector.go":                                "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/advisory/rollup/cte.go":                   "83de22e56cd04ea78c2ac37a49f23eaedef76159a4a76bd5b1d33dde39dfcec3",
@@ -208,7 +208,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/security_alert_reconciliation_queue.go":                      "39680eba1088ed8d426f6da7690f08173fc9c0ba8f32e0567ef8f3d1fea8d895",
 	"internal/query/supply/chain/security_alert_unread_reason.go":                             "40fb288eb74ea48919306c2a59b33acda29865a20941f8afc05365e00185ec86",
 	"internal/query/supply/chain/store_security_alert.go":                                     "061858e55af53cf49f552ef4a55f48424faffd02c1656c4f07c2792632601ada",
-	"internal/query/security_alert_collection_state_postgres.go":                              "145289e776ef6b6ea5b2cf33ec8a15645a32e6d401cdc34ecbee2f965817dc5e",
+	"internal/query/security_alert_collection_state_postgres.go":                              "5bdc21ba64d740eee1f070622ebe7d14e3289b06b9e99b511e02d9e542742797",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                          "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/005_fact_work_items.sql":                            "1ec8e11fcab1e34bc5655e2a0e72f7d30181d3f3a81e737a85e22adf416b61df",
 	"internal/storage/postgres/migrations/014_workflow_control_plane.sql":                     "9be1e2752e027d9638c40edadc2c66be610b57b78a51fddfa31cb049c82a791a",
