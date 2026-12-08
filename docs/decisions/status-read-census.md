@@ -753,9 +753,10 @@ route keeps its frozen `w8aWave` entry and the untouched
 `w8aReadGate`, and its terminal swaps through
 `w8aWaveTerminal` behind the same `ESHU_API_STATUS_COMPUTE`
 flag. The shared-key class serves locally; foreign classes
-keep the W8a explicit relay (`w8aRelayExplicit`), credential-
-less and junk-cookie callers keep the dest 401, and flag OFF
-is the byte-identical `serveW8aTerminated` forward. The other
+fail closed locally at `w8aReadGate` (the gate 401, zero core
+contact), credential-less and junk-cookie callers keep the
+dest 401, and flag OFF is the terminated local 503
+(`serveW8aTerminated`, zero core contact). The other
 two W8a status routes did not move in PR4: #287 hosted-readiness
 landed in PR5 behind the graph adapter, and #282 answer-narration has
 since landed on `w8aWaveTerminal` with `NarrationPosture` wired at boot
@@ -931,8 +932,9 @@ records the executed outcome. These are the final two leaves:
 `w8aWaveTerminal` behind the same flag; #288's two spellings
 keep their frozen `d6Wave` entries and swap through
 `d6WaveTerminal`. The shared-key class serves locally;
-foreign classes keep each lane's explicit relay, and flag OFF
-is the byte-identical forward.
+foreign classes fail closed locally at each lane's wave gate
+(`w8aReadGate`/`d6ReadGate`: the gate 401, zero core contact),
+and flag OFF is the terminated local 503 (zero core contact).
 
 Pre-edit gate (recorded): the entry point is
 `cmd/eshu-api` `server.build()` (`boot.go`), which runs the
@@ -1096,7 +1098,8 @@ different byte string from H1) and its
 `allowed_repository_ids` / `allowed_scope_ids` /
 `scope_grant_N` parameters — is unreachable on this lane.
 Foreign credential classes never reach the local terminal
-at all: the D6 gate relays them to core. This is proven,
+at all: the D6 gate fails them closed (the gate 401, zero
+core contact). This is proven,
 not assumed: the adapter refuses the scoped byte string and
 its parameter shapes in unit tests, and the live proof wraps
 the reference mux's graph with a recorder and asserts every

@@ -24,9 +24,9 @@ import (
 
 var answerNarrationTargets = []string{"/api/v0/status/answer-narration", "/api/v1/status/answer-narration"}
 
-// TestStatusAnswerNarrationOffRollbackRelaysByteForByte pins the OFF
-// lane (the terminated local 503 with zero core contact) and OFF
-// rollback after ON.
+// TestStatusAnswerNarrationOffRollbackRelaysByteForByte (pre-P8 name)
+// pins the OFF lane (the terminated local 503 with zero core contact)
+// and OFF rollback after ON.
 func TestStatusAnswerNarrationOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
