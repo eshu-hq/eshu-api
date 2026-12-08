@@ -51,8 +51,9 @@
 // QueryRunner, not this pool.
 //
 // Probe also judges excess privilege in the same statement
-// (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
-// TRUNCATE, or MAINTAIN on a census table, membership in a census
+// (eshu-hq/eshu-api#709): table INSERT, UPDATE, DELETE, TRUNCATE,
+// or MAINTAIN on a census table (INSERT and UPDATE also by column),
+// membership in a census
 // table's owner role, CREATE on a census schema, an elevated role
 // attribute (superuser, CREATEROLE, CREATEDB, REPLICATION, or
 // BYPASSRLS), or membership in pg_write_all_data, pg_read_all_data,
@@ -63,7 +64,9 @@
 // any of those no longer boots its lane compatible. Privileges are
 // judged held directly or through any role the session role is a
 // member of, inherited or not, so a write group reachable only by
-// SET ROLE still files excess. SELECT beyond the census, REFERENCES,
+// SET ROLE still files excess — a deliberate fail-closed over-approximation:
+// an INHERIT FALSE, SET FALSE membership that SET ROLE cannot assume still
+// files excess. SELECT beyond the census, REFERENCES,
 // and TRIGGER remain unjudged: the shared mux runs non-lane handlers
 // over the same handle beyond the censused legs.
 
