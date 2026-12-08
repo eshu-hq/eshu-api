@@ -102,7 +102,9 @@ import (
 //     semantic/extraction_queue_observability.go):
 //     supply_chain_impact_scope_pass_state (partial_causes,
 //     partial_evidence, partial_since, scope_id), aws_scan_status
-//     (its 21 projected columns), aws_freshness_triggers
+//     (its 23 projected columns including generation_id and scope_id for the
+//     #12367 aws_warning LATERAL rollup alongside fact_records.is_tombstone),
+//     aws_freshness_triggers
 //     (received_at, status),
 //     infra_resource_entity_backfill_markers (marker_name),
 //     infra_resource_entity_dirty_repos (marked_at),

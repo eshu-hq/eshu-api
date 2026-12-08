@@ -9,10 +9,11 @@ import (
 
 // iacGrants is the grant census of the IaC read family including
 // POST /api/v0/iac/dead (eshu-hq/eshu-api#230, #410–#414;
-// docs/decisions/iac-census.md "SQL bodies: tables and columns"),
-// taken from the store SQL the pinned coreserve mux runs at v0.9.3
-// (parent 17d640193f8d, see grants_iac_pin_test.go). The pin paths are
-// under internal/ there.
+// docs/decisions/iac-census.md "SQL bodies: tables and columns") and
+// GET /api/v0/terraform/providers + GET /api/v0/terraform/modules
+// (eshu-hq/eshu#12225/#12342), taken from the store SQL the pinned
+// coreserve mux runs at v0.9.11 (parent fe7412f880ed, see
+// grants_iac_pin_test.go). The pin paths are under internal/ there.
 //
 // The statements and the columns they reference anywhere (select list,
 // join, filter, order, expression):
@@ -56,14 +57,23 @@ import (
 //     MatchRepositories and ListRepositories
 //     (query/content_reader_repository_catalog.go): ingestion_scopes
 //     (payload, scope_id, scope_kind).
+//   - GET /api/v0/terraform/providers and GET /api/v0/terraform/modules
+//     (storage/postgres/terraform/catalog/*.go, #12225/#12342):
+//     terraform_provider_declarations (all 17 columns),
+//     terraform_module_declarations (all 15 columns),
+//     relationship_generations (generation_id, status),
+//     resolved_relationships (details, generation_id, relationship_type,
+//     resolved_id, source_repo_id, target_repo_id), plus active-generation
+//     joins on ingestion_scopes and scope_generations.
 //
 // No statement calls a function that needs EXECUTE (only pg_catalog
 // built-ins: count, row_number, strpos, lower, split_part, substr,
 // coalesce, and the JSON operators), and the pinned migrations
 // (001_ingestion_scopes.sql, 002_scope_generations.sql,
 // 003_fact_records.sql, 004_content_store.sql, 016_iac_reachability.sql,
-// 109_infra_resource_entities.sql) define no view or row-level security
-// over these tables. The resources graph leg reads Neo4j, not this role.
+// 109_infra_resource_entities.sql, 452_terraform_catalog_declarations.sql)
+// define no view or row-level security over these tables. The resources
+// graph leg reads Neo4j, not this role.
 var iacGrants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{

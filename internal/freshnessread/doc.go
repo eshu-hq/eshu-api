@@ -10,7 +10,7 @@
 //   - primary pinning via adminwrite.OpenPinnedWith and query span tracing
 //     via codeflowread.WrapConnectorWithName(..., ReadSpanName);
 //   - least-privilege role grants (USAGE on public plus column-level
-//     SELECT across 73 columns in 11 base tables, no custom SQL functions,
+//     SELECT across 75 columns in 11 base tables, no custom SQL functions,
 //     and no eshu_schema_migrations probe);
 //   - strict redaction of DSN credentials in errors, fmt formatting, JSON
 //     marshaling, and structured logs; and

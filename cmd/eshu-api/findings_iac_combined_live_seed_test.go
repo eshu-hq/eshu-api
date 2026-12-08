@@ -147,6 +147,32 @@ func seedIaCLive(t *testing.T, db *retireLiveDB) {
 		db.exec(t, `INSERT INTO infra_resource_entities (entity_id, repo_id, relative_path, label, entity_name, resource_type, provider, updated_at)
 			VALUES ($1, 'repo-live', 'rm.tf', $2, $3, 'aws_s3_bucket', 'aws', $4)`, e.id, e.label, e.name, now)
 	}
+	db.exec(t, `INSERT INTO terraform_provider_declarations (
+		scope_id, generation_id, repo_id, relative_path, line_number, provider_name, provider_source,
+		source_kind, raw_version, constraints, spec_kind, version_major, version_minor, version_patch,
+		hash_count, provider_alias, updated_at
+	) VALUES
+		($1, 'gen-iac-active', 'repo-live', '.terraform.lock.hcl', 5, 'aws', 'hashicorp/aws', 'lockfile', '5.31.0', '~> 5.0', 'exact', 5, 31, 0, 2, '', $2),
+		($1, 'gen-iac-stale', 'repo-live', '.terraform.lock.hcl', 5, 'stale', 'hashicorp/stale', 'lockfile', '4.0.0', '~> 4.0', 'exact', 4, 0, 0, 1, '', $2)`,
+		iacLiveContentScope, now)
+	db.exec(t, `INSERT INTO terraform_module_declarations (
+		scope_id, generation_id, repo_id, relative_path, line_number, module_name, source,
+		normalized_source, source_kind, raw_version, spec_kind, version_major, version_minor,
+		version_patch, updated_at
+	) VALUES
+		($1, 'gen-iac-active', 'repo-live', 'main.tf', 12, 'vpc', 'git::https://github.com/eshu-hq/tf-vpc.git?ref=v1.2.3', 'github.com/eshu-hq/tf-vpc', 'git', 'v1.2.3', 'exact', 1, 2, 3, $2),
+		($1, 'gen-iac-stale', 'repo-live', 'main.tf', 12, 'stale', 'git::https://github.com/eshu-hq/tf-stale.git?ref=v0.1.0', 'github.com/eshu-hq/tf-stale', 'git', 'v0.1.0', 'exact', 0, 1, 0, $2)`,
+		iacLiveContentScope, now)
+	db.exec(t, `INSERT INTO relationship_generations (generation_id, scope, run_id, status, created_at, activated_at)
+		VALUES ('rel-gen-iac-live', 'global', 'run-iac-live', 'active', $1, $1)`, now)
+	db.exec(t, `INSERT INTO resolved_relationships (
+		resolved_id, generation_id, source_repo_id, target_repo_id, source_entity_id, target_entity_id,
+		relationship_type, confidence, evidence_count, rationale, resolution_source, details
+	) VALUES (
+		'rr-iac-mod-1', 'rel-gen-iac-live', 'repo-live', 'repo-tf-vpc', NULL, NULL,
+		'USES_MODULE', 0.95, 1, 'module ref', 'terraform',
+		'{"source_ref":"git::https://github.com/eshu-hq/tf-vpc.git?ref=v1.2.3","module_name":"vpc","file_path":"main.tf"}'::jsonb
+	)`)
 }
 
 // iacLiveSetState puts the read model in one of the three states the
@@ -194,6 +220,8 @@ func iacLiveTargets() []iacLiveTarget {
 		{"tfplan", iacLiveReadModel, http.MethodPost, "/api/v0/iac/terraform-import-plan/candidates", `{` + acct + `,"resource_id":"` + arnA + `"}`, []string{"bucket-live-a"}, nil},
 		{"dead materialized slug", iacLiveReadModel, http.MethodPost, "/api/v0/iac/dead", `{"repo_id":"` + iacLiveDeadMatSlug + `","include_ambiguous":true,"limit":10}`, []string{"modules/dead-mod/main.tf", "modules/dyn-mod/main.tf", "IaC Dead Materialized Repo", `"materialized_reachability"`}, []string{"modules/live-mod/main.tf", "modules/stale-mod/main.tf"}},
 		{"dead fallback", iacLiveReadModel, http.MethodPost, "/api/v0/iac/dead", `{"repo_id":"` + iacLiveDeadFBSlug + `","limit":10}`, []string{"modules/orphan-tf", "IaC Dead Fallback Repo", `"derived_candidate_analysis"`}, []string{"modules/dead-mod/main.tf"}},
+		{"terraform providers", iacLiveReadModel, http.MethodGet, "/api/v0/terraform/providers?limit=10", "", []string{"hashicorp/aws", "5.31.0"}, []string{"hashicorp/stale"}},
+		{"terraform modules", iacLiveReadModel, http.MethodGet, "/api/v0/terraform/modules?limit=10", "", []string{"github.com/eshu-hq/tf-vpc", `"resolved_repo_id":"repo-tf-vpc"`}, []string{"github.com/eshu-hq/tf-stale", "terraform_module_relationships_unavailable"}},
 	}
 }
 
@@ -248,6 +276,12 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 			for _, tc := range targets {
 				if got := serve(tc); got != baseline[tc.name] {
 					degraded++
+					if g.Table == "relationship_generations" || g.Table == "resolved_relationships" {
+						if got.code != http.StatusOK || !strings.Contains(got.body, "terraform_module_relationships_unavailable") {
+							t.Errorf("%s.%s revoked: %s = %d %q, want degraded 200 with terraform_module_relationships_unavailable", g.Table, column, tc.name, got.code, got.body)
+						}
+						continue
+					}
 					if got.code != http.StatusInternalServerError || !strings.Contains(got.body, "failed") {
 						t.Errorf("%s.%s revoked: %s = %d %q, want the fixed 500", g.Table, column, tc.name, got.code, got.body)
 					}
@@ -264,8 +298,8 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 			}
 		}
 	}
-	if swept != 43 {
-		t.Fatalf("swept %d census columns, want the 43 of the IaC census", swept)
+	if swept != 83 {
+		t.Fatalf("swept %d census columns, want the 83 of the IaC census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d IaC census columns over %d targets", swept, len(targets))
 }

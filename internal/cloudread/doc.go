@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package cloudread owns the shared cloud reader pool and the least-privilege
-// grant manifest backing the Wave 2A cloud routes (cloud inventory #202,
-// cloud resources #203, SSM host inventory #204, and cloud runtime drift
-// findings #370; epic eshu-hq/eshu-api#69).
+// grant manifest backing the Wave 2A and v0.9.11 cloud routes (cloud inventory
+// #202, cloud resources #203, cloud resources summary #12223, DNS records
+// #12224, SSM host inventory #204, and cloud runtime drift findings #370;
+// epic eshu-hq/eshu-api#69 / eshu-hq/eshu#12229).
 //
 // The package opens one lazily connecting, primary-pinned PostgreSQL pool
 // (search_path=public, refusing superuser, standby, and read-only primary
@@ -20,9 +21,9 @@
 //     (poolbudget.CloudReadDefaultMaxConns = 2; full 26-consumer default
 //     demand 79 <= 124 per replica, 45 spare on 1+1 replicas).
 //   - Least privilege: Grants() lists USAGE on public plus column-level
-//     SELECT across exactly 4 tables (26 columns total: fact_records 17,
-//     graph_node_owner 2, ingestion_scopes 4, scope_generations 3; zero
-//     views, zero functions, zero write privileges).
+//     SELECT across exactly 5 tables (47 columns total: dns_records_current 20,
+//     fact_records 17, graph_node_owner 2, ingestion_scopes 5,
+//     scope_generations 3; zero views, zero functions, zero write privileges).
 //   - Telemetry: pool metrics label "cloud_read", store read span name
 //     "cloud read", connect-failure counter keyed by closed
 //     adminwrite.ConnectReason without echoing DSN text.

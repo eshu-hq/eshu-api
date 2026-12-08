@@ -335,7 +335,8 @@ func TestFreshnessReadLive(t *testing.T) {
 			`INSERT INTO public.ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status) VALUES ('s','repository','git','k','git','p',NOW(),NOW(),'active')`,
 			`SELECT activation_seq FROM public.changed_since_activations LIMIT 1`,
 			`SELECT key_count FROM public.changed_since_link_bucket_counts LIMIT 1`,
-			`SELECT fact_id FROM public.fact_records LIMIT 1`,
+			`SELECT source_system FROM public.fact_records LIMIT 1`,
+			`SELECT ingested_at FROM public.fact_records LIMIT 1`,
 			`SELECT schema_version FROM public.fact_records LIMIT 1`,
 			`SELECT state FROM public.changed_since_key_state LIMIT 1`,
 			`SELECT owner_uri FROM public.changed_since_key_state LIMIT 1`,
@@ -409,7 +410,7 @@ func TestFreshnessReadLive(t *testing.T) {
 		}
 	})
 
-	t.Run("all 73 columns necessity sweep on Probe", func(t *testing.T) {
+	t.Run("all 75 columns necessity sweep on Probe", func(t *testing.T) {
 		checked := 0
 		for _, g := range Grants() {
 			if g.Table == "" {
@@ -431,8 +432,8 @@ func TestFreshnessReadLive(t *testing.T) {
 				}
 			}
 		}
-		if checked != 73 {
-			t.Fatalf("swept %d columns, want 73", checked)
+		if checked != 75 {
+			t.Fatalf("swept %d columns, want 75", checked)
 		}
 	})
 

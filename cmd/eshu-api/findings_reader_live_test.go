@@ -84,8 +84,8 @@ func TestFindingsReaderLive(t *testing.T) {
 
 	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
 		// The role holds the family union (secrets/IAM, documentation,
-		// and IaC including #410 dead), so the granted set is the
-		// union's 47 columns across 8 tables.
+		// and IaC including #410 dead and #12225 Terraform catalog), so
+		// the granted set is the union's 87 columns across 12 tables.
 		granted := []string{
 			`SELECT content, relative_path, repo_id FROM content_files`,
 			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri FROM fact_records`,
