@@ -150,7 +150,7 @@ fixture file, so a fixtures-only PR does not pull the Neo4j image or start
 a JVM. A graph proof that reads a fixture must move the job to the `test`
 gate in the same PR. `scripts/check-parity.sh` runs `go list` over
 `api/`, `internal/` and `cmd/`, reads `go.mod` and the closure golden, and
-byte-compares the `openapi/` copies, `openapi/components.json` and two
+byte-compares the `openapi/` copies (except `openapi/paths/infrastructure/routes.go`, which is gated payload-modulo-override: identical modulo exactly two documented #824 payload description lines (plus the satellite comment header), see `check_infra_routes_description_at`), `openapi/components.json` and two
 contract docs, so a Go-only PR runs `parity` too (`eshu-hq/eshu-api#540`).
 The parity scripts run `parity`, `shell` and the fixtures row:
 `ci_classifier_inputs_test.go` reads them to check that every local file

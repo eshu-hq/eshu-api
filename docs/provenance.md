@@ -104,6 +104,11 @@ preparation only; nothing here carries cutover authority.
 `scripts/check-parity.sh` re-fetches each source at the pinned commit and
 compares bytes. The census and destination plan are referenced, not
 copied: they keep evolving in the source until the extraction PR.
+Treatment vocabulary: `verbatim` is byte-identical; `verbatim excerpt`
+and `verbatim subset` are line-verbatim ports (see the cell);
+`verbatim except two documented #824 description lines` is byte-identical
+modulo exactly two payload lines (plus the satellite comment header) — the recorded sha256 stays the
+pinned source hash, and only those two payload lines differ in the destination payload.
 
 | Source path at pin | Destination | sha256 at pin | Treatment |
 | --- | --- | --- | --- |
@@ -267,7 +272,7 @@ copied: they keep evolving in the source until the extraction PR.
 | `go/internal/query/openapi/paths/evidence/bundle.go` at `17feac86e089` | `openapi/paths/evidence/bundle.go` | `f62e158efa2734993c1fb4c3ecd8d0a5f24e36343937bba3048fa29b9b4b48a2` | verbatim |
 | `go/internal/query/openapi/paths/evidence/investigation_workflows.go` at `17feac86e089` | `openapi/paths/evidence/investigation_workflows.go` | `347f93d71ca8e54a7cb0350829261ffcb4661afdace73d69352912168f886054` | verbatim |
 | `go/internal/query/openapi/paths/cloud/routes.go` at `17feac86e089` | `openapi/paths/cloud/routes.go` | `393f69d6bf1f71a5cd271c3e62fabb44ab22bf2a1ab3010243fe90ee30d478db` | verbatim |
-| `go/internal/query/openapi/paths/infrastructure/routes.go` (#824 description override only) at `17feac86e089` | `openapi/paths/infrastructure/routes.go` | `6ce1fdca8609a6c4d6c56c7adf3ecfa6d31387ad64077c4780c62d245d03e136` (whole file; gated by `check_infra_routes_description_at`: the two relationships description lines document the local lane's retryable 503 `backend_unavailable` on 30s wave-budget expiry while a graph deadline under a live budget still answers 504) | verbatim |
+| `go/internal/query/openapi/paths/infrastructure/routes.go` (#824 description override only) at `17feac86e089` | `openapi/paths/infrastructure/routes.go` | `6ce1fdca8609a6c4d6c56c7adf3ecfa6d31387ad64077c4780c62d245d03e136` (pinned source whole-file hash; the destination differs by exactly two gated #824 payload description lines (plus the satellite comment header), gated by `check_infra_routes_description_at`: the two relationships description lines document the local lane's retryable 503 `backend_unavailable` on 30s wave-budget expiry while a graph deadline under a live budget still answers 504) | verbatim except two documented #824 description lines |
 | `go/internal/query/openapi/paths/infrastructure/resource_aggregate.go` at `17feac86e089` | `openapi/paths/infrastructure/resource_aggregate.go` | `52caf0997f965428af702d0ebfbc99f3ada3007d3979e993f74c06ad01a64765` | verbatim |
 | `go/internal/query/openapi/paths/repository/package_registry.go` at `17feac86e089` | `openapi/paths/repository/package_registry.go` | `b47f0506bdf450443d689bfeb815f4a72b4d2ba367e2686db6d5918c5472517c` | verbatim |
 | `go/internal/query/openapi/paths/repository/package_registry_aggregate.go` at `17feac86e089` | `openapi/paths/repository/package_registry_aggregate.go` | `9cc3627c261b109d31e83e12b860c988671078d74affa88cf045e8429688d8eb` | verbatim |
