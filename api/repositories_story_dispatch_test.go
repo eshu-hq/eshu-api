@@ -12,9 +12,11 @@ import (
 // repositories wave, census docs/decisions/repositories-
 // census.md L6): the fakes answer every statement the story
 // serve issues with per-statement deltas and fail closed on
-// unknown shapes. The canonical serve issues 24 PG + 3 graph
-// statements with real rows; the corpus totals below pin the
-// whole proof. Any unknown shape fails closed in both fakes
+// unknown shapes. The canonical serve issues 24 PG + 8 graph
+// statements (3 prior + 5 deployed-infrastructure summary Cypher
+// legs added in #12222/#12368) with real rows; the corpus totals
+// below pin the whole proof. Any unknown shape fails closed in
+// both fakes
 // and would 500 (fatal legs) or add an unexpected partial
 // reason (degrading legs) on both parity legs.
 
@@ -42,8 +44,8 @@ func TestRepositoriesStoryDispatch(t *testing.T) {
 	fake.mu.Lock()
 	graphTotal := len(fake.stmts)
 	fake.mu.Unlock()
-	if pgTotal != 24 || graphTotal != 3 {
-		t.Errorf("story dispatch issued %d pg + %d graph statements, want 24 + 3", pgTotal, graphTotal)
+	if pgTotal != 24 || graphTotal != 8 {
+		t.Errorf("story dispatch issued %d pg + %d graph statements, want 24 + 8", pgTotal, graphTotal)
 	}
 }
 
@@ -132,7 +134,7 @@ func TestRepositoriesStoryCorpusDispatch(t *testing.T) {
 	fake.mu.Lock()
 	graphTotal := len(fake.stmts)
 	fake.mu.Unlock()
-	if pgTotal != 308 || graphTotal != 69 {
-		t.Errorf("story corpus dispatch issued %d pg + %d graph statements, want 308 + 69", pgTotal, graphTotal)
+	if pgTotal != 308 || graphTotal != 134 {
+		t.Errorf("story corpus dispatch issued %d pg + %d graph statements, want 308 + 134", pgTotal, graphTotal)
 	}
 }

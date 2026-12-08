@@ -158,6 +158,7 @@ func familyPaths() string {
 		strings.TrimSpace(evidence.Documentation) + "\n" +
 		strings.TrimSpace(evidence.DocumentationFindingAggregate) + "\n" +
 		strings.TrimSpace(cloud.Routes) + "\n" +
+		strings.TrimSpace(cloud.DNSRecords) + "\n" +
 		strings.TrimSpace(infrastructure.Routes) + "\n" +
 		strings.TrimSpace(infrastructure.ResourceAggregate) + "\n" +
 		strings.TrimSpace(repository.PackageRegistry) + "\n" +
@@ -230,6 +231,7 @@ func familyPaths() string {
 		strings.TrimSpace(iac.Routes) + "\n" +
 		strings.TrimSpace(iac.Resources) + "\n" +
 		strings.TrimSpace(iac.TerraformConfigStateDrift) + "\n" +
+		strings.TrimSpace(iac.TerraformCatalog) + "\n" +
 		strings.TrimSpace(iac.ReplatformingSelectors) + "\n" +
 		strings.TrimSpace(iac.ReplatformingRollups) + "\n" +
 		strings.TrimSpace(iac.Replatforming) + "\n" +
@@ -244,6 +246,7 @@ func familyPaths() string {
 		strings.TrimSpace(repository.Dependencies) + "\n" +
 		strings.TrimSpace(repository.ManifestDependencies) + "\n" +
 		strings.TrimSpace(repository.RepositoryStory) + "\n" +
+		strings.TrimSpace(repository.DeployedInfrastructure) + "\n" +
 		strings.TrimSpace(repository.RuntimeDeclarations) + "\n" +
 		strings.TrimSpace(search.Entities) + "\n" +
 		strings.TrimSpace(search.ServiceStory) + "\n" +

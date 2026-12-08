@@ -103,15 +103,15 @@ func shape(cypher string, single bool, params map[string]any) []map[string]any {
 			"repo_id": "repo_corpus_1", "tier": "corpus-tier", "risk": "low",
 		}}
 	// By-id anchor resolves (explain-dependency-path,
-	// trace-resource-to-code): one bound id, echoed back as the
-	// canonical anchor so the traversal statements render. The
-	// two-id shortestPath call matches no rule and answers the
-	// no-path nil row.
-	case single && len(params) == 1 && has("source_id"):
+	// trace-resource-to-code): bound id (+ <id>_normalized since #12368),
+	// echoed back as the canonical anchor so the traversal statements
+	// render. The two-id shortestPath call binds both source_id and
+	// target_id, matches no rule, and answers the no-path nil row.
+	case single && has("source_id") && !has("target_id"):
 		return []map[string]any{anchorRow(str("source_id"), "Repository")}
-	case single && len(params) == 1 && has("target_id"):
+	case single && has("target_id") && !has("source_id"):
 		return []map[string]any{anchorRow(str("target_id"), "Repository")}
-	case single && len(params) == 1 && has("start_id"):
+	case single && has("start_id") && !has("limit"):
 		return []map[string]any{anchorRow(str("start_id"), "CloudResource")}
 	// Deployment pair: the workload selector's id lookup. The
 	// row's own id must echo the selector or the pinned

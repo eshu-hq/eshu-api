@@ -109,7 +109,7 @@ func routeTableTables() []any {
 		codeSecretsWave, codeCypherWave, codeLanguageWave, codeFlowWave,
 		codeSearchWave, entityWave, impactWave, driftWave, w8bNarrowWave,
 		compextWave, g2Wave, d6Wave, w8aWave, freshnessWave, contentWave,
-		contentSearchWave,
+		contentSearchWave, v0911ReadRoutes,
 	}
 }
 

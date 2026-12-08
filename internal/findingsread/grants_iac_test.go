@@ -24,8 +24,12 @@ var iacWant = []string{
 	`GRANT SELECT ("data_type", "entity_id", "entity_name", "generation_id", "label", "provider", "relative_path", "repo_id", "resource_type") ON TABLE "public"."infra_resource_entities" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_system") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("generation_id", "status") ON TABLE "public"."relationship_generations" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("details", "generation_id", "relationship_type", "resolved_id", "source_repo_id", "target_repo_id") ON TABLE "public"."resolved_relationships" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("marker_name") ON TABLE "public"."infra_resource_entity_backfill_markers" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("repo_id") ON TABLE "public"."infra_resource_entity_dirty_repos" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("generation_id", "line_number", "module_name", "normalized_source", "raw_version", "relative_path", "repo_id", "scope_id", "source", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch") ON TABLE "public"."terraform_module_declarations" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("constraints", "generation_id", "hash_count", "line_number", "provider_alias", "provider_name", "provider_source", "raw_version", "relative_path", "repo_id", "scope_id", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch") ON TABLE "public"."terraform_provider_declarations" TO "eshu_api_findings_read"`,
 	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,
 }
 
@@ -74,8 +78,8 @@ func TestIaCGrantsRenderTheCensus(t *testing.T) {
 			t.Errorf("grant %+v: unknown kind %q", g, g.Kind)
 		}
 	}
-	if tableCount != 8 || colCount != 43 {
-		t.Errorf("IaCGrants counts = %d tables / %d columns, want 8 / 43", tableCount, colCount)
+	if tableCount != 12 || colCount != 83 {
+		t.Errorf("IaCGrants counts = %d tables / %d columns, want 12 / 83", tableCount, colCount)
 	}
 	for _, g := range Grants() {
 		if g.Kind == coreserve.AdminMutationObjectTable && g.Table == "content_files" {

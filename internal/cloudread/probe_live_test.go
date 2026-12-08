@@ -27,7 +27,31 @@ CREATE TABLE public.ingestion_scopes (
 	scope_id TEXT PRIMARY KEY,
 	scope_kind TEXT NOT NULL,
 	source_key TEXT NOT NULL,
+	status TEXT NOT NULL DEFAULT 'active',
 	active_generation_id TEXT NULL
+);
+CREATE TABLE public.dns_records_current (
+	record_uid TEXT NOT NULL,
+	provider TEXT NOT NULL,
+	scope_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL,
+	account_id TEXT NOT NULL DEFAULT '',
+	region TEXT NOT NULL DEFAULT '',
+	hosted_zone_id TEXT NOT NULL DEFAULT '',
+	hosted_zone_name TEXT NOT NULL DEFAULT '',
+	record_name TEXT NOT NULL DEFAULT '',
+	normalized_record_name TEXT NOT NULL DEFAULT '',
+	record_type TEXT NOT NULL DEFAULT '',
+	ttl BIGINT NULL,
+	targets TEXT[] NOT NULL DEFAULT '{}'::text[],
+	alias_target_dns_name TEXT NOT NULL DEFAULT '',
+	alias_target_hosted_zone_id TEXT NOT NULL DEFAULT '',
+	target_cloud_resource_uid TEXT NOT NULL DEFAULT '',
+	zone_cloud_resource_uid TEXT NOT NULL DEFAULT '',
+	is_fingerprinted BOOLEAN NOT NULL DEFAULT FALSE,
+	owning_repo_id TEXT NOT NULL DEFAULT '',
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	PRIMARY KEY (scope_id, generation_id, record_uid)
 );
 CREATE TABLE public.scope_generations (
 	generation_id TEXT PRIMARY KEY,

@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 284,
-  "served": 279,
+  "mounted": 289,
+  "served": 284,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -38,8 +38,10 @@
     "GET /api/v0/ci-cd/run-correlations",
     "GET /api/v0/ci-cd/run-correlations/count",
     "GET /api/v0/ci-cd/run-correlations/inventory",
+    "GET /api/v0/cloud/dns-records",
     "GET /api/v0/cloud/inventory",
     "GET /api/v0/cloud/resources",
+    "GET /api/v0/cloud/resources/summary",
     "GET /api/v0/cloud/ssm-host-inventory",
     "GET /api/v0/codeowners/ownership",
     "GET /api/v0/collector-extraction-readiness",
@@ -100,6 +102,7 @@
     "GET /api/v0/repositories/{repo_id}/content",
     "GET /api/v0/repositories/{repo_id}/context",
     "GET /api/v0/repositories/{repo_id}/coverage",
+    "GET /api/v0/repositories/{repo_id}/deployed-infrastructure",
     "GET /api/v0/repositories/{repo_id}/freshness",
     "GET /api/v0/repositories/{repo_id}/stats",
     "GET /api/v0/repositories/{repo_id}/story",
@@ -149,6 +152,8 @@
     "GET /api/v0/supply-chain/vulnerabilities/{advisory_id}",
     "GET /api/v0/supply-chain/vulnerability-scanner/contract",
     "GET /api/v0/surface-inventory",
+    "GET /api/v0/terraform/modules",
+    "GET /api/v0/terraform/providers",
     "GET /api/v0/work-items/evidence",
     "GET /api/v0/workloads/{workload_id}/context",
     "GET /api/v0/workloads/{workload_id}/story",
@@ -285,6 +290,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "9c64ff587987719f8d0b7c29492b731d74c58a936791b18209ebf0878fe4cf92",
+  "spec_sha256": "6df8a7c7f8690f6f9d738b97e741f864da7eafe7fafb18280be456e48f3b8d22",
   "spec_version": "v0"
 }

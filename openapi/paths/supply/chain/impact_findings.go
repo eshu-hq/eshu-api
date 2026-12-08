@@ -15,8 +15,8 @@ package chain
 //
 // Provenance: each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/supply/chain/impact_findings.go
-// at commit 9f4dc03f254bc5ebb96f37d06bbb9857d6ddebe5 (sha256
-// 9390637913cf0681d4a0b4ebf5f856e7a1d85aba6c7755ee4e8a29569b6ead25):
+// at commit fe7412f880edb59e513f3a8bef23fbc6e9d4479b (sha256
+// 287a818134fd86700206c4d9cb33c468c86067baf217724496a245f1a3af6925):
 // core ships the payload under the unexported const impactFindings,
 // so the dest-owned exported wrapper differs by the const line only —
 // every payload line below appears verbatim in the pinned core file,
@@ -30,7 +30,7 @@ const ImpactFindings = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "cve_id", "in": "query", "schema": {"type": "string"}},
-          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id.", "schema": {"type": "string"}},
+          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.", "schema": {"type": "string"}},
           {"name": "ghsa_id", "in": "query", "description": "GHSA advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "osv_id", "in": "query", "description": "OSV advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "package_id", "in": "query", "schema": {"type": "string"}},
@@ -184,7 +184,7 @@ const ImpactFindings = `
                           },
                           "provenance": {
                             "type": "object",
-                            "description": "Selected EPSS observation and per-source advisory provenance, emitted by listImpactFindings (packet.Provenance). Reducers preserve advisory source observations behind a finding so callers see which source supplied severity, fixed version, and vulnerable range plus alternates. Advisory selection uses documented per-ecosystem priority (vendor advisory for OS package classes, GHSA/GLAD/OSV/NVD for language ecosystems).",
+                            "description": "Selected EPSS observation and per-source advisory provenance, emitted by listImpactFindings (packet.Provenance). Reducers preserve advisory source observations behind a finding so callers see which source supplied severity, fixed version, and vulnerable range plus alternates. Advisory selection uses documented per-ecosystem priority (vendor advisory for OS package classes, GHSA/OSV/NVD for language ecosystems).",
                             "properties": {
                               "selected_severity_source": {"type": "string", "description": "Advisory source whose severity was selected, emitted by listImpactFindings (packet.Provenance.SelectedSeveritySource)."},
                               "selected_severity_score": {"type": "number", "description": "Selected severity score emitted by listImpactFindings (packet.Provenance.SelectedSeverityScore)."},
@@ -280,6 +280,26 @@ const ImpactFindings = `
                                 "agreement": {"type": "string", "enum": ["agrees", "disagrees", "not_comparable"], "description": "Whether digest_or_version textually equals version_resolution_tier's judged value. Only ever agrees/disagrees when this entry's identity axis (digest, image_ref, or version) matches the winner's axis -- a cross-axis pair, such as a config-materialized version compared against a digest-based winner, is always not_comparable, since a dpkg version string (for example) can never meaningfully equal a sha256 digest (review finding R6)."}
                               },
                               "required": ["tier", "agreement"]
+                            }
+                          },
+                          "subject_kind": {"type": "string", "description": "Non-digest subject kind for host/AMI SBOM or SSM host anchors (packet.FindingResult.SubjectKind)."},
+                          "subject_id": {"type": "string", "description": "Non-digest subject identifier (AMI ID or EC2 instance ID) emitted by listImpactFindings (packet.FindingResult.SubjectID)."},
+                          "host_instance_id": {"type": "string", "description": "EC2 instance identifier for coherent SSM host findings emitted by listImpactFindings (packet.FindingResult.HostInstanceID)."},
+                          "eol_risk": {
+                            "type": "object",
+                            "description": "End-of-life lifecycle signal resolved from go/internal/eol for the affected artifact or runtime emitted by listImpactFindings (packet.FindingResult.EOLRisk).",
+                            "properties": {
+                              "status": {"type": "string", "description": "Lifecycle status (packet.EOLRisk.Status)."},
+                              "cycle": {"type": "string", "description": "Matched lifecycle release cycle (packet.EOLRisk.Cycle)."},
+                              "eol_date": {"type": "string", "description": "End-of-life date YYYY-MM-DD (packet.EOLRisk.EOLDate)."},
+                              "support_date": {"type": "string", "description": "Active support end date YYYY-MM-DD (packet.EOLRisk.SupportDate)."},
+                              "maintenance_status": {"type": "string", "description": "Maintenance classification (packet.EOLRisk.MaintenanceStatus)."},
+                              "product": {"type": "string", "description": "Normalized product identifier (packet.EOLRisk.Product)."},
+                              "vendor": {"type": "string", "description": "Normalized vendor identifier (packet.EOLRisk.Vendor)."},
+                              "reason": {"type": "string", "description": "Human-readable lifecycle risk explanation (packet.EOLRisk.Reason)."},
+                              "snapshot_date": {"type": "string", "description": "Vendored snapshot date (packet.EOLRisk.SnapshotDate)."},
+                              "snapshot_age_days": {"type": "integer", "description": "Age of the vendored snapshot in days (packet.EOLRisk.SnapshotAgeDays)."},
+                              "stale": {"type": "boolean", "description": "Whether the snapshot exceeds the refresh window (packet.EOLRisk.Stale)."}
                             }
                           }
                         }

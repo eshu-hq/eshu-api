@@ -127,6 +127,10 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system FROM fact_records`,
 			`SELECT generation_id, ingested_at, scope_id, status FROM scope_generations`,
 			`SELECT active_generation_id, payload, scope_id, scope_kind FROM ingestion_scopes`,
+			`SELECT generation_id, status FROM relationship_generations`,
+			`SELECT details, generation_id, relationship_type, resolved_id, source_repo_id, target_repo_id FROM resolved_relationships`,
+			`SELECT generation_id, line_number, module_name, normalized_source, raw_version, relative_path, repo_id, scope_id, source, source_kind, spec_kind, updated_at, version_major, version_minor, version_patch FROM terraform_module_declarations`,
+			`SELECT constraints, generation_id, hash_count, line_number, provider_alias, provider_name, provider_source, raw_version, relative_path, repo_id, scope_id, source_kind, spec_kind, updated_at, version_major, version_minor, version_patch FROM terraform_provider_declarations`,
 			`SELECT * FROM iac_reachability_rows`,
 		}
 		denied := []string{
@@ -141,10 +145,15 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			`SELECT content_lower FROM content_files`,
 			`SELECT language FROM content_files`,
 			`SELECT line_count FROM content_files`,
+			`SELECT run_id FROM relationship_generations`,
+			`SELECT confidence FROM resolved_relationships`,
+			`SELECT rationale FROM resolved_relationships`,
 			`SELECT * FROM content_files`,
 			`SELECT * FROM infra_resource_entities`,
 			`SELECT * FROM infra_resource_entity_backfill_markers`,
 			`SELECT * FROM infra_resource_entity_dirty_repos`,
+			`SELECT * FROM relationship_generations`,
+			`SELECT * FROM resolved_relationships`,
 		}
 		for table, column := range map[string]string{
 			"infra_resource_entities":                "entity_name",
@@ -152,6 +161,10 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			"infra_resource_entity_dirty_repos":      "repo_id",
 			"content_files":                          "content",
 			"iac_reachability_rows":                  "artifact_path",
+			"relationship_generations":               "status",
+			"resolved_relationships":                 "relationship_type",
+			"terraform_module_declarations":          "module_name",
+			"terraform_provider_declarations":        "provider_name",
 		} {
 			denied = append(denied,
 				`INSERT INTO `+table+` DEFAULT VALUES`,

@@ -72,9 +72,11 @@ var freshnessTableSpecs = []tableGrantSpec{
 		schema: "public",
 		table:  "fact_records",
 		columns: []string{
+			"fact_id",
 			"fact_kind",
 			"generation_id",
 			"is_tombstone",
+			"observed_at",
 			"payload",
 			"scope_id",
 			"stable_fact_key",

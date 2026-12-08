@@ -15,28 +15,31 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and cloud route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261207234405-9f4dc03f254b
-// (coreserve v0.9.10).
+// github.com/eshu-hq/eshu/go v0.0.0-20261208055543-fe7412f880ed
+// (coreserve v0.9.11).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_readback.go":                          "f23f1aec3913099927e664ea6aaa2287e47c60cbbfc7e3975d3af4dd113657cf",
 	"internal/query/cloud_inventory_read_model.go":                        "34d975ec702f6a455d30319ff2698ecbd51f7478005294721f2caedddd7a9277",
 	"internal/query/cloud_inventory_rollout_signal.go":                    "82361b0c80ba58df7e72334f6e09ef7dccd552d7153d5bbd40bb8bc7e0771df6",
 	"internal/query/cloud_resources.go":                                   "1c712cee2f1d0c82deb1901c54021ca6e3364e7273cdf7376f03314d0a3981b7",
 	"internal/query/cloud_resource_list_store.go":                         "0c919b62e21b3c65f79deb982a153657a7e6674d411f491d9ae2fa7ec49fbef4",
+	"internal/query/cloud/dns/handler.go":                                 "c6ad8f6b4eb0c819b5ea05f31f9503063d9b813da27343278a38ecae50c0e8a7",
+	"internal/storage/postgres/cloud/dns/read.go":                         "fa2c83a5dbf28d2c700ab2e0d0ea84f40c064ca868390be4fa4f4e705b3e0c05",
 	"internal/query/ssm_host_inventory_handler.go":                        "b18e36bdd41792778faeb545d1a35a6ac4fa50f3d9318476b4ba3fd9927a0e43",
 	"internal/query/ssm_host_inventory_read_model.go":                     "4f29d661e686c918f55954417a432cda6a5d26f06391fd173a1e308ff5ac97aa",
 	"internal/query/ssm_host_inventory_facts.go":                          "66c7b06160fa4754df3a628e4522b59f36490d8ebcebd1c79e39cc7b6859a5df",
 	"internal/query/ssm_host_inventory_committed.go":                      "c81f5f4d6bb6a721e36306f8c9e102a1cda27a889d927206e0a683364fcb0b23",
 	"internal/query/ssm_host_inventory_overlay.go":                        "db484667f3c7b5e4a337de980fcf803cb288b94e3fa2e2a66452dd668cfdc4ee",
 	"internal/query/cloud_runtime_drift.go":                               "f849bce5251f0eafcb7debc23735561ebe332ff3e5a20132206b605eb5c26d47",
-	"internal/query/cloud_runtime_drift_store.go":                         "dcd98be09300143838d7a0b668bb2da7fc576a1c093a250ee0390a92aca5ba65",
+	"internal/query/cloud_runtime_drift_store.go":                         "475c69bee462204faacf5b666a6e9a26d6d182b4ba7abe6693931f5a3dde5641",
 	"internal/storage/postgres/cloud_runtime_drift_aggregate_findings.go": "b85a6700fe2dffdd98d7e4182937b1ccdd2e1e871632ff31705b234c45167ab2",
-	"internal/query/serve_router.go":                                      "41c1b3f8e612e7ea36607d31af9fb16b7f4be490d78415f58bd3e0c523287166",
+	"internal/query/serve_router.go":                                      "3b0b1e20e831b931b3c9b09d73b65d6c0bcc6546099878bb3768c6326bb20f7a",
 	"internal/query/serve_adapters_core.go":                               "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":       "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":      "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":           "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
 	"internal/storage/postgres/migrations/056_graph_node_owner.sql":       "2de093c767ece4a2e7d48813a0e677a969c76ea3dd0961982340e2a147ae9435",
+	"internal/storage/postgres/migrations/448_dns_records_current.sql":    "02db28185cd998e33b7c4e5b5199fb96411763b4b8faed6de509d04e831e44d7",
 }
 
 var legDispatchSources = []string{
@@ -45,6 +48,8 @@ var legDispatchSources = []string{
 	"internal/query/cloud_inventory_rollout_signal.go",
 	"internal/query/cloud_resources.go",
 	"internal/query/cloud_resource_list_store.go",
+	"internal/query/cloud/dns/handler.go",
+	"internal/storage/postgres/cloud/dns/read.go",
 	"internal/query/ssm_host_inventory_handler.go",
 	"internal/query/ssm_host_inventory_read_model.go",
 	"internal/query/ssm_host_inventory_facts.go",
@@ -58,14 +63,14 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207234405-9f4dc03f254b"
-	pinnedCoreserveVersion = "v0.9.10"
+	pinnedParentVersion    = "v0.0.0-20261208055543-fe7412f880ed"
+	pinnedCoreserveVersion = "v0.9.11"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 19 {
-		t.Errorf("pinnedCensusSources has %d files, want 19", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 22 {
+		t.Errorf("pinnedCensusSources has %d files, want 22", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {
