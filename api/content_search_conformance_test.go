@@ -23,9 +23,10 @@ import (
 
 // TestContentSearchWaveFrozen pins the exact surface the satellite
 // terminates: the 4 content search POSTs behind
-// ContentSearchReadAdmission v0 (10 re-declared methods covering the
-// files/entities scoped, fallback, corpus, and unscoped branches plus
-// the dockerfile-install and php-config entity pages). A wave change
+// ContentSearchReadAdmission v1 (12 re-declared methods covering the
+// files/entities scoped, fallback, corpus, grouped, unordered, and
+// ordered unscoped branches plus the dockerfile-install and php-config
+// entity pages). A wave change
 // moves the ownership note, the fragment reference, and this mirror
 // together — the same frozen-set pattern as TestCodeFlowWaveFrozen.
 func TestContentSearchWaveFrozen(t *testing.T) {
@@ -77,6 +78,9 @@ var contentSearchParityBodies = map[string][]string{
 		`{"repo_id":"repo-1","query":"render"}`,
 		`{"repo_ids":["repo-1","repo-2"],"query":"render"}`,
 		`{"pattern":"render","repo_id":"repo-1"}`,
+		`{"query":"render","group_by":"repo_id"}`,
+		`{"query":"render","order":"ordered"}`,
+		`{"query":"render","order":"unordered"}`,
 	},
 	"/api/v0/content/entities/search": {
 		`{"query":"render"}`,

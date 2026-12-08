@@ -13,9 +13,9 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, all 34 core files the Grants
+// pinnedCensusSources pins, by sha256, all 35 core files the Grants
 // census rests on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261207181353-887822079957 (coreserve v0.9.8). Any edit to a
+// v0.0.0-20261207234405-9f4dc03f254b (coreserve v0.9.10). Any edit to a
 // pinned file or any module bump fails this test until the census is
 // retaken.
 var pinnedCensusSources = map[string]string{
@@ -23,19 +23,20 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/004_content_store.sql":                                    "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                    "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
 	"internal/storage/postgres/migrations/135_content_files_relative_path_trgm_index_lifecycle.sql": "c98cc20840bda7de6df8b7745b1f2ce93a8323469265c6b51043dd7764f8c268",
-	"internal/query/serve_router.go":                                                                "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
+	"internal/query/serve_router.go":                                                                "41c1b3f8e612e7ea36607d31af9fb16b7f4be490d78415f58bd3e0c523287166",
 	"internal/content/artifacts/statements.go":                                                      "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
 	"internal/query/querycontract/ports.go":                                                         "ca812c10f66aaad4ed0727002e5d7c32e57065bc92f06013cc3409cd3f2a9e3e",
 	"internal/query/querycontract/content.go":                                                       "5907a2887193a85fdfd9a2861a931037de443e7fad7c0ed1f83f4e875b64b971",
 	"internal/query/querycontract/content_relationships_port.go":                                    "45147c2c08559f0c72cd66154a0f4d71fd73413c95d0d0b4a6857ae2ed5a88f2",
 	"internal/query/querycontract/entity/name_search.go":                                            "2159dad28b82d78f84011bd7338dcb942383fcacc3abb26c90d86148a2aca4f3",
-	"internal/query/entity/handler.go":                                                              "3c6d01dc8f78e297792c8dfe79b717355c653864240563670d3928e64abf534f",
+	"internal/query/entity/handler.go":                                                              "cfddcfd335a196c291ccd95e3602c47206ba154fd53595e3ea7655f51d2b0a16",
 	"internal/query/entity/context_handler.go":                                                      "6a077d93e523cb0c6d6cc97f3cf4126e15dab4ca3a98deedb4cb67fa5ef77c17",
-	"internal/query/entity/context_anchor_neo4j.go":                                                 "829ed8d7b0aa7f5d576a423ba33c4d8762ae13dd389a1f75d32b84f2248abc9a",
+	"internal/query/entity/context_anchor_neo4j.go":                                                 "125ebdc10c99df6cf145c8cc0b1873c62b1bf309190ea243688f7504984b2555",
 	"internal/query/entity/context_content.go":                                                      "345c181cc8857dd448906c803937f9e78f153b5ff3035980a38b32dd0493adc4",
-	"internal/query/entity/content_types.go":                                                        "45c9765efc280e8260ddcbade4e305765e104b0bc93aecfe95c976963dd4fd50",
+	"internal/query/entity/content_types.go":                                                        "290395b05e535465e41be5b45f15b87a94f53dca9397328dd3ca9804680accd8",
 	"internal/query/entity/metadata.go":                                                             "c47a54c8510243b9e68bea911a44d63da4cd5c265fc6f2ac64b99052a4e0e6fb",
-	"internal/query/entity/resolve_namefirst.go":                                                    "6356757acdcfe4824e86546da531da281a9fce9262fd6fc28ea9da6c0fe1852c",
+	"internal/query/entity/resolve_cloud_resource.go":                                               "e937642ad277856d4e9e2562d90d170d18b4440793ecc452a2aa5ccd363e33df",
+	"internal/query/entity/resolve_namefirst.go":                                                    "7ca67885ae8740bdaef81873dc7931895405657593d03f4b9a38d75bbb9e5a41",
 	"internal/query/entity/resolve_workload.go":                                                     "1579309750e0c8d7de266f80452c1ad389be5ebe79fed6890fb71d0952167d56",
 	"internal/query/entity/resolve_workload_query.go":                                               "5df3d1062ad29785cce1ee467910f8fb7eaa2dc1809e571a5e42f3ae0e5302e1",
 	"internal/query/entity/content/fallback/builder.go":                                             "948bb9f2ca9d5ea57da1c828acad0855a8f324f14cdb4b0c60a167654ddea521",
@@ -56,14 +57,14 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207181353-887822079957"
-	pinnedCoreserveVersion = "v0.9.8"
+	pinnedParentVersion    = "v0.0.0-20261207234405-9f4dc03f254b"
+	pinnedCoreserveVersion = "v0.9.10"
 )
 
 func TestPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 34 {
-		t.Fatalf("pinnedCensusSources has %d files, want 34", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 35 {
+		t.Fatalf("pinnedCensusSources has %d files, want 35", len(pinnedCensusSources))
 	}
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
 	if err != nil {

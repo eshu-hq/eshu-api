@@ -140,3 +140,64 @@ func TestSpec_ServesD6Families(t *testing.T) {
 // TestSpec_D4DisclosedOmissions. The function is removed rather than
 // left empty so a future D6 omission rejoins a live gate instead of a
 // vacuous test.
+
+// TestSpec_AdvisoryEvidenceDetailProjection pins the #12312 detail
+// projection parameter and echoed response field on
+// /api/v0/supply-chain/advisories/evidence.
+func TestSpec_AdvisoryEvidenceDetailProjection(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	op := served["/api/v0/supply-chain/advisories/evidence"].(map[string]any)["get"].(map[string]any)
+	params := op["parameters"].([]any)
+	foundDetail := false
+	for _, raw := range params {
+		p := raw.(map[string]any)
+		if p["name"] == "detail" {
+			foundDetail = true
+			break
+		}
+	}
+	if !foundDetail {
+		t.Error("listAdvisoryEvidence missing query parameter detail")
+	}
+	respProps := op["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+	if _, ok := respProps["detail"]; !ok {
+		t.Error("listAdvisoryEvidence 200 response schema missing detail property")
+	}
+}
+
+// TestSpec_ImpactKEVReachabilityContract pins the v0.9.10 / #12350
+// OpenAPI parameters (kev, reachability) across impact findings list,
+// count, and inventory.
+func TestSpec_ImpactKEVReachabilityContract(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	for _, path := range []string{
+		"/api/v0/supply-chain/impact/findings",
+		"/api/v0/supply-chain/impact/findings/count",
+		"/api/v0/supply-chain/impact/inventory",
+	} {
+		op := served[path].(map[string]any)["get"].(map[string]any)
+		params := op["parameters"].([]any)
+		byName := make(map[string]map[string]any, len(params))
+		for _, raw := range params {
+			p := raw.(map[string]any)
+			name, _ := p["name"].(string)
+			byName[name] = p
+		}
+		kev, ok := byName["kev"]
+		if !ok {
+			t.Errorf("%s missing query parameter kev", path)
+		} else if schema, _ := kev["schema"].(map[string]any); schema["type"] != "boolean" {
+			t.Errorf("%s kev type = %v, want boolean", path, schema["type"])
+		}
+		reach, ok := byName["reachability"]
+		if !ok {
+			t.Errorf("%s missing query parameter reachability", path)
+		} else if schema, _ := reach["schema"].(map[string]any); schema["type"] != "string" {
+			t.Errorf("%s reachability type = %v, want string", path, schema["type"])
+		}
+	}
+}

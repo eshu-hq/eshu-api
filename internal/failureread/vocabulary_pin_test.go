@@ -23,9 +23,9 @@ import (
 )
 
 // The pins below are the vocabulary and window core's reader applies at
-// coreserve v0.6.2 (parent github.com/eshu-hq/eshu/go 8b87ff529ab3; the
-// two vocabulary source files are byte-identical to the v0.6.0 parent,
-// proven by the digest pins below passing unmodified). They
+// coreserve v0.9.10 (parent github.com/eshu-hq/eshu/go 9f4dc03f254b;
+// terminal_failure_classes.go unchanged since v0.6.2, collector_kind.go
+// adds cloudflare per #12336). They
 // replace the retired differential oracle (the satellite's own copy of
 // the bounding rules): the tests drive Store over core's real reader on
 // the scripted driver and compare every answer to these literals, so a
@@ -74,7 +74,7 @@ var (
 		"oci_registry", "package_registry", "vulnerability_intelligence", "sbom_attestation",
 		"security_alert", "ci_cd_run", "pagerduty", "jira", "scanner_worker",
 		"semantic_extraction", "kubernetes_live", "vault_live", "prometheus_mimir",
-		"tempo", "grafana", "loki",
+		"tempo", "grafana", "loki", "cloudflare",
 	}
 	// pinnedExtensionShape is the shape of a class an extension defines.
 	pinnedExtensionShape = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,95}$`)
@@ -96,7 +96,7 @@ var (
 	// vocabulary, relative to the parent module root.
 	pinnedSources = map[string]string{
 		"internal/status/collector/terminal_failure_classes.go": "4b5d1941aafe0250277bd2cc4d97dafe54cd90e68afde85a94dd0dd33f72f4d3",
-		"internal/scope/collector_kind.go":                      "12af0c8da445e9ec846d4ab840ad59940a9a4337c6a46216f547d8ce94e9d72d",
+		"internal/scope/collector_kind.go":                      "86e1a4dcdc4fd400ed0f5f428d9003957431986a3584a028c4db28d4650149c8",
 	}
 )
 

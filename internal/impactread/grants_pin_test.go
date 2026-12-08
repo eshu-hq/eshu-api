@@ -14,10 +14,10 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 62 core files the Grants
+// pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261207181353-887822079957, coreserve v0.9.8 — both
+// v0.0.0-20261207234405-9f4dc03f254b, coreserve v0.9.10 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken from — the ContentReader impact legs with their
 // shared filter builders and the parallel topic reader — the serve
@@ -54,7 +54,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader_entity.go":                "c244c9eae69b72e661b0dd272f6ea91ab7ce6da330d90f2f9922067eef4de102",
 	"internal/query/content_reader_k8s_select_candidates.go": "689d032609d60d1e994eb5f719840dca65c5ace01f42c78eeb891053e1f6db80",
 	"internal/query/content_reader_names.go":                 "1ea89539afa3139deb99d381b68304f20982b03f61fe796a8e0c087ff07b38cc",
-	"internal/query/content_reader_search_page.go":           "9676ca35a835ef328f508c0f4d550488c93eb5fdcc90802833b10b9b707994ca",
+	"internal/query/content_reader_search_page.go":           "fa2466ceb3bada28ddcad403a84683ef4fc12390f71df1b10c03aaf93f78617b",
 	"internal/query/codetopicparallel/reader.go":             "0ed9645932e5b1b34e471a47689cd8548652ad04432c09ac080864c9670e644a",
 	"internal/query/elixir_semantic_types.go":                "7b038af68a111410cb2150ff386dfa3a5e4e59c6c55f6b0ec787ff9f60d03ded",
 	// The ECS task store and both live pod-template stores are the
@@ -62,7 +62,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/impact/deployment/ecs_task_store.go":               "22da811ae51c0ef977e861296bd565c40a51716e9cbbd87e6724b26e46ae10e8",
 	"internal/query/impact/deployment/live_evidence_store.go":          "f10baaac30cb8e50b6a88e13f08371f102270303cd185ba2e12e2139a6f3685a",
 	"internal/query/impact/deployment/live_evidence_store_declared.go": "dd8a3bc13037118d5346b5046062e243a240399c6246b07bd8a7e58d7ca59bd0",
-	"internal/query/serve_router.go":                                   "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
+	"internal/query/serve_router.go":                                   "41c1b3f8e612e7ea36607d31af9fb16b7f4be490d78415f58bd3e0c523287166",
 	// Leg dispatch (legDispatchSources): which store legs run.
 	"internal/query/family_impact_change_surface_code.go":                        "760290cf727a1de659909701bca67e988a3bdbabf11d31df691decfa0c2d1ffa",
 	"internal/query/family_impact_trace_deployment.go":                           "d7b72907e59a3305088075577e234ee1c967800a3634c47bdd0bcdae84401858",
@@ -80,6 +80,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/impact/trace_deployment_resources.go":                        "f41573dd48b770747662372fa61d6900f226dd15d9c04cb77341e8a91a078b2c",
 	"internal/query/impact/trace_deployment_sources.go":                          "6c5d11e0e0a1e27cee2dc2c6483a8766b13c283073679ecf5d3c31e513473ab4",
 	"internal/query/querycontract/entity/resolution.go":                          "b99a9ae0ae70be13a8de23bb75a96598231efbc05b412bcc16a8e1f370cfd12b",
+	"internal/query/querycontract/repository/dependency_types.go":                "aa2ad71ab5147efa2c7eba69d410b7a4d5a60a3f44b1b9fe8dc4b3fd78a163b4",
 	"internal/storage/postgres/migrations/004_content_store.sql":                 "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 	"internal/storage/postgres/migrations/057_content_substring_index_state.sql": "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
 	// Fact-table definitions (factTableMigrations): the L7 census source.
@@ -107,11 +108,11 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/impact/deployment/hostnames.go":                                "72e3bb9ade7330c805b4524ed136d07382f7cdec78650e248bc365dc8504f015",
 	"internal/query/impact/deployment/workload_selection.go":                       "52589edfd13a35b4bfad3a41cb545eb038e175317f018d237f81957a0cd511f5",
 	"internal/query/impact/deployment_config_influence.go":                         "282e91e496a45681c42397151d4e3211a04334d285670f94f7b86e4ff76940c9",
-	"internal/query/repository/context_helpers.go":                                 "57ab421827584ebfba19ced05b0bd18b6b608dcce01551d2f5955c70a763d15f",
+	"internal/query/repository/context_helpers.go":                                 "29c055014b0feec22b11247d8846f02f94df8e0fb6a51e2711ab5fe9fa58c823",
 	"internal/query/repository/deployment_evidence_store.go":                       "6aec4c7d57df82f2de10f0767152490565a82fc7b2081fcbed202bab53b729b5",
 	"internal/query/repository/infrastructure.go":                                  "7ee440201af5c5933451c56538bc8bf62a45b8cccff16e55c8bbf00c0532b882",
 	"internal/query/repository_deployment_evidence_read_model.go":                  "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
-	"internal/query/repository_read_model_summary.go":                              "4541e2f8081d7759116abd6ac8d9a39a52a61660cad13bd83aec8b5ee11bf56b",
+	"internal/query/repository_read_model_summary.go":                              "8ae0ec7525fca8a33ab14d038fcc4d36dffb0068776b7561c6eb455e10760d01",
 	"internal/query/repositoryartifacts/repository_config_artifacts_stats.go":      "f5208c3db88dc99656c14fc28d1cf8e9755490f7847cc5ef868803e43bc213a2",
 	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go": "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
 	"internal/query/service/deployment_evidence.go":                                "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
@@ -170,8 +171,8 @@ var factTableMigrations = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261207181353-887822079957"
-	pinnedCoreserveVersion = "v0.9.8"
+	pinnedParentVersion    = "v0.0.0-20261207234405-9f4dc03f254b"
+	pinnedCoreserveVersion = "v0.9.10"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

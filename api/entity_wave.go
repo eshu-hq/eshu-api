@@ -112,7 +112,7 @@ var entityWave = []entityRoute{
 	{Method: "GET", Path: "/api/v0/workloads/{workload_id}/context", Family: "workloads", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/entities.go"},
 	{Method: "GET", Path: "/api/v0/workloads/{workload_id}/story", Family: "workloads", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/entities.go"},
 	{Method: "GET", Path: "/api/v0/services/{service_name}/context", Family: "service_intel", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/entities.go"},
-	{Method: "GET", Path: "/api/v0/services/{service_name}/story", Family: "service_intel", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/entities.go"},
+	{Method: "GET", Path: "/api/v0/services/{service_name}/story", Family: "service_intel", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/story.go"},
 	{Method: "GET", Path: "/api/v0/services/{service_name}/api-surface/endpoints", Family: "service_intel", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/entities.go"},
 	{Method: "GET", Path: "/api/v0/services/{service_name}/downstream-consumers", Family: "service_intel", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/entities.go"},
 	{Method: "GET", Path: "/api/v0/investigations/services/{service_name}", Family: "service_intel", Serve: entityServeGated, Fragment: "go/internal/query/openapi/paths/search/entities.go"},

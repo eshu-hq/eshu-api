@@ -8,13 +8,14 @@ import (
 )
 
 // W4 Content search termination (Refs eshu-hq/eshu#9669, satellite
-// eshu-hq/eshu-api#111). This file owns the frozen wave table: exactly
-// the 4 Content search POSTs the W4 pin ContentSearchReadAdmission v0
-// admits (core merge eshu-hq/eshu#10540 at e504e328a7 — the files and
-// entities scoped, fallback, corpus, and unscoped reads plus the
-// dockerfile-install and php-config entity pages). Behavior lives in
-// content_search_terminate.go; proofs in
-// content_search_conformance_test.go and the per-family suites; spec
+// eshu-hq/eshu-api#111, v1 fast path eshu-hq/eshu#12314). This file owns
+// the frozen wave table: exactly the 4 Content search POSTs the W4 pin
+// ContentSearchReadAdmission v1 admits (core merge eshu-hq/eshu#10540 at
+// e504e328a7 bumped to v1 at b0ace498de8c — the files and entities
+// scoped, fallback, corpus, and unscoped reads, grouped repo prefilter
+// and unordered fast path, plus the dockerfile-install and php-config
+// entity pages). Behavior lives in content_search_terminate.go; proofs
+// in content_search_conformance_test.go and the per-family suites; spec
 // posture in openapi/spec_content_search_test.go; the record in
 // contracts/content-search-termination.md.
 //
@@ -26,10 +27,11 @@ import (
 // Pre-edit gate: entry point is Server.routes in api/router.go, which
 // calls registerContentSearchWave ahead of the generic proxy; phase
 // order is pin record first, wave registration second, parity/latency
-// proofs third; data dependency is the W4 pin at e504e328a7 (contract
-// text, v0, exact 10-method set, transport constructor); re-trigger is
-// dispatchNote/telemetry per family plus spec_scope and the served
-// fragment that move with this wave.
+// proofs third; data dependency is the W4 pin bumped to v1 at
+// b0ace498de8c (contract text, v1, exact 12-method set adding
+// SearchFilesGrouped and SearchFilesUnordered, transport constructor);
+// re-trigger is dispatchNote/telemetry per family plus spec_scope and the
+// served fragment that move with this wave.
 //
 // Production binding (carried from the Wave-2 lane): dest owns the
 // route (caller gate, family authorizer, response mapping) and calls
@@ -42,10 +44,11 @@ import (
 // 403s and mode-dependent denials come from). The contract record is
 // contracts/content-search-termination.md.
 //
-// Transport pin: ContentSearchReadAdmission v0
-// (contracts/content-search-read-admission.md, recorded at the W4 base
-// e504e328a7) covers all 4 wave rows — every row rides its re-declared
-// port method over the guarded read port. Handler behavior stays
+// Transport pin: ContentSearchReadAdmission v1
+// (contracts/upstream/content-search-read-wire-shapes.txt, bumped from
+// v0 recorded at e504e328a7 to v1 at b0ace498de8c) covers all 4 wave
+// rows — every row rides its re-declared port method over the guarded
+// read port. Handler behavior stays
 // satellite-side and unpinned: grant checks, selector resolution,
 // fixed messages, QueryProfile, and hybrid rerank. This lane cites no
 // other pin, and no other family may cite this pin.
@@ -72,7 +75,7 @@ type contentSearchRoute struct {
 }
 
 // contentSearchWave is the frozen W4 termination target: exactly the 4
-// Content search POSTs behind ContentSearchReadAdmission v0.
+// Content search POSTs behind ContentSearchReadAdmission v1.
 // TestContentSearchWaveFrozen pins it entry by entry; a wave change
 // moves the ownership map, the fragment, and this mirror together.
 var contentSearchWave = []contentSearchRoute{

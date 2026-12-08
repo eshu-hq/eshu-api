@@ -8,20 +8,28 @@ of the generic proxy.
 
 ## Pin
 
-`ContentSearchReadAdmission v0`, recorded in
-`contracts/content-search-read-admission.md` at the W4 base
-(`e504e328a7`, the verified core HEAD; pins minted at `330828359a`,
-merge of `eshu-hq/eshu#10540`). The lane consumes only this narrow pin:
-the four routes' bounded reads ride `SearchFiles`, `SearchEntities`,
-`SearchFileContent`, `SearchFileContentAnyRepo`,
-`SearchFilesUnscoped`, `SearchEntityContent`,
-`SearchEntityContentAnyRepo`, `SearchEntitiesUnscoped`,
-`SearchDockerfileInstallEntities`, and `SearchPHPConfigEntities` —
-the exact 10 re-declared methods. The lane cites no other pin, and no
-other family may cite this pin as coverage. The grant check (plus the
-repository selectors), the fixed failure messages, `QueryProfile`, and
-the hybrid/semantic rerank stay handler behavior, not port shape —
-core judges them on the forwarded call.
+`ContentSearchReadAdmission v1`, bumped from `v0` (`e504e328a7`,
+the verified W4 core HEAD; pins minted at `330828359a`, merge of
+`eshu-hq/eshu#10540`) to `v1` at `b0ace498de8c` (core
+`eshu-hq/eshu#12314`, recorded in
+`contracts/upstream/content-search-read-wire-shapes.txt` and
+`contracts/upstream/content_search_read_admission_contract_test.go`;
+the original `v0` core pin record in
+`contracts/content-search-read-admission.md` stays byte-pinned verbatim
+to `$SRC_SHA_W4` / `e504e328a7`). The lane consumes only this narrow
+pin: the four routes' bounded reads ride `SearchFiles`,
+`SearchEntities`, `SearchFileContent`, `SearchFileContentAnyRepo`,
+`SearchFilesUnscoped`, `SearchFilesGrouped`, `SearchFilesUnordered`,
+`SearchEntityContent`, `SearchEntityContentAnyRepo`,
+`SearchEntitiesUnscoped`, `SearchDockerfileInstallEntities`, and
+`SearchPHPConfigEntities` — the exact 12 re-declared methods (adding
+`SearchFilesGrouped` for `group_by="repo_id"` and
+`SearchFilesUnordered` for `order="unordered"` on
+`POST /api/v0/content/files/search` under `#12314`). The lane cites no
+other pin, and no other family may cite this pin as coverage. The
+grant check (plus the repository selectors), the fixed failure
+messages, `QueryProfile`, and the hybrid/semantic rerank stay handler
+behavior, not port shape — core judges them on the forwarded call.
 
 ## Serving
 
@@ -107,8 +115,9 @@ their Decision 5(c) fragment ports entry-shaped. The pinned core file
 `go/internal/query/openapi/paths/search/content.go` carries the lane
 entries mid-list with separator commas, so the
 `openapi/paths/search/content_search.go` subset concatenates without
-re-shaping (gated line-verbatim in `scripts/check-parity.sh` reusing
-`$SRC_SHA_W4`); the point-read entries already shipped with the Wave-2
+re-shaping (gated line-verbatim in `scripts/check-parity.sh` at
+`$SRC_SHA_V099` / `b0ace498de8c` for `#12314`, originally `$SRC_SHA_W4`);
+the point-read entries already shipped with the Wave-2
 lane from the same file. No disclosed absence is recorded — the W4
 lane is the port lane, not a relay-leg lane like gap-04 Compare or W6a
 Code-flow.
