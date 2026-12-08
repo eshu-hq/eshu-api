@@ -11,12 +11,13 @@ import (
 	"testing"
 )
 
-// D6 Status + SupplyChain terminated-vs-relay byte parity (Refs
-// eshu-hq/eshu#9669, part of #6707). The terminated reader must not
-// distort the core's answer: for every stub-core outcome its
-// client-visible bytes must equal the generic byte-relay's. This
-// guards the dest-owned response mapping (forwardToCore on the native
-// lane) against future divergence from the relay contract it mirrors.
+// D6 Status + SupplyChain terminated byte parity (Refs
+// eshu-hq/eshu#9669, part of #6707, post-P8). Both legs answer the
+// terminated local 503: for every stub-core outcome the terminated
+// reader's client-visible bytes must equal the /api/ dispatch
+// catch-all's. This guards the dest-owned terminated mapping (filed
+// on the native lane) against future divergence between the two local
+// 503 legs.
 
 // d6ParityRoutes covers one concrete path per gated wave family for
 // the parity matrix. The SupplyChain list entries carry the Decision

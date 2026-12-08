@@ -209,14 +209,14 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// Dead-code scan (#377) and cross-repo (#378) lanes: local serve when ON, core forward when OFF.
+	// Dead-code scan (#377) and cross-repo (#378) lanes: local serve when ON, terminated local 503 when OFF.
 	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #371 bundles lane (dark): ON serves locally, OFF keeps the core forward.
+	// #371 bundles lane (dark): ON serves locally, OFF keeps the terminated local 503.
 	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -232,11 +232,11 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// #393 search lane (dark): ON serves locally via core's mount over the
-	// shared stores (threads the env hybrid ranker); OFF keeps the core forward.
+	// shared stores (threads the env hybrid ranker); OFF keeps the terminated local 503.
 	if err := applyCodeSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// Dead-code investigate lane (#379): local serve when ON, core forward when OFF.
+	// Dead-code investigate lane (#379): local serve when ON, terminated local 503 when OFF.
 	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -264,7 +264,7 @@ func (s *server) build() (*boot, error) {
 	// The structure-inventory lane (#395) rides dark behind its own
 	// flag over the shared stores above
 	// (cmd/eshu-api/code_structure_inventory_boot.go): OFF keeps
-	// the core forward; ON serves locally through core mount on
+	// the terminated local 503; ON serves locally through core mount on
 	// the content pool. It runs right after the stores it mounts
 	// over, and before the status reader.
 	if err := applyCodeStructureInventoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
@@ -275,7 +275,7 @@ func (s *server) build() (*boot, error) {
 	// built over the shared stores above
 	// (cmd/eshu-api/code_symbol_search_boot.go), threading the
 	// optional hybrid ranker from the environment; OFF keeps the
-	// core forward and opens nothing further.
+	// terminated local 503 and opens nothing further.
 	if err := applyCodeSymbolSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -288,7 +288,7 @@ func (s *server) build() (*boot, error) {
 	// The relationships lane (#390) rides dark behind its own flag. ON
 	// serves locally through core's relationships mount built over the
 	// shared stores above (cmd/eshu-api/code_relationships_boot.go); OFF
-	// keeps the core forward and opens nothing further.
+	// keeps the terminated local 503 and opens nothing further.
 	if err := applyCodeRelationshipsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}

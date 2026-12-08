@@ -110,9 +110,9 @@ func TestSetupTerminated_TelemetryExtended(t *testing.T) {
 }
 
 // TestSetupMFAIssuedSessionUsableThroughD8 pins condition 5 by proof:
-// the session cookie the MFA step issues (the real core cookie name
-// the D8 gate recognizes) crosses dest on a D8 session route end to
-// end — dest relays the cookie carrier to core instead of denying it.
+// the setup MFA POST fails closed with the local 503, and a session
+// cookie without unifiedAuth fails closed with the dest 401 at the
+// gate — no cookie carrier crosses dest, with zero upstream hits.
 // A junk cookie still keeps the standing 401 with zero core contact.
 func TestSetupMFAIssuedSessionUsableThroughD8(t *testing.T) {
 	t.Parallel()

@@ -128,9 +128,10 @@ var w8aWave = []w8aRoute{
 	{Method: "POST", Path: "/api/v0/terraform/config-state-drift/findings", Family: "terraform", Serve: w8aServeGated, Fragment: "paths/iac/terraform_config_state_drift.go"},
 }
 
-// registerW8aWave mounts the W8a termination wave ahead of the
-// generic proxy: shared-key callers terminate, foreign classes relay
-// explicitly, credential-less callers keep the standing 401, and
+// registerW8aWave mounts the W8a termination wave ahead of the /api/
+// dispatch catch-all: shared-key callers terminate, foreign classes
+// fail closed locally at w8aReadGate (the gate 401, zero core
+// contact), credential-less callers keep the standing 401, and
 // each slash twin rides along never-split. Lives here (not in
 // routes()) so the shared router stays under the file-size cap.
 // Terminals come from w8aWaveTerminal (api/status_compute.go):
@@ -141,8 +142,8 @@ var w8aWave = []w8aRoute{
 // see api/status_answer_narration_compute.go). The five secrets/IAM GETs go
 // through findingsTerminal's selector, which serves them locally
 // behind ESHU_API_SECRETS_IAM_COMPUTE (api/secretsiam_compute.go)
-// and forwards them with the flag off. Every other entry keeps
-// serveW8aTerminated.
+// and keeps serveW8aTerminated with the flag off. Every other entry keeps
+// serveW8aTerminated (the terminated local 503).
 func (s *Server) registerW8aWave(mux *http.ServeMux) {
 	for _, entry := range w8aWave {
 		pattern := entry.Method + " " + entry.Path

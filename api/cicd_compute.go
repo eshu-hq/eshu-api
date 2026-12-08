@@ -20,24 +20,26 @@ import (
 // every other D4 row stays untouched.
 //
 // Flag OFF (default) leaves all three routes on serveD4Terminated (the
-// core forward, byte for byte) and never touches the library. Flag ON
-// never falls back to core for shared-key callers: an unconfigured core
-// origin, a missing library, or an unready reader pool answers the dest
-// local 503 (no Retry-After), closing the PG nil-DB 500/404 degradation
-// traps. Foreign credential classes (non-key Bearer, session cookie) keep
-// relaying explicitly through d4ReadGate; credential-less and junk-cookie
-// callers keep taking dest 401 with zero core contact.
+// terminated local 503) and never touches the library. Flag ON
+// never falls back to core for shared-key callers: a missing library
+// or an unready reader pool answers the dest local 503 (no
+// Retry-After), closing the PG nil-DB 500/404 degradation traps.
+// Foreign credential classes (non-key Bearer, session cookie) fail
+// closed locally at d4ReadGate (the gate 401, zero core contact);
+// credential-less and junk-cookie callers keep taking dest 401 with
+// zero core contact.
 //
 // The lane is PG-only (zero Neo4j handles).
 
 // CICDComputeEnvVar is the CI/CD local-compute flag. Read once at boot
 // by cmd/eshu-api; unset or any other value keeps all three routes on
-// their core forward. "1" or "true" (trimmed, case-insensitive) switches
-// shared-key calls to local computation.
+// serveD4Terminated (the terminated local 503). "1" or "true"
+// (trimmed, case-insensitive) switches shared-key calls to local
+// computation.
 const CICDComputeEnvVar = "ESHU_API_CICD_COMPUTE"
 
 // CICDRequestBudget bounds one local CI/CD library call end to end. It
-// equals the relay dispatch timeout and stays under the server write
+// equals dispatchTimeout and stays under the server write
 // timeout (45 s).
 const CICDRequestBudget = 30 * time.Second
 
@@ -57,7 +59,7 @@ const cicdBudgetRetryAfter = "1"
 const cicdBudgetMessage = "eshu-api: the cicd compute library did not answer within the request budget; retry"
 
 // cicdLane holds the CI/CD compute lane state on Server. The zero value
-// is OFF: the core forward, byte for byte.
+// is OFF: serveD4Terminated (the terminated local 503).
 type cicdLane struct {
 	compute bool
 	library http.Handler
@@ -147,10 +149,10 @@ func (s *Server) serveCICDLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveCICDLocalAs(w, r, true)
 }
 
-// serveCICDLocalAs is the testable core of the local CI/CD lane:
-// unconfigured core origin, D4 family authorizer, mandatory PG
-// readiness gate (library != nil && dbReady), then the library under
-// the 30 s request budget.
+// serveCICDLocalAs is the testable core of the local CI/CD lane: D4
+// family authorizer (skipped under unifiedAuth, which judges locally),
+// mandatory PG readiness gate (library != nil && dbReady), then the
+// library under the 30 s request budget.
 func (s *Server) serveCICDLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
 	family := classifyFamily(r.URL.Path)

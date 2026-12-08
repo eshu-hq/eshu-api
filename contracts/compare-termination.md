@@ -3,7 +3,7 @@
 Gap-04 deliberate later pin, terminated (Refs `eshu-hq/eshu#9669`,
 satellite `eshu-hq/eshu-api#72`). `POST
 /api/v0/compare/environments` terminates dest-side inside the
-Compare wave gate, ahead of the generic proxy.
+Compare wave gate, ahead of the /api/ dispatch catch-all.
 
 ## Pin
 
@@ -16,29 +16,34 @@ the route's workload and environment-snapshot graph reads ride
 pin, and no other family may cite this pin as coverage. The grant
 check (`RepositoryAccessFilterFromContext` plus the repo grant
 comparison) and the fixed failure messages stay handler behavior,
-not port shape — core judges them on the forwarded call.
+not port shape — the local library lane judges them on the local call;
+no forwarded call exists post-P8.
 
 ## Serving
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   the family authorizer (`authorizeCompareSharedKey`) runs first,
-  then the call crosses the versioned port transport
-  (`forwardToCore` on the native lane) with method, path, query,
-  body, negotiation headers, and credential intact; core bytes come
-  back unmodified. Byte parity with the generic relay is pinned by
-  `TestCompareTerminatedMatchesRelayByteForByte` across the
-  fragment's documented outcomes (200, 400, 403, 404, fixed-message
-  500, graph-deadline 504, retryable 503 with `Retry-After`,
-  unfollowed redirect) in both negotiated shapes.
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  then the terminated local 503 (`serveCompareTerminatedAs`, post-P8:
+  no core forward, zero core-origin HTTP calls). Byte agreement with
+  the /api/ dispatch catch-all is pinned by
+  `TestCompareTerminatedMatchesRelayByteForByte` (pre-P8 name): both
+  legs answer the local unconfigured 503 for every stubbed outcome in
+  the fragment's matrix (200, 400, 403, 404, fixed-message 500,
+  graph-deadline 504, retryable 503 with `Retry-After`, unfollowed
+  redirect) in both negotiated shapes.
+- Credential classes dest cannot resolve fail closed locally at
+  `compareReadGate` — no relay leg exists, so there is no D8-grade
+  relay to wait for:
   - scoped API tokens (`Bearer sc_...`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential, method, path,
-  query, and body to the same core route untouched; dest invents no
-  401, 403, 404, or 500 for these classes
-  (`TestCompareWaveRelayExplicitForUnresolvableIdentities`).
+    cookies). The gate answers the local 401 with zero core contact
+  (`unifiedAuth` ON judges the class locally through
+  `coreserve.WrapCoreAuth`); dest invents no 403, 404, or 500 for
+  these classes
+  (`TestCompareWaveRelayExplicitForUnresolvableIdentities` (pre-P8
+  name) pins the 401 with zero upstream hits and no relay-lane
+  dispatches).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the route stays
@@ -49,9 +54,10 @@ not port shape — core judges them on the forwarded call.
 
 - `TestCompareWaveFrozen`: the wave is exactly the one pinned
   Compare POST; nothing else may enter it silently.
-- `TestCompareWaveAheadOfRelay` (+ slash spelling): a shared-key
-  call files its dispatch on the native lane ahead of the generic
-  proxy, with the request body forwarded intact.
+- `TestCompareWaveAheadOfRelay` (pre-P8 name) (+ slash spelling): a
+  shared-key call files its dispatch on the native lane (viaNative
+  local 503) ahead of the /api/ dispatch catch-all — no forwarded
+  body exists to keep intact.
 - `TestCompareAuthorizerCountersPinned`: one allow judgment on the
   `compare` family per terminated call; the deny branch stays
   observable (`TestCompareDenyBranchShapePinned` pins its 403
@@ -90,14 +96,16 @@ while keeping `compareReadGate` untouched:
   final primary-line `poolbudget` term, `71 <= 124`, `53` spare), with
   zero core-origin
   HTTP calls. The seam fails closed with permanent dest local `503` (no
-  `Retry-After`) unless `s.core != nil && library != nil && graphReady
-  && dbReady`, closing both the nil-Neo4j panic trap and the silent
-  nil-DB `inferred` -> `unsupported` downgrade trap in pinned
-  `CompareHandler`. Calls are bounded by the 30 s
+  `Retry-After`) unless `library != nil && graphReady && dbReady`
+  (`api/compare_compute.go:166`), closing both the nil-Neo4j panic trap
+  and the silent nil-DB `inferred` -> `unsupported` downgrade trap in
+  pinned `CompareHandler`. Calls are bounded by the 30 s
   `CompareRequestBudget` (`Retry-After: 1` local `503` on silent expiry).
-- Foreign credentials (non-key Bearer, session cookies) keep relaying
-  explicitly on `viaRelay`; credential-less and junk-cookie callers keep
-  taking dest `401`.
+- Foreign credentials (non-key Bearer, session cookies) fail closed
+  locally at `compareReadGate` (the gate 401, zero core contact);
+  `viaRelay` survives only as the telemetry lane label on the dispatch
+  local-503 fallback (`api/dispatch.go:42`). Credential-less and
+  junk-cookie callers keep taking dest `401`.
 - **Wire framing (`eshu-hq/eshu-api#716`, post-P8):** since ADR-0002
   Phase P8 (`#818`) there is no relay leg that flushes as it copies, so
   both flag legs are single buffered writes with no flush (OFF via
@@ -105,15 +113,14 @@ while keeping `compareReadGate` untouched:
   status, headers and body through a recorder, which is framing-neutral
   by design; the shared wire mechanism is pinned over real HTTP/1.1 by
   `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
-- Rollback to relay-leg termination is unsetting
-  `ESHU_API_COMPARE_COMPUTE`.
+- Rollback is unsetting `ESHU_API_COMPARE_COMPUTE`: the route returns
+  to the terminated local 503.
 
 ## Rollback
 
-Revert-to-relay: remove the `s.registerCompareWave(mux)` call in
-`routes()` (or the wave/gate/terminate/test files with this
-contract), and re-add Compare to the D6 disclosed relay lists
-(`TestD6RelayedRoutesStayRelay`, `d6RelayedSpecKeys`) and the
-spec-omission lists this lane edited. The Compare POST returns to
-the generic relay behind RequireAuth; the spec absence stays
-disclosed either way. No data migrates and no other family moves.
+Removing the `s.registerCompareWave(mux)` call in `routes()` (or the
+wave/gate/terminate/test files with this contract) returns the Compare
+POST to the /api/ dispatch catch-all local 503 behind RequireAuth
+(`api/dispatch.go:37-47`) — never to a generic relay, which no longer
+exists (`api/dispatch.go:40`, `api/server.go:21-22`); the spec absence
+stays disclosed either way. No data migrates and no other family moves.

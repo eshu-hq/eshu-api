@@ -191,13 +191,12 @@ func TestFindingsLocalGate(t *testing.T) {
 	}
 }
 
-// TestFindingsOnStillRequiresACoreOrigin pins the sibling-lane
-// convention the censuses state: flag ON makes zero core calls, but
-// with no core origin every flipped route of both wired families
-// answers the local 503 (no Retry-After) before the library is
-// touched, even with both stores ready. Zero core calls is not core
-// independence.
-func TestFindingsOnStillRequiresACoreOrigin(t *testing.T) {
+// TestFindingsOnOriginFreeLocal200 pins the sibling-lane
+// convention the censuses state: flag ON answers the origin-free
+// local 200 with no core origin configured and both stores ready,
+// before any origin check could run. Zero core calls and no origin
+// requirement: the ON lane is core-independent.
+func TestFindingsOnOriginFreeLocal200(t *testing.T) {
 	t.Parallel()
 
 	var targets []string

@@ -21,18 +21,20 @@ import (
 // changes, through d3WaveTerminal (api/d3_wave_terminal.go).
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal is
-// serveD3Terminated, the core forward, and the store is never touched.
+// serveD3Terminated (the terminated local 503), and the store is never
+// touched.
 // Flag ON serves the shared-key class locally: the pinned apilib
 // ServeAcknowledgementsQueryGated over internal/failureread, which wraps
 // coreserve's reader. apilib gives core's answer order (nil store 503,
 // bad JSON 400, 403 with core's text, then the store). ON never falls
 // back to core (ADR-0002 binary ownership). apilib's {error, detail} bodies are core's shape for
 // this route, so the lane writes no bytes of its own except the standing
-// unconfigured-origin 503.
+// not-configured 503.
 //
-// Foreign credential classes and the dark N3 session-allow branch still
-// reach core through d3ReadGate, exactly as on every sibling lane; the
-// census claim covers the shared-key class only.
+// Foreign credential classes fail closed locally at d3ReadGate (the gate
+// 401, zero core contact; unifiedAuth ON judges them locally through
+// coreserve.WrapCoreAuth, never relaying), exactly as on every sibling
+// lane; the census claim covers the shared-key class only.
 //
 // Named divergences, each pinned by a test and recorded in
 // docs/decisions/admin-p0-census.md (#321 block): a standby answers the
@@ -44,8 +46,9 @@ import (
 
 // CollectorAcksQueryComputeEnvVar is the acknowledgements-query compute
 // flag. Read once at boot by cmd/eshu-api; unset or any other value
-// keeps the route on its core forward. "1" or "true" (trimmed,
-// case-insensitive) switches the shared-key class to local computation.
+// keeps the route on serveD3Terminated (the terminated local 503). "1"
+// or "true" (trimmed, case-insensitive) switches the shared-key class
+// to local computation.
 // Rollback is this one boolean.
 const CollectorAcksQueryComputeEnvVar = "ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE"
 
@@ -53,7 +56,7 @@ const CollectorAcksQueryComputeEnvVar = "ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE"
 const adminCollectorAcksQueryPath = "/api/v0/admin/collector-failures/acknowledgements/query"
 
 // CollectorAcksRequestBudget bounds one local query end to end. It
-// equals the relay dispatch timeout and stays under the server write
+// equals dispatchTimeout and stays under the server write
 // timeout (45 s); an expiry answers the fixed 500.
 const CollectorAcksRequestBudget = 30 * time.Second
 
@@ -74,7 +77,7 @@ func CollectorAcksQueryComputeEnabled(getenv func(string) string) bool {
 
 // WithCollectorAcksCompute switches the acknowledgements-query compute
 // flag on this server and returns the server for chaining. Default
-// (zero value) is off: the core forward, byte for byte.
+// (zero value) is off: serveD3Terminated (the terminated local 503).
 func (s *Server) WithCollectorAcksCompute(on bool) *Server {
 	s.collectorAcksCompute = on
 	return s
@@ -94,10 +97,11 @@ func (s *Server) WithCollectorAckStore(store apilibadmin.TerminalFailureAckReade
 	return s
 }
 
-// serveAdminCollectorAcksRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two closures stay
-// textually separate so the census can certify the ON lane core-free
-// while the OFF lane keeps its documented forward.
+// serveAdminCollectorAcksRouted is the flag switch: OFF serves
+// serveD3Terminated (the terminated local 503); ON serves the local
+// lane. The two closures stay textually separate so the census can
+// certify the ON lane core-free while the OFF lane keeps its
+// terminated reader.
 func (s *Server) serveAdminCollectorAcksRouted(w http.ResponseWriter, r *http.Request) {
 	if s.collectorAcksCompute {
 		s.serveAdminCollectorAcksLocal(w, r)
@@ -114,11 +118,11 @@ func (s *Server) serveAdminCollectorAcksLocal(w http.ResponseWriter, r *http.Req
 
 // serveAdminCollectorAcksLocalAs is the testable core of the local lane;
 // allScopes is the resolved caller scope (always true behind the wave
-// gate today). Order: unconfigured origin, the family authorizer
-// judgment (observed, then handed to apilib as the gate so the 403 lands
-// where core answers it), the request budget, then the apilib handler
-// with the store-error hook. The dispatch outcome is filed from the
-// answer actually written.
+// gate today; allowed under unifiedAuth, which judges locally). Order:
+// the family authorizer judgment (observed, then handed to apilib as
+// the gate so the 403 lands where the library answers it), the request
+// budget, then the apilib handler with the store-error hook. The
+// dispatch outcome is filed from the answer actually written.
 func (s *Server) serveAdminCollectorAcksLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
 	allowed := s.unifiedAuth || authorizeD3SharedKey(allScopes)

@@ -43,9 +43,10 @@ func (s *Server) secretsIAMTerminal(path string) http.HandlerFunc {
 	}
 }
 
-// The routed terminals are the flag switches: OFF serves the W8a core
-// forward untouched; ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane core-free.
+// The routed terminals are the flag switches: OFF serves
+// serveW8aTerminated (the terminated local 503); ON serves the local
+// lane. The two branches stay textually separate so the census can
+// certify the ON lane core-free.
 
 func (s *Server) serveSecretsIAMIdentityTrustChainsRouted(w http.ResponseWriter, r *http.Request) {
 	if s.findingsFlags.SecretsIAM {

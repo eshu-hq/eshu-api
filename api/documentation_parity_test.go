@@ -6,9 +6,10 @@ package api
 // Documentation differential parity (eshu-hq/eshu-api#213–#218, census
 // docs/decisions/documentation-census.md "Handler-valid differential
 // requests"): each flipped route's flag-ON answer must be byte-identical
-// to the pinned coreserve library mux served standalone and to the
-// flag-OFF answer relayed from a core origin running that same mux,
-// with and without the envelope Accept and a fixed X-Correlation-ID.
+// to the pinned coreserve library mux served standalone; the flag-OFF
+// leg answers the terminated local 503 (no core origin is contacted —
+// the runner's coreHits counter pins zero hits), with and without the
+// envelope Accept and a fixed X-Correlation-ID.
 // Hermetically the set covers every census 400, the empty 200s, the
 // 404 packets, the slash and subtree spellings the findings and facts
 // registrations own, the /api/v1 alias, the store-failure 500 (no
@@ -87,8 +88,9 @@ func documentationParityTargets() []secretsIAMParityInput {
 }
 
 // runDocumentationDifferential runs both byte-parity legs over fake: ON
-// vs the standalone library mux, and OFF forward vs ON through a core
-// origin running the same mux. headers nil is the shared key.
+// vs the standalone library mux, and the OFF terminated-503 leg vs ON
+// through the same mux with zero core-origin hits. headers nil is the
+// shared key.
 func runDocumentationDifferential(t *testing.T, label string, fake *documentationFakeDB, inputs []secretsIAMParityInput, headers map[string]string, wantLocal bool) {
 	t.Helper()
 	library := documentationMux(t, fake)

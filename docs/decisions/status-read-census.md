@@ -1374,7 +1374,7 @@ alongside `#286` governance and `#287` hosted-readiness.
   (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`,
   `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
   `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
-  `TestStatusAnswerNarrationOnNoCoreOrigin503`,
+  `TestStatusAnswerNarrationOriginFreeLocal200`,
   `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
   `TestStatusAnswerNarrationOnGateMatrix`,
   `TestStatusAnswerNarrationOnDenyBranchShapePinned`, and static AST

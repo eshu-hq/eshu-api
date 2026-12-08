@@ -110,8 +110,10 @@ func TestStatusAnswerNarrationOnUnconfiguredLibrary503(t *testing.T) {
 	}
 }
 
-// TestStatusAnswerNarrationOnNoCoreOrigin503 pins the unset-origin guard.
-func TestStatusAnswerNarrationOnNoCoreOrigin503(t *testing.T) {
+// TestStatusAnswerNarrationOriginFreeLocal200 pins the origin-free
+// local lane: flag ON with the library wired answers the local 200
+// with no core origin configured.
+func TestStatusAnswerNarrationOriginFreeLocal200(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

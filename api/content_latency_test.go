@@ -60,13 +60,14 @@ func BenchmarkContentTerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkContentRelayRead measures the explicit relay path for the
-// same caller and stub shape: the before leg the lane must not
-// regress. The legs compare different routes by necessity (the wave
-// paths now terminate; the W6 scan lane terminated the last code POST
-// too, so the relay leg rides the wave-mounted impact change-surface
-// POST via a foreign bearer (explicit relay); both do exactly one server-side fetch,
-// so the 1.50 bound stays a real pathology check.
+// BenchmarkContentRelayRead (pre-P8 name) measures the former relay
+// leg, now the fail-closed local path, for the same caller and stub
+// shape: the before leg the lane must not regress. The legs compare
+// different routes by necessity (the wave paths now terminate; the W6
+// scan lane terminated the last code POST too, so this leg rides the
+// wave-mounted impact change-surface POST via a foreign bearer, which
+// fails closed locally with 401 and zero core contact); the bound
+// stays a real pathology check on that local deny path.
 func BenchmarkContentRelayRead(b *testing.B) {
 	_, srv := contentBenchServer(b, `{"results":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -82,10 +83,12 @@ func BenchmarkContentRelayRead(b *testing.B) {
 	})
 }
 
-// TestContentRelayLegStaysRelayed proves the relay-leg premise the
-// benchmarks above rest on: a foreign bearer on the wave-mounted
-// POST /api/v0/impact/change-surface relays explicitly on the relay
-// lane — the terminated-vs-relay comparison stays honest.
+// TestContentRelayLegStaysRelayed (pre-P8 name) proves the no-relay
+// premise the benchmarks above rest on: a foreign bearer on the
+// wave-mounted POST /api/v0/impact/change-surface fails closed
+// locally with 401, an unconfigured shared-key call answers the local
+// 503, and both record zero core hits and no relay-lane dispatches —
+// the terminated-vs-dispatch comparison stays honest.
 func TestContentRelayLegStaysRelayed(t *testing.T) {
 	t.Parallel()
 

@@ -58,7 +58,7 @@ const (
 // no graph, no mux) so explicitly permitted bounded Wave 2 lanes
 // (such as semantic evidence #274/#275 under DocumentationGrants with
 // +0 grant delta) can reuse b.findingsReader lazily when enabled, while
-// every findings route keeps its core forward byte for byte and
+// every findings route keeps its terminated local 503 and
 // uncensused lanes remain forbidden. Any flag ON builds the lane
 // (applyFindingsCompute).
 func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, chains *supplyChainChainSource, log *slog.Logger) error {

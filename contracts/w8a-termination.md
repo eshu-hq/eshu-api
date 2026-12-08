@@ -117,8 +117,7 @@ written 503 (no forward model remains).
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte` (pre-P8 name),
-`TestFindingsOnStillRequiresACoreOrigin` (inverted pre-P8 name; the body
-pins the origin-free local 200), `TestFindingsGraphGate`;
+`TestFindingsOnOriginFreeLocal200`, `TestFindingsGraphGate`;
 for the four list reads `TestZeroCore_SecretsIAMClaims`,
 `TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
 `TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
@@ -229,8 +228,7 @@ behind the untouched `w8aReadGate`:
   (pre-P8 name),
   `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
   `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
-  `TestStatusAnswerNarrationOnNoCoreOrigin503` (inverted pre-P8 name;
-  the body pins the origin-free local 200),
+  `TestStatusAnswerNarrationOriginFreeLocal200`,
   `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
   `TestStatusAnswerNarrationOnGateMatrix`,
   `TestStatusAnswerNarrationOnDenyBranchShapePinned`,

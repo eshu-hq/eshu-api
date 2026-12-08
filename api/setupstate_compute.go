@@ -74,11 +74,11 @@ func (s *Server) WithBootstrapMode(mode string) *Server {
 }
 
 // serveSetupStateRouted is the flag switch for GET
-// /api/v0/auth/setup-state: flag OFF serves the legacy core-fetch
-// handler untouched (byte-for-byte current behavior); flag ON
-// serves the local PG-backed lane. The two closures stay textually
-// separate so the route census can certify the ON lane core-free
-// while the OFF lane keeps its documented fetch.
+// /api/v0/auth/setup-state: flag OFF serves the terminated local 503
+// (serveSetupState); flag ON serves the local PG-backed lane. The two
+// closures stay textually separate so the route census can certify
+// the ON lane core-free while the OFF lane keeps its terminated
+// reader.
 func (s *Server) serveSetupStateRouted(w http.ResponseWriter, r *http.Request) {
 	if s.authCompute {
 		s.serveSetupStateLocal(w, r)

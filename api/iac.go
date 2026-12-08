@@ -52,32 +52,25 @@ var iacResourcesRoutes = []string{
 // read legs (the four IaCReadAdmission v0 POSTs, the dead POST on the
 // supplemental IaCDeadContentAdmission v0 dual pin, plus the resources
 // candidate-page GET on the supplemental IaCInventorySearchAdmission
-// v0 pin): the request crosses an explicit per-family route instead
-// of the generic byte-relay. The shape is HTTP write-through — method,
-// path, query, headers (including the original Authorization header),
-// and body forward to the same core route, and core bytes relay back
-// unmodified.
+// v0 pin): each leg answers from its routed terminal (the flag-ON
+// local lane, else the terminated local 503) — post-P8 no request
+// crosses to a core route and no core bytes come back.
 //
-// Trust model, binding: dest's only credential is the shared key, which
-// core maps to AllScopes, and core re-judges every forwarded call as
-// backstop — the scoped-grant checks (scoped-empty short-circuits,
-// cross-tenant selector rejection, bindIaCManagementFilterAccess) and
-// the fixed failure messages are handler behavior the core handler
-// still runs on every forwarded request. Dest carries no family
-// authorizer on these read legs on purpose: dest has no scoped/session
-// resolver, so a dest-side AllScopes gate would deny scoped callers the
-// core would allow — a behavior change (a traffic flip) this lane must
-// not make. Dest adds no handler validation: request/response
-// semantics stay core-owned. Governance audit stays core-side on
-// forwarded requests — these read handlers emit no audit in core and
-// dest emits none, so there is no audit gap on these routes.
+// Trust model, binding (post-P8): dest's only credential is the shared
+// key; foreign credential classes fail closed locally at RequireAuth
+// with zero core contact, so dest carries no family authorizer on
+// these read legs and adds no handler validation. Dest never parses
+// credential bodies and injects no Authorization of its own. No audit
+// fires on these legs — neither handler emits any — so there is no
+// audit gap on these routes.
 //
 // The findings IaC lane (ESHU_API_IAC_COMPUTE and
 // ESHU_API_IAC_DEAD_COMPUTE, api/findings_iac.go) hooks in here, on the
 // pattern the router matched: a flipped route's pattern (or its slash
 // twin) hands the request to that route's routed terminal, whose OFF
-// branch is iacForward below. Every unflipped pattern forwards. The
-// router and RequireAuth are unchanged.
+// branch is iacForward below. Every unflipped pattern terminates at
+// iacForward below (the local 503). The router and RequireAuth are
+// unchanged.
 func (s *Server) iacWriteThrough(w http.ResponseWriter, r *http.Request) {
 	if h := s.iacPatternTerminal(r.Pattern); h != nil {
 		h(w, r)
@@ -86,8 +79,9 @@ func (s *Server) iacWriteThrough(w http.ResponseWriter, r *http.Request) {
 	s.iacForward(w, r)
 }
 
-// iacForward is the write-through forward itself: the request crosses
-// to the same core route with the caller bytes intact.
+// iacForward is the terminated reader: it fails closed locally with
+// 503 backend_unavailable. No request crosses anywhere; the caller
+// bytes stay dest-side.
 func (s *Server) iacForward(w http.ResponseWriter, r *http.Request) {
 	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,

@@ -32,9 +32,10 @@ import (
 // serveStatusLocalAsAuth before the library is touched, never
 // that 500, never a degraded env-only 200, and never a relay,
 // while the static ingesters list keeps serving from the same
-// mux. Flag OFF keeps serveW8aTerminated byte for byte. Foreign
-// credential classes still reach core through w8aReadGate; the
-// claim covers the shared-key class only, as on every sibling.
+// mux. Flag OFF keeps serveW8aTerminated (the terminated local 503).
+// Foreign credential classes fail closed locally at w8aReadGate (the
+// gate 401, zero core contact); the claim covers the shared-key class
+// only, as on every sibling.
 //
 // The local core is judged by the W8a lane's own authorizer
 // pair (authorizeW8aSharedKey, w8aFamilyDenyMessage) through
@@ -47,10 +48,10 @@ import (
 const statusGovernancePath = "/api/v0/status/governance"
 
 // serveStatusGovernanceRouted is the flag switch for the
-// governance spelling: OFF serves the W8a core forward
-// untouched; ON serves the local lane. The two branches stay
+// governance spelling: OFF serves serveW8aTerminated (the terminated
+// local 503); ON serves the local lane. The two branches stay
 // textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
+// core-free while the OFF lane keeps its terminated reader.
 func (s *Server) serveStatusGovernanceRouted(w http.ResponseWriter, r *http.Request) {
 	if s.statusCompute {
 		s.serveStatusGovernanceLocal(w, r)
