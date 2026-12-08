@@ -39,7 +39,7 @@ func TestEntityWaveFrozen(t *testing.T) {
 		"GET /api/v0/services/{service_name}/api-surface/endpoints service_intel gated go/internal/query/openapi/paths/search/entities.go",
 		"GET /api/v0/services/{service_name}/context service_intel gated go/internal/query/openapi/paths/search/entities.go",
 		"GET /api/v0/services/{service_name}/downstream-consumers service_intel gated go/internal/query/openapi/paths/search/entities.go",
-		"GET /api/v0/services/{service_name}/story service_intel gated go/internal/query/openapi/paths/search/entities.go",
+		"GET /api/v0/services/{service_name}/story service_intel gated go/internal/query/openapi/paths/search/story.go",
 		"GET /api/v0/workloads/{workload_id}/context workloads gated go/internal/query/openapi/paths/search/entities.go",
 		"GET /api/v0/workloads/{workload_id}/story workloads gated go/internal/query/openapi/paths/search/entities.go",
 		"POST /api/v0/entities/resolve entities gated go/internal/query/openapi/paths/search/entities.go",

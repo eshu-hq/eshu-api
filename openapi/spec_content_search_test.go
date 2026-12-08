@@ -82,3 +82,26 @@ func TestSpec_ServesContentSearchFamily(t *testing.T) {
 		}
 	}
 }
+
+// TestSpec_ContentSearchFastPathContract pins the v0.9.9 / #12314
+// OpenAPI contract on POST /api/v0/content/files/search: group_by and
+// order request fields plus the grouped bucket and echoed order
+// response properties.
+func TestSpec_ContentSearchFastPathContract(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	op := served["/api/v0/content/files/search"].(map[string]any)["post"].(map[string]any)
+	reqProps := op["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"group_by", "order"} {
+		if _, ok := reqProps[field]; !ok {
+			t.Errorf("files/search request schema missing %q", field)
+		}
+	}
+	respProps := op["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"group_by", "groups", "order"} {
+		if _, ok := respProps[field]; !ok {
+			t.Errorf("files/search 200 response schema missing %q", field)
+		}
+	}
+}

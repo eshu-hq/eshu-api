@@ -17,11 +17,11 @@ import (
 // the whole internal/query/freshness package) plus all 9 migrations that
 // the Grants census and Option A ledger-parity freshness route dispatch
 // rest on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261207181353-887822079957 (coreserve v0.9.8). Any edit to a
+// v0.0.0-20261207193737-b0ace498de8c (coreserve v0.9.9). Any edit to a
 // pinned file, any file added to internal/query/freshness/, or any module
 // bump fails this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
-	"internal/query/serve_router.go":                                                                "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
+	"internal/query/serve_router.go":                                                                "1b7a0e5f00150a6f625f4f8da57b7e20683b8be65216560c5876d19fadcdd8b8",
 	"internal/query/serve_adapters_data.go":                                                         "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
 	"internal/query/handler.go":                                                                     "628560e334851d2d3a47cbcce52d1369139823e80ef9415ef3d112cbfcd2f57d",
 	"internal/query/freshness/capabilities.go":                                                      "b7b24454b185e11adcf82e53a5be03fdffa1ce91e7b0d0289f36c55cf2b860b7",
@@ -83,8 +83,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207181353-887822079957"
-	pinnedCoreserveVersion = "v0.9.8"
+	pinnedParentVersion    = "v0.0.0-20261207193737-b0ace498de8c"
+	pinnedCoreserveVersion = "v0.9.9"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

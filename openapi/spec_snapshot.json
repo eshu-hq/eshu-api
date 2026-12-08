@@ -285,6 +285,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "c170436670939de896dde49ca9364245a5446d1d31cc9a374b6b1e2d68916542",
+  "spec_sha256": "15a800b93825f12b737ea54c7643725ace456f80f6894e06e738c52e9ade541a",
   "spec_version": "v0"
 }

@@ -618,7 +618,7 @@ boot whenever core-api would:
 - **Flag off (the default):** none of the variables below is read.
 - **`ESHU_AUTH_SECRET_ENC_KEY` or `ESHU_AUTH_SECRET_ENC_KEY_FILE`:**
   standard base64 of exactly 32 bytes (use the same key core-api uses).
-  Under `go/coreserve v0.9.8` (since `eshu#12273`), leaving both unset with the
+  Under `go/coreserve v0.9.9` (since `eshu#12273`), leaving both unset with the
   flag on starts degraded (logged at `WARN` with
   `auth_keyring=nil_degraded`): provider-config secret writes, TOTP
   enrollment/verification, and DB-backed OIDC/GitHub/SAML login fail
@@ -1004,7 +1004,7 @@ nothing; the live flip is its own change.
   credential on the same chain as the G2 reads (session pool); the routes
   that audit append through the audit pool. The setup steps open the
   sealed bootstrap credential with `ESHU_AUTH_SECRET_ENC_KEY` (optional
-  with the flag on under `v0.9.8` (since `#12273`); unset starts degraded with
+  with the flag on under `v0.9.9` (since `#12273`); unset starts degraded with
   `auth_keyring=nil_degraded` and secret-backed setup steps fail closed
   until configured — see the DEK bullet above). Nothing reaches core. The answers are the
   library's bytes, unchanged, under the same write budget as the G4
@@ -1097,7 +1097,7 @@ own change.
   route appends its audit row through the audit pool. Create and update
   seal the client secret or SP signing material with
   `ESHU_AUTH_SECRET_ENC_KEY` (optional with the flag on under
-  `v0.9.8` (since `#12273`); unset starts degraded with `auth_keyring=nil_degraded`
+  `v0.9.9` (since `#12273`); unset starts degraded with `auth_keyring=nil_degraded`
   and provider-secret writes fail closed until configured — see the DEK
   bullet above), so a secret sealed here opens on core with the same key. Nothing reaches
   core. The answers are the library's bytes, unchanged, under the same

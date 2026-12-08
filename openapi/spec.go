@@ -246,6 +246,7 @@ func familyPaths() string {
 		strings.TrimSpace(repository.RepositoryStory) + "\n" +
 		strings.TrimSpace(repository.RuntimeDeclarations) + "\n" +
 		strings.TrimSpace(search.Entities) + "\n" +
+		strings.TrimSpace(search.ServiceStory) + "\n" +
 		strings.TrimSpace(search.GraphEntities) + "\n" +
 		strings.TrimSpace(search.SemanticEvidence) + "\n" +
 		strings.TrimSpace(search.Semantic) + "\n" +

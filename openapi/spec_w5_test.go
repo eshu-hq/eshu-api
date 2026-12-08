@@ -4,6 +4,8 @@
 package openapi
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -80,6 +82,29 @@ func TestSpec_ServesW5Waves(t *testing.T) {
 		}
 		if !jsonEqual(got, want) {
 			t.Errorf("served %s differs from the ported fragment", path)
+		}
+	}
+}
+
+// TestSpec_EntityCloudResourceResolution pins the #12315 OpenAPI
+// parity on POST /api/v0/entities/resolve and components.schemas.EntityRef.
+func TestSpec_EntityCloudResourceResolution(t *testing.T) {
+	t.Parallel()
+
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(Spec()), &doc); err != nil {
+		t.Fatalf("Spec() JSON invalid: %v", err)
+	}
+	paths := doc["paths"].(map[string]any)
+	op := paths["/api/v0/entities/resolve"].(map[string]any)["post"].(map[string]any)
+	desc, _ := op["description"].(string)
+	if !strings.Contains(desc, "cloud_resource") {
+		t.Errorf("resolveEntity description = %q, want cloud_resource resolution documented", desc)
+	}
+	entityRefProps := doc["components"].(map[string]any)["schemas"].(map[string]any)["EntityRef"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"kind", "next_selector", "resource_id"} {
+		if _, ok := entityRefProps[field]; !ok {
+			t.Errorf("components.schemas.EntityRef missing property %q", field)
 		}
 	}
 }

@@ -16,8 +16,8 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the kubernetes (#244) and observability (#246) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261207181353-887822079957,
-// coreserve v0.9.8 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261207193737-b0ace498de8c,
+// coreserve v0.9.9 — both versions asserted in TestPinnedCensusSource):
 // every non-test source of internal/query/kubernetes and
 // internal/query/observability/coverage, the serve wiring
 // (serve_router.go), the repository authz context filter
@@ -37,7 +37,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/observability/coverage/doc.go":                        "c533d38a049d6c862a0fed593d6d83f18247d221f47ffaf245513a549d9e13a7",
 	"internal/query/observability/coverage/handler.go":                    "b2530d8b30dab868e0d2049ca8165085ab3ef5072ce7b66f2a9b4c2ae2b2385e",
 	"internal/query/observability/coverage/handler_tracing.go":            "74367c100373482ba98fc1d113eed4a41d6a341d26b4331b553d09900c0a24b7",
-	"internal/query/serve_router.go":                                      "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
+	"internal/query/serve_router.go":                                      "1b7a0e5f00150a6f625f4f8da57b7e20683b8be65216560c5876d19fadcdd8b8",
 	"internal/query/querycontract/repository_authz.go":                    "550c587af0bd797bc10f995b8c4e06a43475c20e11c1fb4ba066697a93d0e338",
 	"internal/query/querycontract/repository_authz_context.go":            "ab9716e1ff47db74d7a6584f736dac102bbd09763972ce0ac3d5fabedcc04354",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":       "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -46,8 +46,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207181353-887822079957"
-	pinnedCoreserveVersion = "v0.9.8"
+	pinnedParentVersion    = "v0.0.0-20261207193737-b0ace498de8c"
+	pinnedCoreserveVersion = "v0.9.9"
 )
 
 func TestPinnedCensusSource(t *testing.T) {

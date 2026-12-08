@@ -53,7 +53,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/projector_queue_sql.go":                          "7cca0fd37e8769f2d60a7bffa93c91eca17768eefebf14b1e2007fbc047173b3",
 	"internal/query/supply/chain/impact/suppression_mutation_postgres.go":       "7830f99c7b2fbee17112cfea745b40208734038d5db90edf405457c569555cab",
 	"internal/query/supply/chain/suppression_mutation.go":                       "90ee9f20149ac8d36883db5c5db33adf9df65c6552573f6ad9317e0544a016d5",
-	"internal/query/serve_router.go":                                            "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
+	"internal/query/serve_router.go":                                            "1b7a0e5f00150a6f625f4f8da57b7e20683b8be65216560c5876d19fadcdd8b8",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":             "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":            "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                 "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",

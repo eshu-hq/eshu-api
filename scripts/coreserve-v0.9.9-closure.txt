@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.7 to v0.9.8 on parent 887822079957, tag 32db02a827b8).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.9 to v0.9.9 on parent b0ace498de8c, tag 9f4dc03f254b).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.8); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.9); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -26,8 +26,9 @@
 # v0.9.6 delta vs v0.9.5: +1 package (measured: 542 -> 543 package lines; parent moves 828c009e9af9 -> 097414b9d2f8 with 465 migrations (+9: 400, 401, 434-440), carrying 297-column probe shape table for CodeFlowReadGrants/CodeContentReadGrants (#12261); adds internal/reducer/maintenance/backstop pulled via internal/storage/postgres — stateless sharded drift backstop (#11942 Stage 2B), no net/http imports, no dialing surface — reviewed).
 # v0.9.7 delta vs v0.9.6: +3 packages (measured: 543 -> 546 package lines; parent moves 097414b9d2f8 -> db6deb4e5fa1 with 471 migrations (+6: 441-446), carrying DEK-less degraded startup (#12273), strict JSON request decoding (#12278), readiness query gating/collector_kind narrowing (#12288), and cross-scope AWS/tfstate joins (#12220/#12221/#12271/#12286); adds internal/oci/registry, internal/projector/cloud/tfstate, and internal/reducer/cloud/tfstate — pure parser/projector/reducer packages, no net/http imports, no dialing surface — reviewed).
 # v0.9.8 delta vs v0.9.7: +4 packages (measured: 546 -> 550 package lines; parent moves db6deb4e5fa1 -> 887822079957 with 475 migrations (+4: 447-450), carrying CloudDNS records read model (#12223/#12224), IaC module metadata hydration, cloud resource enrichment with extended filters, and evidence detail projection; adds internal/projector/cloud/dns, internal/query/cloud/dns, internal/reducer/cloud/dns, and internal/storage/postgres/cloud/dns — mount-only handler plus projector/reducer/storage, no dialing surface — reviewed).
+# v0.9.9 delta vs v0.9.8: +0 packages (measured: 550 package lines before and after regen; parent moves 887822079957 -> b0ace498de8c with 476 migrations (+1: 451), carrying advisory evidence detail projection (#12312/#12331), winners composite index & findings read posture (#12313/#12338), unscoped content search fast path (#12314/#12337, ContentSearchReadAdmission v1), entity cloud_resource resolution (#12315/#12334), delta_union LIMIT (#12328), CORRELATES_DEPLOYABLE_UNIT relationship type (#12333), and security alert satellite envelope decode (#12343), no new packages).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.9.8-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.8-closure.txt
+#   { rg '^#' scripts/coreserve-v0.9.9-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.9-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin

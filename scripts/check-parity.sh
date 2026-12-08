@@ -53,6 +53,7 @@ SRC_SHA_W6="dd4a32718aa47fbfb6fd435e4b3e5904580d0f6a"
 SRC_SHA_COMP_EXT="9bf29e5380e51e1c774122bfec22ab58898babd7"
 SRC_SHA_ROW7="901e44977c4ecdd8ce7203d8ac0e2ff299a91a80"
 SRC_SHA_DELTAUNION="725b5a8903da4888ef3926ef8a854af68d3b1702"
+SRC_SHA_V099="b0ace498de8c151045ab158a291a6fb1aaf901a6"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -63,16 +64,17 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.8 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.7 on parent 887822079957 with
-# 475 migrations (+4: 447-450), carrying the CloudDNS records read model
-# (#12223/#12224), IaC module metadata hydration, cloud resource
-# enrichment with extended filters, and evidence detail projection;
-# tag go/coreserve/v0.9.8 sits on eshu-hq/eshu 32db02a827b8, and
-# coreserve_want below holds the pinned version. The v0.9.8 closure
-# golden records +4 packages vs v0.9.7, 550 lines:
-# internal/projector/cloud/dns, internal/query/cloud/dns,
-# internal/reducer/cloud/dns, and internal/storage/postgres/cloud/dns).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.9 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.8 on parent b0ace498de8c with
+# 476 migrations (+1: 451), carrying advisory evidence detail projection
+# (#12312/#12331), winners composite index & findings read posture
+# (#12313/#12338), unscoped content search fast path (#12314/#12337,
+# ContentSearchReadAdmission v1), entity cloud_resource resolution
+# (#12315/#12334), delta_union LIMIT (#12328), CORRELATES_DEPLOYABLE_UNIT
+# relationship type (#12333), and security alert satellite envelope
+# decode (#12343); tag go/coreserve/v0.9.9 sits on eshu-hq/eshu
+# 9f4dc03f254b, and coreserve_want below holds the pinned version. The
+# v0.9.9 closure golden records +0 packages vs v0.9.8, 550 lines).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -88,8 +90,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.8"
-  local closure_golden="scripts/coreserve-v0.9.8-closure.txt"
+  local coreserve_want="v0.9.9"
+  local closure_golden="scripts/coreserve-v0.9.9-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -624,14 +626,14 @@ check_fragment_subset_named_at "$SRC_SHA_WAVE2_CONTENT" "go/internal/query/opena
   "d8254d1b9313db556f69b3d9b40925fc4a64094aa6629aa47dad16aa728edcca" \
   "ContentPointReads"
 
-# W4 Content search spec (satellite eshu-hq/eshu-api#111): the four
-# search entries are the same line-verbatim mid-list subset pattern —
-# the core file is byte-identical between the Wave-2 SHA and the W4
-# base, so the recorded whole-file hash repeats. The dest fragment is a
-# NEW wave file, never an extension of the point-reads file.
-check_fragment_subset_named_at "$SRC_SHA_W4" "go/internal/query/openapi/paths/search/content.go" \
+# W4 Content search spec (satellite eshu-hq/eshu-api#111, updated to
+# v0.9.9 / #12314 at b0ace498de8c): the four search entries are a
+# line-verbatim subset of the pinned core content fragment. The dest
+# fragment is a NEW wave file, never an extension of the point-reads
+# file.
+check_fragment_subset_named_at "$SRC_SHA_V099" "go/internal/query/openapi/paths/search/content.go" \
   "openapi/paths/search/content_search.go" \
-  "d8254d1b9313db556f69b3d9b40925fc4a64094aa6629aa47dad16aa728edcca" \
+  "5f8db0c14b4a00134db37e1e60e37e2dc0b6eb8a3eeee169787155b5e0079d1b" \
   "ContentSearch"
 
 # W6a Code-flow pin (eshu-hq/eshu#10552, unwired seam): the frozen
@@ -1359,9 +1361,9 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/adviso
   "openapi/paths/supply/chain/advisory_catalog.go" \
   "2316253e4c20862081a21778f2c6619bb4e1e35ba63de7c603a8b4069e122d3b"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/advisory_evidence.go" \
+check_file_at "$SRC_SHA_V099" "go/internal/query/openapi/paths/supply/chain/advisory_evidence.go" \
   "openapi/paths/supply/chain/advisory_evidence.go" \
-  "4a69d35575e23d8e8f7ed4453dbbd14c453688579e1f8edb320e35d74609d212"
+  "4329b92d2442082a43af47ca400b58709c729ee66a160551862a540188f600bd"
 
 check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/container_images.go" \
   "openapi/paths/supply/chain/container_images.go" \
@@ -1799,18 +1801,18 @@ check_file_at "$SRC_SHA_W4" "contracts/code-search-read-admission.md" \
   "contracts/code-search-read-admission.md" \
   "6a41f16e5f7705c51153956cbda903b196426a349e10fd40ceea0aec363b7ef0"
 
-check_file_at "$SRC_SHA_W4" "go/internal/query/content_search_read_admission_contract_test.go" \
+check_file_at "$SRC_SHA_V099" "go/internal/query/content_search_read_admission_contract_test.go" \
   "contracts/upstream/content_search_read_admission_contract_test.go" \
-  "6a5eb7e63620dc552c6ef666341acad8645ec73f77a6039ae1db98f2e053e711"
+  "9704ec2a87a1e45bd11603d072247f280ab71f472e6d50763d09c6b26a08a986"
 
 check_file_at "$SRC_SHA_W4" "go/internal/query/code_search_read_admission_contract_test.go" \
   "contracts/upstream/code_search_read_admission_contract_test.go" \
   "b25093f073a59b16a423d716fc1235b461dd995c51b8ed0ce217ee7060e71b79"
 
 # W4 search-pin admission shape excerpts, line-verbatim from the pin
-# files at the record base — the version const stanza plus the
-# re-declared method signatures (10 content, 9 code).
-check_excerpt_at "$SRC_SHA_W4" "contracts/upstream/content-search-read-wire-shapes.txt" \
+# files (content bumped to v1 at b0ace498de8c, 12 content methods; code
+# stays v0 at SRC_SHA_W4, 9 code methods).
+check_excerpt_at "$SRC_SHA_V099" "contracts/upstream/content-search-read-wire-shapes.txt" \
   "go/internal/query/content_search_read_admission.go"
 
 check_excerpt_at "$SRC_SHA_W4" "contracts/upstream/code-search-read-wire-shapes.txt" \
@@ -2595,10 +2597,15 @@ check_fragment_subset_named_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/
   "94f72ae25931a54e1d963107e69ce6d67e17413f59e64102f271a5b25e48003e" \
   "Routes"
 
-check_fragment_subset_named_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/search/entities.go" \
+check_fragment_subset_named_at "$SRC_SHA_V099" "go/internal/query/openapi/paths/search/entities.go" \
   "openapi/paths/search/entities.go" \
-  "85c1008ef8a13dd7c3b0d8c70c05d336d1b1a4ab6b0abb9047d8043a7f13e780" \
+  "787402787c02054c95ba65e25990b8084b78fd2141f6f094cbf906e13b3e856b" \
   "Entities"
+
+check_fragment_subset_named_at "$SRC_SHA_V099" "go/internal/query/openapi/paths/search/story.go" \
+  "openapi/paths/search/story.go" \
+  "d47d35f0f29dafd21b196dcb5f6769aa29e554ad8552123779085af14bfcfa8b" \
+  "ServiceStory"
 
 # Row-7 compare entry: the dest fragment folds the paths-closing tail
 # (`    }` + `  },` in core, where the entry closes the assembled
@@ -2775,7 +2782,7 @@ check_row7_components_at() {
     || fail=1
   check_block '"CodeSearchResult": {' "$SRC_SHA_ROW7" "go/internal/query/openapi/components.go" \
     || fail=1
-  check_block '"EntityRef": {' "$SRC_SHA_ROW7" "go/internal/query/openapi/components.go" \
+  check_block '"EntityRef": {' "$SRC_SHA_V099" "go/internal/query/openapi/components.go" \
     || fail=1
   check_block '"LanguageQueryResponse": {' "$SRC_SHA_ROW7" "go/internal/query/openapi/components.go" \
     || fail=1
@@ -2928,7 +2935,7 @@ grep -qF 'IaCReadAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstre
 grep -qF 'FreshnessReadAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstream/freshness-read-wire-shapes.txt"
 grep -qF 'ContentPointReadAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstream/content-point-read-wire-shapes.txt"
 grep -qF 'CodeFlowReadAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstream/code-flow-read-wire-shapes.txt"
-grep -qF 'ContentSearchReadAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstream/content-search-read-wire-shapes.txt"
+grep -qF 'ContentSearchReadAdmissionContractVersion = "v1"' "${REPO_ROOT}/contracts/upstream/content-search-read-wire-shapes.txt"
 grep -qF 'CodeSearchReadAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstream/code-search-read-wire-shapes.txt"
 grep -qF 'CloudRuntimeDriftReadAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstream/cloud-runtime-drift-read-wire-shapes.txt"
 grep -qF 'IaCDeadContentAdmissionContractVersion = "v0"' "${REPO_ROOT}/contracts/upstream/iac-dead-content-wire-shapes.txt"
