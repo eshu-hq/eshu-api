@@ -311,11 +311,11 @@ func requireSBOMLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT collector_kind, enabled, deactivated_at FROM collector_instances`,
 	}
 	denied := []string{
-		`SELECT stable_fact_key FROM fact_records`,
+		`SELECT template_dialect FROM content_files`,
 		`SELECT parent_scope_id FROM ingestion_scopes`,
 		`SELECT trigger_kind FROM scope_generations`,
 		`SELECT mode FROM collector_instances`,
-		`SELECT * FROM fact_records`,
+		`SELECT * FROM content_files`,
 		`INSERT INTO fact_records DEFAULT VALUES`,
 		`DELETE FROM fact_records`,
 		`TRUNCATE fact_records`,

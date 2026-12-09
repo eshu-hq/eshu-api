@@ -37,7 +37,7 @@ var pinnedSecretsIAMSources = map[string]string{
 	"internal/query/secrets/read_admission.go":                       "d855e842e0ff3f710ae4f6e19b60f4aa058b25e2412fbb5644c4daaf19e6f897",
 	"internal/query/secrets/summary.go":                              "5f753e165774f06fa397fa652f872fbe386549013bf3cc2129c0db644a6bf0b0",
 	"internal/query/secrets/trust_chain.go":                          "90b59a79a6459724d27cf71fdcad13cd975fc12e9d9102cae85d92aec58841c1",
-	"internal/query/serve_router.go":                                 "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
+	"internal/query/serve_router.go":                                 "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
 	"internal/storage/postgres/adapters.go":                          "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -56,8 +56,8 @@ const pinnedSecretsIAMDir = "internal/query/secrets"
 // the version assertions make every bump fail here by name, so
 // re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261208233242-9759df51a618"
-	pinnedCoreserveVersion = "v0.9.13"
+	pinnedParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
+	pinnedCoreserveVersion = "v0.9.14"
 )
 
 // linkedCoreModule returns the linked core module directory after

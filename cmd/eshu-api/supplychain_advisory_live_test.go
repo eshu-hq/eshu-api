@@ -429,11 +429,12 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = 'supply_chain_impact_finding_supports_v1' AND completed_at IS NOT NULL AND contract_version = 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE contract_version > 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_dirty)`,
 	}
 	denied := []string{
-		// fact_records source_system/source_fact_key joined the
-		// census with L-CIMG (the legacy-fact arm of the container
-		// view projects them); stable_fact_key stays ungranted.
-		`SELECT stable_fact_key FROM fact_records`,
-		`SELECT fact_id FROM fact_records WHERE stable_fact_key = 'x'`,
+		// fact_records holds all 17 columns at coreserve v0.9.14
+		// (Graph != nil enables runtime environment evidence SELECT
+		// fact.*); excess-column denial rides content_files instead.
+		`SELECT template_dialect FROM content_files`,
+		`SELECT repo_id FROM content_files WHERE template_dialect = 'x'`,
+		`SELECT * FROM content_files`,
 		// ingestion_scopes.source_key, the supports canonical_key,
 		// and the canonical-winners table joined the union census
 		// with L-IMPACT (the impact handlers read them); the rows
@@ -451,9 +452,11 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// any landed leaf.
 		`SELECT count(*) FROM container_image_identity_support_sets`,
 	}
+	for _, table := range []string{"ingestion_scopes", "advisory_catalog_rollup"} {
+		denied = append(denied, `SELECT * FROM `+table)
+	}
 	for _, table := range []string{"fact_records", "ingestion_scopes", "advisory_catalog_rollup"} {
 		denied = append(denied,
-			`SELECT * FROM `+table,
 			`INSERT INTO `+table+` DEFAULT VALUES`,
 			`DELETE FROM `+table,
 			`TRUNCATE `+table)

@@ -103,19 +103,19 @@ type repositoriesStoryDegradeRow struct {
 var repositoriesStoryDegradeRows = []repositoriesStoryDegradeRow{
 	{
 		name: "coverage content", target: "/api/v0/repositories/repo-current/story",
-		pgFail: "as file_count", status: http.StatusOK,
+		pgFail: "FROM repository_content_coverage_summaries", status: http.StatusOK,
 		reasons: []string{"content_store_coverage_error"},
 		present: []string{`"last_error":"content store coverage read failed"`, `"status":"unavailable"`},
 	},
 	{
 		name: "coverage verdict deadline", target: "/api/v0/repositories/repo-current/story",
-		pgFail: "as file_count", pgErr: storyVerdictError{text: "graph query exceeded its deadline"},
+		pgFail: "FROM repository_content_coverage_summaries", pgErr: storyVerdictError{text: "graph query exceeded its deadline"},
 		status:  http.StatusGatewayTimeout,
 		present: []string{`"detail":"graph query exceeded its deadline"`, `"error":"Gateway Timeout"`},
 	},
 	{
 		name: "coverage verdict unavailable", target: "/api/v0/repositories/repo-current/story",
-		pgFail: "as file_count", pgErr: storyVerdictError{text: "graph temporarily unavailable; retry after graph health is restored"},
+		pgFail: "FROM repository_content_coverage_summaries", pgErr: storyVerdictError{text: "graph temporarily unavailable; retry after graph health is restored"},
 		status:  http.StatusServiceUnavailable,
 		present: []string{`"detail":"graph temporarily unavailable; retry after graph health is restored"`, `"error":"Service Unavailable"`},
 	},

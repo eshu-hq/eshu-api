@@ -161,7 +161,7 @@ func (s *server) build() (*boot, error) {
 	// status mux further down: the first ON lane builds it, the
 	// later lanes reuse the identical result.
 	supplyChains := &supplyChainChainSource{unified: b.unifiedAuth}
-	if err := applySupplyChainComputeChained(srv, os.Getenv, s.apiKey, supplyReaders.source, supplyChains, s.log); err != nil {
+	if err := applySupplyChainComputeWithGraph(srv, os.Getenv, s.apiKey, graph, supplyReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
 	// The suppression writer lane (L-SUPPRESS #443, P6) rides dark

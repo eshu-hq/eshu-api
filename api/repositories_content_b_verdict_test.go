@@ -60,7 +60,7 @@ func TestRepositoriesStatsSelectorTimeoutParity(t *testing.T) {
 func TestRepositoriesStatsRealTimeoutDegrade(t *testing.T) {
 	t.Parallel()
 	seed := repositoriesContentBSeed()
-	seed.fail = map[string]error{"SELECT count(*) FROM content_files": errFakeHonorCtx}
+	seed.fail = map[string]error{"FROM repository_content_coverage_summaries": errFakeHonorCtx}
 	runRepositoriesDualDifferentialWithSeed(t, "repositories-stats-timeout",
 		[]repositoriesParityInput{
 			{"coverage timeout", "/api/v0/repositories/repo-current/stats", ""},
@@ -122,7 +122,7 @@ func TestRepositoriesL4ClientCancelParity(t *testing.T) {
 		// is armed: the 499s below are the pin's own
 		// cancel mapping on the first failing leg.
 		{"content", "/api/v0/repositories/repo-current/content?path=cmd/api/main.go", "", "repository content lookup failed"},
-		{"coverage", "/api/v0/repositories/repo-current/coverage", "SELECT count(*) FROM content_files", "repository coverage query failed"},
+		{"coverage", "/api/v0/repositories/repo-current/coverage", "FROM repository_content_coverage_summaries", "repository coverage query failed"},
 		{"stats", "/api/v0/repositories/repo-current/stats", "", "repository stats query failed"},
 	} {
 		t.Run(tc.route, func(t *testing.T) {

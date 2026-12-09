@@ -46,8 +46,12 @@ import (
 //     template_dialect or iac_relevant.
 //
 //   - Content entity legs — RepositoryCoverage
-//     (content_reader_coverage.go: entity_type + indexed_at
-//     grouping, language breakdown, repo count):
+//     (content_reader_coverage.go: O(1) lookup on the pre-computed
+//     repository_content_coverage_summaries rollup table first
+//     (#12420, migration 473: entity_count, entity_indexed_at,
+//     entity_types, file_count, file_indexed_at, languages, repo_id),
+//     falling back to content_files and content_entities grouping on
+//     a rollup miss):
 //     content_entities (end_line, entity_id, entity_name,
 //     entity_type, indexed_at, language, metadata,
 //     relative_path, repo_id, source_cache, start_line). The
@@ -195,6 +199,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_content_coverage_summaries", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"entity_count", "entity_indexed_at", "entity_types", "file_count", "file_indexed_at", "languages", "repo_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_refs", Privilege: coreserve.AdminMutationPrivilegeSelect,

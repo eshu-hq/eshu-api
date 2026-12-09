@@ -319,6 +319,7 @@ var repositoriesFakeFailOrder = []string{
 	"language = ANY($2::text[])",
 	"relative_path LIKE $2 ESCAPE",
 	"AND relative_path = $2",
+	"FROM repository_content_coverage_summaries", "max(indexed_at) AS indexed_at",
 	"SELECT count(*) FROM content_files",
 	"FROM content_entities",
 	"coalesce(language, 'unknown') as language",

@@ -17,12 +17,12 @@ import (
 // the whole internal/query/freshness package) plus all 9 migrations that
 // the Grants census and Option A ledger-parity freshness route dispatch
 // rest on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261208233242-9759df51a618 (coreserve v0.9.13). Any edit to a
+// v0.0.0-20261209170812-5bbb7e7a89bd (coreserve v0.9.14). Any edit to a
 // pinned file, any file added to internal/query/freshness/, or any module
 // bump fails this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
-	"internal/query/serve_router.go":                                                                "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
-	"internal/query/serve_adapters_data.go":                                                         "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
+	"internal/query/serve_router.go":                                                                "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
+	"internal/query/serve_adapters_data.go":                                                         "03dfc957eb9e1f78fbb47b007ce3fe245a78fef04f892eadc2480a2fb6195ed7",
 	"internal/query/handler.go":                                                                     "38a10fd35803d4f8dae77d5b2c6a8105e9b51e150a44b6764a4dcd880a8a31ab",
 	"internal/query/freshness/capabilities.go":                                                      "b7b24454b185e11adcf82e53a5be03fdffa1ce91e7b0d0289f36c55cf2b860b7",
 	"internal/query/freshness/causality.go":                                                         "5b5c711c930fcfa43d2ba11d7c31ecc038fb23befbd6d81e6ee0b8cf38f4fd79",
@@ -83,8 +83,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261208233242-9759df51a618"
-	pinnedCoreserveVersion = "v0.9.13"
+	pinnedParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
+	pinnedCoreserveVersion = "v0.9.14"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

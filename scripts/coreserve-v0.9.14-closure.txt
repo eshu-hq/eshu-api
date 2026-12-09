@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.12 to v0.9.13 on parent 9759df51a618, tag 01cf9e92ad48).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.13 to v0.9.14 on parent 5bbb7e7a89bd, tag 9cca049a9c6d).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.13); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.14); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -31,8 +31,9 @@
 # v0.9.11 delta vs v0.9.10: +14 packages (measured: 557 -> 571 package lines; parent moves 9f4dc03f254b -> fe7412f880ed with 486 migrations (+9: 453-461), carrying bidirectional repo-to-deployed-infrastructure trace and scoped DNS keyset index (#12222/#12368), Phase 2 VPC lateral reachability, unified LOGS_TO, and aws_warning readiness (#12367), Phase 2 cross-stack Terraform & per-scope 1:1 tag correlation (#12355), Phase 2 indirect public exposure & broad IAM grants (#12354), CPE/host SBOM/SSM host/Java EOL signals (#12358/#12377), metadata-only deployment config structural inventory (#12308/#12357), host-scope unknown membership (#12359/#12374), GLAD removal (#12370), and CVE/GHSA case folding (#12365); adds internal/eol, internal/mcp/deploy/config, internal/mcp/repository/deployed/infra, internal/parser/deploy/config, internal/query/deploy/config, internal/query/impact/reverse, internal/query/openapi/paths/deploy/config, internal/query/repository/deployed/infra, internal/reducer/supplychain/cpe, internal/reducer/supplychain/lifecycle, internal/reducer/supplychain/ssm, internal/reducer/tags, internal/storage/postgres/deploy/config, and internal/storage/postgres/facts/ssmhost — pure catalog/parser/reducer/storage/MCP/mount-only handler packages, zero outbound HTTP dialing surface — reviewed).
 # v0.9.12 delta vs v0.9.11: +8 packages (measured: 571 -> 579 package lines; parent moves fe7412f880ed -> b6c9244e4a0b with 490 migrations (+4: 462-465 from #12372 Cloudflare, 0 new migrations from #12396), carrying Cloudflare reducer/origin-bypass/multi-cloud DNS (#12303/#12372) and toxic-combination risk detector + one-call host blast radius dossier (#12306/#12317/#12396); adds internal/mcp/security, internal/projector/cloudflare, internal/query/impact/host, internal/query/openapi/paths/security, internal/query/security, internal/reducer/cloudflare, internal/reducer/toxic/combo, and internal/storage/postgres/cloudflare — pure projector/reducer/storage/MCP/OpenAPI/mount-only handler packages, zero outbound HTTP dialing surface — reviewed).
 # v0.9.13 delta vs v0.9.12: +3 packages (measured: 579 -> 582 package lines; parent moves b6c9244e4a0b -> 9759df51a618 with 490 migrations (+0 over v0.9.12), carrying active cloud security findings materialization, GET /api/v0/security/findings, and the 7th active_security_findings section on POST /api/v0/impact/host-blast-radius (#12404/#12405/#12406); adds internal/invariant, internal/reducer/security/finding, and internal/security/finding — pure invariant/domain/reducer packages, zero net/http or outbound dialing imports — reviewed).
+# v0.9.14 delta vs v0.9.13: +7 packages (measured: 582 -> 589 package lines; parent moves 9759df51a618 -> 5bbb7e7a89bd with 498 migrations (+8 over v0.9.13), carrying DevSecOps security findings summary, CVE correlation, composite posture, top remediation ranking, canonical PaginationMetadata, and pre-computed repository_content_coverage_summaries (#12415/#12416/#12417/#12418/#12420); adds internal/clock, internal/query/pagination, internal/query/supply/chain/detail, internal/reducer/kubernetes/objects, internal/reducer/kubernetes/topology, internal/storage/postgres/kubernetes, and internal/storage/postgres/status/collectors — pure clock/pagination/detail/reducer/storage packages, zero net/http or outbound dialing imports — reviewed).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { rg '^#' scripts/coreserve-v0.9.13-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.13-closure.txt
+#   { rg '^#' scripts/coreserve-v0.9.14-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.14-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -53,6 +54,7 @@ github.com/eshu-hq/eshu/go/internal/buildinfo
 github.com/eshu-hq/eshu/go/internal/capabilitycatalog
 github.com/eshu-hq/eshu/go/internal/cli/support
 github.com/eshu-hq/eshu/go/internal/cli/support/packet/render
+github.com/eshu-hq/eshu/go/internal/clock
 github.com/eshu-hq/eshu/go/internal/codeprovenance
 github.com/eshu-hq/eshu/go/internal/collector
 github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership
@@ -346,6 +348,7 @@ github.com/eshu-hq/eshu/go/internal/query/openapi/paths/status
 github.com/eshu-hq/eshu/go/internal/query/openapi/paths/supply/chain
 github.com/eshu-hq/eshu/go/internal/query/openapi/schema
 github.com/eshu-hq/eshu/go/internal/query/package/registry
+github.com/eshu-hq/eshu/go/internal/query/pagination
 github.com/eshu-hq/eshu/go/internal/query/playbook
 github.com/eshu-hq/eshu/go/internal/query/querycontract
 github.com/eshu-hq/eshu/go/internal/query/querycontract/answer
@@ -375,6 +378,7 @@ github.com/eshu-hq/eshu/go/internal/query/service/evidence
 github.com/eshu-hq/eshu/go/internal/query/supply/chain
 github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory
 github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts
+github.com/eshu-hq/eshu/go/internal/query/supply/chain/detail
 github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact
 github.com/eshu-hq/eshu/go/internal/query/support
 github.com/eshu-hq/eshu/go/internal/query/taghistory
@@ -450,6 +454,8 @@ github.com/eshu-hq/eshu/go/internal/reducer/inheritance
 github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair
 github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker
 github.com/eshu-hq/eshu/go/internal/reducer/internetexposure
+github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects
+github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology
 github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop
@@ -580,6 +586,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/governance/audit
 github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner
 github.com/eshu-hq/eshu/go/internal/storage/postgres/iac
 github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory
+github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes
 github.com/eshu-hq/eshu/go/internal/storage/postgres/lock
 github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance
 github.com/eshu-hq/eshu/go/internal/storage/postgres/membership
@@ -594,6 +601,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index
 github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention
 github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines
 github.com/eshu-hq/eshu/go/internal/storage/postgres/semantic
+github.com/eshu-hq/eshu/go/internal/storage/postgres/status/collectors
 github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary
 github.com/eshu-hq/eshu/go/internal/storage/postgres/tenant
 github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog

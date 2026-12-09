@@ -41,9 +41,8 @@ var repositoriesBranchesKnownPGShapes = []string{
 	"local_path' = $1",
 	"FROM repository_refs",
 	"ORDER BY relative_path",
-	"SELECT count(*) FROM content_files",
-	"max(indexed_at)",
-	"as file_count",
+	"FROM repository_content_coverage_summaries",
+	"max(indexed_at) AS indexed_at",
 	"FROM content_entities",
 }
 

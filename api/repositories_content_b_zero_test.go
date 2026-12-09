@@ -187,7 +187,7 @@ func TestRepositoriesL4OnUsesNoDefaultClient(t *testing.T) {
 			seed.mu.Lock()
 			stmts := strings.Join(seed.stmts, "\n")
 			seed.mu.Unlock()
-			if !strings.Contains(stmts, "SELECT count(*) FROM content_files") {
+			if !strings.Contains(stmts, "FROM repository_content_coverage_summaries") {
 				t.Errorf("coverage issued no content coverage PG read on its own serve; issued:\n%s", stmts)
 			}
 			for _, want := range []string{`"server_content_available":true`, `"entity_count":7`} {
@@ -345,7 +345,7 @@ func TestRepositoriesL4FailureAttribution(t *testing.T) {
 		{"content ref validation", failSeed("FROM repository_refs"), "/api/v0/repositories/repo-current/content?path=cmd/api/main.go&ref=" + repositoriesContentStaleName, http.StatusInternalServerError, "repository content ref validation failed"},
 		{"content catalog match", failSeed("local_path' = $1"), "/api/v0/repositories/payments/content?path=cmd/api/main.go", http.StatusInternalServerError, "repository selector lookup failed"},
 		{"coverage catalog match", failSeed("local_path' = $1"), "/api/v0/repositories/payments/coverage", http.StatusInternalServerError, "repository selector lookup failed"},
-		{"stats read degrades", failSeed("SELECT count(*) FROM content_files"), "/api/v0/repositories/repo-current/stats", http.StatusOK, "content store coverage read failed"},
+		{"stats read degrades", failSeed("FROM repository_content_coverage_summaries"), "/api/v0/repositories/repo-current/stats", http.StatusOK, "content store coverage read failed"},
 		{"stats catalog match", failSeed("local_path' = $1"), "/api/v0/repositories/payments/stats", http.StatusInternalServerError, "repository selector lookup failed"},
 	} {
 		_, handler, core := repositoriesL1Server(t, repositoriesMuxOver(t, repositoriesFakeDB(t, tc.seed)), true)
@@ -375,7 +375,7 @@ func TestRepositoriesL4FailureAttribution(t *testing.T) {
 func TestRepositoriesCoverageReadErrorParity(t *testing.T) {
 	t.Parallel()
 	seed := repositoriesContentBSeed()
-	seed.fail = map[string]error{"SELECT count(*) FROM content_files": errors.New("repositories-l4-forced-read-failure")}
+	seed.fail = map[string]error{"FROM repository_content_coverage_summaries": errors.New("repositories-l4-forced-read-failure")}
 	runRepositoriesDualDifferentialWithSeed(t, "repositories-coverage-read-error",
 		[]repositoriesParityInput{
 			{"read error", "/api/v0/repositories/repo-current/coverage", ""},

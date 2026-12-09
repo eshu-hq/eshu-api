@@ -18,6 +18,9 @@ const securityFindingsRoutes = `
           {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional finding category filter matching f.category."},
           {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]}, "description": "Optional severity label filter."},
           {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["ACTIVE", "ARCHIVED", "ALL"], "default": "ACTIVE"}, "description": "Optional lifecycle record state filter (default ACTIVE)."},
+          {"name": "exploit_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.exploit_available boolean equality (unpopulated NULL nodes are excluded)."},
+          {"name": "fix_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.fix_available boolean equality (unpopulated NULL nodes are excluded)."},
+          {"name": "deduped_only", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter restricting to findings coalesced across multiple security tools (size(source_services) > 1 when true)."},
           {"name": "resource", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 512}, "description": "Optional affected resource ARN, resource_id, or UID filter."},
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum findings returned per page (1-200, default 50)."},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based pagination offset."}
@@ -29,7 +32,7 @@ const securityFindingsRoutes = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["findings", "count", "limit", "offset", "truncated", "filters"],
+                  "required": ["findings", "count", "limit", "offset", "truncated", "pagination", "filters"],
                   "properties": {
                     "findings": {
                       "type": "array",
@@ -78,7 +81,10 @@ const securityFindingsRoutes = `
                               }
                             }
                           },
-                          "console_url": {"type": "string", "description": "Provider console deep link when sanitized cleanly."}
+                          "console_url": {"type": "string", "description": "Provider console deep link when sanitized cleanly."},
+                          "cve_id": {"type": "string", "description": "Explicit CVE identifier when populated on the finding node."},
+                          "exploit_available": {"type": "boolean", "description": "Whether a known exploit is available when populated on the finding node."},
+                          "fix_available": {"type": "boolean", "description": "Whether a fix or patch is available when populated on the finding node."}
                         }
                       }
                     },
@@ -86,6 +92,7 @@ const securityFindingsRoutes = `
                     "limit": {"type": "integer", "description": "Applied page size limit."},
                     "offset": {"type": "integer", "description": "Applied pagination offset."},
                     "truncated": {"type": "boolean", "description": "True when additional results exist or the 256 KiB budget trimmed trailing findings."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by pagination.Metadata. pagination.suggested_rollup_tool emits count_security_findings pointing callers to the grouped summary rollup at GET /api/v0/security/findings/summary (#12417)."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

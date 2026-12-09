@@ -171,20 +171,28 @@ import (
 //     findings_supports_queries.go, explain_supports.go), so
 //     owner_scope_id is granted on both: the winners predicate
 //     names it, and the supports select * needs every column.
-//   - Either gate: graph_node_owner (uid, winning_row) is the
-//     cloud runtime probe's owner ledger, reached
-//     before the graph-gated kubernetes probe when a page carries
-//     subject digests; the kubernetes workload store behind that
-//     graph probe never executes in this mux (Graph is nil), and
-//     the runtime-environment evidence read behind it is likewise
-//     unreachable (its candidates need the digests that abort at
-//     the graph probe first), so neither widens the census.
+//   - Either gate: graph_node_owner (uid, winning_row) is the cloud
+//     runtime probe's owner ledger. When Graph is wired on the
+//     supply-chain mux (v0.9.14 DevSecOps dual-store security routes),
+//     the kubernetes runtime probe reads graph_node_owner,
+//     fact_records (all 17 columns via SELECT fact.* in
+//     selectSupplyChainImpactRuntimeEnvironmentEvidenceQuery),
+//     ingestion_scopes, and scope_generations.
 //     Readiness adds the package-consumption key tables and
 //     markers, vulnerability_source_states (+ packages),
-//     workflow_runs, ingestion_scopes.collector_kind (v0.9.7 / #12288
-//     narrows scanner_worker and package_registry readiness CTEs by
-//     scope.collector_kind), and the container-image current view
-//     columns L-CIMG already grants.
+//     workflow_runs, ingestion_scopes.collector_kind (#12288), and
+//     the container-image current view columns L-CIMG already grants.
+//
+// v0.9.14 DevSecOps security routes (#840: GET /api/v0/security/posture,
+// GET /api/v0/security/cve/{cve_id}/correlation,
+// GET /api/v0/security/remediation/top-actions):
+//   - collector_instances adds last_observed_at and workflow_work_items
+//     adds collector_instance_id for CollectorReadinessSummarySQL.
+//   - content_file_secret_lines (finding_kind, language, line_number,
+//     line_text, relative_path, repo_id, suppressed),
+//     content_file_secret_lines_state (singleton, state), and
+//     content_files (content, language, relative_path, repo_id) for
+//     ContentReader.InvestigateHardcodedSecrets.
 //
 // L-SECALERT (#307/#308/#309) extends the same role. The primary
 // paths add ZERO new columns: the list (alerts/queries.go
@@ -247,15 +255,9 @@ import (
 // on ingestion_scopes (payload, scope_kind, scope_id). No row
 // below changes for this leaf.
 //
-// The role also holds the schema probe's own rows
-// (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
-// eshu_schema_migrations), granted by the live fixture exactly as
-// the collector-failure reader lane grants them. That last row is
-// future-proofing only — nothing on this lane reads
-// eshu_schema_migrations; it is held so a later pin whose probe
-// shapes these columns can adopt core's probe without
-// re-provisioning. The dest probe itself needs only USAGE (its
-// presence reads ride pg_catalog).
+// The role also holds AdminMutationSchemaProbeGrants (USAGE plus
+// SELECT on eshu_schema_migrations); the dest probe checks only
+// censusColumns via pg_catalog.
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "eshu_security", Privilege: coreserve.AdminMutationPrivilegeUsage},
@@ -273,7 +275,19 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_instances", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"claims_enabled", "collector_kind", "configuration", "deactivated_at", "enabled", "instance_id"},
+		Columns: []string{"claims_enabled", "collector_kind", "configuration", "deactivated_at", "enabled", "instance_id", "last_observed_at"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "content_file_secret_lines", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"finding_kind", "language", "line_number", "line_text", "relative_path", "repo_id", "suppressed"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "content_file_secret_lines_state", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"singleton", "state"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "content_files", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"content", "language", "relative_path", "repo_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "container_image_identity_current_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -289,7 +303,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_system"},
+		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -441,7 +455,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "workflow_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"collector_kind", "last_failure_class", "last_failure_terminal", "scope_id", "status", "updated_at", "work_item_id"},
+		Columns: []string{"collector_instance_id", "collector_kind", "last_failure_class", "last_failure_terminal", "scope_id", "status", "updated_at", "work_item_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "workspaces", Privilege: coreserve.AdminMutationPrivilegeSelect,

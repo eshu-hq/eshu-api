@@ -68,6 +68,17 @@ func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey
 // ruling on #443). A nil chains builds the chain directly, the
 // pre-writer behavior the boot unit suites pin.
 func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
+	return applySupplyChainComputeWithGraph(srv, getenv, apiKey, nil, source, chains, log)
+}
+
+// applySupplyChainComputeWithGraph wires the supply-chain coreserve mux
+// over both the supply-chain reader pool (when probed ready) and the
+// shared graphReadRuntime (when configured, so dual-store DevSecOps
+// security routes mounted behind ESHU_API_SUPPLY_CHAIN_COMPUTE receive
+// Neo4j + Postgres truth on one shared graph driver with zero extra
+// pools). When graph is nil or ESHU_API_GRAPH_READ_URI is unset, Graph
+// stays nil and PG/static routes continue serving without a graph.
+func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source supplyChainReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.SupplyChainComputeEnabled(getenv)
 	srv.WithSupplyChainCompute(on)
 	if !on {
@@ -102,7 +113,25 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildSupplyChainMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, instruments, log, api.SupplyChainComputeEnvVar)
+	var query coreserve.GraphQuery
+	graphReady := false
+	if graph != nil {
+		_, enabled, err := graph.load()
+		if err != nil {
+			return fmt.Errorf("eshu-api: supply-chain compute (%s): %w", api.SupplyChainComputeEnvVar, err)
+		}
+		if enabled {
+			graphSrc, err := graph.open()
+			if err != nil {
+				return fmt.Errorf("eshu-api: supply-chain compute (%s): %w", api.SupplyChainComputeEnvVar, err)
+			}
+			if graphSrc != nil {
+				query = graphSrc.QueryRunner()
+				graphReady = true
+			}
+		}
+	}
+	mux, err := buildSupplyChainMuxForFlagWithGraph(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, api.SupplyChainComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -110,6 +139,7 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 	log.Info("supply-chain compute lane wired",
 		"flag", api.SupplyChainComputeEnvVar,
 		"store_ready", len(missing) == 0,
+		"graph_ready", graphReady,
 		"request_budget_ms", api.SupplyChainRequestBudget.Milliseconds())
 	return nil
 }
@@ -244,9 +274,18 @@ func buildSupplyChainMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(s
 }
 
 func buildSupplyChainMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildSupplyChainMuxForFlagWithGraph(unified, scoped, getenv, apiKey, db, nil, instruments, log, flag)
+}
+
+func buildSupplyChainMuxForFlagWithGraph(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	var graphBackend coreserve.GraphBackend
+	if graph != nil {
+		graphBackend = impactGraphBackend
+	}
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
-		Graph:                     nil,
+		Graph:                     graph,
+		GraphBackend:              graphBackend,
 		Getenv:                    supplyChainGateGetenv(getenv),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,

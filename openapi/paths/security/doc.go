@@ -2,14 +2,17 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package security holds the OpenAPI 3.0 path fragments for
-// GET /api/v0/security/toxic-combinations (#12306/#12396) and
-// GET /api/v0/security/findings (#12405/#12406), verbatim from
-// go/internal/query/openapi/paths/security/{toxic_combinations,findings}.go at
-// 9759df51a618.
+// GET /api/v0/security/toxic-combinations (#12306/#12396),
+// GET /api/v0/security/findings (#12405/#12406),
+// GET /api/v0/security/findings/summary and
+// GET /api/v0/security/cve/{cve_id}/correlation (#12417), and
+// GET /api/v0/security/posture and
+// GET /api/v0/security/remediation/top-actions (#12418), verbatim from
+// go/internal/query/openapi/paths/security/ at 5bbb7e7a89bd.
 //
-// securityFindingsRoutes is folded into Routes by a source-level `+` in
-// toxic_combinations.go rather than joined again in openapi/spec.go; do not
-// export or concatenate it separately.
+// The sibling security path consts are folded into Routes by a source-level
+// `+` in toxic_combinations.go rather than joined again in openapi/spec.go;
+// do not export or concatenate them separately.
 //
 // It MUST NOT import the parent openapi package (openapi/spec.go imports this
 // leaf).
