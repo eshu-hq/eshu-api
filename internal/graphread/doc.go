@@ -295,11 +295,12 @@
 // (eshu-hq/eshu#12426, docs/decisions/kubernetes-census.md): under
 // ESHU_API_KUBERNETES_COMPUTE, GET /api/v0/kubernetes/topology/{object_id}
 // (uid-anchored per-hop topology statements) and the repo_id filter on
-// GET /api/v0/kubernetes/resources (the two GitOps repo-binding
-// statements) run through QueryRunner.WithSpanName("kubernetes graph
-// read") behind the runtime write-token scanner below. The graph is
-// optional for that lane: with the opt-in absent the PostgreSQL reads
-// still serve and those two answer core's 503. An observability-only boot
+// GET /api/v0/kubernetes/resources and /api/v0/kubernetes/resources/summary
+// (the two GitOps repo-binding statements) run through
+// QueryRunner.WithSpanName("kubernetes graph read") behind the runtime
+// write-token scanner below. The graph is optional for that lane: with
+// the opt-in absent the PostgreSQL-only reads still serve and those
+// three answer core's 503. An observability-only boot
 // never reads this package's config. Dark merge needs no live consent
 // (flag OFF opens nothing); live flag-ON enablement requires recorded
 // owner sign-off extending the shared ESHU_API_GRAPH_READ_* credential to

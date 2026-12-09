@@ -122,7 +122,7 @@ migrations) adds three live Kubernetes reads (`eshu-hq/eshu#12417`,
 | Method & Path | Store class | Handler / SQL source |
 |---|---|---|
 | `GET /api/v0/kubernetes/resources` | PG, plus graph for `repo_id` | `internal/query/kubernetes/resources_handler.go`, `resources_sql.go` |
-| `GET /api/v0/kubernetes/resources/summary` | PG | `resources_handler.go`, `resources_sql.go` (`BuildResourceSummaryQuery`) |
+| `GET /api/v0/kubernetes/resources/summary` | PG, plus graph for `repo_id` | `resources_handler.go`, `resources_sql.go` (`BuildResourceSummaryQuery`) |
 | `GET /api/v0/kubernetes/topology/{object_id}` | PG + graph | `topology_handler.go`, `topology_graph.go`, `topology_cypher.go` |
 
 Each route is also served under `/api/v1`. An escaped `object_id`
@@ -163,9 +163,9 @@ and passes an untyped nil when the opt-in is absent. Core's
 `NewGraphReaders` checks `graph == nil`, so a boxed nil would panic on the
 first topology read. Behaviour:
 
-- **Graph present:** topology and `resources?repo_id=` serve.
-- **Graph absent:** those two answer core's own `503 backend_unavailable`;
-  the PostgreSQL reads still serve, and the boot logs
+- **Graph present:** topology, `resources?repo_id=`, and `resources/summary?repo_id=` serve.
+- **Graph absent:** those three answer core's own `503 backend_unavailable`;
+  the PostgreSQL-only reads still serve, and the boot logs
   `kubernetes graph reads are unconfigured`.
 - **Invalid graph config or failed open:** refuses the boot before the
   reader pool opens.

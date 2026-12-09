@@ -54,9 +54,10 @@ type correlationsMuxBuilder func(getenv func(string) string, apiKey string, db *
 // The graph is optional and asked only when the kubernetes flag is ON
 // (v0.9.14, eshu-hq/eshu#12426): with it, core serves
 // GET /api/v0/kubernetes/topology/{object_id} and the repo_id filter on
-// /api/v0/kubernetes/resources; without it, core answers its own 503 on
-// those two and every PostgreSQL-only read still serves. An
-// observability-only boot never loads the graph-read credential.
+// /api/v0/kubernetes/resources and /api/v0/kubernetes/resources/summary;
+// without it, core answers its own 503 on those three and every
+// PostgreSQL-only read still serves. An observability-only boot never
+// loads the graph-read credential.
 type correlationsLaneRuntime struct {
 	srv     *api.Server
 	unified *unifiedAuthBoot
@@ -240,7 +241,7 @@ func (rt *correlationsLaneRuntime) kubernetesGraph() (coreserve.GraphQuery, erro
 		}
 	}
 	if runner == nil {
-		rt.log.Warn("kubernetes graph reads are unconfigured; topology and the resources repo_id filter answer 503",
+		rt.log.Warn("kubernetes graph reads are unconfigured; topology and repo_id filters on resources and resources/summary answer 503",
 			"flag", api.KubernetesComputeEnvVar,
 			"missing", "graph read ("+graphread.EnvURI+")")
 		return nil, nil

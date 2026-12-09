@@ -74,7 +74,11 @@ func TestV0914KubernetesRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 
 	for _, target := range v0914KubernetesTargets {
 		path, query, _ := strings.Cut(target, "?")
-		for _, spelling := range []string{target, path + "/" + strings.TrimPrefix("?"+query, "?")} {
+		twin := path + "/"
+		if query != "" {
+			twin += "?" + query
+		}
+		for _, spelling := range []string{target, twin} {
 			before := libCalls.Load()
 			rec := v0912DoReq(armed, http.MethodGet, spelling, "", skeletonTestKey, "")
 			if rec.Code != http.StatusTeapot {
