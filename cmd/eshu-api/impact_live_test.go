@@ -170,4 +170,11 @@ func TestImpactCombinedLive(t *testing.T) {
 			t.Errorf("core hits = %d after flag-OFF legs (was %d), want 0", got, before)
 		}
 	})
+
+	t.Run("v0914_kubernetes_routes", func(t *testing.T) {
+		runV0914KubernetesRoutesCombinedLive(t, base, neoURI, neoUser, neoPass)
+	})
+	t.Run("v0914_live_kubernetes_enrichment", func(t *testing.T) {
+		runV0914LiveKubernetesEnrichmentCombinedLive(t, base, neoURI, neoUser, neoPass)
+	})
 }

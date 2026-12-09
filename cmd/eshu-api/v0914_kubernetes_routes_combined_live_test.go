@@ -7,7 +7,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,12 +17,12 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 )
 
-// TestV0914KubernetesRoutesCombinedLive is the dual-store live proof
+// runV0914KubernetesRoutesCombinedLive is the dual-store live proof
 // for the three v0.9.14 Kubernetes routes behind
 // ESHU_API_KUBERNETES_COMPUTE, served through the real binary boot
 // over a role holding ONLY correlationsread.Grants() against the
 // bootstrapped migration-466 schema, on PostgreSQL 18 and Community
-// Neo4j:
+// Neo4j (invoked as a subtest of TestImpactCombinedLive):
 //
 //   - GET /api/v0/kubernetes/resources, plain and with the repo_id
 //     filter (owning_repo_id in Postgres)
@@ -37,16 +36,7 @@ import (
 // A missing column grant reads back as a 5xx here, and a broken graph
 // wire leaves topology on the 503 instead of naming the namespace
 // neighbor.
-func TestV0914KubernetesRoutesCombinedLive(t *testing.T) {
-	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
-	if base == "" {
-		t.Skip("ESHU_TEST_PG_DSN unset: the kubernetes routes live proof needs a live database")
-	}
-	neoURI := strings.TrimSpace(os.Getenv("ESHU_TEST_NEO4J_URI"))
-	if neoURI == "" {
-		t.Skip("ESHU_TEST_NEO4J_URI unset: the kubernetes routes live proof needs a live graph")
-	}
-	user, pass := statusNeoCredentials()
+func runV0914KubernetesRoutesCombinedLive(t *testing.T, base, neoURI, user, pass string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
 

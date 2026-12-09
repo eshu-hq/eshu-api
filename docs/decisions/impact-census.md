@@ -826,6 +826,6 @@ GRANT SELECT (api_version, argocd_app, cluster_id, desired_replicas, hostnames,
 
 A role without the row probes incompatible, so the lane drops to its
 graph-only routes and no live section is attached. Grant before deploy.
-`TestV0914LiveKubernetesEnrichmentCombinedLive` (`cmd/eshu-api`) runs both
+`TestImpactCombinedLive/v0914_live_kubernetes_enrichment` (`cmd/eshu-api`) runs both
 impact answers over a role holding only `impactread.Grants()` and asserts
 `attached`; see `docs/decisions/kubernetes-census.md`.

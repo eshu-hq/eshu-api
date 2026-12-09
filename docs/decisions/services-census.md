@@ -276,7 +276,7 @@ GRANT SELECT (api_version, argocd_app, cluster_id, desired_replicas, hostnames,
   ON TABLE public.kubernetes_live_objects_current TO eshu_api_services_read;
 ```
 
-`TestServicesCombinedLive` and `TestV0914LiveKubernetesEnrichmentCombinedLive`
+`TestServicesCombinedLive` and `TestImpactCombinedLive/v0914_live_kubernetes_enrichment`
 are green at the pin; the latter asserts `attached` on the story. Grant
 before deploy: without the row the services boot probe files the role
 incompatible and the lane serves the local 503.

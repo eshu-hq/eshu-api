@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -38,11 +37,11 @@ type k8sLiveSeed struct {
 	bindRepo                string
 }
 
-// TestV0914LiveKubernetesEnrichmentCombinedLive is the dual-store
+// runV0914LiveKubernetesEnrichmentCombinedLive is the dual-store
 // live proof that the v0.9.14 live Kubernetes enrichment answers
 // status "attached" through the real binary boot, each lane over a
 // role holding ONLY its own grants.go census, on PostgreSQL 18 and
-// Community Neo4j:
+// Community Neo4j (invoked as a subtest of TestImpactCombinedLive):
 //
 //   - investigate_resource  POST /api/v0/impact/resource-investigation (impactread)
 //   - trace_resource_to_code POST /api/v0/impact/trace-resource-to-code (impactread)
@@ -55,16 +54,7 @@ type k8sLiveSeed struct {
 // answer is also byte-compared to a reference coreserve mux over the
 // same role and graph. get_entity_context is not a leg: core's
 // GetEntityContext attaches no live section at this pin.
-func TestV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T) {
-	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
-	if base == "" {
-		t.Skip("ESHU_TEST_PG_DSN unset: the live kubernetes enrichment proof needs a live database")
-	}
-	neoURI := strings.TrimSpace(os.Getenv("ESHU_TEST_NEO4J_URI"))
-	if neoURI == "" {
-		t.Skip("ESHU_TEST_NEO4J_URI unset: the live kubernetes enrichment proof needs a live graph")
-	}
-	user, pass := statusNeoCredentials()
+func runV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T, base, neoURI, user, pass string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
 

@@ -148,7 +148,7 @@ The other columns (`generation_id`, `fencing_token`, `uid`,
 `internal/correlationsread/probe_live_test.go` sweeps all 33 columns: it
 revokes each one and confirms the probe names it.
 `cmd/eshu-api/v0914_kubernetes_routes_combined_live_test.go`
-(`TestV0914KubernetesRoutesCombinedLive`, live-impact job) serves all three
+(`TestImpactCombinedLive/v0914_kubernetes_routes`, live-impact job) serves all three
 routes through the real boot over a role holding only these grants, on the
 bootstrapped migration-466 schema and Neo4j. It covers the list, the
 `repo_id` filter, both summary groupings, and topology with an escaped

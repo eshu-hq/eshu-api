@@ -1489,7 +1489,7 @@ That makes 42 DELETE tables
 **Proofs.**
 
 - `TestRepositoriesReaderLive` is green at the pin.
-- `TestV0914LiveKubernetesEnrichmentCombinedLive` shows `attached` on
+- `TestImpactCombinedLive/v0914_live_kubernetes_enrichment` shows `attached` on
   deployed-infrastructure.
 - `api/repositories_*` fakes and tests are re-pinned to the three-statement
   shape: one story dispatch issues 23 PostgreSQL statements (was 24), and
