@@ -244,6 +244,7 @@ func familyPaths() string {
 		strings.TrimSpace(impact.Exposure) + "\n" +
 		strings.TrimSpace(impact.HostBlastRadius) + "\n" +
 		strings.TrimSpace(infrastructure.Kubernetes) + "\n" +
+		strings.TrimSpace(infrastructure.KubernetesLive) + "\n" +
 		strings.TrimSpace(infrastructure.ObservabilityCoverage) + "\n" +
 		strings.TrimSpace(infrastructure.SecretsIAM) + "\n" +
 		strings.TrimSpace(repository.Dependencies) + "\n" +

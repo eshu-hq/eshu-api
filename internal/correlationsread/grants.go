@@ -29,6 +29,7 @@ import (
 //     payload, scope_id) joined to ingestion_scopes
 //     (active_generation_id, scope_id) and scope_generations
 //     (generation_id, scope_id, status).
+//
 //   - Observability coverage correlations (#246,
 //     observability/coverage/correlations.go,
 //     listObservabilityCoverageCorrelationsQuery /
@@ -37,8 +38,29 @@ import (
 //     serve_router.go but never read by handler.go, so zero content_*
 //     tables are touched (settled live by TestCorrelationsLive).
 //
-// Neither query reads schema_version, collector_instances, or any
-// function; the payload filter predicates (including observability's
+//   - Kubernetes live resources (eshu#12232, go/coreserve v0.9.14,
+//     kubernetes/resources_sql.go): GET kubernetes/resources and
+//     kubernetes/resources/summary read
+//     kubernetes_live_objects_current (migration 466). Every list and
+//     identity read projects the 20 liveObjectColumns (object_id,
+//     cluster_id, namespace, kind, api_version, name, labels,
+//     desired_replicas, ready_replicas, pod_phase, image_refs,
+//     service_account, node_name, hostnames, lb_hostnames,
+//     owning_repo_id, workload_id, argocd_app, observed_at,
+//     scope_id); matchPredicates adds the environment filter and
+//     summaryGroupColumn adds the node_instance_type bucket, so the
+//     row is those 22 columns. GET kubernetes/topology/{object_id}
+//     reads the same row by object_id (BuildLookupLiveObjectsQuery)
+//     before its graph hops. The repo_id filter matches owning_repo_id
+//     in Postgres and, when the graph binder (enrich_target.go,
+//     graph_grant.go) resolves repo object keys, ORs in those keys.
+//     The table's other columns (generation_id, fencing_token,
+//     group_version_resource, uid, available_replicas,
+//     observation_source, metadata_summary, updated_at) are never
+//     read and are not granted.
+//
+// Neither correlations query reads schema_version,
+// collector_instances, or any function; the payload filter predicates (including observability's
 // fact.payload->'source_classes' ? $10 JSONB existence check) require
 // only SELECT on fact_records.payload (pg_catalog.jsonb).
 var grants = []coreserve.AdminMutationGrant{
@@ -50,6 +72,16 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"active_generation_id", "scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "kubernetes_live_objects_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"api_version", "argocd_app", "cluster_id", "desired_replicas", "environment",
+			"hostnames", "image_refs", "kind", "labels", "lb_hostnames", "name",
+			"namespace", "node_instance_type", "node_name", "object_id", "observed_at",
+			"owning_repo_id", "pod_phase", "ready_replicas", "scope_id",
+			"service_account", "workload_id",
+		},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,

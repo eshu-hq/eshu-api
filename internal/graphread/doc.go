@@ -290,6 +290,22 @@
 // unless production is explicitly granted), and the Community caveat
 // above still holds (ops-prod needs its own Community user first).
 //
+// The shared credential is also wired (dark by default) for the
+// dual-store live Kubernetes reads at go/coreserve v0.9.14
+// (eshu-hq/eshu#12426, docs/decisions/kubernetes-census.md): under
+// ESHU_API_KUBERNETES_COMPUTE, GET /api/v0/kubernetes/topology/{object_id}
+// (uid-anchored per-hop topology statements) and the repo_id filter on
+// GET /api/v0/kubernetes/resources (the two GitOps repo-binding
+// statements) run through QueryRunner.WithSpanName("kubernetes graph
+// read") behind the runtime write-token scanner below. The graph is
+// optional for that lane: with the opt-in absent the PostgreSQL reads
+// still serve and those two answer core's 503. An observability-only boot
+// never reads this package's config. Dark merge needs no live consent
+// (flag OFF opens nothing); live flag-ON enablement requires recorded
+// owner sign-off extending the shared ESHU_API_GRAPH_READ_* credential to
+// these routes (QA only unless production is explicitly granted), and the
+// Community caveat above still holds.
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package

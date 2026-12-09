@@ -111,3 +111,95 @@ LIMIT $11
 - Hermetic differential parity, `400`/`401`/`403`/`503` denial shapes, zero
   core-origin calls (`http.DefaultTransport` tripwire), and benchmarks:
   `api/correlations_parity_test.go`.
+
+## Re-census at coreserve v0.9.14 (parent 5bbb7e7a89bd)
+
+`go/coreserve v0.9.14` (tag `9cca049a9c6d`, parent `5bbb7e7a89bd`, 498
+migrations) adds three live Kubernetes reads (`eshu-hq/eshu#12417`,
+`#12429`, mirrored by `eshu-hq/eshu#12426`). They ride
+`ESHU_API_KUBERNETES_COMPUTE` and the same shared mux:
+
+| Method & Path | Store class | Handler / SQL source |
+|---|---|---|
+| `GET /api/v0/kubernetes/resources` | PG, plus graph for `repo_id` | `internal/query/kubernetes/resources_handler.go`, `resources_sql.go` |
+| `GET /api/v0/kubernetes/resources/summary` | PG | `resources_handler.go`, `resources_sql.go` (`BuildResourceSummaryQuery`) |
+| `GET /api/v0/kubernetes/topology/{object_id}` | PG + graph | `topology_handler.go`, `topology_graph.go`, `topology_cypher.go` |
+
+Each route is also served under `/api/v1`. An escaped `object_id`
+(`%2F`) reaches core undecoded.
+
+**Grant delta.** `internal/correlationsread.Grants` gains one row: column
+`SELECT` on `kubernetes_live_objects_current` (migration 466). It covers
+the 20 `liveObjectColumns` the list and lookup read, plus `environment`
+(a list filter) and `node_instance_type` (a summary grouping). That makes
+22 columns; the lane total is 4 tables / 33 columns.
+
+```sql
+GRANT SELECT (api_version, argocd_app, cluster_id, desired_replicas, environment,
+  hostnames, image_refs, kind, labels, lb_hostnames, name, namespace,
+  node_instance_type, node_name, object_id, observed_at, owning_repo_id,
+  pod_phase, ready_replicas, scope_id, service_account, workload_id)
+  ON TABLE public.kubernetes_live_objects_current TO eshu_api_correlations_read;
+```
+
+The other columns (`generation_id`, `fencing_token`, `uid`,
+`group_version_resource`, `available_replicas`, `observation_source`,
+`metadata_summary`, `updated_at`) are never read and stay ungranted.
+`internal/correlationsread/probe_live_test.go` sweeps all 33 columns: it
+revokes each one and confirms the probe names it.
+`cmd/eshu-api/v0914_kubernetes_routes_combined_live_test.go`
+(`TestV0914KubernetesRoutesCombinedLive`, live-impact job) serves all three
+routes through the real boot over a role holding only these grants, on the
+bootstrapped migration-466 schema and Neo4j. It covers the list, the
+`repo_id` filter, both summary groupings, and topology with an escaped
+slash on `/api/v0` and `/api/v1`, each byte-compared to a reference mux.
+Revoking `environment` turns the `group_by=environment` summary into a 500.
+
+**Graph.** At v0.9.14 the mux is no longer graph-free.
+`cmd/eshu-api/correlations_boot.go` asks the shared `graphReadRuntime`
+only when `ESHU_API_KUBERNETES_COMPUTE` is ON. It uses
+`QueryRunner().WithSpanName("kubernetes graph read")`, `GraphBackend: neo4j`,
+and passes an untyped nil when the opt-in is absent. Core's
+`NewGraphReaders` checks `graph == nil`, so a boxed nil would panic on the
+first topology read. Behaviour:
+
+- **Graph present:** topology and `resources?repo_id=` serve.
+- **Graph absent:** those two answer core's own `503 backend_unavailable`;
+  the PostgreSQL reads still serve, and the boot logs
+  `kubernetes graph reads are unconfigured`.
+- **Invalid graph config or failed open:** refuses the boot before the
+  reader pool opens.
+- **Observability-only boot:** never reads the graph-read config.
+
+Using the shared graph-read credential for these routes needs the same
+recorded owner consent as the other graph lanes. It ships dark, and QA
+flag-ON needs a recorded owner sign-off.
+
+**Live enrichment.** Core attaches `live_kubernetes` (status `attached`
+when the graph binds live objects and the keyed lookup succeeds) on four
+answers, each served by a different eshu-api lane:
+
+| MCP tool | Route | Lane |
+|---|---|---|
+| `investigate_resource` | `POST /api/v0/impact/resource-investigation` | impact (`internal/impactread`) |
+| `trace_resource_to_code` | `POST /api/v0/impact/trace-resource-to-code` | impact |
+| `trace_repo_to_infrastructure` | `GET /api/v0/repositories/{repo_id}/deployed-infrastructure` | repositories (`internal/repositoriesread`) |
+| `get_service_story` | `GET /api/v0/services/{service_name}/story` | services (`internal/servicesread`) |
+
+Each of those lanes gains the 20-column `kubernetes_live_objects_current`
+row (`LookupLiveObjects` reads `liveObjectColumns` only).
+`get_entity_context` (`GET /api/v0/entities/{entity_id}/context`) attaches
+no live section at this pin: core's `GetEntityContext` never calls
+`LiveKubernetes`. So `internal/entityread` gains no grant.
+
+**Proofs.**
+
+- `cmd/eshu-api/v0914_live_kubernetes_combined_live_test.go` boots the real
+  binary on PostgreSQL 18 and Community Neo4j, with each lane on a role
+  holding only its own census. It asserts `attached` on all four answers
+  and byte parity with a reference mux.
+  - Mutation check: dropping the k8s row from all three roles turns every
+    leg red. The repositories and services boot probes fail closed with
+    503. The impact probe drops the lane to graph-only, so no live section
+    is attached.
+- `cmd/eshu-api/correlations_boot_graph_test.go` pins the graph wiring.

@@ -74,7 +74,7 @@ func registerCorrelationsBootResolved(t *testing.T, srv *api.Server, tel *teleme
 	rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
 		return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
 	}
-	rt.buildMux = func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		return http.NewServeMux(), nil
 	}
 	h, missing, err := wireCorrelationsWaveLane(deps)
@@ -162,7 +162,7 @@ func TestCorrelationsBootConcurrentWireSameBoot(t *testing.T) {
 		probeCalls.Add(1)
 		return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
 	}
-	rt.buildMux = func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		return sharedHandler, nil
 	}

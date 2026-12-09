@@ -10,7 +10,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestGrantsRenderLeastPrivilegeRows pins the 13-relation / 136-column
+// TestGrantsRenderLeastPrivilegeRows pins the 14-relation / 156-column
 // least-privilege manifest: USAGE on public plus column-level SELECT on
 // each censused table and the SECURITY INVOKER view, including
 // fact_records.stable_fact_key and omitting
@@ -18,8 +18,8 @@ import (
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	t.Parallel()
 	got := Grants()
-	if len(got) != 14 {
-		t.Fatalf("Grants len = %d, want 14 (1 schema + 13 relations)", len(got))
+	if len(got) != 15 {
+		t.Fatalf("Grants len = %d, want 15 (1 schema + 14 relations)", len(got))
 	}
 	seenTables := map[string]bool{}
 	totalCols := 0
@@ -62,8 +62,11 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 			t.Fatalf("grant %+v does not render: %v", g, err)
 		}
 	}
-	if totalCols != 136 {
-		t.Errorf("total column grants = %d, want 136", totalCols)
+	// 136 through v0.9.13 plus the 20 kubernetes_live_objects_current
+	// liveObjectColumns the v0.9.14 service-story live enrichment
+	// reads (entity/service_story_seam.go, kubernetes/resources_sql.go).
+	if totalCols != 156 {
+		t.Errorf("total column grants = %d, want 156", totalCols)
 	}
 	wantTables := []string{
 		"container_image_identity_current_supports",
@@ -75,6 +78,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		"content_substring_index_state",
 		"fact_records",
 		"ingestion_scopes",
+		"kubernetes_live_objects_current",
 		"relationship_generations",
 		"resolved_relationships",
 		"scope_generations",

@@ -797,3 +797,35 @@ parity against a live core origin, the bridged-verdict
 telemetry signal, and the 45/33 pool re-census remain open.
 Leaves stay merged dark; epic ticks wait on those, not on
 this section.
+
+## Re-census at coreserve v0.9.14 (parent 5bbb7e7a89bd)
+
+`go/coreserve v0.9.14` (tag `9cca049a9c6d`, parent `5bbb7e7a89bd`, 498
+migrations; mirrored by `eshu-hq/eshu#12426`) attaches core's
+`live_kubernetes` section to `POST /api/v0/impact/resource-investigation`
+(`investigate_resource`) and `POST /api/v0/impact/trace-resource-to-code`
+(`trace_resource_to_code`) (`#12427`/`#12428`). Core reads it through
+`kubernetes.LiveEnricher.ForGraphTarget`
+(`impact/resource_investigation.go` `attachLiveKubernetes`): the graph
+binder resolves the object keys, then the keyed lookup
+(`kubernetes/resources_sql.go` `BuildLookupLiveObjectsQuery`) projects the
+20 live-object columns and filters on `cluster_id`, `object_id`, and
+`scope_id`, all inside those 20.
+
+The DevSecOps security reads that also landed at this pin ride
+`ESHU_API_SUPPLY_CHAIN_COMPUTE` (`eshu-hq/eshu-api#841`), so their stores
+are censused in `internal/supplyread`, not here. The impact lane gains only:
+
+```sql
+GRANT SELECT (api_version, argocd_app, cluster_id, desired_replicas, hostnames,
+  image_refs, kind, labels, lb_hostnames, name, namespace, node_name, object_id,
+  observed_at, owning_repo_id, pod_phase, ready_replicas, scope_id,
+  service_account, workload_id)
+  ON TABLE public.kubernetes_live_objects_current TO eshu_api_impact_read;
+```
+
+A role without the row probes incompatible, so the lane drops to its
+graph-only routes and no live section is attached. Grant before deploy.
+`TestV0914LiveKubernetesEnrichmentCombinedLive` (`cmd/eshu-api`) runs both
+impact answers over a role holding only `impactread.Grants()` and asserts
+`attached`; see `docs/decisions/kubernetes-census.md`.

@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 88 core files the Grants
+// pinnedCensusSources pins, by sha256, the 97 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261209170812-5bbb7e7a89bd, coreserve v0.9.14 — both
@@ -26,9 +26,12 @@ import (
 // membership live/batch reads, the manifest dependency reads with the
 // delta-overlay snapshot and base resolution, the backfill generation
 // CTE, the service-catalog correlation reads, and the #12308
-// deployment-config query store/selector reads — the serve wiring
+// deployment-config query store/selector reads, and at v0.9.14 the
+// coverage rollup (migration 473) and the live Kubernetes enrichment
+// (deployed/infra live_kubernetes.go and handler.go, kubernetes enrich
+// and resources SQL, migration 466) — the serve wiring
 // that builds the stores from CoreServeDeps.DB (serve_router.go), the
-// twelve migrations defining the censused tables and partial index
+// fourteen migrations defining the censused tables and partial index
 // (repository_refs rides the already-pinned 004_content_store.sql;
 // migration 010 covers the L6 story relationship tables; migration 453
 // covers the #12308 content_entities config_kind partial index) plus
@@ -136,6 +139,15 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/453_content_entities_config_kind_partial_idx.sql": "d38002c41230732f41d74e8de8b4627da5e31b06ad011f2fb35628755667d753",
 	// #12420 pre-computed coverage summary rollup read by ContentReader.RepositoryCoverage.
 	"internal/storage/postgres/migrations/473_repository_content_coverage_summaries.sql": "75d79f4c3e274286c5e6abd1fece927077854e7a06170188d8777b228c1a245c",
+	// eshu#12426 live Kubernetes enrichment on deployed-infrastructure.
+	"internal/query/kubernetes/enrich.go":                                          "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
+	"internal/query/kubernetes/enrich_target.go":                                   "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
+	"internal/query/kubernetes/graph_grant.go":                                     "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
+	"internal/query/kubernetes/resources_sql.go":                                   "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
+	"internal/query/kubernetes/resources_store.go":                                 "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/query/repository/deployed/infra/live_kubernetes.go":                  "531a5a830c51bce79670e408d4b6b35d84c9535b8fe2e84e2beef9029e45d707",
+	"internal/query/repository/deployed/infra/handler.go":                          "1cc35f37ddd2df9370a45b8ac9a40fbb0875d879ebfed510a341894ce34c82aa",
+	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql": "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that
@@ -230,8 +242,8 @@ const (
 // from the map would make the dispatch claim in doc.go false
 // while every digest still passed.
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
-	if len(pinnedCensusSources) != 89 {
-		t.Errorf("pinnedCensusSources has %d files, want 89", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 97 {
+		t.Errorf("pinnedCensusSources has %d files, want 97", len(pinnedCensusSources))
 	}
 	for _, rel := range append(slices.Clone(legDispatchSources), factTableMigrations...) {
 		if _, ok := pinnedCensusSources[rel]; !ok {

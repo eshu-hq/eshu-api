@@ -5,7 +5,10 @@
 // the Infra family: the ecosystem, infra-relationship, and
 // relationship-catalog reads (Routes) and the infra resource
 // count/inventory aggregates (ResourceAggregate — D4 Native-next
-// wave).
+// wave), the Kubernetes correlations read (Kubernetes), the live
+// Kubernetes resource, summary, and topology reads (KubernetesLive,
+// go/coreserve v0.9.14, #12232/#12426), observability coverage, and
+// secrets/IAM.
 //
 // Each file holds exactly one exported string constant. This package
 // imports nothing; openapi/spec.go imports this package, never the other

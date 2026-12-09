@@ -225,7 +225,14 @@ building its own. The Wave 2 correlations reader pool
 adds 2 at the default ceiling via `reservePrimaryLinePool` as the
 nineteenth term (65 across the nineteen-term prefix against the 124
 share; its check validates that nineteen-term prefix), and reuses an
-earlier lane's providers before building its own. The Wave 2 incident
+earlier lane's providers before building its own. With
+`ESHU_API_KUBERNETES_COMPUTE` on and `ESHU_API_GRAPH_READ_*` set
+(`go/coreserve v0.9.14`, `eshu-hq/eshu#12426`), the shared mux's topology
+and `resources?repo_id=` reads emit Neo4j store spans under
+`"kubernetes graph read"` on the shared `graphread` `QueryRunner`; with
+the graph opt-in absent the boot logs `kubernetes graph reads are
+unconfigured` (`flag`, `missing`) at warn, and those two routes answer
+core's 503. The Wave 2 incident
 reader pool (`eshu-hq/eshu-api#233`, `ESHU_API_INCIDENT_COMPUTE` on
 with a shared key and a set `ESHU_API_INCIDENT_READ_DSN`) registers as
 `incident_read`, adds 2 at the default ceiling via

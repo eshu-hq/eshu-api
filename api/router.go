@@ -276,6 +276,10 @@ func (s *Server) routes() *http.ServeMux {
 	// and remediation/top-actions behind ESHU_API_SUPPLY_CHAIN_COMPUTE.
 	// See api/coreserve_v0914_routes.go.
 	s.registerV0914ReadRoutes(mux)
+	// go/coreserve v0.9.14 live Kubernetes read routes (#12232/#12426):
+	// resources, resources/summary, and topology/{object_id} behind
+	// ESHU_API_KUBERNETES_COMPUTE. See api/coreserve_v0914_k8s_routes.go.
+	s.registerV0914KubernetesReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

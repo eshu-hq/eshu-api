@@ -103,7 +103,7 @@ func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 		probeCalls.Add(1)
 		return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
 	}
-	rt.buildMux = func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		return local, nil
 	}
@@ -165,7 +165,7 @@ func TestCorrelationsBootIndependentFlipAndRollback(t *testing.T) {
 			rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
 				return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
 			}
-			rt.buildMux = func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+			rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 				return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					w.WriteHeader(http.StatusOK)
 					_, _ = io.WriteString(w, `{"local":true}`)
@@ -369,7 +369,7 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 				rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
 					return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
 				}
-				rt.buildMux = func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+				rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 					return nil, errors.New("mux boom")
 				}
 			}, "mux boom"},
@@ -423,7 +423,7 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 		if len(b.wavePrimaryPools) != 1 || b.wavePrimaryPools[0].name != correlationsProbeRole || b.wavePrimaryPools[0].conns != correlationsread.DefaultMaxConns {
 			t.Fatalf("wavePrimaryPools = %+v, want correlations reader %d", b.wavePrimaryPools, correlationsread.DefaultMaxConns)
 		}
-		deps := correlationsMuxDeps(bootEnv(map[string]string{"SECRET_ENV": "never"}), "key", nil, nil, nil)
+		deps := correlationsMuxDeps(bootEnv(map[string]string{"SECRET_ENV": "never"}), "key", nil, nil, nil, nil)
 		if deps.Graph != nil || deps.GovernanceAudit != nil || deps.Profile != correlationsQueryProfile || deps.Getenv("SECRET_ENV") != "" {
 			t.Fatalf("correlationsMuxDeps = %+v", deps)
 		}

@@ -70,6 +70,11 @@ const graphReadPoolCloser = "graph_read"
 // enablement requires recorded owner sign-off extending
 // ESHU_API_GRAPH_READ_* to #242 and #243; and production remains
 // blocked on a separate read-only Neo4j user plus production consent.
+// The kubernetes lane (go/coreserve v0.9.14, eshu-hq/eshu#12426) asks
+// under ESHU_API_KUBERNETES_COMPUTE only, through
+// WithSpanName("kubernetes graph read"), for topology and the resources
+// repo_id filter (correlations_boot.go kubernetesGraph); it ships dark,
+// and QA flag-ON enablement needs the same recorded owner sign-off.
 type graphReadRuntime struct {
 	b      *boot
 	getenv func(string) string

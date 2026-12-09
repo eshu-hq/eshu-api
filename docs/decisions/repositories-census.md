@@ -1448,3 +1448,49 @@ sources in `internal/repositoriesread/grants_pin_test.go` are
 byte-identical, so `grants.go` is unchanged and only the two version
 constants move. The freshness resolve SQL in
 `repository_freshness_sql.go` is the same as at v0.8.1.
+
+## Re-census at coreserve v0.9.14 (parent 5bbb7e7a89bd)
+
+`go/coreserve v0.9.14` (tag `9cca049a9c6d`, parent `5bbb7e7a89bd`)
+changes two repositories reads. `eshu-hq/eshu-api#841` pinned the module
+and granted the coverage rollup; `eshu-hq/eshu#12426` adds the live
+enrichment row.
+
+**Coverage rollup** (`#12420`, migration 473). `RepositoryCoverage` first
+does an O(1) primary-key read of `repository_content_coverage_summaries`.
+On a miss it falls back to one collapsed `content_files` pass
+(`... AS file_count, max(indexed_at) AS indexed_at ... GROUP BY language`)
+plus the existing `content_entities` pass, which takes the story from four
+statements to three. The lane gains:
+
+```sql
+GRANT SELECT (entity_count, entity_indexed_at, entity_types, file_count,
+  file_indexed_at, languages, repo_id)
+  ON TABLE public.repository_content_coverage_summaries TO eshu_api_repositories_read;
+```
+
+The rollup's best-effort write-through
+(`INSERT ... ON CONFLICT (repo_id) DO NOTHING`) runs only when a
+`WithCoverageSummaryWriter` executor is attached. Upstream attaches one
+only in `cmd/eshu-local-api`, and the coreserve mux never does, so the
+lane stays SELECT-only and `updated_at` is never read.
+
+**Live enrichment** (`#12427`). `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`
+(`trace_repo_to_infrastructure`) attaches `live_kubernetes`. The lane gains
+the 20-column `kubernetes_live_objects_current` row (see
+`docs/decisions/kubernetes-census.md`).
+
+**Retirement writer.** Core's `repository_retirements` manifest grows from
+106 to 108 rows: `SELECT (repo_id)` and `DELETE` on
+`repository_content_coverage_summaries`, so the purge clears the rollup.
+That makes 42 DELETE tables
+(`cmd/eshu-api/admin_mut_repository_retirements_guard_test.go`).
+
+**Proofs.**
+
+- `TestRepositoriesReaderLive` is green at the pin.
+- `TestV0914LiveKubernetesEnrichmentCombinedLive` shows `attached` on
+  deployed-infrastructure.
+- `api/repositories_*` fakes and tests are re-pinned to the three-statement
+  shape: one story dispatch issues 23 PostgreSQL statements (was 24), and
+  the story corpus issues 295 (was 308), with graph counts unchanged.

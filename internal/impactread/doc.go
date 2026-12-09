@@ -41,11 +41,14 @@
 //     probe.go), so Probe is the dest-owned presence, privilege,
 //     and minimal-shape probe (table relkind, payload/metadata
 //     pg_catalog.jsonb) with compatible, incompatible, and absent
-//     verdicts. grants_pin_test.go digest-pins the 62 core files
+//     verdicts. At coreserve v0.9.14 the census adds the live
+//     Kubernetes enrichment row on kubernetes_live_objects_current
+//     (docs/decisions/impact-census.md, "Re-census at coreserve
+//     v0.9.14"). grants_pin_test.go digest-pins the 70 core files
 //     the census rests on at the linked parent — the censused
 //     store SQL, the serve wiring, the leg-dispatch files that
-//     decide which store legs run, and the L7 closure sources
-//     — and asserts the parent and coreserve module versions by
+//     decide which store legs run, the L7 closure sources, and the
+//     live Kubernetes enrichment sources — and asserts the parent and coreserve module versions by
 //     name, so any bump or any edit to those files fails a test
 //     here until the legs and their SQL are re-censused.
 //

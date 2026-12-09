@@ -364,8 +364,11 @@ func TestSecurityFindingsRouteMountedInV0913(t *testing.T) {
 }
 
 // TestDevSecOpsSecurityRoutesMountedInV0914 proves the pinned v0.9.14
-// coreserve mux mounts all four new DevSecOps security routes (not 404)
-// with zero outbound HTTP calls.
+// coreserve mux mounts all four new DevSecOps security routes and the
+// three live Kubernetes routes (#12232/#12426) with zero outbound HTTP
+// calls. A live Kubernetes handler may answer its own typed 404
+// (error_code in the body) for an unknown object; only the mux's bare
+// 404 means the route is unmounted.
 func TestDevSecOpsSecurityRoutesMountedInV0914(t *testing.T) {
 	var hits atomic.Int64
 	installHTTPGuard(t, &hits)
@@ -373,6 +376,9 @@ func TestDevSecOpsSecurityRoutesMountedInV0914(t *testing.T) {
 	mux := serveFixtureMux(t, func(context.Context) error { return nil })
 
 	for _, path := range []string{
+		"/api/v0/kubernetes/resources",
+		"/api/v0/kubernetes/resources/summary",
+		"/api/v0/kubernetes/topology/uid-1",
 		"/api/v0/security/findings/summary",
 		"/api/v0/security/cve/CVE-2025-12345/correlation",
 		"/api/v0/security/posture",
@@ -380,8 +386,8 @@ func TestDevSecOpsSecurityRoutesMountedInV0914(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if rec.Code == http.StatusNotFound {
-			t.Fatalf("GET %s = 404, want mounted v0.9.14 handler (body %s)", path, rec.Body.String())
+		if rec.Code == http.StatusNotFound && !strings.Contains(rec.Body.String(), "error_code") {
+			t.Fatalf("GET %s = bare 404, want mounted v0.9.14 handler (body %s)", path, rec.Body.String())
 		}
 	}
 	if got := hits.Load(); got != 0 {
