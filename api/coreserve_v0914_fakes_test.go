@@ -173,6 +173,7 @@ func v0914KubernetesCoreMux(t *testing.T, w *k8sLiveWorld, graph coreserve.Graph
 	t.Cleanup(func() { _ = db.Close() })
 	deps := coreserve.CoreServeDeps{
 		DB:                        db,
+		GraphBackend:              coreserve.GraphBackendNeo4j,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		Profile:                   coreserve.QueryProfile("production"),
@@ -180,7 +181,6 @@ func v0914KubernetesCoreMux(t *testing.T, w *k8sLiveWorld, graph coreserve.Graph
 	}
 	if graph != nil {
 		deps.Graph = graph
-		deps.GraphBackend = coreserve.GraphBackendNeo4j
 	}
 	mux, err := coreserve.NewCoreServeMux(deps)
 	if err != nil {
