@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 292,
-  "served": 287,
+  "mounted": 293,
+  "served": 288,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -113,6 +113,7 @@
     "GET /api/v0/secrets-iam/posture-summary",
     "GET /api/v0/secrets-iam/privilege-posture-observations",
     "GET /api/v0/secrets-iam/secret-access-paths",
+    "GET /api/v0/security/findings",
     "GET /api/v0/security/toxic-combinations",
     "GET /api/v0/semantic/code-hints",
     "GET /api/v0/semantic/documentation-observations",
@@ -293,6 +294,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "6c10a4d9544faee5a03de04b209fba1b213953f9a362186bfa3f9b2f09597b0c",
+  "spec_sha256": "aa6f1eb0be7536ae440f75a3ae4a98e05aa920cf3f1dce671d08b73d424fe5fd",
   "spec_version": "v0"
 }

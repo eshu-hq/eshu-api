@@ -19,7 +19,7 @@ import (
 // below, the 77 L-IMPACT files under theirs, the 8 L-SBOM files
 // under theirs, and the 25 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261208100949-b6c9244e4a0b, coreserve v0.9.12): the store
+// v0.0.0-20261208233242-9759df51a618, coreserve v0.9.13): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that

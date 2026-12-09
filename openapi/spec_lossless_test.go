@@ -134,6 +134,7 @@ func TestSpec_FamilySectionMatchesFragment(t *testing.T) {
 		"/api/v0/secrets-iam/posture-summary",
 		"/api/v0/secrets-iam/privilege-posture-observations",
 		"/api/v0/secrets-iam/secret-access-paths",
+		"/api/v0/security/findings",
 		"/api/v0/security/toxic-combinations",
 		"/api/v0/semantic/code-hints",
 		"/api/v0/semantic/documentation-observations",

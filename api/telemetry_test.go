@@ -103,6 +103,7 @@ func TestClassifyFamily_KnownRoutes(t *testing.T) {
 		{"/api/v0/repositories/repo-1/tree", "repositories"},
 		{"/api/v0/secrets-iam/posture-summary", "secrets_iam"},
 		{"/api/v0/secrets-iam/identity-trust-chains", "secrets_iam"},
+		{"/api/v0/security/findings", "security"},
 		{"/api/v0/security/toxic-combinations", "security"},
 		{"/api/v0/replatforming/selectors", "iac"},
 		{"/api/v0/replatforming/rollups", "iac"},
