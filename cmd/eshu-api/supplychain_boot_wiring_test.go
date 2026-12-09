@@ -11,12 +11,14 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
 // TestApplySupplyChainComputeOnAcceptsNilLog pins the logger default:
@@ -104,5 +106,58 @@ func TestApplySupplyChainComputeOnDegenerateSources(t *testing.T) {
 				t.Errorf("core hits = %d, want 0", hits.Load())
 			}
 		})
+	}
+}
+
+// TestApplySupplyChainComputeWithGraph pins shared-graph wiring on
+// the supply-chain compute mux (v0.9.14 DevSecOps dual-store security
+// routes): invalid graph config and open failures refuse the boot
+// naming ESHU_API_SUPPLY_CHAIN_COMPUTE, while an enabled graph opens
+// the shared graphread.Source once and logs graph_ready=true.
+func TestApplySupplyChainComputeWithGraph(t *testing.T) {
+	t.Parallel()
+
+	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	boom := errors.New("graph boom")
+
+	loadErrGraph := newGraphReadRuntime(&boot{}, env)
+	loadErrGraph.loadConfig = func(func(string) string, string) (graphread.Config, bool, error) {
+		return graphread.Config{}, false, boom
+	}
+	if err := applySupplyChainComputeWithGraph(api.NewServer("key"), env, "key", loadErrGraph, missingSupplySource(t), nil, discardLog()); err == nil || !strings.Contains(err.Error(), api.SupplyChainComputeEnvVar) {
+		t.Fatalf("graph load error = %v, want refusal naming %s", err, api.SupplyChainComputeEnvVar)
+	}
+
+	openErrGraph := newGraphReadRuntime(&boot{}, env)
+	openErrGraph.loadConfig = func(func(string) string, string) (graphread.Config, bool, error) {
+		return graphread.Config{URI: "bolt://127.0.0.1:7687", Username: "u", Password: "p"}, true, nil
+	}
+	openErrGraph.openSource = func(graphread.Config) (*graphread.Source, error) { return nil, boom }
+	if err := applySupplyChainComputeWithGraph(api.NewServer("key"), env, "key", openErrGraph, missingSupplySource(t), nil, discardLog()); err == nil || !strings.Contains(err.Error(), api.SupplyChainComputeEnvVar) {
+		t.Fatalf("graph open error = %v, want refusal naming %s", err, api.SupplyChainComputeEnvVar)
+	}
+
+	var logBuf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logBuf, nil))
+	b := &boot{}
+	graphEnv := bootEnv(map[string]string{
+		api.SupplyChainComputeEnvVar: "true",
+		graphBackendEnvVar:           "neo4j",
+		graphread.EnvURI:             "bolt://127.0.0.1:7687",
+		graphread.EnvUsername:        "neo4j",
+		graphread.EnvPassword:        "secret",
+		graphread.EnvDatabase:        "neo4j",
+	})
+	readyGraph := newGraphReadRuntime(b, graphEnv)
+	readyGraph.openSource = testGraphOpen
+	srv := api.NewServer("key")
+	if err := applySupplyChainComputeWithGraph(srv, graphEnv, "key", readyGraph, missingSupplySource(t), nil, log); err != nil {
+		t.Fatalf("graph ready: err = %v, want nil", err)
+	}
+	if !strings.Contains(logBuf.String(), "graph_ready=true") {
+		t.Errorf("log = %q, want graph_ready=true", logBuf.String())
+	}
+	if closers := b.closers(); len(closers) != 1 || closers[0].name != graphReadPoolCloser {
+		t.Errorf("closers = %+v, want [%s]", closers, graphReadPoolCloser)
 	}
 }

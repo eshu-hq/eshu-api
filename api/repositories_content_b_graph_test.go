@@ -99,23 +99,23 @@ func TestRepositoriesL4DispatchesEveryStatement(t *testing.T) {
 		{
 			"/api/v0/repositories/repo-current/coverage",
 			http.StatusOK,
-			[]string{"SELECT count(*) FROM content_files", "max(indexed_at)", "coalesce(language, 'unknown') as language", "FROM content_entities"},
+			[]string{"FROM repository_content_coverage_summaries", "max(indexed_at) AS indexed_at", "FROM content_entities"},
 			nil,
-			4, 0,
+			3, 0,
 		},
 		{
 			"/api/v0/repositories/repo-current/stats",
 			http.StatusOK,
-			[]string{"SELECT count(*) FROM content_files", "max(indexed_at)", "coalesce(language, 'unknown') as language", "FROM content_entities"},
+			[]string{"FROM repository_content_coverage_summaries", "max(indexed_at) AS indexed_at", "FROM content_entities"},
 			[]string{"{id: $repo_id}"},
-			4, 1,
+			3, 1,
 		},
 		{
 			"/api/v0/repositories/repo-notselected/stats",
 			http.StatusOK,
-			[]string{"SELECT count(*) FROM content_files", "max(indexed_at)", "coalesce(language, 'unknown') as language", "FROM content_entities"},
+			[]string{"FROM repository_content_coverage_summaries", "max(indexed_at) AS indexed_at", "FROM content_entities"},
 			[]string{"{id: $repo_id}"},
-			4, 1,
+			3, 1,
 		},
 	} {
 		pgBefore, graphBefore := repositoriesParityStmtCounts(seed, fake)
@@ -147,8 +147,8 @@ func TestRepositoriesL4DispatchesEveryStatement(t *testing.T) {
 	fake.mu.Lock()
 	graphTotal := len(fake.stmts)
 	fake.mu.Unlock()
-	if pgTotal != 19 || graphTotal != 7 {
-		t.Errorf("l4 dispatch corpus issued %d pg + %d graph statements, want 19 + 7", pgTotal, graphTotal)
+	if pgTotal != 16 || graphTotal != 7 {
+		t.Errorf("l4 dispatch corpus issued %d pg + %d graph statements, want 16 + 7", pgTotal, graphTotal)
 	}
 }
 

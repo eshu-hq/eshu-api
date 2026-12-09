@@ -84,7 +84,23 @@ package openapi
 // pinned source at commit 6b66e6b23efe226970b4571c955aed1dc42f987a
 // (gated by check_d6_components_at in scripts/check-parity.sh).
 
-import _ "embed"
+import (
+	_ "embed"
+	"strings"
+
+	"github.com/eshu-hq/eshu-api/openapi/schema"
+)
 
 //go:embed components.json
-var components string
+var componentsBase string
+
+// components splices the canonical PaginationMetadata schema from
+// openapi/schema/pagination.go ahead of CollectorReadinessEnvelope,
+// matching upstream go/internal/query/openapi/components.go at
+// 5bbb7e7a89bd while keeping components.json unchanged for parity checks.
+var components = strings.Replace(
+	componentsBase,
+	"      \"CollectorReadinessEnvelope\": {",
+	schema.PaginationMetadataComponent+"      \"CollectorReadinessEnvelope\": {",
+	1,
+)

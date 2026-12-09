@@ -34,9 +34,8 @@ func TestRepositoriesCoverageReadErrorIssuesNoGraphStatements(t *testing.T) {
 	t.Parallel()
 
 	for _, frag := range []string{
-		"SELECT count(*) FROM content_files",
-		"max(indexed_at)",
-		"coalesce(language, 'unknown') as language",
+		"FROM repository_content_coverage_summaries",
+		"max(indexed_at) AS indexed_at",
 		"FROM content_entities",
 	} {
 		t.Run(frag, func(t *testing.T) {

@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and replatforming route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261208233242-9759df51a618
-// (coreserve v0.9.13), including all 38 non-test .go files in
+// github.com/eshu-hq/eshu/go v0.0.0-20261209170812-5bbb7e7a89bd
+// (coreserve v0.9.14), including all 38 non-test .go files in
 // internal/query/iac/ guarded by the whole-package glob check below.
 var pinnedCensusSources = map[string]string{
 	"internal/query/iac/aws_runtime_drift.go":                        "fe71e5b574889aa3f98ffd6e76f004ff2d5d2d5e11a275e2b49d3bcee74baede",
@@ -34,7 +34,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/iac/inventory_extended.go":                       "61b88ade5e63caa97855532de5aa2818141708784f1a8978497d8145ffe468c6",
 	"internal/query/iac/inventory_postgres.go":                       "05e830e422156d0b32e22db9f66b8436beea3f76095ed23578436fd31a58b1f6",
 	"internal/query/iac/inventory_summary_extended.go":               "fec5f64eb86f22bc0cce2840c4d7c1ad93c583a2fcb665fef529570bd9d8ad46",
-	"internal/query/iac/management.go":                               "bf56ea39ee73c4d34ebac5817ef7575e950ddd473f4ee1fe802f0478fa67c186",
+	"internal/query/iac/management.go":                               "fe97997827ce965f8f6bc950ff29930ab3338b13c9c187036b73c685d4a3ce3f",
 	"internal/query/iac/management_access.go":                        "bb7c99b9181489ba63dd076858874fd38eb85d245096f31a17b39ad98dbb49b3",
 	"internal/query/iac/management_safety.go":                        "9a1b550fa9858e8f241c421e0673724dd18af41b3b4aa9c74e403c878ee55fee",
 	"internal/query/iac/management_status.go":                        "2b6adfc3c522c17516959746ef2bbeb1644628b36d2d3d26d279dbfd745ed2c7",
@@ -62,7 +62,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/instrumented.go":                      "430ea6b32c3b0424931255f5213c52e97b8e848b6ba7e29b420e6a58811a6fa5",
 	"internal/storage/postgres/adapters.go":                          "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
 	"internal/storage/postgres/array/array.go":                       "c74392211d8867ed4e9869f9e71119bb2caf2e2b7c0a8e1cfc3aaf876fba6214",
-	"internal/query/serve_router.go":                                 "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
+	"internal/query/serve_router.go":                                 "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
 }
@@ -82,8 +82,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261208233242-9759df51a618"
-	pinnedCoreserveVersion = "v0.9.13"
+	pinnedParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
+	pinnedCoreserveVersion = "v0.9.14"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

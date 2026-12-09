@@ -16,28 +16,41 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the kubernetes (#244) and observability (#246) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261208233242-9759df51a618,
-// coreserve v0.9.13 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261209170812-5bbb7e7a89bd,
+// coreserve v0.9.14 — both versions asserted in TestPinnedCensusSource):
 // every non-test source of internal/query/kubernetes and
 // internal/query/observability/coverage, the serve wiring
 // (serve_router.go), the repository authz context filter
 // (querycontract/repository_authz*.go), and the three migrations
 // defining fact_records, ingestion_scopes, and scope_generations.
 var pinnedCensusSources = map[string]string{
-	"internal/query/kubernetes/capability.go":                             "0f27368f09b5243d1b36066c348be308b4df419d89e7b46af1875a5c0e609464",
-	"internal/query/kubernetes/correlation_read_admission.go":             "a2e9b8484efdd63b71fbc51b13ef7e277f30757258072ebab79ad7119d80a524",
-	"internal/query/kubernetes/correlations.go":                           "c294beb373cef0cd2e8636fdede78648eff9c20c767a80e482a7e2b242eb7ab3",
-	"internal/query/kubernetes/doc.go":                                    "eb7b1c3c6bc8a86b9c2fb15ce15083ec2e7263ae7f08d7f78a433dcca09f87c9",
-	"internal/query/kubernetes/handler.go":                                "1e1e5c7880895ddbcf68d2cb820869e1aa8e296bdcd51e086d4fadf5c07c9c2d",
-	"internal/query/kubernetes/handler_tracing.go":                        "e2837cae0e8ff8e9f4c502d0d823f19d97eff5918c65fba4e548bc6099646a80",
-	"internal/query/kubernetes/runtime_workload_store.go":                 "d64e4837b4e82d0121730a982f259cba35cfe39393b8c5fc90dc6e6c1b61bef0",
+	"internal/query/kubernetes/capability.go":                 "1128b7f99b34a467b07ad75d8b26e29fd0a3663d37465440fc53143f56057fb4",
+	"internal/query/kubernetes/correlation_read_admission.go": "a2e9b8484efdd63b71fbc51b13ef7e277f30757258072ebab79ad7119d80a524",
+	"internal/query/kubernetes/correlations.go":               "c294beb373cef0cd2e8636fdede78648eff9c20c767a80e482a7e2b242eb7ab3",
+	"internal/query/kubernetes/doc.go":                        "6ecd50cbf2b16498e21295c0ee5bb50ff5a63db7ad76f052a33998a2c5902669",
+	"internal/query/kubernetes/handler.go":                    "d9e841ce221a4ba33ccabc2f4e767578d05ca73fa898cebabd4cdec82b91c28d",
+	"internal/query/kubernetes/handler_tracing.go":            "e2837cae0e8ff8e9f4c502d0d823f19d97eff5918c65fba4e548bc6099646a80",
+	"internal/query/kubernetes/runtime_workload_store.go":     "d64e4837b4e82d0121730a982f259cba35cfe39393b8c5fc90dc6e6c1b61bef0",
+	// #12232 live-Kubernetes routes (unmounted in #840; pinned for package-coverage guard, zero grant changes to correlationsread):
+	"internal/query/kubernetes/enrich.go":                                 "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
+	"internal/query/kubernetes/enrich_target.go":                          "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
+	"internal/query/kubernetes/graph_grant.go":                            "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
+	"internal/query/kubernetes/resources.go":                              "716b775e5bddaa8360d58ebd8e329efaf3d5024ec564cdd15f80f4cf18e001f3",
+	"internal/query/kubernetes/resources_cursor.go":                       "377939f068ee6db6c82cd117e6be782a60ab6228564e656aa21b1e4158dae5cd",
+	"internal/query/kubernetes/resources_handler.go":                      "eaaab1ace7ceaa1aaa593435ae9a073d6d3efc348ac3d470b5f9580e60a3c599",
+	"internal/query/kubernetes/resources_sql.go":                          "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
+	"internal/query/kubernetes/resources_store.go":                        "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/query/kubernetes/topology_cypher.go":                        "2dff3774efef39341e75be018a6b77bf9a2d6de54431a31147c79dca0ebdac1a",
+	"internal/query/kubernetes/topology_graph.go":                         "33fe4c2cf9c494037c01bbcd3e8f5d714d950070361b37d2892e2031bd253410",
+	"internal/query/kubernetes/topology_handler.go":                       "0b621eb3ca28048e619877e90467904f28cb882dc696ec9fd6cdc6681026bf02",
+	"internal/query/kubernetes/topology_hops.go":                          "bb21b3e4cbfabb957abb387c411d6229233beff8ba697c15ccacbfe170a5dcd1",
 	"internal/query/observability/coverage/capability.go":                 "fd09c302cce7ece4355d4e24d632d4939d8f0e2a0529733a2f8320c7bf957957",
 	"internal/query/observability/coverage/correlation_read_admission.go": "00016459529c4f97eb268559216ec9ec1c628c148e29a3c537eab09cdb7a084e",
 	"internal/query/observability/coverage/correlations.go":               "31f266f67d2b5fe176595a1018a7db9a735ee535e7f6a3849f2d27390fdebefe",
 	"internal/query/observability/coverage/doc.go":                        "c533d38a049d6c862a0fed593d6d83f18247d221f47ffaf245513a549d9e13a7",
 	"internal/query/observability/coverage/handler.go":                    "b2530d8b30dab868e0d2049ca8165085ab3ef5072ce7b66f2a9b4c2ae2b2385e",
 	"internal/query/observability/coverage/handler_tracing.go":            "74367c100373482ba98fc1d113eed4a41d6a341d26b4331b553d09900c0a24b7",
-	"internal/query/serve_router.go":                                      "522c9204cf7545208dd0e5eca5e9967f1afc06e15f9d7aa544e591e86243670a",
+	"internal/query/serve_router.go":                                      "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
 	"internal/query/querycontract/repository_authz.go":                    "550c587af0bd797bc10f995b8c4e06a43475c20e11c1fb4ba066697a93d0e338",
 	"internal/query/querycontract/repository_authz_context.go":            "ab9716e1ff47db74d7a6584f736dac102bbd09763972ce0ac3d5fabedcc04354",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":       "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -46,8 +59,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261208233242-9759df51a618"
-	pinnedCoreserveVersion = "v0.9.13"
+	pinnedParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
+	pinnedCoreserveVersion = "v0.9.14"
 )
 
 func TestPinnedCensusSource(t *testing.T) {

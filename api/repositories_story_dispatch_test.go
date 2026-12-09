@@ -44,8 +44,8 @@ func TestRepositoriesStoryDispatch(t *testing.T) {
 	fake.mu.Lock()
 	graphTotal := len(fake.stmts)
 	fake.mu.Unlock()
-	if pgTotal != 24 || graphTotal != 8 {
-		t.Errorf("story dispatch issued %d pg + %d graph statements, want 24 + 8", pgTotal, graphTotal)
+	if pgTotal != 23 || graphTotal != 8 {
+		t.Errorf("story dispatch issued %d pg + %d graph statements, want 23 + 8", pgTotal, graphTotal)
 	}
 }
 
@@ -134,7 +134,7 @@ func TestRepositoriesStoryCorpusDispatch(t *testing.T) {
 	fake.mu.Lock()
 	graphTotal := len(fake.stmts)
 	fake.mu.Unlock()
-	if pgTotal != 308 || graphTotal != 134 {
-		t.Errorf("story corpus dispatch issued %d pg + %d graph statements, want 308 + 134", pgTotal, graphTotal)
+	if pgTotal != 295 || graphTotal != 134 {
+		t.Errorf("story corpus dispatch issued %d pg + %d graph statements, want 295 + 134", pgTotal, graphTotal)
 	}
 }

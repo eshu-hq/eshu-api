@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	pinnedWorkloadsParentVersion    = "v0.0.0-20261208233242-9759df51a618"
-	pinnedWorkloadsCoreserveVersion = "v0.9.13"
+	pinnedWorkloadsParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
+	pinnedWorkloadsCoreserveVersion = "v0.9.14"
 )
 
 // pinnedWorkloadsSources pins, by sha256, the 10 upstream workload handler,
 // helper, and additional SQL-bearing service/content sources censused in
 // docs/decisions/workloads-census.md at github.com/eshu-hq/eshu/go
-// v0.0.0-20261208233242-9759df51a618 (coreserve v0.9.13), complementing the
+// v0.0.0-20261209170812-5bbb7e7a89bd (coreserve v0.9.14), complementing the
 // 40 SQL-bearing enrichment/content/storage files pinned by grants_pin_test.go.
 var pinnedWorkloadsSources = map[string]string{
 	"internal/query/entity/workload_handlers.go":          "d56dac1d93f8c810898b2fd971f23d8983387acc7eeb289c7e67bbb9e3848157",
@@ -36,7 +36,7 @@ var pinnedWorkloadsSources = map[string]string{
 	"internal/query/service/api_surface_list.go":          "933ad8920d81ea0a32dfad8b0c7795f5aaba74604253aba7e8ead522af6b694a",
 	"internal/query/service/ingress_posture.go":           "27c347338697a6be029ae5c5337e5b166b92d75ca008fb92deadf16f4381e4bc",
 	"internal/query/service/query_evidence.go":            "87e0ec064ec285182f4520d01a4bdeaed749d0661357cd867e0d3a1244511f89",
-	"internal/query/content_reader_coverage.go":           "f4ca8797f63af03f5cc6a402a86c0521410cbb20bd386fb73e260ab01d98256f",
+	"internal/query/content_reader_coverage.go":           "7713d841a34c2bbf52d0efb6c7319fc33c5b503f0de340b1e3d261675bff7fe3",
 }
 
 // workloadsCensusColumns lists the exact 8 PostgreSQL tables and 45 columns

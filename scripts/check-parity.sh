@@ -58,6 +58,7 @@ SRC_SHA_V0910="9f4dc03f254bc5ebb96f37d06bbb9857d6ddebe5"
 SRC_SHA_V0911="fe7412f880edb59e513f3a8bef23fbc6e9d4479b"
 SRC_SHA_V0912="b6c9244e4a0b24addf8c15f62a288ac1d8c10c3b"
 SRC_SHA_V0913="9759df51a618ab70862541adc055fb4c48a4c5f8"
+SRC_SHA_V0914="5bbb7e7a89bd187424e00c3a80adbf2fefd5ea05"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -68,12 +69,13 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.13 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.12 on parent 9759df51a618 with
-# 490 migrations (+0 over v0.9.12), carrying cloud security findings
-# materialization and read route GET /api/v0/security/findings plus the
-# 7th active_security_findings section on POST /api/v0/impact/host-blast-radius
-# (#12405/#12406); coreserve_want below holds the pinned version).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.14 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.13 on parent 5bbb7e7a89bd with
+# 498 migrations (+8 over v0.9.13), carrying DevSecOps security findings
+# summary, CVE correlation, composite posture, top remediation ranking,
+# canonical PaginationMetadata, and pre-computed repository coverage
+# summaries (#12415/#12416/#12417/#12418/#12420); coreserve_want below
+# holds the pinned version).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -89,8 +91,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.13"
-  local closure_golden="scripts/coreserve-v0.9.13-closure.txt"
+  local coreserve_want="v0.9.14"
+  local closure_golden="scripts/coreserve-v0.9.14-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -1070,9 +1072,9 @@ check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/evidence/investig
   "openapi/paths/evidence/investigation_workflows.go" \
   "347f93d71ca8e54a7cb0350829261ffcb4661afdace73d69352912168f886054"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/cloud/routes.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/cloud/routes.go" \
   "openapi/paths/cloud/routes.go" \
-  "884303924138e1c0b7b27d30e83c92044cd17a4ae5b1f0ccb8e491a12c2f9f65"
+  "f5100fdf2301c0d1db3bb7f540abe5f186b39fbc0cb0be6413633b9a3b730a11"
 
 check_file_at "$SRC_SHA_V0912" "go/internal/query/openapi/paths/cloud/dns_records.go" \
   "openapi/paths/cloud/dns_records.go" \
@@ -1082,21 +1084,37 @@ check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/iac/terraform_ca
   "openapi/paths/iac/terraform_catalog.go" \
   "1d97bc5bb74aec5b1ff3de5628e8f5ae0a7e6e0a8b0ead09f25df4ac0609760c"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/repository/deployed_infrastructure.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/repository/deployed_infrastructure.go" \
   "openapi/paths/repository/deployed_infrastructure.go" \
-  "c2b8152569d6e7b005a6e718cfae7dee597bf5749fd6fc2a35c75ca27379cbc7"
+  "2622f6e9a4cc7e94ddd1b3daaf147e2334cc84ff0aff3647292e790937282ba8"
 
 check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/deploy/config/routes.go" \
   "openapi/paths/deploy/config/routes.go" \
   "a33fe0081c9beafe5657e42d4e1186d3fdfa02117c45c5f61f9e40b45ab46133"
 
-check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/security/toxic_combinations.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/toxic_combinations.go" \
   "openapi/paths/security/toxic_combinations.go" \
-  "70b04f30cea58a939141374892a78fedec8c2f02c19f9e07af37b081557ea216"
+  "9ebfe22c55da671e54f1621ce5fe91ca837424fad660138e1573d71f00ff86cd"
 
-check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/security/findings.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/findings.go" \
   "openapi/paths/security/findings.go" \
-  "885ee658e6a7363bc17568f676b133ef08163f787cd4bbd554836f673e4d16c7"
+  "36353f1f75a44737cc50b81077b8b93d4a9b0318ee72795a02b31e4fda016f16"
+
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/findings_summary.go" \
+  "openapi/paths/security/findings_summary.go" \
+  "62a5cbddb3f47a9809dfd52a910b20290429d0c62cbe99430584f8b80e076fee"
+
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/cve_correlation.go" \
+  "openapi/paths/security/cve_correlation.go" \
+  "19167bb70561d82e7d1121ec77c4cd79057145314f6a29afb0f4e83159214064"
+
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/posture.go" \
+  "openapi/paths/security/posture.go" \
+  "c1b8b877ece2d6e17ab78f431e2fa8549e2a96023992a9bbaaeba6b3c8a0369b"
+
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/remediation.go" \
+  "openapi/paths/security/remediation.go" \
+  "62a114f312e113da8078bafc5b13449724cb8cb107251611db2cb29f8f0f31bc"
 
 check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/impact/host_blast_radius.go" \
   "openapi/paths/impact/host_blast_radius.go" \
@@ -1404,9 +1422,9 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/contai
   "openapi/paths/supply/chain/container_image_identity_aggregate.go" \
   "457eaadc8b6c325b96bb399610577c2145fd7d77ba4e9902b8286f71b7b07600"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/supply/chain/impact_aggregate.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/supply/chain/impact_aggregate.go" \
   "openapi/paths/supply/chain/impact_aggregate.go" \
-  "bfe1bdee121fbc451c868fbbe3bf0b6f432590ec3e7a71fdf8deab468aa82407"
+  "69e26e5158857e12565057e1b586c521bd8d2de204936b4caa96625d8444beed"
 
 check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/sbom_attestations.go" \
   "openapi/paths/supply/chain/sbom_attestations.go" \
@@ -1416,9 +1434,9 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/sbom_a
   "openapi/paths/supply/chain/sbom_attestation_attachment_aggregate.go" \
   "c8aad4c90a5a1f0973b542c172e9e492582ef82ae2112614a7170f34962cf856"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/security_alerts.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/supply/chain/security_alerts.go" \
   "openapi/paths/supply/chain/security_alerts.go" \
-  "3f8431bd296d43ab284ee97f3ba084bafcf2ae55f12d06ff3b7bf0473840b491"
+  "fd141ddac22591ab6b26b8043a232cc73a338d60a55fa5601fdf1f41cc2c1116"
 
 check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/supply/chain/security_alert_aggregate.go" \
   "openapi/paths/supply/chain/security_alert_aggregate.go" \
@@ -1453,9 +1471,9 @@ check_fragment_subset_named_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/su
   "7b64a8ce69cc2802157303f1fd50a2914a5cd2c9693743368da0889639852f3e" \
   "ImpactExplain"
 
-check_fragment_subset_named_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/supply/chain/impact_findings.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/supply/chain/impact_findings.go" \
   "openapi/paths/supply/chain/impact_findings.go" \
-  "287a818134fd86700206c4d9cb33c468c86067baf217724496a245f1a3af6925" \
+  "cea4f755c72c07000e47145abfee9af0919580fe149db1e45637a7032178da0a" \
   "ImpactFindings"
 
 check_file_at "$SRC_SHA_V0910" "go/internal/query/openapi/paths/supply/chain/readiness_envelope.go" \
@@ -2415,9 +2433,9 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/routes.go" \
   "openapi/paths/code/routes.go" \
   "c19b59d1f1bc29b6f8ded8582a0e0717de13b43d0dab4ea48e899d970b1ef70d"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/security.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/code/security.go" \
   "openapi/paths/code/security.go" \
-  "55009e28ad360497b33f9b525ba0148ac781bf923a1de27b8aa72f2f12bb004d"
+  "7318b5e79a4689e1b1f3bf098b0547cfe1d58030aa543a3e40052c3bd051eba1"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/symbols.go" \
   "openapi/paths/code/symbols.go" \
@@ -2457,9 +2475,13 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/resources.go"
   "openapi/paths/iac/resources.go" \
   "dde6a49e593351f6b0a80ff1768d6bbefcc976ce78f76a7e9f408bc32fccb22e"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/routes.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/iac/management.go" \
+  "openapi/paths/iac/management.go" \
+  "60452e5325ebff262cb5d28d6249354336a2dd3b3bc244936374e4da3bee7f3d"
+
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/iac/routes.go" \
   "openapi/paths/iac/routes.go" \
-  "5f21417fda5ffed2342e97307517050a9528775539928eaa1f03ccffd6e08a24"
+  "2c170b91e00513c0deeb2eda30a9b8cb0d3e25bb3f618e85a19cada76449af4c"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/terraform_config_state_drift.go" \
   "openapi/paths/iac/terraform_config_state_drift.go" \
@@ -2486,9 +2508,9 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/k8s_resour
   "openapi/paths/impact/k8s_resource_limits.go" \
   "9d1bc3baa3638655104d9ccc17c8f229fbd5d1f5a65907c0cbc0ed5369403f74"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/impact/rest.go" \
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/impact/rest.go" \
   "openapi/paths/impact/rest.go" \
-  "e5a22ccc06b7b5ab05cba10c584973c20d8b5a3e52f9b1302fc9ab3124aabe5e"
+  "74fd7c9d13e39015724c971ee8b161fd306da7e0c699ba00ec4af524de959f53"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/selection.go" \
   "openapi/paths/impact/selection.go" \
@@ -2637,9 +2659,9 @@ check_fragment_subset_named_at "$SRC_SHA_V099" "go/internal/query/openapi/paths/
   "787402787c02054c95ba65e25990b8084b78fd2141f6f094cbf906e13b3e856b" \
   "Entities"
 
-check_fragment_subset_named_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/search/story.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/search/story.go" \
   "openapi/paths/search/story.go" \
-  "2a9f94448814a2f8717834a500129a4f231b9625869876e7b0caa38a06c9f7ab" \
+  "a313be5939f9be51a3ee29f4810e96e75302c467b0bc8138c465d1ab4b81377c" \
   "ServiceStory"
 
 # Row-7 compare entry: the dest fragment folds the paths-closing tail
@@ -2767,6 +2789,10 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/schema/evidence_boundar
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/schema/runtime_topology_limits.go" \
   "openapi/schema/runtime_topology_limits.go" \
   "69b36c54591f597ed46157406dc87ce783ad2f0613c6056be153c0669e5ebde5"
+
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/schema/pagination.go" \
+  "openapi/schema/pagination.go" \
+  "1b208c2e1253763b1b4aeba8bf32a46a87923901bcf868e9a090549373fe8847"
 
 # Row-7 components (Decision 5(c)): every ported line of the row-7
 # block in openapi/components.json — the EntityId/WorkloadId

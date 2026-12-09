@@ -362,3 +362,29 @@ func TestSecurityFindingsRouteMountedInV0913(t *testing.T) {
 		t.Fatalf("outbound HTTP calls = %d, want 0", got)
 	}
 }
+
+// TestDevSecOpsSecurityRoutesMountedInV0914 proves the pinned v0.9.14
+// coreserve mux mounts all four new DevSecOps security routes (not 404)
+// with zero outbound HTTP calls.
+func TestDevSecOpsSecurityRoutesMountedInV0914(t *testing.T) {
+	var hits atomic.Int64
+	installHTTPGuard(t, &hits)
+
+	mux := serveFixtureMux(t, func(context.Context) error { return nil })
+
+	for _, path := range []string{
+		"/api/v0/security/findings/summary",
+		"/api/v0/security/cve/CVE-2025-12345/correlation",
+		"/api/v0/security/posture",
+		"/api/v0/security/remediation/top-actions",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code == http.StatusNotFound {
+			t.Fatalf("GET %s = 404, want mounted v0.9.14 handler (body %s)", path, rec.Body.String())
+		}
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("outbound HTTP calls = %d, want 0", got)
+	}
+}

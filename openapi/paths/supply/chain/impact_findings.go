@@ -7,16 +7,17 @@ package chain
 // /api/v0/supply-chain/impact/findings (satellite-design Decision
 // 5(c) on eshu-hq/eshu#9669): the finding read admitting through
 // impact.FindingStore behind SupplyChainReadAdmission v0, including the
-// suppression-state and KEV/reachability rank filters the parity proof
-// exercises. The response interpolates the shared RuntimeContext and
-// supplyChainReadinessEnvelope schemas (ported byte-identical in
-// runtime_context.go and readiness_envelope.go), so this subset
-// references those sibling consts instead of duplicating them.
+// suppression-state, detail projection, canonical pagination, and
+// KEV/reachability rank filters the parity proof exercises. The response
+// interpolates the shared RuntimeContext and supplyChainReadinessEnvelope
+// schemas (ported byte-identical in runtime_context.go and
+// readiness_envelope.go), so this subset references those sibling consts
+// instead of duplicating them.
 //
 // Provenance: each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/supply/chain/impact_findings.go
-// at commit fe7412f880edb59e513f3a8bef23fbc6e9d4479b (sha256
-// 287a818134fd86700206c4d9cb33c468c86067baf217724496a245f1a3af6925):
+// at commit 5bbb7e7a89bd187424e00c3a80adbf2fefd5ea05 (sha256
+// cea4f755c72c07000e47145abfee9af0919580fe149db1e45637a7032178da0a):
 // core ships the payload under the unexported const impactFindings,
 // so the dest-owned exported wrapper differs by the const line only —
 // every payload line below appears verbatim in the pinned core file,
@@ -51,6 +52,7 @@ const ImpactFindings = `
           {"name": "sort", "in": "query", "schema": {"type": "string", "enum": ["finding_id", "priority", "priority_score_desc", "priority_score_asc"]}},
           {"name": "suppression_state", "in": "query", "description": "Filter by reducer suppression decision. Hidden states (not_affected, accepted_risk, false_positive, ignored, advisory_retracted) require include_suppressed=true to be returned.", "schema": {"type": "string", "enum": ["active", "not_affected", "accepted_risk", "false_positive", "ignored", "expired", "provider_dismissed", "scope_mismatch", "advisory_retracted"]}},
           {"name": "include_suppressed", "in": "query", "description": "Include findings hidden by an operator-asserted suppression or by a source retraction of the advisory (advisory_retracted). Expired, provider-dismissed, and scope-mismatched findings stay visible regardless because they preserve operator audit signal.", "schema": {"type": "boolean", "default": false}},
+          {"name": "detail", "in": "query", "description": "Response detail projection mode: handles (~1 KiB/row core identifiers, repository name, package, CVE, severity, status), summary (omits bulky evidence/trace arrays), or full (default, unmodified FindingResult rows). Non-full modes disclose omitted sections in truth.omissions.", "schema": {"type": "string", "enum": ["handles", "summary", "full"], "default": "full"}},
           {"name": "after_finding_id", "in": "query", "schema": {"type": "string"}},
           {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
         ],
@@ -106,6 +108,7 @@ const ImpactFindings = `
                           "runtime_reachability": {"type": "string", "description": "Runtime reachability label emitted by listImpactFindings (packet.FindingResult.RuntimeReachability)."},
                           "reachability": {"type": "object", "description": "Cross-language reachability enrichment emitted by listImpactFindings (packet.ReachabilityResult). This is prioritization metadata and never downgrades or hides impact findings. missing_evidence and unavailable are not clean results.", "properties": {"state": {"type": "string", "enum": ["reachable", "not_called", "unknown", "unavailable", "missing_evidence"], "description": "Reachability verdict emitted by listImpactFindings (packet.ReachabilityResult.State)."}, "confidence": {"type": "string", "description": "Reachability confidence emitted by listImpactFindings (packet.ReachabilityResult.Confidence)."}, "source": {"type": "string", "description": "Reachability source emitted by listImpactFindings (packet.ReachabilityResult.Source)."}, "evidence": {"type": "string", "description": "Reachability evidence emitted by listImpactFindings (packet.ReachabilityResult.Evidence)."}, "reason": {"type": "string", "description": "Reachability reason emitted by listImpactFindings (packet.ReachabilityResult.Reason)."}, "language_maturity": {"type": "string", "enum": ["implemented", "partial", "unavailable", "unsupported"], "description": "Scanner language maturity emitted by listImpactFindings (packet.ReachabilityResult.LanguageMaturity)."}, "missing_evidence": {"type": "array", "items": {"type": "string"}, "description": "Reachability evidence gaps emitted by listImpactFindings (packet.ReachabilityResult.MissingEvidence)."}, "scan_level": {"type": "string", "description": "Govulncheck scan depth behind a Go verdict (module, package, or symbol) emitted by listImpactFindings (packet.ReachabilityResult.ScanLevel). Present only when the scan reported it."}, "scan_mode": {"type": "string", "description": "How the scanned code was read (source or binary) emitted by listImpactFindings (packet.ReachabilityResult.ScanMode). Present only when the scan reported it."}, "scanner_version": {"type": "string", "description": "Govulncheck release that produced a Go verdict emitted by listImpactFindings (packet.ReachabilityResult.ScannerVersion). Present only when the scan reported it."}, "trace_count": {"type": "integer", "description": "Call traces the scanner found for the advisory and module emitted by listImpactFindings (packet.ReachabilityResult.TraceCount). Present only when the scan reported it."}}, "required": ["state"]},
                           "repository_id": {"type": "string", "description": "Repository the finding was reduced from, emitted by listImpactFindings (packet.FindingResult.RepositoryID)."},
+                          "repository_name": {"type": "string", "description": "Human-readable repository name or slug batch-hydrated from the repository catalog for the returned page (packet.FindingResult.RepositoryName)."},
                           "subject_digest": {"type": "string", "description": "Image subject digest the finding applies to, emitted by listImpactFindings (packet.FindingResult.SubjectDigest)."},
                           "image_ref": {"type": "string", "description": "Image reference the finding applies to, emitted by listImpactFindings (packet.FindingResult.ImageRef)."},
                           "dependency_scope": {"type": "string", "description": "Dependency scope emitted by listImpactFindings (packet.FindingResult.DependencyScope)."},
@@ -306,11 +309,14 @@ const ImpactFindings = `
                       }
                     },
                     "count": {"type": "integer", "description": "Rows on this page, emitted by listImpactFindings."},
+                    "detail": {"type": "string", "enum": ["handles", "summary", "full"], "description": "Applied response detail projection mode echoed by listImpactFindings."},
+                    "detail_drilldown": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Drilldown hint emitted on non-full detail responses when truth.omissions were applied."},
                     "limit": {"type": "integer", "description": "Requested page size echoed by listImpactFindings."},
                     "truncated": {"type": "boolean", "description": "Whether more rows exist past this page, emitted by listImpactFindings."},
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listImpactFindings only when truncated carries the last finding id forward; absent otherwise.", "properties": {
                       "after_finding_id": {"type": "string", "description": "Finding id of the last row, emitted by listImpactFindings for the next page cursor."}
                     }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listImpactFindings via pagination.Metadata."},
                     "detection_profile": {"type": "string", "enum": ["precise", "comprehensive"], "description": "Echo of the detection profile the caller requested, emitted by listImpactFindings; precise is returned when no profile parameter was supplied."},
                     ` + supplyChainReadinessEnvelope + `
                   }

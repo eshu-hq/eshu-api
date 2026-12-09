@@ -270,6 +270,12 @@ func (s *Server) routes() *http.ServeMux {
 	// go/coreserve v0.9.13 behind ESHU_API_IMPACT_COMPUTE (cloud
 	// security findings). See api/coreserve_v0913_routes.go.
 	s.registerV0913ReadRoutes(mux)
+	// Wave 2A (#12417/#12418, eshu-api#840) DevSecOps security read
+	// routes mirrored at go/coreserve v0.9.14: findings/summary behind
+	// ESHU_API_IMPACT_COMPUTE, and cve/{cve_id}/correlation, posture,
+	// and remediation/top-actions behind ESHU_API_SUPPLY_CHAIN_COMPUTE.
+	// See api/coreserve_v0914_routes.go.
+	s.registerV0914ReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

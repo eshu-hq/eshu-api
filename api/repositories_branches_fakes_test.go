@@ -54,6 +54,21 @@ func (s *repositoriesPGSeed) queryBranches(query string, args []driver.NamedValu
 			rows = rows[:limit]
 		}
 		return cols, toDriverRows(rows), true, nil
+	case strings.Contains(query, "FROM repository_content_coverage_summaries"):
+		cols := []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}
+		return cols, nil, true, nil
+	case strings.Contains(query, "max(indexed_at) AS indexed_at"):
+		cols := []string{"language", "file_count", "indexed_at"}
+		idxAt := s.fileIndexedAt[first]
+		langs := s.fileLanguages[first]
+		if len(langs) == 0 && s.fileCount[first] > 0 {
+			return cols, [][]driver.Value{{"unknown", s.fileCount[first], idxAt}}, true, nil
+		}
+		out := make([][]driver.Value, 0, len(langs))
+		for _, row := range langs {
+			out = append(out, []driver.Value{row[0], row[1], idxAt})
+		}
+		return cols, out, true, nil
 	case strings.Contains(query, "SELECT count(*) FROM content_files"):
 		return []string{"count"}, [][]driver.Value{{s.fileCount[first]}}, true, nil
 	case strings.Contains(query, "FROM content_entities"):
