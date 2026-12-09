@@ -57,6 +57,7 @@ SRC_SHA_V099="b0ace498de8c151045ab158a291a6fb1aaf901a6"
 SRC_SHA_V0910="9f4dc03f254bc5ebb96f37d06bbb9857d6ddebe5"
 SRC_SHA_V0911="fe7412f880edb59e513f3a8bef23fbc6e9d4479b"
 SRC_SHA_V0912="b6c9244e4a0b24addf8c15f62a288ac1d8c10c3b"
+SRC_SHA_V0913="9759df51a618ab70862541adc055fb4c48a4c5f8"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -67,15 +68,12 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.12 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.11 on parent b6c9244e4a0b with
-# 490 migrations (+4: 462-465 from #12372 Cloudflare, 0 new migrations from
-# #12396), carrying Cloudflare reducer materialization, origin-bypass
-# detection, inventory admission, and multi-cloud DNS (#12303/#12372) plus
-# the toxic-combination risk detector and one-call host blast radius tool
-# (#12306/#12317/#12396); tag go/coreserve/v0.9.12 sits on eshu-hq/eshu
-# df64f3773b67, and coreserve_want below holds the pinned version). The
-# v0.9.12 closure golden records +8 packages vs v0.9.11, 579 lines.
+# github.com/eshu-hq/eshu/go/coreserve v0.9.13 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.12 on parent 9759df51a618 with
+# 490 migrations (+0 over v0.9.12), carrying cloud security findings
+# materialization and read route GET /api/v0/security/findings plus the
+# 7th active_security_findings section on POST /api/v0/impact/host-blast-radius
+# (#12405/#12406); coreserve_want below holds the pinned version).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -91,8 +89,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.12"
-  local closure_golden="scripts/coreserve-v0.9.12-closure.txt"
+  local coreserve_want="v0.9.13"
+  local closure_golden="scripts/coreserve-v0.9.13-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -1092,13 +1090,17 @@ check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/deploy/config/ro
   "openapi/paths/deploy/config/routes.go" \
   "a33fe0081c9beafe5657e42d4e1186d3fdfa02117c45c5f61f9e40b45ab46133"
 
-check_file_at "$SRC_SHA_V0912" "go/internal/query/openapi/paths/security/toxic_combinations.go" \
+check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/security/toxic_combinations.go" \
   "openapi/paths/security/toxic_combinations.go" \
-  "67f3cae38fdd0bcabd3a4745bfbbeb0cd52910dfbcc740fd9fa33ef5990e184d"
+  "70b04f30cea58a939141374892a78fedec8c2f02c19f9e07af37b081557ea216"
 
-check_file_at "$SRC_SHA_V0912" "go/internal/query/openapi/paths/impact/host_blast_radius.go" \
+check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/security/findings.go" \
+  "openapi/paths/security/findings.go" \
+  "885ee658e6a7363bc17568f676b133ef08163f787cd4bbd554836f673e4d16c7"
+
+check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/impact/host_blast_radius.go" \
   "openapi/paths/impact/host_blast_radius.go" \
-  "58a388eef233d5872960466a0c2d4c30ed9756017c48ce96c9096acd687a875d"
+  "fe072196e52ec834807cd977f0ea6729826a04482956a22df2f0f628cb3ce488"
 
 # infrastructure/routes.go carries two documented description-line
 # updates for #824 (the relationships catalog and edges routes answer

@@ -266,6 +266,10 @@ func (s *Server) routes() *http.ServeMux {
 	// combinations and host blast radius). See
 	// api/coreserve_v0912_routes.go.
 	s.registerV0912ReadRoutes(mux)
+	// Wave 2B (#12405/#12406) graph-only read route mirrored at
+	// go/coreserve v0.9.13 behind ESHU_API_IMPACT_COMPUTE (cloud
+	// security findings). See api/coreserve_v0913_routes.go.
+	s.registerV0913ReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

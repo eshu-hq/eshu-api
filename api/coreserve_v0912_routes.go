@@ -15,8 +15,10 @@ import "net/http"
 //     lists pre-materialized ToxicCombinationFinding nodes from Neo4j
 //     via s.impactLibrary with needsDB=false (graph-only).
 //   - POST /api/v0/impact/host-blast-radius (family "impact"):
-//     evaluates the bounded six-domain EC2 host blast radius dossier
-//     from Neo4j via s.impactLibrary with needsDB=false (graph-only).
+//     evaluates the bounded EC2 host blast radius dossier (six sections
+//     at v0.9.12, seven with active_security_findings at v0.9.13; see
+//     api/coreserve_v0913_routes.go) from Neo4j via s.impactLibrary with
+//     needsDB=false (graph-only).
 //
 // Keeping these entries in their own table preserves the frozen W5
 // impactWave table (api/impact_wave.go) and v0911ReadRoutes untouched

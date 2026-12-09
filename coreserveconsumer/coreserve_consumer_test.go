@@ -343,3 +343,22 @@ func assertAuthSafeShape(t *testing.T, raw []byte) {
 		}
 	}
 }
+
+// TestSecurityFindingsRouteMountedInV0913 proves the pinned v0.9.13
+// coreserve mux mounts GET /api/v0/security/findings (not 404) with zero
+// outbound HTTP calls.
+func TestSecurityFindingsRouteMountedInV0913(t *testing.T) {
+	var hits atomic.Int64
+	installHTTPGuard(t, &hits)
+
+	mux := serveFixtureMux(t, func(context.Context) error { return nil })
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/security/findings", nil))
+	if rec.Code == http.StatusNotFound {
+		t.Fatalf("GET /api/v0/security/findings = 404, want mounted v0.9.13 handler (body %s)", rec.Body.String())
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("outbound HTTP calls = %d, want 0", got)
+	}
+}

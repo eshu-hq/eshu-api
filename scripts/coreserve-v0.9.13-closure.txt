@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.11 to v0.9.12 on parent b6c9244e4a0b, tag df64f3773b67).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.12 to v0.9.13 on parent 9759df51a618, tag 01cf9e92ad48).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.12); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.13); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -30,8 +30,9 @@
 # v0.9.10 delta vs v0.9.9: +7 packages (measured: 550 -> 557 package lines; parent moves b0ace498de8c -> 9f4dc03f254b with 477 migrations (+1: 452_terraform_catalog_declarations.sql), carrying CloudResource index-ordered prefix seeks & n.uid STARTS WITH (#12363), KEV and reachability rank filters (#12350), NVD CPE-to-Maven/SSM bridge & Java EOL catalog (#12348), AWS image-reference deployment evidence in GroupedInventoryByEnvironment (#12347), Terraform provider/module catalog declarations (#12342), Ansible/Packer runtime extraction (#12345), scoped security-alert supports drain (#12346), Cloudflare collector/fact/edge registration (#12336), and delta-union fact-rows cap refusal wording (#12349); adds internal/mcp/terraform, internal/parser/packer, internal/parser/yaml/ansible, internal/projector/terraform/catalog, internal/query/terraform/catalog, internal/reducer/terraform/catalog, and internal/storage/postgres/terraform/catalog — parser/projector/reducer/MCP/storage/mount-only handler packages, no outbound HTTP dialing surface — reviewed).
 # v0.9.11 delta vs v0.9.10: +14 packages (measured: 557 -> 571 package lines; parent moves 9f4dc03f254b -> fe7412f880ed with 486 migrations (+9: 453-461), carrying bidirectional repo-to-deployed-infrastructure trace and scoped DNS keyset index (#12222/#12368), Phase 2 VPC lateral reachability, unified LOGS_TO, and aws_warning readiness (#12367), Phase 2 cross-stack Terraform & per-scope 1:1 tag correlation (#12355), Phase 2 indirect public exposure & broad IAM grants (#12354), CPE/host SBOM/SSM host/Java EOL signals (#12358/#12377), metadata-only deployment config structural inventory (#12308/#12357), host-scope unknown membership (#12359/#12374), GLAD removal (#12370), and CVE/GHSA case folding (#12365); adds internal/eol, internal/mcp/deploy/config, internal/mcp/repository/deployed/infra, internal/parser/deploy/config, internal/query/deploy/config, internal/query/impact/reverse, internal/query/openapi/paths/deploy/config, internal/query/repository/deployed/infra, internal/reducer/supplychain/cpe, internal/reducer/supplychain/lifecycle, internal/reducer/supplychain/ssm, internal/reducer/tags, internal/storage/postgres/deploy/config, and internal/storage/postgres/facts/ssmhost — pure catalog/parser/reducer/storage/MCP/mount-only handler packages, zero outbound HTTP dialing surface — reviewed).
 # v0.9.12 delta vs v0.9.11: +8 packages (measured: 571 -> 579 package lines; parent moves fe7412f880ed -> b6c9244e4a0b with 490 migrations (+4: 462-465 from #12372 Cloudflare, 0 new migrations from #12396), carrying Cloudflare reducer/origin-bypass/multi-cloud DNS (#12303/#12372) and toxic-combination risk detector + one-call host blast radius dossier (#12306/#12317/#12396); adds internal/mcp/security, internal/projector/cloudflare, internal/query/impact/host, internal/query/openapi/paths/security, internal/query/security, internal/reducer/cloudflare, internal/reducer/toxic/combo, and internal/storage/postgres/cloudflare — pure projector/reducer/storage/MCP/OpenAPI/mount-only handler packages, zero outbound HTTP dialing surface — reviewed).
+# v0.9.13 delta vs v0.9.12: +3 packages (measured: 579 -> 582 package lines; parent moves b6c9244e4a0b -> 9759df51a618 with 490 migrations (+0 over v0.9.12), carrying active cloud security findings materialization, GET /api/v0/security/findings, and the 7th active_security_findings section on POST /api/v0/impact/host-blast-radius (#12404/#12405/#12406); adds internal/invariant, internal/reducer/security/finding, and internal/security/finding — pure invariant/domain/reducer packages, zero net/http or outbound dialing imports — reviewed).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { rg '^#' scripts/coreserve-v0.9.12-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.12-closure.txt
+#   { rg '^#' scripts/coreserve-v0.9.13-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.13-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -102,6 +103,7 @@ github.com/eshu-hq/eshu/go/internal/graph
 github.com/eshu-hq/eshu/go/internal/graph/edgetype
 github.com/eshu-hq/eshu/go/internal/graph/legacy/workload
 github.com/eshu-hq/eshu/go/internal/iacreachability
+github.com/eshu-hq/eshu/go/internal/invariant
 github.com/eshu-hq/eshu/go/internal/mcp
 github.com/eshu-hq/eshu/go/internal/mcp/access/posture
 github.com/eshu-hq/eshu/go/internal/mcp/admission/decisions
@@ -476,6 +478,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/schemadecode
 github.com/eshu-hq/eshu/go/internal/reducer/searchvector
 github.com/eshu-hq/eshu/go/internal/reducer/secgroup
 github.com/eshu-hq/eshu/go/internal/reducer/secretsiam
+github.com/eshu-hq/eshu/go/internal/reducer/security/finding
 github.com/eshu-hq/eshu/go/internal/reducer/securityalert
 github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog
 github.com/eshu-hq/eshu/go/internal/reducer/sharedintent
@@ -519,6 +522,7 @@ github.com/eshu-hq/eshu/go/internal/searchrerank
 github.com/eshu-hq/eshu/go/internal/searchretrieval
 github.com/eshu-hq/eshu/go/internal/secret/detect
 github.com/eshu-hq/eshu/go/internal/secretcrypto
+github.com/eshu-hq/eshu/go/internal/security/finding
 github.com/eshu-hq/eshu/go/internal/semanticguard
 github.com/eshu-hq/eshu/go/internal/semanticpolicy
 github.com/eshu-hq/eshu/go/internal/semanticprofile
