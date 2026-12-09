@@ -158,6 +158,22 @@ import (
 //     scope_generations scope_id/generation_id/status). Every
 //     column is already in the manifest below (0 new grants).
 //
+//   - Live Kubernetes enrichment (go/coreserve v0.9.14, eshu#12232,
+//     eshu#12426): GET repositories/{repo_id}/deployed-infrastructure
+//     attaches live_kubernetes through kubernetes.LiveEnricher.ForRepository
+//     (repository/deployed/infra/live_kubernetes.go, handler.go). The
+//     graph binder resolves the (cluster_id, object_id) keys; the
+//     keyed lookup (kubernetes/resources_sql.go
+//     BuildLookupLiveObjectsQuery) projects the 20 liveObjectColumns
+//     and filters on cluster_id, object_id, and scope_id, all inside
+//     the 20: kubernetes_live_objects_current (api_version,
+//     argocd_app, cluster_id, desired_replicas, hostnames,
+//     image_refs, kind, labels, lb_hostnames, name, namespace,
+//     node_name, object_id, observed_at, owning_repo_id, pod_phase,
+//     ready_replicas, scope_id, service_account, workload_id).
+//     Without it the lookup fails and the section reports
+//     read_failed instead of attached.
+//
 // Censused but NOT granted here (no D4 leg reads them; recorded
 // so a later census cannot silently widen into them):
 //
@@ -199,6 +215,15 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "kubernetes_live_objects_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"api_version", "argocd_app", "cluster_id", "desired_replicas", "hostnames",
+			"image_refs", "kind", "labels", "lb_hostnames", "name", "namespace",
+			"node_name", "object_id", "observed_at", "owning_repo_id", "pod_phase",
+			"ready_replicas", "scope_id", "service_account", "workload_id",
+		},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_content_coverage_summaries", Privilege: coreserve.AdminMutationPrivilegeSelect,

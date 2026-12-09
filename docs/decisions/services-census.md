@@ -73,7 +73,8 @@ dedicated dark flag `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` via
 
 - **Dedicated least-privilege reader package `internal/servicesread`:**
   - Role: `eshu_api_services_read` (`USAGE` on `public`, column-level
-    `SELECT` on the exact 136 columns across 13 relations below, plus
+    `SELECT` on the exact 156 columns across 14 relations below (136 / 13
+    before the v0.9.14 re-census at the end of this file), plus
     `EXECUTE` on `eshu_content_substring_indexes_valid()` and
     `eshu_require_content_substring_indexes_ready()`). (`#280` also requires
     `eshu_api_supply_chain_read` holding `internal/supplyread.Grants()`.)
@@ -135,7 +136,7 @@ runtime write-token scanner:
 - Service story (`#281`): workload summary, deployment instances,
   container/image links, runtime dependencies, and repository context.
 
-## PostgreSQL census (autocommit SELECTs, 13 relations / 136 columns)
+## PostgreSQL census (autocommit SELECTs, 14 relations / 156 columns)
 
 Every PostgreSQL read reachable across `#277`, `#278`, `#279`, and `#281`
 is an autocommit `SELECT` (zero writes, zero transactions).
@@ -174,8 +175,9 @@ Key census findings verified directly in pinned upstream source:
 
 ### Grant manifest (`internal/servicesread.Grants()`)
 
-`USAGE` on schema `public`, plus column-level `SELECT` on 136 columns
-across 13 relations (12 tables + 1 `SECURITY INVOKER` view):
+`USAGE` on schema `public`, plus column-level `SELECT` on 156 columns
+across 14 relations (13 tables + 1 `SECURITY INVOKER` view; the
+`kubernetes_live_objects_current` row is the v0.9.14 re-census below):
 
 | Relation | Kind | Cols | Columns |
 |---|---|---|---|
@@ -187,6 +189,7 @@ across 13 relations (12 tables + 1 `SECURITY INVOKER` view):
 | `public.content_files` | table | 8 | `artifact_type, commit_sha, content, content_hash, language, line_count, relative_path, repo_id` |
 | `public.content_substring_index_state` | table | 2 | `singleton, state` |
 | `public.fact_records` | table | 16 | `collector_kind, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key` |
+| `public.kubernetes_live_objects_current` | table | 20 | `api_version, argocd_app, cluster_id, desired_replicas, hostnames, image_refs, kind, labels, lb_hostnames, name, namespace, node_name, object_id, observed_at, owning_repo_id, pod_phase, ready_replicas, scope_id, service_account, workload_id` |
 | `public.ingestion_scopes` | table | 8 | `active_generation_id, collector_kind, observed_at, payload, scope_id, scope_kind, source_key, status` |
 | `public.relationship_generations` | table | 3 | `generation_id, scope, status` |
 | `public.resolved_relationships` | table | 12 | `confidence, details, evidence_count, generation_id, rationale, relationship_type, resolution_source, resolved_id, source_entity_id, source_repo_id, target_entity_id, target_repo_id` |
@@ -232,7 +235,7 @@ opens for either disabled lane at boot.
 Live-enablement blockers (dark merge is unblocked):
 
 1. **Grant first, deploy second:** provision `eshu_api_services_read` on
-   the primary with `internal/servicesread.Grants()` (`136` columns,
+   the primary with `internal/servicesread.Grants()` (`156` columns,
    including `fact_records.stable_fact_key` for `#280`) and function
    `EXECUTE` privileges before setting `ESHU_API_SERVICES_READ_DSN`. For
    `#280` (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`), also provision
@@ -255,3 +258,25 @@ Live-enablement blockers (dark merge is unblocked):
    PostgreSQL `"services read"` spans, Neo4j graph store spans, and (for
    `#280`) `supply_chain_read` `eshu_api_db_pool_*` gauges /
    `eshu_dp_supply_chain_impact_read_duration_seconds` observations.
+
+## Re-census at coreserve v0.9.14 (parent 5bbb7e7a89bd)
+
+`GET /api/v0/services/{service_name}/story` (`get_service_story`) attaches
+core's `live_kubernetes` section at `go/coreserve v0.9.14` (`#12427`,
+mirrored by `eshu-hq/eshu#12426`). It reads it with `LiveEnricher.ForRepository`
+over the workload's `repo_id`. `internal/servicesread.Grants` gains the
+20-column `kubernetes_live_objects_current` row, so the census is now
+14 relations / 156 columns (was 13 / 136).
+
+```sql
+GRANT SELECT (api_version, argocd_app, cluster_id, desired_replicas, hostnames,
+  image_refs, kind, labels, lb_hostnames, name, namespace, node_name, object_id,
+  observed_at, owning_repo_id, pod_phase, ready_replicas, scope_id,
+  service_account, workload_id)
+  ON TABLE public.kubernetes_live_objects_current TO eshu_api_services_read;
+```
+
+`TestServicesCombinedLive` and `TestImpactCombinedLive/v0914_live_kubernetes_enrichment`
+are green at the pin; the latter asserts `attached` on the story. Grant
+before deploy: without the row the services boot probe files the role
+incompatible and the lane serves the local 503.

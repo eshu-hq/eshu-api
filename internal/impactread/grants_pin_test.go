@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 63 core files the Grants
+// pinnedCensusSources pins, by sha256, the 70 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261209170812-5bbb7e7a89bd, coreserve v0.9.14 — both
@@ -35,7 +35,10 @@ import (
 // facets, the shared file statements, the consumer search, and
 // migration 010) are pinned as the census source of the L7
 // grant rows in grants.go: the record must not go stale
-// silently.
+// silently. At v0.9.14 it adds the census sources of the live
+// Kubernetes enrichment (kubernetes/enrich*.go, graph_grant.go,
+// resources_sql.go, resources_store.go, impact/resource_investigation.go,
+// and migration 466) behind the kubernetes_live_objects_current row.
 // coreserve exports no impact-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of
@@ -121,6 +124,13 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/service/story_target_support_reads.go":                         "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
 	"internal/query/service_alias.go":                                              "a162760dfc2b8a52d8120e473ae1c3674c5d1305140722d21106f4b40700078b",
 	"internal/storage/postgres/migrations/010_relationship_tables.sql":             "be371c26ed9c8d07d25b528f727b781edd1b3b1c536434b73e636182abe290a3",
+	"internal/query/kubernetes/enrich.go":                                          "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
+	"internal/query/kubernetes/enrich_target.go":                                   "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
+	"internal/query/kubernetes/graph_grant.go":                                     "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
+	"internal/query/kubernetes/resources_sql.go":                                   "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
+	"internal/query/kubernetes/resources_store.go":                                 "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/query/impact/resource_investigation.go":                              "d76a2881601ebbef9d5c37aac10b8b85e76dd427816f90a0816b276511a3c746",
+	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql": "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that

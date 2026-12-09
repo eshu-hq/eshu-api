@@ -73,8 +73,10 @@ trap 'rm -rf "$tmpdir"' EXIT
 # mounts, no replace (re-pinned from v0.9.13 on parent 5bbb7e7a89bd with
 # 498 migrations (+8 over v0.9.13), carrying DevSecOps security findings
 # summary, CVE correlation, composite posture, top remediation ranking,
-# canonical PaginationMetadata, and pre-computed repository coverage
-# summaries (#12415/#12416/#12417/#12418/#12420); coreserve_want below
+# canonical PaginationMetadata, pre-computed repository coverage
+# summaries (#12415/#12416/#12417/#12418/#12420), and the live
+# Kubernetes resource, summary, and topology reads (#12232/#12426);
+# coreserve_want below
 # holds the pinned version).
 # Everything else under
 # eshu-hq/eshu (go/internal
@@ -1115,6 +1117,10 @@ check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/posture
 check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/remediation.go" \
   "openapi/paths/security/remediation.go" \
   "62a114f312e113da8078bafc5b13449724cb8cb107251611db2cb29f8f0f31bc"
+
+check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/infrastructure/kubernetes_live.go" \
+  "openapi/paths/infrastructure/kubernetes_live.go" \
+  "42bdcae3d3104bd4e5fa9ff3abe6507d704418da42486b7800a3cb2965d936e7"
 
 check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/impact/host_blast_radius.go" \
   "openapi/paths/impact/host_blast_radius.go" \

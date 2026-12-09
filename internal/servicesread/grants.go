@@ -91,8 +91,24 @@ import (
 //     payload, scope_id, generation_id, and source_record_id; joins
 //     ingestion_scopes and scope_generations.
 //
-// Total: USAGE on public plus 13 relation SELECT rows (12 tables + 1 SECURITY
-// INVOKER view, 136 columns). Probe also checks EXECUTE on
+//   - Service story live Kubernetes enrichment (go/coreserve v0.9.14,
+//     eshu#12232): GET services/{service_name}/story attaches
+//     live_kubernetes through attachServiceStoryLiveKubernetes
+//     (entity/service_story_seam.go) and kubernetes.LiveEnricher.
+//     The graph binder resolves the object keys; the keyed lookup
+//     (kubernetes/resources_sql.go BuildLookupLiveObjectsQuery)
+//     projects the 20 liveObjectColumns and filters on cluster_id,
+//     object_id, and scope_id, all inside the 20:
+//     kubernetes_live_objects_current (api_version, argocd_app,
+//     cluster_id, desired_replicas, hostnames, image_refs, kind,
+//     labels, lb_hostnames, name, namespace, node_name, object_id,
+//     observed_at, owning_repo_id, pod_phase, ready_replicas,
+//     scope_id, service_account, workload_id). The service story
+//     never calls RepositoryCoverage, so the coverage rollup is not
+//     granted.
+//
+// Total: USAGE on public plus 14 relation SELECT rows (13 tables + 1 SECURITY
+// INVOKER view, 156 columns). Probe also checks EXECUTE on
 // eshu_content_substring_indexes_valid() and
 // eshu_require_content_substring_indexes_ready().
 var grants = []coreserve.AdminMutationGrant{
@@ -165,6 +181,15 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{
 			"active_generation_id", "collector_kind", "observed_at",
 			"payload", "scope_id", "scope_kind", "source_key", "status",
+		},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "kubernetes_live_objects_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"api_version", "argocd_app", "cluster_id", "desired_replicas", "hostnames",
+			"image_refs", "kind", "labels", "lb_hostnames", "name", "namespace",
+			"node_name", "object_id", "observed_at", "owning_repo_id", "pod_phase",
+			"ready_replicas", "scope_id", "service_account", "workload_id",
 		},
 	},
 	{

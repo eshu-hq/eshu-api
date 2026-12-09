@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 297,
-  "served": 292,
+  "mounted": 300,
+  "served": 295,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -83,6 +83,9 @@
     "GET /api/v0/investigations/services/{service_name}",
     "GET /api/v0/investigations/supply-chain/impact/packet",
     "GET /api/v0/kubernetes/correlations",
+    "GET /api/v0/kubernetes/resources",
+    "GET /api/v0/kubernetes/resources/summary",
+    "GET /api/v0/kubernetes/topology/{object_id}",
     "GET /api/v0/metrics/timeseries",
     "GET /api/v0/observability/coverage/correlations",
     "GET /api/v0/openapi.json",
@@ -298,6 +301,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "11820ab1ae7db3258e5a31aad022d4006e6d4eb2a176c957a2cf483b16e7ca0f",
+  "spec_sha256": "b65847aa457ad282adebd76ca0fbffb2c84a1aafaff30fff805c889156ca4f46",
   "spec_version": "v0"
 }

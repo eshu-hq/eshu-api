@@ -19,7 +19,7 @@ import (
 )
 
 // TestServicesReaderLive proves the dest-owned OID-based probe and the
-// 13-relation / 136-column / 2-function least-privilege grant manifest
+// 14-relation / 156-column / 2-function least-privilege grant manifest
 // against a real PostgreSQL 18 server: a role holding ONLY Grants()
 // opens through Open(), probes VerdictCompatible (without
 // eshu_schema_migrations), is refused on ungranted columns
@@ -145,6 +145,14 @@ func TestServicesReaderLive(t *testing.T) {
 	if err := pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM container_image_identity_current_supports").Scan(&count); err != nil {
 		t.Fatalf("SELECT from security-invoker view failed: %v", err)
 	}
+	// v0.9.14 live Kubernetes enrichment: the story's keyed lookup
+	// columns read, while an unread migration-466 column stays denied.
+	if err := pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM kubernetes_live_objects_current WHERE owning_repo_id = 'r' AND object_id <> ''").Scan(&count); err != nil {
+		t.Fatalf("SELECT granted kubernetes_live_objects_current columns failed: %v", err)
+	}
+	if err := pool.QueryRowContext(ctx, "SELECT uid FROM kubernetes_live_objects_current LIMIT 1").Scan(&dummy); err == nil {
+		t.Error("SELECT kubernetes_live_objects_current.uid succeeded, want permission refusal")
+	}
 	var ready bool
 	if err := pool.QueryRowContext(ctx, "SELECT eshu_require_content_substring_indexes_ready()").Scan(&ready); err != nil || !ready {
 		t.Fatalf("eshu_require_content_substring_indexes_ready() = (%v, %v), want (true, nil)", ready, err)
@@ -226,6 +234,23 @@ func TestServicesReaderLive(t *testing.T) {
 }
 
 const liveSchemaDDL = `
+CREATE TABLE public.kubernetes_live_objects_current (
+    cluster_id TEXT NOT NULL, object_id TEXT NOT NULL, scope_id TEXT NOT NULL,
+    generation_id TEXT NOT NULL, fencing_token BIGINT NOT NULL DEFAULT 0,
+    namespace TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '',
+    api_version TEXT NOT NULL DEFAULT '', group_version_resource TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '', uid TEXT NOT NULL DEFAULT '',
+    service_account TEXT NOT NULL DEFAULT '', node_name TEXT NOT NULL DEFAULT '',
+    pod_phase TEXT NOT NULL DEFAULT '', desired_replicas INTEGER NULL,
+    ready_replicas INTEGER NULL, available_replicas INTEGER NULL,
+    labels JSONB NOT NULL DEFAULT '{}'::jsonb, image_refs TEXT[] NOT NULL DEFAULT '{}'::text[],
+    hostnames TEXT[] NOT NULL DEFAULT '{}'::text[], lb_hostnames TEXT[] NOT NULL DEFAULT '{}'::text[],
+    argocd_app TEXT NOT NULL DEFAULT '', owning_repo_id TEXT NOT NULL DEFAULT '',
+    workload_id TEXT NOT NULL DEFAULT '', environment TEXT NOT NULL DEFAULT '',
+    node_instance_type TEXT NOT NULL DEFAULT '', observation_source TEXT NOT NULL DEFAULT '',
+    metadata_summary JSONB NOT NULL DEFAULT '{}'::jsonb, observed_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (cluster_id, object_id)
+);
 CREATE TABLE public.content_files (
     repo_id TEXT NOT NULL, relative_path TEXT NOT NULL, commit_sha TEXT NULL,
     content TEXT NOT NULL, content_lower TEXT NULL, content_hash TEXT NOT NULL,

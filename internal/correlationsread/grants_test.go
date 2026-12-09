@@ -14,13 +14,23 @@ import (
 func TestGrantsAreLeastPrivilegeAndExact(t *testing.T) {
 	t.Parallel()
 	got := Grants()
-	if len(got) != 4 {
-		t.Fatalf("len(Grants()) = %d, want 4 (1 schema + 3 tables)", len(got))
+	if len(got) != 5 {
+		t.Fatalf("len(Grants()) = %d, want 5 (1 schema + 4 tables)", len(got))
 	}
 	wantCols := map[string][]string{
 		"fact_records":      {"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
 		"ingestion_scopes":  {"active_generation_id", "scope_id"},
 		"scope_generations": {"generation_id", "scope_id", "status"},
+		// v0.9.14 live resource routes (resources_sql.go): the 20
+		// liveObjectColumns plus the environment filter and the
+		// node_instance_type summary bucket.
+		"kubernetes_live_objects_current": {
+			"api_version", "argocd_app", "cluster_id", "desired_replicas", "environment",
+			"hostnames", "image_refs", "kind", "labels", "lb_hostnames", "name",
+			"namespace", "node_instance_type", "node_name", "object_id", "observed_at",
+			"owning_repo_id", "pod_phase", "ready_replicas", "scope_id",
+			"service_account", "workload_id",
+		},
 	}
 	seenSchema := false
 	seenTables := map[string]bool{}
@@ -57,8 +67,8 @@ func TestGrantsAreLeastPrivilegeAndExact(t *testing.T) {
 			t.Errorf("unexpected grant kind %q: %+v", g.Kind, g)
 		}
 	}
-	if !seenSchema || len(seenTables) != 3 || totalCols != 11 {
-		t.Fatalf("seenSchema=%v seenTables=%v totalCols=%d, want true, 3 tables, 11 cols", seenSchema, seenTables, totalCols)
+	if !seenSchema || len(seenTables) != 4 || totalCols != 33 {
+		t.Fatalf("seenSchema=%v seenTables=%v totalCols=%d, want true, 4 tables, 33 cols", seenSchema, seenTables, totalCols)
 	}
 }
 

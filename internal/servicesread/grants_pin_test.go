@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 47 core files under
+// pinnedCensusSources pins, by sha256, the 53 core files under
 // github.com/eshu-hq/eshu/go v0.0.0-20261209170812-5bbb7e7a89bd
 // (parent of coreserve v0.9.14) that the Grants census rests on.
 // pinnedCoreserveSources pins coreserve v0.9.14's own wiring file. Any
@@ -67,6 +67,12 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/service_incident_evidence_loader.go":                               "70492fa1a3623a08d8cb88ee04236cd2d7cbb5a8976346341e5a6a3c849ac592",
 	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                  "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
 	"internal/storage/postgres/migrations/092a_container_image_identity_support_current_view.sql": "011766e601f76cfd23d5c0ed765b72f416faff748bd252478ca26edf7d0cd5bd",
+	"internal/query/kubernetes/enrich.go":                                                         "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
+	"internal/query/kubernetes/enrich_target.go":                                                  "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
+	"internal/query/kubernetes/graph_grant.go":                                                    "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
+	"internal/query/kubernetes/resources_sql.go":                                                  "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
+	"internal/query/kubernetes/resources_store.go":                                                "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql":                "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
 }
 
 var pinnedCoreserveSources = map[string]string{
@@ -80,8 +86,8 @@ const (
 
 func TestPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 47 {
-		t.Fatalf("pinnedCensusSources has %d files, want 47", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 53 {
+		t.Fatalf("pinnedCensusSources has %d files, want 53", len(pinnedCensusSources))
 	}
 	if len(pinnedCoreserveSources) != 1 {
 		t.Fatalf("pinnedCoreserveSources has %d files, want 1", len(pinnedCoreserveSources))

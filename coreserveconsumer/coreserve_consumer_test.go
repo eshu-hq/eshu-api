@@ -364,24 +364,32 @@ func TestSecurityFindingsRouteMountedInV0913(t *testing.T) {
 }
 
 // TestDevSecOpsSecurityRoutesMountedInV0914 proves the pinned v0.9.14
-// coreserve mux mounts all four new DevSecOps security routes (not 404)
-// with zero outbound HTTP calls.
+// coreserve mux mounts all four new DevSecOps security routes and the
+// three live Kubernetes routes (#12232/#12426) with zero outbound HTTP
+// calls. Only the topology lookup for an unknown uid may answer a typed
+// 404 (error_code in the body); every other route must not answer 404.
 func TestDevSecOpsSecurityRoutesMountedInV0914(t *testing.T) {
 	var hits atomic.Int64
 	installHTTPGuard(t, &hits)
 
 	mux := serveFixtureMux(t, func(context.Context) error { return nil })
 
-	for _, path := range []string{
-		"/api/v0/security/findings/summary",
-		"/api/v0/security/cve/CVE-2025-12345/correlation",
-		"/api/v0/security/posture",
-		"/api/v0/security/remediation/top-actions",
+	for _, tc := range []struct {
+		path          string
+		allowTyped404 bool
+	}{
+		{"/api/v0/kubernetes/resources", false},
+		{"/api/v0/kubernetes/resources/summary", false},
+		{"/api/v0/kubernetes/topology/uid-1", true},
+		{"/api/v0/security/findings/summary", false},
+		{"/api/v0/security/cve/CVE-2025-12345/correlation", false},
+		{"/api/v0/security/posture", false},
+		{"/api/v0/security/remediation/top-actions", false},
 	} {
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if rec.Code == http.StatusNotFound {
-			t.Fatalf("GET %s = 404, want mounted v0.9.14 handler (body %s)", path, rec.Body.String())
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rec.Code == http.StatusNotFound && (!tc.allowTyped404 || !strings.Contains(rec.Body.String(), "error_code")) {
+			t.Fatalf("GET %s = 404, want mounted v0.9.14 handler (body %s)", tc.path, rec.Body.String())
 		}
 	}
 	if got := hits.Load(); got != 0 {

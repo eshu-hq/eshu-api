@@ -100,6 +100,33 @@ CREATE TABLE public.fact_records (
 	fact_kind TEXT NOT NULL,
 	is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
 	payload JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE public.kubernetes_live_objects_current (
+	cluster_id TEXT NOT NULL,
+	object_id TEXT NOT NULL,
+	scope_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL DEFAULT '',
+	namespace TEXT NOT NULL DEFAULT '',
+	kind TEXT NOT NULL DEFAULT '',
+	api_version TEXT NOT NULL DEFAULT '',
+	name TEXT NOT NULL DEFAULT '',
+	uid TEXT NOT NULL DEFAULT '',
+	service_account TEXT NOT NULL DEFAULT '',
+	node_name TEXT NOT NULL DEFAULT '',
+	pod_phase TEXT NOT NULL DEFAULT '',
+	desired_replicas INTEGER NULL,
+	ready_replicas INTEGER NULL,
+	labels JSONB NOT NULL DEFAULT '{}'::jsonb,
+	image_refs TEXT[] NOT NULL DEFAULT '{}'::text[],
+	hostnames TEXT[] NOT NULL DEFAULT '{}'::text[],
+	lb_hostnames TEXT[] NOT NULL DEFAULT '{}'::text[],
+	argocd_app TEXT NOT NULL DEFAULT '',
+	owning_repo_id TEXT NOT NULL DEFAULT '',
+	workload_id TEXT NOT NULL DEFAULT '',
+	environment TEXT NOT NULL DEFAULT '',
+	node_instance_type TEXT NOT NULL DEFAULT '',
+	observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	PRIMARY KEY (cluster_id, object_id)
 );`)
 	return db
 }
@@ -239,7 +266,7 @@ func TestCorrelationsReadProbeLive(t *testing.T) {
 		}
 	})
 
-	t.Run("all 11 columns and schema USAGE necessity sweep", func(t *testing.T) {
+	t.Run("all 33 columns and schema USAGE necessity sweep", func(t *testing.T) {
 		for _, g := range allGrants {
 			switch g.Kind {
 			case coreserve.AdminMutationObjectSchema:
@@ -275,9 +302,10 @@ func TestCorrelationsReadProbeLive(t *testing.T) {
 	t.Run("role holds no write privilege", func(t *testing.T) {
 		denied := []string{`CREATE TABLE public.corr_probe_denied (i int)`}
 		for table, col := range map[string]string{
-			"fact_records":      "payload",
-			"ingestion_scopes":  "active_generation_id",
-			"scope_generations": "status",
+			"fact_records":                    "payload",
+			"ingestion_scopes":                "active_generation_id",
+			"scope_generations":               "status",
+			"kubernetes_live_objects_current": "name",
 		} {
 			denied = append(denied,
 				`INSERT INTO public.`+table+` DEFAULT VALUES`,

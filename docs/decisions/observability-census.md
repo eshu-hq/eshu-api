@@ -126,3 +126,15 @@ LIMIT $13
 - Hermetic differential parity, `400`/`401`/`403`/`503` denial shapes, zero
   core-origin calls (`http.DefaultTransport` tripwire), and benchmarks:
   `api/correlations_parity_test.go`.
+
+## Note at coreserve v0.9.14 (parent 5bbb7e7a89bd)
+
+The shared correlations mux carries the shared graph runner when
+`ESHU_API_KUBERNETES_COMPUTE` is on and `ESHU_API_GRAPH_READ_*` is set
+(`docs/decisions/kubernetes-census.md`, "Re-census at coreserve v0.9.14").
+`GET /api/v0/observability/coverage/correlations` still reads no graph, and
+an observability-only boot never reads the graph-read config, so this
+lane's `Graph` stays nil. The shared role's census grows by the 22-column
+`kubernetes_live_objects_current` row (4 tables / 33 columns); an
+observability-only deployment must still grant it, because one probe
+judges the whole shared census.

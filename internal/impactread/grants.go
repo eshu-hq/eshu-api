@@ -162,6 +162,18 @@ import (
 //     relationship_generations, resolved_relationships, and
 //     scope_generations as rendered below.
 //
+// Live Kubernetes enrichment (go/coreserve v0.9.14, eshu#12232,
+// eshu#12426): POST impact/resource-investigation and
+// impact/trace-resource-to-code attach live_kubernetes through
+// kubernetes.LiveEnricher.ForGraphTarget
+// (impact/resource_investigation.go attachLiveKubernetes). The graph
+// binder resolves the object keys; the keyed lookup
+// (kubernetes/resources_sql.go BuildLookupLiveObjectsQuery) projects
+// the 20 liveObjectColumns and filters on cluster_id, object_id,
+// and scope_id, all inside the 20: kubernetes_live_objects_current.
+// The v0.9.14 DevSecOps security reads ride the supply-chain lane
+// (eshu-api#841) and are censused in internal/supplyread, not here.
+//
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
@@ -208,6 +220,15 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"generation_id", "scope_id", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "kubernetes_live_objects_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"api_version", "argocd_app", "cluster_id", "desired_replicas", "hostnames",
+			"image_refs", "kind", "labels", "lb_hostnames", "name", "namespace",
+			"node_name", "object_id", "observed_at", "owning_repo_id", "pod_phase",
+			"ready_replicas", "scope_id", "service_account", "workload_id",
+		},
 	},
 }
 
