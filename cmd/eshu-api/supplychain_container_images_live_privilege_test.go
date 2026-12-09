@@ -33,7 +33,7 @@ func requireContainerLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) 
 		// L-IMPACT (the impact authority and readiness SQL reads
 		// them); collector excess past those columns stays denied.
 		`SELECT mode FROM collector_instances`,
-		`SELECT stable_fact_key FROM fact_records`,
+		`SELECT template_dialect FROM content_files`,
 		// Advisory excess past the union stays denied on the
 		// shared role: grants accumulate per leaf, never widen.
 		`SELECT source_count FROM supply_chain_impact_canonical_winners`,
