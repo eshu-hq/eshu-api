@@ -127,6 +127,34 @@ CREATE TABLE public.kubernetes_live_objects_current (
 	node_instance_type TEXT NOT NULL DEFAULT '',
 	observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 	PRIMARY KEY (cluster_id, object_id)
+);
+CREATE TABLE public.observability_assets_current (
+	scope_id TEXT NOT NULL,
+	asset_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL DEFAULT '',
+	fencing_token BIGINT NOT NULL DEFAULT 0,
+	asset_kind TEXT NOT NULL DEFAULT '',
+	provider TEXT NOT NULL DEFAULT '',
+	source_class TEXT NOT NULL DEFAULT '',
+	source_instance_id TEXT NOT NULL DEFAULT '',
+	provider_object_uid TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL DEFAULT '',
+	name TEXT NOT NULL DEFAULT '',
+	folder_title TEXT NOT NULL DEFAULT '',
+	service_name TEXT NOT NULL DEFAULT '',
+	namespace TEXT NOT NULL DEFAULT '',
+	environment TEXT NOT NULL DEFAULT '',
+	cluster_name TEXT NOT NULL DEFAULT '',
+	state TEXT NOT NULL DEFAULT '',
+	severity TEXT NOT NULL DEFAULT '',
+	sanitized_url TEXT NOT NULL DEFAULT '',
+	tags TEXT[] NOT NULL DEFAULT '{}'::text[],
+	datasource_uids TEXT[] NOT NULL DEFAULT '{}'::text[],
+	referenced_metrics TEXT[] NOT NULL DEFAULT '{}'::text[],
+	labels JSONB NOT NULL DEFAULT '{}'::jsonb,
+	metadata_summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+	observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	PRIMARY KEY (scope_id, asset_id)
 );`)
 	return db
 }
@@ -306,6 +334,7 @@ func TestCorrelationsReadProbeLive(t *testing.T) {
 			"ingestion_scopes":                "active_generation_id",
 			"scope_generations":               "status",
 			"kubernetes_live_objects_current": "name",
+			"observability_assets_current":    "title",
 		} {
 			denied = append(denied,
 				`INSERT INTO public.`+table+` DEFAULT VALUES`,

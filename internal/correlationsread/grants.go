@@ -84,6 +84,16 @@ var grants = []coreserve.AdminMutationGrant{
 		},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "observability_assets_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"asset_id", "asset_kind", "cluster_name", "datasource_uids", "environment",
+			"folder_title", "labels", "metadata_summary", "name", "namespace",
+			"observed_at", "provider", "provider_object_uid", "referenced_metrics",
+			"sanitized_url", "scope_id", "service_name", "severity", "source_class",
+			"source_instance_id", "state", "tags", "title",
+		},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"generation_id", "scope_id", "status"},
 	},

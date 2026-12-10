@@ -133,27 +133,28 @@ func TestCorrelationsBootWithoutGraphKeepsTheMuxGraphFree(t *testing.T) {
 	}
 }
 
-// TestCorrelationsBootObservabilityOnlyNeverAsksTheGraph pins the
-// consent boundary: with only the observability flag ON, the shared
-// graph-read credential is never loaded or opened, even when its
-// config is present.
-func TestCorrelationsBootObservabilityOnlyNeverAsksTheGraph(t *testing.T) {
+// TestCorrelationsBootObservabilityOnlyUsesOptionalGraph pins v0.9.18
+// fleet observability graph binding: when only the observability flag is
+// ON, the shared graph-read runtime is loaded if configured (so repo_id,
+// workload_id, and pagerduty_service_id bindings resolve) and degrades
+// cleanly to an untyped nil when unconfigured.
+func TestCorrelationsBootObservabilityOnlyUsesOptionalGraph(t *testing.T) {
 	t.Parallel()
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	env := corrGraphEnv(false, true, graphEnv(nil))
+	env := corrGraphEnv(false, true, nil)
 	graph := newGraphReadRuntime(b, bootEnv(env))
 	var loads atomic.Int32
 	graph.loadConfig = func(func(string) string, string) (graphread.Config, bool, error) {
 		loads.Add(1)
-		return graphread.Config{}, true, nil
+		return graphread.Config{}, false, nil
 	}
 	var h corrGraphHarness
 	if _, missing, _, err := h.resolve(t, b, env, graph); err != nil || len(missing) > 0 {
 		t.Fatalf("resolve missing=%v err=%v", missing, err)
 	}
-	if loads.Load() != 0 || h.graph != nil {
-		t.Fatalf("graph loads = %d, mux graph = %v; want 0 and nil", loads.Load(), h.graph)
+	if loads.Load() != 1 || h.graph != nil {
+		t.Fatalf("graph loads = %d, mux graph = %v; want 1 and nil", loads.Load(), h.graph)
 	}
 }
 

@@ -230,6 +230,36 @@ var grants = []coreserve.AdminMutationGrant{
 			"ready_replicas", "scope_id", "service_account", "workload_id",
 		},
 	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "incidents_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"alert_count", "created_at", "escalation_policy_id", "escalation_policy_name",
+			"incident_id", "incident_number", "incident_updated_at", "observed_at",
+			"provider", "resolved_at", "sanitized_html_url", "scope_id", "service_id",
+			"service_name", "severity", "status", "team_ids", "team_names", "title",
+			"triggered_by_rule", "triggering_alerts", "urgency",
+		},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "observability_assets_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"asset_id", "asset_kind", "cluster_name", "datasource_uids", "environment",
+			"folder_title", "labels", "metadata_summary", "name", "namespace",
+			"observed_at", "provider", "provider_object_uid", "referenced_metrics",
+			"sanitized_url", "scope_id", "service_name", "severity", "source_class",
+			"source_instance_id", "state", "tags", "title",
+		},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "pagerduty_entities_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"description", "entity_id", "entity_kind", "escalation_policy_id",
+			"escalation_policy_name", "metadata_summary", "name", "observed_at",
+			"provider", "sanitized_html_url", "scope_id", "service_id", "service_name",
+			"service_type", "supporting_service_id", "team_ids", "team_names",
+			"vendor_id", "vendor_name",
+		},
+	},
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on

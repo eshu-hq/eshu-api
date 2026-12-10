@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package incidentread
+
+const liveFleetSchemaDDL = `
+CREATE TABLE public.observability_assets_current (
+	scope_id TEXT NOT NULL,
+	asset_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL DEFAULT '',
+	fencing_token BIGINT NOT NULL DEFAULT 0,
+	asset_kind TEXT NOT NULL DEFAULT '',
+	provider TEXT NOT NULL DEFAULT '',
+	source_class TEXT NOT NULL DEFAULT '',
+	source_instance_id TEXT NOT NULL DEFAULT '',
+	provider_object_uid TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL DEFAULT '',
+	name TEXT NOT NULL DEFAULT '',
+	folder_title TEXT NOT NULL DEFAULT '',
+	service_name TEXT NOT NULL DEFAULT '',
+	namespace TEXT NOT NULL DEFAULT '',
+	environment TEXT NOT NULL DEFAULT '',
+	cluster_name TEXT NOT NULL DEFAULT '',
+	state TEXT NOT NULL DEFAULT '',
+	severity TEXT NOT NULL DEFAULT '',
+	sanitized_url TEXT NOT NULL DEFAULT '',
+	tags TEXT[] NOT NULL DEFAULT '{}'::text[],
+	datasource_uids TEXT[] NOT NULL DEFAULT '{}'::text[],
+	referenced_metrics TEXT[] NOT NULL DEFAULT '{}'::text[],
+	labels JSONB NOT NULL DEFAULT '{}'::jsonb,
+	metadata_summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+	observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	PRIMARY KEY (scope_id, asset_id)
+);
+CREATE TABLE public.pagerduty_entities_current (
+	scope_id TEXT NOT NULL,
+	entity_kind TEXT NOT NULL,
+	entity_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL DEFAULT '',
+	fencing_token BIGINT NOT NULL DEFAULT 0,
+	provider TEXT NOT NULL DEFAULT 'pagerduty',
+	name TEXT NOT NULL DEFAULT '',
+	description TEXT NOT NULL DEFAULT '',
+	service_id TEXT NOT NULL DEFAULT '',
+	service_name TEXT NOT NULL DEFAULT '',
+	escalation_policy_id TEXT NOT NULL DEFAULT '',
+	escalation_policy_name TEXT NOT NULL DEFAULT '',
+	vendor_id TEXT NOT NULL DEFAULT '',
+	vendor_name TEXT NOT NULL DEFAULT '',
+	service_type TEXT NOT NULL DEFAULT '',
+	supporting_service_id TEXT NOT NULL DEFAULT '',
+	team_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+	team_names TEXT[] NOT NULL DEFAULT '{}'::text[],
+	sanitized_html_url TEXT NOT NULL DEFAULT '',
+	metadata_summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+	observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	PRIMARY KEY (scope_id, entity_kind, entity_id)
+);
+CREATE TABLE public.incidents_current (
+	scope_id TEXT NOT NULL,
+	provider TEXT NOT NULL,
+	incident_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL DEFAULT '',
+	fencing_token BIGINT NOT NULL DEFAULT 0,
+	incident_number TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT '',
+	severity TEXT NOT NULL DEFAULT '',
+	urgency TEXT NOT NULL DEFAULT '',
+	service_id TEXT NOT NULL DEFAULT '',
+	service_name TEXT NOT NULL DEFAULT '',
+	escalation_policy_id TEXT NOT NULL DEFAULT '',
+	escalation_policy_name TEXT NOT NULL DEFAULT '',
+	team_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+	team_names TEXT[] NOT NULL DEFAULT '{}'::text[],
+	alert_count INTEGER NOT NULL DEFAULT 0,
+	triggered_by_rule TEXT NOT NULL DEFAULT '',
+	sanitized_html_url TEXT NOT NULL DEFAULT '',
+	triggering_alerts JSONB NOT NULL DEFAULT '[]'::jsonb,
+	created_at TIMESTAMPTZ NULL,
+	incident_updated_at TIMESTAMPTZ NULL,
+	resolved_at TIMESTAMPTZ NULL,
+	observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	PRIMARY KEY (scope_id, provider, incident_id)
+);
+`

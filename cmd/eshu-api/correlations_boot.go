@@ -223,26 +223,32 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 // matters: core's NewGraphReaders tests graph == nil, and a boxed nil
 // runner would pass that check and panic on the first topology read.
 func (rt *correlationsLaneRuntime) kubernetesGraph() (coreserve.GraphQuery, error) {
-	if !api.WaveComputeEnabled(api.WaveLaneKubernetes, rt.getenv) {
+	k8sOn := api.WaveComputeEnabled(api.WaveLaneKubernetes, rt.getenv)
+	obsOn := api.WaveComputeEnabled(api.WaveLaneObservability, rt.getenv)
+	if !k8sOn && !obsOn {
 		return nil, nil
+	}
+	flag := api.KubernetesComputeEnvVar
+	if !k8sOn {
+		flag = api.ObservabilityComputeEnvVar
 	}
 	_, enabled, err := rt.graph.load()
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: kubernetes compute (%s): %w", api.KubernetesComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: correlations compute (%s): %w", flag, err)
 	}
 	var runner *graphread.QueryRunner
 	if enabled {
 		source, err := rt.graph.open()
 		if err != nil {
-			return nil, fmt.Errorf("eshu-api: kubernetes compute (%s): %w", api.KubernetesComputeEnvVar, err)
+			return nil, fmt.Errorf("eshu-api: correlations compute (%s): %w", flag, err)
 		}
 		if source != nil {
 			runner = source.QueryRunner().WithSpanName(kubernetesGraphSpanName)
 		}
 	}
 	if runner == nil {
-		rt.log.Warn("kubernetes graph reads are unconfigured; topology and repo_id filters on resources and resources/summary answer 503",
-			"flag", api.KubernetesComputeEnvVar,
+		rt.log.Warn("kubernetes graph reads are unconfigured; topology and graph-bound filters answer 503",
+			"flag", flag,
 			"missing", "graph read ("+graphread.EnvURI+")")
 		return nil, nil
 	}
