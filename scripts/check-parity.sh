@@ -70,11 +70,11 @@ trap 'rm -rf "$tmpdir"' EXIT
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
 # github.com/eshu-hq/eshu/go/coreserve v0.9.18 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.15 on parent ea3186af0e61 with
-# 504 migrations (+4 over v0.9.15: 476-479), carrying runtime-context/
-# EPSS partial indexes (#12445/#12447), stamped cloud resource summary
-# owner liveness (#12438/#12443), and posture Postgres aggregate
-# optimizations (#12415/#12449);
+# mounts, no replace (re-pinned from v0.9.17 on parent ea3186af0e61 with
+# 506 migrations (+2 over v0.9.17: concurrent indexes 480-481), carrying
+# Neo4j observability & PagerDuty topology materialization (#12236/#12452)
+# and 7 fleet observability & PagerDuty HTTP/MCP endpoints + parallel
+# enrichers (#12237/#12466);
 # coreserve_want below
 # holds the pinned version).
 # Everything else under

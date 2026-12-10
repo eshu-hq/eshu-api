@@ -123,7 +123,7 @@ func TestCorrelationsBootWithoutGraphKeepsTheMuxGraphFree(t *testing.T) {
 			if h.graph != nil {
 				t.Fatalf("mux graph = %#v, want an untyped nil", h.graph)
 			}
-			if !strings.Contains(logs, "kubernetes graph reads are unconfigured") || !strings.Contains(logs, graphread.EnvURI) {
+			if !strings.Contains(logs, "correlations graph reads are unconfigured") || !strings.Contains(logs, graphread.EnvURI) {
 				t.Fatalf("logs = %s, want the degraded-graph warning naming %s", logs, graphread.EnvURI)
 			}
 			if got := countClosersNamed(b, graphReadPoolCloser); got != 0 {

@@ -85,9 +85,11 @@ func newIncidentReaderRuntime(deps waveLaneBootDeps) *incidentReaderRuntime {
 	}
 }
 
-// wireIncidentCompute wires GET /api/v0/incidents/{incident_id}/context (and its
-// /api/v1 alias) when ESHU_API_INCIDENT_COMPUTE is on. It is invoked only when
-// the flag is enabled, so flag-OFF leaves DSNs unread and opens no pool.
+// wireIncidentCompute wires GET /api/v0/incidents/{incident_id}/context plus
+// the v0.9.18 fleet incident & PagerDuty routes (/incidents, /incidents/services,
+// /incidents/escalation-policies, /incidents/oncall, and their /api/v1 aliases)
+// when ESHU_API_INCIDENT_COMPUTE is on. It is invoked only when the flag is
+// enabled, so flag-OFF leaves DSNs and graph config unread and opens no pool.
 func wireIncidentCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	return newIncidentReaderRuntime(deps).wire()
 }
@@ -192,6 +194,11 @@ func (rt *incidentReaderRuntime) incidentGraph() (coreserve.GraphQuery, error) {
 		}
 	}
 	if runner == nil {
+		if rt.log != nil {
+			rt.log.Warn("incident graph reads are unconfigured; graph-bound filters and graph enrichments degrade",
+				"flag", api.IncidentComputeEnvVar,
+				"missing", "graph read ("+graphread.EnvURI+")")
+		}
 		return nil, nil
 	}
 	return runner, nil
