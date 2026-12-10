@@ -13,13 +13,13 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 143 core files the Grants
+// pinnedCensusSources pins, by sha256, the 144 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
 // 21 L-ADV files, the 12 L-CIMG files under their own comment
-// below, the 77 L-IMPACT files under theirs, the 8 L-SBOM files
+// below, the 78 L-IMPACT files under theirs, the 8 L-SBOM files
 // under theirs, and the 25 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261210013224-a785f747707b, coreserve v0.9.15): the store
+// v0.0.0-20261210041316-9aec6fe87b03, coreserve v0.9.15): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -120,21 +120,22 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/impact/readiness.go":                                                     "7c69b2b310a982a91e2689b9fd78f2064ae3d97b2324623eeeef0fa2e8ad7b45",
 	"internal/query/supply/chain/impact/readiness_package_consumption_query.go":                           "572632bca8fb87db3aa32b51359d5a2c060bd0ec2e21ba39648acc66d7cd97c8",
 	"internal/query/supply/chain/impact/readiness_postgres.go":                                            "c950ae2cfc8a3ef664e71536a93ac3457285fd61f5e95132450df5ef723285d3",
-	"internal/query/supply/chain/impact/readiness_postgres_query.go":                                      "c3816a41b72e3beb9b676422739eb2a39573f9228333a3a5b1b4b769125fafa0",
+	"internal/query/supply/chain/impact/readiness_postgres_query.go":                                      "69fae206e8d45f949f3d3fbfc2b671f02fff649c8262366f7529adc617230963",
 	"internal/query/supply/chain/impact/readiness_postgres_query_ghsa_window.go":                          "1f66a233c0735e2365c792c5fd80188fed994edc567fff4b5d10911f7c7d6327",
 	"internal/query/supply/chain/impact/readiness_postgres_query_nvd_window.go":                           "b3a1ca3973c6d3e1e5ff51e886b3852c4210e75ffdc37e77f45b1780e7a7969f",
 	"internal/query/supply/chain/impact/readiness_postgres_query_release.go":                              "44377b6e40b63fd39f380bb851977722eec7d74d62b4f65fcf6222adcd735eca",
-	"internal/query/supply/chain/impact/readiness_postgres_query_select.go":                               "4caa60ccd0e5f6346d15dbfd898df5a328c63f2505e1efdb1a3d6b41c954ff04",
+	"internal/query/supply/chain/impact/readiness_postgres_query_select.go":                               "b65cd67b51a9508c26b58b667526a766fb42c67b78682a714ea98307e9f095d0",
 	"internal/query/supply/chain/impact/readiness_postgres_query_source.go":                               "4408c25339f6c2f44381ba677fca718f0207e0569299ad775f1b5ca9d8bfe95b",
 	"internal/query/supply/chain/impact/readiness_postgres_query_source_scantier.go":                      "4483a13cba7ea2f0ae1dfc8ea6283b23d71c4c77356be46273e156b3ecb4eff2",
 	"internal/query/supply/chain/impact/readiness_postgres_query_targets.go":                              "39eb2b74d2ebd7f15e7012e98acfa3611b1e88559ca8c0ffce7ef0854a5f2861",
 	"internal/query/supply/chain/impact/readiness_scanner_authorization.go":                               "7e365493b9d7f1ec7da90a58be1456183cdc90b3512c2bf80b7f12408c0cfaba",
 	"internal/query/supply/chain/impact/readiness_target_ownership.go":                                    "5762b27264de64c141c507ce8a71bad2d0e832b7d30e2ac52ae6ce622cd815ea",
 	"internal/query/supply/chain/impact/readiness_target_resolution.go":                                   "fe421b1a828aaced8a5b25618fb368d0cc64ba8d053c085c18b50e77972720f5",
-	"internal/query/supply/chain/impact/runtime_context_store.go":                                         "bbb2d72d13cd08f6f49adcb68fa8283553bfcfbfcfc8d3b04294653f1fc4e99d",
+	"internal/query/supply/chain/impact/runtime_context_arms_sql.go":                                      "4aa3ec55e11e140eeb088a4b207c1370a8a00bc04be57da0a8412ad5157f8688",
+	"internal/query/supply/chain/impact/runtime_context_store.go":                                         "2546dcab6d7fe75fb4b419b29bd6e61726dd2d42c7432482725c8644e4925bef",
 	"internal/query/supply/chain/impact/runtime_environment_store.go":                                     "d57dba84202af736d74e130486cb5a62f1e1d4ee405305f0dc10c0400cfaaf67",
 	"internal/query/supply/chain/impact/runtime_filter_sql.go":                                            "bf52aa9c619faeeec5f8f3afc99da9752130ca8f4cd5153849cfe0f3412c6929",
-	"internal/query/supply/chain/impact/runtime_repository_sql.go":                                        "bfa827b56bc05d236153c4216ea2ebb79f7d2466aa740ee0da05aaa18d36f283",
+	"internal/query/supply/chain/impact/runtime_repository_sql.go":                                        "39b59995aa2ec84a571279bca71f2ee5efa9873eb8b8485a8ce942948e5a5265",
 	"internal/query/supply/chain/impact/scanner_filters.go":                                               "6b59e19bb7cc13514b43b29663dd00d8fb9bece43566cf9690ae1a7e7442e4bf",
 	"internal/query/supply/chain/impact/supplement_sql.go":                                                "c0e00d80d28337f11671f757f1dfcaec94b5595c6b12721eced9e3f6d8945d0a",
 	"internal/query/supply/chain/impact/suppression_split_sql.go":                                         "b892e4b374485ebd37b80de3567af28340311dd2b8e945051a91d203887e03cd",
