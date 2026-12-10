@@ -9,15 +9,16 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the least-privilege 5-table grant manifest of the shared cloud
+// grants is the least-privilege 6-table grant manifest of the shared cloud
 // reader role (epic eshu-hq/eshu-api#69), censused from every Postgres
 // statement executed behind:
 //
 //   - GET /api/v0/cloud/inventory (#202):
 //     fact_records, ingestion_scopes, and scope_generations.
 //   - GET /api/v0/cloud/resources (#203) and GET /api/v0/cloud/resources/summary:
-//     graph_node_owner (uid, winning_row), fact_records, ingestion_scopes,
-//     and scope_generations.
+//     graph_node_owner (uid, winning_row), graph_node_owner_backfill_state
+//     (backfill_key, #12438 stamped summary gate), fact_records,
+//     ingestion_scopes, and scope_generations.
 //   - GET /api/v0/cloud/dns-records (#12224):
 //     dns_records_current (all 20 columns), ingestion_scopes (adding status),
 //     and scope_generations.
@@ -55,6 +56,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "graph_node_owner", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"uid", "winning_row"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "graph_node_owner_backfill_state", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"backfill_key"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,

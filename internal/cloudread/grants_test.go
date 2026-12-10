@@ -12,8 +12,8 @@ import (
 
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	gs := Grants()
-	if len(gs) != 6 {
-		t.Fatalf("Grants len = %d, want 6 (1 schema + 5 tables)", len(gs))
+	if len(gs) != 7 {
+		t.Fatalf("Grants len = %d, want 7 (1 schema + 6 tables)", len(gs))
 	}
 	var rendered []string
 	totalCols := 0
@@ -43,13 +43,14 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 47 {
-		t.Fatalf("total census columns = %d, want 47", totalCols)
+	if totalCols != 48 {
+		t.Fatalf("total census columns = %d, want 48", totalCols)
 	}
 	want := []string{
 		`GRANT SELECT ("account_id", "alias_target_dns_name", "alias_target_hosted_zone_id", "generation_id", "hosted_zone_id", "hosted_zone_name", "is_fingerprinted", "normalized_record_name", "owning_repo_id", "provider", "record_name", "record_type", "record_uid", "region", "scope_id", "target_cloud_resource_uid", "targets", "ttl", "updated_at", "zone_cloud_resource_uid") ON TABLE "public"."dns_records_current" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("uid", "winning_row") ON TABLE "public"."graph_node_owner" TO "eshu_api_cloud_read"`,
+		`GRANT SELECT ("backfill_key") ON TABLE "public"."graph_node_owner_backfill_state" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("active_generation_id", "scope_id", "scope_kind", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_cloud_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_cloud_read"`,

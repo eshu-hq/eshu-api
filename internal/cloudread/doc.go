@@ -21,9 +21,10 @@
 //     (poolbudget.CloudReadDefaultMaxConns = 2; full 26-consumer default
 //     demand 79 <= 124 per replica, 45 spare on 1+1 replicas).
 //   - Least privilege: Grants() lists USAGE on public plus column-level
-//     SELECT across exactly 5 tables (47 columns total: dns_records_current 20,
-//     fact_records 17, graph_node_owner 2, ingestion_scopes 5,
-//     scope_generations 3; zero views, zero functions, zero write privileges).
+//     SELECT across exactly 6 tables (48 columns total: dns_records_current 20,
+//     fact_records 17, graph_node_owner 2, graph_node_owner_backfill_state 1,
+//     ingestion_scopes 5, scope_generations 3; zero views, zero functions,
+//     zero write privileges).
 //   - Telemetry: pool metrics label "cloud_read", store read span name
 //     "cloud read", connect-failure counter keyed by closed
 //     adminwrite.ConnectReason without echoing DSN text.

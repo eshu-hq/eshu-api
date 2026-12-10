@@ -13,66 +13,67 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 53 core files under
-// github.com/eshu-hq/eshu/go v0.0.0-20261210041316-9aec6fe87b03
-// (parent of coreserve v0.9.15) that the Grants census rests on.
-// pinnedCoreserveSources pins coreserve v0.9.15's own wiring file. Any
+// pinnedCensusSources pins, by sha256, the 54 core files under
+// github.com/eshu-hq/eshu/go v0.0.0-20261210074907-f53e709c884c
+// (parent of coreserve v0.9.17) that the Grants census rests on.
+// pinnedCoreserveSources pins coreserve v0.9.17's own wiring file. Any
 // edit to a pinned file or any module bump fails this test until the
 // census is retaken.
 var pinnedCensusSources = map[string]string{
-	"internal/query/entity/handler.go":                                                            "0758d13980435fa3ee064f963d92771a315147c381273faa76a56e37efedb290",
-	"internal/query/entity/service_api_surface_endpoints.go":                                      "0f17e6b0e1bc0faecea773700ecdb22d2b75385d53df10fbb73bc203844387dc",
-	"internal/query/entity/service_context_handler.go":                                            "9d29b04a836388c4b96fbfd5556a8b8a09823cbaf7c78ddbea2553a8579cdad9",
-	"internal/query/entity/service_downstream_consumers.go":                                       "7a935005b1826fe53211cc48923888d12aab80994d3965a869a11958e1aa902a",
-	"internal/query/entity/service_story_handler.go":                                              "c7d0e8bc9b7c5c6db72312483585d4d2ebc2209ca132337619f30850e3404852",
-	"internal/query/entity/service_story_seam.go":                                                 "3648b4c89152935427ec84880244c439aabb09f48a37e72d1adabb421001e412",
-	"internal/query/entity/service_story_supply_chain.go":                                         "bbee0475485631c55d9f76f87b6a74fdd3094e9791f60259a72663d7d74b0902",
-	"internal/query/entity/service_workload_resolution.go":                                        "5503e3a6f407d115a3db75a652626cde56f68de46543369ab6e4cb022cd60252",
-	"internal/query/entity/workload_context.go":                                                   "7f262b18b00f7c1df891f0d7236d47bf5dc2b12274cd65cbbb58fe567bd08f61",
-	"internal/query/service/query_enrichment.go":                                                  "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
-	"internal/query/service/downstream_consumers_list.go":                                         "3d535af3fa1b1200f41f8f849ac57e1b4e1a1c682740b9637b73e26a14493cea",
-	"internal/query/service/deployment_evidence.go":                                               "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
-	"internal/query/service/story_target_support_reads.go":                                        "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
-	"internal/query/service/story_supply_chain_scope.go":                                          "e91e34e45fab7d0adbeb54301d3cf4b7189d4267a722de7dedba5a45ac5182d8",
-	"internal/query/service_story_target_support.go":                                              "81264d29a3c31cd0d6e29608d9c74e6c5ab1ed514d1c511ebf8f0c4572978321",
-	"internal/query/service_story_target_support_source_only.go":                                  "f0ef493e9b4ac8d3018bdb8416ade7ca17736681cc6c4dd2ff8b303736b5fc6c",
-	"internal/query/support/jira_issue_link.go":                                                   "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
-	"internal/query/support/routing.go":                                                           "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
-	"internal/query/cicd/run_correlations.go":                                                     "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
-	"internal/query/container_image_identities.go":                                                "0967fdc5fb7f4b6ce2e0390273ba2c65aec294d86d7fc0e5ae8172f67d0254bb",
-	"internal/query/container_image_identity_v3_sql.go":                                           "be2fecb901625aa17e643c257b3fc0a2b5d4e719acd7ac3aeab564df27539f44",
-	"internal/query/container_image_candidate_explanation.go":                                     "47552374bb2ed8bac0f45987a9cfd6bd76c36cb1b27bfadac7c2754ebd99b160",
-	"internal/query/sbom_attestation_attachments.go":                                              "cb4f0112f5d94d04c6429a869aad85e4f556c82216e93e26f7ed5306bdc25911",
-	"internal/query/documentation_read_model.go":                                                  "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
-	"internal/query/documentation_target_read_model.go":                                           "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
-	"internal/query/documentation_source_only.go":                                                 "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
-	"internal/query/documentation_facts.go":                                                       "9d0981ca47cb1d4811bf0621021ca08e05f4a621b20cf5db89759e8730a5fef3",
-	"internal/query/content_reader.go":                                                            "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
-	"internal/query/content_reader_by_type.go":                                                    "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
-	"internal/query/content_reader_framework_routes.go":                                           "e1d237a58996dba30366950ebf4bd2c5d6670d0826178c369704ecfa7fb493f5",
-	"internal/query/content_reader_language.go":                                                   "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
-	"internal/query/content_reader_names.go":                                                      "1ea89539afa3139deb99d381b68304f20982b03f61fe796a8e0c087ff07b38cc",
-	"internal/query/content_reader_repository_catalog.go":                                         "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
-	"internal/query/repository_read_model_summary.go":                                             "8ae0ec7525fca8a33ab14d038fcc4d36dffb0068776b7561c6eb455e10760d01",
-	"internal/query/repository_deployment_evidence_read_model.go":                                 "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
-	"internal/query/impact/deployment/consumer_search.go":                                         "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
-	"internal/content/artifacts/statements.go":                                                    "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
-	"internal/query/serve_router.go":                                                              "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
-	"internal/serviceintelhttp/doc.go":                                                            "d8087faa35d524ac1446d45056532ffa6c81ec90f634bd37cc0e5d82c4762ab8",
-	"internal/serviceintelhttp/handler.go":                                                        "0f82239646e7bec638e7a3028fdfef7df136f064ae6eaf22a54f7dba50f0f178",
-	"internal/serviceintelhttp/incident_source.go":                                                "92b1ce159dc4207d0a45bc09bdca91d9fc63af6fc3bc53cd417857087ef3acbd",
-	"internal/serviceintelhttp/read_admission.go":                                                 "eff5dfdb56529df5b1ef8e9d1ee59bdd9c204cc19d057d7a60234ef306acb539",
-	"internal/serviceintelhttp/supply_chain_source.go":                                            "c18c25e417e8066706e926875e5727710a6d0bfcaedf30aecef954d5675d1256",
-	"internal/storage/postgres/service_catalog_id_resolver.go":                                    "69ee6977e496ac839b19a6afa4acd872314a29532b9feecc05f08578abaebe9d",
-	"internal/storage/postgres/service_incident_evidence_loader.go":                               "70492fa1a3623a08d8cb88ee04236cd2d7cbb5a8976346341e5a6a3c849ac592",
-	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                  "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
-	"internal/storage/postgres/migrations/092a_container_image_identity_support_current_view.sql": "011766e601f76cfd23d5c0ed765b72f416faff748bd252478ca26edf7d0cd5bd",
-	"internal/query/kubernetes/enrich.go":                                                         "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
-	"internal/query/kubernetes/enrich_target.go":                                                  "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
-	"internal/query/kubernetes/graph_grant.go":                                                    "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
-	"internal/query/kubernetes/resources_sql.go":                                                  "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
-	"internal/query/kubernetes/resources_store.go":                                                "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
-	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql":                "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
+	"internal/query/entity/handler.go":                                                                           "0758d13980435fa3ee064f963d92771a315147c381273faa76a56e37efedb290",
+	"internal/query/entity/service_api_surface_endpoints.go":                                                     "0f17e6b0e1bc0faecea773700ecdb22d2b75385d53df10fbb73bc203844387dc",
+	"internal/query/entity/service_context_handler.go":                                                           "9d29b04a836388c4b96fbfd5556a8b8a09823cbaf7c78ddbea2553a8579cdad9",
+	"internal/query/entity/service_downstream_consumers.go":                                                      "7a935005b1826fe53211cc48923888d12aab80994d3965a869a11958e1aa902a",
+	"internal/query/entity/service_story_handler.go":                                                             "c7d0e8bc9b7c5c6db72312483585d4d2ebc2209ca132337619f30850e3404852",
+	"internal/query/entity/service_story_seam.go":                                                                "3648b4c89152935427ec84880244c439aabb09f48a37e72d1adabb421001e412",
+	"internal/query/entity/service_story_supply_chain.go":                                                        "bbee0475485631c55d9f76f87b6a74fdd3094e9791f60259a72663d7d74b0902",
+	"internal/query/entity/service_workload_resolution.go":                                                       "5503e3a6f407d115a3db75a652626cde56f68de46543369ab6e4cb022cd60252",
+	"internal/query/entity/workload_context.go":                                                                  "7f262b18b00f7c1df891f0d7236d47bf5dc2b12274cd65cbbb58fe567bd08f61",
+	"internal/query/service/query_enrichment.go":                                                                 "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
+	"internal/query/service/downstream_consumers_list.go":                                                        "3d535af3fa1b1200f41f8f849ac57e1b4e1a1c682740b9637b73e26a14493cea",
+	"internal/query/service/deployment_evidence.go":                                                              "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
+	"internal/query/service/story_target_support_reads.go":                                                       "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
+	"internal/query/service/story_supply_chain_scope.go":                                                         "e91e34e45fab7d0adbeb54301d3cf4b7189d4267a722de7dedba5a45ac5182d8",
+	"internal/query/service_story_target_support.go":                                                             "81264d29a3c31cd0d6e29608d9c74e6c5ab1ed514d1c511ebf8f0c4572978321",
+	"internal/query/service_story_target_support_source_only.go":                                                 "f0ef493e9b4ac8d3018bdb8416ade7ca17736681cc6c4dd2ff8b303736b5fc6c",
+	"internal/query/support/jira_issue_link.go":                                                                  "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
+	"internal/query/support/routing.go":                                                                          "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
+	"internal/query/cicd/run_correlations.go":                                                                    "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
+	"internal/query/container_image_identities.go":                                                               "0967fdc5fb7f4b6ce2e0390273ba2c65aec294d86d7fc0e5ae8172f67d0254bb",
+	"internal/query/container_image_identity_v3_sql.go":                                                          "6aa904be53441bb494e8e54d26489e56abd8707a3dbe91365654f2f23d79692b",
+	"internal/query/container_image_candidate_explanation.go":                                                    "47552374bb2ed8bac0f45987a9cfd6bd76c36cb1b27bfadac7c2754ebd99b160",
+	"internal/query/sbom_attestation_attachments.go":                                                             "cb4f0112f5d94d04c6429a869aad85e4f556c82216e93e26f7ed5306bdc25911",
+	"internal/query/documentation_read_model.go":                                                                 "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
+	"internal/query/documentation_target_read_model.go":                                                          "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
+	"internal/query/documentation_source_only.go":                                                                "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
+	"internal/query/documentation_facts.go":                                                                      "9d0981ca47cb1d4811bf0621021ca08e05f4a621b20cf5db89759e8730a5fef3",
+	"internal/query/content_reader.go":                                                                           "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
+	"internal/query/content_reader_by_type.go":                                                                   "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
+	"internal/query/content_reader_framework_routes.go":                                                          "e1d237a58996dba30366950ebf4bd2c5d6670d0826178c369704ecfa7fb493f5",
+	"internal/query/content_reader_language.go":                                                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
+	"internal/query/content_reader_names.go":                                                                     "1ea89539afa3139deb99d381b68304f20982b03f61fe796a8e0c087ff07b38cc",
+	"internal/query/content_reader_repository_catalog.go":                                                        "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/query/repository_read_model_summary.go":                                                            "8ae0ec7525fca8a33ab14d038fcc4d36dffb0068776b7561c6eb455e10760d01",
+	"internal/query/repository_deployment_evidence_read_model.go":                                                "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
+	"internal/query/impact/deployment/consumer_search.go":                                                        "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
+	"internal/content/artifacts/statements.go":                                                                   "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
+	"internal/query/serve_router.go":                                                                             "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
+	"internal/serviceintelhttp/doc.go":                                                                           "d8087faa35d524ac1446d45056532ffa6c81ec90f634bd37cc0e5d82c4762ab8",
+	"internal/serviceintelhttp/handler.go":                                                                       "0f82239646e7bec638e7a3028fdfef7df136f064ae6eaf22a54f7dba50f0f178",
+	"internal/serviceintelhttp/incident_source.go":                                                               "92b1ce159dc4207d0a45bc09bdca91d9fc63af6fc3bc53cd417857087ef3acbd",
+	"internal/serviceintelhttp/read_admission.go":                                                                "eff5dfdb56529df5b1ef8e9d1ee59bdd9c204cc19d057d7a60234ef306acb539",
+	"internal/serviceintelhttp/supply_chain_source.go":                                                           "c18c25e417e8066706e926875e5727710a6d0bfcaedf30aecef954d5675d1256",
+	"internal/storage/postgres/service_catalog_id_resolver.go":                                                   "69ee6977e496ac839b19a6afa4acd872314a29532b9feecc05f08578abaebe9d",
+	"internal/storage/postgres/service_incident_evidence_loader.go":                                              "70492fa1a3623a08d8cb88ee04236cd2d7cbb5a8976346341e5a6a3c849ac592",
+	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                                 "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
+	"internal/storage/postgres/migrations/092a_container_image_identity_support_current_view.sql":                "011766e601f76cfd23d5c0ed765b72f416faff748bd252478ca26edf7d0cd5bd",
+	"internal/storage/postgres/migrations/478_container_image_identity_current_supports_legacy_materialized.sql": "d0a4bd4b0353289d5aef0b547eb7281a13aba3929b7d8c8f61b888bc6f8b8631",
+	"internal/query/kubernetes/enrich.go":                                                                        "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
+	"internal/query/kubernetes/enrich_target.go":                                                                 "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
+	"internal/query/kubernetes/graph_grant.go":                                                                   "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
+	"internal/query/kubernetes/resources_sql.go":                                                                 "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
+	"internal/query/kubernetes/resources_store.go":                                                               "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql":                               "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
 }
 
 var pinnedCoreserveSources = map[string]string{
@@ -80,14 +81,14 @@ var pinnedCoreserveSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261210041316-9aec6fe87b03"
-	pinnedCoreserveVersion = "v0.9.15"
+	pinnedParentVersion    = "v0.0.0-20261210074907-f53e709c884c"
+	pinnedCoreserveVersion = "v0.9.17"
 )
 
 func TestPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 53 {
-		t.Fatalf("pinnedCensusSources has %d files, want 53", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 54 {
+		t.Fatalf("pinnedCensusSources has %d files, want 54", len(pinnedCensusSources))
 	}
 	if len(pinnedCoreserveSources) != 1 {
 		t.Fatalf("pinnedCoreserveSources has %d files, want 1", len(pinnedCoreserveSources))
