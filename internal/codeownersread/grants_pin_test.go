@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 15 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261209170812-5bbb7e7a89bd,
-// coreserve v0.9.14): the service-catalog correlation SQL
+// (github.com/eshu-hq/eshu/go v0.0.0-20261210013224-a785f747707b,
+// coreserve v0.9.15): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery), every non-test source of
 // internal/query/codeowners, the router and adapter wiring
 // (serve_router.go, serve_adapters_core.go, serve_adapters_data.go),
@@ -54,8 +54,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
-	pinnedCoreserveVersion = "v0.9.14"
+	pinnedParentVersion    = "v0.0.0-20261210013224-a785f747707b"
+	pinnedCoreserveVersion = "v0.9.15"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

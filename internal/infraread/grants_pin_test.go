@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and infra route dispatch (#235, #236, #428, #429) rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261209170812-5bbb7e7a89bd
-// (coreserve v0.9.14).
+// github.com/eshu-hq/eshu/go v0.0.0-20261210013224-a785f747707b
+// (coreserve v0.9.15).
 var pinnedCensusSources = map[string]string{
 	"internal/query/infra.go":                                              "20a04190f6b4b79222849ca80341beaf6d07609712382cd05b2666ea517a4751",
 	"internal/query/infra_relationship_filter.go":                          "5ff2bb841ccb932b19a4fdb3c9a2dcdc84f9054b13675241114440aab108df04",
@@ -57,8 +57,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
-	pinnedCoreserveVersion = "v0.9.14"
+	pinnedParentVersion    = "v0.0.0-20261210013224-a785f747707b"
+	pinnedCoreserveVersion = "v0.9.15"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
