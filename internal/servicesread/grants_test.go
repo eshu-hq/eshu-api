@@ -18,8 +18,8 @@ import (
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	t.Parallel()
 	got := Grants()
-	if len(got) != 15 {
-		t.Fatalf("Grants len = %d, want 15 (1 schema + 14 relations)", len(got))
+	if len(got) != 18 {
+		t.Fatalf("Grants len = %d, want 18 (1 schema + 17 relations)", len(got))
 	}
 	seenTables := map[string]bool{}
 	totalCols := 0
@@ -62,11 +62,11 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 			t.Fatalf("grant %+v does not render: %v", g, err)
 		}
 	}
-	// 136 through v0.9.13 plus the 20 kubernetes_live_objects_current
-	// liveObjectColumns the v0.9.14 service-story live enrichment
-	// reads (entity/service_story_seam.go, kubernetes/resources_sql.go).
-	if totalCols != 156 {
-		t.Errorf("total column grants = %d, want 156", totalCols)
+	// 156 through v0.9.18 plus the 64 columns across incidents_current (22),
+	// observability_assets_current (23), and pagerduty_entities_current (19)
+	// read by v0.9.18 service-story enrichment (#12237).
+	if totalCols != 220 {
+		t.Errorf("total column grants = %d, want 220", totalCols)
 	}
 	wantTables := []string{
 		"container_image_identity_current_supports",
@@ -77,8 +77,11 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		"content_files",
 		"content_substring_index_state",
 		"fact_records",
+		"incidents_current",
 		"ingestion_scopes",
 		"kubernetes_live_objects_current",
+		"observability_assets_current",
+		"pagerduty_entities_current",
 		"relationship_generations",
 		"resolved_relationships",
 		"scope_generations",

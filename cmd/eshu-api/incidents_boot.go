@@ -17,6 +17,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/incidentread"
 )
 
@@ -28,6 +29,8 @@ const (
 	incidentReadPoolCloser = "incident_read_pool"
 	incidentProbeRole      = "incident reader"
 	incidentQueryProfile   = coreserve.QueryProfile("production")
+	incidentGraphSpanName  = "incident graph read"
+	incidentGraphBackend   = coreserve.GraphBackendNeo4j
 )
 
 type incidentMuxConfig struct {
@@ -35,6 +38,7 @@ type incidentMuxConfig struct {
 	getenv      func(string) string
 	apiKey      string
 	db          *sql.DB
+	graph       coreserve.GraphQuery
 	instruments *coreserve.Instruments
 	log         *slog.Logger
 }
@@ -45,6 +49,7 @@ type incidentReaderRuntime struct {
 	unified        *unifiedAuthBoot
 	getenv         func(string) string
 	apiKey         string
+	graph          *graphReadRuntime
 	log            *slog.Logger
 	probe          func(context.Context, *sql.DB) (incidentread.Report, error)
 	open           func(incidentread.Config, incidentread.OpenOptions) (*sql.DB, error)
@@ -71,6 +76,7 @@ func newIncidentReaderRuntime(deps waveLaneBootDeps) *incidentReaderRuntime {
 		unified:        deps.unifiedAuth(),
 		getenv:         getenv,
 		apiKey:         deps.APIKey,
+		graph:          deps.Graph,
 		log:            log,
 		probe:          incidentread.Probe,
 		open:           incidentread.Open,
@@ -79,9 +85,11 @@ func newIncidentReaderRuntime(deps waveLaneBootDeps) *incidentReaderRuntime {
 	}
 }
 
-// wireIncidentCompute wires GET /api/v0/incidents/{incident_id}/context (and its
-// /api/v1 alias) when ESHU_API_INCIDENT_COMPUTE is on. It is invoked only when
-// the flag is enabled, so flag-OFF leaves DSNs unread and opens no pool.
+// wireIncidentCompute wires GET /api/v0/incidents/{incident_id}/context plus
+// the v0.9.18 fleet incident & PagerDuty routes (/incidents, /incidents/services,
+// /incidents/escalation-policies, /incidents/oncall, and their /api/v1 aliases)
+// when ESHU_API_INCIDENT_COMPUTE is on. It is invoked only when the flag is
+// enabled, so flag-OFF leaves DSNs and graph config unread and opens no pool.
 func wireIncidentCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	return newIncidentReaderRuntime(deps).wire()
 }
@@ -100,6 +108,10 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 	}
 	if !cfg.Configured() {
 		return nil, []string{"reader pool (" + incidentread.DSNEnv + ")"}, nil
+	}
+	graph, err := rt.incidentGraph()
+	if err != nil {
+		return nil, nil, err
 	}
 	bootDeps := waveLaneBootDeps{
 		Boot:           rt.b,
@@ -149,6 +161,7 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 		getenv:      rt.getenv,
 		apiKey:      rt.apiKey,
 		db:          db,
+		graph:       graph,
 		instruments: tel.instruments,
 		log:         rt.log,
 	})
@@ -156,6 +169,39 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 		return nil, nil, err
 	}
 	return mux, nil, nil
+}
+
+// incidentGraph returns the shared graph runner for incident fleet and
+// context graph enrichment, or an untyped nil when the graph-read opt-in
+// is absent. Invalid graph configuration fails closed before opening the
+// Postgres reader pool.
+func (rt *incidentReaderRuntime) incidentGraph() (coreserve.GraphQuery, error) {
+	if rt.graph == nil {
+		return nil, nil
+	}
+	_, enabled, err := rt.graph.load()
+	if err != nil {
+		return nil, fmt.Errorf("eshu-api: incident compute (%s): %w", api.IncidentComputeEnvVar, err)
+	}
+	var runner *graphread.QueryRunner
+	if enabled {
+		source, err := rt.graph.open()
+		if err != nil {
+			return nil, fmt.Errorf("eshu-api: incident compute (%s): %w", api.IncidentComputeEnvVar, err)
+		}
+		if source != nil {
+			runner = source.QueryRunner().WithSpanName(incidentGraphSpanName)
+		}
+	}
+	if runner == nil {
+		if rt.log != nil {
+			rt.log.Warn("incident graph reads are unconfigured; graph-bound filters and graph enrichments degrade",
+				"flag", api.IncidentComputeEnvVar,
+				"missing", "graph read ("+graphread.EnvURI+")")
+		}
+		return nil, nil
+	}
+	return runner, nil
 }
 
 func probeIncidentRole(ctx context.Context, probe func(context.Context, *sql.DB) (incidentread.Report, error), log *slog.Logger, db *sql.DB) []string {
@@ -184,9 +230,11 @@ func probeIncidentRole(ctx context.Context, probe func(context.Context, *sql.DB)
 		incidentProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
-func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(cfg.unified, coreserve.CoreServeDeps{
+func incidentCoreServeDeps(cfg incidentMuxConfig) coreserve.CoreServeDeps {
+	return coreserve.CoreServeDeps{
 		DB:                        cfg.db,
+		Graph:                     cfg.graph,
+		GraphBackend:              incidentGraphBackend,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    cfg.apiKey,
 		ScopedTokenResolver:       nil,
@@ -197,7 +245,11 @@ func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
 		Instruments:               cfg.instruments,
 		Logger:                    cfg.log,
 		Profile:                   incidentQueryProfile,
-	})
+	}
+}
+
+func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(cfg.unified, incidentCoreServeDeps(cfg))
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: incident compute (%s): %w", api.IncidentComputeEnvVar, err)
 	}

@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 300,
-  "served": 295,
+  "mounted": 307,
+  "served": 302,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -71,6 +71,10 @@
     "GET /api/v0/iac/resources",
     "GET /api/v0/images",
     "GET /api/v0/images/tag-history",
+    "GET /api/v0/incidents",
+    "GET /api/v0/incidents/escalation-policies",
+    "GET /api/v0/incidents/oncall",
+    "GET /api/v0/incidents/services",
     "GET /api/v0/incidents/{incident_id}/context",
     "GET /api/v0/index-status",
     "GET /api/v0/infra/resources/count",
@@ -88,6 +92,9 @@
     "GET /api/v0/kubernetes/topology/{object_id}",
     "GET /api/v0/metrics/timeseries",
     "GET /api/v0/observability/coverage/correlations",
+    "GET /api/v0/observability/dashboards",
+    "GET /api/v0/observability/rules",
+    "GET /api/v0/observability/signals",
     "GET /api/v0/openapi.json",
     "GET /api/v0/package-registry/correlations",
     "GET /api/v0/package-registry/dependencies",
@@ -301,6 +308,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "b65847aa457ad282adebd76ca0fbffb2c84a1aafaff30fff805c889156ca4f46",
+  "spec_sha256": "09fbbfb0f406e5dbeb2bb2c620a62020755e52e1e285b2d86a633b04484ed3a6",
   "spec_version": "v0"
 }

@@ -225,21 +225,25 @@ building its own. The Wave 2 correlations reader pool
 adds 2 at the default ceiling via `reservePrimaryLinePool` as the
 nineteenth term (65 across the nineteen-term prefix against the 124
 share; its check validates that nineteen-term prefix), and reuses an
-earlier lane's providers before building its own. With
-`ESHU_API_KUBERNETES_COMPUTE` on and `ESHU_API_GRAPH_READ_*` set
-(`go/coreserve v0.9.14`, `eshu-hq/eshu#12426`), the shared mux's topology,
-`resources?repo_id=`, and `resources/summary?repo_id=` reads emit Neo4j
-store spans under `"kubernetes graph read"` on the shared `graphread`
-`QueryRunner`; with the graph opt-in absent the boot logs
-`kubernetes graph reads are unconfigured` (`flag`, `missing`) at warn,
-and those three reads answer core's 503. The Wave 2 incident
-reader pool (`eshu-hq/eshu-api#233`, `ESHU_API_INCIDENT_COMPUTE` on
-with a shared key and a set `ESHU_API_INCIDENT_READ_DSN`) registers as
-`incident_read`, adds 2 at the default ceiling via
-`reservePrimaryLinePool` as the twentieth term (67 across the
-twenty-term prefix against the 124 share; its check validates that
-twenty-term prefix), and reuses an earlier lane's providers before
-building its own. The codeowners reader pool
+earlier lane's providers before building its own. With `ESHU_API_KUBERNETES_COMPUTE` or `ESHU_API_OBSERVABILITY_COMPUTE` on and
+`ESHU_API_GRAPH_READ_*` set (`go/coreserve v0.9.14` / `v0.9.18`,
+`eshu-hq/eshu#12426`, `#12237`), the shared mux's kubernetes topology /
+`repo_id` reads and fleet observability graph-bound filters emit Neo4j store
+spans under `"kubernetes graph read"` (when kubernetes compute is on) or
+`"observability graph read"` (when only observability compute is on) on the
+shared `graphread` `QueryRunner`; with the graph opt-in absent the boot logs
+`correlations graph reads are unconfigured` (`flag`, `missing`) at warn, and
+those graph-backed reads answer core's 503. The Wave 2 incident reader pool
+(`eshu-hq/eshu-api#233`, `ESHU_API_INCIDENT_COMPUTE` on with a shared key and
+a set `ESHU_API_INCIDENT_READ_DSN`) registers as `incident_read`, adds 2 at
+the default ceiling via `reservePrimaryLinePool` as the twentieth term (67
+across the twenty-term prefix against the 124 share; its check validates that
+twenty-term prefix), and reuses an earlier lane's providers before building
+its own; when `ESHU_API_GRAPH_READ_*` is set (`go/coreserve v0.9.18`),
+incident graph enrichment emits Neo4j store spans under `"incident graph read"`,
+and with the graph opt-in absent the boot logs
+`incident graph reads are unconfigured` (`flag`, `missing`) at warn while
+serving degraded Postgres-only incident reads. The codeowners reader pool
 (`eshu-hq/eshu-api#205`, `ESHU_API_CODEOWNERS_COMPUTE` on with an
 enforcement source and a set `ESHU_API_CODEOWNERS_READ_DSN`) registers
 as `codeowners_read`, adds 2 at the default ceiling as the twenty-first

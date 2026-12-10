@@ -14,8 +14,8 @@ import (
 func TestGrantsAreLeastPrivilegeAndExact(t *testing.T) {
 	t.Parallel()
 	got := Grants()
-	if len(got) != 5 {
-		t.Fatalf("len(Grants()) = %d, want 5 (1 schema + 4 tables)", len(got))
+	if len(got) != 6 {
+		t.Fatalf("len(Grants()) = %d, want 6 (1 schema + 5 tables)", len(got))
 	}
 	wantCols := map[string][]string{
 		"fact_records":      {"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
@@ -30,6 +30,13 @@ func TestGrantsAreLeastPrivilegeAndExact(t *testing.T) {
 			"namespace", "node_instance_type", "node_name", "object_id", "observed_at",
 			"owning_repo_id", "pod_phase", "ready_replicas", "scope_id",
 			"service_account", "workload_id",
+		},
+		"observability_assets_current": {
+			"asset_id", "asset_kind", "cluster_name", "datasource_uids", "environment",
+			"folder_title", "labels", "metadata_summary", "name", "namespace",
+			"observed_at", "provider", "provider_object_uid", "referenced_metrics",
+			"sanitized_url", "scope_id", "service_name", "severity", "source_class",
+			"source_instance_id", "state", "tags", "title",
 		},
 	}
 	seenSchema := false
@@ -67,8 +74,8 @@ func TestGrantsAreLeastPrivilegeAndExact(t *testing.T) {
 			t.Errorf("unexpected grant kind %q: %+v", g.Kind, g)
 		}
 	}
-	if !seenSchema || len(seenTables) != 4 || totalCols != 33 {
-		t.Fatalf("seenSchema=%v seenTables=%v totalCols=%d, want true, 4 tables, 33 cols", seenSchema, seenTables, totalCols)
+	if !seenSchema || len(seenTables) != 5 || totalCols != 56 {
+		t.Fatalf("seenSchema=%v seenTables=%v totalCols=%d, want true, 5 tables, 56 cols", seenSchema, seenTables, totalCols)
 	}
 }
 

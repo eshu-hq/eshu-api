@@ -5,7 +5,10 @@
 // grant manifest of its role (issue eshu-hq/eshu-api#233, epic
 // eshu-hq/eshu-api#69 incidents section, record
 // docs/decisions/incidents-census.md): one primary-pinned pool for the
-// GET /api/v0/incidents/{incident_id}/context handler (and its /api/v1 alias),
+// GET /api/v0/incidents/{incident_id}/context handler (and its /api/v1 alias)
+// plus (go/coreserve v0.9.18, eshu#12237) the fleet incident & PagerDuty reads
+// GET /api/v0/incidents, /api/v0/incidents/services,
+// /api/v0/incidents/escalation-policies, and /api/v0/incidents/oncall,
 // handed to the pinned coreserve.NewCoreServeMux as CoreServeDeps.DB, which
 // builds core's Postgres incident context store, repository authorizer, and
 // service-catalog/CI-CD/container-image sub-stores from it (serve_router.go).
@@ -36,7 +39,9 @@
 //     scope_generations, content_entities, webhook_refresh_triggers,
 //     container_image_identity_current_supports (a SECURITY INVOKER view), and
 //     its underlying container_image_identity_supports and
-//     container_image_identity_scope_state tables. Probe uses pg_catalog OID
+//     container_image_identity_scope_state tables, plus (v0.9.18)
+//     incidents_current (22 cols), observability_assets_current (23 cols),
+//     and pagerduty_entities_current (19 cols) (11 relations, 168 cols total). Probe uses pg_catalog OID
 //     joins so PG 18.7 never raises on absent schema USAGE, verifies
 //     pg_catalog.jsonb on fact_records.payload and content_entities.metadata,
 //     and checks relkind='v' + security_invoker=true on

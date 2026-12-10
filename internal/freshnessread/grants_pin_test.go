@@ -17,13 +17,13 @@ import (
 // the whole internal/query/freshness package) plus all 9 migrations that
 // the Grants census and Option A ledger-parity freshness route dispatch
 // rest on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261210074907-f53e709c884c (coreserve v0.9.17). Any edit to a
+// v0.0.0-20261210190937-ea3186af0e61 (coreserve v0.9.18). Any edit to a
 // pinned file, any file added to internal/query/freshness/, or any module
 // bump fails this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
-	"internal/query/serve_router.go":                                                                "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
+	"internal/query/serve_router.go":                                                                "2f4dcf5789684a7c44764abe5b2b302e12df19a28a8d9687fb795515ed6cfa73",
 	"internal/query/serve_adapters_data.go":                                                         "03dfc957eb9e1f78fbb47b007ce3fe245a78fef04f892eadc2480a2fb6195ed7",
-	"internal/query/handler.go":                                                                     "38a10fd35803d4f8dae77d5b2c6a8105e9b51e150a44b6764a4dcd880a8a31ab",
+	"internal/query/handler.go":                                                                     "be5796c343a9c73382737aff40ba995447097fdd62035c45f30155347d8f20bd",
 	"internal/query/freshness/capabilities.go":                                                      "b7b24454b185e11adcf82e53a5be03fdffa1ce91e7b0d0289f36c55cf2b860b7",
 	"internal/query/freshness/causality.go":                                                         "5b5c711c930fcfa43d2ba11d7c31ecc038fb23befbd6d81e6ee0b8cf38f4fd79",
 	"internal/query/freshness/causality_report.go":                                                  "c93846be908daf82c62f6d13866f0670f700d8cb719c1c3db6da92c9970bfb3e",
@@ -83,8 +83,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261210074907-f53e709c884c"
-	pinnedCoreserveVersion = "v0.9.17"
+	pinnedParentVersion    = "v0.0.0-20261210190937-ea3186af0e61"
+	pinnedCoreserveVersion = "v0.9.18"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

@@ -71,10 +71,21 @@ const graphReadPoolCloser = "graph_read"
 // ESHU_API_GRAPH_READ_* to #242 and #243; and production remains
 // blocked on a separate read-only Neo4j user plus production consent.
 // The kubernetes lane (go/coreserve v0.9.14, eshu-hq/eshu#12426) asks
-// under ESHU_API_KUBERNETES_COMPUTE only, through
-// WithSpanName("kubernetes graph read"), for topology and the resources
-// repo_id filter (correlations_boot.go kubernetesGraph); it ships dark,
-// and QA flag-ON enablement needs the same recorded owner sign-off.
+// under ESHU_API_KUBERNETES_COMPUTE through WithSpanName("kubernetes graph
+// read") for topology and the resources repo_id filter, and the
+// observability lane (go/coreserve v0.9.18, eshu-hq/eshu#12237, #12238)
+// asks under ESHU_API_OBSERVABILITY_COMPUTE through
+// WithSpanName("observability graph read") (or "kubernetes graph read"
+// when both shared-correlations flags are ON) for graph-bound asset
+// filters on /observability/{dashboards,rules,signals} (correlations_boot.go
+// kubernetesGraph). The incident lane (go/coreserve v0.9.18,
+// eshu-hq/eshu#12237, #12238) asks under ESHU_API_INCIDENT_COMPUTE through
+// WithSpanName("incident graph read") for graph-bound filters and
+// enrichment on /incidents and /incidents/{services,escalation-policies,oncall}
+// (incidents_boot.go incidentGraph). All three flags ship dark by default;
+// QA flag-ON enablement is covered by the owner's Epic #12238 rollout
+// authorization, and production remains blocked on a separate read-only
+// Neo4j user plus production consent.
 type graphReadRuntime struct {
 	b      *boot
 	getenv func(string) string

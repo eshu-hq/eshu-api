@@ -84,6 +84,16 @@ var grants = []coreserve.AdminMutationGrant{
 		},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "observability_assets_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"asset_id", "asset_kind", "cluster_name", "datasource_uids", "environment",
+			"folder_title", "labels", "metadata_summary", "name", "namespace",
+			"observed_at", "provider", "provider_object_uid", "referenced_metrics",
+			"sanitized_url", "scope_id", "service_name", "severity", "source_class",
+			"source_instance_id", "state", "tags", "title",
+		},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"generation_id", "scope_id", "status"},
 	},
@@ -91,7 +101,9 @@ var grants = []coreserve.AdminMutationGrant{
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the kubernetes and
-// observability correlation queries read (4 tables, 33 columns). The
+// observability correlation queries read (5 tables, 56 columns:
+// fact_records, ingestion_scopes, kubernetes_live_objects_current,
+// observability_assets_current, and scope_generations). The
 // boot probes the role against exactly these rows (Probe), and the live
 // fixtures build the role from exactly these rows. It returns a deep
 // copy.

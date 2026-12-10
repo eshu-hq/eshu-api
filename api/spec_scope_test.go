@@ -243,6 +243,12 @@ func specScopeMounted() []string {
 	for _, entry := range v0914KubernetesReadRoutes {
 		add(entry.Method + " " + entry.Path)
 	}
+	for _, entry := range v0918ObservabilityReadRoutes {
+		add(entry.Method + " " + entry.Path)
+	}
+	for _, entry := range v0918IncidentReadRoutes {
+		add(entry.Method + " " + entry.Path)
+	}
 	out := make([]string, 0, len(mounted))
 	for key := range mounted {
 		out = append(out, key)
@@ -281,16 +287,17 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 // this proof now enumerates (7 G2 reads + 2 Wave-1b
 // component-extension reads + 6 W3 IaC reads + 6 v0.9.11 parity
 // routes + 2 v0.9.12 parity routes + 1 v0.9.13 parity route + 7
-// v0.9.14 parity routes: 4 security + 3 live Kubernetes) = 300 mounted
-// (300 native + 0 explicit relay holds); the by-design exclusion count
-// is 5 (the three mux-level non-API mounts plus the two doc-UI shells),
-// so the served operation count reconciles at 295: the full CUTOVER +
-// v0.9.11 + v0.9.12 + v0.9.13 + v0.9.14 surface.
+// v0.9.14 parity routes: 4 security + 3 live Kubernetes + 7 v0.9.18
+// observability/incident fleet routes) = 307 mounted (307 native + 0
+// explicit relay holds); the by-design exclusion count is 5 (the three
+// mux-level non-API mounts plus the two doc-UI shells), so the served
+// operation count reconciles at 302: the full CUTOVER + v0.9.11 +
+// v0.9.12 + v0.9.13 + v0.9.14 + v0.9.18 surface.
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 300 {
-		t.Fatalf("mounted operations = %d, want 300 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes routes): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 307 {
+		t.Fatalf("mounted operations = %d, want 307 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident routes): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 5 {
 		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)

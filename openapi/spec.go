@@ -227,6 +227,7 @@ func familyPaths() string {
 		strings.TrimSpace(code.Owners) + "\n" +
 		strings.TrimSpace(code.RouteToCaller) + "\n" +
 		strings.TrimSpace(evidence.IncidentContext) + "\n" +
+		strings.TrimSpace(evidence.IncidentFleet) + "\n" +
 		strings.TrimSpace(evidence.InvestigationPackets) + "\n" +
 		strings.TrimSpace(evidence.WorkItem) + "\n" +
 		strings.TrimSpace(evidence.VisualizationPackets) + "\n" +
@@ -246,6 +247,7 @@ func familyPaths() string {
 		strings.TrimSpace(infrastructure.Kubernetes) + "\n" +
 		strings.TrimSpace(infrastructure.KubernetesLive) + "\n" +
 		strings.TrimSpace(infrastructure.ObservabilityCoverage) + "\n" +
+		strings.TrimSpace(infrastructure.ObservabilityAssets) + "\n" +
 		strings.TrimSpace(infrastructure.SecretsIAM) + "\n" +
 		strings.TrimSpace(repository.Dependencies) + "\n" +
 		strings.TrimSpace(repository.ManifestDependencies) + "\n" +

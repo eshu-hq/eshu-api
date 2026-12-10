@@ -190,7 +190,7 @@ SELECT
 	fr.fact_id,
 	'[]'::jsonb
 FROM public.fact_records fr;
-`
+` + liveFleetSchemaDDL
 
 func liveHexToken(t *testing.T, n int) string {
 	t.Helper()

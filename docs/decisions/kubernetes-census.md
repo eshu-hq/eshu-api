@@ -155,21 +155,27 @@ bootstrapped migration-466 schema and Neo4j. It covers the list, the
 slash on `/api/v0` and `/api/v1`, each byte-compared to a reference mux.
 Revoking `environment` turns the `group_by=environment` summary into a 500.
 
-**Graph.** At v0.9.14 the mux is no longer graph-free.
+**Graph.** At v0.9.14 (and expanded for fleet observability graph binding at
+v0.9.18, `eshu#12237`) the mux is no longer graph-free.
 `cmd/eshu-api/correlations_boot.go` asks the shared `graphReadRuntime`
-only when `ESHU_API_KUBERNETES_COMPUTE` is ON. It uses
-`QueryRunner().WithSpanName("kubernetes graph read")`, `GraphBackend: neo4j`,
-and passes an untyped nil when the opt-in is absent. Core's
-`NewGraphReaders` checks `graph == nil`, so a boxed nil would panic on the
-first topology read. Behaviour:
+when `ESHU_API_KUBERNETES_COMPUTE` or `ESHU_API_OBSERVABILITY_COMPUTE` is ON.
+It uses `QueryRunner().WithSpanName("kubernetes graph read")` when kubernetes
+compute is ON (or `"observability graph read"` when only observability compute
+is ON), `GraphBackend: neo4j`, and passes an untyped nil when the opt-in is
+absent. Core's `NewGraphReaders` checks `graph == nil`, so a boxed nil would
+panic on the first topology read. Behaviour:
 
-- **Graph present:** topology, `resources?repo_id=`, and `resources/summary?repo_id=` serve.
-- **Graph absent:** those three answer core's own `503 backend_unavailable`;
+- **Graph present:** topology, `resources?repo_id=`, `resources/summary?repo_id=`,
+  and fleet observability graph-bound filters (`repo_id`, `workload_id`,
+  `pagerduty_service_id`) serve.
+- **Graph absent:** those graph-backed reads answer core's own `503 backend_unavailable`;
   the PostgreSQL-only reads still serve, and the boot logs
-  `kubernetes graph reads are unconfigured`.
+  `correlations graph reads are unconfigured`.
 - **Invalid graph config or failed open:** refuses the boot before the
   reader pool opens.
-- **Observability-only boot:** never reads the graph-read config.
+- **Observability-only boot (v0.9.18):** loads the optional graph-read config
+  if set (for QA-authorized fleet observability binding) and degrades cleanly
+  to an untyped nil when unconfigured.
 
 Using the shared graph-read credential for these routes needs the same
 recorded owner consent as the other graph lanes. It ships dark, and QA
