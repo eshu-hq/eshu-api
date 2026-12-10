@@ -47,7 +47,7 @@
 //     dest-owned presence, privilege, and minimal-shape probe
 //     (table relkind, payload/metadata pg_catalog.jsonb) with
 //     compatible, incompatible, and absent verdicts.
-//     grants_pin_test.go digest-pins the 97 core files the
+//     grants_pin_test.go digest-pins the 106 core files the
 //     census rests on at the linked parent — the censused store
 //     SQL, the serve wiring, the leg-dispatch files that decide
 //     which store legs run (including the #198 catalog,
@@ -55,7 +55,10 @@
 //     selector files, plus the v0.9.14 live Kubernetes enrichment and
 //     coverage-rollup readers), and the fourteen migrations (466 and
 //     473 added at v0.9.14: kubernetes_live_objects_current and
-//     repository_content_coverage_summaries) — and asserts
+//     repository_content_coverage_summaries; 474/480/481 added at v0.9.18:
+//     incidents_current, observability_assets_current, and
+//     pagerduty_entities_current for deployed-infra observability/incident
+//     enrichment, 19 tables / 199 columns total) — and asserts
 //     the parent and coreserve module versions by name, so any
 //     bump or any edit to those files fails a test here until
 //     the legs and their SQL are re-censused.

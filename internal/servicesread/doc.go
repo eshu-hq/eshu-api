@@ -17,11 +17,13 @@
 //   - Suggested login role: eshu_api_services_read (ReaderRole).
 //
 //   - Grants: USAGE on schema public plus column-level SELECT on the exact
-//     14 relations (13 tables + 1 SECURITY INVOKER view
-//     container_image_identity_current_supports) and 156 columns the pinned
+//     17 relations (16 tables + 1 SECURITY INVOKER view
+//     container_image_identity_current_supports) and 220 columns the pinned
 //     coreserve entity/service and serviceintelhttp handlers reach (136 at
-//     v0.9.3, plus the 20 kubernetes_live_objects_current columns the
-//     v0.9.14 service story's live_kubernetes lookup reads) on
+//     v0.9.3, +20 kubernetes_live_objects_current columns at v0.9.14, and +64
+//     columns across incidents_current, observability_assets_current, and
+//     pagerduty_entities_current at v0.9.18 for parallel observability/incident
+//     enrichment on service story) on
 //     #277, #278, #279, #280, and #281 (including fact_records.stable_fact_key
 //     for #280 incident evidence loading, while explicitly omitting
 //     content_files.content_lower, fact_records.schema_version, and every

@@ -23,7 +23,7 @@ import (
 )
 
 // The pins below are the vocabulary and window core's reader applies at
-// coreserve v0.9.17 (parent github.com/eshu-hq/eshu/go f53e709c884c;
+// coreserve v0.9.18 (parent github.com/eshu-hq/eshu/go ea3186af0e61;
 // terminal_failure_classes.go unchanged since v0.6.2, collector_kind.go
 // adds cloudflare per #12336). They
 // replace the retired differential oracle (the satellite's own copy of

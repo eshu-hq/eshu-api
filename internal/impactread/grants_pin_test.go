@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 70 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261210074907-f53e709c884c, coreserve v0.9.17 — both
+// v0.0.0-20261210190937-ea3186af0e61, coreserve v0.9.18 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken from — the ContentReader impact legs with their
 // shared filter builders and the parallel topic reader — the serve
@@ -65,7 +65,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/impact/deployment/ecs_task_store.go":               "22da811ae51c0ef977e861296bd565c40a51716e9cbbd87e6724b26e46ae10e8",
 	"internal/query/impact/deployment/live_evidence_store.go":          "f10baaac30cb8e50b6a88e13f08371f102270303cd185ba2e12e2139a6f3685a",
 	"internal/query/impact/deployment/live_evidence_store_declared.go": "dd8a3bc13037118d5346b5046062e243a240399c6246b07bd8a7e58d7ca59bd0",
-	"internal/query/serve_router.go":                                   "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
+	"internal/query/serve_router.go":                                   "2f4dcf5789684a7c44764abe5b2b302e12df19a28a8d9687fb795515ed6cfa73",
 	// Leg dispatch (legDispatchSources): which store legs run.
 	"internal/query/family_impact_change_surface_code.go":                        "760290cf727a1de659909701bca67e988a3bdbabf11d31df691decfa0c2d1ffa",
 	"internal/query/family_impact_trace_deployment.go":                           "d7b72907e59a3305088075577e234ee1c967800a3634c47bdd0bcdae84401858",
@@ -98,39 +98,48 @@ var pinnedCensusSources = map[string]string{
 	// relationship tables, including the twelve
 	// resolved_relationships columns the evidence CTE's r.*
 	// requires).
-	"internal/content/artifacts/statements.go":                                     "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
-	"internal/query/content_reader_framework_routes.go":                            "e1d237a58996dba30366950ebf4bd2c5d6670d0826178c369704ecfa7fb493f5",
-	"internal/query/content_reader_language.go":                                    "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
-	"internal/query/content_reader_repository_catalog.go":                          "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
-	"internal/query/entity/read_admission.go":                                      "0f7338a5ee62bb257dddaed08e993e00db456973e94e6a9e51dd62b0d3ce6a05",
-	"internal/query/entity/workload_context.go":                                    "7f262b18b00f7c1df891f0d7236d47bf5dc2b12274cd65cbbb58fe567bd08f61",
-	"internal/query/entity/workload_lookup.go":                                     "85cc52ba1b9daa2cd45a1ca03e66be103a0289e403446a7766a5634f4e4561bf",
-	"internal/query/impact/deployment/consumer_enrichment_sources.go":              "bccb9bb48ad48ebe4213e5849b8512b9011353762837e1338244e34a62a46fe8",
-	"internal/query/impact/deployment/consumer_search.go":                          "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
-	"internal/query/impact/deployment/enrichment.go":                               "ac4ed82ec0434143ceac898c4e1694f73feeb42f1ac5f0bdbb8acb1d7aa4ce30",
-	"internal/query/impact/deployment/hostnames.go":                                "72e3bb9ade7330c805b4524ed136d07382f7cdec78650e248bc365dc8504f015",
-	"internal/query/impact/deployment/workload_selection.go":                       "52589edfd13a35b4bfad3a41cb545eb038e175317f018d237f81957a0cd511f5",
-	"internal/query/impact/deployment_config_influence.go":                         "282e91e496a45681c42397151d4e3211a04334d285670f94f7b86e4ff76940c9",
-	"internal/query/repository/context_helpers.go":                                 "29c055014b0feec22b11247d8846f02f94df8e0fb6a51e2711ab5fe9fa58c823",
-	"internal/query/repository/deployment_evidence_store.go":                       "6aec4c7d57df82f2de10f0767152490565a82fc7b2081fcbed202bab53b729b5",
-	"internal/query/repository/infrastructure.go":                                  "7ee440201af5c5933451c56538bc8bf62a45b8cccff16e55c8bbf00c0532b882",
-	"internal/query/repository_deployment_evidence_read_model.go":                  "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
-	"internal/query/repository_read_model_summary.go":                              "8ae0ec7525fca8a33ab14d038fcc4d36dffb0068776b7561c6eb455e10760d01",
-	"internal/query/repositoryartifacts/repository_config_artifacts_stats.go":      "f5208c3db88dc99656c14fc28d1cf8e9755490f7847cc5ef868803e43bc213a2",
-	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go": "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
-	"internal/query/service/deployment_evidence.go":                                "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
-	"internal/query/service/query_enrichment.go":                                   "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
-	"internal/query/service/query_evidence.go":                                     "87e0ec064ec285182f4520d01a4bdeaed749d0661357cd867e0d3a1244511f89",
-	"internal/query/service/story_target_support_reads.go":                         "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
-	"internal/query/service_alias.go":                                              "a162760dfc2b8a52d8120e473ae1c3674c5d1305140722d21106f4b40700078b",
-	"internal/storage/postgres/migrations/010_relationship_tables.sql":             "be371c26ed9c8d07d25b528f727b781edd1b3b1c536434b73e636182abe290a3",
-	"internal/query/kubernetes/enrich.go":                                          "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
-	"internal/query/kubernetes/enrich_target.go":                                   "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
-	"internal/query/kubernetes/graph_grant.go":                                     "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
-	"internal/query/kubernetes/resources_sql.go":                                   "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
-	"internal/query/kubernetes/resources_store.go":                                 "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
-	"internal/query/impact/resource_investigation.go":                              "d76a2881601ebbef9d5c37aac10b8b85e76dd427816f90a0816b276511a3c746",
-	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql": "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
+	"internal/content/artifacts/statements.go":                                                   "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
+	"internal/query/content_reader_framework_routes.go":                                          "e1d237a58996dba30366950ebf4bd2c5d6670d0826178c369704ecfa7fb493f5",
+	"internal/query/content_reader_language.go":                                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
+	"internal/query/content_reader_repository_catalog.go":                                        "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/query/entity/read_admission.go":                                                    "0f7338a5ee62bb257dddaed08e993e00db456973e94e6a9e51dd62b0d3ce6a05",
+	"internal/query/entity/workload_context.go":                                                  "7f262b18b00f7c1df891f0d7236d47bf5dc2b12274cd65cbbb58fe567bd08f61",
+	"internal/query/entity/workload_lookup.go":                                                   "85cc52ba1b9daa2cd45a1ca03e66be103a0289e403446a7766a5634f4e4561bf",
+	"internal/query/impact/deployment/consumer_enrichment_sources.go":                            "bccb9bb48ad48ebe4213e5849b8512b9011353762837e1338244e34a62a46fe8",
+	"internal/query/impact/deployment/consumer_search.go":                                        "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
+	"internal/query/impact/deployment/enrichment.go":                                             "ac4ed82ec0434143ceac898c4e1694f73feeb42f1ac5f0bdbb8acb1d7aa4ce30",
+	"internal/query/impact/deployment/hostnames.go":                                              "72e3bb9ade7330c805b4524ed136d07382f7cdec78650e248bc365dc8504f015",
+	"internal/query/impact/deployment/workload_selection.go":                                     "52589edfd13a35b4bfad3a41cb545eb038e175317f018d237f81957a0cd511f5",
+	"internal/query/impact/deployment_config_influence.go":                                       "282e91e496a45681c42397151d4e3211a04334d285670f94f7b86e4ff76940c9",
+	"internal/query/repository/context_helpers.go":                                               "29c055014b0feec22b11247d8846f02f94df8e0fb6a51e2711ab5fe9fa58c823",
+	"internal/query/repository/deployment_evidence_store.go":                                     "6aec4c7d57df82f2de10f0767152490565a82fc7b2081fcbed202bab53b729b5",
+	"internal/query/repository/infrastructure.go":                                                "7ee440201af5c5933451c56538bc8bf62a45b8cccff16e55c8bbf00c0532b882",
+	"internal/query/repository_deployment_evidence_read_model.go":                                "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
+	"internal/query/repository_read_model_summary.go":                                            "8ae0ec7525fca8a33ab14d038fcc4d36dffb0068776b7561c6eb455e10760d01",
+	"internal/query/repositoryartifacts/repository_config_artifacts_stats.go":                    "f5208c3db88dc99656c14fc28d1cf8e9755490f7847cc5ef868803e43bc213a2",
+	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go":               "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
+	"internal/query/service/deployment_evidence.go":                                              "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
+	"internal/query/service/query_enrichment.go":                                                 "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
+	"internal/query/service/query_evidence.go":                                                   "87e0ec064ec285182f4520d01a4bdeaed749d0661357cd867e0d3a1244511f89",
+	"internal/query/service/story_target_support_reads.go":                                       "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
+	"internal/query/service_alias.go":                                                            "a162760dfc2b8a52d8120e473ae1c3674c5d1305140722d21106f4b40700078b",
+	"internal/storage/postgres/migrations/010_relationship_tables.sql":                           "be371c26ed9c8d07d25b528f727b781edd1b3b1c536434b73e636182abe290a3",
+	"internal/query/kubernetes/enrich.go":                                                        "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
+	"internal/query/kubernetes/enrich_target.go":                                                 "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
+	"internal/query/kubernetes/graph_grant.go":                                                   "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
+	"internal/query/kubernetes/resources_sql.go":                                                 "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
+	"internal/query/kubernetes/resources_store.go":                                               "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/query/impact/resource_investigation.go":                                            "39d8eca69c884361caf48e1584aa64bcc062122af8e9276d7e08a4d7fe2e309c",
+	"internal/query/incident/fleet_enrich.go":                                                    "a0f2991fd363f45e1a15163b400b021c51831a9e61a238cfee7b8c89628f7f1b",
+	"internal/query/incident/fleet_sql.go":                                                       "4670a54a286490009a60a98ead9c5fd611d6bca31b4eeaa782260369d3f3f3ec",
+	"internal/query/incident/fleet_store.go":                                                     "e3963e58417cee295bc248a3744e62781795856e0e92e0cc5bc511cbf0808377",
+	"internal/query/observability/assets/enrich.go":                                              "b39e6e6e67550f285e40557581bd3e332359d4595eaeb32ec59263e99592524c",
+	"internal/query/observability/assets/sql.go":                                                 "98ab1daf26f3e932837e78e91da142858debe274fe6257dfa4700a0d36663410",
+	"internal/query/observability/assets/store.go":                                               "6fdc0d891a0ad188030875a9270245b08d8e11a08d66630fa9901b2642aeeaa6",
+	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql":               "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
+	"internal/storage/postgres/migrations/474_observability_pagerduty_read_models.sql":           "60e735041e661579a26a5061a039753119b6b81211da281395e4fe49ffb7be87",
+	"internal/storage/postgres/migrations/480_incidents_current_fleet_created_browse_idx.sql":    "6612f799eaabb789d70c74863617a85f2c6697bb0b3559c6b6c10691673e4f0f",
+	"internal/storage/postgres/migrations/481_incidents_current_provider_status_created_idx.sql": "d356aaf4700235d32f8d6bdd32be4a8ef14a7b2bc8c1bd6499df747c08431c68",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that
@@ -181,8 +190,8 @@ var factTableMigrations = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261210074907-f53e709c884c"
-	pinnedCoreserveVersion = "v0.9.17"
+	pinnedParentVersion    = "v0.0.0-20261210190937-ea3186af0e61"
+	pinnedCoreserveVersion = "v0.9.18"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

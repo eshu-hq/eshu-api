@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 97 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261210074907-f53e709c884c, coreserve v0.9.17 — both
+// v0.0.0-20261210190937-ea3186af0e61, coreserve v0.9.18 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
 // aggregate, coverage, resolve, refs, workload-identity, and
@@ -70,7 +70,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/backfill/generation_cte.go":                                  "90ef91a38e4744f9a992134e2d15a2e7e2f5dd8432a6b25fcfbb99cda0c48848",
 	"internal/query/repository/reads_read_admission.go":                                     "2501bf42b796010f010e6e6072f9e6f48177dbbd0223401480081d8b4973ad28",
 	"internal/query/repository/reads_read_admission_contract_test.go":                       "413a668893d354e88cbafd5a77d6e1cebb187ff578673201bf173cd4434d0bf1",
-	"internal/query/repository/handler.go":                                                  "411f9e3b0ba35faac9d5eb76c5a7a77adff2f5001b1146feff4c9f31bdc4a98f",
+	"internal/query/repository/handler.go":                                                  "6aede62a5ccc7cceca0c4d726916d35eebf85c294f610418a6c9aa7effdaa325",
 	"internal/query/repository/content_list.go":                                             "bf71f892d77c1cf1a29d0b8941bc81c9b6fb5517aae072070f9b3ff8383753d4",
 	"internal/query/repository/list_filter.go":                                              "f86da6bcedee4705667445c404f996b85e738348c300112cd829d3b7cc67b313",
 	"internal/query/repository/selection_annotation.go":                                     "d48a5c74c01c6be72b02231effbb99b2362cb54faca7c527403ce5bd75aa1036",
@@ -85,7 +85,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository/context.go":                                                  "3254012db3bc3edf8799b09e8d6e96202c2de7c3621ac72a9f200eb6b908b428",
 	"internal/query/repository/context_degrade.go":                                          "2a5aae6011d4adc00847072cbdf6932975f0861e3c2b39ac16a8e1b030f7117e",
 	"internal/query/manifest/store.go":                                                      "5bc6519931a5d2e4e6b26250363984b92774db7af2ce11cb062e844b349db9cb",
-	"internal/query/serve_router.go":                                                        "f07fe7c4e6376e5114a95c8ffe7e7b3a53308077a82dcbd65c7b1f464c16ce57",
+	"internal/query/serve_router.go":                                                        "2f4dcf5789684a7c44764abe5b2b302e12df19a28a8d9687fb795515ed6cfa73",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                         "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                        "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                             "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -140,14 +140,23 @@ var pinnedCensusSources = map[string]string{
 	// #12420 pre-computed coverage summary rollup read by ContentReader.RepositoryCoverage.
 	"internal/storage/postgres/migrations/473_repository_content_coverage_summaries.sql": "75d79f4c3e274286c5e6abd1fece927077854e7a06170188d8777b228c1a245c",
 	// eshu#12426 live Kubernetes enrichment on deployed-infrastructure.
-	"internal/query/kubernetes/enrich.go":                                          "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
-	"internal/query/kubernetes/enrich_target.go":                                   "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
-	"internal/query/kubernetes/graph_grant.go":                                     "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
-	"internal/query/kubernetes/resources_sql.go":                                   "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
-	"internal/query/kubernetes/resources_store.go":                                 "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
-	"internal/query/repository/deployed/infra/live_kubernetes.go":                  "531a5a830c51bce79670e408d4b6b35d84c9535b8fe2e84e2beef9029e45d707",
-	"internal/query/repository/deployed/infra/handler.go":                          "1cc35f37ddd2df9370a45b8ac9a40fbb0875d879ebfed510a341894ce34c82aa",
-	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql": "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
+	"internal/query/kubernetes/enrich.go":                                                        "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
+	"internal/query/kubernetes/enrich_target.go":                                                 "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
+	"internal/query/kubernetes/graph_grant.go":                                                   "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
+	"internal/query/kubernetes/resources_sql.go":                                                 "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
+	"internal/query/kubernetes/resources_store.go":                                               "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/query/repository/deployed/infra/live_kubernetes.go":                                "531a5a830c51bce79670e408d4b6b35d84c9535b8fe2e84e2beef9029e45d707",
+	"internal/query/repository/deployed/infra/handler.go":                                        "09685a1c834acc3cc676083a9d93b353ef47a1a524e349ac1087494f88e409e9",
+	"internal/query/incident/fleet_enrich.go":                                                    "a0f2991fd363f45e1a15163b400b021c51831a9e61a238cfee7b8c89628f7f1b",
+	"internal/query/incident/fleet_sql.go":                                                       "4670a54a286490009a60a98ead9c5fd611d6bca31b4eeaa782260369d3f3f3ec",
+	"internal/query/incident/fleet_store.go":                                                     "e3963e58417cee295bc248a3744e62781795856e0e92e0cc5bc511cbf0808377",
+	"internal/query/observability/assets/enrich.go":                                              "b39e6e6e67550f285e40557581bd3e332359d4595eaeb32ec59263e99592524c",
+	"internal/query/observability/assets/sql.go":                                                 "98ab1daf26f3e932837e78e91da142858debe274fe6257dfa4700a0d36663410",
+	"internal/query/observability/assets/store.go":                                               "6fdc0d891a0ad188030875a9270245b08d8e11a08d66630fa9901b2642aeeaa6",
+	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql":               "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
+	"internal/storage/postgres/migrations/474_observability_pagerduty_read_models.sql":           "60e735041e661579a26a5061a039753119b6b81211da281395e4fe49ffb7be87",
+	"internal/storage/postgres/migrations/480_incidents_current_fleet_created_browse_idx.sql":    "6612f799eaabb789d70c74863617a85f2c6697bb0b3559c6b6c10691673e4f0f",
+	"internal/storage/postgres/migrations/481_incidents_current_provider_status_created_idx.sql": "d356aaf4700235d32f8d6bdd32be4a8ef14a7b2bc8c1bd6499df747c08431c68",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that
@@ -232,8 +241,8 @@ var factTableMigrations = []string{}
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261210074907-f53e709c884c"
-	pinnedCoreserveVersion = "v0.9.17"
+	pinnedParentVersion    = "v0.0.0-20261210190937-ea3186af0e61"
+	pinnedCoreserveVersion = "v0.9.18"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch
@@ -242,8 +251,8 @@ const (
 // from the map would make the dispatch claim in doc.go false
 // while every digest still passed.
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
-	if len(pinnedCensusSources) != 97 {
-		t.Errorf("pinnedCensusSources has %d files, want 97", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 106 {
+		t.Errorf("pinnedCensusSources has %d files, want 106", len(pinnedCensusSources))
 	}
 	for _, rel := range append(slices.Clone(legDispatchSources), factTableMigrations...) {
 		if _, ok := pinnedCensusSources[rel]; !ok {

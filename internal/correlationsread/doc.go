@@ -7,10 +7,11 @@
 // records docs/decisions/kubernetes-census.md and
 // docs/decisions/observability-census.md): one primary-pinned pool shared
 // by GET /api/v0/kubernetes/correlations,
-// GET /api/v0/observability/coverage/correlations, and (go/coreserve
-// v0.9.14) the kubernetes live resource reads GET
-// /api/v0/kubernetes/resources, resources/summary, and
-// topology/{object_id}, handed to the pinned
+// GET /api/v0/observability/coverage/correlations, (go/coreserve v0.9.14)
+// the kubernetes live resource reads GET /api/v0/kubernetes/resources,
+// resources/summary, and topology/{object_id}, and (go/coreserve v0.9.18,
+// eshu#12237) the fleet observability reads GET /api/v0/observability/dashboards,
+// /rules, and /signals, handed to the pinned
 // coreserve.NewCoreServeMux as CoreServeDeps.DB. No boot wiring lives
 // here: cmd/eshu-api/correlations_boot.go registers both Wave 2 lanes
 // behind their independent per-section flags
@@ -36,7 +37,9 @@
 //     Handler.Content touches zero content_* tables. The live resource
 //     reads add public.kubernetes_live_objects_current (22 columns:
 //     the 20 liveObjectColumns of kubernetes/resources_sql.go plus the
-//     environment filter and node_instance_type summary bucket). Probe resolves
+//     environment filter and node_instance_type summary bucket); v0.9.18
+//     adds public.observability_assets_current (23 columns, 5 tables / 56
+//     columns total) for fleet observability assets and graph-bound filters. Probe resolves
 //     every census object through world-readable pg_catalog OID joins
 //     (PostgreSQL 18.7 safe without schema USAGE), rejects non-table
 //     relations (relkind outside 'r'/'p'), and requires pg_catalog.jsonb

@@ -44,7 +44,11 @@
 //     verdicts. At coreserve v0.9.14 the census adds the live
 //     Kubernetes enrichment row on kubernetes_live_objects_current
 //     (docs/decisions/impact-census.md, "Re-census at coreserve
-//     v0.9.14"). grants_pin_test.go digest-pins the 70 core files
+//     v0.9.14"); at coreserve v0.9.18 (eshu#12237) it adds
+//     incidents_current (22 cols), observability_assets_current (23 cols),
+//     and pagerduty_entities_current (19 cols) (13 tables, 137 cols total)
+//     for parallel observability/incident enrichment on resource
+//     investigations. grants_pin_test.go digest-pins the core files
 //     the census rests on at the linked parent — the censused
 //     store SQL, the serve wiring, the leg-dispatch files that
 //     decide which store legs run, the L7 closure sources, and the

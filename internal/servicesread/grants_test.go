@@ -62,7 +62,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 			t.Fatalf("grant %+v does not render: %v", g, err)
 		}
 	}
-	// 156 through v0.9.17 plus the 64 columns across incidents_current (22),
+	// 156 through v0.9.18 plus the 64 columns across incidents_current (22),
 	// observability_assets_current (23), and pagerduty_entities_current (19)
 	// read by v0.9.18 service-story enrichment (#12237).
 	if totalCols != 220 {

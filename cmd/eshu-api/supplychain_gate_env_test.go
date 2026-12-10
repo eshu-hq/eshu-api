@@ -68,7 +68,7 @@ func TestSupplyChainGateGetenvNilSource(t *testing.T) {
 }
 
 // TestApplySupplyChainComputeWinnersReadPosture pins the #12313
-// winners read posture under go/coreserve v0.9.17 (since v0.9.9): both explicit
+// winners read posture under go/coreserve v0.9.18 (since v0.9.9): both explicit
 // ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true and unset (default-ON)
 // forward into the library mux and take the winners/supports read path
 // (failing closed on emptyRowsDB because the supports readiness row is

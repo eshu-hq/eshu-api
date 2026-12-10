@@ -69,8 +69,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.17 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.15 on parent f53e709c884c with
+# github.com/eshu-hq/eshu/go/coreserve v0.9.18 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.15 on parent ea3186af0e61 with
 # 504 migrations (+4 over v0.9.15: 476-479), carrying runtime-context/
 # EPSS partial indexes (#12445/#12447), stamped cloud resource summary
 # owner liveness (#12438/#12443), and posture Postgres aggregate
@@ -92,8 +92,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.17"
-  local closure_golden="scripts/coreserve-v0.9.17-closure.txt"
+  local coreserve_want="v0.9.18"
+  local closure_golden="scripts/coreserve-v0.9.18-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
