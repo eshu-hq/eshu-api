@@ -287,11 +287,12 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 // this proof now enumerates (7 G2 reads + 2 Wave-1b
 // component-extension reads + 6 W3 IaC reads + 6 v0.9.11 parity
 // routes + 2 v0.9.12 parity routes + 1 v0.9.13 parity route + 7
-// v0.9.14 parity routes: 4 security + 3 live Kubernetes) = 300 mounted
-// (300 native + 0 explicit relay holds); the by-design exclusion count
-// is 5 (the three mux-level non-API mounts plus the two doc-UI shells),
-// so the served operation count reconciles at 295: the full CUTOVER +
-// v0.9.11 + v0.9.12 + v0.9.13 + v0.9.14 surface.
+// v0.9.14 parity routes: 4 security + 3 live Kubernetes + 7 v0.9.18
+// observability/incident fleet routes) = 307 mounted (307 native + 0
+// explicit relay holds); the by-design exclusion count is 5 (the three
+// mux-level non-API mounts plus the two doc-UI shells), so the served
+// operation count reconciles at 302: the full CUTOVER + v0.9.11 +
+// v0.9.12 + v0.9.13 + v0.9.14 + v0.9.18 surface.
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
