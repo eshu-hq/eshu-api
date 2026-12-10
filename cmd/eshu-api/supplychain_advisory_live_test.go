@@ -429,7 +429,7 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = 'supply_chain_impact_finding_supports_v1' AND completed_at IS NOT NULL AND contract_version = 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE contract_version > 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_dirty)`,
 	}
 	denied := []string{
-		// fact_records holds all 17 columns at coreserve v0.9.15
+		// fact_records holds all 17 columns at coreserve v0.9.17
 		// (Graph != nil enables runtime environment evidence SELECT
 		// fact.*); excess-column denial rides content_files instead.
 		`SELECT template_dialect FROM content_files`,

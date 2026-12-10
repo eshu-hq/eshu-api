@@ -83,6 +83,10 @@ CREATE TABLE public.graph_node_owner (
 	winning_row JSONB NOT NULL,
 	updated_at TIMESTAMPTZ NOT NULL
 );
+CREATE TABLE public.graph_node_owner_backfill_state (
+	backfill_key TEXT PRIMARY KEY,
+	completed_at TIMESTAMPTZ NOT NULL
+);
 `
 
 func liveHexToken(t *testing.T, n int) string {
