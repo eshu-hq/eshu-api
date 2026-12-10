@@ -69,13 +69,12 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.15 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.14 on parent a785f747707b with
-# 500 migrations (+2 over v0.9.14: 474-475), carrying observability/
-# PagerDuty/incident read models (#12235/#12440), CVE correlation
-# container/SBOM batching & per-leg degradation (#12439/#12442), and
-# unscoped Neo4j cloud resource summary + single-pass GROUPING SETS
-# DevSecOps posture + migration 475 backfill (#12415/#12441);
+# github.com/eshu-hq/eshu/go/coreserve v0.9.17 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.15 on parent f53e709c884c with
+# 504 migrations (+4 over v0.9.15: 476-479), carrying cloud summary
+# owner-stamp liveness (#12438/#12443), supply-chain index-anchored
+# reads (#12445/#12447), and posture Postgres aggregates with
+# materialized partial indexes (#12415/#12449);
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -93,8 +92,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.15"
-  local closure_golden="scripts/coreserve-v0.9.15-closure.txt"
+  local coreserve_want="v0.9.17"
+  local closure_golden="scripts/coreserve-v0.9.17-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2

@@ -42,7 +42,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/service/catalog_correlations.go":                                              "0e29ddcde9d183e79e95cec634c52016327b042aefa6fcab6431d098c4271e65",
 	"internal/query/cicd/run_correlations.go":                                                     "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
 	"internal/query/container_image_identities.go":                                                "0967fdc5fb7f4b6ce2e0390273ba2c65aec294d86d7fc0e5ae8172f67d0254bb",
-	"internal/query/container_image_identity_v3_sql.go":                                           "be2fecb901625aa17e643c257b3fc0a2b5d4e719acd7ac3aeab564df27539f44",
+	"internal/query/container_image_identity_v3_sql.go":                                           "6aa904be53441bb494e8e54d26489e56abd8707a3dbe91365654f2f23d79692b",
 	"internal/query/supply/chain/container_images.go":                                             "910804eb11f92c8b329986284b4544dba6be4e424b06d7b965c01dce26bb9037",
 	"internal/query/supply/chain/container_image_identity_scope.go":                               "c30f6556e861e0c59664b28fd27d6c4df6057f2c5bb795c4c75eb9816c20cad7",
 	"internal/query/supply/chain/store_container_image.go":                                        "6751cf4081f3fb2a67a0b1dcab1de0203ca62cdf5ba02b4c929b90d72f8fe4e2",
@@ -77,8 +77,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261210041316-9aec6fe87b03"
-	pinnedCoreserveVersion = "v0.9.15"
+	pinnedParentVersion    = "v0.0.0-20261210074907-f53e709c884c"
+	pinnedCoreserveVersion = "v0.9.17"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
