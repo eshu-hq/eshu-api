@@ -101,7 +101,9 @@ var grants = []coreserve.AdminMutationGrant{
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the kubernetes and
-// observability correlation queries read (4 tables, 33 columns). The
+// observability correlation queries read (5 tables, 56 columns:
+// fact_records, ingestion_scopes, kubernetes_live_objects_current,
+// observability_assets_current, and scope_generations). The
 // boot probes the role against exactly these rows (Probe), and the live
 // fixtures build the role from exactly these rows. It returns a deep
 // copy.

@@ -107,8 +107,8 @@ import (
 //     never calls RepositoryCoverage, so the coverage rollup is not
 //     granted.
 //
-// Total: USAGE on public plus 14 relation SELECT rows (13 tables + 1 SECURITY
-// INVOKER view, 156 columns). Probe also checks EXECUTE on
+// Total: USAGE on public plus 17 relation SELECT rows (16 tables + 1 SECURITY
+// INVOKER view, 220 columns). Probe also checks EXECUTE on
 // eshu_content_substring_indexes_valid() and
 // eshu_require_content_substring_indexes_ready().
 var grants = []coreserve.AdminMutationGrant{

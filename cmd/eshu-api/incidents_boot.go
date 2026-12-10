@@ -230,8 +230,8 @@ func probeIncidentRole(ctx context.Context, probe func(context.Context, *sql.DB)
 		incidentProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
-func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(cfg.unified, coreserve.CoreServeDeps{
+func incidentCoreServeDeps(cfg incidentMuxConfig) coreserve.CoreServeDeps {
+	return coreserve.CoreServeDeps{
 		DB:                        cfg.db,
 		Graph:                     cfg.graph,
 		GraphBackend:              incidentGraphBackend,
@@ -245,7 +245,11 @@ func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
 		Instruments:               cfg.instruments,
 		Logger:                    cfg.log,
 		Profile:                   incidentQueryProfile,
-	})
+	}
+}
+
+func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(cfg.unified, incidentCoreServeDeps(cfg))
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: incident compute (%s): %w", api.IncidentComputeEnvVar, err)
 	}

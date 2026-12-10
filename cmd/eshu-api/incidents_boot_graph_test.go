@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -136,5 +137,74 @@ func TestIncidentBootConfiguredGraphPassesIncidentSpanRunner(t *testing.T) {
 	}
 	if got := countClosersNamed(b, graphReadPoolCloser); got != 1 {
 		t.Fatalf("%s closers = %d, want 1", graphReadPoolCloser, got)
+	}
+}
+
+type stubIncidentGraphQuery struct {
+	calls atomic.Int32
+	err   error
+}
+
+func (s *stubIncidentGraphQuery) Run(context.Context, string, map[string]any) ([]map[string]any, error) {
+	s.calls.Add(1)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return nil, nil
+}
+
+func (s *stubIncidentGraphQuery) RunSingle(context.Context, string, map[string]any) (map[string]any, error) {
+	s.calls.Add(1)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return nil, nil
+}
+
+// TestBuildIncidentMuxPlumbsGraphAndBackend verifies that buildIncidentMux
+// wires cfg.graph and incidentGraphBackend into the real coreserve mux so
+// removing Graph or changing GraphBackend fails this test.
+func TestBuildIncidentMuxPlumbsGraphAndBackend(t *testing.T) {
+	t.Parallel()
+	stubGraph := &stubIncidentGraphQuery{err: errors.New("graph sentinel")}
+	log, _ := bootLog()
+	cfg := incidentMuxConfig{
+		getenv: bootEnv(nil),
+		apiKey: "key",
+		db:     newCorrStubDB(t, 2),
+		graph:  stubGraph,
+		log:    log,
+	}
+
+	deps := incidentCoreServeDeps(cfg)
+	if deps.Graph != stubGraph {
+		t.Fatalf("CoreServeDeps.Graph = %#v, want stubGraph", deps.Graph)
+	}
+	if deps.GraphBackend != incidentGraphBackend {
+		t.Fatalf("CoreServeDeps.GraphBackend = %q, want %q", deps.GraphBackend, incidentGraphBackend)
+	}
+
+	mux, err := buildIncidentMux(cfg)
+	if err != nil {
+		t.Fatalf("buildIncidentMux() error = %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/observability/dashboards?repo_id=repo-1", nil)
+	req.Header.Set("Authorization", "Bearer key")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if stubGraph.calls.Load() == 0 {
+		t.Fatalf("stubGraph calls = 0 (status=%d body=%s), want >= 1 from buildIncidentMux Graph plumbing", rec.Code, rec.Body.String())
+	}
+
+	nilCfg := cfg
+	nilCfg.graph = nil
+	nilMux, err := buildIncidentMux(nilCfg)
+	if err != nil {
+		t.Fatalf("buildIncidentMux(nil graph) error = %v", err)
+	}
+	nilRec := httptest.NewRecorder()
+	nilMux.ServeHTTP(nilRec, req)
+	if nilRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("nil graph status = %d body=%s, want 503", nilRec.Code, nilRec.Body.String())
 	}
 }

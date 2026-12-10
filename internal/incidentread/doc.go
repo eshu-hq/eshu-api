@@ -7,8 +7,8 @@
 // docs/decisions/incidents-census.md): one primary-pinned pool for the
 // GET /api/v0/incidents/{incident_id}/context handler (and its /api/v1 alias)
 // plus (go/coreserve v0.9.18, eshu#12237) the fleet incident & PagerDuty reads
-// GET /api/v0/incidents, /pagerduty/services, /pagerduty/escalation-policies,
-// and /pagerduty/schedules,
+// GET /api/v0/incidents, /api/v0/incidents/services,
+// /api/v0/incidents/escalation-policies, and /api/v0/incidents/oncall,
 // handed to the pinned coreserve.NewCoreServeMux as CoreServeDeps.DB, which
 // builds core's Postgres incident context store, repository authorizer, and
 // service-catalog/CI-CD/container-image sub-stores from it (serve_router.go).
