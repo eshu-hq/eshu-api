@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.13 to v0.9.14 on parent 5bbb7e7a89bd, tag 9cca049a9c6d).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.14 to v0.9.15 on parent a785f747707b, tag 1628ed217264).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.14); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.15); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -32,8 +32,9 @@
 # v0.9.12 delta vs v0.9.11: +8 packages (measured: 571 -> 579 package lines; parent moves fe7412f880ed -> b6c9244e4a0b with 490 migrations (+4: 462-465 from #12372 Cloudflare, 0 new migrations from #12396), carrying Cloudflare reducer/origin-bypass/multi-cloud DNS (#12303/#12372) and toxic-combination risk detector + one-call host blast radius dossier (#12306/#12317/#12396); adds internal/mcp/security, internal/projector/cloudflare, internal/query/impact/host, internal/query/openapi/paths/security, internal/query/security, internal/reducer/cloudflare, internal/reducer/toxic/combo, and internal/storage/postgres/cloudflare — pure projector/reducer/storage/MCP/OpenAPI/mount-only handler packages, zero outbound HTTP dialing surface — reviewed).
 # v0.9.13 delta vs v0.9.12: +3 packages (measured: 579 -> 582 package lines; parent moves b6c9244e4a0b -> 9759df51a618 with 490 migrations (+0 over v0.9.12), carrying active cloud security findings materialization, GET /api/v0/security/findings, and the 7th active_security_findings section on POST /api/v0/impact/host-blast-radius (#12404/#12405/#12406); adds internal/invariant, internal/reducer/security/finding, and internal/security/finding — pure invariant/domain/reducer packages, zero net/http or outbound dialing imports — reviewed).
 # v0.9.14 delta vs v0.9.13: +7 packages (measured: 582 -> 589 package lines; parent moves 9759df51a618 -> 5bbb7e7a89bd with 498 migrations (+8 over v0.9.13), carrying DevSecOps security findings summary, CVE correlation, composite posture, top remediation ranking, canonical PaginationMetadata, and pre-computed repository_content_coverage_summaries (#12415/#12416/#12417/#12418/#12420); adds internal/clock, internal/query/pagination, internal/query/supply/chain/detail, internal/reducer/kubernetes/objects, internal/reducer/kubernetes/topology, internal/storage/postgres/kubernetes, and internal/storage/postgres/status/collectors — pure clock/pagination/detail/reducer/storage packages, zero net/http or outbound dialing imports — reviewed).
+# v0.9.15 delta vs v0.9.14: +5 packages (measured: 589 -> 594 package lines; parent moves 5bbb7e7a89bd -> a785f747707b with 500 migrations (+2 over v0.9.14: 474-475), carrying observability/PagerDuty/incident read models (#12235/#12440), CVE correlation container/SBOM batching & per-leg degradation (#12439/#12442), and unscoped Neo4j cloud resource summary + single-pass GROUPING SETS DevSecOps posture + migration 475 backfill (#12415/#12441); adds internal/projector/incident/correlation, internal/reducer/incident/readmodel, internal/reducer/obscoverage/assets, internal/storage/postgres/observabilityassets, and internal/storage/postgres/pagerdutyentities — pure projector/reducer/storage packages, zero net/http or outbound dialing imports — reviewed).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { rg '^#' scripts/coreserve-v0.9.14-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.14-closure.txt
+#   { rg '^#' scripts/coreserve-v0.9.15-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.15-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -250,6 +251,7 @@ github.com/eshu-hq/eshu/go/internal/projector/container/image/identity
 github.com/eshu-hq/eshu/go/internal/projector/crossplane/satisfaction
 github.com/eshu-hq/eshu/go/internal/projector/decode
 github.com/eshu-hq/eshu/go/internal/projector/failure
+github.com/eshu-hq/eshu/go/internal/projector/incident/correlation
 github.com/eshu-hq/eshu/go/internal/projector/incident/routing
 github.com/eshu-hq/eshu/go/internal/projector/intent
 github.com/eshu-hq/eshu/go/internal/projector/kubernetes
@@ -450,6 +452,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/iamescalation
 github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile
 github.com/eshu-hq/eshu/go/internal/reducer/iampolicy
 github.com/eshu-hq/eshu/go/internal/reducer/incident
+github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel
 github.com/eshu-hq/eshu/go/internal/reducer/inheritance
 github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair
 github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker
@@ -470,6 +473,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/maintenance/producer
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention
 github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift
 github.com/eshu-hq/eshu/go/internal/reducer/obscoverage
+github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets
 github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation
 github.com/eshu-hq/eshu/go/internal/reducer/packages/source
 github.com/eshu-hq/eshu/go/internal/reducer/payloadcore
@@ -591,6 +595,8 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/lock
 github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance
 github.com/eshu-hq/eshu/go/internal/storage/postgres/membership
 github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations
+github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets
+github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities
 github.com/eshu-hq/eshu/go/internal/storage/postgres/queue
 github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset
 github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache

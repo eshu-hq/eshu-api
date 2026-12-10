@@ -15,13 +15,13 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and cloud route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261209170812-5bbb7e7a89bd
-// (coreserve v0.9.14).
+// github.com/eshu-hq/eshu/go v0.0.0-20261210013224-a785f747707b
+// (coreserve v0.9.15).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_readback.go":                          "de692e395148504a7a309accc6169585539caaf8220cb0df45b49abde119485a",
 	"internal/query/cloud_inventory_read_model.go":                        "34d975ec702f6a455d30319ff2698ecbd51f7478005294721f2caedddd7a9277",
 	"internal/query/cloud_inventory_rollout_signal.go":                    "82361b0c80ba58df7e72334f6e09ef7dccd552d7153d5bbd40bb8bc7e0771df6",
-	"internal/query/cloud_resources.go":                                   "83701a75cbe0d37f0cc559b535eca12e78077ded1e6b09848a5c4f013a43b9a8",
+	"internal/query/cloud_resources.go":                                   "8cd411ee34589fed2bee1d2e6e3b68fe9fca87c86128e1e9402f7e6453bcb8a7",
 	"internal/query/cloud_resource_list_store.go":                         "34b0bc974652189dd10b36248d2520997f4681b3548c89ba130f487537e43bdd",
 	"internal/query/cloud/dns/handler.go":                                 "72a2d4c453e0a9892bc7e60ea5b9f39a21752168fadcd3fbeb086bf9348f6dab",
 	"internal/storage/postgres/cloud/dns/read.go":                         "fa2c83a5dbf28d2c700ab2e0d0ea84f40c064ca868390be4fa4f4e705b3e0c05",
@@ -63,8 +63,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261209170812-5bbb7e7a89bd"
-	pinnedCoreserveVersion = "v0.9.14"
+	pinnedParentVersion    = "v0.0.0-20261210013224-a785f747707b"
+	pinnedCoreserveVersion = "v0.9.15"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

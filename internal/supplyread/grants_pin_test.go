@@ -19,7 +19,7 @@ import (
 // below, the 77 L-IMPACT files under theirs, the 8 L-SBOM files
 // under theirs, and the 25 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261209170812-5bbb7e7a89bd, coreserve v0.9.14): the store
+// v0.0.0-20261210013224-a785f747707b, coreserve v0.9.15): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -63,12 +63,12 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/container_images.go":                                             "910804eb11f92c8b329986284b4544dba6be4e424b06d7b965c01dce26bb9037",
 	"internal/query/supply/chain/container_image_identity_aggregates_handler.go":                  "775114fe0c3e5eddaff183d66876db09bd370eebd7faa06ac56c9a188beadc3b",
 	"internal/query/supply/chain/container_image_identity_scope.go":                               "c30f6556e861e0c59664b28fd27d6c4df6057f2c5bb795c4c75eb9816c20cad7",
-	"internal/query/supply/chain/store_container_image.go":                                        "9ede67991e4da77535e000a98e14b7ff43d830a24e2fe6c0697cb2e98e05db17",
+	"internal/query/supply/chain/store_container_image.go":                                        "6751cf4081f3fb2a67a0b1dcab1de0203ca62cdf5ba02b4c929b90d72f8fe4e2",
 	"internal/query/supply/chain/handler.go":                                                      "ba8b78c2e18137efd2f72a1fe5dbc5af29c9a519b32ffa2524a3d628a006db02",
 	"internal/query/supply/chain/collector_readiness.go":                                          "c1f0810def56fb194f569fa526f9fd513610dd5c40cdcbc25824ede70f218a61",
-	"internal/query/container_image_identities.go":                                                "f9369300b179cbe360f5128cbc08c65ae33a7ce4d52af491d955799277568dd6",
+	"internal/query/container_image_identities.go":                                                "0967fdc5fb7f4b6ce2e0390273ba2c65aec294d86d7fc0e5ae8172f67d0254bb",
 	"internal/query/container_image_identity_aggregates.go":                                       "707716486fa648c0971f494bf33e421b23d9c36f7c8d233b5b029dd9a9dd27aa",
-	"internal/query/container_image_identity_v3_sql.go":                                           "526a6d811449a5202d5788992623a85c5adda6f657bede0da209eb37a18c39bf",
+	"internal/query/container_image_identity_v3_sql.go":                                           "be2fecb901625aa17e643c257b3fc0a2b5d4e719acd7ac3aeab564df27539f44",
 	"internal/query/collector_list_readiness_postgres.go":                                         "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
 	"internal/storage/postgres/migrations/092_container_image_identity_support_store.sql":         "51087593ff2ef2636a9296b74b4975fafd3f982233abcd5cee37cb1a407ed7e5",
 	"internal/storage/postgres/migrations/092a_container_image_identity_support_current_view.sql": "011766e601f76cfd23d5c0ed765b72f416faff748bd252478ca26edf7d0cd5bd",
@@ -84,12 +84,12 @@ var pinnedCensusSources = map[string]string{
 	// v0.8.1 owner_scope_id columns on supports and winners.
 	// impact/findings.go and the serve wiring are
 	// already pinned in the L-ADV block above.
-	"internal/query/supply/chain/impact/aggregates.go":                                                    "3f9d050766cc7670cdfcbccafaea6ef0fea34dd8039281d55f242ba717f840e8",
-	"internal/query/supply/chain/impact/aggregates_queries.go":                                            "8295fb1edfb979a6a65bc084effa929c71187fc6a70d5d66322b327e739b36d9",
+	"internal/query/supply/chain/impact/aggregates.go":                                                    "b50a53d3468e4828038ff14bf65eb84a83f8deb562bf7852aaf645931edf25b6",
+	"internal/query/supply/chain/impact/aggregates_queries.go":                                            "49d9d963fbf9d1e245d2210e4a9c69b44b0f07af96506819c4083ade187c1c59",
 	"internal/query/supply/chain/impact/aggregates_supplement_queries.go":                                 "3aab7edc36fc856963ee465f26b8e302b7b4f54c48bf3916532f806136ca5995",
 	"internal/query/supply/chain/impact/aggregates_supports_queries.go":                                   "0a89e972b1f52fd41d95d1226bb3a3770da1e503c35b3966007d108c6861b4f2",
 	"internal/query/supply/chain/impact/aggregates_winners_guard.go":                                      "0856030bad2ed88fcbc6768118af3094f3ac42b19219fd8b3ab1f2a7be81f14c",
-	"internal/query/supply/chain/impact/aggregates_winners_queries.go":                                    "64a6597c720ac9eb25e210ade2ced2d5f456fce0eb5264c0a79d8917e516b56c",
+	"internal/query/supply/chain/impact/aggregates_winners_queries.go":                                    "e7e71946c79589332058d6bd34aa859b71e047e05b2e1b3b793e8fd5b8ec43cb",
 	"internal/query/supply/chain/impact/explain.go":                                                       "742d0ffa634484961a17d0863da0e0d177bc4333c752adbd043bcf53dac35485",
 	"internal/query/supply/chain/impact/explain_decide_first.go":                                          "ad0c3fb99847f8776009b0a4e76f2836751fd0f5272e5eec70caaa0698493cf9",
 	"internal/query/supply/chain/impact/explain_postgres.go":                                              "5a0e344de90619910fe27ba2c9597901370325d84afbf75de8d6f65615596915",
@@ -167,14 +167,14 @@ var pinnedCensusSources = map[string]string{
 	// collector_readiness.go and repository_selector.go are
 	// already pinned above. Zero new grant columns: every read
 	// lands on already-granted fact/scope/view/collector columns.
-	"internal/query/sbom_attestation_attachments.go":                                "a78715a0966b944f32fef00ca21fd908872a6def6eb2db2d731d470fe84fa2a4",
+	"internal/query/sbom_attestation_attachments.go":                                "cb4f0112f5d94d04c6429a869aad85e4f556c82216e93e26f7ed5306bdc25911",
 	"internal/query/sbom_attestation_attachment_aggregates.go":                      "c6677bd8f745156f39e68cd12e67808c7a1b658ec335ae44e54f6b68c38d7c49",
 	"internal/query/sbom_attestation_attachment_evidence_rows.go":                   "688f01941b3871a9ad653fbe3a7df8ec45f75c1133facf48c1b43ebce2c1abfb",
 	"internal/query/sbom_attestation_attachment_rows.go":                            "91e38eb41c6adf8c61e8c64b741ccdbb848915b1547f4511b3e1d1c71deff447",
 	"internal/query/supply/chain/sbom_attachments.go":                               "cee78ab6bfb4afbf46383e45e42277ee7bd1d9cce400d40581e011ea6757836d",
 	"internal/query/supply/chain/sbom_attestation_attachment_aggregates_handler.go": "1aaa427625ad94c871cfc839a537937e96c4cb33b95ffab8027104297862f752",
 	"internal/query/supply/chain/sbom_attestation_attachment_scope.go":              "5498acd2de2ef614e4799f19c6ba9d2c5c38566951b641d701a944b1269d0ff4",
-	"internal/query/supply/chain/store_sbom_attestation.go":                         "164ba20490ad583ff3e84c5a6943126d53f44ccd6559ad257a3e4ceb083829cb",
+	"internal/query/supply/chain/store_sbom_attestation.go":                         "8b7ebcb07703475b35a4151cac9b691021e4abe5ffd9b542d1b89485f0954715",
 	// L-SECALERT (#307/#308/#309): the alerts list and aggregate
 	// stores with their SQL and shard grant disjuncts, the three
 	// route handlers with scope enforcement, the empty-answer
@@ -219,8 +219,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader_security_secrets.go":        "e6ee01422f35544a31c4233527acdb39f7ca10e4bc0438f7dac517ee31784b49",
 	"internal/storage/postgres/secret/lines/session.go":        "c3b1805aa02c3d32762f7a48ef7969f54df6865256195491d667d404c9282f4d",
 	"internal/query/security/handler.go":                       "ddfe8f978bd2054e471c0fb9856e371a1ba2d71948e6c6ca4d843b444301019e",
-	"internal/query/security/posture_fetch.go":                 "a31137e32892afa78255cc99f7b23339d72ed4bd7e8c886200c18fa6198d67ec",
-	"internal/query/security/cve_correlation_fetch.go":         "d542048c578d0422f79edb6c9206d3fbbfdc2c9699ded1f93037cb3033dba789",
+	"internal/query/security/posture_fetch.go":                 "a40d9ec878e53a6dfc720defe15e9daa09b1a3148872f4f7856e0e226ca4075a",
+	"internal/query/security/cve_correlation_fetch.go":         "ab50148467ba169b38c93f5d4a0bee1619c8aec60c65be63e489192bd0d41528",
 	"internal/query/security/remediation.go":                   "8fbfb0e868c75ed1ead412baba3541fea67779fb765fe35f8b26cde0474ef0a4",
 }
 

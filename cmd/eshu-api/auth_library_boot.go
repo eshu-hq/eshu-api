@@ -147,7 +147,7 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // buildLibraryAuthWith builds the library auth wiring for the flag-ON
 // boot, in core-api's order: cookie-secure mode, then BuildAuthWiring,
 // then the governance posture. It passes the real environment through
-// unfiltered: under coreserve v0.9.14 (since #12273), an unset provider-config
+// unfiltered: under coreserve v0.9.15 (since #12273), an unset provider-config
 // DEK (both ESHU_AUTH_SECRET_ENC_KEY and ESHU_AUTH_SECRET_ENC_KEY_FILE
 // empty) starts degraded with a nil keyring (logged at WARN with
 // auth_keyring=nil_degraded; secret-backed writes, TOTP, and DB-backed
@@ -262,7 +262,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 }
 
 // authKeyringState reports whether the provider-config DEK environment
-// is populated ("configured") or empty ("nil_degraded", coreserve v0.9.14
+// is populated ("configured") or empty ("nil_degraded", coreserve v0.9.15
 // (since #12273) degraded nil-keyring startup). Malformed or short keys fail
 // earlier in BuildAuthWiring.
 func authKeyringState(getenv func(string) string) string {
