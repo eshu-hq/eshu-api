@@ -9,31 +9,37 @@ that pin the route still forwards to the core origin:
 `serveW8bNarrowTerminated` (`api/w8bnarrow_wave.go:135-142`). This record
 changes no code and claims no compute ownership (ADR-0002 section 1).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.8.2`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261204204624-96d23482bb2d`.
-Upstream paths below (`pin:`) are under `internal/` of that module unless
-noted otherwise. Anything marked UNVERIFIED was not proven from code or a
-live run.
+Pins (`go.mod`): originally censused at `go/coreserve v0.8.2`
+(`96d23482bb2d`), then widened at `go/coreserve v0.9.19` (`ca144f438a77`,
+Epic `eshu#12459`: `#12460` bulk CODEOWNERS reads + catch-all `*`
+precedence and `#12463` `POST /api/v0/ownership/resolve`) and pinned at
+`go/coreserve v0.9.20` (`287771d6d959`). Upstream paths below (`pin:`)
+are under `internal/` of the core module unless noted otherwise.
+Anything marked UNVERIFIED was not proven from code or a live run.
 
 ## Classification
 
-Dual-store (Neo4j/NornicDB + PostgreSQL) read. Zero writes, zero
-transactions, zero audit appends, and zero work-item claims.
+Dual-store (Neo4j + PostgreSQL) read. Zero writes, zero transactions,
+zero audit appends, and zero work-item claims.
 
 | Issue | Route | Capability | Handler (`pin:`) | Store class | Statements per request |
 |---|---|---|---|---|---|
-| #205 | `GET /api/v0/codeowners/ownership` | `codeowners.ownership.list` (`query/codeowners/ownership.go:20`) | `(*Handler).ListOwnership` (`query/codeowners/ownership.go:81-214`) | Neo4j + PG | 1–4 Cyphers + 1 PG SELECT |
+| #205 / #12460 | `GET /api/v0/codeowners/ownership` (and `/api/v1`) | `codeowners.ownership.list` (`query/codeowners/ownership.go`) | `(*Handler).ListOwnership` (`query/codeowners/ownership.go`) | Neo4j + PG | 1–4 Cyphers + 1–2 PG SELECTs |
+| #12463 | `POST /api/v0/ownership/resolve` (and `/api/v1`) | `codeowners.ownership.resolve` (`query/ownership/handler.go`) | `(*Handler).Resolve` (`query/ownership/handler.go`) | Neo4j + PG | 1–4 batched Cyphers + 1–2 batched PG SELECTs |
 
-Router wiring: `completeCoreReadRouter` (`pin: query/serve_router.go:340-345`)
-wires `router.CodeownersOwnership` with `Neo4j: graphReader` and
-`Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)`.
+Router wiring: `completeCoreReadRouter` (`pin: query/serve_router.go`)
+wires `router.CodeownersOwnership` and `router.OwnershipResolve` over
+`Neo4j: graphReader`, `Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)`,
+and `ContentReader` (`LoadContentRepositories` over `ingestion_scopes`).
 
 ## Binding arbiter ruling (Option 3A)
 
 - **Dedicated least-privilege reader package `internal/codeownersread`:**
-  - Role: `eshu_api_codeowners_read` (`SELECT`-only on the exact 11
-    columns across 3 tables below; no `repositoriesread` or `findingsread`
-    widening).
+  - Role: `eshu_api_codeowners_read` (`SELECT`-only on the exact 13
+    columns across 3 tables below — widened from 11 to 13 at `v0.9.19`
+    with `ingestion_scopes.payload` and `ingestion_scopes.scope_kind`
+    for `#12460`/`#12463` repository selector resolution; no
+    `repositoriesread` or `findingsread` widening).
   - DSN env var: `ESHU_API_CODEOWNERS_READ_DSN` (ceiling env var
     `ESHU_API_CODEOWNERS_READ_MAX_CONNS`, `DefaultMaxConns = 2`,
     `PoolName = "codeowners_read"`).
@@ -49,14 +55,15 @@ wires `router.CodeownersOwnership` with `Neo4j: graphReader` and
   - Digest-pinned source test over the codeowners + correlation SQL files
     and migrations `001`–`003`.
 - **Dedicated compute flag:** `ESHU_API_CODEOWNERS_COMPUTE` (default OFF),
-  one `case "/api/v0/codeowners/ownership":` in `w8bNarrowWaveTerminal`
-  behind untouched `w8bNarrowReadGate`.
+  wiring `GET /api/v0/codeowners/ownership` in `w8bNarrowWaveTerminal`
+  (behind `w8bNarrowReadGate`) and `POST /api/v0/ownership/resolve` in
+  `api/coreserve_v0919_routes.go` (plus `/api/v1` aliases) over the same
+  per-boot `coreserve.NewCoreServeMux`.
 - **Mandatory dual-store readiness (`dbReady && graphReady`):** The dest
   seam MUST require BOTH `dbReady` and `graphReady` before invoking the
   library mux, answering local `503` otherwise (see boxed-nil trap below).
-- **Vehicle:** `coreserve.NewCoreServeMux` at pinned `v0.8.2` over the
+- **Vehicle:** `coreserve.NewCoreServeMux` at pinned `v0.9.20` over the
   probed `internal/codeownersread` pool and shared `graphread.QueryRunner`.
-  No upstream PR is required.
 
 ## Neo4j Cypher statements (pure reads)
 
@@ -89,14 +96,21 @@ One autocommit `SELECT` runs per request inside
 
 ### Grant manifest (`internal/codeownersread`)
 
-`USAGE` on schema `public`, then column `SELECT` only (3 tables, 11
-columns total):
+`USAGE` on schema `public`, then column `SELECT` only (3 tables, 13
+columns total; widened from 11 at `go/coreserve v0.9.19` for `#12460` /
+`#12463` repository catalog selector lookup via `LoadContentRepositories`):
 
-| Table | Columns (11 total) |
+| Table | Columns (13 total) |
 |---|---|
 | `public.fact_records` (6) | `fact_id, fact_kind, generation_id, is_tombstone, payload, scope_id` |
-| `public.ingestion_scopes` (2) | `active_generation_id, scope_id` |
+| `public.ingestion_scopes` (4) | `active_generation_id, payload, scope_id, scope_kind` |
 | `public.scope_generations` (3) | `generation_id, scope_id, status` |
+
+Exact upgrade grant SQL for roles provisioned at `<= v0.9.18`:
+
+```sql
+GRANT SELECT ("payload", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_codeowners_read";
+```
 
 Plus the sibling schema-probe rows (`coreserve.AdminMutationSchemaProbeGrants`:
 `USAGE` on `public`, `SELECT` on `eshu_schema_migrations`) if the reader
@@ -126,13 +140,23 @@ unready.
 
 ## Parameters and auth matrix
 
-Query parameters (`pin: query/codeowners/ownership.go:104-116,218-258`):
+Query parameters for `GET /api/v0/codeowners/ownership` (`#12460`,
+`pin: query/codeowners/ownership.go`):
 
 | Parameter | Domain / default | Invalid input behavior |
 |---|---|---|
-| `repository_id` | Required non-empty string | `400 Bad Request` (`repository_id is required`) |
+| `repository_id` | Optional repository ID, name, or `org/repo` slug; when omitted/blank, switches to **bulk mode** (`200 OK`) | `404 Not Found` (unknown selector) or `409 Conflict` (ambiguous bare name/slug) |
+| `repository_ids` | Optional comma-separated/repeated selectors in bulk mode (`<= 100`) | `400 Bad Request` if combined with `repository_id` or over cap |
+| `owner_ref` | Optional owner filter in bulk mode | `400 Bad Request` if combined with `repository_id` |
+| `after_repository_id` | Optional keyset cursor in bulk mode | `400 Bad Request` if combined with `repository_id` or single-repo cursor |
 | `limit` | Integer `1..200`, default `50` | `400 Bad Request` (`limit must be between 1 and 200`) |
-| `after_order_index`, `after_pattern`, `after_ref` | Optional 3-part keyset cursor; all three or none; `after_order_index >= 0` | `400 Bad Request` on partial cursor or negative/non-int `after_order_index` |
+| `after_order_index`, `after_pattern`, `after_ref` | Optional 3-part keyset cursor (single-repo mode); all three or none; `after_order_index >= 0` | `400 Bad Request` on partial cursor or negative/non-int `after_order_index` |
+
+Request body for `POST /api/v0/ownership/resolve` (`#12463`,
+`pin: query/ownership/decode.go`): JSON object `{"resources": [...]}`
+carrying `1..100` non-empty resource or repository selectors (`400` on
+empty/oversized/malformed JSON; `200` with per-selector `resolved` /
+`ambiguous` / `unresolved` rows).
 
 Auth gate: untouched `w8bNarrowReadGate` (`api/w8bnarrow_terminate.go:117`).
 
@@ -181,9 +205,10 @@ verdicts stay core's on the relay lane. Shared-key callers resolve to
 
 | Status | When | Body |
 |---|---|---|
-| `400` | Missing `repository_id`, `limit` outside `1..200`, partial cursor, or negative/non-int `after_order_index` | `{"error": "Bad Request", "detail": "..."}` (or envelope) |
-| `401` | Gate (`w8bNarrowReadGate`) | Dest-written `WriteUnauthorized`, library never reached |
-| `404` | Trailing slash `/api/v0/codeowners/ownership/` | Plain text `404 page not found` from library mux |
+| `400` | `limit` outside `1..200`, partial cursor, negative/non-int `after_order_index`, conflicting single-repo vs bulk params, or invalid `POST /api/v0/ownership/resolve` body | `{"error": "Bad Request", "detail": "..."}` (or envelope) |
+| `401` | Gate (`w8bNarrowReadGate` / `v0919` auth gate) | Dest-written `WriteUnauthorized`, library never reached |
+| `404` | Trailing slash `/api/v0/codeowners/ownership/` or unknown `repository_id` selector (`#12460`) | Plain text `404 page not found` (trailing slash) or contract `not_found` JSON |
+| `409` | Ambiguous `repository_id` bare name/slug matching multiple repositories (`#12460`) | Contract `conflict` JSON with candidate repositories |
 | `500` | Unclassified graph failure or PG correlation store failure | Fixed `codeowners ownership graph read failed` / `resolve effective repository owner failed` (`ownership.go:34-35`) |
 | `501` | Profile lacks `codeowners.ownership.list` (unreachable under `production`) | `unsupported_capability` contract error |
 | `503` | Seam: library nil, `!dbReady`, `!graphReady`, or `s.core == nil` | Dest-written local `503` (`writeError`, no `Retry-After`) |
@@ -199,31 +224,36 @@ flag-OFF forward to core at the same pin (plain JSON and
 | Case | Request | Expected |
 |---|---|---|
 | Manifest-precedence owner | `GET /api/v0/codeowners/ownership?repository_id=repo-a` (seeded `DECLARES_CODEOWNER` + active `exact` PG correlation) | `200`, `effective_owner.source == "service_catalog"` |
-| CODEOWNERS fallback owner | `GET /api/v0/codeowners/ownership?repository_id=repo-b` (seeded `DECLARES_CODEOWNER`, no `exact`/`derived` correlation) | `200`, `effective_owner.source == "codeowners"` (highest `order_index`, lowest `team.ref`) |
+| CODEOWNERS fallback owner (`#12460`) | `GET /api/v0/codeowners/ownership?repository_id=repo-b` (seeded catch-all `*` + path rules, no `exact`/`derived` correlation) | `200`, `effective_owner.source == "codeowners"` (catch-all `*` precedence over path-specific rules, tie-broken lexicographically) |
+| Bulk-mode ownership (`#12460`) | `GET /api/v0/codeowners/ownership` (omitted/blank `repository_id`, optional `repository_ids` / `owner_ref` / `after_repository_id`) | `200`, paginated bulk repository ownership summary |
+| Batch ownership resolution (`#12463`) | `POST /api/v0/ownership/resolve` with `{"resources": [...]}` (1..100 mixed CloudResource / Repository / unmatched selectors) | `200`, per-selector `resolved` / `ambiguous` / `unresolved` counts and effective owners |
 | Cursor pagination (3-query path) | `?repository_id=repo-a&limit=1` -> follow `next_cursor` (`after_order_index`, `after_pattern`, `after_ref`) | `200`, deterministic next page |
-| Empty repo | `?repository_id=repo-empty` | `200`, `ownership: []`, zero-value `effective_owner` |
-| Invalid inputs (`400`) | Missing `repository_id`; `limit=0`; `limit=201`; partial cursor; `after_order_index=-1` | `400` |
+| Selector `404` / `409` (`#12460`) | `?repository_id=unknown-repo` / ambiguous bare name | `404` / `409` |
+| Invalid inputs (`400`) | `limit=0`; `limit=201`; partial cursor; `after_order_index=-1`; conflicting single-repo + bulk params; empty/oversized resolve batch | `400` |
 | Trailing slash | `GET /api/v0/codeowners/ownership/` | `404` plain text |
 | Unready DB or Graph | Flag ON with `!dbReady` OR `!graphReady` | Dest local `503` (never boxed-nil `500`, never relay) |
-| Auth matrix | Shared key (local, zero core); non-key Bearer & session cookie (relay); unauth / junk cookie (dest `401`) | Per auth matrix |
+| Auth matrix | Shared key (local, zero core); non-key Bearer & session cookie (relay / unified auth); unauth / junk cookie (dest `401`) | Per auth matrix |
 
 ## Leaves and rollback
 
 | Leaf | Content | Depends on |
 |---|---|---|
 | L0 | This census (`docs/decisions/codeowners-census.md`) | None |
-| L1 | `internal/codeownersread` (11-column grant manifest, boot probe, digest pin, `storespans`, 21st `poolbudget` term `67 -> 69`, ahead of 22nd and final `compareread` `69 -> 71`), `ESHU_API_CODEOWNERS_COMPUTE`, `/api/v0/codeowners/ownership` case in `w8bNarrowWaveTerminal` (`dbReady && graphReady`), Cypher scanner entries, differential + live dual-store least-privilege & store-span proofs | L0 |
+| L1 | `internal/codeownersread` (13-column grant manifest across 3 tables, boot probe, digest pin, `storespans`, 21st `poolbudget` term), `ESHU_API_CODEOWNERS_COMPUTE`, `GET /api/v0/codeowners/ownership` (`w8bNarrowWaveTerminal`) and `POST /api/v0/ownership/resolve` (`api/coreserve_v0919_routes.go`) (`dbReady && graphReady`), Cypher scanner entries, differential + live dual-store least-privilege, store-span, and 100-selector mixed-batch latency proofs | L0 |
 
-Rollback: unset `ESHU_API_CODEOWNERS_COMPUTE`. The route returns to
-`serveW8bNarrowTerminated` and no pool opens at boot.
+Rollback: unset `ESHU_API_CODEOWNERS_COMPUTE`. Both routes fail closed
+locally (`503`) and no pool opens at boot.
 
 ## Live-enablement blockers
 
 Dark merge is unblocked: flag OFF opens neither the PG pool nor Neo4j.
 
 1. **Grant first, deploy second:** Provision `eshu_api_codeowners_read` on
-   the primary with `USAGE` on `public` and the 11 column `SELECT` grants
-   before setting `ESHU_API_CODEOWNERS_READ_DSN`.
+   the primary with `USAGE` on `public` and all 13 column `SELECT` grants
+   (`fact_records` 6, `ingestion_scopes` 4 including `payload` and
+   `scope_kind`, `scope_generations` 3) before setting
+   `ESHU_API_CODEOWNERS_READ_DSN`. For roles upgrading from `<= v0.9.18`,
+   apply `GRANT SELECT ("payload", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_codeowners_read";` before deploy.
 2. **Pool budget:** Cleared for ops-qa (`71` of `124` across all 22
    primary-line consumers including `#399` `compareread`, spare `53`,
    `894` of `1000` on `1+1`, `965` of `1000` on `2+1`, 2026-12-05

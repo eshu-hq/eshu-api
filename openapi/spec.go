@@ -225,6 +225,7 @@ func familyPaths() string {
 		strings.TrimSpace(code.Symbols) + "\n" +
 		strings.TrimSpace(code.Flow) + "\n" +
 		strings.TrimSpace(code.Owners) + "\n" +
+		strings.TrimSpace(code.OwnershipResolve) + "\n" +
 		strings.TrimSpace(code.RouteToCaller) + "\n" +
 		strings.TrimSpace(evidence.IncidentContext) + "\n" +
 		strings.TrimSpace(evidence.IncidentFleet) + "\n" +

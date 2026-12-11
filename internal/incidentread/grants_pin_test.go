@@ -39,14 +39,14 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/incident/store/runtime.go":                                                                   "310ae2959aa9cecf7bc61e2086fa31b3495158eb943ee2e7c010d54be0c92826",
 	"internal/query/incident/store/runtime_evidence.go":                                                          "87ff1512557df3bf4e558fc90f74f84a4b9cf29ae1bae685ef82f4c879a7ea4c",
 	"internal/query/incident/store/stage_telemetry.go":                                                           "3b279af143b735d31ecd01679d5608bdf0ca8f9f35e29b556dcafeacd2b54308",
-	"internal/query/service/catalog_correlations.go":                                                             "0e29ddcde9d183e79e95cec634c52016327b042aefa6fcab6431d098c4271e65",
+	"internal/query/service/catalog_correlations.go":                                                             "36358f0c482cf28af6cb836c7e0cb4a3957b30283cbdba3839007efa925f17cc",
 	"internal/query/cicd/run_correlations.go":                                                                    "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
 	"internal/query/container_image_identities.go":                                                               "0967fdc5fb7f4b6ce2e0390273ba2c65aec294d86d7fc0e5ae8172f67d0254bb",
 	"internal/query/container_image_identity_v3_sql.go":                                                          "6aa904be53441bb494e8e54d26489e56abd8707a3dbe91365654f2f23d79692b",
 	"internal/query/supply/chain/container_images.go":                                                            "910804eb11f92c8b329986284b4544dba6be4e424b06d7b965c01dce26bb9037",
 	"internal/query/supply/chain/container_image_identity_scope.go":                                              "c30f6556e861e0c59664b28fd27d6c4df6057f2c5bb795c4c75eb9816c20cad7",
 	"internal/query/supply/chain/store_container_image.go":                                                       "6751cf4081f3fb2a67a0b1dcab1de0203ca62cdf5ba02b4c929b90d72f8fe4e2",
-	"internal/query/serve_router.go":                                                                             "2f4dcf5789684a7c44764abe5b2b302e12df19a28a8d9687fb795515ed6cfa73",
+	"internal/query/serve_router.go":                                                                             "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
 	"internal/query/serve_adapters_data.go":                                                                      "03dfc957eb9e1f78fbb47b007ce3fe245a78fef04f892eadc2480a2fb6195ed7",
 	"internal/query/incident_alias.go":                                                                           "56b1bb587cd29f40bbf38211497daa3e035778cccb66ca17d9c88882a30df923",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                                              "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -92,8 +92,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261210190937-ea3186af0e61"
-	pinnedCoreserveVersion = "v0.9.18"
+	pinnedParentVersion    = "v0.0.0-20261211050056-287771d6d959"
+	pinnedCoreserveVersion = "v0.9.20"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

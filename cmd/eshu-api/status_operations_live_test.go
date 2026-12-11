@@ -90,7 +90,7 @@ func TestStatusOperationsLive(t *testing.T) {
 			[]string{
 				`SELECT partition_key FROM ingestion_scopes`,
 				`SELECT * FROM ingestion_scopes`,
-				`SELECT payload FROM scope_generations`,
+				`SELECT source_commit_sha FROM scope_generations`,
 				`INSERT INTO fact_work_items DEFAULT VALUES`,
 				`DELETE FROM fact_work_items`,
 			})

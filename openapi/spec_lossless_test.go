@@ -131,6 +131,7 @@ func TestSpec_FamilySectionMatchesFragment(t *testing.T) {
 		"/api/v0/observability/dashboards",
 		"/api/v0/observability/rules",
 		"/api/v0/observability/signals",
+		"/api/v0/ownership/resolve",
 		"/api/v0/replatforming/ownership-packets",
 		"/api/v0/replatforming/plans",
 		"/api/v0/replatforming/rollups",

@@ -1,11 +1,11 @@
 module github.com/eshu-hq/eshu-api
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/beevik/etree v1.8.1
 	github.com/eshu-hq/eshu/go/apilib v0.5.0
-	github.com/eshu-hq/eshu/go/coreserve v0.9.18
+	github.com/eshu-hq/eshu/go/coreserve v0.9.20
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.6
 	github.com/prometheus/client_golang v1.25.0
@@ -34,8 +34,8 @@ require (
 	github.com/crewjam/saml v0.5.2 // indirect
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261208174727-6d317a841a10 // indirect
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.21 // indirect
-	github.com/eshu-hq/eshu/go v0.0.0-20261210190937-ea3186af0e61 // indirect
+	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.22 // indirect
+	github.com/eshu-hq/eshu/go v0.0.0-20261211050056-287771d6d959 // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -80,9 +80,9 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

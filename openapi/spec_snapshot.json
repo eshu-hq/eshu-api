@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 307,
-  "served": 302,
+  "mounted": 308,
+  "served": 303,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -291,6 +291,7 @@
     "POST /api/v0/infra/resources/search",
     "POST /api/v0/investigation-workflows/resolve",
     "POST /api/v0/investigation/packet/render",
+    "POST /api/v0/ownership/resolve",
     "POST /api/v0/query-playbooks/resolve",
     "POST /api/v0/relationships/catalog",
     "POST /api/v0/relationships/edges",
@@ -308,6 +309,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "09fbbfb0f406e5dbeb2bb2c620a62020755e52e1e285b2d86a633b04484ed3a6",
+  "spec_sha256": "3ecf304fed436a5aaa5764254e6545390874886c789a1580198c5cb8e7db2253",
   "spec_version": "v0"
 }

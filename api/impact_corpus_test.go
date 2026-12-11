@@ -266,7 +266,7 @@ var corpusRoutes = []corpusRoute{
 	}},
 	{path: "/api/v0/impact/trace-resource-to-code", graphOnly: true, probes: []corpusProbe{
 		{body: `{"start":"res_1"}`, min: 2, legs: []corpusLeg{
-			{name: "start anchor resolve", call: "single", has: []string{"start_id"}},
+			{name: "start anchor resolve", call: "run", has: []string{"start_id", "candidate_limit"}},
 			{name: "repo path traversal", call: "run", has: []string{"start_id", "limit"}},
 		}},
 	}},

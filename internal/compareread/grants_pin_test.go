@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 14 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261210190937-ea3186af0e61,
-// coreserve v0.9.18): every non-test source of internal/query/compare,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261211050056-287771d6d959,
+// coreserve v0.9.20): every non-test source of internal/query/compare,
 // the service evidence loader (query_evidence.go,
 // query_evidence_types.go), ContentReader (content_reader.go),
 // ListStatement/GetFileStatement (content/artifacts/statements.go),
@@ -36,7 +36,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/service/query_evidence_types.go":             "4226fb3b2ae7730e894bea66a922240bf1abc7a602e3c6d2dca49334eac36c79",
 	"internal/query/content_reader.go":                           "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
 	"internal/content/artifacts/statements.go":                   "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
-	"internal/query/serve_router.go":                             "2f4dcf5789684a7c44764abe5b2b302e12df19a28a8d9687fb795515ed6cfa73",
+	"internal/query/serve_router.go":                             "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
 	"internal/storage/postgres/migrations/004_content_store.sql": "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 }
 
@@ -54,8 +54,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261210190937-ea3186af0e61"
-	pinnedCoreserveVersion = "v0.9.18"
+	pinnedParentVersion    = "v0.0.0-20261211050056-287771d6d959"
+	pinnedCoreserveVersion = "v0.9.20"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

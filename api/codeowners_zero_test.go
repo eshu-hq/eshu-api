@@ -168,7 +168,7 @@ func TestCodeownersCypherCorpusScansClean(t *testing.T) {
 			t.Errorf("stmt[%d] failed write-token scan: findings=%v\n%s", i, findings, stmt)
 		}
 		switch {
-		case strings.Contains(stmt, "ORDER BY rel.order_index DESC"):
+		case strings.Contains(stmt, "ORDER BY is_catch_all DESC"):
 			sawLastMatch = true
 		case strings.Contains(stmt, "team.ref > $after_ref"):
 			sawRef = true

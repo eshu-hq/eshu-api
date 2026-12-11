@@ -4,7 +4,7 @@
 // Package code holds the ported OpenAPI path fragments for the
 // code-search and static-analysis routes: the top-level code routes
 // (Routes), the call/reference graph (Graph), data-flow tracing
-// (Flow), code ownership (Owners), code quality signals (Quality),
+// (Flow), code ownership (Owners, OwnershipResolve), code quality signals (Quality),
 // security-relevant call paths (Security), route-to-caller tracing
 // (RouteToCaller), and symbol search (Symbols). Dead-code detection
 // (Scan, CrossRepo, Investigation) lives in the dead subpackage.

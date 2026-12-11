@@ -211,6 +211,7 @@ var familyPrefixes = []struct {
 	{"/cloud/ssm-host-inventory", "cloud_inventory"},
 	{"/service-catalog", "service_catalog"},
 	{"/codeowners", "codeowners"},
+	{"/ownership", "codeowners"},
 }
 
 // classifyFamily maps a request path to its closed family label. The

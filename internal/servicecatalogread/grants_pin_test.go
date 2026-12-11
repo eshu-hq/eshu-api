@@ -17,9 +17,9 @@ import (
 
 const (
 	pinnedParentMod     = "github.com/eshu-hq/eshu/go"
-	pinnedParentVersion = "v0.0.0-20261210190937-ea3186af0e61"
+	pinnedParentVersion = "v0.0.0-20261211050056-287771d6d959"
 	pinnedCoreServeMod  = "github.com/eshu-hq/eshu/go/coreserve"
-	pinnedCoreServeVer  = "v0.9.18"
+	pinnedCoreServeVer  = "v0.9.20"
 )
 
 func TestGrants_CoreServiceCatalogFilesPinned(t *testing.T) {
@@ -30,12 +30,12 @@ func TestGrants_CoreServiceCatalogFilesPinned(t *testing.T) {
 
 	pins := map[string]string{
 		"internal/query/service/catalog.go":                              "77d44b9c4776ee830350dfd7c958a6f5a6a3e1acf09ee247bf45efb52595cc93",
-		"internal/query/service/catalog_correlations.go":                 "0e29ddcde9d183e79e95cec634c52016327b042aefa6fcab6431d098c4271e65",
+		"internal/query/service/catalog_correlations.go":                 "36358f0c482cf28af6cb836c7e0cb4a3957b30283cbdba3839007efa925f17cc",
 		"internal/query/service/catalog_evidence_summary.go":             "954407ff23f976c2ab071398ac9463e982c89045e54f84571b88f1669af0bf1f",
 		"internal/query/service/catalog_correlation_read_admission.go":   "b9bc3682a2d396593fc5d6075f038c402ed778f97f292206411303ad37145a0e",
 		"internal/query/content_reader_repository_catalog.go":            "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
 		"internal/query/selector/selector.go":                            "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
-		"internal/query/serve_router.go":                                 "2f4dcf5789684a7c44764abe5b2b302e12df19a28a8d9687fb795515ed6cfa73",
+		"internal/query/serve_router.go":                                 "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
 		"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 		"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 		"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",

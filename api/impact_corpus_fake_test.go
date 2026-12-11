@@ -111,7 +111,7 @@ func shape(cypher string, single bool, params map[string]any) []map[string]any {
 		return []map[string]any{anchorRow(str("source_id"), "Repository")}
 	case single && has("target_id") && !has("source_id"):
 		return []map[string]any{anchorRow(str("target_id"), "Repository")}
-	case single && has("start_id") && !has("limit"):
+	case !single && has("start_id") && has("candidate_limit") && !has("limit"):
 		return []map[string]any{anchorRow(str("start_id"), "CloudResource")}
 	// Deployment pair: the workload selector's id lookup. The
 	// row's own id must echo the selector or the pinned

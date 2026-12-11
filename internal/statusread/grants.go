@@ -127,7 +127,8 @@ import (
 //   - #284 (operatorStatusSelection) adds the collector
 //     fact-evidence read (status_collector_evidence.go over
 //     collector_evidence_summary.go's activeCollectorScopesCTE):
-//     ingestion_scopes gains collector_kind, and
+//     ingestion_scopes gains collector_kind, scope_generations gains
+//     payload (#12477 clean_scan stream_dropped check), and
 //     collector_evidence_summary (collector_instance_id,
 //     collector_kind, evidence_source, generation_id,
 //     last_ingested_at, last_observed_at, observation_count,
@@ -272,7 +273,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"activated_at", "freshness_hint", "generation_id", "ingested_at", "observed_at", "scope_id", "status", "superseded_at", "trigger_kind"},
+		Columns: []string{"activated_at", "freshness_hint", "generation_id", "ingested_at", "observed_at", "payload", "scope_id", "status", "superseded_at", "trigger_kind"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "semantic_extraction_jobs", Privilege: coreserve.AdminMutationPrivilegeSelect,

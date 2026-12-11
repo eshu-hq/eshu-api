@@ -247,7 +247,7 @@ pinned source hash, and only those two payload lines differ in the destination p
 | `go/internal/query/openapi/paths/status/operator_control_plane.go` at `6b66e6b2` | `openapi/paths/status/operator_control_plane.go` | `fc58c514a42d02b56bd879f1b74678c3ee3c494bf8be49ef129525abda0f28c9` | verbatim |
 | `go/internal/query/openapi/paths/status/semantic.go` at `6b66e6b2` | `openapi/paths/status/semantic.go` | `c50a5391e3d765cdf3d40f9999eae33ffa1e1a299df455f81903af63272578da` | verbatim |
 | `go/internal/query/openapi/paths/freshness/causality.go` at `6b66e6b2` | `openapi/paths/freshness/causality.go` | `6409c05ee4b9c5078a7acabb12c3b783a297e2505a316f9b71d3bb2db5b0d3c2` | verbatim |
-| `go/internal/query/openapi/paths/status/routes.go` (the seven lane entries only) at `fe7412f880ed` | `openapi/paths/status/status_reads.go` | `54529c40ebbe59f9c5c669ea702e31852ae30b987d6b5afe2c14f4808a110499` (whole file; this fragment is the line-verbatim StatusReads subset) | verbatim subset |
+| `go/internal/query/openapi/paths/status/routes.go` (the seven lane entries only) at `287771d6d959` | `openapi/paths/status/status_reads.go` | `7c101b9b113b9aba2d5bfc745413f26923f59bbdde1e1277cf4a95fd4d882585` (whole file; this fragment is the line-verbatim StatusReads subset) | verbatim subset |
 | `go/internal/query/openapi/paths/status/operations.go` at `fe7412f880ed` | `openapi/paths/status/operations.go` | `c08724b8fd0474e8a7df16e7d3f907cdc25a5a8a35b02704ed09db4bf7b6f9bb` | verbatim |
 | `go/internal/query/openapi/paths/status/routes.go` (the two index entries only) at `0ab602df5c` | `openapi/paths/status/status_extra_reads.go` | `24a57b35c675cb33ad5011343a0aeb68d49e9d05d7645f397de2d88e8e5afa61` (whole file; this fragment is the line-verbatim StatusExtraReads subset) | verbatim subset |
 | `go/internal/query/openapi/paths/supply/chain/runtime_context.go` at `6b66e6b2` | `openapi/paths/supply/chain/runtime_context.go` | `ec83120edab5d9b4d75622cc748d24c8f88f06036f8bc23e377a8b9830e6b83b` | verbatim |
@@ -395,7 +395,8 @@ pinned source hash, and only those two payload lines differ in the destination p
 | `go/internal/query/openapi/paths/code/divergence.go` at `901e4497` | `openapi/paths/code/divergence.go` | `7e876c9e1cb2b6830b7e48d03d49b007d5f6c639465ba8c136a0bf2cde9df0a7` | verbatim |
 | `go/internal/query/openapi/paths/code/flow.go` at `901e4497` | `openapi/paths/code/flow.go` | `3d65fa00b254c9862afc5f59eea99638afb48ef6ce2bdbfa2cf7e0be7dedea8a` | verbatim |
 | `go/internal/query/openapi/paths/code/graph.go` at `901e4497` | `openapi/paths/code/graph.go` | `3c213294f020ad3d3fab40a6d5b4d0bc53eff727395efbf00007740c7daa2876` | verbatim |
-| `go/internal/query/openapi/paths/code/owners.go` at `901e4497` | `openapi/paths/code/owners.go` | `5b15ac5443b60e066f7076be38fc3f9e909ce464396011dcb0412609cf2f42df` | verbatim |
+| `go/internal/query/openapi/paths/code/owners.go` at `ca144f438a77` | `openapi/paths/code/owners.go` | `8171b548b64ebd2f7682e007eff80c7cf626b5af17344ad20dc715f508929b23` | verbatim |
+| `go/internal/query/openapi/paths/code/ownership_resolve.go` at `ca144f438a77` | `openapi/paths/code/ownership_resolve.go` | `6cc4c71ae0eba41b415f1f6936cc5d8cbecdfd23cca6a1d28939af1f7e4fb114` | verbatim |
 | `go/internal/query/openapi/paths/code/quality.go` at `901e4497` | `openapi/paths/code/quality.go` | `1035bbae4f1aa4f3e74f144218719c4d059243b8ca10527dfb84e1cb1a6944dd` | verbatim |
 | `go/internal/query/openapi/paths/code/routes.go` at `901e4497` | `openapi/paths/code/routes.go` | `c19b59d1f1bc29b6f8ded8582a0e0717de13b43d0dab4ea48e899d970b1ef70d` | verbatim |
 | `go/internal/query/openapi/paths/code/security.go` at `5bbb7e7a89bd` | `openapi/paths/code/security.go` | `7318b5e79a4689e1b1f3bf098b0547cfe1d58030aa543a3e40052c3bd051eba1` | verbatim |

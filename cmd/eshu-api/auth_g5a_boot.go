@@ -28,7 +28,7 @@ import (
 //     table-level DELETE on identity_local_auth_attempts; census
 //     docs/decisions/auth-g5a-census.md). The login and rotate read
 //     password hashes and the TOTP routes seal and open TOTP secrets with
-//     the DEK (optional under coreserve v0.9.18 (since #12273): an unset DEK
+//     the DEK (optional under coreserve v0.9.20 (since #12273): an unset DEK
 //     starts degraded with nil keyring and TOTP seal/open fails closed
 //     until a DEK is configured).
 //   - GovernanceAudit: the G4 decorator (authG4AuditStore,

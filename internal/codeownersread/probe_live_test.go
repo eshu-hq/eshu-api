@@ -19,7 +19,7 @@ import (
 )
 
 // TestCodeownersReaderLive proves the dest-owned probe and the
-// 3-table / 11-column grant manifest against a real PostgreSQL
+// 3-table / 13-column grant manifest against a real PostgreSQL
 // server: a login role holding ONLY Grants() opens through Open(),
 // probes VerdictCompatible (without eshu_schema_migrations), reads
 // active correlation rows through ListServiceCatalogCorrelationsQuery,
@@ -61,7 +61,9 @@ func TestCodeownersReaderLive(t *testing.T) {
 	const schema = `
 CREATE TABLE public.ingestion_scopes (
     scope_id TEXT PRIMARY KEY,
-    active_generation_id TEXT NULL
+    scope_kind TEXT NOT NULL DEFAULT 'repository',
+    active_generation_id TEXT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE TABLE public.scope_generations (
     generation_id TEXT PRIMARY KEY,
@@ -80,7 +82,9 @@ CREATE TABLE public.fact_records (
 		t.Fatalf("create census tables: %v", err)
 	}
 	const seed = `
-INSERT INTO public.ingestion_scopes (scope_id, active_generation_id) VALUES ('scope-a', 'gen-a');
+INSERT INTO public.ingestion_scopes (scope_id, scope_kind, active_generation_id, payload) VALUES (
+    'scope-a', 'repository', 'gen-a', '{"repo_id":"repo-a","name":"repo-a","repo_slug":"org/repo-a"}'::jsonb
+);
 INSERT INTO public.scope_generations (generation_id, scope_id, status) VALUES ('gen-a', 'scope-a', 'active');
 INSERT INTO public.fact_records (fact_id, scope_id, generation_id, fact_kind, payload, is_tombstone) VALUES (
     'corr-1', 'scope-a', 'gen-a', 'reducer_service_catalog_correlation',
@@ -161,6 +165,22 @@ LIMIT 10`
 	}
 	if factID != "corr-1" || !strings.Contains(string(payload), "team-platform") {
 		t.Errorf("SELECT returned (%q, %q), want corr-1 / team-platform", factID, string(payload))
+	}
+
+	// 2b. ContentReader.ListRepositories equivalent over ingestion_scopes
+	// (payload, scope_id, scope_kind) runs cleanly as the least-privilege role.
+	const liveCatalogSelect = `
+SELECT coalesce(payload->>'repo_id', payload->>'id', scope_id) AS id,
+       coalesce(payload->>'repo_slug', '') AS repo_slug
+FROM ingestion_scopes
+WHERE scope_kind = 'repository'
+ORDER BY id`
+	var repoID, repoSlug string
+	if err := pool.QueryRowContext(ctx, liveCatalogSelect).Scan(&repoID, &repoSlug); err != nil {
+		t.Fatalf("least-privilege repository catalog SELECT failed: %v", err)
+	}
+	if repoID != "repo-a" || repoSlug != "org/repo-a" {
+		t.Errorf("catalog SELECT returned (%q, %q), want (repo-a, org/repo-a)", repoID, repoSlug)
 	}
 
 	// 3. Writes must be refused.

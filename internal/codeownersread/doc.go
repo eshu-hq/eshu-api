@@ -4,11 +4,12 @@
 // Package codeownersread owns the codeowners reader pool and the
 // least-privilege grant manifest of its role (epic
 // eshu-hq/eshu-api#69, issue #205, binding arbiter ruling Option 3A):
-// one pool for the PostgreSQL leg of GET /api/v0/codeowners/ownership,
-// handed to the pinned coreserve library mux as CoreServeDeps.DB,
+// one pool for the PostgreSQL legs of GET /api/v0/codeowners/ownership
+// and POST /api/v0/ownership/resolve (go/coreserve v0.9.19, eshu#12460,
+// #12463), handed to the pinned coreserve library mux as CoreServeDeps.DB,
 // which builds the service-catalog correlation store
 // (service.NewPostgresServiceCatalogCorrelationStoreWithReadStore in
-// pin serve_router.go). It mirrors internal/packageregistryread and
+// pin serve_router.go) and the repository-catalog content reader. It mirrors internal/packageregistryread and
 // internal/contentread. No boot wiring lives here: the boot step that
 // opens this pool, joins the twenty-first poolbudget term (ahead of
 // the twenty-second and final compare reader; 71 of 124 per replica at
@@ -31,21 +32,22 @@
 //     text and a closed reason.
 //   - The grant manifest (Grants) and boot probe (Probe).
 //     coreserve v0.8.2 exports no codeowners-read manifest, so the
-//     rows are dest-authored from ListServiceCatalogCorrelationsQuery
-//     at the pinned parent — in core's own grant vocabulary
-//     (coreserve.AdminMutationGrant), never hand-written GRANT text.
-//     The pinned coreserve.ProbeAdminMutationSchema cannot judge these
-//     columns, so Probe is the dest-owned presence, privilege, and
-//     minimal-shape probe with compatible, incompatible, and absent
+//     rows are dest-authored from ListServiceCatalogCorrelationsQuery,
+//     ListServiceCatalogCorrelationsBatchQuery, and ContentReader
+//     repository-catalog queries at the pinned parent — in core's own
+//     grant vocabulary (coreserve.AdminMutationGrant), never hand-written
+//     GRANT text. The pinned coreserve.ProbeAdminMutationSchema cannot
+//     judge these columns, so Probe is the dest-owned presence, privilege,
+//     and minimal-shape probe with compatible, incompatible, and absent
 //     verdicts (checking pg_catalog, has_schema_privilege,
-//     has_column_privilege, and pg_catalog.jsonb on
-//     fact_records.payload). grants_pin_test.go digest-pins the 15
-//     core files the census rests on and asserts both module versions
+//     has_column_privilege, and pg_catalog.jsonb on fact_records.payload
+//     and ingestion_scopes.payload). grants_pin_test.go digest-pins the
+//     28 core files the census rests on and asserts both module versions
 //     by name, so any bump or edit to those files fails a test here
 //     until the census is retaken.
 //
 // The probe is not at-least: excess privilege probes
-// incompatible (see the excess paragraph below). The manifest names exactly 11 columns
+// incompatible (see the excess paragraph below). The manifest names exactly 13 columns
 // across 3 tables (fact_records, ingestion_scopes, scope_generations)
 // and zero SQL functions. The graph legs ride the shared graphread
 // QueryRunner, not this pool.
