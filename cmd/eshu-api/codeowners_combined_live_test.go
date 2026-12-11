@@ -234,6 +234,10 @@ func TestCodeownersCombinedLive(t *testing.T) {
 		if got := coreHits.Load(); got != 0 {
 			t.Errorf("core hits = %d after flag-ON legs, want 0", got)
 		}
+
+		t.Run("100-selector mixed-batch latency probe", func(t *testing.T) {
+			runCodeownersResolveLatencyProbe(ctx, t, b, db, raw, coreHits, suffix)
+		})
 	})
 
 	t.Run("flag off fails closed locally", func(t *testing.T) {
