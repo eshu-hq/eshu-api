@@ -134,6 +134,9 @@ func bootScannerIdentical(handler http.Handler, key, target, accept string) *htt
 		req.Header.Set("Accept", accept)
 	}
 	req.Header.Set("X-Correlation-ID", "boot-parity")
+	// Bypass eshu#12545's short-TTL read cache so repeated parity calls
+	// against the shared coreserve mux compare live responses symmetrically.
+	req.Header.Set("Cache-Control", "no-cache")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

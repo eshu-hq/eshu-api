@@ -374,6 +374,7 @@ github.com/eshu-hq/eshu/go/internal/query/querycontract/repository
 github.com/eshu-hq/eshu/go/internal/query/querycontract/rowvalue
 github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy
 github.com/eshu-hq/eshu/go/internal/query/querycontract/visualization
+github.com/eshu-hq/eshu/go/internal/query/readcache
 github.com/eshu-hq/eshu/go/internal/query/repository
 github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra
 github.com/eshu-hq/eshu/go/internal/query/repository/readmodel

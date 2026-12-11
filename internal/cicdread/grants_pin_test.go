@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the CI/CD run-correlations (#199, #200, #201) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261211124719-764a2ee1976d,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261211165252-5184e0de80ab,
 // coreserve v0.9.20 — both versions asserted in TestPinnedCensusSource):
 // all 10 non-test sources in internal/query/cicd/, the 7 router/reader/
 // artifact statement files, the 4 repositoryartifacts loader files, the 4
@@ -34,8 +34,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/cicd/run_correlation_aggregates.go":                          "bac832ec3b207c9972d7ae3d4072efc7ea66eedf9ca9ff0abbe5d170ca51f6cf",
 	"internal/query/cicd/run_correlation_aggregates_handler.go":                  "96107b5e399446517106f220666f60f0ecde1f3691d7dd2503d5caccaacb0b37",
 	"internal/query/cicd/run_correlations.go":                                    "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
-	"internal/query/serve.go":                                                    "847b564c22e9e14cd8867eb4fa1589898194567332fe51c259d2f36b40a9d4e7",
-	"internal/query/serve_router.go":                                             "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve.go":                                                    "5886a97e8a98bba0622f455cdcd547cefe3277d4bc7924031020082953f66c23",
+	"internal/query/serve_router.go":                                             "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
 	"internal/query/collector_list_readiness_postgres.go":                        "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
 	"internal/query/content_reader.go":                                           "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
 	"internal/query/content_reader_language.go":                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
@@ -57,7 +57,7 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261211124719-764a2ee1976d"
+	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

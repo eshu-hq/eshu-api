@@ -74,6 +74,9 @@ func serveScannerIdentical(handler http.Handler, target, accept string) *httptes
 		req.Header.Set("Accept", accept)
 	}
 	req.Header.Set(correlationHeader, "parity-correlation")
+	// Bypass eshu#12545's short-TTL read cache so both calls against a shared
+	// coreserve mux measure live handler parity without Age/hit skew.
+	req.Header.Set("Cache-Control", "no-cache")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

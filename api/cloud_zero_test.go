@@ -246,6 +246,9 @@ func TestCloudOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 		for _, target := range []string{rt.path, rt.path + "/", rt.v1Path} {
 			recorder := &storespans.RecordingStoreSpans{}
 			req := waveReq(rt.method, target, rt.body, "Bearer "+skeletonTestKey, "")
+			// Bypass eshu#12545's short-TTL read cache so both /api/v0 and
+			// /api/v1 alias probes execute live Postgres/Neo4j store spans.
+			req.Header.Set("Cache-Control", "no-cache")
 			req = req.WithContext(storespans.WithStoreSpanRecorder(req.Context(), recorder))
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)

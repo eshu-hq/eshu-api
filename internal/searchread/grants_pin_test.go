@@ -17,7 +17,7 @@ import (
 
 const (
 	pinnedCoreServeVersion = "v0.9.20"
-	pinnedParentVersion    = "v0.0.0-20261211124719-764a2ee1976d"
+	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
 )
 
 var pinnedUpstreamDigests = map[string]string{
@@ -41,8 +41,8 @@ var pinnedUpstreamDigests = map[string]string{
 	"internal/query/semanticsearch/semantic_search_snapshot.go":                          "aff19c636c2a59bdb989dd0d7fc1e417dd02c814f6e0ccdb7a5c9c460be3a14a",
 	"internal/query/semanticsearch/semantic_search_telemetry.go":                         "e4dc4e3d7af02a91ae12be72bb9c7eec821d3bfaa50d1703e6e5e43294e89ac8",
 	"internal/query/semanticsearch/semantic_search_vector_ready_store.go":                "775cd82faa0c6455ff2ef08f3f9a8c6e1a6a7bdbc9ebca3a3a2b62d15e719471",
-	"internal/query/serve_adapters_data.go":                                              "f088d09730844f88eed561b3674126e444562c76da1d834be04a3f98a1b0ee0c",
-	"internal/query/serve_router.go":                                                     "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_adapters_data.go":                                              "c601c765646e2d31207f83028b31291e4c56aa32d8ef67f84f877504904a200f",
+	"internal/query/serve_router.go":                                                     "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
 	"internal/searchembedruntime/config.go":                                              "9fcc168e51e11e5d6dd14ba1090b0811cb2dab6365615ccc5bf77218398d3dd5",
 	"internal/storage/postgres/eshu_search_document.go":                                  "48917342f949e9a5537acb7b69db2a368c475132ede2259ce79c19b1104f082d",
 	"internal/storage/postgres/eshu_search_vector_documents.go":                          "4e59cc62759a31ab0cd5cb01d2b1d2713ffb8ea03b61a445604f3e49c88c329b",

@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261211124719-764a2ee1976d, coreserve v0.9.20): the route
+// v0.0.0-20261211165252-5184e0de80ab, coreserve v0.9.20): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -49,13 +49,13 @@ import (
 // proof (cmd/eshu-api/status_ingesters_live_test.go) is the second
 // guard: it serves the route as a role holding only Grants.
 var pinnedCensusSources = map[string]string{
-	"internal/query/status.go":                                                               "6b2977e26ffa6ba520b27decfdab559b46578e5a4bc46096e1cefdfab05454f9",
+	"internal/query/status.go":                                                               "06c10af2d9b4c19f904d39726e82696000cbc64cfe1e2526320907cfb68e35fe",
 	"internal/query/status_mappers.go":                                                       "5e52438157c19554cd4f86a50a2d8bef8084b327b9dbc96f8d47935fbd2e608f",
-	"internal/query/status_collector_readiness.go":                                           "1c77d8858ae62dee2a861115f4aad5384d089e54ab660be6e9ec3a47d44187fe",
+	"internal/query/status_collector_readiness.go":                                           "3306d2762eb1c62af2f3e07e9f0459ab9856f13bcd711742dcbae12ce0fef931",
 	"internal/query/status_freshness_causality.go":                                           "5b5e103229cfbb347035921067603d0e0c050ff0d08afe8923b0bf3355658b7f",
 	"internal/query/status_semantic_extraction.go":                                           "6749a1fc88aa856c4daaf08d7addcffd8284bbb3c76e4719eec7aba9192d0558",
 	"internal/query/serve_adapters_core.go":                                                  "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/query/serve_router.go":                                                         "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_router.go":                                                         "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
 	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",
 	"internal/runtime/postgres/status_reader.go":                                             "706fe848e8e2eb1e960e570349859a60a1966c647b8887a8ee633d5a1b2b55b2",
 	"internal/storage/postgres/status.go":                                                    "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",
