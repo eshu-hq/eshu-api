@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -347,16 +348,18 @@ func assertStatusParity(t *testing.T, name string, got, want *httptest.ResponseR
 		}
 	}
 	if !skip["Etag"] {
-		// eshu#12545 hashes each 200 status response's raw bytes (including
-		// serving timestamps) into W/"<sha256[:16]>". Check presence and the
-		// exact body digest on BOTH sides so absent, malformed, or frozen ETags
-		// cannot slip through.
+		// eshu#12545 hashes each cacheable 200 JSON status response's raw bytes
+		// (including serving timestamps) into W/"<sha256[:16]>". Gate on the
+		// response media type (matching readcache's JSON-only rule) rather than
+		// on Cache-Control/Etag presence so absent, malformed, or frozen ETags
+		// cannot slip through on either side, while non-JSON responses such as
+		// hosted-readiness ?format=text still compare literally.
 		gotETag := got.Header().Values("Etag")
 		wantETag := want.Header().Values("Etag")
-		readCacheActive := got.Header().Get("Cache-Control") == "private, no-cache" ||
-			want.Header().Get("Cache-Control") == "private, no-cache" ||
-			len(gotETag) > 0 || len(wantETag) > 0
-		if got.Code == http.StatusOK && want.Code == http.StatusOK && readCacheActive {
+		expectETag := got.Code == http.StatusOK && want.Code == http.StatusOK &&
+			(isStatusJSONMediaType(got.Header().Get("Content-Type")) ||
+				isStatusJSONMediaType(want.Header().Get("Content-Type")))
+		if expectETag {
 			gotSum := sha256.Sum256(got.Body.Bytes())
 			wantSum := sha256.Sum256(want.Body.Bytes())
 			expGot := []string{fmt.Sprintf("W/\"%x\"", gotSum[:16])}
@@ -371,6 +374,18 @@ func assertStatusParity(t *testing.T, name string, got, want *httptest.ResponseR
 			t.Errorf("%s: header Etag = %q, want %q", name, gotETag, wantETag)
 		}
 	}
+}
+
+func isStatusJSONMediaType(contentType string) bool {
+	if strings.TrimSpace(contentType) == "" {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return false
+	}
+	mediaType = strings.ToLower(mediaType)
+	return mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
 }
 
 // scrubbedStatusBody decodes body, removes the volatile status
