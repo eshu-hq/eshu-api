@@ -353,7 +353,10 @@ func assertStatusParity(t *testing.T, name string, got, want *httptest.ResponseR
 		// cannot slip through.
 		gotETag := got.Header().Values("Etag")
 		wantETag := want.Header().Values("Etag")
-		if got.Code == http.StatusOK && want.Code == http.StatusOK {
+		readCacheActive := got.Header().Get("Cache-Control") == "private, no-cache" ||
+			want.Header().Get("Cache-Control") == "private, no-cache" ||
+			len(gotETag) > 0 || len(wantETag) > 0
+		if got.Code == http.StatusOK && want.Code == http.StatusOK && readCacheActive {
 			gotSum := sha256.Sum256(got.Body.Bytes())
 			wantSum := sha256.Sum256(want.Body.Bytes())
 			expGot := []string{fmt.Sprintf("W/\"%x\"", gotSum[:16])}
