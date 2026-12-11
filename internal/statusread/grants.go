@@ -105,7 +105,7 @@ import (
 //     (its 23 projected columns including generation_id and scope_id for the
 //     #12367 aws_warning LATERAL rollup alongside fact_records.is_tombstone),
 //     aws_freshness_triggers
-//     (received_at, status),
+//     (not_before, received_at, status — #12488 migration 488),
 //     infra_resource_entity_backfill_markers (marker_name),
 //     infra_resource_entity_dirty_repos (marked_at),
 //     vulnerability_source_states (its 15 projected columns), and
@@ -201,7 +201,7 @@ var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "aws_freshness_triggers", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"received_at", "status"},
+		Columns: []string{"not_before", "received_at", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "aws_scan_status", Privilege: coreserve.AdminMutationPrivilegeSelect,

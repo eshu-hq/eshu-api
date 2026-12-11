@@ -46,8 +46,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/container_images.go":                                                            "910804eb11f92c8b329986284b4544dba6be4e424b06d7b965c01dce26bb9037",
 	"internal/query/supply/chain/container_image_identity_scope.go":                                              "c30f6556e861e0c59664b28fd27d6c4df6057f2c5bb795c4c75eb9816c20cad7",
 	"internal/query/supply/chain/store_container_image.go":                                                       "6751cf4081f3fb2a67a0b1dcab1de0203ca62cdf5ba02b4c929b90d72f8fe4e2",
-	"internal/query/serve_router.go":                                                                             "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
-	"internal/query/serve_adapters_data.go":                                                                      "03dfc957eb9e1f78fbb47b007ce3fe245a78fef04f892eadc2480a2fb6195ed7",
+	"internal/query/serve_router.go":                                                                             "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_adapters_data.go":                                                                      "f088d09730844f88eed561b3674126e444562c76da1d834be04a3f98a1b0ee0c",
 	"internal/query/incident_alias.go":                                                                           "56b1bb587cd29f40bbf38211497daa3e035778cccb66ca17d9c88882a30df923",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                                              "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                                             "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -92,7 +92,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261211050056-287771d6d959"
+	pinnedParentVersion    = "v0.0.0-20261211124719-764a2ee1976d"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

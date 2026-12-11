@@ -451,6 +451,10 @@ pinned source hash, and only those two payload lines differ in the destination p
 | `go/internal/query/openapi/components.go` (`EntityRef` at `b0ace498de8c`; EntityId, WorkloadId, CodeFlowRequest, CodeFlowResponse, CodeSearchResponse, CodeSearchResult, LanguageQueryResponse, SemanticCodeHintList, SemanticEvidenceRow, SemanticObservationList, SymbolSearchResponse, SymbolSearchResult at `901e4497`) | `openapi/components.json` (row-7 block) | excerpt (line-presence at pin, see `check_row7_components_at`) | verbatim excerpt |
 | `go/internal/query/openapi/components_replatforming.go` (ReplatformingOwnerCandidate, ReplatformingOwnershipPacket, ReplatformingReadinessCounts, ReplatformingRollupBucket) at `901e4497` | `openapi/components.json` (row-7 block) | excerpt (line-presence at pin, see `check_row7_components_at`) | verbatim excerpt |
 | `go/internal/query/openapi/components_workload_session.go` (WorkloadContext region, helper splice expanded) + `schema/runtime_topology_limits.go` at `901e4497` | `openapi/components.json` (WorkloadContext entry) | block-verbatim replay (pure line substitution, see `check_row7_workload_context_at`) | verbatim subset |
+| `go/internal/query/openapi/paths/cloud/ssm_host_inventory.go` at `764a2ee1976d` | `openapi/paths/cloud/ssm_host_inventory.go` | `77ddfb272e3a56ba5a08fba31867ee12f224f29679d27d2fde50abbdd4eabea3` | verbatim |
+| `go/internal/query/openapi/paths/security/compute_posture.go` at `764a2ee1976d` | `openapi/paths/security/compute_posture.go` | `b4a25b9864d39f06828ea73f4668a9d85d85fd3a2060051fec4f34b38e0e6bd3` | verbatim |
+| `go/internal/query/openapi/paths/security/remediation_progress.go` at `764a2ee1976d` | `openapi/paths/security/remediation_progress.go` | `a03a279048cdc737c2c3211e09066be6b535be237898f3aab1ae7082581e6fc3` | verbatim |
+| `go/internal/query/openapi/paths/security/trusted_advisor.go` at `764a2ee1976d` | `openapi/paths/security/trusted_advisor.go` | `46f1514361e1604c63e36f2e6eb6786f6fa1a8ae4c46087f9c65bb7c6aa9fc51` | verbatim |
 
 The upstream copies carry their original `SPDX-MIT` and copyright
 headers unchanged. They are parity evidence, not build inputs: nothing in

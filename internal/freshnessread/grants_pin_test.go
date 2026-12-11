@@ -17,13 +17,13 @@ import (
 // the whole internal/query/freshness package) plus all 9 migrations that
 // the Grants census and Option A ledger-parity freshness route dispatch
 // rest on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261211050056-287771d6d959 (coreserve v0.9.20). Any edit to a
+// v0.0.0-20261211124719-764a2ee1976d (coreserve v0.9.20). Any edit to a
 // pinned file, any file added to internal/query/freshness/, or any module
 // bump fails this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
-	"internal/query/serve_router.go":                                                                "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
-	"internal/query/serve_adapters_data.go":                                                         "03dfc957eb9e1f78fbb47b007ce3fe245a78fef04f892eadc2480a2fb6195ed7",
-	"internal/query/handler.go":                                                                     "be2342bd45f0e26b423786de54b7e6fb3507d986278dbcf153c16157e25a790d",
+	"internal/query/serve_router.go":                                                                "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_adapters_data.go":                                                         "f088d09730844f88eed561b3674126e444562c76da1d834be04a3f98a1b0ee0c",
+	"internal/query/handler.go":                                                                     "66cdb8a6783009ec3d7fed03805c7d415c7eab26e3784000d6e17c1733c4f657",
 	"internal/query/freshness/capabilities.go":                                                      "b7b24454b185e11adcf82e53a5be03fdffa1ce91e7b0d0289f36c55cf2b860b7",
 	"internal/query/freshness/causality.go":                                                         "5b5c711c930fcfa43d2ba11d7c31ecc038fb23befbd6d81e6ee0b8cf38f4fd79",
 	"internal/query/freshness/causality_report.go":                                                  "c93846be908daf82c62f6d13866f0670f700d8cb719c1c3db6da92c9970bfb3e",
@@ -83,7 +83,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261211050056-287771d6d959"
+	pinnedParentVersion    = "v0.0.0-20261211124719-764a2ee1976d"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

@@ -262,6 +262,7 @@ func familyPaths() string {
 		strings.TrimSpace(search.SemanticEvidence) + "\n" +
 		strings.TrimSpace(search.Semantic) + "\n" +
 		strings.TrimSpace(security.Routes) + "\n" +
+		strings.TrimSpace(security.Wave3Routes) + "\n" +
 		strings.TrimSpace(service.Catalog) + "\n" +
 		strings.TrimSpace(status.AnswerNarration) + "\n" +
 		strings.TrimSpace(status.CollectorExtractionReadiness) + "\n" +

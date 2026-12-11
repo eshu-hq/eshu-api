@@ -13,13 +13,13 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 145 core files the Grants
+// pinnedCensusSources pins, by sha256, the 166 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
-// 21 L-ADV files, the 13 L-CIMG files under their own comment
-// below, the 78 L-IMPACT files under theirs, the 8 L-SBOM files
-// under theirs, and the 25 L-SECALERT files under theirs) at the linked
-// parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261211050056-287771d6d959, coreserve v0.9.20): the store
+// 21 L-ADV files, 13 L-CIMG files, 78 L-IMPACT files, 8 L-SBOM files,
+// 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, and 14 v0.9.20 Wave 3
+// cloud posture/remediation/Trusted Advisor files under their comments
+// below) at the linked parent module (github.com/eshu-hq/eshu/go
+// v0.0.0-20261211124719-764a2ee1976d, coreserve v0.9.20): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -47,8 +47,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/catalog_handler.go":                     "685f3273bc04fc9cd4ed0b4cd068fe3402f32dcfda27cc73be029be8d9436492",
 	"internal/query/supply/chain/evidence_handler.go":                    "5d479a60d6d072debd97621aebbe1b22eb8495a7556141e5314072b69689fb9d",
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "c64a8cade9d848a4c7c7a69ed2312c4a1173ad2e719fdbb167ad419ad504be11",
-	"internal/query/serve_router.go":                                     "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
-	"internal/query/serve_adapters_data.go":                              "03dfc957eb9e1f78fbb47b007ce3fe245a78fef04f892eadc2480a2fb6195ed7",
+	"internal/query/serve_router.go":                                     "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_adapters_data.go":                              "f088d09730844f88eed561b3674126e444562c76da1d834be04a3f98a1b0ee0c",
 	"internal/query/selector/selector.go":                                "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/advisory/rollup/cte.go":                   "83de22e56cd04ea78c2ac37a49f23eaedef76159a4a76bd5b1d33dde39dfcec3",
 	"internal/storage/postgres/advisory/rollup/sql.go":                   "62d909da298ce54a9dd716933a4fef03d75aa8a8f755fb4bfa8eedae92a86619",
@@ -217,13 +217,29 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/185_workflow_work_items_failure_classification.sql": "7e1e00a2ea37f2d6c05617a1056ccd256d99c877ec24d108fa96896c8a020922",
 	"internal/storage/postgres/migrations/230_security_alert_target_read_states.sql":          "6d848dedd4024f28d4848de632e263383a2358826d085b60eb3d8971dd690a77",
 	// v0.9.14 DevSecOps security routes (#840): collector readiness, hardcoded secrets, and security handler wiring.
-	"internal/storage/postgres/status/collectors/readiness.go": "070d1677dd6ada22b7042bb080811d5c47ba6ee5913955c2f1a01b8ca4932570",
+	"internal/storage/postgres/status/collectors/readiness.go": "a8a2cc9bbf4a322cddcf0bd40ac118e1edf72e31ace2f42c1ccd4fa5ae9ca867",
 	"internal/query/content_reader_security_secrets.go":        "e6ee01422f35544a31c4233527acdb39f7ca10e4bc0438f7dac517ee31784b49",
 	"internal/storage/postgres/secret/lines/session.go":        "c3b1805aa02c3d32762f7a48ef7969f54df6865256195491d667d404c9282f4d",
-	"internal/query/security/handler.go":                       "ddfe8f978bd2054e471c0fb9856e371a1ba2d71948e6c6ca4d843b444301019e",
+	"internal/query/security/handler.go":                       "4a15a70fee37c0dcf2d156a54d4fb0071a9a42054329a649b3ce02599f23c024",
 	"internal/query/security/posture_fetch.go":                 "a40d9ec878e53a6dfc720defe15e9daa09b1a3148872f4f7856e0e226ca4075a",
 	"internal/query/security/cve_correlation_fetch.go":         "ab50148467ba169b38c93f5d4a0bee1619c8aec60c65be63e489192bd0d41528",
 	"internal/query/security/remediation.go":                   "8fbfb0e868c75ed1ead412baba3541fea67779fb765fe35f8b26cde0474ef0a4",
+	// v0.9.20 Wave 3 (#12458/#12514): migration-482 cloud posture read models and
+	// compute-posture, remediation-progress, and Trusted Advisor handlers.
+	"internal/storage/postgres/migrations/482_cloud_vulnerability_posture_read_models.sql": "674eaee928844c91201ab26b65fd42c7098979da8eaa888749fb2a467bd5a738",
+	"internal/storage/postgres/cloudposture/account_store.go":                              "140773585648c67673ab0d1f84d3e614f56f9096ebe0064c95d1a3b99aeeec57",
+	"internal/storage/postgres/cloudposture/finding_store.go":                              "d78fdba2cc6e728d9c9e0ea834d1e55ceac94f4b25e6e941ac1211ab5bf5797f",
+	"internal/storage/postgres/cloudposture/posture_rollup.go":                             "2097fdb5cd9741d3bf2e7205d74e3aad50c26767fa89fa006c1ff08f31407204",
+	"internal/storage/postgres/cloudposture/posture_store.go":                              "befcf603cc41455345240c592639bd5599993da6569621cd3d1ca017b3196812",
+	"internal/storage/postgres/cloudposture/snapshot_store.go":                             "ed3c8bae5683b9a4f59f345655182768f0d3790f48f33893709c203af3342b37",
+	"internal/storage/postgres/cloudposture/trusted_advisor_checks_store.go":               "4b2e08c8132025b7c1cb8113bc69f3a9b8b4a3fd3464ce7add8f7cfd6e3135dc",
+	"internal/storage/postgres/cloudposture/trusted_advisor_resources_store.go":            "dc7bf79113696e6347cae40a7d46a8d14cbe14649404df2c06281f122773959f",
+	"internal/storage/postgres/cloudposture/trusted_advisor_rollup.go":                     "e53fe90118b5efcf4d8b36bad8313766efc6ad67293a7fbfdca12a0aeaece984",
+	"internal/query/security/compute/posture/handler.go":                                   "6e90b2acff6c7a810b20741b6aa01417fe640cf40b9cce144a02595e267e867e",
+	"internal/query/security/progress/handler.go":                                          "2abfeb76ffce405aabe67daef5bdf521c8253e4bb877acb9bb93d20bb23fea30",
+	"internal/query/security/progress/regression_adapter.go":                               "58d822b68263f4f9c7c4563f4b53c119949ecfa7b272050ca04c64440a9bb2be",
+	"internal/query/security/progress/work_item_adapter.go":                                "7f8d0c1341b20cc79f409d8ee9053cdfd85b8b8ece7d664495252d32a8fcbbfb",
+	"internal/query/security/trusted/advisor/handler.go":                                   "6d218575e356675e783730a7e052cfbe2fc80358f40025215dadc3df5e306e29",
 }
 
 // TestPinnedCensusSource fails when the linked core module's advisory
