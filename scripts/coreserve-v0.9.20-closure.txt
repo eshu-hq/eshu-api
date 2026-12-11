@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.18 to v0.9.19 on parent ca144f438a77, tag cd1e1a02e6e6).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.19 to v0.9.20 on parent 287771d6d959, tag 7e0600e52294).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.19); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.20); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -36,8 +36,9 @@
 # v0.9.17 delta vs v0.9.15: +1 package (measured: 594 -> 595 package lines; parent moves a785f747707b -> f53e709c884c with 504 migrations (+4 over v0.9.15: 476-479), carrying runtime-context/EPSS partial indexes (#12445/#12447), stamped cloud resource summary owner liveness (#12438/#12443), and posture Postgres aggregate optimizations (#12415/#12449); adds internal/reducer/maintenance/cloudowner — pure reducer maintenance package, zero net/http or outbound dialing imports — reviewed).
 # v0.9.18 delta vs v0.9.17: +2 packages (measured: 595 -> 597 package lines; parent moves f53e709c884c -> ea3186af0e61 with 506 migrations (+2 over v0.9.17: concurrent indexes 480-481), carrying Neo4j observability/PagerDuty topology materialization (#12236/#12452) and fleet observability & PagerDuty HTTP/MCP endpoints + parallel enrichers (#12237/#12466); adds internal/mcp/observability/assets and internal/query/observability/assets — pure MCP/query packages, zero outbound HTTP dialing surface — reviewed).
 # v0.9.19 delta vs v0.9.18: +5 packages (measured: 597 -> 602 package lines; parent moves ea3186af0e61 -> ca144f438a77 with 509 migrations (+3 over v0.9.18: 482-484), carrying Epic #12459 CODEOWNERS catch-all precedence + bulk reads (#12460), indexed trace_resource_to_code anchor resolution (#12461), derived ECR/Lambda/GitOps ownership bridging (#12462), and batch POST /api/v0/ownership/resolve + MCP resolve_resource_owners (#12463); adds internal/mcp/ownership, internal/projector/cloud/aws/ownership, internal/query/ownership, internal/reducer/cloud/ownership, and internal/storage/postgres/cloud/ownership — pure MCP/projector/query/reducer/storage packages, zero outbound HTTP dialing surface — reviewed).
+# v0.9.20 delta vs v0.9.19: +1 package (measured: 602 -> 603 package lines; parent moves ca144f438a77 -> 287771d6d959 with 512 migrations (+3 over v0.9.19: 485-487 for cloud_resource_origin_inputs), carrying stamped cloud resource management_origin satellite read model (#12444/#12511), raw n.uid impact trace anchor fix (#12513), clean_scan collector evidence (#12477), and cloud posture storage (#12436); adds internal/storage/postgres/cloudposture — pure Postgres storage package, zero net/http or outbound dialing imports — reviewed).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { rg '^#' scripts/coreserve-v0.9.19-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.19-closure.txt
+#   { rg '^#' scripts/coreserve-v0.9.20-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.20-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -582,6 +583,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/claim/fence
 github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns
 github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership
 github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare
+github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture
 github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers
 github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability
 github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts

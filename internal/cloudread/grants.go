@@ -9,16 +9,17 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the least-privilege 6-table grant manifest of the shared cloud
+// grants is the least-privilege 7-table grant manifest of the shared cloud
 // reader role (epic eshu-hq/eshu-api#69), censused from every Postgres
 // statement executed behind:
 //
 //   - GET /api/v0/cloud/inventory (#202):
 //     fact_records, ingestion_scopes, and scope_generations.
 //   - GET /api/v0/cloud/resources (#203) and GET /api/v0/cloud/resources/summary:
-//     graph_node_owner (uid, winning_row), graph_node_owner_backfill_state
-//     (backfill_key, #12438 stamped summary gate), fact_records,
-//     ingestion_scopes, and scope_generations.
+//     cloud_resource_origin_inputs (9 columns, #12444 stamped origin read
+//     model), graph_node_owner (uid, winning_row),
+//     graph_node_owner_backfill_state (backfill_key, #12438/#12444 stamped
+//     summary gate), fact_records, ingestion_scopes, and scope_generations.
 //   - GET /api/v0/cloud/dns-records (#12224):
 //     dns_records_current (all 20 columns), ingestion_scopes (adding status),
 //     and scope_generations.
@@ -33,6 +34,13 @@ import (
 // functions, and zero write privileges are included.
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "cloud_resource_origin_inputs", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"config_repo_id", "fact_id", "generation_id", "is_tombstone",
+			"leg", "management_origin", "match_key", "observed_at", "scope_id",
+		},
+	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "dns_records_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{

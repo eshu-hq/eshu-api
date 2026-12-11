@@ -60,6 +60,7 @@ SRC_SHA_V0912="b6c9244e4a0b24addf8c15f62a288ac1d8c10c3b"
 SRC_SHA_V0913="9759df51a618ab70862541adc055fb4c48a4c5f8"
 SRC_SHA_V0914="5bbb7e7a89bd187424e00c3a80adbf2fefd5ea05"
 SRC_SHA_V0919="ca144f438a7747a734e4149ab1c93abd20993b3b"
+SRC_SHA_V0920="287771d6d9599f8de2963ea09225861095bcfc7c"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -70,13 +71,12 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.19 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.18 on parent ca144f438a77 with
-# 509 migrations (+3 over v0.9.18: 482-484), carrying Epic #12459
-# CODEOWNERS catch-all precedence + bulk reads (#12460), indexed
-# trace_resource_to_code anchor resolution (#12461), derived ECR/Lambda/
-# GitOps ownership bridging (#12462), and POST /api/v0/ownership/resolve
-# + MCP resolve_resource_owners (#12463);
+# github.com/eshu-hq/eshu/go/coreserve v0.9.20 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.19 on parent 287771d6d959 with
+# 512 migrations (+3 over v0.9.19: 485-487 for cloud_resource_origin_inputs),
+# carrying stamped cloud resource management_origin (#12444/#12511), raw
+# n.uid impact trace anchor fix (#12513), clean_scan collector evidence
+# (#12477), plus Epic #12459 CODEOWNERS/ownership resolution (#12460-#12463);
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -94,8 +94,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.19"
-  local closure_golden="scripts/coreserve-v0.9.19-closure.txt"
+  local coreserve_want="v0.9.20"
+  local closure_golden="scripts/coreserve-v0.9.20-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -1453,9 +1453,9 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/vulner
   "openapi/paths/supply/chain/vulnerability_scanner_contract.go" \
   "3dbfbc45e39e80ba183ee7f0a45acd40cf1cd0de596fdd99dff63420326a6ca8"
 
-check_fragment_subset_named_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/status/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0920" "go/internal/query/openapi/paths/status/routes.go" \
   "openapi/paths/status/status_reads.go" \
-  "54529c40ebbe59f9c5c669ea702e31852ae30b987d6b5afe2c14f4808a110499" \
+  "7c101b9b113b9aba2d5bfc745413f26923f59bbdde1e1277cf4a95fd4d882585" \
   "StatusReads"
 
 # D6 phase-2 extra-port Status legs (eshu-hq/eshu#10405): the operations

@@ -87,6 +87,20 @@ CREATE TABLE public.graph_node_owner_backfill_state (
 	backfill_key TEXT PRIMARY KEY,
 	completed_at TIMESTAMPTZ NOT NULL
 );
+CREATE TABLE public.cloud_resource_origin_inputs (
+	leg TEXT NOT NULL CHECK (leg IN ('identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc')),
+	match_key TEXT NOT NULL,
+	fact_id TEXT NOT NULL,
+	scope_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL,
+	management_origin TEXT,
+	config_repo_id TEXT NOT NULL DEFAULT '',
+	observed_at TIMESTAMPTZ NOT NULL,
+	is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
+	updated_at TIMESTAMPTZ NOT NULL,
+	PRIMARY KEY (leg, fact_id),
+	CHECK ((leg IN ('identity_uid', 'identity_raw')) = (management_origin IS NOT NULL))
+);
 `
 
 func liveHexToken(t *testing.T, n int) string {
