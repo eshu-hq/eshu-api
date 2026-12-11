@@ -290,6 +290,13 @@ func (s *Server) routes() *http.ServeMux {
 	// (#12459/#12463): POST /api/v0/ownership/resolve behind
 	// ESHU_API_CODEOWNERS_COMPUTE. See api/coreserve_v0919_routes.go.
 	s.registerV0919ReadRoutes(mux)
+	// go/coreserve v0.9.20 Wave 3 (#12458/#12514) DevSecOps cloud posture,
+	// remediation progress, Trusted Advisor, and SSM host summary routes:
+	// GET /api/v0/cloud/ssm-host-inventory/summary behind
+	// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE, and six security routes
+	// behind ESHU_API_SUPPLY_CHAIN_COMPUTE. See
+	// api/coreserve_v0920_wave3_routes.go.
+	s.registerV0920Wave3Routes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

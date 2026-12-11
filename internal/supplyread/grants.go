@@ -258,7 +258,7 @@ import (
 // The role also holds AdminMutationSchemaProbeGrants (USAGE plus
 // SELECT on eshu_schema_migrations); the dest probe checks only
 // censusColumns via pg_catalog.
-var grants = []coreserve.AdminMutationGrant{
+var baseGrants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "eshu_security", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
@@ -462,6 +462,10 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{"policy_revision_hash", "status", "tenant_id", "tombstoned_at", "workspace_id"},
 	},
 }
+
+// grants is the union of baseGrants and cloudPostureGrants (migration-482 Wave
+// 3 tables, see grants_cloudposture.go).
+var grants = slices.Concat(baseGrants, cloudPostureGrants)
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public and eshu_security plus one column-level SELECT row per

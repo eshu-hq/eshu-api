@@ -396,3 +396,32 @@ func TestDevSecOpsSecurityRoutesMountedInV0914(t *testing.T) {
 		t.Fatalf("outbound HTTP calls = %d, want 0", got)
 	}
 }
+
+// TestWave3SecurityAndSSMRoutesMountedInV0920 proves the pinned v0.9.20
+// coreserve mux on parent 764a2ee1976d mounts all seven Wave 3 routes
+// (#12458/#12514) with zero outbound HTTP calls.
+func TestWave3SecurityAndSSMRoutesMountedInV0920(t *testing.T) {
+	var hits atomic.Int64
+	installHTTPGuard(t, &hits)
+
+	mux := serveFixtureMux(t, func(context.Context) error { return nil })
+
+	for _, path := range []string{
+		"/api/v0/cloud/ssm-host-inventory/summary",
+		"/api/v0/security/compute-posture/summary",
+		"/api/v0/security/compute-posture",
+		"/api/v0/security/remediation/progress",
+		"/api/v0/security/trusted-advisor/checks/summary",
+		"/api/v0/security/trusted-advisor/checks",
+		"/api/v0/security/trusted-advisor/resources",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code == http.StatusNotFound {
+			t.Fatalf("GET %s = 404, want mounted Wave 3 handler (body %s)", path, rec.Body.String())
+		}
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("outbound HTTP calls = %d, want 0", got)
+	}
+}

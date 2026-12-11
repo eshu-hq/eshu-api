@@ -8,7 +8,9 @@
 // GET /api/v0/security/cve/{cve_id}/correlation (#12417), and
 // GET /api/v0/security/posture and
 // GET /api/v0/security/remediation/top-actions (#12418), verbatim from
-// go/internal/query/openapi/paths/security/ at 5bbb7e7a89bd.
+// go/internal/query/openapi/paths/security/ at 5bbb7e7a89bd, plus the Wave 3
+// (#12458/#12514) compute posture, remediation progress, and Trusted Advisor
+// fragments verbatim from 764a2ee1976d (exported via Wave3Routes).
 //
 // The sibling security path consts are folded into Routes by a source-level
 // `+` in toxic_combinations.go rather than joined again in openapi/spec.go;

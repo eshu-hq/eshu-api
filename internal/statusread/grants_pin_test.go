@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 62 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261211050056-287771d6d959, coreserve v0.9.20): the route
+// v0.0.0-20261211124719-764a2ee1976d, coreserve v0.9.20): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -55,7 +55,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/status_freshness_causality.go":                                           "5b5e103229cfbb347035921067603d0e0c050ff0d08afe8923b0bf3355658b7f",
 	"internal/query/status_semantic_extraction.go":                                           "6749a1fc88aa856c4daaf08d7addcffd8284bbb3c76e4719eec7aba9192d0558",
 	"internal/query/serve_adapters_core.go":                                                  "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/query/serve_router.go":                                                         "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
+	"internal/query/serve_router.go":                                                         "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
 	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",
 	"internal/runtime/postgres/status_reader.go":                                             "706fe848e8e2eb1e960e570349859a60a1966c647b8887a8ee633d5a1b2b55b2",
 	"internal/storage/postgres/status.go":                                                    "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",
@@ -74,7 +74,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/collector_generation_dead_letter_status.go":                   "737134f357966af3e5ae111982dccbad9778273123b2b5f23aca16d8bad86928",
 	"internal/storage/postgres/supply_chain_impact_stuck_partial_status.go":                  "1afb7ba64eda13adf6bb997c95b03db068a333c0317e2304205ee70361d1355e",
 	"internal/storage/postgres/status_aws_cloud.go":                                          "3252ad652673b45dca1c625c2669dc8287320660efe607764dfc73ccfdd81fbd",
-	"internal/storage/postgres/status_aws_freshness.go":                                      "a7725e422947ae36d95a5ceff5c379843c2a1a49088610555247e5f80a9a5e24",
+	"internal/storage/postgres/status_aws_freshness.go":                                      "153cea3ef636bfc9bde7ec07f6c919d7f3cab80bc2fc415f0c4281b55af0ba24",
 	"internal/storage/postgres/infra/inventory/fence_state.go":                               "267427b8266928f2e24b3fc63a5542177c9bf1ec6add4b26057765c3e504e971",
 	"internal/storage/postgres/vulnerability/source_state.go":                                "71148aa7e9db40bfbc365050b29826f5015e1c3df30767178b359f5976e480d0",
 	"internal/storage/postgres/semantic/extraction_queue_observability.go":                   "8327072dbc5469350ef98287e93feb5e763183a246410308ae73a6578161d5c7",
@@ -111,6 +111,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/006b_governance_audit_events.sql":                  "8660e65d71d05ace9193371e668efa7a0be375f0ae4b3949be37d4ce51a23f58",
 	"internal/storage/postgres/repository_retirement_reads.go":                               "6ae3282865b756d5802ac2726015f1ac94de38b3b6f8b6d04b855712654e7744",
 	"internal/storage/postgres/migrations/207_repository_retirements.sql":                    "7776852a103ef9a9c2b5db24beef2065614a1355405d344d35d8a17844eb590f",
+	"internal/storage/postgres/migrations/488_aws_freshness_triggers_not_before.sql":         "6ac6d52c7f6cfd7d235f1551d23839880beb0a95401a5f4c4cf9414cd76a8c3a",
 }
 
 // TestPinnedCensusSource fails when the linked core module's status

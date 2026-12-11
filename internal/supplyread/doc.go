@@ -8,8 +8,10 @@
 // cmd/eshu-api/supplychain_reader_boot.go and handed to the pinned
 // coreserve library mux as CoreServeDeps.DB, which builds the
 // advisory stores from it. Later leaves (L-CIMG, L-IMPACT, L-SBOM,
-// L-SECALERT) widen Grants with their own store SQL; no grant is
-// widened ahead of its leaf.
+// L-SECALERT, v0.9.14 DevSecOps security routes, and v0.9.20 Wave 3
+// #12458 cloud posture, remediation progress, and Trusted Advisor routes)
+// widen Grants with their own store SQL; no grant is widened ahead of its
+// leaf.
 //
 // The reads themselves are core's: the library mux runs core's
 // advisory catalog and evidence handlers over advisory.CatalogStore

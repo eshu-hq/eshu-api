@@ -61,6 +61,7 @@ SRC_SHA_V0913="9759df51a618ab70862541adc055fb4c48a4c5f8"
 SRC_SHA_V0914="5bbb7e7a89bd187424e00c3a80adbf2fefd5ea05"
 SRC_SHA_V0919="ca144f438a7747a734e4149ab1c93abd20993b3b"
 SRC_SHA_V0920="287771d6d9599f8de2963ea09225861095bcfc7c"
+SRC_SHA_V0920_WAVE3="764a2ee1976dd1f4a6ccab71d77f65fc71c05c1c"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1118,6 +1119,18 @@ check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/posture
 check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/remediation.go" \
   "openapi/paths/security/remediation.go" \
   "62a114f312e113da8078bafc5b13449724cb8cb107251611db2cb29f8f0f31bc"
+
+check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/security/compute_posture.go" \
+  "openapi/paths/security/compute_posture.go" \
+  "b4a25b9864d39f06828ea73f4668a9d85d85fd3a2060051fec4f34b38e0e6bd3"
+
+check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/security/remediation_progress.go" \
+  "openapi/paths/security/remediation_progress.go" \
+  "a03a279048cdc737c2c3211e09066be6b535be237898f3aab1ae7082581e6fc3"
+
+check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/security/trusted_advisor.go" \
+  "openapi/paths/security/trusted_advisor.go" \
+  "46f1514361e1604c63e36f2e6eb6786f6fa1a8ae4c46087f9c65bb7c6aa9fc51"
 
 check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/infrastructure/kubernetes_live.go" \
   "openapi/paths/infrastructure/kubernetes_live.go" \
@@ -2398,9 +2411,9 @@ check_file_at "$SRC_SHA_V0912" "go/internal/query/openapi/paths/cloud/inventory.
   "openapi/paths/cloud/inventory.go" \
   "edcb7fade0bb9a4aabd2893081673f82cbb20d66e5b895a10efe822fd4878a3e"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/cloud/ssm_host_inventory.go" \
+check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/cloud/ssm_host_inventory.go" \
   "openapi/paths/cloud/ssm_host_inventory.go" \
-  "59bbb3946f1659ddc5bb50d0242788d5bec25a12f368afa4d1f169e4ff5b9652"
+  "77ddfb272e3a56ba5a08fba31867ee12f224f29679d27d2fde50abbdd4eabea3"
 
 # Row-7: the dead-code entries.
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/dead/cross_repo.go" \

@@ -58,7 +58,7 @@ func (c *cloudPopulatedPGConn) QueryContext(_ context.Context, query string, arg
 		return w.queryCloudInventory(query, args)
 	case strings.Contains(query, "FROM graph_node_owner"):
 		return w.queryCloudResourceIdentities(query, args)
-	case strings.Contains(query, "aws_ssm_host_application"):
+	case strings.Contains(query, "aws_ssm_host_application") || strings.Contains(query, "aws_ssm_host_platform"):
 		return w.querySSMActiveFacts(query, args)
 	case strings.Contains(query, "FROM fact_records AS fact"):
 		return w.queryRuntimeDrift(query, args)
@@ -173,8 +173,12 @@ func (w *cloudPopulatedWorld) querySSMActiveFacts(query string, args []driver.Na
 	hostBudget := argInt(args, len(args)-1, 100)
 
 	var matched []cloudSSMFactRow
+	platformOnly := !strings.Contains(query, "aws_ssm_host_application")
 	for _, f := range w.ssmFacts {
 		if !w.isActive(f.scopeID, f.generationID, f.tombstone) {
+			continue
+		}
+		if platformOnly && f.factKind != "aws_ssm_host_platform" {
 			continue
 		}
 		if (inst != "" && f.payload["instance_id"] != inst) ||
