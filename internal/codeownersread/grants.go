@@ -10,23 +10,31 @@ import (
 )
 
 // grants is the least-privilege grant census of the codeowners reader
-// role (epic eshu-hq/eshu-api#69, issue #205, Option 3A), taken from
-// the single autocommit SELECT the pinned coreserve mux runs inside
-// resolveEffectiveRepositoryOwner (pin paths are under internal/query/
+// role (epic eshu-hq/eshu-api#69, issue #205, Option 3A; widened at
+// go/coreserve v0.9.19 for eshu#12460/#12463), taken from the autocommit
+// SELECTs the pinned coreserve mux runs inside GET /api/v0/codeowners/ownership
+// and POST /api/v0/ownership/resolve (pin paths are under internal/query/
 // at the pinned parent; see grants_pin_test.go):
 //
-//   - ListServiceCatalogCorrelationsQuery
+//   - ListServiceCatalogCorrelationsQuery and
+//     ListServiceCatalogCorrelationsBatchQuery
 //     (service/catalog_correlations.go, reached from
-//     codeowners/ownership_precedence.go):
+//     codeowners/ownership_precedence.go and ownership/hydrate.go):
 //     fact_records (fact_id, fact_kind, generation_id, is_tombstone,
 //     payload, scope_id) joined to ingestion_scopes
 //     (active_generation_id, scope_id) and scope_generations
 //     (generation_id, scope_id, status). All JSONB subfields
-//     (provider, entity_ref, repository_id, candidate_repository_ids,
-//     service_id, workload_id, owner_ref, outcome, drift_status) are
-//     path reads over payload, so payload is the only grant they need.
+//     (provider, entity_ref, display_name, repository_id,
+//     candidate_repository_ids, service_id, workload_id, owner_ref,
+//     outcome, drift_status) are path reads over payload, so payload is
+//     the only grant they need.
+//   - ContentReader.ListRepositories and ContentReader.MatchRepositories
+//     (content_reader_repository_catalog.go, reached from
+//     codeowners/ownership.go, codeowners/ownership_bulk_selectors.go,
+//     and ownership/hydrate.go for repository selector resolution):
+//     ingestion_scopes (payload, scope_id, scope_kind).
 //
-// Total: USAGE on public plus 11 column SELECT grants across 3 tables,
+// Total: USAGE on public plus 13 column SELECT grants across 3 tables,
 // and 0 SQL functions (built-ins COALESCE, cardinality, ANY, and JSONB
 // operators only). Probe semantics are at-least only on
 // sufficiency, not on destructive or uncensused privilege (#709).
@@ -38,7 +46,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "scope_id"},
+		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -47,9 +55,11 @@ var grants = []coreserve.AdminMutationGrant{
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
-// public plus the 11 column-level SELECT grants across 3 tables that
-// ListServiceCatalogCorrelationsQuery reads. The boot probes the role
-// against exactly these rows. It returns a deep copy.
+// public plus the 13 column-level SELECT grants across 3 tables that
+// ListServiceCatalogCorrelationsQuery,
+// ListServiceCatalogCorrelationsBatchQuery, and ContentReader repository
+// catalog lookups read. The boot probes the role against exactly these
+// rows. It returns a deep copy.
 func Grants() []coreserve.AdminMutationGrant {
 	out := make([]coreserve.AdminMutationGrant, len(grants))
 	for i, g := range grants {

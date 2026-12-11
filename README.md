@@ -35,7 +35,7 @@ the whole stack (see
 
 ## Quickstart
 
-You'll need Go 1.26.11 (see `go.mod`).
+You'll need Go 1.26.12 (see `go.mod`).
 
 ```bash
 go build -o /tmp/eshu-api ./cmd/eshu-api

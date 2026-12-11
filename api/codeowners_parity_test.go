@@ -135,9 +135,9 @@ func TestCodeownersOwnershipParity(t *testing.T) {
 		t.Fatalf("repo-derived = %d %s, want derived service_catalog owner", recDerived.Code, recDerived.Body.String())
 	}
 	recB := serveCodeownersReq(library, codeownersQuery("repository_id=repo-b"), "")
-	if recB.Code != http.StatusOK || !strings.Contains(recB.Body.String(), `"owner_ref":"@org/zeta-a"`) ||
-		!strings.Contains(recB.Body.String(), `"source":"codeowners"`) || !strings.Contains(recB.Body.String(), `"count":3`) {
-		t.Fatalf("repo-b = %d %s, want codeowners fallback @org/zeta-a and 3 rows", recB.Code, recB.Body.String())
+	if recB.Code != http.StatusOK || !strings.Contains(recB.Body.String(), `"effective_owner":{"owner_ref":"@org/base","source":"codeowners"}`) ||
+		!strings.Contains(recB.Body.String(), `"count":3`) {
+		t.Fatalf("repo-b = %d %s, want catch-all codeowners fallback @org/base and 3 rows", recB.Code, recB.Body.String())
 	}
 	recEmpty := serveCodeownersReq(library, codeownersQuery("repository_id=repo-empty"), "")
 	if recEmpty.Code != http.StatusOK || !strings.Contains(recEmpty.Body.String(), `"ownership":[]`) ||
@@ -244,7 +244,7 @@ func TestCodeownersOwnershipParityStoreErrors(t *testing.T) {
 		{
 			name: "graph fallback last-match error",
 			inject: func(_ *codeownersFakePG, g *codeownersFakeGraph) {
-				g.fail = map[string]error{"ORDER BY rel.order_index DESC": errors.New(marker)}
+				g.fail = map[string]error{"ORDER BY is_catch_all DESC": errors.New(marker)}
 			},
 			wantStatus: http.StatusInternalServerError,
 			wantSubstr: "resolve effective repository owner failed",

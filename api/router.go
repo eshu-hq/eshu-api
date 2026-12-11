@@ -286,6 +286,10 @@ func (s *Server) routes() *http.ServeMux {
 	// escalation-policies, and oncall behind ESHU_API_INCIDENT_COMPUTE.
 	// See api/coreserve_v0918_routes.go.
 	s.registerV0918ReadRoutes(mux)
+	// go/coreserve v0.9.19 batch resource ownership resolution route
+	// (#12459/#12463): POST /api/v0/ownership/resolve behind
+	// ESHU_API_CODEOWNERS_COMPUTE. See api/coreserve_v0919_routes.go.
+	s.registerV0919ReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

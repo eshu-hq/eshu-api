@@ -10,9 +10,9 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestGrantsRenderLeastPrivilegeRows pins the 3-table / 11-column
+// TestGrantsRenderLeastPrivilegeRows pins the 3-table / 13-column
 // least-privilege manifest: USAGE on public plus column-level SELECT
-// on fact_records (6), ingestion_scopes (2), and scope_generations (3),
+// on fact_records (6), ingestion_scopes (4), and scope_generations (3),
 // with zero SQL functions.
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	t.Parallel()
@@ -48,12 +48,12 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 11 {
-		t.Errorf("total column grants = %d, want 11", totalCols)
+	if totalCols != 13 {
+		t.Errorf("total column grants = %d, want 13", totalCols)
 	}
 	want := []string{
 		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_codeowners_read"`,
-		`GRANT SELECT ("active_generation_id", "scope_id") ON TABLE "public"."ingestion_scopes" TO "eshu_api_codeowners_read"`,
+		`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_codeowners_read"`,
 		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_codeowners_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_codeowners_read"`,
 	}

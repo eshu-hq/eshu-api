@@ -154,6 +154,7 @@ func TestClassifyFamily_KnownRoutes(t *testing.T) {
 		{"/api/v0/cloud/ssm-host-inventory", "cloud_inventory"},
 		{"/api/v0/service-catalog/correlations", "service_catalog"},
 		{"/api/v0/codeowners/ownership", "codeowners"},
+		{"/api/v0/ownership/resolve", "codeowners"},
 		{"/api/v0/entities/resolve", "entities"},
 		{"/api/v0/entities/ent_1/context", "entities"},
 		{"/api/v0/workloads/wl_1/context", "workloads"},

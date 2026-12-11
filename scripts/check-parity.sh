@@ -59,6 +59,7 @@ SRC_SHA_V0911="fe7412f880edb59e513f3a8bef23fbc6e9d4479b"
 SRC_SHA_V0912="b6c9244e4a0b24addf8c15f62a288ac1d8c10c3b"
 SRC_SHA_V0913="9759df51a618ab70862541adc055fb4c48a4c5f8"
 SRC_SHA_V0914="5bbb7e7a89bd187424e00c3a80adbf2fefd5ea05"
+SRC_SHA_V0919="ca144f438a7747a734e4149ab1c93abd20993b3b"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -69,12 +70,13 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.18 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.17 on parent ea3186af0e61 with
-# 506 migrations (+2 over v0.9.17: concurrent indexes 480-481), carrying
-# Neo4j observability & PagerDuty topology materialization (#12236/#12452)
-# and 7 fleet observability & PagerDuty HTTP/MCP endpoints + parallel
-# enrichers (#12237/#12466);
+# github.com/eshu-hq/eshu/go/coreserve v0.9.19 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.18 on parent ca144f438a77 with
+# 509 migrations (+3 over v0.9.18: 482-484), carrying Epic #12459
+# CODEOWNERS catch-all precedence + bulk reads (#12460), indexed
+# trace_resource_to_code anchor resolution (#12461), derived ECR/Lambda/
+# GitOps ownership bridging (#12462), and POST /api/v0/ownership/resolve
+# + MCP resolve_resource_owners (#12463);
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -92,8 +94,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.18"
-  local closure_golden="scripts/coreserve-v0.9.18-closure.txt"
+  local coreserve_want="v0.9.19"
+  local closure_golden="scripts/coreserve-v0.9.19-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -2426,9 +2428,13 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/graph.go" \
   "openapi/paths/code/graph.go" \
   "3c213294f020ad3d3fab40a6d5b4d0bc53eff727395efbf00007740c7daa2876"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/owners.go" \
+check_file_at "$SRC_SHA_V0919" "go/internal/query/openapi/paths/code/owners.go" \
   "openapi/paths/code/owners.go" \
-  "5b15ac5443b60e066f7076be38fc3f9e909ce464396011dcb0412609cf2f42df"
+  "8171b548b64ebd2f7682e007eff80c7cf626b5af17344ad20dc715f508929b23"
+
+check_file_at "$SRC_SHA_V0919" "go/internal/query/openapi/paths/code/ownership_resolve.go" \
+  "openapi/paths/code/ownership_resolve.go" \
+  "6cc4c71ae0eba41b415f1f6936cc5d8cbecdfd23cca6a1d28939af1f7e4fb114"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/quality.go" \
   "openapi/paths/code/quality.go" \

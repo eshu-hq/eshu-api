@@ -111,6 +111,7 @@ func routeTableTables() []any {
 		compextWave, g2Wave, d6Wave, w8aWave, freshnessWave, contentWave,
 		contentSearchWave, v0911ReadRoutes, v0912ReadRoutes, v0913ReadRoutes, v0914ReadRoutes,
 		v0914KubernetesReadRoutes, v0918ObservabilityReadRoutes, v0918IncidentReadRoutes,
+		v0919ReadRoutes,
 	}
 }
 

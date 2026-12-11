@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 97 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261210190937-ea3186af0e61, coreserve v0.9.18 — both
+// v0.0.0-20261210225027-ca144f438a77, coreserve v0.9.19 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
 // aggregate, coverage, resolve, refs, workload-identity, and
@@ -85,7 +85,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository/context.go":                                                  "3254012db3bc3edf8799b09e8d6e96202c2de7c3621ac72a9f200eb6b908b428",
 	"internal/query/repository/context_degrade.go":                                          "2a5aae6011d4adc00847072cbdf6932975f0861e3c2b39ac16a8e1b030f7117e",
 	"internal/query/manifest/store.go":                                                      "5bc6519931a5d2e4e6b26250363984b92774db7af2ce11cb062e844b349db9cb",
-	"internal/query/serve_router.go":                                                        "2f4dcf5789684a7c44764abe5b2b302e12df19a28a8d9687fb795515ed6cfa73",
+	"internal/query/serve_router.go":                                                        "f6358eb2e4bae6f94b27522356f52562b3121389520594cd5f2dfa50904f02a6",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                         "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                        "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                             "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -131,7 +131,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository/dependency_cluster.go":                                       "b483ae479235f2b8b174cec6b6eee3173becf3f661d8e47c36c24a639b2075b5",
 	"internal/query/repository/dependency_edge_unscoped.go":                                 "74742d1a436754b189e252ae22c9022c05bce5ee8d8cf7cdd90481c07c70ef58",
 	"internal/query/repository/dependency_edge_cap.go":                                      "92d027a8e90e770faedf273e7800170e2eccf6e2043325a605a64f645ef88837",
-	"internal/query/service/catalog_correlations.go":                                        "0e29ddcde9d183e79e95cec634c52016327b042aefa6fcab6431d098c4271e65",
+	"internal/query/service/catalog_correlations.go":                                        "36358f0c482cf28af6cb836c7e0cb4a3957b30283cbdba3839007efa925f17cc",
 	"internal/query/deploy/config/handler.go":                                               "d73270740a48a2204bc4047b8b1495d2261ce2d6d5917947aaa4bfdf1dca8d31",
 	"internal/query/deploy/config/service_scope.go":                                         "3f165e3fa86696cd0fe927afe595a58be664ca7f8d179bbd57723d5d622bdd52",
 	"internal/query/selector/selector.go":                                                   "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
@@ -241,8 +241,8 @@ var factTableMigrations = []string{}
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261210190937-ea3186af0e61"
-	pinnedCoreserveVersion = "v0.9.18"
+	pinnedParentVersion    = "v0.0.0-20261210225027-ca144f438a77"
+	pinnedCoreserveVersion = "v0.9.19"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

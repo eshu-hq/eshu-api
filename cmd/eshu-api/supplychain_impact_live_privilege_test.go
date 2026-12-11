@@ -54,7 +54,7 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT * FROM supply_chain_impact_winners_materialization`,
 		`SELECT count(*) FROM supply_chain_impact_winners_dirty_log`,
 		`SELECT count(*) FROM supply_chain_impact_scope_pass_state`,
-		// fact_records holds all 17 columns at coreserve v0.9.18
+		// fact_records holds all 17 columns at coreserve v0.9.19
 		// (Graph != nil enables runtime environment evidence SELECT
 		// fact.*); excess-column denial rides content_files instead.
 		`SELECT template_dialect FROM content_files`,

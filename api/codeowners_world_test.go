@@ -104,8 +104,17 @@ func (s *codeownersFakeSession) Run(_ context.Context, cypher string, params map
 		}
 	}
 	repoID, _ := params["repo_id"].(string)
-	if strings.Contains(cypher, "ORDER BY rel.order_index DESC") {
+	if strings.Contains(cypher, "ORDER BY is_catch_all DESC") {
 		return g.lastMatchRows(repoID), nil
+	}
+	if strings.Contains(cypher, "CloudResource") {
+		return nil, nil
+	}
+	if strings.Contains(cypher, "UNWIND $repo_ids") {
+		return g.hydrateRows(params), nil
+	}
+	if strings.Contains(cypher, "MATCH (repo:Repository)") && !strings.Contains(cypher, "DECLARES_CODEOWNER") {
+		return g.bulkRepoRows(), nil
 	}
 	if !strings.Contains(cypher, "DECLARES_CODEOWNER") {
 		return nil, fmt.Errorf("codeowners graph fake: unexpected cypher %.120q", cypher)
@@ -128,16 +137,73 @@ func (g *codeownersFakeGraph) lastMatchRows(repoID string) []map[string]any {
 			matched = append(matched, r)
 		}
 	}
+	isCatchAll := func(p string) bool { return p == "*" || p == "/*" }
 	sort.Slice(matched, func(i, j int) bool {
+		ci, cj := isCatchAll(matched[i].pattern), isCatchAll(matched[j].pattern)
+		if ci != cj {
+			return ci
+		}
 		if matched[i].orderIndex != matched[j].orderIndex {
 			return matched[i].orderIndex > matched[j].orderIndex
+		}
+		if matched[i].pattern != matched[j].pattern {
+			return matched[i].pattern < matched[j].pattern
 		}
 		return matched[i].ownerRef < matched[j].ownerRef
 	})
 	if len(matched) == 0 {
 		return nil
 	}
-	return []map[string]any{{"owner_ref": matched[0].ownerRef}}
+	winIdx, winPat := matched[0].orderIndex, matched[0].pattern
+	var refs []string
+	for _, r := range matched {
+		if r.orderIndex == winIdx && r.pattern == winPat {
+			refs = append(refs, r.ownerRef)
+		}
+	}
+	return []map[string]any{{"owner_refs": refs, "owner_ref": refs[0]}}
+}
+
+func (g *codeownersFakeGraph) hydrateRows(params map[string]any) []map[string]any {
+	ids, _ := params["repo_ids"].([]string)
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	var out []map[string]any
+	for _, r := range g.rules {
+		if !want[r.repoID] {
+			continue
+		}
+		out = append(out, map[string]any{
+			"repository_id":   r.repoID,
+			"repository_name": r.repoID,
+			"repo_slug":       "org/" + r.repoID,
+			"remote_url":      "https://github.com/org/" + r.repoID,
+			"pattern":         r.pattern,
+			"source_path":     r.sourcePath,
+			"order_index":     int64(r.orderIndex),
+			"owner_ref":       r.ownerRef,
+		})
+	}
+	return out
+}
+
+func (g *codeownersFakeGraph) bulkRepoRows() []map[string]any {
+	seen := map[string]bool{}
+	var ids []string
+	for _, r := range g.rules {
+		if !seen[r.repoID] {
+			seen[r.repoID] = true
+			ids = append(ids, r.repoID)
+		}
+	}
+	sort.Strings(ids)
+	out := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, map[string]any{"repository_id": id, "repository_name": id})
+	}
+	return out
 }
 
 func (g *codeownersFakeGraph) ownershipRows(cypher, repoID string, params map[string]any) []map[string]any {
@@ -256,17 +322,31 @@ func (c codeownersPGConn) QueryContext(_ context.Context, query string, args []d
 	p := c.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.err != nil {
+		return nil, p.err
+	}
+	if strings.Contains(query, "FROM ingestion_scopes") {
+		return codeownersCatalogRows(query), nil
+	}
 	if !strings.Contains(query, "FROM fact_records AS fact") {
 		return nil, fmt.Errorf("codeowners pg fake: unexpected sql %.120q", query)
+	}
+	if len(args) == 6 {
+		// ListServiceCatalogCorrelationsBatchQuery: return all matching facts.
+		p.reads = append(p.reads, "batch")
+		var rows [][]driver.Value
+		for _, f := range p.facts {
+			raw, _ := json.Marshal(f.payload)
+			rows = append(rows, []driver.Value{f.factID, raw})
+		}
+		sort.Slice(rows, func(i, j int) bool { return rows[i][0].(string) < rows[j][0].(string) })
+		return &codeownersPGRows{cols: []string{"fact_id", "payload"}, rows: rows}, nil
 	}
 	repoID := ""
 	if len(args) > 4 {
 		repoID, _ = args[4].Value.(string)
 	}
 	p.reads = append(p.reads, repoID)
-	if p.err != nil {
-		return nil, p.err
-	}
 	var rows [][]driver.Value
 	for _, f := range p.facts {
 		if repoID != "" && !codeownersFactMatchesRepo(f.payload, repoID) {
@@ -276,7 +356,24 @@ func (c codeownersPGConn) QueryContext(_ context.Context, query string, args []d
 		rows = append(rows, []driver.Value{f.factID, raw})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i][0].(string) < rows[j][0].(string) })
-	return &codeownersPGRows{rows: rows}, nil
+	return &codeownersPGRows{cols: []string{"fact_id", "payload"}, rows: rows}, nil
+}
+
+func codeownersCatalogRows(query string) *codeownersPGRows {
+	withScope := strings.Contains(query, "scope_id\n")
+	cols := []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote"}
+	if withScope {
+		cols = append(cols, "scope_id")
+	}
+	var rows [][]driver.Value
+	for _, id := range []string{"repo-a", "repo-b", "repo-derived"} {
+		row := []driver.Value{id, id, "", "", "https://github.com/org/" + id, "org/" + id, true}
+		if withScope {
+			row = append(row, "scope-"+id)
+		}
+		rows = append(rows, row)
+	}
+	return &codeownersPGRows{cols: cols, rows: rows}
 }
 
 func codeownersFactMatchesRepo(payload map[string]any, repoID string) bool {
@@ -294,12 +391,18 @@ func codeownersFactMatchesRepo(payload map[string]any, repoID string) bool {
 }
 
 type codeownersPGRows struct {
+	cols []string
 	rows [][]driver.Value
 	idx  int
 }
 
-func (*codeownersPGRows) Columns() []string { return []string{"fact_id", "payload"} }
-func (*codeownersPGRows) Close() error      { return nil }
+func (r *codeownersPGRows) Columns() []string {
+	if len(r.cols) > 0 {
+		return r.cols
+	}
+	return []string{"fact_id", "payload"}
+}
+func (*codeownersPGRows) Close() error { return nil }
 
 func (r *codeownersPGRows) Next(dest []driver.Value) error {
 	if r.idx >= len(r.rows) {

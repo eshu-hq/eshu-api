@@ -1,9 +1,9 @@
 # eshu-api pre-cutover image: skeleton surface only, no core dispatch yet.
 #
-# Both stages pin by digest (verified 2026-11-12 via Hub tag API +
+# Both stages pin by digest (verified 2026-12-10 via Hub tag API +
 # docker buildx imagetools inspect; re-verify with a registry lookup
 # when bumping the tag). The build stage is the multi-arch
-# golang:1.26.11-bookworm list; the runtime stage is the multi-arch
+# golang:1.26.12-bookworm list; the runtime stage is the multi-arch
 # distroless static nonroot OCI index.
 #
 # The build stage always runs on the builder's own platform and
@@ -30,7 +30,7 @@
 # modules at runtime and the binary still runs on distroless/static.
 # CGO_CFLAGS pins gnu17 because the vendored parser C uses the
 # pre-C23 bsearch (same pin as ci.yml lanes).
-FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download
