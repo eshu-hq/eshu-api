@@ -110,9 +110,10 @@ func TestSupplyChainAdvisoryEvidenceDetailCoreserveParity(t *testing.T) {
 	t.Parallel()
 
 	library, queries := newAdvisoryDetailLibrary(t)
+	standaloneLibrary, _ := newAdvisoryDetailLibrary(t)
 	srv, handler, core := advisoryServer(t, library, true, nil)
 	standalone := deprecationHeadersMiddleware(
-		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, standaloneLibrary)), DefaultV0Sunset)
 
 	t.Run("detail summary projects counts and omits heavy arrays with omissions", func(t *testing.T) {
 		target := "/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001&detail=summary"

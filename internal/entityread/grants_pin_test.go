@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, all 35 core files the Grants
 // census rests on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261211124719-764a2ee1976d (coreserve v0.9.20). Any edit to a
+// v0.0.0-20261211165252-5184e0de80ab (coreserve v0.9.20). Any edit to a
 // pinned file or any module bump fails this test until the census is
 // retaken.
 var pinnedCensusSources = map[string]string{
@@ -23,7 +23,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/004_content_store.sql":                                    "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                    "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
 	"internal/storage/postgres/migrations/135_content_files_relative_path_trgm_index_lifecycle.sql": "c98cc20840bda7de6df8b7745b1f2ce93a8323469265c6b51043dd7764f8c268",
-	"internal/query/serve_router.go":                                                                "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_router.go":                                                                "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
 	"internal/content/artifacts/statements.go":                                                      "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
 	"internal/query/querycontract/ports.go":                                                         "ca812c10f66aaad4ed0727002e5d7c32e57065bc92f06013cc3409cd3f2a9e3e",
 	"internal/query/querycontract/content.go":                                                       "5907a2887193a85fdfd9a2861a931037de443e7fad7c0ed1f83f4e875b64b971",
@@ -57,7 +57,7 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261211124719-764a2ee1976d"
+	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

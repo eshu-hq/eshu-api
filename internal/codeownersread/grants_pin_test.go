@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 28 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261211124719-764a2ee1976d,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261211165252-5184e0de80ab,
 // coreserve v0.9.20): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery and
 // ListServiceCatalogCorrelationsBatchQuery), the repository catalog SQL
@@ -48,9 +48,9 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/ownership/hydrate.go":                            "9009b0c228c7ae0dea14070f5c89273535616c87b19e3b9e5aaca22186d9e554",
 	"internal/query/ownership/resolve.go":                            "5aa6ea77de54e9a68190094ad376c3b363592a0a864cb8fab904f0c1a0255bb2",
 	"internal/query/ownership/types.go":                              "73ad628a287357f48ef9ee11881703cd856072cdfd62bc33bc79067537ee1af9",
-	"internal/query/serve_router.go":                                 "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_router.go":                                 "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
 	"internal/query/serve_adapters_core.go":                          "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/query/serve_adapters_data.go":                          "f088d09730844f88eed561b3674126e444562c76da1d834be04a3f98a1b0ee0c",
+	"internal/query/serve_adapters_data.go":                          "c601c765646e2d31207f83028b31291e4c56aa32d8ef67f84f877504904a200f",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -78,7 +78,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261211124719-764a2ee1976d"
+	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

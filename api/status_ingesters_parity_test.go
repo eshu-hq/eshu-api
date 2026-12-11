@@ -40,9 +40,10 @@ func TestStatusIngestersParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
+	standaloneLibrary := supplyChainLibraryMux(t)
 	srv, handler, core := statusServer(t, library, false, nil)
 	standalone := deprecationHeadersMiddleware(
-		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, standaloneLibrary)), DefaultV0Sunset)
 	for _, in := range ingestersParityInputs {
 		want := serveScannerIdentical(standalone, in.target, in.accept)
 		got := serveScannerIdentical(handler, in.target, in.accept)
@@ -70,10 +71,11 @@ func TestStatusIngestersParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
+	standaloneLibrary := supplyChainLibraryMux(t)
 	srv := NewServer(skeletonTestKey).WithStatusLibrary(library)
 	handler := srv.Handler(DefaultV0Sunset)
 	standalone := deprecationHeadersMiddleware(
-		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, standaloneLibrary)), DefaultV0Sunset)
 	for _, in := range ingestersParityInputs {
 		srv.WithStatusCompute(false)
 		off := serveScannerIdentical(handler, in.target, in.accept)

@@ -114,6 +114,7 @@ func TestSupplyChainScannerParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
+	standaloneLibrary := supplyChainLibraryMux(t)
 	srv, handler, core := supplyChainServer(t, library, nil)
 
 	// The standalone reference rides the same production outer stack
@@ -123,7 +124,7 @@ func TestSupplyChainScannerParityVsLibraryStandalone(t *testing.T) {
 	// echoes the correlation ID — so the comparison proves the lane
 	// itself adds no byte beyond what every route carries.
 	standalone := deprecationHeadersMiddleware(
-		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, standaloneLibrary)), DefaultV0Sunset)
 	for _, in := range scannerParityInputs {
 		want := serveScannerIdentical(standalone, in.target, in.accept)
 		got := serveScannerIdentical(handler, in.target, in.accept)
@@ -148,11 +149,12 @@ func TestSupplyChainScannerParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
+	standaloneLibrary := supplyChainLibraryMux(t)
 
 	srv := NewServer(skeletonTestKey).WithSupplyChainLibrary(library)
 	handler := srv.Handler(DefaultV0Sunset)
 	standalone := deprecationHeadersMiddleware(
-		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, standaloneLibrary)), DefaultV0Sunset)
 
 	for _, in := range scannerParityInputs {
 		srv.WithSupplyChainCompute(false)

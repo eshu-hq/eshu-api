@@ -223,10 +223,14 @@ func TestBuildSupplyChainLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 			t.Fatalf("%s: applySupplyChainCompute: %v", gov.name, err)
 		}
 		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+		seamRefMux, err := buildSupplyChainLibrary(bootEnv(vars), "key", nil, nil, discardLog())
+		if err != nil || seamRefMux == nil {
+			t.Fatalf("%s: buildSupplyChainLibrary (seam ref) = %v, %v, want a mux", gov.name, seamRefMux, err)
+		}
 		seamSkip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
 		for _, in := range inputs {
 			got := bootScannerIdentical(handler, "key", in.target, in.accept)
-			want := bootScannerIdentical(bootMux, "key", in.target, in.accept)
+			want := bootScannerIdentical(seamRefMux, "key", in.target, in.accept)
 			assertBootScannerParity(t, gov.name+" seam "+in.name, got, want, seamSkip)
 		}
 		if hits.Load() != 0 {
