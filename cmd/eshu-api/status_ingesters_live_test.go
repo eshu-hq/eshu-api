@@ -269,6 +269,9 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 		// live-activity leg projects and matches source_key.
 		`SELECT source_key FROM ingestion_scopes`,
 		`SELECT fact_id, fact_kind, payload FROM fact_records`,
+		// v0.9.20 (#12477) flipped scope_generations.payload to a grant:
+		// activeCollectorScopesCTE reads payload->>'stream_dropped'.
+		`SELECT payload FROM scope_generations`,
 		`SELECT collector_kind, observation_count FROM collector_evidence_summary`,
 		`SELECT instance_id, configuration FROM collector_instances`,
 		`SELECT acknowledged_at, failure_at, failure_class FROM collector_terminal_failure_acknowledgements`,
@@ -278,7 +281,7 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 	}
 	denied := []string{
 		`SELECT partition_key FROM ingestion_scopes`,
-		`SELECT payload FROM scope_generations`,
+		`SELECT source_commit_sha FROM scope_generations`,
 		`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,
 		`SELECT source_system FROM fact_records`,
 		`SELECT materialized_at FROM collector_evidence_summary`,

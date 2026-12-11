@@ -73,6 +73,7 @@ func TestStatusCollectorsLive(t *testing.T) {
 		requireStatusLeastPrivilege(t, db, reader,
 			[]string{
 				`SELECT collector_kind, scope_kind FROM ingestion_scopes`,
+				`SELECT payload FROM scope_generations`,
 				`SELECT scope_id, generation_id, collector_kind, collector_instance_id, evidence_source, source_system, observation_count, last_observed_at, last_ingested_at FROM collector_evidence_summary`,
 				`SELECT instance_id, configuration FROM collector_instances`,
 			},
@@ -88,6 +89,7 @@ func TestStatusCollectorsLive(t *testing.T) {
 			{"collector_evidence_summary", "observation_count"},
 			{"collector_evidence_summary", "collector_instance_id"},
 			{"ingestion_scopes", "collector_kind"},
+			{"scope_generations", "payload"},
 		}, targets)
 	})
 	t.Run("grant revoked after boot", func(t *testing.T) {

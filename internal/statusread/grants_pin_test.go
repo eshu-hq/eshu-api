@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 62 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261204204624-96d23482bb2d, coreserve v0.8.2): the route
+// v0.0.0-20261211050056-287771d6d959, coreserve v0.9.20): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -38,9 +38,10 @@ import (
 // plus the PR5 index tombstone aggregate and the
 // repository_retirements migration, plus (v0.8.1 re-census) the
 // domain_readiness_gates migration the claimable-signal readiness
-// gate now reads. At the v0.8.2 re-census terraform/state/status.go
-// moved: its recent-warnings read selects the same fact_records
-// columns through a MATERIALIZED CTE, so grants.go is unchanged.
+// gate now reads. At the v0.9.20 re-census (#12477),
+// collector_evidence_summary.go's activeCollectorScopesCTE reads
+// scope_generations.payload->>'stream_dropped' for clean_scan
+// evidence, widening grants.go with scope_generations.payload.
 // coreserve exports no status-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of grants.go

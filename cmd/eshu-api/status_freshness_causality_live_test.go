@@ -78,7 +78,7 @@ func TestStatusFreshnessCausalityLive(t *testing.T) {
 				`SELECT scope_id, active_generation_id, status FROM ingestion_scopes`,
 			},
 			[]string{
-				`SELECT payload FROM scope_generations`,
+				`SELECT source_commit_sha FROM scope_generations`,
 				`SELECT source_system FROM fact_records`,
 				`INSERT INTO scope_generations DEFAULT VALUES`,
 				`DELETE FROM scope_generations`,
