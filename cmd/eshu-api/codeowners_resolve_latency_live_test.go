@@ -159,17 +159,18 @@ func runCodeownersResolveLatencyProbe(
 		t.Errorf("100-selector p95 = %s, want < %s (budget 30s)", p95Lat, ownershipBatchP95Ceiling)
 	}
 
-	var maxOpen int
-	var waitCount int64
-	var waitDur time.Duration
-	if b.codeownersReader != nil && b.codeownersReader.db != nil {
-		stats := b.codeownersReader.db.Stats()
-		maxOpen = stats.MaxOpenConnections
-		waitCount = stats.WaitCount
-		waitDur = stats.WaitDuration
-		if maxOpen != codeownersread.DefaultMaxConns {
-			t.Errorf("codeownersread MaxOpenConnections = %d, want %d", maxOpen, codeownersread.DefaultMaxConns)
-		}
+	if b.codeownersReader == nil || b.codeownersReader.db == nil {
+		t.Fatal("codeownersReader.db is nil; expected live codeowners read pool")
+	}
+	stats := b.codeownersReader.db.Stats()
+	maxOpen := stats.MaxOpenConnections
+	waitCount := stats.WaitCount
+	waitDur := stats.WaitDuration
+	if maxOpen != codeownersread.DefaultMaxConns {
+		t.Errorf("codeownersread MaxOpenConnections = %d, want %d", maxOpen, codeownersread.DefaultMaxConns)
+	}
+	if waitCount != 0 || waitDur != 0 {
+		t.Errorf("codeownersread pool waits = %d (%s), want 0 (0s)", waitCount, waitDur)
 	}
 	t.Logf("100-selector mixed-batch latency (cold=%s, warm=%d): min=%s p50=%s p95=%s max=%s pg_max_open=%d pg_wait_count=%d pg_wait_dur=%s",
 		cold.Round(time.Microsecond), ownershipBatchWarmIterations,
