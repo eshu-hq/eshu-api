@@ -4,6 +4,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -337,25 +338,34 @@ func assertStatusParity(t *testing.T, name string, got, want *httptest.ResponseR
 				continue
 			}
 			seen[key] = true
-			gotV, wantV := got.Header().Values(key), want.Header().Values(key)
 			if key == "Etag" {
-				// eshu#12545 hashes raw pre-scrubbed JSON bytes into a weak ETag;
-				// status responses embed serving timestamps, so assert matching
-				// presence and weak-ETag syntax while scrubbedStatusBody above
-				// proves every non-volatile body byte matches.
-				if len(gotV) != len(wantV) {
-					t.Errorf("%s: header %s = %q, want %d value(s) like %q", name, key, gotV, len(wantV), wantV)
-				}
-				for _, v := range gotV {
-					if !strings.HasPrefix(v, `W/"`) || !strings.HasSuffix(v, `"`) {
-						t.Errorf("%s: header %s = %q, want weak ETag W/\"...\"", name, key, v)
-					}
-				}
 				continue
 			}
-			if !slices.Equal(gotV, wantV) {
+			if gotV, wantV := got.Header().Values(key), want.Header().Values(key); !slices.Equal(gotV, wantV) {
 				t.Errorf("%s: header %s = %q, want %q", name, key, gotV, wantV)
 			}
+		}
+	}
+	if !skip["Etag"] {
+		// eshu#12545 hashes each 200 status response's raw bytes (including
+		// serving timestamps) into W/"<sha256[:16]>". Check presence and the
+		// exact body digest on BOTH sides so absent, malformed, or frozen ETags
+		// cannot slip through.
+		gotETag := got.Header().Values("Etag")
+		wantETag := want.Header().Values("Etag")
+		if got.Code == http.StatusOK && want.Code == http.StatusOK {
+			gotSum := sha256.Sum256(got.Body.Bytes())
+			wantSum := sha256.Sum256(want.Body.Bytes())
+			expGot := []string{fmt.Sprintf("W/\"%x\"", gotSum[:16])}
+			expWant := []string{fmt.Sprintf("W/\"%x\"", wantSum[:16])}
+			if !slices.Equal(gotETag, expGot) {
+				t.Errorf("%s: got header Etag = %q, want %q", name, gotETag, expGot)
+			}
+			if !slices.Equal(wantETag, expWant) {
+				t.Errorf("%s: want header Etag = %q, want %q", name, wantETag, expWant)
+			}
+		} else if !slices.Equal(gotETag, wantETag) {
+			t.Errorf("%s: header Etag = %q, want %q", name, gotETag, wantETag)
 		}
 	}
 }
