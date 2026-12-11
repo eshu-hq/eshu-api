@@ -154,9 +154,10 @@ func TestStatusAnswerNarrationParityVsLibraryStandalone(t *testing.T) {
 
 	for _, arm := range answerNarrationEnvArms {
 		library := statusAnswerNarrationLibraryMux(t, arm.vars)
+		standaloneLibrary := statusAnswerNarrationLibraryMux(t, arm.vars)
 		srv, handler, core := statusServer(t, library, false, nil)
 		standalone := deprecationHeadersMiddleware(
-			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+			v1PrefixAliasMiddleware(srv.instrumented(viaNative, standaloneLibrary)), DefaultV0Sunset)
 		for _, in := range answerNarrationParityInputs {
 			want := serveScannerIdentical(standalone, in.target, in.accept)
 			got := serveScannerIdentical(handler, in.target, in.accept)
@@ -192,10 +193,11 @@ func TestStatusAnswerNarrationParityVsCoreForward(t *testing.T) {
 
 	for _, arm := range answerNarrationEnvArms {
 		library := statusAnswerNarrationLibraryMux(t, arm.vars)
+		standaloneLibrary := statusAnswerNarrationLibraryMux(t, arm.vars)
 		srv := NewServer(skeletonTestKey).WithStatusLibrary(library)
 		handler := srv.Handler(DefaultV0Sunset)
 		standalone := deprecationHeadersMiddleware(
-			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+			v1PrefixAliasMiddleware(srv.instrumented(viaNative, standaloneLibrary)), DefaultV0Sunset)
 		for _, in := range answerNarrationParityInputs {
 			srv.WithStatusCompute(false)
 			off := serveScannerIdentical(handler, in.target, in.accept)

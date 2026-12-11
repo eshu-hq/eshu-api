@@ -172,10 +172,14 @@ func TestBuildStatusLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 			t.Fatalf("%s: applyStatusCompute: %v", tc.name, err)
 		}
 		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+		seamRefMux, err := buildStatusLibrary(bootEnv(vars), "key", nil, nil, discardLog())
+		if err != nil || seamRefMux == nil {
+			t.Fatalf("%s: buildStatusLibrary (seam ref) = %v, %v, want a mux", tc.name, seamRefMux, err)
+		}
 		seamSkip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
 		for _, in := range inputs {
 			got := bootScannerIdentical(handler, "key", in.target, in.accept)
-			want := bootScannerIdentical(bootMux, "key", in.target, in.accept)
+			want := bootScannerIdentical(seamRefMux, "key", in.target, in.accept)
 			assertBootScannerParity(t, tc.name+" seam "+in.name, got, want, seamSkip)
 		}
 		if hits.Load() != 0 {
@@ -237,12 +241,20 @@ func TestBuildStatusLibraryGovernanceMatchesEnvOracle(t *testing.T) {
 		}
 
 		_, hits := countingCore(t)
-		srv := api.NewServer("key").WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(bootMux)
+		seamMux, err := buildStatusLibrary(bootEnv(tc.vars), "key", nil, nil, discardLog())
+		if err != nil || seamMux == nil {
+			t.Fatalf("%s: buildStatusLibrary (seam) = %v, %v, want a mux", tc.name, seamMux, err)
+		}
+		seamRefMux, err := buildStatusLibrary(bootEnv(tc.vars), "key", nil, nil, discardLog())
+		if err != nil || seamRefMux == nil {
+			t.Fatalf("%s: buildStatusLibrary (seam ref) = %v, %v, want a mux", tc.name, seamRefMux, err)
+		}
+		srv := api.NewServer("key").WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(seamMux)
 		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
 		seamSkip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
 		for _, in := range inputs {
 			got := bootScannerIdentical(handler, "key", in.target, in.accept)
-			want := bootScannerIdentical(bootMux, "key", in.target, in.accept)
+			want := bootScannerIdentical(seamRefMux, "key", in.target, in.accept)
 			assertBootScannerParity(t, tc.name+" seam "+in.name, got, want, seamSkip)
 		}
 		if hits.Load() != 0 {

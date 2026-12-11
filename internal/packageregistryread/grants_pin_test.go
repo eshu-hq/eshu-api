@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 32 core files the Grants
 // census rests on (one map entry per file) at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261211124719-764a2ee1976d, coreserve v0.9.20 — both
+// v0.0.0-20261211165252-5184e0de80ab, coreserve v0.9.20 — both
 // versions asserted in TestPinnedCensusSource): every non-test
 // source of the package registry family
 // (internal/query/package/registry — the correlation store whose
@@ -61,7 +61,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/package/registry/version_counts.go":                         "a544471f00dd5a10237151ed8d212b50c1a17deff1d94a1ac567c18ee54adfa9",
 	"internal/query/collector_list_readiness.go":                                "73e8f80fe8e638da64f26bd305af76fa9d57b460c5e0ffeb56abe621e47968d7",
 	"internal/query/collector_list_readiness_postgres.go":                       "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
-	"internal/query/serve_router.go":                                            "8a168f0aecea65d61f99ca5c9bbb495bd8977618411ed77513ed445d5e63e0f3",
+	"internal/query/serve_router.go":                                            "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
 	"internal/query/content_reader.go":                                          "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
 	"internal/query/content_reader_repository_catalog.go":                       "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
 	"internal/query/selector/selector.go":                                       "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
@@ -106,7 +106,7 @@ var legDispatchSources = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261211124719-764a2ee1976d"
+	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

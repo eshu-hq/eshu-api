@@ -121,6 +121,9 @@ func issueW8bLiveReq(h http.Handler, method, target, authHeader, cookie, accept 
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
+	// Bypass the #12490 short-TTL readcache so live DB parity and
+	// grant-revocation probes hit PostgreSQL on every request.
+	req.Header.Set("Cache-Control", "no-store")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	bodyBytes, _ := io.ReadAll(rec.Result().Body)

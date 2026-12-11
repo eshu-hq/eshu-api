@@ -124,7 +124,11 @@ func TestApplySupplyChainComputeOnWithoutEnforcementStaysUnmounted(t *testing.T)
 
 // bootScannerIdentical issues one shared-key scanner-contract GET
 // with a pinned correlation ID, so any correlation-carrying error
-// body is byte-comparable across the serving paths.
+// body is byte-comparable across the serving paths. It sends
+// Cache-Control: no-store so differential, grant-revocation, DB
+// state-transition, and scaled-latency probes bypass the #12490
+// short-TTL readcache instead of serving stale cached responses or
+// volatile timestamp-derived ETags across sequential calls.
 func bootScannerIdentical(handler http.Handler, key, target, accept string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	if key != "" {
@@ -134,6 +138,7 @@ func bootScannerIdentical(handler http.Handler, key, target, accept string) *htt
 		req.Header.Set("Accept", accept)
 	}
 	req.Header.Set("X-Correlation-ID", "boot-parity")
+	req.Header.Set("Cache-Control", "no-store")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -223,10 +228,14 @@ func TestBuildSupplyChainLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 			t.Fatalf("%s: applySupplyChainCompute: %v", gov.name, err)
 		}
 		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+		seamRefMux, err := buildSupplyChainLibrary(bootEnv(vars), "key", nil, nil, discardLog())
+		if err != nil || seamRefMux == nil {
+			t.Fatalf("%s: buildSupplyChainLibrary (seam ref) = %v, %v, want a mux", gov.name, seamRefMux, err)
+		}
 		seamSkip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
 		for _, in := range inputs {
 			got := bootScannerIdentical(handler, "key", in.target, in.accept)
-			want := bootScannerIdentical(bootMux, "key", in.target, in.accept)
+			want := bootScannerIdentical(seamRefMux, "key", in.target, in.accept)
 			assertBootScannerParity(t, gov.name+" seam "+in.name, got, want, seamSkip)
 		}
 		if hits.Load() != 0 {

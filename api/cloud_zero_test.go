@@ -246,6 +246,10 @@ func TestCloudOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 		for _, target := range []string{rt.path, rt.path + "/", rt.v1Path} {
 			recorder := &storespans.RecordingStoreSpans{}
 			req := waveReq(rt.method, target, rt.body, "Bearer "+skeletonTestKey, "")
+			// Bypass the default short-TTL readcache (#12490) so v0 and v1
+			// spellings both execute live PG/Neo4j store spans instead of the
+			// second spelling hitting the first spelling's cached response.
+			req.Header.Set("Cache-Control", "no-store")
 			req = req.WithContext(storespans.WithStoreSpanRecorder(req.Context(), recorder))
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
