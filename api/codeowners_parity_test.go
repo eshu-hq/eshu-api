@@ -107,10 +107,11 @@ func TestCodeownersOwnershipParity(t *testing.T) {
 		{"trailing slash 404", codeownersTarget + "/?repository_id=repo-a", ""},
 		{"trailing slash envelope 404", codeownersTarget + "/?repository_id=repo-a", EnvelopeMIME},
 		{"v1 trailing slash 404", "/api/v1/codeowners/ownership/?repository_id=repo-a", ""},
-		// 400 validation errors
+		// bulk mode (omitted or blank repository_id, #12460)
 		{"missing repository_id", codeownersTarget, ""},
 		{"missing repository_id envelope", codeownersTarget, EnvelopeMIME},
 		{"blank repository_id", codeownersQuery("repository_id=%20"), ""},
+		// 400 validation errors
 		{"limit zero", codeownersQuery("repository_id=repo-a&limit=0"), ""},
 		{"limit negative", codeownersQuery("repository_id=repo-a&limit=-3"), ""},
 		{"limit over 200", codeownersQuery("repository_id=repo-a&limit=201"), ""},

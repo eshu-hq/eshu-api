@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -131,11 +132,27 @@ func TestCodeownersCombinedLive(t *testing.T) {
 			}
 		}
 
-		// 2) repo-b: stale/tombstoned PG correlations ignored; CODEOWNERS last-match wins.
+		// 2) repo-b: stale/tombstoned PG correlations ignored; catch-all '*' CODEOWNERS rule wins (#12460).
 		recB := getAccept(b, "/api/v0/codeowners/ownership?repository_id="+repoB, "")
-		if recB.Code != http.StatusOK || !strings.Contains(recB.Body.String(), `"owner_ref":"@org/live-last-a"`) ||
-			!strings.Contains(recB.Body.String(), `"source":"codeowners"`) {
-			t.Fatalf("repo-b = %d %s, want codeowners fallback @org/live-last-a", recB.Code, recB.Body.String())
+		if recB.Code != http.StatusOK {
+			t.Fatalf("repo-b = %d %s, want 200", recB.Code, recB.Body.String())
+		}
+		var repoBResp struct {
+			Count          int `json:"count"`
+			EffectiveOwner struct {
+				OwnerRef string `json:"owner_ref"`
+				Source   string `json:"source"`
+			} `json:"effective_owner"`
+			DefaultOwners []string `json:"default_owners"`
+		}
+		if err := json.Unmarshal(recB.Body.Bytes(), &repoBResp); err != nil {
+			t.Fatalf("repo-b decode: %v (body=%s)", err, recB.Body.String())
+		}
+		wantRepoBOwner := "@org/live-a-" + suffix
+		if repoBResp.Count != 3 || repoBResp.EffectiveOwner.OwnerRef != wantRepoBOwner ||
+			repoBResp.EffectiveOwner.Source != "codeowners" {
+			t.Fatalf("repo-b = %+v (body=%s), want count=3 effective_owner={%q codeowners}",
+				repoBResp, recB.Body.String(), wantRepoBOwner)
 		}
 
 		// 3) Cursor pagination (3-query keyset path) across repo-a with limit=1.
@@ -161,6 +178,59 @@ func TestCodeownersCombinedLive(t *testing.T) {
 			t.Fatalf("page 2 = %d %s, want count=2 truncated=false", recP2.Code, recP2.Body.String())
 		}
 
+		// 4) POST /api/v0/ownership/resolve (#12463) over the exact 13-column
+		// least-privilege role (including ingestion_scopes payload/scope_kind
+		// catalog lookup via repo slug and batch correlations + Neo4j hydration).
+		repoASlug := "org/live-repo-a-" + suffix
+		resolvePayload, err := json.Marshal(map[string]any{
+			"resources": []string{repoASlug, repoB},
+		})
+		if err != nil {
+			t.Fatalf("marshal resolve request: %v", err)
+		}
+		resolveReq := httptest.NewRequest(http.MethodPost, "/api/v0/ownership/resolve", bytes.NewReader(resolvePayload))
+		resolveReq.Header.Set("Authorization", "Bearer key")
+		resolveReq.Header.Set("Content-Type", "application/json")
+		resolveRec := httptest.NewRecorder()
+		b.handler.ServeHTTP(resolveRec, resolveReq)
+		if resolveRec.Code != http.StatusOK {
+			t.Fatalf("POST /api/v0/ownership/resolve = %d %s, want 200", resolveRec.Code, resolveRec.Body.String())
+		}
+		var resolveResp struct {
+			Count           int `json:"count"`
+			ResolvedCount   int `json:"resolved_count"`
+			AmbiguousCount  int `json:"ambiguous_count"`
+			UnresolvedCount int `json:"unresolved_count"`
+			Results         []struct {
+				Selector       string `json:"selector"`
+				Status         string `json:"status"`
+				RepositoryID   string `json:"repository_id"`
+				HasCodeowners  bool   `json:"has_codeowners"`
+				EffectiveOwner *struct {
+					OwnerRef string `json:"owner_ref"`
+					Source   string `json:"source"`
+				} `json:"effective_owner"`
+			} `json:"results"`
+		}
+		if err := json.Unmarshal(resolveRec.Body.Bytes(), &resolveResp); err != nil {
+			t.Fatalf("decode resolve response: %v (body=%s)", err, resolveRec.Body.String())
+		}
+		if resolveResp.Count != 2 || resolveResp.ResolvedCount != 2 || resolveResp.AmbiguousCount != 0 || resolveResp.UnresolvedCount != 0 {
+			t.Fatalf("resolve summary = %+v (body=%s), want 2/2/0/0", resolveResp, resolveRec.Body.String())
+		}
+		if resolveResp.Results[0].RepositoryID != repoA || !resolveResp.Results[0].HasCodeowners ||
+			resolveResp.Results[0].EffectiveOwner == nil ||
+			resolveResp.Results[0].EffectiveOwner.OwnerRef != "team-manifest-live" ||
+			resolveResp.Results[0].EffectiveOwner.Source != "service_catalog" {
+			t.Fatalf("resolve results[0] = %+v, want %s with service_catalog team-manifest-live", resolveResp.Results[0], repoA)
+		}
+		if resolveResp.Results[1].RepositoryID != repoB || !resolveResp.Results[1].HasCodeowners ||
+			resolveResp.Results[1].EffectiveOwner == nil ||
+			resolveResp.Results[1].EffectiveOwner.OwnerRef != wantRepoBOwner ||
+			resolveResp.Results[1].EffectiveOwner.Source != "codeowners" {
+			t.Fatalf("resolve results[1] = %+v, want %s with codeowners %s", resolveResp.Results[1], repoB, wantRepoBOwner)
+		}
+
 		if got := coreHits.Load(); got != 0 {
 			t.Errorf("core hits = %d after flag-ON legs, want 0", got)
 		}
@@ -172,6 +242,14 @@ func TestCodeownersCombinedLive(t *testing.T) {
 		rec := getAccept(b, "/api/v0/codeowners/ownership?repository_id="+repoA, "")
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
 			t.Errorf("flag OFF = %d %s, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
+		}
+		resReq := httptest.NewRequest(http.MethodPost, "/api/v0/ownership/resolve", strings.NewReader(`{"resources":["`+repoA+`"]}`))
+		resReq.Header.Set("Authorization", "Bearer key")
+		resReq.Header.Set("Content-Type", "application/json")
+		resRec := httptest.NewRecorder()
+		b.handler.ServeHTTP(resRec, resReq)
+		if resRec.Code != http.StatusServiceUnavailable || !strings.Contains(resRec.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF POST /api/v0/ownership/resolve = %d %s, want fail-closed 503 unconfigured", resRec.Code, resRec.Body.String())
 		}
 		if got := coreHits.Load(); got != before {
 			t.Errorf("core hits = %d (was %d), want 0", got, before)
@@ -189,6 +267,20 @@ func seedCodeownersLivePG(t *testing.T, db *retireLiveDB, suffix, repoA, repoB s
 	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
 		partition_key, observed_at, ingested_at, status, active_generation_id)
 		VALUES ($1, 'service_catalog', 'eshu', $1, 'service_catalog', $1, $2, $2, 'active', NULL)`, scope, now)
+	// Seed repository catalog scope rows so ContentReader.ListRepositories /
+	// MatchRepositories exercise ingestion_scopes (payload, scope_kind) live.
+	repoScopeA := "co-live-repo-scope-a-" + suffix
+	repoPayloadA := fmt.Sprintf(`{"repo_id":%q,"name":%q,"repo_slug":"org/live-repo-a-%s"}`, repoA, repoA, suffix)
+	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+		partition_key, observed_at, ingested_at, status, payload)
+		VALUES ($1, 'repository', 'git', $2, 'git', $1, $3, $3, 'active', $4::jsonb)`,
+		repoScopeA, repoA, now, repoPayloadA)
+	repoScopeB := "co-live-repo-scope-b-" + suffix
+	repoPayloadB := fmt.Sprintf(`{"repo_id":%q,"name":%q,"repo_slug":"org/live-repo-b-%s"}`, repoB, repoB, suffix)
+	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+		partition_key, observed_at, ingested_at, status, payload)
+		VALUES ($1, 'repository', 'git', $2, 'git', $1, $3, $3, 'active', $4::jsonb)`,
+		repoScopeB, repoB, now, repoPayloadB)
 	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 		VALUES ($1, $2, 'test', $3, $3, 'active')`, activeGen, scope, now)
 	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)

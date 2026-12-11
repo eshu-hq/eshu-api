@@ -326,6 +326,7 @@ func (c codeownersPGConn) QueryContext(_ context.Context, query string, args []d
 		return nil, p.err
 	}
 	if strings.Contains(query, "FROM ingestion_scopes") {
+		p.reads = append(p.reads, "catalog")
 		return codeownersCatalogRows(query), nil
 	}
 	if !strings.Contains(query, "FROM fact_records AS fact") {
