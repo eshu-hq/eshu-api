@@ -337,7 +337,23 @@ func assertStatusParity(t *testing.T, name string, got, want *httptest.ResponseR
 				continue
 			}
 			seen[key] = true
-			if gotV, wantV := got.Header().Values(key), want.Header().Values(key); !slices.Equal(gotV, wantV) {
+			gotV, wantV := got.Header().Values(key), want.Header().Values(key)
+			if key == "Etag" {
+				// eshu#12545 hashes raw pre-scrubbed JSON bytes into a weak ETag;
+				// status responses embed serving timestamps, so assert matching
+				// presence and weak-ETag syntax while scrubbedStatusBody above
+				// proves every non-volatile body byte matches.
+				if len(gotV) != len(wantV) {
+					t.Errorf("%s: header %s = %q, want %d value(s) like %q", name, key, gotV, len(wantV), wantV)
+				}
+				for _, v := range gotV {
+					if !strings.HasPrefix(v, `W/"`) || !strings.HasSuffix(v, `"`) {
+						t.Errorf("%s: header %s = %q, want weak ETag W/\"...\"", name, key, v)
+					}
+				}
+				continue
+			}
+			if !slices.Equal(gotV, wantV) {
 				t.Errorf("%s: header %s = %q, want %q", name, key, gotV, wantV)
 			}
 		}
