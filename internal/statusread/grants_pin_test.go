@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 62 core files the Grants
+// pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261211124719-764a2ee1976d, coreserve v0.9.20): the route

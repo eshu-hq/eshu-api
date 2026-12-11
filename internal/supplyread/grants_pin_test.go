@@ -13,12 +13,12 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 145 core files the Grants
+// pinnedCensusSources pins, by sha256, the 166 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
-// 21 L-ADV files, the 13 L-CIMG files under their own comment
-// below, the 78 L-IMPACT files under theirs, the 8 L-SBOM files
-// under theirs, and the 25 L-SECALERT files under theirs) at the linked
-// parent module (github.com/eshu-hq/eshu/go
+// 21 L-ADV files, 13 L-CIMG files, 78 L-IMPACT files, 8 L-SBOM files,
+// 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, and 14 v0.9.20 Wave 3
+// cloud posture/remediation/Trusted Advisor files under their comments
+// below) at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261211124719-764a2ee1976d, coreserve v0.9.20): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
