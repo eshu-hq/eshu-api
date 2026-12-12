@@ -19,7 +19,7 @@ import (
 // 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, and 14 v0.9.20 Wave 3
 // cloud posture/remediation/Trusted Advisor files under their comments
 // below) at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261212192326-b3d7889ec1ab, coreserve v0.9.20): the store
+// v0.0.0-20261212211612-ec4e1d3ea4d9, coreserve v0.9.20): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -47,8 +47,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/catalog_handler.go":                     "685f3273bc04fc9cd4ed0b4cd068fe3402f32dcfda27cc73be029be8d9436492",
 	"internal/query/supply/chain/evidence_handler.go":                    "5d479a60d6d072debd97621aebbe1b22eb8495a7556141e5314072b69689fb9d",
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "c64a8cade9d848a4c7c7a69ed2312c4a1173ad2e719fdbb167ad419ad504be11",
-	"internal/query/serve_router.go":                                     "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
-	"internal/query/serve_adapters_data.go":                              "c601c765646e2d31207f83028b31291e4c56aa32d8ef67f84f877504904a200f",
+	"internal/query/serve_router.go":                                     "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+	"internal/query/serve_adapters_data.go":                              "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
 	"internal/query/selector/selector.go":                                "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/advisory/rollup/cte.go":                   "83de22e56cd04ea78c2ac37a49f23eaedef76159a4a76bd5b1d33dde39dfcec3",
 	"internal/storage/postgres/advisory/rollup/sql.go":                   "62d909da298ce54a9dd716933a4fef03d75aa8a8f755fb4bfa8eedae92a86619",
@@ -220,7 +220,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/status/collectors/readiness.go": "a8a2cc9bbf4a322cddcf0bd40ac118e1edf72e31ace2f42c1ccd4fa5ae9ca867",
 	"internal/query/content_reader_security_secrets.go":        "e6ee01422f35544a31c4233527acdb39f7ca10e4bc0438f7dac517ee31784b49",
 	"internal/storage/postgres/secret/lines/session.go":        "c3b1805aa02c3d32762f7a48ef7969f54df6865256195491d667d404c9282f4d",
-	"internal/query/security/handler.go":                       "4a15a70fee37c0dcf2d156a54d4fb0071a9a42054329a649b3ce02599f23c024",
+	"internal/query/security/handler.go":                       "8d73f454a714825ca111e648f63e45f50d2f9202d2872121d813296884f05979",
 	"internal/query/security/posture_fetch.go":                 "a40d9ec878e53a6dfc720defe15e9daa09b1a3148872f4f7856e0e226ca4075a",
 	"internal/query/security/cve_correlation_fetch.go":         "ab50148467ba169b38c93f5d4a0bee1619c8aec60c65be63e489192bd0d41528",
 	"internal/query/security/remediation.go":                   "8fbfb0e868c75ed1ead412baba3541fea67779fb765fe35f8b26cde0474ef0a4",
@@ -228,7 +228,7 @@ var pinnedCensusSources = map[string]string{
 	// compute-posture, remediation-progress, and Trusted Advisor handlers.
 	"internal/storage/postgres/migrations/482_cloud_vulnerability_posture_read_models.sql": "674eaee928844c91201ab26b65fd42c7098979da8eaa888749fb2a467bd5a738",
 	"internal/storage/postgres/cloudposture/account_store.go":                              "140773585648c67673ab0d1f84d3e614f56f9096ebe0064c95d1a3b99aeeec57",
-	"internal/storage/postgres/cloudposture/finding_store.go":                              "d78fdba2cc6e728d9c9e0ea834d1e55ceac94f4b25e6e941ac1211ab5bf5797f",
+	"internal/storage/postgres/cloudposture/finding_store.go":                              "2f32fca7fdfa6b154ea42dd10ea0c8466269eeb951fd49e1cdd54baeb1ea5413",
 	"internal/storage/postgres/cloudposture/posture_rollup.go":                             "2097fdb5cd9741d3bf2e7205d74e3aad50c26767fa89fa006c1ff08f31407204",
 	"internal/storage/postgres/cloudposture/posture_store.go":                              "30606aa09eb2ea0efd79356177409ac184b8b085d5ad1533b20c569254580678",
 	"internal/storage/postgres/cloudposture/snapshot_store.go":                             "ed3c8bae5683b9a4f59f345655182768f0d3790f48f33893709c203af3342b37",

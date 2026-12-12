@@ -108,6 +108,20 @@ func (rt *repositoriesReaderRuntime) source() (*repositoriesReader, []string, er
 	return rt.reader, rt.missing, rt.err
 }
 
+// readyReader returns the probed repositories reader if this boot already
+// opened and verified it, or nil without triggering a lazy open. Used by
+// downstream lanes (such as the ecosystem dependency-graph summary reader)
+// to reuse an already-opened, already-probed pool with zero new poolbudget
+// cost.
+func (rt *repositoriesReaderRuntime) readyReader() *repositoriesReader {
+	if rt == nil {
+		return nil
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	return rt.reader
+}
+
 // build runs the reader boot steps in order:
 //
 //  1. Load the reader configuration. Invalid input refuses the boot; an

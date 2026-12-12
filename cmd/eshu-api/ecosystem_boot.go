@@ -4,6 +4,7 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,13 +16,18 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// Ecosystem boot (epic #69, issues #219 GET /api/v0/ecosystem/overview
-// and #407 POST /api/v0/ecosystem/graph-summary). Both routes are
-// strictly Neo4j-only: zero PostgreSQL queries, zero PG poolbudget
-// delta, zero writes, and zero GovernanceAudit rows. The lane reuses
-// the boot's shared graphReadRuntime (one driver, one slots semaphore)
-// through ForEcosystemLane (graphread.EcosystemSpanName + core's
-// caller-deadline policy).
+// Ecosystem boot (epic #69, issues #219 GET /api/v0/ecosystem/overview,
+// #407 POST /api/v0/ecosystem/graph-summary, and eshu#12675 GET
+// /api/v0/ecosystem/dependency-graph). The overview and graph-summary
+// routes are strictly Neo4j-only; GET /api/v0/ecosystem/dependency-graph
+// additionally reuses the already-opened, probed repositoriesReader
+// PostgreSQL handle when active for batch repository summaries
+// (include_summaries=true) — opening zero new PostgreSQL pools, zero PG
+// poolbudget delta, zero writes, and zero GovernanceAudit rows (and
+// keeping DB: nil when repositoriesReader is disabled or unprobed). The
+// lane reuses the boot's shared graphReadRuntime (one driver, one slots
+// semaphore) through ForEcosystemLane (graphread.EcosystemSpanName +
+// core's caller-deadline policy).
 //
 // GraphDriven is explicitly false so BuildCoreRouter's
 // startCoreInfraSearchKeyRead / fulltext.Start never spawns its
@@ -40,26 +46,37 @@ const (
 // and wires the lane:
 //
 //   - OFF (default): only the flag is read; no mux is built, the graph
-//     runtime is never asked, and both routes keep their D4 core forward
-//     byte for byte.
+//     runtime is never asked, and all three ecosystem routes keep their
+//     D4 core forward byte for byte.
 //   - ON: validates ESHU_QUERY_PROFILE (must be blank or "production").
 //     With an empty shared key the lane stays unconfigured (local 503),
 //     logs one error line naming the missing source, and opens no graph.
 //   - ON with a shared key asks the shared graph runtime: invalid graph
 //     config refuses the boot; absent graph config logs the missing
 //     piece and boots degraded with graphReady=false and no library mux,
-//     so both routes answer the dest local 503 and can never reach the
-//     pinned getEcosystemOverview nil-graph panic.
-//   - ON with the graph open builds the coreserve mux with DB: nil,
+//     so all three routes answer the dest local 503 and can never reach
+//     the pinned getEcosystemOverview nil-graph panic.
+//   - ON with the graph open builds the coreserve mux with DB set to the
+//     optional already-probed repositoriesReader handle (nil when
+//     disabled/absent — zero new PG pools or poolbudget terms),
 //     Graph: opened.QueryRunner().ForEcosystemLane(),
 //     GraphBackend: coreserve.GraphBackendNeo4j, GraphDriven: false,
-//     filtered empty Getenv, ScopedTokenResolver: nil,
-//     GovernanceAudit: nil, and wires graphReady=true.
+//     filtered empty Getenv, ScopedTokenResolver: nil (overwritten by
+//     unified auth when configured), GovernanceAudit: nil, and wires
+//     graphReady=true.
 func applyEcosystemCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, log *slog.Logger) error {
-	return applyEcosystemComputeUnified(srv, getenv, apiKey, graph, nil, log)
+	return applyEcosystemComputeUnifiedWithSummaryReader(srv, getenv, apiKey, graph, nil, nil, nil, log)
 }
 
-func applyEcosystemComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, unified *unifiedAuthBoot, log *slog.Logger) error {
+// applyEcosystemComputeUnifiedWithSummaryReader wires ESHU_API_ECOSYSTEM_COMPUTE
+// over the shared graph runner and an optional already-probed summary reader
+// DB (from repositoriesReader when active, nil otherwise — opening zero new
+// PostgreSQL pools or poolbudget terms). When db is non-nil, coreserve's
+// BuildCoreRouter wires InfraHandler.EcosystemSummaries and Logger so
+// GET /api/v0/ecosystem/dependency-graph?include_summaries=true returns batch
+// repository summaries end-to-end; when db is nil, summaries are cleanly
+// omitted while the graph routes stay fully functional.
+func applyEcosystemComputeUnifiedWithSummaryReader(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, db *sql.DB, instruments *coreserve.Instruments, unified *unifiedAuthBoot, log *slog.Logger) error {
 	on := api.EcosystemComputeEnabled(getenv)
 	srv.WithEcosystemCompute(on)
 	if !on {
@@ -105,10 +122,11 @@ func applyEcosystemComputeUnified(srv *api.Server, getenv func(string) string, a
 			"flag", api.EcosystemComputeEnvVar,
 			"graph_ready", false,
 			"library", false,
+			"summaries_ready", db != nil,
 			"request_budget_ms", api.EcosystemRequestBudget.Milliseconds())
 		return nil
 	}
-	mux, err := buildEcosystemMuxForFlagUnified(unified, getenv, apiKey, query, log, api.EcosystemComputeEnvVar)
+	mux, err := buildEcosystemMuxForFlagUnifiedWithDB(unified, getenv, apiKey, db, query, instruments, log, api.EcosystemComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -117,6 +135,7 @@ func applyEcosystemComputeUnified(srv *api.Server, getenv func(string) string, a
 		"flag", api.EcosystemComputeEnvVar,
 		"graph_ready", true,
 		"library", true,
+		"summaries_ready", db != nil,
 		"request_budget_ms", api.EcosystemRequestBudget.Milliseconds())
 	return nil
 }
@@ -130,20 +149,21 @@ func ecosystemGateGetenv() func(string) string {
 }
 
 // buildEcosystemMuxForFlag builds the Neo4j-only coreserve mux for
-// GET /api/v0/ecosystem/overview and POST /api/v0/ecosystem/graph-summary:
-// DB is nil (zero PG), Graph is the non-nil shared graphread QueryRunner
-// derived via ForEcosystemLane, GraphDriven is false (no fulltext watch
-// goroutine), Getenv is an empty allowlist, and GovernanceAudit is nil.
+// GET /api/v0/ecosystem/overview, GET /api/v0/ecosystem/dependency-graph,
+// and POST /api/v0/ecosystem/graph-summary: DB is nil (zero PG), Graph is
+// the non-nil shared graphread QueryRunner derived via ForEcosystemLane,
+// GraphDriven is false (no fulltext watch goroutine), Getenv is an empty
+// allowlist, and GovernanceAudit is nil.
 func buildEcosystemMuxForFlag(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
-	return buildEcosystemMuxForFlagUnified(nil, getenv, apiKey, graph, log, flag)
+	return buildEcosystemMuxForFlagUnifiedWithDB(nil, getenv, apiKey, nil, graph, nil, log, flag)
 }
 
-func buildEcosystemMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
+func buildEcosystemMuxForFlagUnifiedWithDB(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: ecosystem library mux requires a graph runner", flag)
 	}
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
-		DB:                        nil,
+		DB:                        db,
 		Graph:                     graph,
 		GraphBackend:              ecosystemGraphBackend,
 		GraphDriven:               false,
@@ -153,7 +173,7 @@ func buildEcosystemMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(strin
 		AuthEnforcementConfigured: apiKey != "",
 		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
-		Instruments:               nil,
+		Instruments:               instruments,
 		Logger:                    log,
 		Profile:                   ecosystemQueryProfile,
 	})

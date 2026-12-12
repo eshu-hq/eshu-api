@@ -88,6 +88,7 @@ func TestSpec_FamilySectionMatchesFragment(t *testing.T) {
 		"/api/v0/component-extensions",
 		"/api/v0/component-extensions/{component_id}/diagnostics",
 		"/api/v0/dependencies",
+		"/api/v0/ecosystem/dependency-graph",
 		"/api/v0/entities/resolve",
 		"/api/v0/entities/{entity_id}/context",
 		"/api/v0/fact-schema-versions",

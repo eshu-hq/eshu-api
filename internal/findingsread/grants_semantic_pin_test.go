@@ -45,7 +45,7 @@ var semanticConsultedFiles = map[string]string{
 	"internal/query/documentation_read_model.go":                                                       "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
 	"internal/query/documentation_target_read_model.go":                                                "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
 	"internal/query/content_reader.go":                                                                 "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
-	"internal/query/serve_router.go":                                                                   "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
+	"internal/query/serve_router.go":                                                                   "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
 	"internal/query/source_acl_state.go":                                                               "e3fa0d94a8908d41bea8a59d9854025801d13a54b3739885e2d9c1e55728cf3b",
 	"internal/query/source_acl_disclosure.go":                                                          "28d9e6bb10cbc8d83b7e5784a97bd6895b92dd192b2bb2541b4bd2bde05f5d1e",
 	"internal/storage/postgres/adapters.go":                                                            "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
