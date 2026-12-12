@@ -13,36 +13,42 @@ import (
 )
 
 // Ecosystem flag-gated local compute (epic #69, issues #219
-// GET /api/v0/ecosystem/overview and #407 POST
-// /api/v0/ecosystem/graph-summary): both routes keep their frozen D4
-// wave entries (api/d4_wave.go) behind the untouched d4ReadGate, and
-// d4FamilyTerminal's "infra" branch delegates to infraWaveTerminal.
-// Only those two routes enter serveEcosystemRouted; all 7 sibling
-// "infra" d4Wave routes keep their existing waveComputeTerminal
+// GET /api/v0/ecosystem/overview, #407 POST
+// /api/v0/ecosystem/graph-summary, and eshu#12675 GET
+// /api/v0/ecosystem/dependency-graph): overview and graph-summary keep
+// their frozen D4 wave entries (api/d4_wave.go) behind the untouched
+// d4ReadGate while d4FamilyTerminal's "infra" branch delegates to
+// infraWaveTerminal, and dependency-graph mounts directly beside them in
+// api/coreserve_v0920_ecosystem_dependency_graph_routes.go behind
+// d4ReadGate. Only these three routes enter serveEcosystemRouted; all 7
+// sibling "infra" d4Wave routes keep their existing waveComputeTerminal
 // behavior (serveD4Terminated when their own flags are off).
 //
-// Flag OFF (default) leaves both routes on serveD4Terminated (the core
-// forward, byte for byte) and never touches the library. Flag ON serves
-// the shared-key class locally through the pinned coreserve library mux
-// over the shared graphread QueryRunner (DB: nil, zero PG, zero
-// poolbudget delta; built by cmd/eshu-api/ecosystem_boot.go with
-// GraphDriven: false) with zero core-origin HTTP calls (ADR-0002). ON
-// never falls back to core: an unconfigured origin, missing library, or
-// unready graph answers the local 503 (no Retry-After) before the
-// library is touched — critical because pinned getEcosystemOverview
-// calls neo4j.RunSingle without a nil guard and would panic on a nil
-// graph. Because neither pinned handler creates an internal request
-// timeout, this seam enforces a 30 s end-to-end request budget on top
-// of graphread's 10 s per-statement ReadTimeout. Foreign credential
-// classes (scoped tokens, OIDC bearers, browser session cookies) keep
-// relaying explicitly through d4ReadGate; credential-less and
-// junk-cookie callers keep taking the standing dest 401 with zero core
-// contact.
+// Flag OFF (default) leaves all three routes on core forwarding
+// (serveD4Terminated / direct core proxy, byte for byte) and never
+// touches the library. Flag ON serves local computation through the
+// pinned coreserve library mux over the shared graphread QueryRunner
+// (zero new PG pools, zero poolbudget delta; overview and graph-summary
+// make zero PG queries, while dependency-graph optionally reuses the
+// already-opened, probed repositoriesReader PG handle when active for
+// include_summaries=true, keeping DB: nil otherwise; built by
+// cmd/eshu-api/ecosystem_boot.go with GraphDriven: false) with zero
+// core-origin HTTP calls (ADR-0002). ON never falls back to core: an
+// unconfigured origin, missing library, or unready graph answers the
+// local 503 (no Retry-After) before the library is touched — critical
+// because pinned getEcosystemOverview calls neo4j.RunSingle without a
+// nil guard and would panic on a nil graph. Because the pinned handlers
+// do not create an internal request timeout, this seam enforces a 30 s
+// end-to-end request budget on top of graphread's 10 s per-statement
+// ReadTimeout. Foreign credential classes (scoped tokens without unified
+// auth, OIDC bearers, browser session cookies) keep relaying explicitly
+// through d4ReadGate; credential-less and junk-cookie callers keep
+// taking the standing dest 401 with zero core contact.
 
 // EcosystemComputeEnvVar is the ecosystem compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps both routes on
-// their core forward. "1" or "true" (trimmed, case-insensitive)
-// switches the shared-key class to local computation. Rollback is
+// boot by cmd/eshu-api; unset or any other value keeps all three
+// ecosystem routes on their core forward. "1" or "true" (trimmed,
+// case-insensitive) switches the lane to local computation. Rollback is
 // unsetting this flag, with no data migration.
 const EcosystemComputeEnvVar = "ESHU_API_ECOSYSTEM_COMPUTE"
 
