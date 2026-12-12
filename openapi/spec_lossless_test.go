@@ -138,6 +138,7 @@ func TestSpec_FamilySectionMatchesFragment(t *testing.T) {
 		"/api/v0/replatforming/rollups",
 		"/api/v0/replatforming/selectors",
 		"/api/v0/repositories/{repo_id}/story",
+		"/api/v0/repositories/{repo_id}/working-context",
 		"/api/v0/repository/manifest-dependencies",
 		"/api/v0/runtime-declarations/query",
 		"/api/v0/search/semantic",

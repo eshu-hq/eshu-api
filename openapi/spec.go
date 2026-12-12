@@ -254,6 +254,7 @@ func familyPaths() string {
 		strings.TrimSpace(repository.ManifestDependencies) + "\n" +
 		strings.TrimSpace(repository.RepositoryStory) + "\n" +
 		strings.TrimSpace(repository.DeployedInfrastructure) + "\n" +
+		strings.TrimSpace(repository.WorkingContext) + "\n" +
 		strings.TrimSpace(repository.RuntimeDeclarations) + "\n" +
 		strings.TrimSpace(deployconfig.Routes) + "\n" +
 		strings.TrimSpace(search.Entities) + "\n" +

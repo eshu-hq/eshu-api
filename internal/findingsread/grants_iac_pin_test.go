@@ -69,7 +69,7 @@ var pinnedIaCSources = map[string]string{
 	"internal/query/iac/resources_scope.go":                                       "2c3db530f44200894658eb4aa734898ff808973d0fd282184d0355d008d37fda",
 	"internal/query/iac/search_admission.go":                                      "2b7ca06b58ba515067a4bc62cf6b6b11dd0c4a5230583b87a674418319235524",
 	"internal/storage/postgres/infra/inventory/backfill.go":                       "fda7f2637ba71e0819fd2b645af32d75c3eee4325ba34d334b5206b0afe1d0fa",
-	"internal/storage/postgres/infra/inventory/fence.go":                          "85601d8ff39d9b739758fbaf1b79e6d756d707443d50a6a98a778095f7bd4f08",
+	"internal/storage/postgres/infra/inventory/fence.go":                          "c4233ecb68a367334e18b4cf395cdef49ed6514d6f4ec92a3e8bc7ff23c243fd",
 	"internal/storage/postgres/infra/inventory/labels.go":                         "d928922e18c58e453009699a1b097b47222f26e9e04aeeba5802313cf3552788",
 	"internal/storage/postgres/infra/inventory/list.go":                           "b4e9a1e9689835101e4ccd267e863b591fbd58b6964bdf4ca8fccf31df5809d8",
 	"internal/storage/postgres/aws_cloud_runtime_drift_findings.go":               "ab4dc370e8ca3adc500876c1da1314e8a335505e8de34780f69a8cb97c0a7ef7",

@@ -297,6 +297,10 @@ func (s *Server) routes() *http.ServeMux {
 	// behind ESHU_API_SUPPLY_CHAIN_COMPUTE. See
 	// api/coreserve_v0920_wave3_routes.go.
 	s.registerV0920Wave3Routes(mux)
+	// go/coreserve v0.9.20 Wave 2-B (#12645/#12672) graph-only repository
+	// working-context route behind ESHU_API_REPOSITORIES_COMPUTE. See
+	// api/coreserve_v0920_working_context_routes.go.
+	s.registerV0920WorkingContextRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

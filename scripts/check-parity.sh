@@ -62,6 +62,7 @@ SRC_SHA_V0914="5bbb7e7a89bd187424e00c3a80adbf2fefd5ea05"
 SRC_SHA_V0919="ca144f438a7747a734e4149ab1c93abd20993b3b"
 SRC_SHA_V0920="287771d6d9599f8de2963ea09225861095bcfc7c"
 SRC_SHA_V0920_WAVE3="764a2ee1976dd1f4a6ccab71d77f65fc71c05c1c"
+SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -2565,6 +2566,10 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/repository/manife
 check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/repository/runtime_declarations.go" \
   "openapi/paths/repository/runtime_declarations.go" \
   "8748c59166a906aeca1f7c96a8d41c58d86192d988122d019c72a9500afc54d3"
+
+check_file_at "$SRC_SHA_V0920_WORKING_CONTEXT" "go/internal/query/openapi/paths/repository/working_context.go" \
+  "openapi/paths/repository/working_context.go" \
+  "38b27cf6d1641893d09effb0eaf1b6f3b22f5c9428eec604818bc4c57d9776f3"
 
 # Row-7: the search entries.
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/search/graph_entities.go" \

@@ -455,6 +455,7 @@ pinned source hash, and only those two payload lines differ in the destination p
 | `go/internal/query/openapi/paths/security/compute_posture.go` at `764a2ee1976d` | `openapi/paths/security/compute_posture.go` | `b4a25b9864d39f06828ea73f4668a9d85d85fd3a2060051fec4f34b38e0e6bd3` | verbatim |
 | `go/internal/query/openapi/paths/security/remediation_progress.go` at `764a2ee1976d` | `openapi/paths/security/remediation_progress.go` | `a03a279048cdc737c2c3211e09066be6b535be237898f3aab1ae7082581e6fc3` | verbatim |
 | `go/internal/query/openapi/paths/security/trusted_advisor.go` at `764a2ee1976d` | `openapi/paths/security/trusted_advisor.go` | `46f1514361e1604c63e36f2e6eb6786f6fa1a8ae4c46087f9c65bb7c6aa9fc51` | verbatim |
+| `go/internal/query/openapi/paths/repository/working_context.go` at `b3d7889ec1ab` | `openapi/paths/repository/working_context.go` | `38b27cf6d1641893d09effb0eaf1b6f3b22f5c9428eec604818bc4c57d9776f3` | verbatim |
 
 The upstream copies carry their original `SPDX-MIT` and copyright
 headers unchanged. They are parity evidence, not build inputs: nothing in

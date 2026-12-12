@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and cloud route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261211165252-5184e0de80ab
+// github.com/eshu-hq/eshu/go v0.0.0-20261212192326-b3d7889ec1ab
 // (coreserve v0.9.20).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_readback.go":                                   "de692e395148504a7a309accc6169585539caaf8220cb0df45b49abde119485a",
@@ -24,8 +24,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_resources.go":                                            "d263000c8ab9d2ff2a8245f627a6e206c17bab551aeda458833a4121b78bbd8d",
 	"internal/query/cloud_resource_list_store.go":                                  "2a2a8b2fb254920626ab1f72d6aaccbc804f5bb52ba9351fbe7573ec1b8ebc36",
 	"internal/query/summary_owning_repo.go":                                        "7d3e793dc667d47fdedd6279ab0662146525426017702257ea8c46cd23a3f542",
-	"internal/query/summary_origin_stamped.go":                                     "4aa3a7839ebf8751f1aa435fa29cc7c0f504c4f99a534a45634442c681da7406",
-	"internal/query/summary_stamped.go":                                            "7ecb929bde722d9611510c031294037b8caf84c6b20f66ea84f849956da8c5e9",
+	"internal/query/summary_origin_stamped.go":                                     "d3ff93c802cffe7161916456e0f0277f224f715164751386c50718ebc47b62f1",
+	"internal/query/summary_stamped.go":                                            "562b335c3057da453d390e1abe18c36e184de10f1d61b319eaa75660bace9d9d",
 	"internal/storage/postgres/graph/owner/origin_backfill.go":                     "bcfac50c2a285040867daa1ad9322d1c007cadbc7018928e976b173490f8a218",
 	"internal/storage/postgres/graph/owner/stamp_backfill.go":                      "fa83b0b9351525a354edea09d69967ad95443154c8c6d3147d0d29aebb662126",
 	"internal/query/cloud/dns/handler.go":                                          "72a2d4c453e0a9892bc7e60ea5b9f39a21752168fadcd3fbeb086bf9348f6dab",
@@ -75,7 +75,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
+	pinnedParentVersion    = "v0.0.0-20261212192326-b3d7889ec1ab"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

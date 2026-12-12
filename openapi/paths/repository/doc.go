@@ -9,7 +9,8 @@
 // (RepositoryRoutes, a line-verbatim subset of the pinned core file —
 // the mux-health entry stays dest-side and the story entry stays out
 // while its route relays), plus the branches, stats/coverage, and freshness reads
-// (Branches, StatsAndCoverage, Freshness — D4 Native-next wave).
+// (Branches, StatsAndCoverage, Freshness — D4 Native-next wave), and
+// the bounded repository working-context read (WorkingContext).
 //
 // Each file holds exactly one exported string constant. This package
 // imports nothing; openapi/spec.go imports this package, never the other
