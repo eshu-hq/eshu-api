@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 97 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261211165252-5184e0de80ab, coreserve v0.9.20 — both
+// v0.0.0-20261212192326-b3d7889ec1ab, coreserve v0.9.20 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
 // aggregate, coverage, resolve, refs, workload-identity, and
@@ -70,7 +70,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/backfill/generation_cte.go":                                  "90ef91a38e4744f9a992134e2d15a2e7e2f5dd8432a6b25fcfbb99cda0c48848",
 	"internal/query/repository/reads_read_admission.go":                                     "2501bf42b796010f010e6e6072f9e6f48177dbbd0223401480081d8b4973ad28",
 	"internal/query/repository/reads_read_admission_contract_test.go":                       "413a668893d354e88cbafd5a77d6e1cebb187ff578673201bf173cd4434d0bf1",
-	"internal/query/repository/handler.go":                                                  "6aede62a5ccc7cceca0c4d726916d35eebf85c294f610418a6c9aa7effdaa325",
+	"internal/query/repository/handler.go":                                                  "ce6cd6df4af6b686cd2250a345d4d35e558b9fa8fb5fe79ac51fef825a3c0749",
 	"internal/query/repository/content_list.go":                                             "bf71f892d77c1cf1a29d0b8941bc81c9b6fb5517aae072070f9b3ff8383753d4",
 	"internal/query/repository/list_filter.go":                                              "f86da6bcedee4705667445c404f996b85e738348c300112cd829d3b7cc67b313",
 	"internal/query/repository/selection_annotation.go":                                     "d48a5c74c01c6be72b02231effbb99b2362cb54faca7c527403ce5bd75aa1036",
@@ -125,7 +125,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/querycontract/story_collection_helpers.go":                              "938701d62d5cf694ab203bb86b0798341be972a5a004607ff0f4fa0acbf700ef",
 	"internal/query/support/routing.go":                                                     "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
 	"internal/query/support/jira_issue_link.go":                                             "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
-	"internal/query/repository/catalog.go":                                                  "c028d875468108060666b8cd81d684b38d69f4bde85f118ad11322581a12aa16",
+	"internal/query/repository/catalog.go":                                                  "83079b4f28cf5d4e78f123dedb723567370bad1596a353905a7516b2ec8f513b",
 	"internal/query/repository/catalog_page.go":                                             "415639e93ab36f197be7e5e90b6fb65cd8f9839af49c22879d5d1a4393150c5a",
 	"internal/query/repository/catalog_workload_environments.go":                            "b344f8e857e8b01d79439c390e61d152a6c7f5f414e5909467930d8aed333944",
 	"internal/query/repository/dependency_cluster.go":                                       "b483ae479235f2b8b174cec6b6eee3173becf3f661d8e47c36c24a639b2075b5",
@@ -241,7 +241,7 @@ var factTableMigrations = []string{}
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
+	pinnedParentVersion    = "v0.0.0-20261212192326-b3d7889ec1ab"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

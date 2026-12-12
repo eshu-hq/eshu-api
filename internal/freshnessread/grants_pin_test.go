@@ -17,7 +17,7 @@ import (
 // the whole internal/query/freshness package) plus all 9 migrations that
 // the Grants census and Option A ledger-parity freshness route dispatch
 // rest on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261211165252-5184e0de80ab (coreserve v0.9.20). Any edit to a
+// v0.0.0-20261212192326-b3d7889ec1ab (coreserve v0.9.20). Any edit to a
 // pinned file, any file added to internal/query/freshness/, or any module
 // bump fails this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
@@ -39,7 +39,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/changed_since_ledger_read.go":                                        "0423c675c871575388961d36bbdfa9892fc6569f573f52e690b240959320f008",
 	"internal/storage/postgres/changed_since_ledger_compose.go":                                     "475942c495ee372dc84d7c560f2fad58fcac4c7667c6e8750162861b5618bf37",
 	"internal/storage/postgres/generation_lifecycle.go":                                             "407aeb8c3a8097a70e003ec0059c5c5fd6d930e61cb01eb8e6053c9672aca2f8",
-	"internal/storage/postgres/generation_lifecycle_sql.go":                                         "2dc2e664f4d7dfae0d38aa7b5e84c90ff9fa5feeb6360c079d6655537f2fefb6",
+	"internal/storage/postgres/generation_lifecycle_sql.go":                                         "d3f6939318e96e7f8c3d5eecb8c57ced7537ec89fb71be2415e92a7daa5ca792",
 	"internal/storage/postgres/generation_retention_events.go":                                      "6bd993435c02d8e43bf2c437193061bc4b6e19c305ab6bbf2372a3a81bc08ff4",
 	"internal/storage/postgres/service_changed_since.go":                                            "4c194a868ae92f51a48a35a1a1b8edbbaf4c93cdfa9023cb89c2d4e10d76496f",
 	"internal/storage/postgres/service_changed_since_sql.go":                                        "d3acee0594ee3f60a03c0912781c4fef2e23c80c9b074f9f304596d88367573f",
@@ -83,7 +83,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261211165252-5184e0de80ab"
+	pinnedParentVersion    = "v0.0.0-20261212192326-b3d7889ec1ab"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

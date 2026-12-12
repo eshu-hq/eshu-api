@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,6 +45,15 @@ var v0920Wave3ReadSpecKeys = []string{
 
 type wave3FakeDB struct {
 	queries atomic.Int64
+	tsOnce  sync.Once
+	ts      time.Time
+}
+
+func (f *wave3FakeDB) scanTime() time.Time {
+	f.tsOnce.Do(func() {
+		f.ts = time.Now().UTC().Add(-1 * time.Hour).Truncate(time.Second)
+	})
+	return f.ts
 }
 
 func (f *wave3FakeDB) Connect(context.Context) (driver.Conn, error) { return f, nil }
@@ -69,8 +79,8 @@ func wave3AllowsPrimaryScope(args []driver.NamedValue) bool {
 func (f *wave3FakeDB) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	f.queries.Add(1)
 	allowed := wave3AllowsPrimaryScope(args)
-	ts := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	snapDate := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	ts := f.scanTime()
+	snapDate := ts.Add(-10 * 24 * time.Hour).Truncate(24 * time.Hour)
 
 	switch {
 	case strings.Contains(query, "FROM cloud_vulnerability_posture_current"):

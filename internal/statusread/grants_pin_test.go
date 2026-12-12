@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261211165252-5184e0de80ab, coreserve v0.9.20): the route
+// v0.0.0-20261212192326-b3d7889ec1ab, coreserve v0.9.20): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -73,7 +73,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/source_backpressure_probe.go":                                 "c199e7068a00e1773fb4b8ff7c577d1bd133d5615bbed1990ff7807cdc7a4b58",
 	"internal/storage/postgres/collector_generation_dead_letter_status.go":                   "737134f357966af3e5ae111982dccbad9778273123b2b5f23aca16d8bad86928",
 	"internal/storage/postgres/supply_chain_impact_stuck_partial_status.go":                  "1afb7ba64eda13adf6bb997c95b03db068a333c0317e2304205ee70361d1355e",
-	"internal/storage/postgres/status_aws_cloud.go":                                          "3252ad652673b45dca1c625c2669dc8287320660efe607764dfc73ccfdd81fbd",
+	"internal/storage/postgres/status_aws_cloud.go":                                          "e2321704847a09b3c2f0bce66ac2b762620ef94bd01d43bb21cc1e2bec9fef40",
 	"internal/storage/postgres/status_aws_freshness.go":                                      "153cea3ef636bfc9bde7ec07f6c919d7f3cab80bc2fc415f0c4281b55af0ba24",
 	"internal/storage/postgres/infra/inventory/fence_state.go":                               "267427b8266928f2e24b3fc63a5542177c9bf1ec6add4b26057765c3e504e971",
 	"internal/storage/postgres/vulnerability/source_state.go":                                "71148aa7e9db40bfbc365050b29826f5015e1c3df30767178b359f5976e480d0",

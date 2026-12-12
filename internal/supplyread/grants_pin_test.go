@@ -19,7 +19,7 @@ import (
 // 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, and 14 v0.9.20 Wave 3
 // cloud posture/remediation/Trusted Advisor files under their comments
 // below) at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261211165252-5184e0de80ab, coreserve v0.9.20): the store
+// v0.0.0-20261212192326-b3d7889ec1ab, coreserve v0.9.20): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
