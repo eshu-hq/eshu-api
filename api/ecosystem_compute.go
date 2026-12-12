@@ -108,9 +108,10 @@ func (s *Server) WithEcosystemCompute(on bool) *Server {
 }
 
 // WithEcosystemLibrary attaches h as the flag-ON library handler for
-// GET /api/v0/ecosystem/overview and POST /api/v0/ecosystem/graph-summary
-// and returns the server for chaining. A nil h is the unconfigured lane:
-// flag-ON calls answer the local 503 and never forward.
+// GET /api/v0/ecosystem/overview, POST /api/v0/ecosystem/graph-summary,
+// and GET /api/v0/ecosystem/dependency-graph, and returns the server
+// for chaining. A nil h is the unconfigured lane: flag-ON calls answer
+// the local 503 and never forward.
 func (s *Server) WithEcosystemLibrary(h http.Handler) *Server {
 	s.ecosystem.library = h
 	return s
@@ -135,10 +136,13 @@ func (s *Server) WithEcosystemRequestBudget(d time.Duration) *Server {
 }
 
 // infraWaveTerminal selects the terminal for "infra"-family D4 wave
-// entries. Only GET /api/v0/ecosystem/overview (#219) and POST
-// /api/v0/ecosystem/graph-summary (#407) enter serveEcosystemRouted;
-// all 7 other "infra" D4 routes delegate to waveComputeTerminal
-// (defaulting to serveD4Terminated when their own flags are off).
+// entries. Among D4 wave entries, only GET /api/v0/ecosystem/overview
+// (#219) and POST /api/v0/ecosystem/graph-summary (#407) enter
+// serveEcosystemRouted (GET /api/v0/ecosystem/dependency-graph mounts
+// directly onto serveEcosystemRouted in
+// coreserve_v0920_ecosystem_dependency_graph_routes.go); all 7 other
+// "infra" D4 routes delegate to waveComputeTerminal (defaulting to
+// serveD4Terminated when their own flags are off).
 func (s *Server) infraWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch {
 	case entry.Method == http.MethodGet && entry.Path == ecosystemOverviewPath:
