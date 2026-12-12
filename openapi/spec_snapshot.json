@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 316,
-  "served": 311,
+  "mounted": 317,
+  "served": 312,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -58,6 +58,7 @@
     "GET /api/v0/documentation/findings/count",
     "GET /api/v0/documentation/findings/inventory",
     "GET /api/v0/documentation/findings/{finding_id}/evidence-packet",
+    "GET /api/v0/ecosystem/dependency-graph",
     "GET /api/v0/ecosystem/overview",
     "GET /api/v0/entities/{entity_id}/context",
     "GET /api/v0/evidence/admission-decisions",
@@ -317,6 +318,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "89fcde084a1c3c774db2626f042412a70e0cf2d3a1c627d17692a646cf480fda",
+  "spec_sha256": "ad9f2331e9622fc867f182931432954f809a308e42be452506b7e883e3355f19",
   "spec_version": "v0"
 }

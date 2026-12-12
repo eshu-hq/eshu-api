@@ -154,6 +154,7 @@ func TestApplyEcosystemComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	handler := srv.Handler(api.DefaultV0Sunset)
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, "/api/v0/ecosystem/overview", ""},
+		{http.MethodGet, "/api/v0/ecosystem/dependency-graph", ""},
 		{http.MethodPost, "/api/v0/ecosystem/graph-summary", `{}`},
 		{http.MethodPost, "/api/v0/ecosystem/graph-summary", `{"repo_id":"repo-1"}`},
 	} {
@@ -299,5 +300,40 @@ func TestApplyWave5LanesRefusesEcosystemNonProductionProfile(t *testing.T) {
 	err := srv.applyWave5Lanes(b, apiSrv, newGraphReadRuntime(b, func(string) string { return "" }))
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
 		t.Fatalf("applyWave5Lanes(invalid profile) = %v, want refusal naming %s", err, g2PureQueryProfileEnv)
+	}
+}
+
+// TestApplyEcosystemComputeWiresOptionalSummaryReader proves
+// applyEcosystemComputeUnifiedWithSummaryReader logs summaries_ready=true
+// when an already-probed summary DB is provided (reusing it with zero new
+// pool closers) and serves GET /api/v0/ecosystem/dependency-graph with
+// 200 OK over the wired coreserve mux.
+func TestApplyEcosystemComputeWiresOptionalSummaryReader(t *testing.T) {
+	t.Parallel()
+
+	b := &boot{}
+	get := bootEnv(ecosystemEnv(nil))
+	fake := &fakeGraphFactory{rows: nil}
+	graph, _ := findingsFakeGraphRuntime(b, get, fake)
+	srv := api.NewServer("key")
+	stubDB := statusFakePool(t, 2)
+	var logs bytes.Buffer
+
+	if err := applyEcosystemComputeUnifiedWithSummaryReader(srv, get, "key", graph, stubDB, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+		t.Fatalf("applyEcosystemComputeUnifiedWithSummaryReader: %v", err)
+	}
+	if !strings.Contains(logs.String(), `"summaries_ready":true`) || !strings.Contains(logs.String(), `"graph_ready":true`) {
+		t.Fatalf("logs = %s, want summaries_ready=true and graph_ready=true", logs.String())
+	}
+	if closers := b.closers(); len(closers) != 1 || closers[0].name != graphReadPoolCloser {
+		t.Fatalf("closers = %+v, want only [%s] (zero new PG pools opened)", closers, graphReadPoolCloser)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/ecosystem/dependency-graph?scope=all&include_summaries=false", nil)
+	req.Header.Set("Authorization", "Bearer key")
+	rec := httptest.NewRecorder()
+	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total_repos":0`) {
+		t.Fatalf("GET /api/v0/ecosystem/dependency-graph = %d %q, want 200 empty graph", rec.Code, rec.Body.String())
 	}
 }

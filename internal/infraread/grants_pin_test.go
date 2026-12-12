@@ -15,10 +15,10 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and infra route dispatch (#235, #236, #428, #429) rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261212192326-b3d7889ec1ab
+// github.com/eshu-hq/eshu/go v0.0.0-20261212211612-ec4e1d3ea4d9
 // (coreserve v0.9.20).
 var pinnedCensusSources = map[string]string{
-	"internal/query/infra.go":                                              "20a04190f6b4b79222849ca80341beaf6d07609712382cd05b2666ea517a4751",
+	"internal/query/infra.go":                                              "7224b620866d7d30a1096eeae3d793216f9058662b26d0be31ee0d3223814f76",
 	"internal/query/infra_relationship_filter.go":                          "5ff2bb841ccb932b19a4fdb3c9a2dcdc84f9054b13675241114440aab108df04",
 	"internal/query/infra_scope.go":                                        "e431cd1073a95cecd8f34892ac7bd0a7651894b99cd38103f1a480657398bd62",
 	"internal/query/infra_scope_grant.go":                                  "bed32c0d9bb9f1d15634751ae1468583960d2d034edb6ec618522b49df7bd42e",
@@ -31,7 +31,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/infra_resource_aggregates_cypher.go":                   "2620a46cc29c79747273ff9367f958368b263f64b642a2f0e7425277013232d0",
 	"internal/query/infra_resource_aggregates_scope.go":                    "d9f7181dd024a9417015e5cd97edeefd44096130b464832c822fa1d9bf4b18ca",
 	"internal/query/infra/fulltext/start.go":                               "ee9ed4a3ca72e1c4f4a705a68b1bc56225ebb787817ed9768e9e629e2a65e167",
-	"internal/query/serve_router.go":                                       "acf1748d2c87aabed65c79f89a2fa6d5b9ea5554841533a595cdc67910336e0a",
+	"internal/query/serve_router.go":                                       "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
 	"internal/query/serve_adapters_core.go":                                "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
 	"internal/storage/postgres/infra/inventory/reader.go":                  "ad0f16c4f453d14e2f0f8ca8846e73648d49a18347b50c41f3b50a5b96694b8e",
 	"internal/storage/postgres/infra/inventory/fence.go":                   "c4233ecb68a367334e18b4cf395cdef49ed6514d6f4ec92a3e8bc7ff23c243fd",
@@ -57,7 +57,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261212192326-b3d7889ec1ab"
+	pinnedParentVersion    = "v0.0.0-20261212211612-ec4e1d3ea4d9"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

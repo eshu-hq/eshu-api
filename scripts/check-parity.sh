@@ -63,6 +63,7 @@ SRC_SHA_V0919="ca144f438a7747a734e4149ab1c93abd20993b3b"
 SRC_SHA_V0920="287771d6d9599f8de2963ea09225861095bcfc7c"
 SRC_SHA_V0920_WAVE3="764a2ee1976dd1f4a6ccab71d77f65fc71c05c1c"
 SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
+SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH="ec4e1d3ea4d9d862c27869daaddb0dfbfdc65ffe"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1148,17 +1149,17 @@ check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/impact/host_blas
 # instant; a graph deadline under a live budget still answers 504).
 # The gate pins the core file's sha256, proves the pinned core carries
 # the replaced sentence on both description lines (Routes payload
-# lines 217 and 268), proves each dest line is exactly that core line
+# lines 312 and 366), proves each dest line is exactly that core line
 # with the documented sentence substituted, and proves every other
 # payload line matches byte-for-byte.
 check_infra_routes_description_at() {
-  local sha="$SRC_SHA_WAVE"
+  local sha="$SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH"
   local fetched
   fetched="$(fetch_at "$sha" "go/internal/query/openapi/paths/infrastructure/routes.go")"
   local got_hash
   got_hash="$(sha256sum "$fetched" | cut -d' ' -f1)"
-  if [[ "$got_hash" != "6ce1fdca8609a6c4d6c56c7adf3ecfa6d31387ad64077c4780c62d245d03e136" ]]; then
-    echo "FAIL: go/internal/query/openapi/paths/infrastructure/routes.go at ${sha} hash ${got_hash} != recorded 6ce1fdca8609a6c4d6c56c7adf3ecfa6d31387ad64077c4780c62d245d03e136" >&2
+  if [[ "$got_hash" != "47b86f300a8f7b3085c8d4f1af87b81a485b800f7049cc0f873c31e981b4ccef" ]]; then
+    echo "FAIL: go/internal/query/openapi/paths/infrastructure/routes.go at ${sha} hash ${got_hash} != recorded 47b86f300a8f7b3085c8d4f1af87b81a485b800f7049cc0f873c31e981b4ccef" >&2
     exit 1
   fi
   local core_sentence='A graph read that exceeds its deadline answers 504.'
@@ -1171,7 +1172,7 @@ check_infra_routes_description_at() {
     exit 1
   fi
   local n core_line dest_line want_line
-  for n in 217 268; do
+  for n in 312 366; do
     core_line="$(sed -n "${n}p" <<<"$core_payload")"
     dest_line="$(sed -n "${n}p" <<<"$dest_payload")"
     if [[ "$core_line" != *"$core_sentence"* ]]; then
@@ -1184,9 +1185,9 @@ check_infra_routes_description_at() {
       exit 1
     fi
   done
-  if ! diff <(awk 'NR!=217 && NR!=268' <<<"$dest_payload") <(awk 'NR!=217 && NR!=268' <<<"$core_payload") > /dev/null; then
+  if ! diff <(awk 'NR!=312 && NR!=366' <<<"$dest_payload") <(awk 'NR!=312 && NR!=366' <<<"$core_payload") > /dev/null; then
     echo "FAIL: dest Routes payload differs from pinned core source outside the documented description lines" >&2
-    diff <(awk 'NR!=217 && NR!=268' <<<"$dest_payload") <(awk 'NR!=217 && NR!=268' <<<"$core_payload") >&2 || true
+    diff <(awk 'NR!=312 && NR!=366' <<<"$dest_payload") <(awk 'NR!=312 && NR!=366' <<<"$core_payload") >&2 || true
     exit 1
   fi
   echo "OK: openapi/paths/infrastructure/routes.go matches pinned core source modulo the documented #824 descriptions"

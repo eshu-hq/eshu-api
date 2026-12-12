@@ -4,7 +4,10 @@
 package main
 
 import (
+	"database/sql"
 	"os"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -79,7 +82,15 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 	if err := applyReplatformingComputeUnified(srv, os.Getenv, s.apiKey, src, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
-	if err := applyEcosystemComputeUnified(srv, os.Getenv, s.apiKey, graph, b.unifiedAuthBoot(), s.log); err != nil {
+	var ecoSummaryDB *sql.DB
+	var ecoInstruments *coreserve.Instruments
+	if b != nil {
+		if ready := b.repositoriesReader.readyReader(); ready != nil {
+			ecoSummaryDB = ready.DB
+			ecoInstruments = ready.Instruments
+		}
+	}
+	if err := applyEcosystemComputeUnifiedWithSummaryReader(srv, os.Getenv, s.apiKey, graph, ecoSummaryDB, ecoInstruments, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
 	var cicdSrc cicdReaderSource

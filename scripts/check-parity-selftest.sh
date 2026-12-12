@@ -474,6 +474,11 @@ if grep -q 'SRC_SHA_V0920_WORKING_CONTEXT=' scripts/check-parity.sh; then
 else
 	bad "parity script missing SRC_SHA_V0920_WORKING_CONTEXT pin"
 fi
+if grep -q 'SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH=' scripts/check-parity.sh; then
+	ok "parity script pins SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH OpenAPI fragment"
+else
+	bad "parity script missing SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH pin"
+fi
 echo "parity self-test: pass=$pass fail=$fail"
 if ! diff -u "$SNAPSHOT" <(git status --porcelain) >"$TMP/status-diff.txt" 2>&1; then
 	echo "FAIL: tree changed by the self-test run:"

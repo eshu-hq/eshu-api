@@ -4,6 +4,7 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -56,10 +57,18 @@ const (
 //     filtered empty Getenv, ScopedTokenResolver: nil,
 //     GovernanceAudit: nil, and wires graphReady=true.
 func applyEcosystemCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, log *slog.Logger) error {
-	return applyEcosystemComputeUnified(srv, getenv, apiKey, graph, nil, log)
+	return applyEcosystemComputeUnifiedWithSummaryReader(srv, getenv, apiKey, graph, nil, nil, nil, log)
 }
 
-func applyEcosystemComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, unified *unifiedAuthBoot, log *slog.Logger) error {
+// applyEcosystemComputeUnifiedWithSummaryReader wires ESHU_API_ECOSYSTEM_COMPUTE
+// over the shared graph runner and an optional already-probed summary reader
+// DB (from repositoriesReader when active, nil otherwise — opening zero new
+// PostgreSQL pools or poolbudget terms). When db is non-nil, coreserve's
+// BuildCoreRouter wires InfraHandler.EcosystemSummaries and Logger so
+// GET /api/v0/ecosystem/dependency-graph?include_summaries=true returns batch
+// repository summaries end-to-end; when db is nil, summaries are cleanly
+// omitted while the graph routes stay fully functional.
+func applyEcosystemComputeUnifiedWithSummaryReader(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, db *sql.DB, instruments *coreserve.Instruments, unified *unifiedAuthBoot, log *slog.Logger) error {
 	on := api.EcosystemComputeEnabled(getenv)
 	srv.WithEcosystemCompute(on)
 	if !on {
@@ -105,10 +114,11 @@ func applyEcosystemComputeUnified(srv *api.Server, getenv func(string) string, a
 			"flag", api.EcosystemComputeEnvVar,
 			"graph_ready", false,
 			"library", false,
+			"summaries_ready", db != nil,
 			"request_budget_ms", api.EcosystemRequestBudget.Milliseconds())
 		return nil
 	}
-	mux, err := buildEcosystemMuxForFlagUnified(unified, getenv, apiKey, query, log, api.EcosystemComputeEnvVar)
+	mux, err := buildEcosystemMuxForFlagUnifiedWithDB(unified, getenv, apiKey, db, query, instruments, log, api.EcosystemComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -117,6 +127,7 @@ func applyEcosystemComputeUnified(srv *api.Server, getenv func(string) string, a
 		"flag", api.EcosystemComputeEnvVar,
 		"graph_ready", true,
 		"library", true,
+		"summaries_ready", db != nil,
 		"request_budget_ms", api.EcosystemRequestBudget.Milliseconds())
 	return nil
 }
@@ -130,20 +141,21 @@ func ecosystemGateGetenv() func(string) string {
 }
 
 // buildEcosystemMuxForFlag builds the Neo4j-only coreserve mux for
-// GET /api/v0/ecosystem/overview and POST /api/v0/ecosystem/graph-summary:
-// DB is nil (zero PG), Graph is the non-nil shared graphread QueryRunner
-// derived via ForEcosystemLane, GraphDriven is false (no fulltext watch
-// goroutine), Getenv is an empty allowlist, and GovernanceAudit is nil.
+// GET /api/v0/ecosystem/overview, GET /api/v0/ecosystem/dependency-graph,
+// and POST /api/v0/ecosystem/graph-summary: DB is nil (zero PG), Graph is
+// the non-nil shared graphread QueryRunner derived via ForEcosystemLane,
+// GraphDriven is false (no fulltext watch goroutine), Getenv is an empty
+// allowlist, and GovernanceAudit is nil.
 func buildEcosystemMuxForFlag(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
-	return buildEcosystemMuxForFlagUnified(nil, getenv, apiKey, graph, log, flag)
+	return buildEcosystemMuxForFlagUnifiedWithDB(nil, getenv, apiKey, nil, graph, nil, log, flag)
 }
 
-func buildEcosystemMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
+func buildEcosystemMuxForFlagUnifiedWithDB(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: ecosystem library mux requires a graph runner", flag)
 	}
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
-		DB:                        nil,
+		DB:                        db,
 		Graph:                     graph,
 		GraphBackend:              ecosystemGraphBackend,
 		GraphDriven:               false,
@@ -153,7 +165,7 @@ func buildEcosystemMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(strin
 		AuthEnforcementConfigured: apiKey != "",
 		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
-		Instruments:               nil,
+		Instruments:               instruments,
 		Logger:                    log,
 		Profile:                   ecosystemQueryProfile,
 	})

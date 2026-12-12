@@ -261,6 +261,9 @@ func specScopeMounted() []string {
 	for _, entry := range v0920WorkingContextRoutes {
 		add(entry.Method + " " + entry.Path)
 	}
+	for _, entry := range v0920EcosystemDependencyGraphRoutes {
+		add(entry.Method + " " + entry.Path)
+	}
 	out := make([]string, 0, len(mounted))
 	for key := range mounted {
 		out = append(out, key)
@@ -302,17 +305,17 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 // v0.9.14 parity routes: 4 security + 3 live Kubernetes + 7 v0.9.18
 // observability/incident fleet routes + 1 v0.9.19 ownership resolve
 // route + 7 v0.9.20 Wave 3 security/SSM routes + 1 v0.9.20 Wave 2-B
-// working-context route) = 316 mounted (316 native + 0 explicit relay
-// holds); the by-design exclusion count is 5 (the three mux-level
-// non-API mounts plus the two doc-UI shells), so the served operation
-// count reconciles at 311: the full CUTOVER + v0.9.11 + v0.9.12 +
-// v0.9.13 + v0.9.14 + v0.9.18 + v0.9.19 + v0.9.20 Wave 3 + Wave 2-B
-// surface.
+// working-context route + 1 v0.9.20 Wave 2-D ecosystem dependency-graph
+// route) = 317 mounted (317 native + 0 explicit relay holds); the
+// by-design exclusion count is 5 (the three mux-level non-API mounts
+// plus the two doc-UI shells), so the served operation count reconciles
+// at 312: the full CUTOVER + v0.9.11 + v0.9.12 + v0.9.13 + v0.9.14 +
+// v0.9.18 + v0.9.19 + v0.9.20 Wave 3 + Wave 2-B + Wave 2-D surface.
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 316 {
-		t.Fatalf("mounted operations = %d, want 316 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident + 1 v0.9.19 ownership resolve + 7 v0.9.20 Wave 3 + 1 v0.9.20 working-context routes): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 317 {
+		t.Fatalf("mounted operations = %d, want 317 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident + 1 v0.9.19 ownership resolve + 7 v0.9.20 Wave 3 + 1 v0.9.20 working-context + 1 v0.9.20 ecosystem dependency-graph routes): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 5 {
 		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)

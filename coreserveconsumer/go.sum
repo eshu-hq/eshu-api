@@ -64,8 +64,8 @@ github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.22 h1:po18CrR3qmCO4LMqkipofYSj2
 github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.22/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
 github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj8/hvZU=
 github.com/eshu-hq/eshu-workflow v0.2.0/go.mod h1:75giclkExwlfslZf9p1nLK/5TnC+WHkN5jMoxJBohg0=
-github.com/eshu-hq/eshu/go v0.0.0-20261212192326-b3d7889ec1ab h1:DNTPabNrYOpQces8KMirtgC1Ccja+OsI5u0FnsK9oUI=
-github.com/eshu-hq/eshu/go v0.0.0-20261212192326-b3d7889ec1ab/go.mod h1:JrQpZ6AwR1taizVYa++uGWK3SPLD8p/RW34Z4THbfN0=
+github.com/eshu-hq/eshu/go v0.0.0-20261212211612-ec4e1d3ea4d9 h1:2wBoXTMP+lN6g8Bc2hcqpWvJD1tX72WDHCBrqrwcheM=
+github.com/eshu-hq/eshu/go v0.0.0-20261212211612-ec4e1d3ea4d9/go.mod h1:JrQpZ6AwR1taizVYa++uGWK3SPLD8p/RW34Z4THbfN0=
 github.com/eshu-hq/eshu/go/apilib v0.5.0 h1:TMeMczLZ5tBvUaEKiB5eQP7urtPCa9EViGd9KbNk5OQ=
 github.com/eshu-hq/eshu/go/apilib v0.5.0/go.mod h1:4Jf1OXsevL4cybLhejTkcCARDtDfSO1oitbvYCdR/ro=
 github.com/eshu-hq/eshu/go/coreserve v0.9.20 h1:Yx+zo0hwjYYW3PVXCVaLeQtJJbvSUlsmsU6sCeFnYRI=

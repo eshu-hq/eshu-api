@@ -427,7 +427,7 @@ func TestWave3SecurityAndSSMRoutesMountedInV0920(t *testing.T) {
 }
 
 // TestWorkingContextRouteMountedInV0920 proves the pinned v0.9.20 coreserve
-// mux on parent b3d7889ec1ab mounts GET /api/v0/repositories/{repo_id}/working-context
+// mux on parent ec4e1d3ea4d9 mounts GET /api/v0/repositories/{repo_id}/working-context
 // (#12645/#12672) with zero outbound HTTP calls.
 func TestWorkingContextRouteMountedInV0920(t *testing.T) {
 	var hits atomic.Int64
@@ -440,6 +440,27 @@ func TestWorkingContextRouteMountedInV0920(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), "404 page not found") {
 		t.Fatalf("GET working-context hit mux default 404, want mounted working-context handler")
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("outbound HTTP calls = %d, want 0", got)
+	}
+}
+
+// TestEcosystemDependencyGraphRouteMountedInV0920 proves the pinned v0.9.20
+// coreserve mux on parent ec4e1d3ea4d9 mounts
+// GET /api/v0/ecosystem/dependency-graph (#12675/#12685) with zero outbound
+// HTTP calls.
+func TestEcosystemDependencyGraphRouteMountedInV0920(t *testing.T) {
+	var hits atomic.Int64
+	installHTTPGuard(t, &hits)
+
+	mux := serveFixtureMux(t, func(context.Context) error { return nil })
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/ecosystem/dependency-graph", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), "404 page not found") {
+		t.Fatalf("GET ecosystem/dependency-graph hit mux default 404, want mounted dependency-graph handler")
 	}
 	if got := hits.Load(); got != 0 {
 		t.Fatalf("outbound HTTP calls = %d, want 0", got)
