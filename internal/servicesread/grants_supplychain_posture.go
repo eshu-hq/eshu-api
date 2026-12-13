@@ -32,13 +32,23 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 //     scanner_image_result_fact_classifications (finding_fact_id, lifecycle,
 //     source_class), and scanner_image_result_fact_associations
 //     (finding_fact_id), joined to ingestion_scopes and scope_generations.
+//   - loadCVEImpactSummary first calls
+//     storagepostgres.SupplyChainImpactSupportsReady
+//     (supply_chain_impact_supports_backfill.go,
+//     supplyChainImpactSupportsReadySQL) and refuses the CVE impact read
+//     while it is false: supply_chain_impact_finding_supports_backfill
+//     (completed_at, contract_version, marker_name) and
+//     supply_chain_impact_finding_supports_dirty (scope_id). The dirty read
+//     is NOT EXISTS (SELECT 1 ...), which names no column, but under column
+//     grants the EXISTS still needs SELECT on at least one column; scope_id
+//     is its primary key (the same grant supplyread carries).
 //   - buildDependabotPostureQuery: fact_records (fact_id, fact_kind,
 //     generation_id, ingested_at, is_tombstone, observed_at, payload,
 //     scope_id), ingestion_scopes (active_generation_id, scope_id), and
 //     scope_generations (generation_id, scope_id, status) — all already in
 //     baseGrants (+0 columns).
 //
-// Total: +5 tables, +34 columns.
+// Total: +7 tables, +38 columns.
 var supplyChainPostureGrants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "sbom_components_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -66,5 +76,13 @@ var supplyChainPostureGrants = []coreserve.AdminMutationGrant{
 			"owner_scope_id", "payload", "priority_score", "repository_id", "scope_id",
 			"severity_bucket", "suppression_state",
 		},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_backfill", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"completed_at", "contract_version", "marker_name"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_dirty", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"scope_id"},
 	},
 }

@@ -150,6 +150,9 @@ func TestCICDReadLive(t *testing.T) {
 	if _, err := adminPool.ExecContext(ctx, cicdProbeSchemaDDL); err != nil {
 		t.Fatalf("seed cicd probe schema: %v", err)
 	}
+	if _, err := adminPool.ExecContext(ctx, cicdProbeReadModelDDL); err != nil {
+		t.Fatalf("seed cicd read-model schema: %v", err)
+	}
 
 	role := "cicd_probe_role_" + liveHexToken(t, 5)
 	pass := liveHexToken(t, 12)
@@ -207,6 +210,20 @@ func TestCICDReadLive(t *testing.T) {
 		assertSQLState42501(t, "ingestion_scopes.source_key", db.QueryRowContext(ctx, "SELECT source_key FROM public.ingestion_scopes LIMIT 1").Scan(&dummy))
 		assertSQLState42501(t, "scope_generations.created_at", db.QueryRowContext(ctx, "SELECT created_at::text FROM public.scope_generations LIMIT 1").Scan(&dummy))
 		assertSQLState42501(t, "ungranted workflow_work_items", db.QueryRowContext(ctx, "SELECT status FROM public.workflow_work_items LIMIT 1").Scan(&dummy))
+		// Migration 497 read models: the projected columns serve, and the
+		// write-side bookkeeping columns stay refused.
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM public.cicd_runs_current WHERE repository_id <> '' AND run_id <> ''").Scan(&n); err != nil {
+			t.Fatalf("SELECT granted cicd_runs_current columns: %v", err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM public.cicd_deployments_current WHERE repository_id <> '' AND deployment_id <> ''").Scan(&n); err != nil {
+			t.Fatalf("SELECT granted cicd_deployments_current columns: %v", err)
+		}
+		for _, table := range []string{"cicd_runs_current", "cicd_deployments_current"} {
+			for _, col := range []string{"generation_id", "fencing_token", "updated_at"} {
+				assertSQLState42501(t, table+"."+col, db.QueryRowContext(ctx, "SELECT "+col+"::text FROM public."+table+" LIMIT 1").Scan(&dummy))
+			}
+		}
 		_, wErr := db.ExecContext(ctx, `INSERT INTO public.ingestion_scopes (scope_id, scope_kind, source_key) VALUES ('s','repository','k')`)
 		assertSQLState42501(t, "INSERT ingestion_scopes", wErr)
 	})

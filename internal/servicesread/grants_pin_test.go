@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 72 core files under
+// pinnedCensusSources pins, by sha256, the 73 core files under
 // github.com/eshu-hq/eshu/go v0.0.0-20261213103015-0e788b41b2f0
 // (parent of coreserve v0.9.20) that the Grants census rests on.
 // pinnedCoreserveSources pins coreserve v0.9.20's own wiring file. Any
@@ -85,12 +85,15 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/481_incidents_current_provider_status_created_idx.sql":                 "d356aaf4700235d32f8d6bdd32be4a8ef14a7b2bc8c1bd6499df747c08431c68",
 	// Service-story supply-chain posture (#12259): PostureEnricher and its SQL
 	// (posture_sql.go reuses the grant predicates in sql.go and the Grant type in
-	// types.go), plus the migrations defining the five posture tables.
+	// types.go), the CVE impact readiness predicate it calls
+	// (SupplyChainImpactSupportsReady), plus the migrations defining the seven
+	// posture tables.
 	"internal/query/supply/readmodel/posture.go":                                                        "38547cc5946f4fcb4986b10ed18bdea422ef9c4ae2683ec71c0472f456ed6559",
 	"internal/query/supply/readmodel/posture_map.go":                                                    "34e541e5c727b365904cfd3536a10aca7485a1573715503e0893e49e197400a2",
 	"internal/query/supply/readmodel/posture_sql.go":                                                    "05f29fe71050345c8a8f429a846c93891e2d63590fd6b245682865cc63426e1d",
 	"internal/query/supply/readmodel/sql.go":                                                            "cebe7d927babf7d94c9c084c8d36fdf9a06abd106447fe7c6e14c423ab29382e",
 	"internal/query/supply/readmodel/types.go":                                                          "42e9664d981db7d5fbb19f834efedff1d8af6979827499375f62b1cead18460b",
+	"internal/storage/postgres/supply_chain_impact_supports_backfill.go":                                "e010c621db27e80a505187930679dc224fbae66d419329000c40d3d2cf3e2898",
 	"internal/storage/postgres/migrations/241a_scanner_typed_source_and_results.sql":                    "ffd95360d1dcb646c7ca502e8acfd0cd8326dcbd828a52a0d57ec69c8cc1826f",
 	"internal/storage/postgres/migrations/338_supply_chain_impact_finding_supports.sql":                 "9355b094248c1efc43b060e499f5931ae9bdd3932fcbba20fbac996faf79f5e6",
 	"internal/storage/postgres/migrations/408_supply_chain_impact_finding_supports_owner_scope_col.sql": "b4cf46a995f83cde428e9c8c134ab274d08eab3b6cfb12cdf351bfa811af278c",
@@ -108,8 +111,8 @@ const (
 
 func TestPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 72 {
-		t.Fatalf("pinnedCensusSources has %d files, want 72", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 73 {
+		t.Fatalf("pinnedCensusSources has %d files, want 73", len(pinnedCensusSources))
 	}
 	if len(pinnedCoreserveSources) != 1 {
 		t.Fatalf("pinnedCoreserveSources has %d files, want 1", len(pinnedCoreserveSources))
