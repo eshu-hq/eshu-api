@@ -1,4 +1,4 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.19 to v0.9.20 on parent ec4e1d3ea4d9, tag 7e0600e52294).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.19 to v0.9.20 on parent 9689dd0a2706, tag 7e0600e52294).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
@@ -41,6 +41,7 @@
 # v0.9.20 deferred Wave 3 parent bump (764a2ee1976d -> 5184e0de80ab): +1 package (measured: 609 -> 610 package lines; 519 migrations (+6 additive indexes/column in 489-494; 0 new migrations from #12549/#12550/#12551), carrying GraphECRRuntimeReferenceReader wiring (#12550), remediation progress MCP budget/warning-cap fix (#12551), posture exposure_tier projection (#12549), and shared short-TTL scope-safe query readcache middleware (#12490); adds internal/query/readcache — pure in-memory HTTP response cache/singleflight middleware, zero outbound HTTP dialing surface — reviewed).
 # v0.9.20 Wave 2-B parent bump (5184e0de80ab -> b3d7889ec1ab): +4 packages (measured: 610 -> 614 package lines; 520 migrations (+1 concurrent index 495_fact_records_secrets_iam_trust_chain_idx.sql; 0 new Postgres tables/columns/grants), carrying Helm raw scalar scan fix (#12657), kubernetes_live.platform_resource (#12661), overlay environment extraction (#12663), GitOps/Crossplane blast radius & change surface traversal (#12674), and bounded GET /api/v0/repositories/{repo_id}/working-context (#12645/#12672); adds internal/collector/extensionhost/awscarry, internal/query/repository/working, internal/storage/postgres/deadclient, and internal/storage/postgres/facts/carry — pure domain/storage/mount-only handler packages, zero outbound HTTP dialing surface — reviewed).
 # v0.9.20 Wave 2-D parent bump (b3d7889ec1ab -> ec4e1d3ea4d9): +1 package (measured: 614 -> 615 package lines; 520 migrations (+0 new migrations; 0 new Postgres tables/columns/grants), carrying security findings active-generation AWS coverage gaps (#12671), dedicated-slice cloudposture finding prune alignment (#12673), direct Crossplane XR-to-XRD and OCI package resolution (#12667), undecodable aws_resource quarantine (#12680), sole-loader transient AWS carry (#12682), and bounded GET /api/v0/ecosystem/dependency-graph with batch EcosystemSummaries (#12675/#12685); adds internal/storage/postgres/security/coverage — pure Postgres read store, zero net/http or outbound HTTP dialing surface — reviewed).
+# v0.9.20 Wave C parent bump (ec4e1d3ea4d9 -> 9689dd0a2706): +1 package (measured: 615 -> 616 package lines; 520 migrations (+0 new migrations; 0 new Postgres tables/columns/grants), carrying ecosystem dependency-graph pagination/platform-scope tightening (#12697/#12703), first-party package manifest DEPENDS_ON resolution and composer source_tool (#12707/#12714), Kustomize/Helm DEPLOYS_FROM hardening (#12708/#12719), relationship-edge cursor pagination and DEPENDS_ON/SATISFIED_BY/READS_REMOTE_STATE parity (#12709/#12717/#12723), repository list org/include_stubs filters and role summaries (#12710/#12713/#12678), and ecosystem dependency-graph org/include_stubs/verbs/exclude_tools filters (#12711/#12720); adds internal/reducer/manifestdep — pure reducer package, zero net/http or outbound HTTP dialing surface — reviewed).
 # Regenerate from the repo root on a clean tree (then commit the result):
 #   { rg '^#' scripts/coreserve-v0.9.20-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.20-closure.txt
 #
@@ -493,6 +494,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/poison
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/producer
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention
+github.com/eshu-hq/eshu/go/internal/reducer/manifestdep
 github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift
 github.com/eshu-hq/eshu/go/internal/reducer/obscoverage
 github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets

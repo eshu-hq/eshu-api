@@ -249,8 +249,11 @@ func TestV0920EcosystemDependencyGraph_TruncationTruth(t *testing.T) {
 	}
 	var env struct {
 		Data struct {
-			TotalRepos int  `json:"total_repos"`
-			Truncated  bool `json:"truncated"`
+			TotalRepos int    `json:"total_repos"`
+			TotalCount int    `json:"total_count"`
+			HasMore    bool   `json:"has_more"`
+			NextCursor string `json:"next_cursor"`
+			Truncated  bool   `json:"truncated"`
 		} `json:"data"`
 		Truth struct {
 			Level  string `json:"level"`
@@ -260,11 +263,12 @@ func TestV0920EcosystemDependencyGraph_TruncationTruth(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
 		t.Fatalf("unmarshal truncated envelope: %v", err)
 	}
-	if !env.Data.Truncated || env.Data.TotalRepos != 1000 {
-		t.Fatalf("truncated = %v total_repos = %d, want true / 1000", env.Data.Truncated, env.Data.TotalRepos)
+	if !env.Data.Truncated || !env.Data.HasMore || env.Data.NextCursor == "" || env.Data.TotalRepos != 200 || env.Data.TotalCount != 250 {
+		t.Fatalf("truncated = %v has_more = %v next_cursor = %q total_repos = %d total_count = %d, want true / true / non-empty / 200 / 250",
+			env.Data.Truncated, env.Data.HasMore, env.Data.NextCursor, env.Data.TotalRepos, env.Data.TotalCount)
 	}
-	if env.Truth.Level != "partial" || !strings.Contains(env.Truth.Reason, "truncated") {
-		t.Fatalf("truth = %+v, want partial with truncation reason", env.Truth)
+	if env.Truth.Level != "partial" || !strings.Contains(env.Truth.Reason, "next_cursor") {
+		t.Fatalf("truth = %+v, want partial with next_cursor pagination reason", env.Truth)
 	}
 }
 

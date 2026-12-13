@@ -200,8 +200,8 @@ func TestRelationshipsDifferentialParityAndCorpus(t *testing.T) {
 		wantCode           int
 		wantSub            string
 	}{
-		{"catalog empty body", relCatalogPath, "", http.StatusOK, `"verb_count":21`},
-		{"catalog empty json", relCatalogPath, `{}`, http.StatusOK, `"total_edges":38`},
+		{"catalog empty body", relCatalogPath, "", http.StatusOK, `"verb_count":23`},
+		{"catalog empty json", relCatalogPath, `{}`, http.StatusOK, `"total_edges":40`},
 		{"catalog v1 alias", relCatalogV1Path, `{}`, http.StatusOK, `"layer_count":6`},
 		{"catalog trailing slash 404", relCatalogPath + "/", `{}`, http.StatusNotFound, ""},
 		{"edges CALLS", relEdgesPath, `{"verb":"CALLS"}`, http.StatusOK, `"fn:alpha"`},
@@ -379,7 +379,7 @@ func TestRelationshipsZeroCoreTripwireAndAuth(t *testing.T) {
 			Kind:         ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: relCatalogPath, Body: `{}`, Credential: "valid"}},
 			WantStatuses: []int{http.StatusOK},
-			WantSpans:    []StoreSpanExpectation{{System: StoreSystemNeo4j, Operation: StoreOpRead, Min: 23, Max: 23}},
+			WantSpans:    []StoreSpanExpectation{{System: StoreSystemNeo4j, Operation: StoreOpRead, Min: 25, Max: 25}},
 		},
 		{
 			Name:         "edges local read",

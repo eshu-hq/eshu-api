@@ -83,7 +83,7 @@ func TestRelationshipsProductionBudgetExpiryAndNonBudgetErrors(t *testing.T) {
 			v1Path:    relCatalogV1Path,
 			body:      `{}`,
 			err500Sub: "relationships catalog read failed",
-			okSub:     `"verb_count":21`,
+			okSub:     `"verb_count":23`,
 		},
 		{
 			name:      "edges",

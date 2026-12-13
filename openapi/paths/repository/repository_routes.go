@@ -4,35 +4,35 @@
 package repository
 
 // RepositoryRoutes documents the Repositories read routes: the catalog
-// and repository list, language, content, context, and tree GETs.
+// and repository list, language, content, and tree GETs (the context GET
+// rides the whole-file Context fragment in context.go, matching core).
 //
 // The mux-health entry is excluded: dest serves /health from its own
 // probe with a dest-owned shape, so the core health entry must not
-// ride the served document. The story entry is excluded: the story GET
-// terminates natively (storyWave) but its fragment stays core-side (it
-// interpolates the shared schema.EvidenceBoundaries helper, which has
-// no line-verbatim port without a core import (forbidden)), so its
-// fragment never lands; the story parity corpus plus
-// openapi/spec_w5_test.go carry that leg until the helper ports as a
-// component and the follow-up spec-port lane vendors the entry.
+// ride the served document. The story entry rides repository_story.go
+// and context rides context.go (matching core's split).
 //
 // Provenance: every payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/repository/routes.go
-// at commit 17feac86e0 (sha256
-// 3641f905c313023876d92fce558219284e0cc76c886b6b6ecd07527ae65,
-// the D2 wave pin). This subset keeps the line-verbatim property
+// at commit 9689dd0a27 (sha256
+// 05cf706bf6282e4dd118ecaa96d7bc3fc0c692e2d834a6986e519bccd9863701,
+// the Wave C parity pin). This subset keeps the line-verbatim property
 // instead of a whole-file port (gated by scripts/check-parity.sh).
 const RepositoryRoutes = `
     "/api/v0/repositories": {
       "get": {
         "tags": ["repositories"],
         "summary": "List repositories",
-        "description": "Returns a bounded page of indexed repositories. This route also serves the inventory (empty-selector) form of get_repository_stats, so the response carries an additive result_limits drilldown block and an explicit partial_reasons slot alongside the existing truncated paging field.",
+        "description": "Returns a bounded page of indexed repositories (including retired repositories). Unindexed stub and empty-name placeholder Repository nodes are excluded by default (requiring a non-empty name and evidence_source in ['projector/canonical', 'retirement/repository'] on the graph path); set include_stubs=true for diagnostic callers. This route also serves the inventory (empty-selector) form of get_repository_stats, so the response carries an additive result_limits drilldown block and an explicit partial_reasons slot alongside the existing truncated paging field. The optional name filter is a case-insensitive substring matched against the repository name or repo slug before count and page; the optional org filter matches repositories by normalized organization/owner prefix against repo_slug or remote_url before count and page; with either filter present total counts the filtered set. The optional projection selects the row shape: full (the default here) returns every row, compact returns identity rows only (id, name, repo_slug, index_state) for large pages.",
         "operationId": "listRepositories",
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}},
-          {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}}
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}},
+          {"name": "name", "in": "query", "schema": {"type": "string", "maxLength": 200}, "description": "Optional case-insensitive substring filter matched against repository name or repo slug. Empty or whitespace-only means absent."},
+          {"name": "org", "in": "query", "schema": {"type": "string", "maxLength": 200}, "description": "Optional case-insensitive organization/owner prefix filter matched against repo_slug (org/...) or remote_url owner boundaries. Empty or whitespace-only means absent."},
+          {"name": "include_stubs", "in": "query", "schema": {"type": "boolean", "default": false}, "description": "When true, include unindexed stub and empty-name placeholder Repository nodes for diagnostics. Defaults to false (canonically indexed and retired named repositories only)."},
+          {"name": "projection", "in": "query", "schema": {"type": "string", "enum": ["full", "compact"], "default": "full"}, "description": "Row shape. Compact returns identity rows only (id, name, repo_slug, index_state). Defaults to full on this route."}
         ],
         "responses": {
           "200": {
@@ -44,13 +44,15 @@ const RepositoryRoutes = `
                   "properties": {
                     "repositories": {
                       "type": "array",
+                      "description": "Bounded page of repository rows, emitted by the repository list handler as shared Repository rows (full projection) or identity rows (compact projection).",
                       "items": {"$ref": "#/components/schemas/Repository"}
                     },
                     "count": {"type": "integer", "description": "Number of repositories returned in this page."},
-                    "total": {"type": "integer", "description": "True total repository count independent of page size. Use this field — not count — to display the overall repository count on dashboards and sidebars."},
-                    "limit": {"type": "integer"},
-                    "offset": {"type": "integer"},
-                    "truncated": {"type": "boolean"},
+                    "total": {"type": "integer", "description": "True total repository count independent of page size. Use this field — not count — to display the overall repository count on dashboards and sidebars. Reflects active name, org, and include_stubs filters: omit name and org for the full indexed inventory count."},
+                    "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the repository list handler from the normalized limit."},
+                    "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the repository list handler from the normalized offset."},
+                    "truncated": {"type": "boolean", "description": "True when more repositories exist past this page, emitted by the repository list handler from the lookahead row."},
+                    "projection": {"type": "string", "enum": ["full", "compact"], "description": "Row shape served for this page: full rows or compact identity rows."},
                     "result_limits": {"type": "object", "description": "Additive drilldown block for the inventory form of get_repository_stats: bounded page limit/offset, deterministic ordering, repository count, truncation flag, and the get_repository_stats drilldown plus inventory context path.", "additionalProperties": true},
                     "partial_reasons": {"type": "array", "description": "Explicit reasons the response is partial. repository_inventory_truncated means more repositories exist beyond this page (mirrors truncated above). repository_group_evidence_missing means at least one returned repository has no source-backed grouping evidence. dependency_marker_evidence_incomplete means the bounded DEPENDS_ON edge read backing each repository's is_dependency field (and its dependency-cluster grouping) failed or was truncated for this request; is_dependency may be under-reported (false where evidence was actually true) on affected rows, and this reason is independent of truncated -- it never means more repositories exist beyond the page. Always present (possibly empty) so the envelope shape is stable.", "items": {"type": "string"}}
                   }
@@ -58,6 +60,7 @@ const RepositoryRoutes = `
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"},
           "504": {"$ref": "#/components/responses/GatewayTimeout"},
@@ -85,39 +88,43 @@ const RepositoryRoutes = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "language": {"type": "string"},
-                    "normalized_languages": {"type": "array", "items": {"type": "string"}},
-                    "repository_count": {"type": "integer"},
-                    "file_count": {"type": "integer"},
-                    "last_indexed_at": {"type": "string", "format": "date-time"},
+                    "language": {"type": "string", "description": "Echo of the caller's language family selector, emitted by the repository language handler from the normalized language param."},
+                    "normalized_languages": {"type": "array", "items": {"type": "string"}, "description": "Language aliases the selector expanded to (e.g. typescript includes tsx), emitted by the repository language handler from the normalized language family."},
+                    "repository_count": {"type": "integer", "description": "Repositories containing files of this language family, emitted by the repository language handler from the language aggregate."},
+                    "file_count": {"type": "integer", "description": "Files of this language family, emitted by the repository language handler from the language aggregate."},
+                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across the family, emitted by the repository language handler from the language aggregate."},
                     "repositories": {
                       "type": "array",
+                      "description": "Bounded page of repositories in this language family, emitted by the repository language handler from repositoryLanguageRepositoryMaps as shared Repository rows extended with per-language counts.",
                       "items": {
                         "allOf": [
                           {"$ref": "#/components/schemas/Repository"},
                           {
                             "type": "object",
                             "properties": {
-                              "file_count": {"type": "integer"},
+                              "file_count": {"type": "integer", "description": "Family file count for this repository, emitted by repository.repositoryLanguageRepositoryMaps."},
                               "languages": {
                                 "type": "array",
+                                "description": "Per-language file counts for this repository, emitted by repository.repositoryLanguageRepositoryMaps from coverageLanguageMaps.",
                                 "items": {
                                   "type": "object",
+                                  "description": "One per-language file count. Owner: repository.repositoryLanguageRepositoryMaps.",
                                   "properties": {
-                                    "language": {"type": "string"},
-                                    "file_count": {"type": "integer"}
-                                  }
+                                    "language": {"type": "string", "description": "Language name emitted by the repository language coverage maps."},
+                                    "file_count": {"type": "integer", "description": "Files of this language emitted by the repository language coverage maps."}
+                                  },
+                                  "required": ["language"]
                                 }
                               },
-                              "last_indexed_at": {"type": "string", "format": "date-time"}
+                              "last_indexed_at": {"type": "string", "format": "date-time", "description": "Index timestamp for this repository, emitted by repository.repositoryLanguageRepositoryMaps."}
                             }
                           }
                         ]
                       }
                     },
-                    "limit": {"type": "integer"},
-                    "offset": {"type": "integer"},
-                    "truncated": {"type": "boolean"}
+                    "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the repository language handler from the normalized limit."},
+                    "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the repository language handler from the normalized offset."},
+                    "truncated": {"type": "boolean", "description": "True when more repositories exist past this page, emitted by the repository language handler from the lookahead row."}
                   }
                 }
               }
@@ -151,19 +158,22 @@ const RepositoryRoutes = `
                   "properties": {
                     "languages": {
                       "type": "array",
+                      "description": "Aggregate repository and file counts per indexed language bucket, emitted by the repository language handler from repositoryLanguageInventoryMaps.",
                       "items": {
                         "type": "object",
+                        "description": "One language bucket row. Owner: repository.repositoryLanguageInventoryMaps.",
                         "properties": {
-                          "language": {"type": "string"},
-                          "repository_count": {"type": "integer"},
-                          "file_count": {"type": "integer"},
-                          "last_indexed_at": {"type": "string", "format": "date-time"}
-                        }
+                          "language": {"type": "string", "description": "Language bucket name emitted by repository.repositoryLanguageInventoryMaps."},
+                          "repository_count": {"type": "integer", "description": "Repositories containing this language, emitted by repository.repositoryLanguageInventoryMaps."},
+                          "file_count": {"type": "integer", "description": "Files of this language, emitted by repository.repositoryLanguageInventoryMaps."},
+                          "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp in this bucket, emitted by repository.repositoryLanguageInventoryMaps."}
+                        },
+                        "required": ["language", "repository_count", "file_count"]
                       }
                     },
-                    "limit": {"type": "integer"},
-                    "offset": {"type": "integer"},
-                    "truncated": {"type": "boolean"}
+                    "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the repository language handler from the normalized limit."},
+                    "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the repository language handler from the normalized offset."},
+                    "truncated": {"type": "boolean", "description": "True when more language buckets exist past this page, emitted by the repository language handler from the lookahead row."}
                   }
                 }
               }
@@ -204,19 +214,22 @@ const RepositoryRoutes = `
                   "properties": {
                     "repositories": {
                       "type": "array",
+                      "description": "Bounded repository handles for catalog navigation, emitted by the repository catalog handler (component shape).",
                       "items": {"$ref": "#/components/schemas/Repository"}
                     },
                     "workloads": {
                       "type": "array",
+                      "description": "Bounded workload handles for catalog navigation, emitted by the repository catalog handler (component shape).",
                       "items": {"$ref": "#/components/schemas/CatalogWorkload"}
                     },
                     "services": {
                       "type": "array",
+                      "description": "Bounded service handles for catalog navigation, emitted by the repository catalog handler (component shape).",
                       "items": {"$ref": "#/components/schemas/CatalogWorkload"}
                     },
-                    "counts": {"type": "object"},
-                    "count": {"type": "integer"},
-                    "limit": {"type": "integer"},
+                    "counts": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Row counts per catalog collection, emitted by the repository catalog handler from catalog counts. Keys are the collection names (repositories, workloads, services); values are the row counts in this page."},
+                    "count": {"type": "integer", "description": "Rows from the repositories and workloads collections returned in this page, emitted by the repository catalog handler via catalogResponse.finish; the services rows on the same page are excluded from this count (see counts)."},
+                    "limit": {"type": "integer", "description": "Echo of the caller's page bound, emitted by the repository catalog handler from the normalized limit."},
                     "truncated": {"type": "boolean", "description": "True when any catalog collection (repositories or workloads/services) is itself a bounded partial page, i.e. more rows exist beyond limit. A degraded is_dependency read (see limitations) never sets this: the repository/workload rows returned are complete even when the auxiliary dependency marker on them is not."},
                     "workloads_truncated": {"type": "boolean", "description": "True only when the workload and service collections are a bounded partial page; repository-only truncation does not set this field."},
                     "limitations": {"type": "array", "description": "Explicit caveats about this response's completeness or truth basis. dependency_marker_evidence_incomplete means the bounded DEPENDS_ON edge read backing each repository's is_dependency field failed or was truncated for this request; is_dependency may be under-reported (false where evidence was actually true) on affected rows. \"workload and service catalog rows require an authoritative graph backend\" appears when no graph backend is configured. Distinct from truncated, which is about row-count paging, not evidence completeness.", "items": {"type": "string"}}
@@ -229,91 +242,17 @@ const RepositoryRoutes = `
         }
       }
     },
-    "/api/v0/repositories/{repo_id}/context": {
-      "get": {
-        "tags": ["repositories"],
-        "summary": "Get repository context",
-        "description": "Returns repository metadata with graph statistics. File count and languages use a content-files-only summary when available. A file-derived infrastructure overview beyond 5,000 files is explicitly marked partial. Scoped tokens receive the same shape; a repository outside the caller's grant 404s like sibling repository routes.",
-        "operationId": "getRepositoryContext",
-        "x-scoped-token-support": true,
-        "parameters": [
-          {"$ref": "#/components/parameters/RepoId"}
-        ],
-        "responses": {
-          "403": {"$ref": "#/components/responses/Forbidden"},
-          "503": {"$ref": "#/components/responses/ServiceUnavailable"},
-          "504": {"$ref": "#/components/responses/GatewayTimeout"},
-          "200": {
-            "description": "Repository context",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "repository": {"$ref": "#/components/schemas/RepositoryRef"},
-                    "file_count": {"type": "integer"},
-                    "workload_count": {"type": "integer"},
-                    "platform_count": {"type": "integer"},
-                    "dependency_count": {"type": "integer"},
-                    "relationships": {
-                      "type": "array",
-                      "description": "Outgoing repository relationships.",
-                      "items": {"type": "object"}
-                    },
-                    "relationship_overview": {
-                      "type": "object",
-                      "description": "Incoming and outgoing typed repository relationships with lightweight evidence pointers."
-                    },
-                    "api_surface": {
-                      "type": "object",
-                      "description": "Graph-backed API endpoint surface exposed by this repository."
-                    },
-                    "deployment_evidence": {
-                      "type": "object",
-                      "description": "Deployment, CI, and environment evidence pointers. Artifacts include source_location plus resolved_id/generation_id for Postgres evidence drilldown; evidence_index groups those pointers by relationship type, artifact family, and evidence kind."
-                    },
-                    "consumers": {
-                      "type": "array",
-                      "description": "Repositories with incoming relationships to this repository.",
-                      "items": {"type": "object"}
-                    },
-                    "language_breakdown": {
-                      "type": "object",
-                      "description": "Per-language file counts for this repository, derived from indexed File nodes. Omitted when no language data is available. Keys are language names (e.g. go, python, yaml); values are integer file counts.",
-                      "additionalProperties": {"type": "integer"}
-                    },
-                    "source_tool_breakdown": {
-                      "type": "object",
-                      "description": "Per-source_tool outgoing relationship-edge counts for this repository. Omitted when no edges carry a source_tool property. Keys are canonical source_tool tokens (e.g. terraform, helm, ansible); values are integer edge counts.",
-                      "additionalProperties": {"type": "integer"}
-                    },
-                    "partial_reasons": {
-                      "type": "array",
-                      "description": "Explicit reasons the response is partial, e.g. infrastructure_read_degraded when the auxiliary infrastructure graph read failed but the rest of the context still answers 200, relationships_read_degraded or consumers_read_degraded when one of the other auxiliary graph reads failed (each read has its own <read>_read_degraded value), or infrastructure_truncated when a healthy infrastructure read landed past its bound. repository_context_file_read_truncated_at_5000 means file-derived infrastructure and deployment-artifact overviews use only the first 5,000 files; repository_context_file_read_degraded means that file list failed and those overviews may be omitted; repository_context_content_coverage_degraded means the content-file summary failed and graph file counts/languages were used. deployment_artifacts_read_degraded means a content or graph read of the deployment-artifact stage failed, so deployment_artifacts and infrastructure_overview hold the artifacts from the loads that succeeded and lack the artifacts of the load that failed. deployment_artifacts_candidates_budget_reached means the request budget of 12,000 config-artifact candidates beyond the per-repository floor of 50 ran out, so at least one related repository had candidates inside its 5,000-file window that were not read and the config rows are a lower bound; deployment_artifacts_related_file_list_truncated_at_5000 means at least one related repository has more than 5,000 files, so its candidates past the window are unknown. Always present so the envelope shape is stable.",
-                      "items": {"type": "string"}
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {"$ref": "#/components/responses/BadRequest"},
-          "404": {"$ref": "#/components/responses/NotFound"},
-          "500": {"$ref": "#/components/responses/InternalError"}
-        }
-      }
-    },
     "/api/v0/repositories/{repo_id}/tree": {
       "get": {
         "tags": ["repositories"],
         "summary": "Get repository file tree",
-        "description": "Lists one directory level (or the full subtree with recursive=true) reconstructed from the content-store file index. The 50,000-file cap applies after path and language selection; truncated means the matching subtree exceeds the cap. Returns directory and file entries; child_count on a directory is the number of descendant files. The ref reflects the indexed commit SHA the tree was built from. When ref is supplied, it must resolve to the indexed commit; known but unindexed refs return 409 instead of silently falling back. Scoped tokens receive the same shape; a repository outside the caller's grant 404s like sibling repository routes.",
+        "description": "Lists one directory level (or the full subtree with recursive=true) reconstructed from the content-store file index. The 50,000-file cap applies after path and language selection; truncated means the matching subtree exceeds the cap. Returns directory and file entries; child_count on a directory is the number of descendant files. The ref reflects the indexed commit SHA the tree was built from. Without ref the route serves the indexed snapshot, including while a branch head is ahead of it. When ref is supplied, it must resolve to the indexed commit; a known but unindexed ref returns 409 ref_not_indexed, and a repository with no captured source refs 409 ref_metadata_unavailable, each carrying requested_ref and indexed_ref instead of silently falling back. Scoped tokens receive the same shape; a repository outside the caller's grant 404s like sibling repository routes.",
         "operationId": "getRepositoryTree",
         "x-scoped-token-support": true,
         "parameters": [
           {"$ref": "#/components/parameters/RepoId"},
           {"name": "path", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Directory subpath to list, relative to the repository root. An exact file path returns 404, including with a language filter."},
-          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; unavailable or unindexed refs return an error."},
+          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; an unindexed ref or unavailable ref metadata returns 409 (RepositoryRefConflict) and an unknown ref 404. Omit it to read the indexed snapshot."},
           {"name": "recursive", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "When true, return the full subtree instead of a single directory level."},
           {"name": "language", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Filter the listing to files of this language/source-type (e.g. go, python, hcl, yaml). Aliases expand to a family: typescript also matches tsx; terraform also matches hcl/tfvars. A path with no matching files returns an empty listing, not 404."}
         ],
@@ -328,21 +267,24 @@ const RepositoryRoutes = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ref": {"type": "string"},
-                    "path": {"type": "string"},
-                    "truncated": {"type": "boolean"},
+                    "ref": {"type": "string", "description": "Indexed commit SHA the tree was built from, emitted by the repository tree handler."},
+                    "path": {"type": "string", "description": "Echo of the caller's directory subpath, emitted by the repository tree handler from the normalized path."},
+                    "truncated": {"type": "boolean", "description": "True when the matching subtree exceeds the file cap, emitted by the repository tree handler from the bounded read."},
                     "entries": {
                       "type": "array",
+                      "description": "Directory and file entries for the listed level (or full subtree with recursive=true), emitted by the repository tree handler from the content-store file index.",
                       "items": {
                         "type": "object",
+                        "description": "One directory or file entry. Owner: repository tree handler file index.",
                         "properties": {
-                          "name": {"type": "string"},
-                          "type": {"type": "string", "enum": ["dir", "file"]},
-                          "path": {"type": "string"},
-                          "size": {"type": "integer"},
-                          "language": {"type": "string"},
-                          "child_count": {"type": "integer"}
-                        }
+                          "name": {"type": "string", "description": "Entry name emitted by the repository tree handler from the file index."},
+                          "type": {"type": "string", "enum": ["dir", "file"], "description": "Entry kind emitted by the repository tree handler from the file index."},
+                          "path": {"type": "string", "description": "Repository-relative entry path emitted by the repository tree handler from the file index."},
+                          "size": {"type": "integer", "description": "File byte length emitted by the repository tree handler from the file index (present on files with a positive line count only; omitted on directories and on files with no indexed lines)."},
+                          "language": {"type": "string", "description": "Entry language emitted by the repository tree handler from the file index (present when known)."},
+                          "child_count": {"type": "integer", "description": "Descendant file count for a directory, emitted by the repository tree handler from the file index (present on directories only)."}
+                        },
+                        "required": ["name", "type", "path"]
                       }
                     }
                   }
@@ -351,7 +293,7 @@ const RepositoryRoutes = `
             }
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
-          "409": {"$ref": "#/components/responses/Conflict"},
+          "409": {"$ref": "#/components/responses/RepositoryRefConflict"},
           "404": {"$ref": "#/components/responses/NotFound"},
           "500": {"$ref": "#/components/responses/InternalError"}
         }
@@ -361,12 +303,12 @@ const RepositoryRoutes = `
       "get": {
         "tags": ["repositories"],
         "summary": "Get repository file content",
-        "description": "Returns the indexed bytes of a single repository file from the content store. Text is returned as utf-8; non-UTF-8 bytes are base64-encoded. size is the original byte length and truncated=true signals the byte cap was reached. When ref is supplied, it must resolve to the indexed commit; known but unindexed refs return 409 instead of silently falling back. The endpoint never returns content the collectors redact.",
+        "description": "Returns the indexed bytes of a single repository file from the content store. Text is returned as utf-8; non-UTF-8 bytes are base64-encoded. size is the original byte length and truncated=true signals the byte cap was reached. Without ref the route serves the indexed file, including while a branch head is ahead of it. When ref is supplied, it must resolve to the indexed commit; a known but unindexed ref returns 409 ref_not_indexed, and a repository with no captured source refs 409 ref_metadata_unavailable, each carrying requested_ref and indexed_ref instead of silently falling back. The endpoint never returns content the collectors redact.",
         "operationId": "getRepositoryContent",
         "parameters": [
           {"$ref": "#/components/parameters/RepoId"},
           {"name": "path", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Repository-relative file path to read."},
-          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; unavailable or unindexed refs return an error."}
+          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; an unindexed ref or unavailable ref metadata returns 409 (RepositoryRefConflict) and an unknown ref 404. Omit it to read the indexed snapshot."}
         ],
         "responses": {
           "503": {"$ref": "#/components/responses/ServiceUnavailable"},
@@ -378,20 +320,20 @@ const RepositoryRoutes = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "path": {"type": "string"},
-                    "ref": {"type": "string"},
-                    "encoding": {"type": "string", "enum": ["utf-8", "base64"]},
-                    "content": {"type": "string"},
-                    "size": {"type": "integer"},
-                    "language": {"type": "string"},
-                    "truncated": {"type": "boolean"}
+                    "path": {"type": "string", "description": "Echo of the caller's repository-relative file path, emitted by the repository content handler."},
+                    "ref": {"type": "string", "description": "Indexed commit SHA the bytes were read from, emitted by the repository content handler."},
+                    "encoding": {"type": "string", "enum": ["utf-8", "base64"], "description": "Content encoding emitted by the repository content handler (utf-8 text, or base64 for non-UTF-8 bytes)."},
+                    "content": {"type": "string", "description": "File bytes as text or base64, emitted by the repository content handler from the content store (never redacted-collector content)."},
+                    "size": {"type": "integer", "description": "Original byte length emitted by the repository content handler from the content store."},
+                    "language": {"type": "string", "description": "File language emitted by the repository content handler from the file index (present when known)."},
+                    "truncated": {"type": "boolean", "description": "True when the byte cap was reached, emitted by the repository content handler from the bounded read."}
                   }
                 }
               }
             }
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
-          "409": {"$ref": "#/components/responses/Conflict"},
+          "409": {"$ref": "#/components/responses/RepositoryRefConflict"},
           "404": {"$ref": "#/components/responses/NotFound"},
           "500": {"$ref": "#/components/responses/InternalError"}
         }

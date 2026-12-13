@@ -427,7 +427,7 @@ func TestWave3SecurityAndSSMRoutesMountedInV0920(t *testing.T) {
 }
 
 // TestWorkingContextRouteMountedInV0920 proves the pinned v0.9.20 coreserve
-// mux on parent ec4e1d3ea4d9 mounts GET /api/v0/repositories/{repo_id}/working-context
+// mux on parent 9689dd0a2706 mounts GET /api/v0/repositories/{repo_id}/working-context
 // (#12645/#12672) with zero outbound HTTP calls.
 func TestWorkingContextRouteMountedInV0920(t *testing.T) {
 	var hits atomic.Int64
@@ -447,9 +447,9 @@ func TestWorkingContextRouteMountedInV0920(t *testing.T) {
 }
 
 // TestEcosystemDependencyGraphRouteMountedInV0920 proves the pinned v0.9.20
-// coreserve mux on parent ec4e1d3ea4d9 mounts
-// GET /api/v0/ecosystem/dependency-graph (#12675/#12685) with zero outbound
-// HTTP calls.
+// coreserve mux on parent 9689dd0a2706 mounts
+// GET /api/v0/ecosystem/dependency-graph (#12675/#12685/#12697/#12711) and
+// enforces Wave C parameter validation with zero outbound HTTP calls.
 func TestEcosystemDependencyGraphRouteMountedInV0920(t *testing.T) {
 	var hits atomic.Int64
 	installHTTPGuard(t, &hits)
@@ -461,6 +461,14 @@ func TestEcosystemDependencyGraphRouteMountedInV0920(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), "404 page not found") {
 		t.Fatalf("GET ecosystem/dependency-graph hit mux default 404, want mounted dependency-graph handler")
+	}
+	// Wave C parameter validation runs before graph access, proving the bumped
+	// parent is live inside the v0.9.20 coreserve consumer build.
+	badReq := httptest.NewRequest(http.MethodGet, "/api/v0/ecosystem/dependency-graph?verbs=NOT_A_VERB", nil)
+	badRec := httptest.NewRecorder()
+	mux.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("GET ecosystem/dependency-graph?verbs=NOT_A_VERB = %d %s, want 400", badRec.Code, badRec.Body.String())
 	}
 	if got := hits.Load(); got != 0 {
 		t.Fatalf("outbound HTTP calls = %d, want 0", got)

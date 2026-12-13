@@ -37,7 +37,18 @@ func TestEcosystemDependencyGraphOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"scope", "match", "include_summaries"} {
+	for _, want := range []string{
+		"scope",
+		"match",
+		"include_summaries",
+		"include_edges",
+		"org",
+		"include_stubs",
+		"verbs",
+		"exclude_tools",
+		"limit",
+		"cursor",
+	} {
 		if !paramNames[want] {
 			t.Errorf("GET %s missing query parameter %q", wantPath, want)
 		}
@@ -46,6 +57,64 @@ func TestEcosystemDependencyGraphOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	for _, code := range []string{"200", "400", "403", "500", "501", "503", "504"} {
 		if _, ok := responses[code]; !ok {
 			t.Errorf("GET %s missing response %s", wantPath, code)
+		}
+	}
+	okResp, _ := responses["200"].(map[string]any)
+	content, _ := okResp["content"].(map[string]any)
+	appJSON, _ := content["application/json"].(map[string]any)
+	schema, _ := appJSON["schema"].(map[string]any)
+	props, _ := schema["properties"].(map[string]any)
+	for _, wantProp := range []string{"total_repos", "total_count", "has_more", "next_cursor", "truncated", "edges_truncated"} {
+		if _, ok := props[wantProp]; !ok {
+			t.Errorf("GET %s 200 schema missing property %q", wantPath, wantProp)
+		}
+	}
+}
+
+func TestRelationshipEdgesOpenAPIFragmentIncludesWaveCContracts(t *testing.T) {
+	t.Parallel()
+
+	raw := "{" + strings.TrimRight(strings.TrimSpace(Routes), ",") + "}"
+	var parsed map[string]map[string]map[string]any
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		t.Fatalf("unmarshal infrastructure Routes fragment: %v", err)
+	}
+	const wantPath = "/api/v0/relationships/edges"
+	op, ok := parsed[wantPath]["post"]
+	if !ok {
+		t.Fatalf("missing POST %s operation", wantPath)
+	}
+
+	reqBody, _ := op["requestBody"].(map[string]any)
+	reqContent, _ := reqBody["content"].(map[string]any)
+	reqJSON, _ := reqContent["application/json"].(map[string]any)
+	reqSchema, _ := reqJSON["schema"].(map[string]any)
+	reqProps, _ := reqSchema["properties"].(map[string]any)
+	if _, ok := reqProps["cursor"]; !ok {
+		t.Errorf("POST %s requestBody missing cursor property", wantPath)
+	}
+	sourceTool, _ := reqProps["source_tool"].(map[string]any)
+	enumVals, _ := sourceTool["enum"].([]any)
+	hasComposer := false
+	for _, v := range enumVals {
+		if s, _ := v.(string); s == "composer" {
+			hasComposer = true
+			break
+		}
+	}
+	if !hasComposer {
+		t.Errorf("POST %s source_tool enum missing \"composer\": %v", wantPath, enumVals)
+	}
+
+	responses, _ := op["responses"].(map[string]any)
+	okResp, _ := responses["200"].(map[string]any)
+	respContent, _ := okResp["content"].(map[string]any)
+	respJSON, _ := respContent["application/json"].(map[string]any)
+	respSchema, _ := respJSON["schema"].(map[string]any)
+	respProps, _ := respSchema["properties"].(map[string]any)
+	for _, wantProp := range []string{"truncated", "has_more", "next_cursor"} {
+		if _, ok := respProps[wantProp]; !ok {
+			t.Errorf("POST %s 200 schema missing property %q", wantPath, wantProp)
 		}
 	}
 }

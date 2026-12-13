@@ -412,31 +412,35 @@
         "required": ["readiness_state", "collector_kind", "counts"]
       },
       "Repository": {
-        "type": "object",
+        "type": "object", "description": "One repository row. Owner: repository.Handler listRepositories.",
         "properties": {
-          "id": {"type": "string"},
-          "name": {"type": "string"},
-          "path": {"type": "string"},
-          "local_path": {"type": "string"},
-          "remote_url": {"type": "string"},
-          "repo_slug": {"type": "string"},
-          "has_remote": {"type": "boolean"},
+          "id": {"type": "string", "description": "Canonical repository id. Owner: repository.Handler listRepositories."},
+          "name": {"type": "string", "description": "Repository display name. Owner: repository.Handler listRepositories."},
+          "path": {"type": "string", "description": "Repository path. Owner: repository.Handler listRepositories."},
+          "local_path": {"type": "string", "description": "Local checkout path. Owner: repository.Handler listRepositories."},
+          "remote_url": {"type": "string", "description": "Repository remote URL. Owner: repository.Handler listRepositories."},
+          "repo_slug": {"type": "string", "description": "Repository slug. Owner: repository.Handler listRepositories."},
+          "has_remote": {"type": "boolean", "description": "Whether the repository carries a remote URL. Owner: repository.Handler listRepositories."},
           "is_dependency": {"type": "boolean", "description": "True when at least one other repository depends on this one, i.e. it is the target of an admitted Repository-[:DEPENDS_ON]->Repository edge."},
-          "group_key": {"type": "string", "description": "Source-backed repository group label. Empty when grouping evidence is missing."},
-          "group_source": {"type": "string", "enum": ["dependency_cluster", "repository_dependency_flag", "repo_slug_namespace", "remote_url_owner", "missing_evidence"], "description": "Evidence source used for grouping. dependency_cluster is the highest-precedence source and is set when the repository participates in a (:Repository)-[:DEPENDS_ON]->(:Repository) connected component."},
+          "group_key": {"type": "string", "description": "Source-backed repository group label. Empty when grouping evidence is missing. For dependency_cluster it is the display name of the component hub (the member with the most distinct inbound DEPENDS_ON edges, ties broken by repository id), never a raw repository id."},
+          "group_source": {"type": "string", "enum": ["dependency_cluster", "repository_dependency_flag", "repo_slug_namespace", "remote_url_owner", "missing_evidence"], "description": "Evidence source used for grouping. dependency_cluster is the highest-precedence source and is set when the repository participates in a (:Repository)-[:DEPENDS_ON]->(:Repository) connected component of at most 12 repositories; members of a larger component fall through to the other sources."},
           "group_truth": {"type": "string", "description": "Per-row grouping truth label, e.g. derived or missing_evidence."},
           "group_kind": {"type": "string", "enum": ["cluster", "source", "dependency", "unknown"], "description": "Repository grouping kind. cluster is set when group_source is dependency_cluster."},
           "group_reason": {"type": "string", "description": "Human-readable reason explaining the group assignment or missing evidence."},
+          "role": {"type": "string", "enum": ["service", "iac", "library", "repository"], "description": "Full projection only (#12678). service when workload_count > 0; iac when no workloads but infra_families is non-empty; library when neither but is_dependency; repository otherwise. partial_reasons carries repository_role_summary_incomplete when the inputs could not all be read."},
+          "workload_count": {"type": "integer", "minimum": 0, "description": "Full projection only (#12678). Distinct Workload nodes the repository DEFINES."},
+          "platforms": {"type": "array", "items": {"type": "string"}, "description": "Full projection only (#12678). Sorted distinct runtime platform types its workload instances RUN_ON; empty when none."},
+          "infra_families": {"type": "array", "items": {"type": "string"}, "description": "Full projection only (#12678). Sorted distinct infrastructure families (terraform, terragrunt, cloudformation, crossplane, helm, kustomize, argocd, kubernetes) of its indexed infrastructure entities, excluding any value already in platforms; empty when none."},
           "selection": {
             "type": "object",
             "description": "Collector selection aggregate for the repository scope (#7625, #8454): the same block the freshness read renders. Always present; state is unknown when no selector row is live. When reason is not_listed, classification and successor_slug carry the upstream probe verdict.",
             "properties": {
-              "state": {"type": "string", "enum": ["selected", "not_selected", "pending_confirmation", "excluded_still_ingested", "unknown"]},
-              "reason": {"type": "string", "nullable": true, "enum": ["not_listed", "archived_excluded", "rule_excluded", null]},
-              "state_since": {"type": "string", "format": "date-time", "nullable": true},
-              "last_listed_at": {"type": "string", "format": "date-time", "nullable": true},
-              "evaluated_at": {"type": "string", "format": "date-time", "nullable": true},
-              "live_selector_count": {"type": "integer"},
+              "state": {"type": "string", "enum": ["selected", "not_selected", "pending_confirmation", "excluded_still_ingested", "unknown"], "description": "Collector selection state for the repository scope (#7625, #8454)."},
+              "reason": {"type": "string", "nullable": true, "enum": ["not_listed", "archived_excluded", "rule_excluded", null], "description": "Why the scope carries its state (#7625, #8454)."},
+              "state_since": {"type": "string", "format": "date-time", "nullable": true, "description": "When the scope entered its state (#7625)."},
+              "last_listed_at": {"type": "string", "format": "date-time", "nullable": true, "description": "When the scope was last listed (#7625)."},
+              "evaluated_at": {"type": "string", "format": "date-time", "nullable": true, "description": "When the scope was last evaluated (#7625)."},
+              "live_selector_count": {"type": "integer", "description": "Live selector rows for the scope (#7625)."},
               "classification": {"type": "string", "nullable": true, "enum": ["transferred", "renamed", "still_present", "not_found_or_inaccessible", null], "description": "Upstream probe verdict for a Confirmed not_listed scope (#8454); null otherwise."},
               "successor_slug": {"type": "string", "nullable": true, "description": "Probe full_name for a renamed or transferred verdict (#8454); null otherwise."},
               "successor_selected": {"type": "boolean", "description": "Whether the successor slug resolves to a selected scope, decided at read time (#8454)."}
@@ -453,6 +457,17 @@
               "retired_at": {"type": "string", "format": "date-time", "nullable": true, "description": "Completion timestamp; null until the tombstone is complete."}
             }
           }
+        }
+      },
+      "RepositoryRefConflictError": {
+        "type": "object",
+        "description": "The error fields of a repository ref conflict (HTTP 409) on the tree and content routes. A request that negotiated the envelope carries code under error.code and the remaining fields under error.details; any other request carries all of them at the top level beside error and detail. Owner: repository/failure.go writeRefVerdict plus repository/readmodel/refs.go RefVerdict.ConflictDetails.",
+        "required": ["code", "requested_ref", "indexed_ref"],
+        "properties": {
+          "code": {"type": "string", "enum": ["ref_not_indexed", "ref_metadata_unavailable"], "description": "ref_not_indexed: the selector names a captured source ref whose head is not the indexed commit, for example a branch whose head is ahead of the indexed snapshot. ref_metadata_unavailable: the repository has no captured source refs, so the selector cannot be verified. Owner: repository/readmodel/refs.go ref conflict codes."},
+          "requested_ref": {"type": "string", "description": "The trimmed ref selector the caller sent. Owner: repository/readmodel/refs.go RefVerdict.RequestedRef."},
+          "requested_ref_head_sha": {"type": "string", "description": "Head commit SHA of the captured source ref the selector matched. Present only on ref_not_indexed. Owner: repository/readmodel/refs.go RefVerdict.RequestedRefHeadSHA."},
+          "indexed_ref": {"type": "string", "description": "Commit SHA the content store holds for this read: the tree's indexed commit, or the requested file's on the content route. Repeat the request without ref to read that snapshot. Empty when the content store recorded no commit. Owner: repository/readmodel/refs.go RefVerdict.IndexedRef."}
         }
       },
       "RepositoryRef": {
@@ -1106,6 +1121,14 @@
       },
       "RankCursorConflict": {
         "description": "rank_cursor_basis_mismatch (#7746): the walk's lane, window, or ranked order changed since the cursor was returned. error.details carries reason (basis_changed or order_changed) and restart_with=\"start\"; see the RankCursorError schema.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorResponse"}
+          }
+        }
+      },
+      "RepositoryRefConflict": {
+        "description": "Either an ambiguous repository selector (error code ambiguous, with the candidate packet) or a ref selector the route cannot serve from the indexed commit (#12492): ref_not_indexed when the selector names a captured source ref whose head is not the indexed commit, ref_metadata_unavailable when the repository has no captured source refs. A ref conflict carries requested_ref and indexed_ref, and requested_ref_head_sha on ref_not_indexed; see the RepositoryRefConflictError schema. A request without ref is never answered with a ref conflict.",
         "content": {
           "application/json": {
             "schema": {"$ref": "#/components/schemas/ErrorResponse"}
