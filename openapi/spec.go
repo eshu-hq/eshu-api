@@ -157,6 +157,7 @@ func familyPaths() string {
 		strings.TrimSpace(auth.AdminProviderConfigReads) + "\n" +
 		strings.TrimSpace(cicd.Routes) + "\n" +
 		strings.TrimSpace(cicd.RunCorrelationAggregate) + "\n" +
+		strings.TrimSpace(cicd.RunsAndDeployments) + "\n" +
 		strings.TrimSpace(evidence.Documentation) + "\n" +
 		strings.TrimSpace(evidence.DocumentationFindingAggregate) + "\n" +
 		strings.TrimSpace(cloud.Routes) + "\n" +
@@ -194,6 +195,7 @@ func familyPaths() string {
 		strings.TrimSpace(supplychain.ImpactAggregate) + "\n" +
 		strings.TrimSpace(supplychain.SBOMAttestations) + "\n" +
 		strings.TrimSpace(supplychain.SBOMAttestationAttachmentAggregate) + "\n" +
+		strings.TrimSpace(supplychain.ReadModelRoutes) + "\n" +
 		strings.TrimSpace(supplychain.SecurityAlerts) + "\n" +
 		strings.TrimSpace(supplychain.SecurityAlertAggregate) + "\n" +
 		strings.TrimSpace(supplychain.VulnerabilityScannerContract) + "\n" +

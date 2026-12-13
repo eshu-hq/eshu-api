@@ -17,7 +17,7 @@ import (
 
 const (
 	pinnedCoreServeVersion = "v0.9.20"
-	pinnedParentVersion    = "v0.0.0-20261213041654-9689dd0a2706"
+	pinnedParentVersion    = "v0.0.0-20261213103015-0e788b41b2f0"
 )
 
 var pinnedUpstreamDigests = map[string]string{
@@ -42,7 +42,7 @@ var pinnedUpstreamDigests = map[string]string{
 	"internal/query/semanticsearch/semantic_search_telemetry.go":                         "e4dc4e3d7af02a91ae12be72bb9c7eec821d3bfaa50d1703e6e5e43294e89ac8",
 	"internal/query/semanticsearch/semantic_search_vector_ready_store.go":                "775cd82faa0c6455ff2ef08f3f9a8c6e1a6a7bdbc9ebca3a3a2b62d15e719471",
 	"internal/query/serve_adapters_data.go":                                              "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
-	"internal/query/serve_router.go":                                                     "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+	"internal/query/serve_router.go":                                                     "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
 	"internal/searchembedruntime/config.go":                                              "9fcc168e51e11e5d6dd14ba1090b0811cb2dab6365615ccc5bf77218398d3dd5",
 	"internal/storage/postgres/eshu_search_document.go":                                  "48917342f949e9a5537acb7b69db2a368c475132ede2259ce79c19b1104f082d",
 	"internal/storage/postgres/eshu_search_vector_documents.go":                          "4e59cc62759a31ab0cd5cb01d2b1d2713ffb8ea03b61a445604f3e49c88c329b",

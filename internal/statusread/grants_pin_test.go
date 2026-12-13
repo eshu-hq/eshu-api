@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261213041654-9689dd0a2706, coreserve v0.9.20): the route
+// v0.0.0-20261213103015-0e788b41b2f0, coreserve v0.9.20): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -55,7 +55,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/status_freshness_causality.go":                                           "5b5e103229cfbb347035921067603d0e0c050ff0d08afe8923b0bf3355658b7f",
 	"internal/query/status_semantic_extraction.go":                                           "6749a1fc88aa856c4daaf08d7addcffd8284bbb3c76e4719eec7aba9192d0558",
 	"internal/query/serve_adapters_core.go":                                                  "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/query/serve_router.go":                                                         "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+	"internal/query/serve_router.go":                                                         "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
 	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",
 	"internal/runtime/postgres/status_reader.go":                                             "706fe848e8e2eb1e960e570349859a60a1966c647b8887a8ee633d5a1b2b55b2",
 	"internal/storage/postgres/status.go":                                                    "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",

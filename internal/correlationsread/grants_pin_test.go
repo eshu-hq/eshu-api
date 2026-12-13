@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the kubernetes (#244) and observability (#246) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261213041654-9689dd0a2706,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261213103015-0e788b41b2f0,
 // coreserve v0.9.20 — both versions asserted in TestPinnedCensusSource):
 // every non-test source of internal/query/kubernetes and
 // internal/query/observability/coverage, the serve wiring
@@ -39,7 +39,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/observability/coverage/doc.go":                                     "c533d38a049d6c862a0fed593d6d83f18247d221f47ffaf245513a549d9e13a7",
 	"internal/query/observability/coverage/handler.go":                                 "b2530d8b30dab868e0d2049ca8165085ab3ef5072ce7b66f2a9b4c2ae2b2385e",
 	"internal/query/observability/coverage/handler_tracing.go":                         "74367c100373482ba98fc1d113eed4a41d6a341d26b4331b553d09900c0a24b7",
-	"internal/query/serve_router.go":                                                   "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+	"internal/query/serve_router.go":                                                   "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
 	"internal/query/querycontract/repository_authz.go":                                 "550c587af0bd797bc10f995b8c4e06a43475c20e11c1fb4ba066697a93d0e338",
 	"internal/query/querycontract/repository_authz_context.go":                         "ab9716e1ff47db74d7a6584f736dac102bbd09763972ce0ac3d5fabedcc04354",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                    "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -73,7 +73,7 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261213041654-9689dd0a2706"
+	pinnedParentVersion    = "v0.0.0-20261213103015-0e788b41b2f0"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

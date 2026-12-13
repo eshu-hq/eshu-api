@@ -113,6 +113,7 @@ func routeTableTables() []any {
 		v0914KubernetesReadRoutes, v0918ObservabilityReadRoutes, v0918IncidentReadRoutes,
 		v0919ReadRoutes, v0920Wave3CloudRoutes, v0920Wave3SecurityRoutes,
 		v0920WorkingContextRoutes, v0920EcosystemDependencyGraphRoutes,
+		v0920SupplyChainReadModelRoutes, v0920CICDReadModelRoutes,
 	}
 }
 

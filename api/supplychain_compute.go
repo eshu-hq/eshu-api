@@ -21,8 +21,10 @@ import (
 // #303) with the four impact reads, L-SBOM
 // (eshu-hq/eshu-api#304, #305, #306) with the three SBOM-attestation
 // attachment reads, and L-SECALERT (eshu-hq/eshu-api#307, #308,
-// #309) with the three security-alert reconciliation reads, on
-// the same store-ready gate.
+// #309) with the three security-alert reconciliation reads, and
+// the eshu#12259 read models (sbom-components, code-scanning and
+// secret-scanning alerts, api/coreserve_v0920_readmodel_routes.go)
+// with three more, on the same store-ready gate.
 // The routes keep their D6
 // wave entries (api/d6_wave.go) and the registerD6Wave loop picks
 // their terminals through d6WaveTerminal, behind the untouched D6

@@ -128,3 +128,24 @@ Following PR `#778` (Wave 2A `cloud`, `evidence`, and `infra` reader pools,
 twenty-eighth consumer, bringing `PrimaryDefaultDemand()` to `83 <= 124`
 (`41` spare per replica on `1 + 1` ops-qa replicas, `918/1000` connections; on
 `2 + 1` replicas, `83` exceeds the `82` share at `1001/1000`).
+
+## Re-census at parent 0e788b41b2f0 (migration 497 read models)
+
+Taken against parent `v0.0.0-20261213103015-0e788b41b2f0` (`go/coreserve`
+v0.9.20, eshu-hq/eshu#12257, #12258, #12259). `cicd.Handler.Mount` now also
+mounts `GET /api/v0/ci-cd/runs` and `GET /api/v0/ci-cd/deployments`
+(`runs_handler.go`), served by `PostgresReadModelStore` (`runs_sql.go`) over
+the migration 497 tables. eshu-api mounts both routes in
+`api/coreserve_v0920_readmodel_routes.go` behind `d4ReadGate` and the same
+`ESHU_API_CICD_COMPUTE` / `serveCICDRouted` seam (zero new flags or pools).
+
+| Table | Migration | Cols | Columns |
+|---|---|---|---|
+| `public.cicd_runs_current` | `497_supply_chain_read_models.sql` | 23 | `actor, branch, commit_sha, environment, event, fact_id, observed_at, provider, provider_repository_id, provider_updated_at, repository_id, result, run_attempt, run_id, run_number, scope_id, started_at, status, triggering_actor, url, workflow_id, workflow_name, workflow_path` |
+| `public.cicd_deployments_current` | `497_supply_chain_read_models.sql` | 19 | `branch, commit_sha, deployment_id, environment, environment_url, fact_id, log_url, observed_at, original_environment, production_environment, provider, provider_created_at, provider_updated_at, repository_id, scope_id, status, status_id, task, transient_environment` |
+
+Each set is exactly the projected `runColumns` / `deploymentColumns`, which
+also cover every filter, grant, keyset, and `ORDER BY` column.
+`generation_id`, `fencing_token`, and `updated_at` are not granted. Repository
+selector resolution reuses the `ingestion_scopes` row. The census is now
+**7 tables, 66 columns**; the run-correlation rows are unchanged.

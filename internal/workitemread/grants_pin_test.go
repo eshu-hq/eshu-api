@@ -17,7 +17,7 @@ import (
 
 const (
 	pinnedParentMod     = "github.com/eshu-hq/eshu/go"
-	pinnedParentVersion = "v0.0.0-20261213041654-9689dd0a2706"
+	pinnedParentVersion = "v0.0.0-20261213103015-0e788b41b2f0"
 	pinnedCoreServeMod  = "github.com/eshu-hq/eshu/go/coreserve"
 	pinnedCoreServeVer  = "v0.9.20"
 )
@@ -39,7 +39,7 @@ func TestGrants_CoreWorkItemFilesPinned(t *testing.T) {
 		"internal/query/workitem/state.go":                               "6be045b936c2522236edc8256f2fb3a99ce88d28f6c57c6d4ec7dc015592a6c1",
 		"internal/query/workitem/capability.go":                          "632e1c2ad22271b3e108cc1fd44d44200023b09f2d32943bcbeb195708232370",
 		"internal/query/workitem/evidence_read_admission.go":             "743851d6820aaba27c58bd9e4268a309d2de3c2be6fd9cb87cf917b61564a77a",
-		"internal/query/serve_router.go":                                 "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+		"internal/query/serve_router.go":                                 "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
 		"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 		"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 		"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",

@@ -463,9 +463,10 @@ var baseGrants = []coreserve.AdminMutationGrant{
 	},
 }
 
-// grants is the union of baseGrants and cloudPostureGrants (migration-482 Wave
-// 3 tables, see grants_cloudposture.go).
-var grants = slices.Concat(baseGrants, cloudPostureGrants)
+// grants is the union of baseGrants, cloudPostureGrants (migration-482 Wave
+// 3 tables, see grants_cloudposture.go), and readModelGrants (migration 497
+// read-model tables, see grants_readmodels.go).
+var grants = slices.Concat(baseGrants, cloudPostureGrants, readModelGrants)
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public and eshu_security plus one column-level SELECT row per

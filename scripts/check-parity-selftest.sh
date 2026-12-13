@@ -479,6 +479,11 @@ if grep -q 'SRC_SHA_V0920_WAVE_C=' scripts/check-parity.sh; then
 else
 	bad "parity script missing SRC_SHA_V0920_WAVE_C pin"
 fi
+if grep -q 'SRC_SHA_V0920_READMODELS=' scripts/check-parity.sh; then
+	ok "parity script pins SRC_SHA_V0920_READMODELS OpenAPI fragments"
+else
+	bad "parity script missing SRC_SHA_V0920_READMODELS pin"
+fi
 echo "parity self-test: pass=$pass fail=$fail"
 if ! diff -u "$SNAPSHOT" <(git status --porcelain) >"$TMP/status-diff.txt" 2>&1; then
 	echo "FAIL: tree changed by the self-test run:"

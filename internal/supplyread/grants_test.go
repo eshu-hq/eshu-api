@@ -107,6 +107,8 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT SELECT ("scope_id") ON TABLE "public"."supply_chain_impact_finding_supports_dirty" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("singleton", "state") ON TABLE "public"."content_file_secret_lines_state" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("uid", "winning_row") ON TABLE "public"."graph_node_owner" TO "eshu_api_supply_chain_read"`,
+		`GRANT SELECT ("component_id", "component_key", "component_type", "cpe", "dependency_scope", "document_id", "ecosystem", "fact_id", "licenses", "observed_at", "package_id", "package_name", "purl", "repository_ids", "scope_id", "subject_digest", "supplier_name", "version", "workload_ids") ON TABLE "public"."sbom_components_current" TO "eshu_api_supply_chain_read"`,
+		`GRANT SELECT ("alert_key", "alert_kind", "category", "closed_at", "commit_sha", "cwes", "dismissed_reason", "end_line", "fact_id", "file_path", "location_type", "multi_repo", "observed_at", "provider", "provider_alert_id", "provider_alert_number", "provider_created_at", "provider_repository_id", "provider_updated_at", "publicly_leaked", "push_protection_bypassed", "ref", "repository_id", "repository_name", "resolution", "rule_id", "rule_name", "rule_severity", "scope_id", "secret_type", "secret_type_display_name", "severity", "source_url", "start_line", "state", "tool_name", "tool_version", "validity") ON TABLE "public"."security_scanning_alerts_current" TO "eshu_api_supply_chain_read"`,
 		`GRANT USAGE ON SCHEMA "eshu_security" TO "eshu_api_supply_chain_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_supply_chain_read"`,
 	}

@@ -17,9 +17,12 @@ import (
 // docs/decisions/ci-cd-census.md): the three D4 cicd GETs keep their
 // frozen entries in api/d4_wave.go behind the untouched d4ReadGate, and
 // d4FamilyTerminal picks cicdWaveTerminal for those three paths while
-// every other D4 row stays untouched.
+// every other D4 row stays untouched. The eshu#12259 read-model GETs
+// /api/v0/ci-cd/runs and /api/v0/ci-cd/deployments ride the same flag,
+// gate, and library from their own table in
+// api/coreserve_v0920_readmodel_routes.go.
 //
-// Flag OFF (default) leaves all three routes on serveD4Terminated (the
+// Flag OFF (default) leaves all five routes on serveD4Terminated (the
 // terminated local 503) and never touches the library. Flag ON
 // never falls back to core for shared-key callers: a missing library
 // or an unready reader pool answers the dest local 503 (no
@@ -32,7 +35,7 @@ import (
 // The lane is PG-only (zero Neo4j handles).
 
 // CICDComputeEnvVar is the CI/CD local-compute flag. Read once at boot
-// by cmd/eshu-api; unset or any other value keeps all three routes on
+// by cmd/eshu-api; unset or any other value keeps all five routes on
 // serveD4Terminated (the terminated local 503). "1" or "true"
 // (trimmed, case-insensitive) switches shared-key calls to local
 // computation.

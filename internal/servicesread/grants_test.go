@@ -10,7 +10,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestGrantsRenderLeastPrivilegeRows pins the 14-relation / 156-column
+// TestGrantsRenderLeastPrivilegeRows pins the 22-relation / 254-column
 // least-privilege manifest: USAGE on public plus column-level SELECT on
 // each censused table and the SECURITY INVOKER view, including
 // fact_records.stable_fact_key and omitting
@@ -18,8 +18,8 @@ import (
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	t.Parallel()
 	got := Grants()
-	if len(got) != 18 {
-		t.Fatalf("Grants len = %d, want 18 (1 schema + 17 relations)", len(got))
+	if len(got) != 23 {
+		t.Fatalf("Grants len = %d, want 23 (1 schema + 22 relations)", len(got))
 	}
 	seenTables := map[string]bool{}
 	totalCols := 0
@@ -64,9 +64,14 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	}
 	// 156 through v0.9.18 plus the 64 columns across incidents_current (22),
 	// observability_assets_current (23), and pagerduty_entities_current (19)
-	// read by v0.9.18 service-story enrichment (#12237).
-	if totalCols != 220 {
-		t.Errorf("total column grants = %d, want 220", totalCols)
+	// read by v0.9.18 service-story enrichment (#12237), plus the 34 columns
+	// across sbom_components_current (10), security_scanning_alerts_current
+	// (8), supply_chain_impact_finding_supports (12),
+	// scanner_image_result_fact_classifications (3), and
+	// scanner_image_result_fact_associations (1) read by the service-story
+	// supply-chain posture enrichment (#12259).
+	if totalCols != 254 {
+		t.Errorf("total column grants = %d, want 254", totalCols)
 	}
 	wantTables := []string{
 		"container_image_identity_current_supports",
@@ -84,7 +89,12 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		"pagerduty_entities_current",
 		"relationship_generations",
 		"resolved_relationships",
+		"sbom_components_current",
+		"scanner_image_result_fact_associations",
+		"scanner_image_result_fact_classifications",
 		"scope_generations",
+		"security_scanning_alerts_current",
+		"supply_chain_impact_finding_supports",
 		"workflow_work_items",
 	}
 	if len(seenTables) != len(wantTables) {

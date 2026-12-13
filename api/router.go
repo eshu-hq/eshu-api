@@ -305,6 +305,11 @@ func (s *Server) routes() *http.ServeMux {
 	// dependency-graph route behind ESHU_API_ECOSYSTEM_COMPUTE. See
 	// api/coreserve_v0920_ecosystem_dependency_graph_routes.go.
 	s.registerV0920EcosystemDependencyGraphRoutes(mux)
+	// go/coreserve v0.9.20 migration 497 (#12257/#12258/#12259) read-model
+	// routes: SBOM components and code/secret scanning alerts behind
+	// ESHU_API_SUPPLY_CHAIN_COMPUTE, and CI/CD runs and deployments behind
+	// ESHU_API_CICD_COMPUTE. See api/coreserve_v0920_readmodel_routes.go.
+	s.registerV0920ReadModelRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and
