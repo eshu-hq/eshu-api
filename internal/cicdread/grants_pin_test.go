@@ -16,26 +16,28 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the CI/CD run-correlations (#199, #200, #201) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261213041654-9689dd0a2706,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261213134043-0b4b268b930b,
 // coreserve v0.9.20 — both versions asserted in TestPinnedCensusSource):
-// all 10 non-test sources in internal/query/cicd/, the 7 router/reader/
+// all 13 non-test sources in internal/query/cicd/, the 7 router/reader/
 // artifact statement files, the 4 repositoryartifacts loader files, the 4
-// selector/querycontract files, and the 5 Postgres migrations defining
-// collector_instances, content_files, fact_records, ingestion_scopes, and
-// scope_generations.
+// selector/querycontract files, and the 6 Postgres migrations defining
+// collector_instances, content_files, fact_records, ingestion_scopes,
+// scope_generations, and the migration 497 cicd_runs_current and
+// cicd_deployments_current read models (GET /api/v0/ci-cd/runs and
+// GET /api/v0/ci-cd/deployments).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cicd/capability.go":                                          "740b447f418c017b0f72b5df35784970e1978f4f8d56004c0cbc4b6fe74d9b91",
 	"internal/query/cicd/collector_readiness.go":                                 "b1edaffc8d9579588303a841afec2f558fc60dc0d55ce7782eb4bd203aed45c2",
 	"internal/query/cicd/doc.go":                                                 "4b6592cafce61d4b40756585be05b41d74d8e867ba3842cb0c5219f3a0498f09",
 	"internal/query/cicd/evidence_summary.go":                                    "64c60c983ce2ce3834f744e5e229d0f8bfa1d0dc4c368d3159d539088188b703",
-	"internal/query/cicd/handler.go":                                             "c634aa8eb226cb66a1a8cde41fd6e0ed4f4643e954a39280fb41e0cf39b53aaf",
+	"internal/query/cicd/handler.go":                                             "2bd58599d0059500d8de93a7328a009e540a94f350891d867165fa7269f5ab87",
 	"internal/query/cicd/handler_tracing.go":                                     "49048e173a98cfc3b2c43368b456467f5e22f35c0b70dcaca4b3700f53906cbc",
 	"internal/query/cicd/read_admission.go":                                      "e7286c6d23d5871084a55a5039df0597f3d5df5ee5e1435edde11d286b14da33",
 	"internal/query/cicd/run_correlation_aggregates.go":                          "bac832ec3b207c9972d7ae3d4072efc7ea66eedf9ca9ff0abbe5d170ca51f6cf",
 	"internal/query/cicd/run_correlation_aggregates_handler.go":                  "96107b5e399446517106f220666f60f0ecde1f3691d7dd2503d5caccaacb0b37",
 	"internal/query/cicd/run_correlations.go":                                    "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
 	"internal/query/serve.go":                                                    "5886a97e8a98bba0622f455cdcd547cefe3277d4bc7924031020082953f66c23",
-	"internal/query/serve_router.go":                                             "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+	"internal/query/serve_router.go":                                             "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
 	"internal/query/collector_list_readiness_postgres.go":                        "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
 	"internal/query/content_reader.go":                                           "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
 	"internal/query/content_reader_language.go":                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
@@ -54,17 +56,21 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/003_fact_records.sql":                  "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
 	"internal/storage/postgres/migrations/004_content_store.sql":                 "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 	"internal/storage/postgres/migrations/015_workflow_coordinator_state.sql":    "5037e9419c854f9e78d7e29d7cfc30d56b8f00996ae16843cdd43c8be9eb2a01",
+	"internal/query/cicd/runs_handler.go":                                        "eae1983577ce3e27fe20269c3ee4b97e3eec899a42033a23a8180df42e6e4907",
+	"internal/query/cicd/runs_sql.go":                                            "f36d76f7dbcd4305ba4c762e15f924cf9a3d8c38704746f49bdf0d6506b3aa46",
+	"internal/query/cicd/runs_types.go":                                          "4b0b8b6b5a009ddfdd999ab1c2f6151ed7a0ce9be29b815bb336744c36adca8c",
+	"internal/storage/postgres/migrations/497_supply_chain_read_models.sql":      "2bafb9aa97a06dc282950b37974b8158b342fda488c9243967e730851d7dee5f",
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261213041654-9689dd0a2706"
+	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 
 func TestPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 30 {
-		t.Fatalf("pinnedCensusSources has %d files, want 30", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 34 {
+		t.Fatalf("pinnedCensusSources has %d files, want 34", len(pinnedCensusSources))
 	}
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
 	if err != nil {

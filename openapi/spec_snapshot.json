@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 317,
-  "served": 312,
+  "mounted": 322,
+  "served": 317,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -35,9 +35,11 @@
     "GET /api/v0/auth/sign-in-policy",
     "GET /api/v0/capabilities",
     "GET /api/v0/catalog",
+    "GET /api/v0/ci-cd/deployments",
     "GET /api/v0/ci-cd/run-correlations",
     "GET /api/v0/ci-cd/run-correlations/count",
     "GET /api/v0/ci-cd/run-correlations/inventory",
+    "GET /api/v0/ci-cd/runs",
     "GET /api/v0/cloud/dns-records",
     "GET /api/v0/cloud/inventory",
     "GET /api/v0/cloud/resources",
@@ -161,6 +163,7 @@
     "GET /api/v0/status/semantic-extraction",
     "GET /api/v0/supply-chain/advisories",
     "GET /api/v0/supply-chain/advisories/evidence",
+    "GET /api/v0/supply-chain/code-scanning/alerts",
     "GET /api/v0/supply-chain/container-images/identities",
     "GET /api/v0/supply-chain/container-images/identities/count",
     "GET /api/v0/supply-chain/container-images/identities/inventory",
@@ -171,6 +174,8 @@
     "GET /api/v0/supply-chain/sbom-attestations/attachments",
     "GET /api/v0/supply-chain/sbom-attestations/attachments/count",
     "GET /api/v0/supply-chain/sbom-attestations/attachments/inventory",
+    "GET /api/v0/supply-chain/sbom-components",
+    "GET /api/v0/supply-chain/secret-scanning/alerts",
     "GET /api/v0/supply-chain/security-alerts/reconciliations",
     "GET /api/v0/supply-chain/security-alerts/reconciliations/count",
     "GET /api/v0/supply-chain/security-alerts/reconciliations/inventory",
@@ -318,6 +323,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "e3164463860864ff9111dcc34f0cba6d311ef6b3ee5540def945b30487c3d021",
+  "spec_sha256": "d20bb562c01c9c5f322457610658ab9f0f737ef6de4cc9f5d94915078169d1d2",
   "spec_version": "v0"
 }

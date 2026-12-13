@@ -64,6 +64,7 @@ SRC_SHA_V0920="287771d6d9599f8de2963ea09225861095bcfc7c"
 SRC_SHA_V0920_WAVE3="764a2ee1976dd1f4a6ccab71d77f65fc71c05c1c"
 SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
 SRC_SHA_V0920_WAVE_C="9689dd0a2706d25c58196b948393e101898b3539"
+SRC_SHA_V0920_READMODELS="0b4b268b930b43d8d38b9d2f35bd3957b5b0e5d7"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1436,13 +1437,13 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/runtim
   "openapi/paths/supply/chain/runtime_context.go" \
   "ec83120edab5d9b4d75622cc748d24c8f88f06036f8bc23e377a8b9830e6b83b"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/advisory_catalog.go" \
+check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/advisory_catalog.go" \
   "openapi/paths/supply/chain/advisory_catalog.go" \
-  "2316253e4c20862081a21778f2c6619bb4e1e35ba63de7c603a8b4069e122d3b"
+  "f2e5427af0b309a9a09963afc080c376155141decff8686d08cc2a63e3b96854"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/supply/chain/advisory_evidence.go" \
+check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/advisory_evidence.go" \
   "openapi/paths/supply/chain/advisory_evidence.go" \
-  "a27ae11d717261e6458d757c37584c2b37af2d00defe2950d6dd915db263afe7"
+  "8d1b978ecfbd0cf71a9d9016b2eb1da9013a7e58434dc9ae9a3a573f51b16f6c"
 
 check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/container_images.go" \
   "openapi/paths/supply/chain/container_images.go" \
@@ -1464,9 +1465,18 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/sbom_a
   "openapi/paths/supply/chain/sbom_attestation_attachment_aggregate.go" \
   "c8aad4c90a5a1f0973b542c172e9e492582ef82ae2112614a7170f34962cf856"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/supply/chain/security_alerts.go" \
+check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/security_alerts.go" \
   "openapi/paths/supply/chain/security_alerts.go" \
-  "fd141ddac22591ab6b26b8043a232cc73a338d60a55fa5601fdf1f41cc2c1116"
+  "98b3f2716e6b0d4868616aaf5e3bfdfe2f8641923abad3c43d8980d6175a4475"
+
+# Migration 497 read-model fragments (eshu#12257/#12258/#12259).
+check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/readmodel_routes.go" \
+  "openapi/paths/supply/chain/readmodel_routes.go" \
+  "78fed002de4f6c1d8d0ae11df98fde70294318d17574730c272e2e6017837275"
+
+check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/cicd/runs_deployments.go" \
+  "openapi/paths/cicd/runs_deployments.go" \
+  "7a33685d514445e56981050c15b4cbb5b6308fc31eaf8558358baf5dccc74963"
 
 check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/supply/chain/security_alert_aggregate.go" \
   "openapi/paths/supply/chain/security_alert_aggregate.go" \
@@ -2564,9 +2574,9 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/infrastructure/se
   "208a6bbb4483e04cad71dcc367e00da676c80518036aad22729ae4b5b37c7836"
 
 # Row-7: the repository entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/repository/dependencies.go" \
+check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/repository/dependencies.go" \
   "openapi/paths/repository/dependencies.go" \
-  "87557c69f0002944a4b3dc5f3f29b15a300df2742ad1ce7d0015f051ecc94980"
+  "c26edc93a693c9349435fac4561a7e7fa0f26f7a8b1db3ed85fc9502fd71bf80"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/repository/manifest_dependencies.go" \
   "openapi/paths/repository/manifest_dependencies.go" \
@@ -2662,9 +2672,9 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/metrics.go
   "e443973ea2e2c0f900246a1c0dde0d1bd29b9333426667f0a6154e41ac9dde9f"
 
 # Row-7: the supply-chain entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/supply/chain/images.go" \
+check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/images.go" \
   "openapi/paths/supply/chain/images.go" \
-  "dd386136b9b87640d40cc4302c21dd124a98378b9499dad639d10183f4dddf8d"
+  "63c0ef5aec388b071bdc7c7fca7d95a002e297ee25fa2409353388c6121b3f46"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/supply/chain/tag_history.go" \
   "openapi/paths/supply/chain/tag_history.go" \

@@ -64,6 +64,9 @@ func TestServicesReaderLive(t *testing.T) {
 	if _, err := scratchPool.Exec(ctx, liveSchemaDDL); err != nil {
 		t.Fatalf("create census schema: %v", err)
 	}
+	if _, err := scratchPool.Exec(ctx, liveSupplyChainPostureDDL); err != nil {
+		t.Fatalf("create supply-chain posture schema: %v", err)
+	}
 
 	roleName := fmt.Sprintf("services_live_%d_%s", os.Getpid(), suffix)
 	rolePass := "livepw_" + randomHex(t, 8)
@@ -152,6 +155,36 @@ func TestServicesReaderLive(t *testing.T) {
 	}
 	if err := pool.QueryRowContext(ctx, "SELECT uid FROM kubernetes_live_objects_current LIMIT 1").Scan(&dummy); err == nil {
 		t.Error("SELECT kubernetes_live_objects_current.uid succeeded, want permission refusal")
+	}
+	// #12259 supply-chain posture: the CVE impact readiness predicate
+	// (SupplyChainImpactSupportsReady) serves on this role and reports the
+	// seeded marker ready, and the posture tables refuse ungranted columns.
+	var supportsReady bool
+	if err := pool.QueryRowContext(ctx, liveSupportsReadySQL, "live_proof_marker", 1).Scan(&supportsReady); err != nil || !supportsReady {
+		t.Fatalf("supports readiness predicate = (%v, %v), want (true, nil)", supportsReady, err)
+	}
+	for _, q := range []string{
+		"SELECT COUNT(*) FROM sbom_components_current WHERE scope_id <> '' AND package_name <> ''",
+		"SELECT COUNT(*) FROM security_scanning_alerts_current WHERE alert_kind <> '' AND state <> ''",
+		"SELECT COUNT(*) FROM supply_chain_impact_finding_supports WHERE canonical_key <> '' AND owner_scope_id <> ''",
+		"SELECT COUNT(*) FROM scanner_image_result_fact_classifications WHERE lifecycle <> '' AND source_class <> ''",
+		"SELECT COUNT(*) FROM scanner_image_result_fact_associations WHERE finding_fact_id <> ''",
+	} {
+		if err := pool.QueryRowContext(ctx, q).Scan(&count); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for _, q := range []string{
+		"SELECT component_id FROM sbom_components_current LIMIT 1",
+		"SELECT file_path FROM security_scanning_alerts_current LIMIT 1",
+		"SELECT cve_id FROM supply_chain_impact_finding_supports LIMIT 1",
+		"SELECT cursor_fact_id FROM supply_chain_impact_finding_supports_backfill LIMIT 1",
+		"SELECT marked_at::text FROM supply_chain_impact_finding_supports_dirty LIMIT 1",
+		"SELECT tenant_id FROM scanner_image_result_fact_associations LIMIT 1",
+	} {
+		if err := pool.QueryRowContext(ctx, q).Scan(&dummy); err == nil {
+			t.Errorf("%s succeeded, want permission refusal", q)
+		}
 	}
 	var ready bool
 	if err := pool.QueryRowContext(ctx, "SELECT eshu_require_content_substring_indexes_ready()").Scan(&ready); err != nil || !ready {

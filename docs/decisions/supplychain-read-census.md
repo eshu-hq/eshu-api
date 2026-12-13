@@ -889,3 +889,33 @@ retry updates, Fail and Ack add `AND work_item_id = $n` to their
 predicates. `Enqueue` and `enqueueProjectorWorkQuery`, the only
 projector-queue SQL the upsert runs, are unchanged, so `grants.go` is
 unchanged; the role never runs the fenced statements.
+
+## Re-census at parent 0b4b268b930b (migration 497 read models)
+
+Taken against parent `v0.0.0-20261213134043-0b4b268b930b` (`go/coreserve`
+v0.9.20, eshu-hq/eshu#12257, #12258, #12259). `query.NewCoreServeMux` now
+mounts `supplyreadmodel.Handler` with three routes:
+`GET /api/v0/supply-chain/sbom-components`,
+`GET /api/v0/supply-chain/code-scanning/alerts`, and
+`GET /api/v0/supply-chain/secret-scanning/alerts`. eshu-api mounts them in
+`api/coreserve_v0920_readmodel_routes.go` behind `d6ReadGate` and
+`ESHU_API_SUPPLY_CHAIN_COMPUTE` on `s.supplyChainLibrary`, store-backed
+(local 503 until the supplyread pool is probed ready), with zero new flags or
+pools.
+
+**Read role (`internal/supplyread`).** `grants_readmodels.go` adds:
+
+- `public.sbom_components_current`, 19 columns: exactly
+  `sbomComponentColumns` (`supply/readmodel/sql.go`).
+- `public.security_scanning_alerts_current`, 38 columns: the union of
+  `codeScanningAlertColumns` and `secretScanningAlertColumns` plus
+  `alert_kind`.
+
+`generation_id`, `fencing_token`, and `updated_at` are not granted. The
+alerts table is metadata only by schema (migration 497): it has no raw
+secret, matched snippet, SARIF message, or free-text comment column, and
+the secret-scanning response carries `metadata_only: true`. Seven sources
+are newly pinned (the readmodel handler, cursor, capability, store, SQL,
+types, and migration 497). `serve_router.go` moved for this wiring plus a
+formatting-only regrouping of the observability asset handler; no other
+statement this role runs changed.

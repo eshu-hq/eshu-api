@@ -280,3 +280,40 @@ GRANT SELECT (api_version, argocd_app, cluster_id, desired_replicas, hostnames,
 are green at the pin; the latter asserts `attached` on the story. Grant
 before deploy: without the row the services boot probe files the role
 incompatible and the lane serves the local 503.
+
+## Re-census at parent 0b4b268b930b (supply-chain posture)
+
+Taken against parent `v0.0.0-20261213134043-0b4b268b930b` (`go/coreserve`
+v0.9.20, eshu-hq/eshu#12259). `serve_router.go` wires
+`supplyreadmodel.NewPostureEnricher(reader)` into `entity.Handler`, and
+`entity/service_story_seam.go` calls `PostureEnricher.ForService` from
+`BuildServiceStoryEnvelope`, so `GET /api/v0/services/{service_name}/story`
+and the #280 intelligence report now run the posture statements in
+`supply/readmodel/posture_sql.go` on this pool. A failed posture read only
+logs `supply_chain_posture_read_failed` and omits the section, so a role
+without these grants would degrade silently; the probe now requires them.
+
+`grants_supplychain_posture.go` adds 7 tables / 38 columns:
+
+| Table | Cols | Columns |
+|---|---|---|
+| `public.sbom_components_current` | 10 | `component_key, document_id, ecosystem, licenses, package_name, purl, repository_ids, scope_id, version, workload_ids` |
+| `public.security_scanning_alerts_current` | 8 | `alert_kind, repository_id, rule_id, scope_id, secret_type, severity, state, validity` |
+| `public.supply_chain_impact_finding_supports` | 12 | `canonical_key, fact_id, generation_id, has_payload_finding_id, impact_status, owner_scope_id, payload, priority_score, repository_id, scope_id, severity_bucket, suppression_state` |
+| `public.scanner_image_result_fact_classifications` | 3 | `finding_fact_id, lifecycle, source_class` |
+| `public.scanner_image_result_fact_associations` | 1 | `finding_fact_id` |
+| `public.supply_chain_impact_finding_supports_backfill` | 3 | `completed_at, contract_version, marker_name` |
+| `public.supply_chain_impact_finding_supports_dirty` | 1 | `scope_id` |
+
+`buildDependabotPostureQuery` reads `fact_records`, `ingestion_scopes`, and
+`scope_generations` columns that are already granted (+0).
+
+`loadCVEImpactSummary` calls `storagepostgres.SupplyChainImpactSupportsReady`
+(`internal/storage/postgres/supply_chain_impact_supports_backfill.go`,
+`supplyChainImpactSupportsReadySQL`) before the CVE impact read and refuses
+the read while it is false, so the role also needs the readiness predicate's
+two tables: `supply_chain_impact_finding_supports_backfill` (`marker_name`,
+`completed_at`, `contract_version`) and `supply_chain_impact_finding_supports_dirty`
+(`scope_id`; the `NOT EXISTS (SELECT 1 ...)` names no column, but under column
+grants it still needs `SELECT` on one, the same row `supplyread` carries). The
+census is now **24 relations / 258 columns** (was 17 / 220).

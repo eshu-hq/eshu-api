@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and evidence/deployable-unit route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261213041654-9689dd0a2706
+// github.com/eshu-hq/eshu/go v0.0.0-20261213134043-0b4b268b930b
 // (coreserve v0.9.20).
 var pinnedCensusSources = map[string]string{
 	"internal/query/evidence/admission_decision_store.go":               "e377f46d0d4111ad4f0050e0da9b7dd501d5e848811ab31fb0e901bc6c8f42fe",
@@ -34,7 +34,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader.go":                                  "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
 	"internal/query/content_reader_entity.go":                           "c244c9eae69b72e661b0dd272f6ea91ab7ce6da330d90f2f9922067eef4de102",
 	"internal/query/content_reader_evidence_citation.go":                "c0ea4295811cd856a86ffc2d84c7558ae2552e74014196a817e561584e76e238",
-	"internal/query/serve_router.go":                                    "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+	"internal/query/serve_router.go":                                    "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
 	"internal/query/serve_adapters_data.go":                             "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
 	"internal/storage/postgres/admission/decisions.go":                  "53130a04578e3915a6cb4d989682b8cce13a88416b83ccb8169a661a956c907f",
 	"internal/storage/postgres/admission/reader.go":                     "13f371bf82de6e5ada11b73f2dc83f49dfc48bcd598aaaf99d1c858a9b7b9728",
@@ -60,7 +60,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261213041654-9689dd0a2706"
+	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
 	pinnedCoreserveVersion = "v0.9.20"
 )
 

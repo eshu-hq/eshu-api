@@ -427,7 +427,7 @@ func TestWave3SecurityAndSSMRoutesMountedInV0920(t *testing.T) {
 }
 
 // TestWorkingContextRouteMountedInV0920 proves the pinned v0.9.20 coreserve
-// mux on parent 9689dd0a2706 mounts GET /api/v0/repositories/{repo_id}/working-context
+// mux on parent 0b4b268b930b mounts GET /api/v0/repositories/{repo_id}/working-context
 // (#12645/#12672) with zero outbound HTTP calls.
 func TestWorkingContextRouteMountedInV0920(t *testing.T) {
 	var hits atomic.Int64
@@ -447,7 +447,7 @@ func TestWorkingContextRouteMountedInV0920(t *testing.T) {
 }
 
 // TestEcosystemDependencyGraphRouteMountedInV0920 proves the pinned v0.9.20
-// coreserve mux on parent 9689dd0a2706 mounts
+// coreserve mux on parent 0b4b268b930b mounts
 // GET /api/v0/ecosystem/dependency-graph (#12675/#12685/#12697/#12711) and
 // enforces Wave C parameter validation with zero outbound HTTP calls.
 func TestEcosystemDependencyGraphRouteMountedInV0920(t *testing.T) {

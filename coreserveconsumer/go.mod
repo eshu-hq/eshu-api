@@ -17,9 +17,9 @@ require (
 	github.com/coreos/go-oidc/v3 v3.19.0 // indirect
 	github.com/crewjam/saml v0.5.2 // indirect
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
-	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261208174727-6d317a841a10 // indirect
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.23.0.20261212201914-addb31a62039 // indirect
-	github.com/eshu-hq/eshu/go v0.0.0-20261213041654-9689dd0a2706 // indirect
+	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261213041606-348baff2ab84 // indirect
+	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.24 // indirect
+	github.com/eshu-hq/eshu/go v0.0.0-20261213134043-0b4b268b930b // indirect
 	github.com/eshu-hq/eshu/go/apilib v0.5.0 // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect

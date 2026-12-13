@@ -13,13 +13,13 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 166 core files the Grants
+// pinnedCensusSources pins, by sha256, the 173 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
 // 21 L-ADV files, 13 L-CIMG files, 78 L-IMPACT files, 8 L-SBOM files,
-// 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, and 14 v0.9.20 Wave 3
-// cloud posture/remediation/Trusted Advisor files under their comments
-// below) at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261213041654-9689dd0a2706, coreserve v0.9.20): the store
+// 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, 14 v0.9.20 Wave 3
+// cloud posture/remediation/Trusted Advisor files, and 7 migration 497
+// read-model files under their comments below) at the linked parent module (github.com/eshu-hq/eshu/go
+// v0.0.0-20261213134043-0b4b268b930b, coreserve v0.9.20): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -47,7 +47,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/catalog_handler.go":                     "685f3273bc04fc9cd4ed0b4cd068fe3402f32dcfda27cc73be029be8d9436492",
 	"internal/query/supply/chain/evidence_handler.go":                    "5d479a60d6d072debd97621aebbe1b22eb8495a7556141e5314072b69689fb9d",
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "c64a8cade9d848a4c7c7a69ed2312c4a1173ad2e719fdbb167ad419ad504be11",
-	"internal/query/serve_router.go":                                     "d2918340dc435e5074f5586414e43596afd0e5162075d181f244274138ff0d2c",
+	"internal/query/serve_router.go":                                     "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
 	"internal/query/serve_adapters_data.go":                              "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
 	"internal/query/selector/selector.go":                                "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/advisory/rollup/cte.go":                   "83de22e56cd04ea78c2ac37a49f23eaedef76159a4a76bd5b1d33dde39dfcec3",
@@ -240,6 +240,17 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/security/progress/regression_adapter.go":                               "58d822b68263f4f9c7c4563f4b53c119949ecfa7b272050ca04c64440a9bb2be",
 	"internal/query/security/progress/work_item_adapter.go":                                "7f8d0c1341b20cc79f409d8ee9053cdfd85b8b8ece7d664495252d32a8fcbbfb",
 	"internal/query/security/trusted/advisor/handler.go":                                   "6d218575e356675e783730a7e052cfbe2fc80358f40025215dadc3df5e306e29",
+	// Migration 497 read models (#12257/#12258/#12259): the supply/readmodel
+	// handler, cursor, capability, store, SQL, and row types behind the SBOM
+	// component and code/secret scanning alert routes, plus the migration
+	// defining sbom_components_current and security_scanning_alerts_current.
+	"internal/query/supply/readmodel/capability.go":                         "a26a93dd5e31a584ca576b3d742ba49a3b74f875ff71de7c6a0afedfdaa86713",
+	"internal/query/supply/readmodel/cursor.go":                             "46a124e484da0103401a9b88f381ee4976e673a7387bee3e0c119964266055c6",
+	"internal/query/supply/readmodel/handler.go":                            "c5c35858b1807532d29be8cf20dcaf7ec37fd952d57dbd50e3703c90c593a0bb",
+	"internal/query/supply/readmodel/sql.go":                                "cebe7d927babf7d94c9c084c8d36fdf9a06abd106447fe7c6e14c423ab29382e",
+	"internal/query/supply/readmodel/store.go":                              "5a5f803a6b37a59875fd32dc733a03d4b7c6d150e49c6ccd7a1bd3880a8da913",
+	"internal/query/supply/readmodel/types.go":                              "42e9664d981db7d5fbb19f834efedff1d8af6979827499375f62b1cead18460b",
+	"internal/storage/postgres/migrations/497_supply_chain_read_models.sql": "2bafb9aa97a06dc282950b37974b8158b342fda488c9243967e730851d7dee5f",
 }
 
 // TestPinnedCensusSource fails when the linked core module's advisory

@@ -9,4 +9,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 grep -q 'SRC_SHA_V0920_WORKING_CONTEXT' scripts/check-parity.sh
 grep -q 'SRC_SHA_V0920_WAVE_C' scripts/check-parity.sh
+grep -q 'SRC_SHA_V0920_READMODELS' scripts/check-parity.sh
 exec bash scripts/check-parity-selftest.sh

@@ -2,10 +2,12 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package cicdread builds the dedicated PostgreSQL reader pool and
-// startup schema compatibility probe for the CI/CD run-correlations compute
-// lane (#199 GET /api/v0/ci-cd/run-correlations, #200
+// startup schema compatibility probe for the CI/CD compute lane (#199
+// GET /api/v0/ci-cd/run-correlations, #200
 // GET /api/v0/ci-cd/run-correlations/count, #201
-// GET /api/v0/ci-cd/run-correlations/inventory).
+// GET /api/v0/ci-cd/run-correlations/inventory, and the migration 497
+// read-model routes GET /api/v0/ci-cd/runs and GET /api/v0/ci-cd/deployments
+// from eshu-hq/eshu#12257/#12258/#12259).
 //
 // Config reads ESHU_API_CICD_READ_DSN (a secret connection string, never
 // printed in errors, logs, or JSON) and ESHU_API_CICD_READ_MAX_CONNS (default
@@ -17,7 +19,7 @@
 // codeflowread.WrapConnectorWithName so every PostgreSQL statement emits a
 // "cicd read" store span.
 //
-// Grants holds the 5-table, 24-column least-privilege SELECT manifest for
+// Grants holds the 7-table, 66-column least-privilege SELECT manifest for
 // eshu_api_cicd_read plus schema USAGE on public, with zero views, zero
 // custom SQL functions, zero Neo4j access, and zero eshu_schema_migrations
 // probes. Probe checks every row in one world-readable pg_catalog OID

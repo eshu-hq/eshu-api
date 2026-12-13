@@ -107,11 +107,13 @@ import (
 //     never calls RepositoryCoverage, so the coverage rollup is not
 //     granted.
 //
-// Total: USAGE on public plus 17 relation SELECT rows (16 tables + 1 SECURITY
-// INVOKER view, 220 columns). Probe also checks EXECUTE on
-// eshu_content_substring_indexes_valid() and
+// baseGrants: USAGE on public plus 17 relation SELECT rows (16 tables + 1
+// SECURITY INVOKER view, 220 columns). grants adds the 7 supply-chain posture
+// tables (38 columns, grants_supplychain_posture.go) for a total of 24
+// relation rows (23 tables + 1 view, 258 columns). Probe also checks EXECUTE
+// on eshu_content_substring_indexes_valid() and
 // eshu_require_content_substring_indexes_ready().
-var grants = []coreserve.AdminMutationGrant{
+var baseGrants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "container_image_identity_current_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -243,6 +245,9 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{"collector_kind", "last_failure_class", "scope_id", "status", "updated_at"},
 	},
 }
+
+// grants is the union of baseGrants and supplyChainPostureGrants.
+var grants = slices.Concat(baseGrants, supplyChainPostureGrants)
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per censused table or view the

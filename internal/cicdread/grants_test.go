@@ -12,8 +12,8 @@ import (
 
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	gs := Grants()
-	if len(gs) != 6 {
-		t.Fatalf("Grants len = %d, want 6 (1 schema + 5 tables)", len(gs))
+	if len(gs) != 8 {
+		t.Fatalf("Grants len = %d, want 8 (1 schema + 7 tables)", len(gs))
 	}
 	var rendered []string
 	totalCols := 0
@@ -43,8 +43,8 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 24 {
-		t.Fatalf("total census columns = %d, want 24", totalCols)
+	if totalCols != 66 {
+		t.Fatalf("total census columns = %d, want 66 (24 run-correlation + 23 cicd_runs_current + 19 cicd_deployments_current)", totalCols)
 	}
 	want := []string{
 		`GRANT SELECT ("collector_kind", "deactivated_at", "enabled") ON TABLE "public"."collector_instances" TO "eshu_api_cicd_read"`,
@@ -52,6 +52,8 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_cicd_read"`,
 		`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_cicd_read"`,
 		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_cicd_read"`,
+		`GRANT SELECT ("actor", "branch", "commit_sha", "environment", "event", "fact_id", "observed_at", "provider", "provider_repository_id", "provider_updated_at", "repository_id", "result", "run_attempt", "run_id", "run_number", "scope_id", "started_at", "status", "triggering_actor", "url", "workflow_id", "workflow_name", "workflow_path") ON TABLE "public"."cicd_runs_current" TO "eshu_api_cicd_read"`,
+		`GRANT SELECT ("branch", "commit_sha", "deployment_id", "environment", "environment_url", "fact_id", "log_url", "observed_at", "original_environment", "production_environment", "provider", "provider_created_at", "provider_updated_at", "repository_id", "scope_id", "status", "status_id", "task", "transient_environment") ON TABLE "public"."cicd_deployments_current" TO "eshu_api_cicd_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_cicd_read"`,
 	}
 	slices.Sort(rendered)
