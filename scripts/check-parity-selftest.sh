@@ -474,10 +474,10 @@ if grep -q 'SRC_SHA_V0920_WORKING_CONTEXT=' scripts/check-parity.sh; then
 else
 	bad "parity script missing SRC_SHA_V0920_WORKING_CONTEXT pin"
 fi
-if grep -q 'SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH=' scripts/check-parity.sh; then
-	ok "parity script pins SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH OpenAPI fragment"
+if grep -q 'SRC_SHA_V0920_WAVE_C=' scripts/check-parity.sh; then
+	ok "parity script pins SRC_SHA_V0920_WAVE_C OpenAPI fragments"
 else
-	bad "parity script missing SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH pin"
+	bad "parity script missing SRC_SHA_V0920_WAVE_C pin"
 fi
 echo "parity self-test: pass=$pass fail=$fail"
 if ! diff -u "$SNAPSHOT" <(git status --porcelain) >"$TMP/status-diff.txt" 2>&1; then

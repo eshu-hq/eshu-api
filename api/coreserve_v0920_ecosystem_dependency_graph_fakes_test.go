@@ -96,19 +96,48 @@ func (s ecoDepGraphFakeSession) Run(_ context.Context, cypher string, params map
 	s.g.mu.Unlock()
 
 	fixtures := []ecoDepGraphRepoFixture{
-		{id: ecoRepoAppID, name: "payments-api", slug: "acme/payments-api", connected: true, platform: false},
-		{id: ecoRepoPlatformID, name: "iac-eks-addons", slug: "acme/iac-eks-addons", connected: true, platform: true},
 		{id: ecoRepoXRDID, name: "crossplane-xrd-rds", slug: "acme/crossplane-xrd-rds", connected: true, platform: true},
 		{id: ecoRepoIsolatedID, name: "docs-handbook", slug: "acme/docs-handbook", connected: false, platform: false},
+		{id: ecoRepoPlatformID, name: "iac-eks-addons", slug: "acme/iac-eks-addons", connected: true, platform: true},
+		{id: ecoRepoAppID, name: "payments-api", slug: "acme/payments-api", connected: true, platform: false},
 		{id: ecoRepoSecretID, name: "secret-billing", slug: "acme/secret-billing", connected: true, platform: false},
 	}
 
+	filterRepos := func(cypher string) []ecoDepGraphRepoFixture {
+		isPlatform := strings.Contains(cypher, "CrossplaneXRD") && strings.Contains(cypher, "TerraformResource")
+		isConnected := strings.Contains(cypher, "SATISFIED_BY") && !isPlatform
+		orgPrefix, _ := params["org_prefix"].(string)
+		var out []ecoDepGraphRepoFixture
+		for _, repo := range fixtures {
+			if !ecoDepAllowedRepo(params, repo.id) {
+				continue
+			}
+			if orgPrefix != "" && !strings.HasPrefix(strings.ToLower(repo.slug), orgPrefix) {
+				continue
+			}
+			if isPlatform && !repo.platform {
+				continue
+			}
+			if isConnected && !repo.connected {
+				continue
+			}
+			out = append(out, repo)
+		}
+		return out
+	}
+
 	switch {
+	case strings.Contains(cypher, "RETURN count(r) AS total_count"):
+		if s.g.truncateRepos {
+			return []map[string]any{{"total_count": int64(250)}}, nil
+		}
+		return []map[string]any{{"total_count": int64(len(filterRepos(cypher)))}}, nil
+
 	case strings.Contains(cypher, "RETURN r.id AS id"):
 		if s.g.truncateRepos {
 			limit, _ := params["limit"].(int)
 			if limit <= 0 {
-				limit = 1001
+				limit = 201
 			}
 			rows := make([]map[string]any, 0, limit)
 			for i := 0; i < limit; i++ {
@@ -124,17 +153,12 @@ func (s ecoDepGraphFakeSession) Run(_ context.Context, cypher string, params map
 			}
 			return rows, nil
 		}
-		isPlatform := strings.Contains(cypher, "CrossplaneXRD") && strings.Contains(cypher, "TerraformResource")
-		isConnected := strings.Contains(cypher, "SATISFIED_BY") && !isPlatform
+		cursorName, hasCursor := params["cursor_name"].(string)
+		cursorID, _ := params["cursor_id"].(string)
+		limit, _ := params["limit"].(int)
 		var rows []map[string]any
-		for _, repo := range fixtures {
-			if !ecoDepAllowedRepo(params, repo.id) {
-				continue
-			}
-			if isPlatform && !repo.platform {
-				continue
-			}
-			if isConnected && !repo.connected {
+		for _, repo := range filterRepos(cypher) {
+			if hasCursor && (repo.name < cursorName || (repo.name == cursorName && repo.id <= cursorID)) {
 				continue
 			}
 			rows = append(rows, map[string]any{
@@ -142,6 +166,9 @@ func (s ecoDepGraphFakeSession) Run(_ context.Context, cypher string, params map
 				"name":      repo.name,
 				"repo_slug": repo.slug,
 			})
+			if limit > 0 && len(rows) >= limit {
+				break
+			}
 		}
 		return rows, nil
 

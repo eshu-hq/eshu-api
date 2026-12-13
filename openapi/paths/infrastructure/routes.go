@@ -188,13 +188,20 @@ const Routes = `
       "get": {
         "tags": ["infrastructure"],
         "summary": "Get ecosystem dependency graph",
-        "description": "Returns the bounded, single-call ecosystem dependency graph: repositories in the requested scope (connected by default), each with its outgoing verified cross-repo edges and, unless include_summaries is false, a compact content summary loaded in one batch read. The platform scope is data-driven from GitOps, IaC, and Crossplane evidence and never from repository names. Scoped tokens see only repositories and edges whose both endpoints are inside the caller's grant; a scoped caller with no grants receives an empty graph without a backend read. Invalid scope, match, or include_summaries values fail closed with 400. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.context_overview in its error envelope.",
+        "description": "Returns one bounded keyset page of the ecosystem dependency graph: repositories in the requested scope (connected by default) in name and id order, each with its outgoing verified cross-repo edges (omitted entirely when include_edges is false, while the compact dependencies list stays) and, unless include_summaries is false, a compact content summary loaded in one batch read. Follow next_cursor while has_more is true; total_count counts the whole scope, grant, and match set across pages. The platform scope is data-driven from platform-definition labels and provider-side GitOps, IaC, and Crossplane edges and never from repository names; consumer application repositories that merely hold deployment overlays are not platform. Scoped tokens see only repositories and edges whose both endpoints are inside the caller's grant, in total_count as well as in the page; a scoped caller with no grants receives an empty graph without a backend read. Invalid scope, match, include_summaries, include_edges, include_stubs, org, verbs, exclude_tools, limit, or cursor values fail closed with 400. By default unindexed repository stubs and empty-name repositories are excluded from the page and from total_count; include_stubs=true returns them. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.context_overview in its error envelope.",
         "operationId": "getEcosystemDependencyGraph",
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "scope", "in": "query", "required": false, "schema": {"type": "string", "enum": ["platform", "connected", "all"], "default": "connected"}, "description": "Repository scope: connected returns indexed repositories with at least one verified cross-repo edge, platform returns data-driven platform/GitOps/IaC/Crossplane repositories, all returns every indexed repository visible to the caller."},
           {"name": "match", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional comma-separated glob list matched against repository name or repo_slug. At most 32 patterns; malformed glob syntax answers 400."},
-          {"name": "include_summaries", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "When true, each repository carries file_count, entity_count, languages, and entity_types from one bounded batch summary read. When false, summary fields are omitted."}
+          {"name": "include_summaries", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "When true, each repository carries file_count, entity_count, languages, and entity_types from one bounded batch summary read. When false, summary fields are omitted."},
+          {"name": "include_edges", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "When true (default), each repository carries its outgoing typed edges, as an empty array when it has none. When false, the edges field is omitted entirely and only the compact sorted dependencies list remains."},
+          {"name": "org", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 200}, "description": "Optional repository owner filter, trimmed and lowercased. A repository matches when its repo_slug starts with org followed by a slash, or, for a repository with no owner in its slug, when its remote URL carries org as a whole path segment (HTTPS or SSH form). acme therefore never matches acme-labs or other/acme. Applies to the page, total_count, and the match scan. Values over 200 characters, blank values, and values containing /, \\, or : answer 400."},
+          {"name": "include_stubs", "in": "query", "required": false, "schema": {"type": "boolean", "default": false}, "description": "When false (default), unindexed repository stubs and repositories with an empty name are excluded from repositories and total_count: a repository must be stamped by the canonical projector or contain at least one file. When true, they are returned for diagnostics. Any other value answers 400."},
+          {"name": "verbs", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional comma-separated edge verb filter, case-insensitive and deduplicated: DEPENDS_ON, USES_MODULE, DEPLOYS_FROM, DISCOVERS_CONFIG_IN, PROVISIONS_DEPENDENCY_FOR, READS_CONFIG_FROM, SATISFIED_BY. Narrows edges and dependencies only, never the repository set. An unknown or empty item answers 400."},
+          {"name": "exclude_tools", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional comma-separated edge source_tool exclusion list, case-insensitive and deduplicated, from the canonical source tool vocabulary (for example helm,kustomize). An unstamped SATISFIED_BY edge counts as crossplane. Narrows edges and dependencies only, never the repository set. An unknown or empty item answers 400."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 200, "minimum": 1, "maximum": 500}, "description": "Maximum repositories in this page. Values outside 1 to 500 answer 400."},
+          {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Opaque keyset cursor from a previous page's next_cursor, encoding the last returned repository in name and id order. A malformed cursor answers 400."}
         ],
         "responses": {
           "400": {"$ref": "#/components/responses/BadRequest"},
@@ -209,11 +216,15 @@ const Routes = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "org": {"type": "string", "description": "Shared repository owner derived by query.assembleEcosystemDependencyGraph from the returned repo_slug prefixes (empty when the result is empty or spans owners)."},
+                    "org": {"type": "string", "description": "Shared repository owner derived by query.assembleEcosystemDependencyGraph from the returned repo_slug prefixes (empty when the result is empty or spans owners); when the org filter is set and no shared owner is derivable, the requested org is echoed by query.getEcosystemDependencyGraph."},
                     "generated_at": {"type": "string", "description": "RFC3339 generation timestamp emitted by query.getEcosystemDependencyGraph."},
                     "scope": {"type": "string", "description": "Echo of the validated scope (platform, connected, or all) emitted by query.getEcosystemDependencyGraph."},
-                    "total_repos": {"type": "integer", "description": "Number of repositories returned, emitted by query.assembleEcosystemDependencyGraph as len(repositories)."},
-                    "truncated": {"type": "boolean", "description": "True when a bounded repository or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph."},
+                    "total_repos": {"type": "integer", "description": "Number of repositories returned in this page, emitted by query.assembleEcosystemDependencyGraph as len(repositories)."},
+                    "total_count": {"type": "integer", "description": "Total repositories matching the scope, caller grant, and match filters across all pages, emitted by query.getEcosystemDependencyGraph from the grant-bound count read; with match the scan window reads at most 5,000 repositories, so when that scan cap sets truncated this counts only the match-filtered subset of the scanned set."},
+                    "has_more": {"type": "boolean", "description": "True when more repositories remain after this page, emitted by query.getEcosystemDependencyGraph from the lookahead row."},
+                    "next_cursor": {"type": "string", "description": "Opaque keyset cursor for the next page, emitted by query.getEcosystemDependencyGraph only when has_more is true."},
+                    "truncated": {"type": "boolean", "description": "True when more repositories remain after this page (has_more) or a bounded scan or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph. Distinguish an ordinary page from a capped edge set with edges_truncated."},
+                    "edges_truncated": {"type": "boolean", "description": "Present and true only when an edge statement crossed its bounded edge cap so this page's edge set is incomplete, emitted by query.getEcosystemDependencyGraph. Absent on an ordinary has_more page."},
                     "repositories": {
                       "type": "array",
                       "description": "Repositories in deterministic name and id order, emitted by query.assembleEcosystemDependencyGraph.",
@@ -221,6 +232,7 @@ const Routes = `
                         "type": "object",
                         "description": "One repository with its outgoing cross-repo edges. Owner: query.assembleEcosystemDependencyGraph.",
                         "properties": {
+                          "id": {"type": "string", "description": "Canonical repository id emitted by the ecosystem dependency graph repository projection."},
                           "name": {"type": "string", "description": "Repository name emitted by the ecosystem dependency graph repository projection."},
                           "repo_slug": {"type": "string", "description": "Repository slug (owner/name) emitted by the ecosystem dependency graph repository projection."},
                           "file_count": {"type": "integer", "description": "Indexed file count from the batch content summary (absent when include_summaries is false or no summary is stored)."},
@@ -230,20 +242,21 @@ const Routes = `
                           "dependencies": {"type": "array", "items": {"type": "string"}, "description": "Sorted, deduplicated outgoing target repository names derived by query.assembleEcosystemDependencyGraph from the typed edges."},
                           "edges": {
                             "type": "array",
-                            "description": "Outgoing verified cross-repo edges sorted by target, verb, and source tool, emitted by query.assembleEcosystemDependencyGraph.",
+                            "description": "Outgoing verified cross-repo edges sorted by target, verb, and source tool, emitted by query.assembleEcosystemDependencyGraph (absent when include_edges is false).",
                             "items": {
                               "type": "object",
                               "description": "One outgoing cross-repo edge. Owner: query.assembleEcosystemDependencyGraph.",
                               "properties": {
                                 "target": {"type": "string", "description": "Target repository name emitted by the ecosystem dependency graph edge projection."},
+                                "target_id": {"type": "string", "description": "Canonical target repository id emitted by the ecosystem dependency graph edge projection."},
                                 "verb": {"type": "string", "description": "Canonical relationship type (for example USES_MODULE or SATISFIED_BY) emitted by the ecosystem dependency graph edge projection."},
                                 "source_tool": {"type": "string", "description": "Source tool stamped on the edge (crossplane for an unstamped SATISFIED_BY edge), emitted by the ecosystem dependency graph edge projection."}
                               },
-                              "required": ["target", "verb", "source_tool"]
+                              "required": ["target", "target_id", "verb", "source_tool"]
                             }
                           }
                         },
-                        "required": ["name", "repo_slug", "dependencies", "edges"]
+                        "required": ["id", "name", "repo_slug", "dependencies"]
                       }
                     }
                   }
@@ -383,7 +396,7 @@ const Routes = `
       "post": {
         "tags": ["infrastructure"],
         "summary": "List concrete edges for one relationship verb",
-        "description": "Returns a bounded slice of concrete typed edges for one catalog verb, each with its source and target endpoints plus evidence. The verb must be one of the catalog verbs; the query is anchored on that verb's source-node label, ordered by the indexed source-anchor property, and always carries a LIMIT, so the index-ordered scan short-circuits at the page boundary and the slice is bounded. Scoped tokens receive edges whose source endpoint is attributable to a granted repository/ingestion scope, and whose target endpoint is additionally grant-checked for verbs whose target carries its own tenant attribution (repository-to-repository and workload-family verbs); a scoped caller with no grants receives an empty page without a graph read. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline while the request budget is still live answers 504. When the 30s request budget itself has expired, the route instead answers the local retryable 503 backend_unavailable with reason timeout and Retry-After: 1, including for a graph-deadline 504 produced at or after the budget instant. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
+        "description": "Returns a bounded slice of concrete typed edges for one catalog verb, each with its source and target endpoints plus evidence. The verb must be one of the catalog verbs (including SATISFIED_BY, READS_REMOTE_STATE, and multi-anchor DEPENDS_ON spanning both Repository and Workload sources); the query is anchored on each verb's indexed source-node label(s), ordered deterministically by source anchor and target key, and always carries a LIMIT, so the index-ordered scan short-circuits at the page boundary and the slice is bounded. Pass the opaque next_cursor from a truncated page as cursor to continue keyset pagination without drops or duplicates; malformed, empty, unknown-field, or filter-mismatched cursors return 400 Bad Request. Scoped tokens receive edges whose source endpoint is attributable to a granted repository/ingestion scope, and whose target endpoint is additionally grant-checked for verbs whose target carries its own tenant attribution (repository-to-repository, workload-family, SATISFIED_BY, and READS_REMOTE_STATE verbs); a scoped caller with no grants receives an empty page without a graph read. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline while the request budget is still live answers 504. When the 30s request budget itself has expired, the route instead answers the local retryable 503 backend_unavailable with reason timeout and Retry-After: 1, including for a graph-deadline 504 produced at or after the budget instant. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
         "operationId": "getRelationshipEdges",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -395,9 +408,10 @@ const Routes = `
                 "additionalProperties": false,
                 "required": ["verb"],
                 "properties": {
-                  "verb": {"type": "string", "description": "A relationship verb from the catalog, e.g. CALLS, IMPORTS, RUNS_ON."},
-                  "source_tool": {"type": "string", "description": "Filter edges to one source tool (canonical vocabulary). Only Tier-2 shared verbs (DEPLOYS_FROM, USES_MODULE, and similar) stamp source_tool, so only those relationships are filterable this way. Tier-1 self-labeling tools — e.g. atlantis — attribute by edge TYPE and never carry this stamp, so they never match this filter; query those relationships by verb instead, and use the catalog endpoint's source_tools breakdown to see which tokens actually occur for a verb. See the edge-source-tool-provenance reference for the full per-token tier table.", "enum": ["terraform", "terragrunt", "helm", "kustomize", "argocd", "flux", "crossplane", "ansible", "puppet", "chef", "salt", "jenkins", "github_actions", "docker", "docker_compose", "gcp", "atlantis", "gitlab", "gomod", "npm", "pip", "maven", "cargo", "aws", "azure", "kubernetes", "oci", "unknown"]},
-                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}
+                  "verb": {"type": "string", "description": "A relationship verb from the catalog, e.g. CALLS, IMPORTS, DEPENDS_ON, SATISFIED_BY, READS_REMOTE_STATE, RUNS_ON."},
+                  "source_tool": {"type": "string", "description": "Filter edges to one source tool (canonical vocabulary). Only Tier-2 shared verbs (DEPLOYS_FROM, USES_MODULE, and similar) stamp source_tool, so only those relationships are filterable this way. Tier-1 self-labeling tools — e.g. atlantis — attribute by edge TYPE and never carry this stamp, so they never match this filter; query those relationships by verb instead, and use the catalog endpoint's source_tools breakdown to see which tokens actually occur for a verb. See the edge-source-tool-provenance reference for the full per-token tier table.", "enum": ["terraform", "terragrunt", "helm", "kustomize", "argocd", "flux", "crossplane", "ansible", "puppet", "chef", "salt", "jenkins", "github_actions", "docker", "docker_compose", "gcp", "atlantis", "gitlab", "gomod", "npm", "pip", "maven", "composer", "cargo", "aws", "azure", "kubernetes", "oci", "unknown"]},
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
+                  "cursor": {"type": "string", "description": "Opaque base64url JSON keyset token returned as next_cursor by a preceding truncated page for the same verb and source_tool filter. Empty, malformed, unknown-field, or filter-mismatched tokens return 400 Bad Request."}
                 }
               }
             }
@@ -435,6 +449,8 @@ const Routes = `
                       }
                     },
                     "truncated": {"type": "boolean", "description": "True when more edges exist past this page, emitted by the query relationship-edges handler from the lookahead row."},
+                    "has_more": {"type": "boolean", "description": "True when another page of edges follows this page, matching truncated, emitted by the query relationship-edges handler from the lookahead row."},
+                    "next_cursor": {"type": "string", "description": "Opaque base64url JSON keyset cursor for the next page, emitted by the query relationship-edges handler when has_more is true and omitted on terminal or empty pages."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the query relationship-edges handler from the clamped edges limit."},
                     "source_tool": {"type": "string", "description": "Echo of the caller's source_tool filter, emitted by the query relationship-edges handler (present only when the caller filtered to one source tool)."}
                   }

@@ -5,10 +5,10 @@
 // PackageRegistry and Repositories families: the package-registry
 // correlations, versions, dependencies, and packages reads
 // (PackageRegistry, PackageRegistryAggregate) and the catalog,
-// repository list, language, content, context, and tree reads
+// repository list, language, content, and tree reads
 // (RepositoryRoutes, a line-verbatim subset of the pinned core file —
-// the mux-health entry stays dest-side and the story entry stays out
-// while its route relays), plus the branches, stats/coverage, and freshness reads
+// the mux-health entry stays dest-side, the context entry rides Context
+// in context.go, and the story entry rides repository_story.go), plus the branches, stats/coverage, and freshness reads
 // (Branches, StatsAndCoverage, Freshness — D4 Native-next wave), and
 // the bounded repository working-context read (WorkingContext).
 //

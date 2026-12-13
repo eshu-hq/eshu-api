@@ -273,18 +273,28 @@
 // (docs/decisions/relationships-census.md): POST
 // /api/v0/relationships/catalog under
 // ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE (eshu-hq/eshu-api#433, running
-// 21 sequential anonymous-endpoint verb count MATCH ... RETURN statements
-// plus 2 concurrent label-grouped source_tool breakdown aggregates over
-// (:Repository) and (:WorkloadInstance)) and POST
+// 23 sequential anonymous-endpoint verb count MATCH ... RETURN statements,
+// including SATISFIED_BY and READS_REMOTE_STATE, plus 2 concurrent
+// label-grouped source_tool breakdown aggregates over (:Repository) and
+// (:WorkloadInstance), for 25 Neo4j statements/spans total) and POST
 // /api/v0/relationships/edges under ESHU_API_RELATIONSHIPS_EDGES_COMPUTE
 // (eshu-hq/eshu-api#434, running bounded source-label-anchored concrete
-// edge slices with LIMIT $limit). Both lanes run with DB: nil (zero
-// PostgreSQL connections, zero poolbudget delta) and GraphDriven: false
-// through QueryRunner.WithSpanName("relationships
-// graph read") behind the runtime write-token scanner below and join the
-// recorded-statement scanner corpus in api/relationships_compute_test.go.
-// Dark merge needs no live consent (flag OFF opens nothing); live flag-ON
-// enablement of ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE or
+// edge slices with keyset cursor pagination — cursor, has_more,
+// next_cursor — and LIMIT $limit: 0 Neo4j statements on validation errors,
+// empty scoped grants, or source_tool filters on non-source_tool verbs;
+// otherwise 1 Neo4j Run per request for single-anchor verbs including
+// SATISFIED_BY and READS_REMOTE_STATE and for multi-anchor DEPENDS_ON via
+// a single CALL { ... UNION ALL ... } statement over (:Repository) and
+// (:Workload), or 2 Neo4j Run calls when an unscoped, unfiltered initial
+// or non-null continuation CALLS indexed probe returns <= limit rows and
+// falls back to the complete query to preserve null-anchor rows). Both
+// lanes run with DB: nil (zero PostgreSQL connections, zero poolbudget
+// delta) and GraphDriven: false through
+// QueryRunner.WithSpanName("relationships graph read") behind the runtime
+// write-token scanner below and join the recorded-statement scanner corpus
+// in api/relationships_compute_test.go. Dark merge needs no live consent
+// (flag OFF opens nothing); live flag-ON enablement of
+// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE or
 // ESHU_API_RELATIONSHIPS_EDGES_COMPUTE requires recorded owner sign-off
 // extending the shared ESHU_API_GRAPH_READ_* credential scope (QA-only
 // unless production is explicitly granted), and the Community caveat

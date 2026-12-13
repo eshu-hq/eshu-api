@@ -5,19 +5,21 @@ package api
 
 import "net/http"
 
-// Wave 2-D ecosystem dependency-graph read route mirrored at go/coreserve
-// v0.9.20 (parent ec4e1d3ea4d9, Refs eshu-hq/eshu#12639, #12675, #12685):
+// Wave 2-D / Wave C ecosystem dependency-graph read route mirrored at go/coreserve
+// v0.9.20 (parent 9689dd0a2706, Refs eshu-hq/eshu#12639, #12675, #12685, #12697, #12711):
 // one bounded GET mounted behind the existing ESHU_API_ECOSYSTEM_COMPUTE
 // lane with zero new environment flags and zero new PostgreSQL pools or
 // grants:
 //
-//   - GET /api/v0/ecosystem/dependency-graph (family "infra"): returns the
-//     bounded ecosystem dependency graph (scope=platform|connected|all,
-//     match globs, include_summaries=true|false) from Neo4j via
-//     s.ecosystem.library, enriching compact content summaries in one
-//     batch read through coreserve's InfraHandler.EcosystemSummaries when
-//     a probed PostgreSQL content reader is configured on the mux and
-//     omitting summary fields cleanly when DB is nil.
+//   - GET /api/v0/ecosystem/dependency-graph (family "infra"): returns one
+//     bounded keyset page of the ecosystem dependency graph
+//     (scope=platform|connected|all, match globs, include_summaries,
+//     include_edges, org, include_stubs, verbs, exclude_tools, limit,
+//     cursor) from Neo4j via s.ecosystem.library, enriching compact
+//     content summaries in one batch read through coreserve's
+//     InfraHandler.EcosystemSummaries when a probed PostgreSQL content
+//     reader is configured on the mux and omitting summary fields cleanly
+//     when DB is nil.
 //
 // Keeping this entry in its own table leaves the frozen D4 and
 // v0911..v0920 Wave 3 / Wave 2-B tables untouched while participating in

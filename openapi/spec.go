@@ -169,6 +169,7 @@ func familyPaths() string {
 		strings.TrimSpace(repository.StatsAndCoverage) + "\n" +
 		strings.TrimSpace(repository.Freshness) + "\n" +
 		strings.TrimSpace(repository.RepositoryRoutes) + "\n" +
+		strings.TrimSpace(repository.Context) + "\n" +
 		strings.TrimSpace(evidence.EvidenceRoutes) + "\n" +
 		strings.TrimSpace(evidence.Bundle) + "\n" +
 		strings.TrimSpace(evidence.DeployableUnitPacket) + "\n" +

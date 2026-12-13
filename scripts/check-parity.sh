@@ -63,7 +63,7 @@ SRC_SHA_V0919="ca144f438a7747a734e4149ab1c93abd20993b3b"
 SRC_SHA_V0920="287771d6d9599f8de2963ea09225861095bcfc7c"
 SRC_SHA_V0920_WAVE3="764a2ee1976dd1f4a6ccab71d77f65fc71c05c1c"
 SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
-SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH="ec4e1d3ea4d9d862c27869daaddb0dfbfdc65ffe"
+SRC_SHA_V0920_WAVE_C="9689dd0a2706d25c58196b948393e101898b3539"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1149,17 +1149,17 @@ check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/impact/host_blas
 # instant; a graph deadline under a live budget still answers 504).
 # The gate pins the core file's sha256, proves the pinned core carries
 # the replaced sentence on both description lines (Routes payload
-# lines 312 and 366), proves each dest line is exactly that core line
+# lines 325 and 379), proves each dest line is exactly that core line
 # with the documented sentence substituted, and proves every other
 # payload line matches byte-for-byte.
 check_infra_routes_description_at() {
-  local sha="$SRC_SHA_V0920_ECOSYSTEM_DEPENDENCY_GRAPH"
+  local sha="$SRC_SHA_V0920_WAVE_C"
   local fetched
   fetched="$(fetch_at "$sha" "go/internal/query/openapi/paths/infrastructure/routes.go")"
   local got_hash
   got_hash="$(sha256sum "$fetched" | cut -d' ' -f1)"
-  if [[ "$got_hash" != "47b86f300a8f7b3085c8d4f1af87b81a485b800f7049cc0f873c31e981b4ccef" ]]; then
-    echo "FAIL: go/internal/query/openapi/paths/infrastructure/routes.go at ${sha} hash ${got_hash} != recorded 47b86f300a8f7b3085c8d4f1af87b81a485b800f7049cc0f873c31e981b4ccef" >&2
+  if [[ "$got_hash" != "ec311f46e38dd7e6c4dc869906f4b159f8a5a40ac3dac7dbd1286ea025d2b1be" ]]; then
+    echo "FAIL: go/internal/query/openapi/paths/infrastructure/routes.go at ${sha} hash ${got_hash} != recorded ec311f46e38dd7e6c4dc869906f4b159f8a5a40ac3dac7dbd1286ea025d2b1be" >&2
     exit 1
   fi
   local core_sentence='A graph read that exceeds its deadline answers 504.'
@@ -1172,7 +1172,7 @@ check_infra_routes_description_at() {
     exit 1
   fi
   local n core_line dest_line want_line
-  for n in 312 366; do
+  for n in 325 379; do
     core_line="$(sed -n "${n}p" <<<"$core_payload")"
     dest_line="$(sed -n "${n}p" <<<"$dest_payload")"
     if [[ "$core_line" != *"$core_sentence"* ]]; then
@@ -1185,9 +1185,9 @@ check_infra_routes_description_at() {
       exit 1
     fi
   done
-  if ! diff <(awk 'NR!=312 && NR!=366' <<<"$dest_payload") <(awk 'NR!=312 && NR!=366' <<<"$core_payload") > /dev/null; then
+  if ! diff <(awk 'NR!=325 && NR!=379' <<<"$dest_payload") <(awk 'NR!=325 && NR!=379' <<<"$core_payload") > /dev/null; then
     echo "FAIL: dest Routes payload differs from pinned core source outside the documented description lines" >&2
-    diff <(awk 'NR!=312 && NR!=366' <<<"$dest_payload") <(awk 'NR!=312 && NR!=366' <<<"$core_payload") >&2 || true
+    diff <(awk 'NR!=325 && NR!=379' <<<"$dest_payload") <(awk 'NR!=325 && NR!=379' <<<"$core_payload") >&2 || true
     exit 1
   fi
   echo "OK: openapi/paths/infrastructure/routes.go matches pinned core source modulo the documented #824 descriptions"
@@ -1240,10 +1240,14 @@ check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/
   "df0e51563c025a4c6571f31a04704c9abce4b9e33e613baadac5d4e316924cb0" \
   "DeployableUnitPacket"
 
-check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/repository/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0920_WAVE_C" "go/internal/query/openapi/paths/repository/routes.go" \
   "openapi/paths/repository/repository_routes.go" \
-  "3641f90522c313023386476d92fce558219284e0cc76c886b6b6ecd07527ae65" \
+  "05cf706bf6282e4dd118ecaa96d7bc3fc0c692e2d834a6986e519bccd9863701" \
   "RepositoryRoutes"
+
+check_file_at "$SRC_SHA_V0920_WAVE_C" "go/internal/query/openapi/paths/repository/context.go" \
+  "openapi/paths/repository/context.go" \
+  "fab31cf6959f10ca06d440436cd457f8af4fee7f17a085aeb0f334ef310d7f49"
 
 # The doc-UI shells ride their const openers (`const swaggerUIHTML =
 # `<!doctype html>` in core): no standalone doctype line exists to
@@ -1375,7 +1379,11 @@ check_d4_components_at() {
     || fail=1
   check_block '"CollectorReadinessEnvelope": {' "$SRC_SHA_WAVE" "go/internal/query/openapi/components.go" \
     || fail=1
-  check_block '"Repository": {' "$SRC_SHA_WAVE" "go/internal/query/openapi/components.go" \
+  check_block '"Repository": {' "$SRC_SHA_V0920_WAVE_C" "go/internal/query/openapi/components.go" \
+    || fail=1
+  check_block '"RepositoryRefConflictError": {' "$SRC_SHA_V0920_WAVE_C" "go/internal/query/openapi/components_repository_ref_conflict.go" \
+    || fail=1
+  check_block '"RepositoryRefConflict": {' "$SRC_SHA_V0920_WAVE_C" "go/internal/query/openapi/components_responses.go" \
     || fail=1
   check_block '"RepositoryRef": {' "$SRC_SHA_WAVE" "go/internal/query/openapi/components.go" \
     || fail=1
