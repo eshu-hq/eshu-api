@@ -9,7 +9,7 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 // column-level SELECT grants for the two migration 497 current-state
 // read-model tables read by the three supply/readmodel routes wired on
 // s.supplyChainLibrary (eshu-hq/eshu#12257/#12258/#12259, parent
-// 0e788b41b2f0; supply/readmodel/sql.go and store.go):
+// 0b4b268b930b; supply/readmodel/sql.go and store.go):
 //
 //   - GET /api/v0/supply-chain/sbom-components
 //     (BuildListSBOMComponentsQuery): sbom_components_current (19 cols),

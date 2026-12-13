@@ -24,7 +24,7 @@
 //     columns across incidents_current, observability_assets_current, and
 //     pagerduty_entities_current at v0.9.18 for parallel observability/incident
 //     enrichment on service story, and +38 columns across seven supply-chain
-//     posture tables at parent 0e788b41b2f0 for the service-story
+//     posture tables at parent 0b4b268b930b for the service-story
 //     supply_chain_posture section, eshu-hq/eshu#12259) on
 //     #277, #278, #279, #280, and #281 (including fact_records.stable_fact_key
 //     for #280 incident evidence loading, while explicitly omitting

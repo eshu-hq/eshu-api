@@ -6,7 +6,7 @@ package api
 import "net/http"
 
 // Migration 497 current-state read-model routes mirrored at go/coreserve
-// v0.9.20 (parent 0e788b41b2f0, Refs eshu-hq/eshu#12257, #12258, #12259):
+// v0.9.20 (parent 0b4b268b930b, Refs eshu-hq/eshu#12257, #12258, #12259):
 // five bounded GETs mounted behind the existing supply-chain and CI/CD
 // compute flags with zero new environment flags and zero new PostgreSQL
 // pools:

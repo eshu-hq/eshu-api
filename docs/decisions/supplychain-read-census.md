@@ -890,9 +890,9 @@ predicates. `Enqueue` and `enqueueProjectorWorkQuery`, the only
 projector-queue SQL the upsert runs, are unchanged, so `grants.go` is
 unchanged; the role never runs the fenced statements.
 
-## Re-census at parent 0e788b41b2f0 (migration 497 read models)
+## Re-census at parent 0b4b268b930b (migration 497 read models)
 
-Taken against parent `v0.0.0-20261213103015-0e788b41b2f0` (`go/coreserve`
+Taken against parent `v0.0.0-20261213134043-0b4b268b930b` (`go/coreserve`
 v0.9.20, eshu-hq/eshu#12257, #12258, #12259). `query.NewCoreServeMux` now
 mounts `supplyreadmodel.Handler` with three routes:
 `GET /api/v0/supply-chain/sbom-components`,

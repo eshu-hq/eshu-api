@@ -25,7 +25,7 @@ const (
 )
 
 // v0920ReadModelReadSpecKeys claims the five migration 497 read-model GET
-// paths (eshu#12257/#12258/#12259, parent 0e788b41b2f0) for
+// paths (eshu#12257/#12258/#12259, parent 0b4b268b930b) for
 // TestD5Wiring_NoUndocumentedGETs.
 var v0920ReadModelReadSpecKeys = []string{
 	supplyChainSBOMComponentsPath,

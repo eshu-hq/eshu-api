@@ -13,7 +13,7 @@ import (
 )
 
 // TestReadModelRoutesMountedInV0920 proves the pinned v0.9.20 coreserve mux
-// on parent 0e788b41b2f0 mounts the five migration 497 read-model routes
+// on parent 0b4b268b930b mounts the five migration 497 read-model routes
 // (#12257/#12258/#12259) and validates their parameters before any store
 // read, with zero outbound HTTP calls.
 func TestReadModelRoutesMountedInV0920(t *testing.T) {

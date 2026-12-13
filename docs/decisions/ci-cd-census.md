@@ -129,9 +129,9 @@ twenty-eighth consumer, bringing `PrimaryDefaultDemand()` to `83 <= 124`
 (`41` spare per replica on `1 + 1` ops-qa replicas, `918/1000` connections; on
 `2 + 1` replicas, `83` exceeds the `82` share at `1001/1000`).
 
-## Re-census at parent 0e788b41b2f0 (migration 497 read models)
+## Re-census at parent 0b4b268b930b (migration 497 read models)
 
-Taken against parent `v0.0.0-20261213103015-0e788b41b2f0` (`go/coreserve`
+Taken against parent `v0.0.0-20261213134043-0b4b268b930b` (`go/coreserve`
 v0.9.20, eshu-hq/eshu#12257, #12258, #12259). `cicd.Handler.Mount` now also
 mounts `GET /api/v0/ci-cd/runs` and `GET /api/v0/ci-cd/deployments`
 (`runs_handler.go`), served by `PostgresReadModelStore` (`runs_sql.go`) over

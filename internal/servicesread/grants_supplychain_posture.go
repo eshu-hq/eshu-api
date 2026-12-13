@@ -7,7 +7,7 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 // supplyChainPostureGrants extends the services reader role for the
 // service-story supply-chain posture enrichment (eshu-hq/eshu#12259, parent
-// 0e788b41b2f0). query.NewCoreServeMux wires
+// 0b4b268b930b). query.NewCoreServeMux wires
 // supplyreadmodel.NewPostureEnricher(reader) into the entity handler
 // (serve_router.go), and entity/service_story_seam.go calls
 // PostureEnricher.ForService from BuildServiceStoryEnvelope, so

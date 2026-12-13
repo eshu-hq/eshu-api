@@ -281,9 +281,9 @@ are green at the pin; the latter asserts `attached` on the story. Grant
 before deploy: without the row the services boot probe files the role
 incompatible and the lane serves the local 503.
 
-## Re-census at parent 0e788b41b2f0 (supply-chain posture)
+## Re-census at parent 0b4b268b930b (supply-chain posture)
 
-Taken against parent `v0.0.0-20261213103015-0e788b41b2f0` (`go/coreserve`
+Taken against parent `v0.0.0-20261213134043-0b4b268b930b` (`go/coreserve`
 v0.9.20, eshu-hq/eshu#12259). `serve_router.go` wires
 `supplyreadmodel.NewPostureEnricher(reader)` into `entity.Handler`, and
 `entity/service_story_seam.go` calls `PostureEnricher.ForService` from
