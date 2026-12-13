@@ -7,7 +7,7 @@ require (
 	github.com/eshu-hq/eshu/go/apilib v0.5.0
 	github.com/eshu-hq/eshu/go/coreserve v0.9.20
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/neo4j/neo4j-go-driver/v5 v5.28.6
+	github.com/neo4j/neo4j-go-driver/v5 v5.28.7
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.74.0
 	github.com/russellhaering/goxmldsig v1.6.1
