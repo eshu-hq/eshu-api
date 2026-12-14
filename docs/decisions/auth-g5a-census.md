@@ -124,24 +124,24 @@ ported column for column into `authG5aIdentityLoginGrants`
 | `identity_local_auth_attempts` | user_id, failed_attempts, locked_until, last_failed_at, updated_at | the same 5 | failed_attempts, locked_until, last_failed_at, updated_at |
 | `identity_mfa_factors` | factor_id, user_id, factor_kind, status, revoked_at, created_at, secret_credential_handle | the 10 columns of `insertLocalIdentityTOTPFactorQuery` | status, verified_at, last_used_at |
 | `identity_mfa_recovery_codes` | user_id, recovery_code_hash, status, used_at, revoked_at | | status, used_at |
-| `identity_bootstrap_credentials` | tenant_id, workspace_id, subject_id_hash, consumed_at | | sealed_credential, consumed_at |
+| `identity_bootstrap_credentials` | tenant_id, workspace_id, subject_id_hash, consumed_at, sealed_credential, setup_completed_at | | sealed_credential, consumed_at, setup_completed_at |
 | `identity_break_glass_windows` | break_glass_code_hash, expires_at, enabled_at, status, disabled_at, used_at, tenant_id, workspace_id, subject_id_hash, policy_revision_hash | | used_at, updated_at |
 | `browser_sessions` | session_hash plus the 24 upsert SET columns | all 26 | the 24 SET columns |
 | `workspaces` | tenant_id, workspace_id, status, tombstoned_at, policy_revision_hash | | |
 | `tenants` | tenant_id, status, tombstoned_at | | |
 | `identity_sign_in_policies` | the 10 G4 columns | | |
 
-205 column privileges (114 SELECT, 52 INSERT, 39 UPDATE) on 26 column
+208 column privileges (116 SELECT, 52 INSERT, 40 UPDATE) on 26 column
 GRANT lines, plus one table-level grant: `DELETE` on
 `identity_local_auth_attempts` (a successful login clears the lockout
 row; PostgreSQL has no column-level DELETE). The ruling's rule change
 makes this the one table-level DELETE in the auth roles.
 
 `TestFixture_AuthG5aNegativeGrants` proves the role holds exactly these
-205 column privileges and only that one table-level privilege, every
+208 column privileges and only that one table-level privilege, every
 census SELECT column is readable, and these are refused with 42501:
-SELECT on `sealed_credential` and `key_id` (the login blanks the envelope
-but never reads it) and `password_parameters_hash`; any write on
+SELECT on `key_id` and `username_hash`, any bootstrap write beyond the
+consume columns, and SELECT on `password_parameters_hash`; any write on
 `identity_users`, `identity_roles`, `identity_tenant_memberships`,
 `identity_membership_roles`, `identity_invitations`, the role grants, the
 sign-in policy, tenants and workspaces; anything on
@@ -296,6 +296,55 @@ library in tests; `go.mod` and `go.sum` are untouched.
 | `cmd/eshu-api/auth_g5a_boot_test.go`, `auth_g5a_audit_test.go` | every `lanes / test` and `race` run |
 | `cmd/eshu-api/auth_g5a_fixture_test.go` (`Differential`, `StoreDown`), `auth_g5a_fixture_grants_test.go` (`NegativeGrants`), `auth_g5a_fixture_lifecycle_test.go` (`ReadYourWrites`, `TOTPBeginConfirmSameDEK`, `LoginConsumesBootstrapEnvelope`), `auth_g5a_fixture_stall_test.go` (`AuditSurvivesExpiredRequest`), `auth_g5a_contention_test.go` (`LockoutAcrossReplicas`) | the `auth-g5a-fixtures` job, the pinned PostgreSQL 18.7 under `-race`, fails on any skip |
 | `auth_g5a_contention_test.go` (`Contention`) | the same job, its own plain step |
+
+### Amended at coreserve v0.9.22 (core #12776 setup seal)
+
+The first-login consume statement (core `consumeBootstrapCredentialQuery`)
+now also seals the wizard and refuses an already-blanked envelope:
+
+```sql
+UPDATE identity_bootstrap_credentials
+SET sealed_credential = '',
+    consumed_at = $4,
+    setup_completed_at = COALESCE(setup_completed_at, $4)
+WHERE tenant_id = $1
+  AND workspace_id = $2
+  AND subject_id_hash = $3
+  AND consumed_at IS NULL
+  AND sealed_credential <> ''
+```
+
+PostgreSQL checks SELECT on every column an UPDATE reads, in the WHERE
+clause and in SET expressions, so the role now needs `UPDATE
+(setup_completed_at)`, `SELECT (setup_completed_at)` for the `COALESCE`,
+and `SELECT (sealed_credential)` for the `<> ''` predicate. Each is
+required on its own: on PostgreSQL 18 with core migrations through 500b,
+revoking any one of the three fails the statement with 42501, and every
+local login (bootstrap subject or not) runs it. Before the grants, the
+G5a lane failed `TestFixture_AuthG5aReadYourWrites`,
+`TestFixture_AuthG5aTOTPBeginConfirmSameDEK`, and
+`TestFixture_AuthG5aLoginConsumesBootstrapEnvelope` with dest 401 against
+a reference 200.
+
+**Narrowed boundary.** The earlier rule "the login blanks the envelope but
+never reads it" no longer holds: the identity_login role can now read the
+sealed bootstrap ciphertext, and the login lane also holds the DEK for
+TOTP. `key_id` stays ungranted. The grant is forced by the upstream
+predicate, not chosen here; a core change that tests the blanked state
+without naming `sealed_credential` (tracked in `eshu-hq/eshu#12822`, using
+a stored generated `envelope_present` column) will allow revoking
+`SELECT (sealed_credential)` again in a follow-up sync. Accepted with
+conditions by arbiter review.
+
+**Grant before deploy (ops-qa):**
+
+```sql
+GRANT UPDATE (setup_completed_at) ON identity_bootstrap_credentials TO eshu_api_authlib_identity_login;
+GRANT SELECT (sealed_credential, setup_completed_at) ON identity_bootstrap_credentials TO eshu_api_authlib_identity_login;
+```
+
+The deploy repo census script `auth_g5a_identity_login_census.py` must
+gain the same three privileges.
 
 ## Upgrade trap
 

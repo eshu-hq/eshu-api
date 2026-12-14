@@ -20,9 +20,10 @@ import (
 // authG5Seam.
 func authG5SeamSites() map[string][]string {
 	return map[string][]string{
-		"setupMutationRoutes": setupMutationRoutes,
-		"d8GatedRoutes":       d8GatedRoutes,
-		"d8PublicRoutes":      d8PublicRoutes,
+		"setupMutationRoutes":      setupMutationRoutes,
+		"setupAuthenticatedRoutes": setupAuthenticatedRoutes,
+		"d8GatedRoutes":            d8GatedRoutes,
+		"d8PublicRoutes":           d8PublicRoutes,
 	}
 }
 

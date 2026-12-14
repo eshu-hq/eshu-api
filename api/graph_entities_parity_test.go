@@ -42,10 +42,10 @@ func graphEntitiesParityCases() []graphEntitiesParityCase {
 		{"search no match", graphEntitiesPath + "?kind=repositories&q=nomatch"},
 		{"limit 1 truncates", graphEntitiesPath + "?kind=services&limit=1&offset=0"},
 		{"offset 1 page", graphEntitiesPath + "?kind=services&limit=2&offset=1"},
-		{"limit 0 fallback", graphEntitiesPath + "?kind=services&limit=0"},
-		{"limit negative fallback", graphEntitiesPath + "?kind=services&limit=-5"},
-		{"limit 999 clamp", graphEntitiesPath + "?kind=services&limit=999"},
-		{"limit non-int fallback", graphEntitiesPath + "?kind=services&limit=abc"},
+		{"limit 0 rejected", graphEntitiesPath + "?kind=services&limit=0"},
+		{"limit negative rejected", graphEntitiesPath + "?kind=services&limit=-5"},
+		{"limit 999 rejected", graphEntitiesPath + "?kind=services&limit=999"},
+		{"limit non-int rejected", graphEntitiesPath + "?kind=services&limit=abc"},
 		{"offset negative clamp", graphEntitiesPath + "?kind=services&offset=-5"},
 		{"offset non-int clamp", graphEntitiesPath + "?kind=services&offset=abc"},
 		{"invalid kind 400", graphEntitiesPath + "?kind=bogus"},
@@ -155,8 +155,11 @@ func TestGraphEntitiesParityStatusClasses(t *testing.T) {
 		want   string
 	}{
 		{graphEntitiesPath + "?kind=services&limit=1", http.StatusOK, `"truncated":true`},
-		{graphEntitiesPath + "?kind=services&limit=999&offset=-5", http.StatusOK, `"limit":200`},
-		{graphEntitiesPath + "?kind=services&limit=abc", http.StatusOK, `"limit":50`},
+		// Core v0.9.22 rejects an out-of-range or non-integer limit
+		// instead of clamping it.
+		{graphEntitiesPath + "?kind=services&limit=999&offset=-5", http.StatusBadRequest, `limit must be an integer in [1, 200]`},
+		{graphEntitiesPath + "?kind=services&limit=abc", http.StatusBadRequest, `limit must be an integer in [1, 200]`},
+		{graphEntitiesPath + "?kind=services&limit=200", http.StatusOK, `"limit":200`},
 		{graphEntitiesPath + "?kind=bogus", http.StatusBadRequest, `unsupported kind`},
 		{graphEntitiesPath + "/", http.StatusNotFound, `404 page not found`},
 	} {

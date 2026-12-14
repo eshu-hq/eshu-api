@@ -17,9 +17,9 @@ import (
 
 const (
 	pinnedParentMod     = "github.com/eshu-hq/eshu/go"
-	pinnedParentVersion = "v0.0.0-20261213134043-0b4b268b930b"
+	pinnedParentVersion = "v0.0.0-20261214032247-40e6120c7afb"
 	pinnedCoreServeMod  = "github.com/eshu-hq/eshu/go/coreserve"
-	pinnedCoreServeVer  = "v0.9.20"
+	pinnedCoreServeVer  = "v0.9.22"
 )
 
 func TestGrants_CoreServiceCatalogFilesPinned(t *testing.T) {
@@ -29,13 +29,13 @@ func TestGrants_CoreServiceCatalogFilesPinned(t *testing.T) {
 	_ = goListMod(t, pinnedCoreServeMod, pinnedCoreServeVer)
 
 	pins := map[string]string{
-		"internal/query/service/catalog.go":                              "77d44b9c4776ee830350dfd7c958a6f5a6a3e1acf09ee247bf45efb52595cc93",
+		"internal/query/service/catalog.go":                              "e24d32aa48e09a28cba34d0b26f85b982945c349cdd130367e863a1b96e3d85d",
 		"internal/query/service/catalog_correlations.go":                 "36358f0c482cf28af6cb836c7e0cb4a3957b30283cbdba3839007efa925f17cc",
 		"internal/query/service/catalog_evidence_summary.go":             "954407ff23f976c2ab071398ac9463e982c89045e54f84571b88f1669af0bf1f",
 		"internal/query/service/catalog_correlation_read_admission.go":   "b9bc3682a2d396593fc5d6075f038c402ed778f97f292206411303ad37145a0e",
-		"internal/query/content_reader_repository_catalog.go":            "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+		"internal/query/content_reader_repository_catalog.go":            "fb0e26b878a95f247b8574344b5d8bb7f0558d58b63942bb268054161a67ac4e",
 		"internal/query/selector/selector.go":                            "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
-		"internal/query/serve_router.go":                                 "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+		"internal/query/serve_router.go":                                 "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 		"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 		"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 		"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",

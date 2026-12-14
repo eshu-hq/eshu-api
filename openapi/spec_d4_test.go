@@ -134,8 +134,11 @@ func TestSpec_ServesD4Families(t *testing.T) {
 }
 
 // TestSpec_D4DisclosedOmissions pins the documented spec gaps so they
-// cannot silently widen: the admission-decisions 501 (dangling core
-// $ref). The drift, supply-chain impact, and services packets that
+// cannot silently widen. The admission-decisions 501 left this list at
+// the coreserve v0.9.22 sync: core now refs the defined NotImplemented
+// response, so the entry serves it and it must resolve to exactly that
+// ref (a return of the undefined UnsupportedCapability ref fails here
+// and in TestSpec_LocalRefsResolve). The drift, supply-chain impact, and services packets that
 // shared the investigations file left this list in the full-surface
 // lane: every investigations key is served now (see
 // TestSpec_ServesDriftWave, TestSpec_ServesW5Waves).
@@ -148,17 +151,17 @@ func TestSpec_D4DisclosedOmissions(t *testing.T) {
 		t.Errorf("served spec carries the mux-health entry, want it core-side only (dest serves its own probe shape)")
 	}
 
-	// The admission-decisions entry serves without the dangling 501:
-	// every served response $ref must resolve (also covered by
-	// TestSpec_LocalRefsResolve), so assert the entry's 501 is absent
-	// rather than dangling.
+	// The admission-decisions entry serves core's 501, and only as the
+	// defined NotImplemented response (every served response $ref must
+	// resolve; also covered by TestSpec_LocalRefsResolve).
 	item, ok := served["/api/v0/evidence/admission-decisions"].(map[string]any)
 	if !ok {
 		t.Fatalf("served spec lacks the admission-decisions key")
 	}
 	get, _ := item["get"].(map[string]any)
 	responses, _ := get["responses"].(map[string]any)
-	if _, ok := responses["501"]; ok {
-		t.Errorf("admission-decisions serves a 501, want it omitted until core defines the response")
+	notImpl, _ := responses["501"].(map[string]any)
+	if ref, _ := notImpl["$ref"].(string); ref != "#/components/responses/NotImplemented" || len(notImpl) != 1 {
+		t.Errorf("admission-decisions 501 = %v, want exactly the NotImplemented $ref core defines", responses["501"])
 	}
 }

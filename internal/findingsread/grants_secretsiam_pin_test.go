@@ -28,16 +28,16 @@ import (
 // proof (cmd/eshu-api TestFindingsReaderLive) is the second guard.
 var pinnedSecretsIAMSources = map[string]string{
 	"internal/query/secrets/authz.go":                                "20c18a52e03e2b913b6fe2da5659358ed8b747c0c5ff1f476457215d57b96044",
-	"internal/query/secrets/doc.go":                                  "8412e0d8d036182e4153a3c30e8d9f1c21436f841d9841faa22e7146f3ed9675",
+	"internal/query/secrets/doc.go":                                  "bde3769f54056f1521630d77211c0d162dcd2e20753fba77df609523ea4bdc84",
 	"internal/query/secrets/grant_posture.go":                        "58ba6913cdc6b7bffdb42826813397c490e36b2c6e862a3083241b8ee8e7789f",
-	"internal/query/secrets/handler.go":                              "36fafb9e9470fb2295ad4e178592df53317fcf2dfcdf5872544d74a55f9b7d6b",
+	"internal/query/secrets/handler.go":                              "12d8d68c32b08fd492b4a5f4ca87b7ea1c4bb02a9af82ddbf330e873596a8dca",
 	"internal/query/secrets/handler_tracing.go":                      "1415d6eeb72dbe04a800a8c00dee9b1fbcddb6df3fd34b902bf13a9a8ca6bcd8",
-	"internal/query/secrets/posture_handlers.go":                     "5c22311a6630bd93211d50e0ba6262f23019213fdd11612c1b761df3d3dcbe56",
+	"internal/query/secrets/posture_handlers.go":                     "dd755c6b15b527a4dfebd21f1fb801a17db1b177e75929e9ee3d0a365876544a",
 	"internal/query/secrets/posture_stores.go":                       "57af805411730463cd3bfdaf11447310852c8037b484f579e03ef5a0ea91e099",
 	"internal/query/secrets/read_admission.go":                       "d855e842e0ff3f710ae4f6e19b60f4aa058b25e2412fbb5644c4daaf19e6f897",
 	"internal/query/secrets/summary.go":                              "5f753e165774f06fa397fa652f872fbe386549013bf3cc2129c0db644a6bf0b0",
 	"internal/query/secrets/trust_chain.go":                          "90b59a79a6459724d27cf71fdcad13cd975fc12e9d9102cae85d92aec58841c1",
-	"internal/query/serve_router.go":                                 "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/serve_router.go":                                 "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/storage/postgres/adapters.go":                          "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -56,8 +56,8 @@ const pinnedSecretsIAMDir = "internal/query/secrets"
 // the version assertions make every bump fail here by name, so
 // re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
-	pinnedCoreserveVersion = "v0.9.20"
+	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedCoreserveVersion = "v0.9.22"
 )
 
 // linkedCoreModule returns the linked core module directory after

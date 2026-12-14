@@ -22,8 +22,8 @@ package auth
 //
 // Provenance: each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/auth/admin_provider_configs.go
-// at commit 99381691b1ac49254e813e5a013cfb654d432491 (sha256
-// afa45de81720f466b8b9f66949605564be21e9efa8ddb8c62e71600b127824ef).
+// at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
+// b5944a34415f19b453a9ffe1b622f97f42b4c0c3dfe0b22790f3d5b54f17b550).
 // Core ships reads and mutations in one file, so no whole-file
 // byte-identical port can serve mutations only; this subset keeps the
 // line-verbatim property instead, gated by scripts/check-parity.sh,
@@ -33,7 +33,7 @@ const AdminProviderConfigMutations = `
       "post": {
         "tags": ["auth"],
         "summary": "Revert a provider config to a prior revision",
-        "description": "All-scopes admin route. Activates a prior revision, restoring its sealed secret automatically (no secret is transmitted or re-entered). Idempotent: reverting to the already-active revision is a safe no-op. Emits a governance audit event.",
+        "description": "All-scopes admin route. Activates a prior revision, restoring its sealed secret automatically (no secret is transmitted or re-entered). Idempotent: reverting to the already-active revision is a safe no-op. Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "revertAdminProviderConfig",
         "x-scoped-token-support": true,
         "parameters": [{"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}}],
@@ -43,6 +43,7 @@ const AdminProviderConfigMutations = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["revision_id"],
                 "properties": {"revision_id": {"type": "string"}}
               }
@@ -86,6 +87,7 @@ const AdminProviderConfigMutations = `
           "400": {"description": "The provider cannot be enabled: either the connection test did not pass, or the stored configuration is missing a field required to resolve the provider for login."},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"description": "The provider config's active revision changed since it was tested; run test-connection again and retry enable."},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
@@ -130,11 +132,13 @@ const AdminProviderConfigMutations = `
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "description": "Connection test result emitted by the provider config test-connection handler.",
                   "properties": {
-                    "provider_config_id": {"type": "string"},
-                    "ok": {"type": "boolean"},
-                    "detail": {"type": "string"}
-                  }
+                    "provider_config_id": {"type": "string", "description": "Tested provider config id echoed by the test-connection handler."},
+                    "ok": {"type": "boolean", "description": "Whether the connection test passed, per the test-connection handler."},
+                    "detail": {"type": "string", "description": "Test detail reported by the test-connection handler."}
+                  },
+                  "required": ["provider_config_id", "ok", "detail"]
                 }
               }
             }

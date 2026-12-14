@@ -99,9 +99,10 @@ func (s *Server) serveSetupStateRouted(w http.ResponseWriter, r *http.Request) {
 // permanent local 503 backend_unavailable with never a Retry-After,
 // never the seal keys, and never a Cache-Control: an error must
 // never surface as the seal shape. A successful read — true OR
-// false — answers the 200 setupStateBody (needs_setup plus the
-// server bootstrap_mode echo, verbatim) via the existing writeJSON
-// (both Accept shapes match the legacy lane automatically), with NO
+// false — answers the 200 setupStateBody (needs_setup, the server
+// bootstrap_mode echo verbatim, and the derived claim_mode) via the
+// existing writeJSON (both Accept shapes match the legacy lane
+// automatically), with NO
 // Cache-Control on the 200 either: the seal must not be cached.
 //
 // Dest synthesizes no Location and no Set-Cookie here; the lane
@@ -144,5 +145,6 @@ func (s *Server) serveSetupStateLocal(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, setupStateBody{
 		NeedsSetup:    needed,
 		BootstrapMode: s.bootstrapMode,
+		ClaimMode:     s.setupClaimMode(needed),
 	})
 }

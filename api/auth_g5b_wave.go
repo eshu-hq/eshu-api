@@ -5,8 +5,8 @@ package api
 
 import "net/http"
 
-// Auth-G5b L1 (eshu-hq/eshu-api#582, G5 ruling sections 1 and 10): the ten
-// operator and first-run routes switch on the SINGLE G1-G7 compute flag
+// Auth-G5b L1 (eshu-hq/eshu-api#582, G5 ruling sections 1 and 10): the
+// eleven operator and first-run routes switch on the SINGLE G1-G7 compute flag
 // (AuthComputeEnvVar) through the G5 seam (api/auth_g5_seam.go) at the
 // three loops they register in (api/router_auth.go):
 //
@@ -20,6 +20,10 @@ import "net/http"
 //   - the d8 public loop: #356 POST .../invitations/accept, exact path only;
 //   - the setup loop: #367 POST /api/v0/auth/setup/claim, #366 .../admin,
 //     and #368 .../mfa, public, each with its slash twin.
+//   - the authenticated setup loop: POST /api/v0/auth/setup/complete
+//     (core #12776 wizard step 4, added at coreserve v0.9.22) behind
+//     requireAuthGate, with its slash twin. Flag ON the library's core
+//     SetupHandler requires an all-scope session (403 otherwise).
 //
 // Flag OFF every spelling keeps its legacy lane byte for byte. Flag ON with
 // the G5b library mux (cmd/eshu-api/auth_g5b_boot.go, over the
@@ -32,14 +36,15 @@ import "net/http"
 // recovery codes and session). Flag ON without the mux: the G1 local 503,
 // never the relay.
 //
-// Only these ten patterns reach the G5b library
+// Only these eleven patterns reach the G5b library
 // (TestAuthG5bFlagOnMountsNoOtherRoute), and no pattern is in two waves
 // (TestAuthG5NoRouteInTwoWaves).
 
-// registerAuthG5bWave registers nothing: the ten G5b patterns are entries
-// of the setup, d8 gated, and d8 public tables, whose loops already
-// register them (and their twins), and a second registration would panic.
-// The wave rides those loops through authG5Seam instead.
+// registerAuthG5bWave registers nothing: the eleven G5b patterns are
+// entries of the setup, authenticated setup, d8 gated, and d8 public
+// tables, whose loops already register them (and their twins), and a
+// second registration would panic. The wave rides those loops through
+// authG5Seam instead.
 func (s *Server) registerAuthG5bWave(*http.ServeMux) {}
 
 // authG5bRouteTable is the wave's route-table probe hook for
@@ -60,6 +65,7 @@ var authG5bRoutes = []string{
 	setupClaimRoute,
 	setupAdminRoute,
 	setupMFARoute,
+	setupCompleteRoute,
 }
 
 // AuthG5bRoutes returns the G5b route patterns, the single source of

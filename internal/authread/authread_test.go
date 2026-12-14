@@ -29,8 +29,13 @@ import (
 // (id, kind) pair: ssoMode switches Scan to that shape and ssoVal
 // is the canned flag.
 type fakeAuthRows struct {
-	ids     []string
-	kinds   []string
+	ids   []string
+	kinds []string
+	// labels and presets are the optional display_label and
+	// brand_preset columns (core #12774); a missing entry scans as the
+	// COALESCE'd empty string.
+	labels  []string
+	presets []string
 	pos     int
 	scanErr error
 	rowsErr error
@@ -61,14 +66,30 @@ func (r *fakeAuthRows) Scan(dest ...any) error {
 		*flag = r.ssoVal
 		return nil
 	}
-	id, ok1 := dest[0].(*string)
-	kind, ok2 := dest[1].(*string)
-	if !ok1 || !ok2 {
-		return errors.New("authread: fake scan wants (*string, *string)")
+	if len(dest) != 4 {
+		return errors.New("authread: fake scan wants (id, kind, display_label, brand_preset)")
 	}
-	*id = r.ids[r.pos-1]
-	*kind = r.kinds[r.pos-1]
+	cols := make([]*string, len(dest))
+	for i, d := range dest {
+		col, ok := d.(*string)
+		if !ok {
+			return errors.New("authread: fake scan wants four *string columns")
+		}
+		cols[i] = col
+	}
+	*cols[0] = r.ids[r.pos-1]
+	*cols[1] = r.kinds[r.pos-1]
+	*cols[2] = fakeColumn(r.labels, r.pos-1)
+	*cols[3] = fakeColumn(r.presets, r.pos-1)
 	return nil
+}
+
+// fakeColumn returns values[i], or "" (the COALESCE'd NULL) past its end.
+func fakeColumn(values []string, i int) string {
+	if i < len(values) {
+		return values[i]
+	}
+	return ""
 }
 
 func (r *fakeAuthRows) Err() error { return r.rowsErr }
@@ -145,8 +166,8 @@ func TestStore_ProjectsThreeKindsSkipsUnknown(t *testing.T) {
 			t.Fatalf("provider %q = %+v, want label/kind/hint %v", item.ProviderConfigID, item, exp)
 		}
 	}
-	if len(pool.args) != 1 || pool.args[0] != "tenant_a" {
-		t.Fatalf("query args = %v, want exactly [tenant_a] (tenant-scoped)", pool.args)
+	if len(pool.args) != 3 || pool.args[0] != "tenant_a" || pool.args[1] != 501 || pool.args[2] != 0 {
+		t.Fatalf("query args = %v, want exactly [tenant_a 501 0] (tenant-scoped core first page)", pool.args)
 	}
 	spans := rec.Snapshot()
 	if len(spans) != 1 || spans[0].System != storespans.StoreSystemPostgreSQL || spans[0].Operation != storespans.StoreOpRead {
@@ -154,9 +175,10 @@ func TestStore_ProjectsThreeKindsSkipsUnknown(t *testing.T) {
 	}
 }
 
-// TestStore_QueryShapePinsGuardrails pins the SQL guardrails: one
-// tenant bind marker, the active-and-not-tombstoned filter, and the
-// 200-row cap.
+// TestStore_QueryShapePinsGuardrails pins the SQL guardrails: the
+// tenant as the first of exactly three bind markers (tenant, page
+// limit, page offset), the active-and-not-tombstoned filter, and the
+// core v0.9.22 LIMIT/OFFSET page.
 func TestStore_QueryShapePinsGuardrails(t *testing.T) {
 	t.Parallel()
 
@@ -165,14 +187,14 @@ func TestStore_QueryShapePinsGuardrails(t *testing.T) {
 		"tenant_id = $1",
 		"status = 'active'",
 		"tombstoned_at IS NULL",
-		"LIMIT 200",
+		"LIMIT $2 OFFSET $3",
 	} {
 		if !strings.Contains(listActiveProvidersQuery, clause) {
 			t.Fatalf("store SQL missing %q:\n%s", clause, listActiveProvidersQuery)
 		}
 	}
-	if got := strings.Count(listActiveProvidersQuery, "$"); got != 1 {
-		t.Fatalf("store SQL has %d bind markers, want exactly 1 (tenant only)", got)
+	if got := strings.Count(listActiveProvidersQuery, "$"); got != 3 {
+		t.Fatalf("store SQL has %d bind markers, want exactly 3 (tenant, limit, offset)", got)
 	}
 }
 
@@ -310,17 +332,18 @@ func TestStore_LiveScratchProvesReadPath(t *testing.T) {
 	if _, err := scratchPool.Exec(ctx, `CREATE TABLE identity_provider_configs (
     provider_config_id TEXT PRIMARY KEY, provider_kind TEXT NOT NULL,
     tenant_id TEXT NOT NULL, status TEXT NOT NULL,
-    tombstoned_at TIMESTAMPTZ NULL)`); err != nil {
+    tombstoned_at TIMESTAMPTZ NULL, display_label TEXT NULL,
+    brand_preset TEXT NULL)`); err != nil {
 		t.Fatalf("create identity_provider_configs: %v", err)
 	}
 	if _, err := scratchPool.Exec(ctx, `INSERT INTO identity_provider_configs
-    (provider_config_id, provider_kind, tenant_id, status, tombstoned_at)
+    (provider_config_id, provider_kind, tenant_id, status, tombstoned_at, display_label, brand_preset)
     VALUES
-    ('live-oidc', 'external_oidc', 'live_t', 'active', NULL),
-    ('live-saml', 'external_saml', 'live_t', 'active', NULL),
-    ('live-off', 'external_oidc', 'live_t', 'disabled', NULL),
-    ('live-tomb', 'external_oidc', 'live_t', 'active', now()),
-    ('live-other', 'external_oidc', 'other_t', 'active', NULL)`); err != nil {
+    ('live-oidc', 'external_oidc', 'live_t', 'active', NULL, 'Acme SSO', 'okta'),
+    ('live-saml', 'external_saml', 'live_t', 'active', NULL, NULL, NULL),
+    ('live-off', 'external_oidc', 'live_t', 'disabled', NULL, NULL, NULL),
+    ('live-tomb', 'external_oidc', 'live_t', 'active', now(), NULL, NULL),
+    ('live-other', 'external_oidc', 'other_t', 'active', NULL, NULL, NULL)`); err != nil {
 		t.Fatalf("seed identity_provider_configs: %v", err)
 	}
 
@@ -335,5 +358,13 @@ func TestStore_LiveScratchProvesReadPath(t *testing.T) {
 	}
 	if len(items) != 2 || items[0].ProviderConfigID != "live-oidc" || items[1].ProviderConfigID != "live-saml" {
 		t.Fatalf("live providers = %+v, want [live-oidc live-saml] in kind order", items)
+	}
+	if items[0].DisplayLabel != "Acme SSO" || items[0].IconHint != "okta" ||
+		items[1].DisplayLabel != "Single sign-on (SAML)" || items[1].IconHint != "saml" {
+		t.Fatalf("live branding = %+v, want the stored OIDC branding and the generic SAML defaults", items)
+	}
+	page, truncated, err := store.ListLoginProvidersPage(ctx, "live_t", 1, 0)
+	if err != nil || len(page) != 1 || !truncated || page[0].ProviderConfigID != "live-oidc" {
+		t.Fatalf("live page(1, 0) = %+v truncated %v err %v, want [live-oidc] truncated", page, truncated, err)
 	}
 }

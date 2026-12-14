@@ -35,17 +35,17 @@ import (
 // in the linked core version invalidates this test for re-census.
 
 var semanticConsultedFiles = map[string]string{
-	"internal/query/semantic_evidence.go":                                                              "66d3583f8e9840dccac46698964ec0167d5121859078d2ca2657b7c2bca56125",
+	"internal/query/semantic_evidence.go":                                                              "57baa20f6fbf43a36d14a4c979bc3f63affe10aaf7f64cee766febd08cdd8d42",
 	"internal/query/semantic_evidence_read_admission.go":                                               "c5f4560e5ad2e283f7f59f9ee4f050d821f41f98fc963dd84bac19b103dd700e",
 	"internal/query/semantic_evidence_read_model.go":                                                   "f0886e09c82391b800a81104f0d415b9a6e277a6959072afc5826fae656a4844",
-	"internal/query/documentation.go":                                                                  "af429e040826ab69dc34e4c32ce899f937e50fa6c12d78837d96b33bf0ed445b",
+	"internal/query/documentation.go":                                                                  "1db17323b20fba8e9168599a6715feac0d4124b4ca9dc1730bac5cef14d19861",
 	"internal/query/documentation_authz.go":                                                            "83e2aab448d5eec4804c0a2bd5d763f3327dab854f1f4bf820927a5d7ab2f591",
-	"internal/query/documentation_facts.go":                                                            "9d0981ca47cb1d4811bf0621021ca08e05f4a621b20cf5db89759e8730a5fef3",
+	"internal/query/documentation_facts.go":                                                            "37edd1d7ec0dbeefe2ee59ca375685472e1a5dcc2bd6a15490b1e26eec8eb224",
 	"internal/query/documentation_payload_helpers.go":                                                  "e9608dbad888f368f2269cb54e8dbd8b21b9c44574c3c9f9d03e17bf4ca98a22",
 	"internal/query/documentation_read_model.go":                                                       "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
-	"internal/query/documentation_target_read_model.go":                                                "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
-	"internal/query/content_reader.go":                                                                 "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
-	"internal/query/serve_router.go":                                                                   "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/documentation_target_read_model.go":                                                "94741f419806ed5442b311432e8042e2fb6ae27d6e0b06a6c3c7530f1712d2c6",
+	"internal/query/content_reader.go":                                                                 "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
+	"internal/query/serve_router.go":                                                                   "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/query/source_acl_state.go":                                                               "e3fa0d94a8908d41bea8a59d9854025801d13a54b3739885e2d9c1e55728cf3b",
 	"internal/query/source_acl_disclosure.go":                                                          "28d9e6bb10cbc8d83b7e5784a97bd6895b92dd192b2bb2541b4bd2bde05f5d1e",
 	"internal/storage/postgres/adapters.go":                                                            "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",

@@ -23,6 +23,18 @@ const (
 	setupMFARoute   = "POST /api/v0/auth/setup/mfa"
 )
 
+// setupCompleteRoute is wizard step 4 (core #12776): the authenticated
+// owner/all-scope seal that records setup_completed_at. Unlike the four
+// pre-auth routes above it is NOT part of the public carve-out: it
+// registers behind requireAuthGate, and flag ON hands it to the G5b
+// library, whose core SetupHandler requires an all-scope session itself.
+const setupCompleteRoute = "POST /api/v0/auth/setup/complete"
+
+// setupAuthenticatedRoutes lists the authenticated Setup routes: step 4
+// only. Its registration loop seams each entry like setupMutationRoutes,
+// behind requireAuthGate instead of the public carve-out.
+var setupAuthenticatedRoutes = []string{setupCompleteRoute}
+
 // setupMutationRoutes lists the three terminated-writer routes of
 // the Setup family in registration order. The setup-state GET is not
 // listed here: it terminates via the SetupNeeded port (see

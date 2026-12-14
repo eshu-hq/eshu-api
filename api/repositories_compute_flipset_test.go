@@ -25,11 +25,12 @@ var repositoriesL2FlippedPaths = map[string]bool{
 }
 
 // repositoriesL3FlippedPaths are the L3 content-A legs: the
-// flipped by-language, language-inventory, and tree routes,
-// skipped by the routed-forward matrix for the same reason
-// (pinned per leaf instead).
+// flipped by-language, by-language count (core v0.9.22),
+// language-inventory, and tree routes, skipped by the routed-forward
+// matrix for the same reason (pinned per leaf instead).
 var repositoriesL3FlippedPaths = map[string]bool{
 	repositoriesByLanguagePath:        true,
+	repositoriesByLanguageCountPath:   true,
 	repositoriesLanguageInventoryPath: true,
 	repositoriesTreePath:              true,
 }

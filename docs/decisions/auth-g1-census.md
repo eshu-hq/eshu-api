@@ -223,6 +223,38 @@ compute flag and the auth reader pool:
   providers and policy grants are likewise column-level
   (`provider_config_id, provider_kind, tenant_id, status,
   tombstoned_at` and `tenant_id, require_sso`).
+- **Amended at coreserve v0.9.22 (core #12776 setup seal)** — the
+  seal is now `setup_completed_at IS NULL` (core migration 500), the
+  same predicate as core `selectSetupNeededQuery`. A deferred step-3
+  seal consumes the credential while setup stays open for the
+  authenticated step 4, so the earlier `consumed_at IS NULL AND
+  sealed_credential <> ''` predicate would report the wizard closed
+  while core reports it open. The grant becomes
+  `GRANT SELECT (tenant_id, workspace_id, setup_completed_at) ON
+  identity_bootstrap_credentials`. The query no longer references
+  `consumed_at` or `sealed_credential`; an existing role that holds
+  them keeps working and can drop them. The 200 also carries core's
+  `claim_mode` (`generated_credential`, `setup_token`, or `sealed`).
+- **Amended at coreserve v0.9.22 (core #12774 provider branding,
+  bounded pagination)** — core's pre-auth listing now projects the
+  operator-chosen `display_label` and `brand_preset` (core migration
+  499) and re-validates them through `internal/authbrand` before they
+  reach the login page; a stored value that fails the rules falls back
+  to the generic protocol label and icon. It also pages with a
+  `LIMIT limit+1 OFFSET offset` probe through the handler's optional
+  paged-store port, which serves a lower-bound `pagination` block. The
+  lane mirrors both: `internal/authbrand` is a byte-identical copy of
+  the core package (pinned in `scripts/check-parity.sh`),
+  `listActiveProvidersQuery` selects the two columns with core's
+  `LIMIT $2 OFFSET $3`, and `authread.Store` implements
+  `ListLoginProvidersPage` with core's clamps (limit 100 by default,
+  500 at most; offset 0 to 10000). This supersedes the earlier
+  "re-derive the label from `provider_kind`" rule above: an
+  authbrand-valid operator label now reaches the pre-auth surface, as
+  it does in core. **Grant before deploy:** `GRANT SELECT
+  (display_label, brand_preset) ON identity_provider_configs TO
+  eshu_api_auth_read`. Without it the listing fails with SQLSTATE
+  42501 and the lane answers the local 503.
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
   (`api/router_auth.go:51-52`, retargeted same lines to

@@ -645,6 +645,21 @@ boot whenever core-api would:
   G7a and G7b sections below).
 - **`ESHU_GOVERNANCE_*`:** loaded for the hosted-governance posture, the
   way core-api loads it.
+- **`ESHU_DEFAULT_TENANT_ID`:** the tenant pre-auth provider discovery
+  (`GET /api/v0/auth/providers`) lists when a request names no
+  `tenant_id`, the same variable core reads (core #12774, since
+  coreserve v0.9.22). Trimmed; blank means `default`, the tenant the
+  first-admin bootstrap creates. Read once at boot.
+- **`ESHU_SETUP_TOKEN` or `ESHU_SETUP_TOKEN_FILE`:** the optional
+  pre-shared first-run setup token (core #12776, since coreserve
+  v0.9.22). The file variable wins when its trimmed path is non-empty.
+  A configured token must trim to at least 32 characters, and an
+  unreadable file, an empty value, or a short one refuses the boot, as
+  core-api's does; errors never carry the value. A valid token makes
+  `GET /api/v0/auth/setup-state` answer `claim_mode=setup_token` while
+  setup is open, and the library's setup steps accept it as proof. It
+  has no effect once `setup_completed_at` is sealed. Use the same value
+  core-api uses.
 
 On success the boot logs one info line, `library auth wiring built; no
 library route is mounted` (or `library auth wiring built; <waves> routes
@@ -681,7 +696,7 @@ lifecycle routes run on the session write pool (`eshu-hq/eshu-api#569`,
 the G4 section below). With session, audit and identity login set, the
 auth-G5a self-service credential routes run on the identity login pool
 (`eshu-hq/eshu-api#581`, the G5a section below). With session, audit and
-identity write set, the ten auth-G5b operator and first-run routes run on
+identity write set, the eleven auth-G5b operator and first-run routes run on
 the identity write pool (`eshu-hq/eshu-api#582`, the G5b section below).
 With session, audit and admin write set, the six auth-G6a admin identity
 and sign-in-policy write routes run on the admin write pool
@@ -909,9 +924,13 @@ flip is its own change.
   one WARN, `auth-G4 routes are not mounted`, naming every missing
   variable, never a value, and the seven routes.
 - **Grants:** the census (`docs/decisions/auth-g4-census.md`) lists the
-  146 column-level grants the session write role needs: no `DELETE`, no
+  203 column-level grants the session write role needs: no `DELETE`, no
   table-level grant, no read of `token_hash`, nothing on the audit
-  table. The session and audit roles keep their G2 grants.
+  table. The session and audit roles keep their G2 grants. Since
+  coreserve v0.9.22 (core #12783) a GitHub or OIDC session's own token
+  create provisions its durable user, membership and role rows on this
+  pool; the 57 grants that adds (146 before) must be live before an image
+  at or past v0.9.22 rolls out, or those creates answer `500`.
 - **Primary pin:** set the session write DSN on the primary
   (`target_session_attrs=read-write`), like the session DSN, so a cookie
   or token minted on one pool resolves on the other at once.
@@ -1017,10 +1036,13 @@ nothing; the live flip is its own change.
   routes answer the permanent local `503` (`backend_unavailable`,
   `auth compute store is not configured`), never the relay. The boot logs
   one WARN, `auth-G5b routes are not mounted`, naming every missing
-  variable, never a value, and the ten routes.
+  variable, never a value, and the eleven routes.
 - **Grants:** the census (`docs/decisions/auth-g5b-census.md`) lists the
-  332 column-level grants and the one table-level `DELETE` (on
-  `identity_local_auth_attempts`) the identity write role needs. It
+  357 column-level grants and the one table-level `DELETE` (on
+  `identity_local_auth_attempts`) the identity write role needs (332
+  before coreserve v0.9.22; the new ones cover the setup seal, the setup
+  step 2 owner rename, and the bootstrap authorization catalog, and must
+  be granted before an image at or past v0.9.22 rolls out). It
   writes password hashes and MFA handles but can read none of them, and
   holds nothing on the audit table or the token table.
 - **Primary pin:** set the identity write DSN on the primary
@@ -1029,7 +1051,7 @@ nothing; the live flip is its own change.
   once.
 
 **Upgrade trap:** with the flag on and no identity write DSN, an image at
-or past this change turns these ten routes
+or past this change turns these eleven routes
 into permanent `503`s: first-run setup, invitations, and the admin
 password reset, MFA reset and disable stop working. The identity write
 role, its secret, and its DSN must be live before such an image rolls to

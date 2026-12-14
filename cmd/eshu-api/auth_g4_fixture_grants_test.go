@@ -19,7 +19,7 @@ import (
 var authG4GrantLine = regexp.MustCompile(`GRANT (INSERT|UPDATE|SELECT) \(([^)]*)\)\s+ON (\w+) TO`)
 
 // TestFixture_AuthG4NegativeGrants pins least privilege on the
-// session_write role. The role holds exactly the 146 census column
+// session_write role. The role holds exactly the 203 census column
 // privileges (every one live, none extra, no table-level grant), every
 // census SELECT column is readable, and every statement outside the census
 // is refused with 42501: any DELETE or TRUNCATE, SELECT on
@@ -35,8 +35,8 @@ func TestFixture_AuthG4NegativeGrants(t *testing.T) {
 		t.Fatalf("role oid: %v", err)
 	}
 	grants := authG4GrantLine.FindAllStringSubmatch(authG4SessionWriteGrants, -1)
-	if len(grants) != 12 {
-		t.Fatalf("census grant lines = %d, want 12", len(grants))
+	if len(grants) != 20 {
+		t.Fatalf("census grant lines = %d, want 20", len(grants))
 	}
 	census := 0
 	for _, g := range grants {
@@ -98,13 +98,24 @@ WHERE x.grantee = $1`, roleOID).Scan(&tableACL); err != nil {
 		"SELECT event_id FROM governance_audit_events",
 		"UPDATE identity_users SET status = 'disabled'",
 		"SELECT * FROM identity_local_credentials",
+		"SELECT password_hash FROM identity_local_credentials",
+		"INSERT INTO identity_local_credentials (user_id) VALUES ('x')",
+		"UPDATE identity_users SET subject_id_hash = 'x'",
+		"DELETE FROM identity_users",
+		"DELETE FROM identity_membership_roles",
+		"DELETE FROM identity_tenant_memberships",
+		"UPDATE identity_membership_roles SET role_id = 'x'",
+		"UPDATE identity_tenant_memberships SET status = 'disabled'",
+		"INSERT INTO identity_roles (tenant_id) VALUES ('x')",
+		"SELECT role_key_hash FROM identity_roles",
 		"SELECT secret_credential_handle FROM identity_mfa_factors",
 		"SELECT sealed_secret FROM identity_provider_config_revisions",
 		"SELECT credential_handle FROM identity_provider_configs",
 		"SELECT * FROM identity_bootstrap_credentials",
 		"SELECT invite_code_hash FROM identity_invitations",
 		"INSERT INTO workspaces (tenant_id) VALUES ('x')",
-		"SELECT tenant_id FROM identity_membership_roles",
+		"SELECT created_at FROM identity_membership_roles",
+		"SELECT membership_source FROM identity_tenant_memberships",
 	} {
 		_, err := db.ExecContext(ctx, stmt)
 		var pgErr *pgconn.PgError

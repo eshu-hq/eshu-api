@@ -108,8 +108,9 @@ type ssoGateReader interface {
 // PG-backed store through the pinned coreserve handler with zero
 // core contact.
 //
-// The lane first consults the per-tenant SSO gate (empty tenant
-// skips the check — core parity, the library zero default — and a
+// The lane first consults the per-tenant SSO gate on the resolved
+// tenant (an empty tenant_id resolves to the default tenant, core
+// parity at #12774 — see auth_providers_default_tenant.go — and a
 // missing policy row reads as require_sso=false, the core no-row
 // default): require_sso=true closes to the permanent local 503
 // backend_unavailable with never a Retry-After and never a
@@ -156,29 +157,36 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 			"eshu-api: auth compute store is not configured")
 		return
 	}
-	if tenant := strings.TrimSpace(r.URL.Query().Get("tenant_id")); tenant != "" {
-		gate, ok := store.(ssoGateReader)
-		if !ok {
-			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
-			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-				"eshu-api: auth compute store cannot answer the sign-in gate")
-			return
-		}
-		requireSSO, err := gate.GetRequireSSO(r.Context(), tenant)
-		if err != nil {
-			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
-			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-				"eshu-api: auth compute backend is unavailable")
-			return
-		}
-		if requireSSO {
-			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
-			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-				"eshu-api: auth compute backend is unavailable")
-			return
-		}
+	// coreserve v0.9.22 (core #12774) lists the default tenant when the
+	// request names none, so the gate judges the resolved tenant on
+	// every request and the library is handed the same default: the
+	// tenant gated is always the tenant listed.
+	defaultTenant := resolveAuthDefaultTenantID(s.authDefaultTenantID)
+	tenant := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+	if tenant == "" {
+		tenant = defaultTenant
 	}
-	handler := &coreserve.AuthProviderListHandler{Store: store}
+	gate, ok := store.(ssoGateReader)
+	if !ok {
+		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+			"eshu-api: auth compute store cannot answer the sign-in gate")
+		return
+	}
+	requireSSO, err := gate.GetRequireSSO(r.Context(), tenant)
+	if err != nil {
+		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+			"eshu-api: auth compute backend is unavailable")
+		return
+	}
+	if requireSSO {
+		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+			"eshu-api: auth compute backend is unavailable")
+		return
+	}
+	handler := &coreserve.AuthProviderListHandler{Store: store, DefaultTenantID: defaultTenant}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
 	captured := &captureResponseWriter{header: http.Header{}}
@@ -186,7 +194,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 		s.dispatchLocalOutcome(r, outcomeLocalError, time.Since(entryStart))
 		return
 	}
-	if captured.status != http.StatusOK {
+	if captured.status != http.StatusOK && captured.status != http.StatusBadRequest {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: auth compute backend is unavailable")
@@ -198,7 +206,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 			w.Header().Add(key, value)
 		}
 	}
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(captured.status)
 	_, _ = w.Write(captured.body)
 }
 

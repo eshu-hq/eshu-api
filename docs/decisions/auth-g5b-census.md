@@ -1,4 +1,4 @@
-# Auth G5b census — operator and first-run routes (10 operations)
+# Auth G5b census — operator and first-run routes (11 operations)
 
 **Status** — Living P0 record. This record observes the flag-gated G5b
 library lane (`eshu-hq/eshu-api#582`, auth-G5b L1). The code lands dark:
@@ -16,7 +16,8 @@ behavior-neutral G5 seam of `eshu-hq/eshu-api#580`). Pinned library
 
 **Ruling** — the auth-G5 arbiter ruling (on top of the G3..G7 wave ruling
 and the G4 ruling): two pools split by SQL privilege, G5a (five login
-routes, `identity_login`) and G5b (these ten routes, `identity_write`);
+routes, `identity_login`) and G5b (these routes, `identity_write`: ten at
+the wave's cut, eleven since coreserve v0.9.22 added setup step 4);
 #356 moves to G5b; one mux per privilege class with no fork (the chain on
 the session and audit pools, the handlers on the identity_write pool);
 the G4 audit decorator over the AUDIT pool, unchanged; the G4 write lane
@@ -49,7 +50,7 @@ routes from it. No pattern is in two waves (`TestAuthG5NoRouteInTwoWaves`).
 - **Flag OFF (default)** — every spelling keeps its legacy lane byte for
   byte (`TestAuthG5bFlagOffKeepsLegacyLanes`).
 - **Flag ON, G5b mux wired** — the G5 seam (`api/auth_g5_seam.go`) sends
-  the ten patterns to the identity_write library mux (`buildAuthG5b`,
+  the eleven patterns to the identity_write library mux (`buildAuthG5b`,
   `cmd/eshu-api/auth_g5b_boot.go`) through `serveAuthLibraryWrite`
   (`api/auth_g4_budget.go`, unchanged). The lane never reads the request
   body; the library's bytes are served verbatim (N1,
@@ -62,7 +63,7 @@ routes from it. No pattern is in two waves (`TestAuthG5NoRouteInTwoWaves`).
 
 ## The write budget
 
-All ten are writes on the G4 write lane: a library `2xx` first written
+All eleven are writes on the G4 write lane: a library `2xx` first written
 after the 4s deadline passes verbatim (`failure=late_commit`); anything
 else late is the outcome-unknown `503` with no `Retry-After`. A late 201
 invitation with its code and a late setup/mfa 200 with its recovery codes
@@ -248,6 +249,76 @@ same lines. The stub test now bans only a mounted G5 wave, so it holds
 whichever wave lands first; the second wave to merge resolves the
 `warnLines` hunk and may delete the stub test once both stubs are gone.
 
+### Amended at coreserve v0.9.22 (core #12776 setup seal, #12774 catalog)
+
+The pin adds one route and widens the role. Each new privilege was
+probed on PostgreSQL 18 with core migrations through 500b: the pinned
+statement runs as `EXPLAIN EXECUTE` under the role (PostgreSQL checks
+privileges at executor start), fails 42501 without the grant, and passes
+with it.
+
+- **New route: `POST /api/v0/auth/setup/complete`** (wizard step 4). It
+  registers in the authenticated setup loop behind `requireAuthGate`
+  with its slash twin, rides the G5 seam, and core's `SetupHandler`
+  requires an all-scope caller (403 otherwise). It runs
+  `completeSetupSealBySlotQuery` under `pg_advisory_xact_lock(3456)`.
+  The differential now sends setup/mfa with `defer_seal` (core
+  `consumeSetupBootstrapCredentialDeferredQuery`) and then setup/complete,
+  so both new seal statements run on both sides;
+  `TestFixture_AuthG5bSetupWizardEndToEnd` keeps the undeferred seal
+  (`completeSetupSealQuery`).
+- **Setup seal** (core migration 500): `SELECT (setup_completed_at)` and
+  `UPDATE (setup_completed_at)` on `identity_bootstrap_credentials`, for
+  `selectSetupNeededQuery`, `selectSetupClaimOpenQuery`, the lock-held
+  state reads, the three seal statements, and the first-login consume.
+- **Setup step 2 owner rename** (`UpdateSetupAdmin`): `UPDATE
+  (subject_id_hash, username_hash)` on `identity_bootstrap_credentials`
+  (`updateBootstrapCredentialSubjectQuery`) and `UPDATE (subject_id_hash,
+  profile_handle_hash)` on `identity_users`
+  (`renameLocalIdentityUserQuery`). The collision check
+  (`selectLocalIdentitySubjectCollisionQuery`) reads columns already
+  granted.
+- **Bootstrap authorization catalog**: local bootstrap now seeds the
+  built-in catalog (`seedBuiltInAuthorizationGrantQuery`, `INSERT ... ON
+  CONFLICT (tenant_id, role_id, grant_id) DO NOTHING`), so the role
+  gains `INSERT` on all 16 columns of `identity_role_grants` and `SELECT
+  (tenant_id, role_id, grant_id)` for the arbiter. It still cannot
+  UPDATE or DELETE a role grant or read any other `identity_role_grants`
+  column; the earlier "no write on `identity_role_grants`" negative is
+  replaced by those narrower ones. This lets the operator lane mint
+  role-grant rows, which is a privilege widening and needs an arbiter
+  ruling before ops-qa applies it.
+- **Closed wizard answers**: the seal is `setup_completed_at`, not
+  `consumed_at`. An envelope consumed by a `defer_seal` MFA step but not
+  yet sealed answers `409` on claim, admin and mfa; a sealed envelope
+  (the first-login consume now also writes `setup_completed_at`) and no
+  envelope answer `410`. `TestFixture_AuthG5bSetupSealedAnswers410`
+  drives all three states for every credential class on both sides; its
+  old "consumed envelope" state set only `consumed_at`, which at v0.9.22
+  is the deferred state, so it now seals explicitly.
+- Not granted: `selectBootstrapCredentialUsernameHashQuery` and
+  `reopenSetupQuery` are CLI-only (`eshu admin` reset and reopen-setup).
+  The UPDATE grants above happen to cover `reopenSetupQuery` too.
+
+Totals: 357 column privileges (156 INSERT, 89 UPDATE, 112 SELECT) on 42
+column GRANT statements, plus the table-level `DELETE` on
+`identity_local_auth_attempts`.
+
+**Grant before deploy (ops-qa):**
+
+```sql
+GRANT SELECT (setup_completed_at) ON identity_bootstrap_credentials TO eshu_api_authlib_identity_write;
+GRANT UPDATE (setup_completed_at, subject_id_hash, username_hash) ON identity_bootstrap_credentials TO eshu_api_authlib_identity_write;
+GRANT UPDATE (subject_id_hash, profile_handle_hash) ON identity_users TO eshu_api_authlib_identity_write;
+GRANT INSERT (tenant_id, role_id, grant_id, action, feature, data_class, scope_class, scope_id_hash,
+  repository_id_hash, status, policy_revision_hash, effective_at, expires_at, tombstoned_at, created_at, updated_at)
+  ON identity_role_grants TO eshu_api_authlib_identity_write;
+GRANT SELECT (tenant_id, role_id, grant_id) ON identity_role_grants TO eshu_api_authlib_identity_write;
+```
+
+The deploy repo census script `auth_g5b_identity_write_census.py` must
+gain the same privileges.
+
 ## Telemetry
 
 - Dispatch outcomes are the G4 write set (`local_ok`, `local_503`,
@@ -287,7 +358,7 @@ store over identity_write, wiring DB on the session pool, and the
 ## Upgrade trap
 
 With `ESHU_API_AUTH_COMPUTE` on and no identity_write DSN, an image at or
-past this change turns the ten routes that relay to core today into
+past this change turns the eleven routes that relay to core today into
 permanent local 503s. The identity_write role, secret, and DSN (L0a) must
 be live on ops-qa before such an image rolls there, and the image bump
 sets the DSN in the same change. `cmd/eshu-api-l2-preflight` fails a
@@ -297,5 +368,5 @@ the boot's pool pin enforces `target_session_attrs=read-write`).
 ## Rollback
 
 Unset `ESHU_API_AUTH_COMPUTE`, or roll back the image. Unsetting only the
-identity_write DSN with the flag on does not roll back: the ten routes
+identity_write DSN with the flag on does not roll back: the eleven routes
 then answer the local 503.

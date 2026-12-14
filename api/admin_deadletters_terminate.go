@@ -157,12 +157,14 @@ func (s *Server) serveAdminDeadLettersTerminatedAs(w http.ResponseWriter, r *htt
 
 // validateAdminDeadLettersBounds enforces the required
 // limit/timeout_ms fields with core-identical detail strings before
-// the apilib delegation (the pinned apilib defaults an absent limit
-// and ignores timeout_ms; core requires both). A body that is not
+// the apilib delegation (the pinned apilib v0.5.1 defaults an absent
+// limit and rejects timeout_ms as an unknown field; core requires
+// both). A body that is not
 // JSON decodes falls through to the apilib 400 untouched, so the
 // malformed-body bytes stay apilib-canonical. It restores the
-// consumed body for the delegation and reports the validated
-// timeout; ok=false means the error is already written.
+// consumed body for the delegation, minus timeout_ms once it
+// validates, and reports the validated timeout; ok=false means the
+// error is already written.
 func (s *Server) validateAdminDeadLettersBounds(w http.ResponseWriter, r *http.Request) (timeoutMS int, ok bool) {
 	var raw []byte
 	if r.Body != nil {
@@ -219,6 +221,10 @@ func (s *Server) validateAdminDeadLettersBounds(w http.ResponseWriter, r *http.R
 	if after != nil && before != nil && !after.Before(*before) {
 		return fail("updated_after must be before updated_before")
 	}
+	// The pinned apilib strict-decodes the body and does not know
+	// timeout_ms, which core requires: hand it the validated body
+	// without the field (admin_timeout_body.go).
+	r.Body = io.NopCloser(bytes.NewReader(stripAdminTimeoutField(raw)))
 	return req.TimeoutMS, true
 }
 

@@ -17,32 +17,32 @@ import (
 // the whole internal/query/freshness package) plus all 9 migrations that
 // the Grants census and Option A ledger-parity freshness route dispatch
 // rest on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261213134043-0b4b268b930b (coreserve v0.9.20). Any edit to a
+// v0.0.0-20261214032247-40e6120c7afb (coreserve v0.9.22). Any edit to a
 // pinned file, any file added to internal/query/freshness/, or any module
 // bump fails this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
-	"internal/query/serve_router.go":                                                                "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/serve_router.go":                                                                "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/query/serve_adapters_data.go":                                                         "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
 	"internal/query/handler.go":                                                                     "f9a5408cb745d1427d53bf4b23a56f539f6f4647dcb01f5f0426c135c7c436a2",
 	"internal/query/freshness/capabilities.go":                                                      "b7b24454b185e11adcf82e53a5be03fdffa1ce91e7b0d0289f36c55cf2b860b7",
 	"internal/query/freshness/causality.go":                                                         "5b5c711c930fcfa43d2ba11d7c31ecc038fb23befbd6d81e6ee0b8cf38f4fd79",
 	"internal/query/freshness/causality_report.go":                                                  "c93846be908daf82c62f6d13866f0670f700d8cb719c1c3db6da92c9970bfb3e",
-	"internal/query/freshness/changed_since.go":                                                     "235f85fa4d1092654603bfd968143c121a4f3137564ad78ebfc5b539164edea0",
-	"internal/query/freshness/doc.go":                                                               "23d08cc7f515cb4e066145c110f07cc391186958c58ed3328f14fa3ef1825d5d",
-	"internal/query/freshness/generations.go":                                                       "0229fcd3a916f06dbdb2583e7d9bcd731cafaa60de290a099c1c1a6ce4b852ee",
+	"internal/query/freshness/changed_since.go":                                                     "4d5e948ada5bb20ac5c1441df015640d0e55f1000ca973a35fc64f9eb70ec2ee",
+	"internal/query/freshness/doc.go":                                                               "10ec1ce8ddcdf460cb879caa8663efbd13f19be9a3596bd850ce9c72cca8c952",
+	"internal/query/freshness/generations.go":                                                       "01208e6de2e4f01ebca8bdd23462ca86d1db943a52f9bbc6f28356f5560c8396",
 	"internal/query/freshness/handler_tracing.go":                                                   "b958c6274455625c4e6ad28f86c6136e5d524c10835f981c1318adf6d9ec9416",
 	"internal/query/freshness/read_admission.go":                                                    "1f8afff875be6d107b2ff8c64e26de3ba4843bccc08ab525c061a95d07847f79",
-	"internal/query/freshness/service_changed_since.go":                                             "2b4c08fbba8682d08888eecea8d8bb0a12831337991db00b7bdc9ffb3a980b2d",
+	"internal/query/freshness/service_changed_since.go":                                             "eabb6fafcfddd50a94ba71cb535bc75569fd8e74da4ee7e4911fd4074df3242e",
 	"internal/storage/postgres/status.go":                                                           "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",
-	"internal/storage/postgres/changed_since.go":                                                    "b478075a35630998f165199e1e5ad15413984db0a846514639709a9f8e16a885",
-	"internal/storage/postgres/changed_since_sql.go":                                                "613ac4a89faf90e793924f052e9fda84af47f1fafd6a8ad5fff721c37492fe0d",
+	"internal/storage/postgres/changed_since.go":                                                    "dc17685cfde73e1f971ef4f9927e2a560aabb5d0c255fd0eae83526b6161c3da",
+	"internal/storage/postgres/changed_since_sql.go":                                                "41cdfd11644f63b1c528c9490f7bf3d550294ff7eb1501858b14e3dfac61abd4",
 	"internal/storage/postgres/changed_since_ledger_read.go":                                        "0423c675c871575388961d36bbdfa9892fc6569f573f52e690b240959320f008",
 	"internal/storage/postgres/changed_since_ledger_compose.go":                                     "475942c495ee372dc84d7c560f2fad58fcac4c7667c6e8750162861b5618bf37",
-	"internal/storage/postgres/generation_lifecycle.go":                                             "407aeb8c3a8097a70e003ec0059c5c5fd6d930e61cb01eb8e6053c9672aca2f8",
-	"internal/storage/postgres/generation_lifecycle_sql.go":                                         "d3f6939318e96e7f8c3d5eecb8c57ced7537ec89fb71be2415e92a7daa5ca792",
+	"internal/storage/postgres/generation_lifecycle.go":                                             "c11c23fdd495b63e7f35c857373d9505086bff6f0f61462e9d875554e36cdd28",
+	"internal/storage/postgres/generation_lifecycle_sql.go":                                         "79e93400d04cbec84a45f1575c0529b1e3a65184def173833ab19c5e959340ed",
 	"internal/storage/postgres/generation_retention_events.go":                                      "6bd993435c02d8e43bf2c437193061bc4b6e19c305ab6bbf2372a3a81bc08ff4",
-	"internal/storage/postgres/service_changed_since.go":                                            "4c194a868ae92f51a48a35a1a1b8edbbaf4c93cdfa9023cb89c2d4e10d76496f",
-	"internal/storage/postgres/service_changed_since_sql.go":                                        "d3acee0594ee3f60a03c0912781c4fef2e23c80c9b074f9f304596d88367573f",
+	"internal/storage/postgres/service_changed_since.go":                                            "69e84023d9a9322a5de5a808c8aa46e32c4e33a15becbe15f1bf1bbf3ee92bf5",
+	"internal/storage/postgres/service_changed_since_sql.go":                                        "381b903c8c360573e9060cdd6b8aa0e02694dd0839e30277ed047988d74921c7",
 	"internal/storage/postgres/freshness/links/digest.go":                                           "9d2e4763a8efe30b7adbb6aa85c09e8cc8ab6b8c7127ac169e42871c2ec12d96",
 	"internal/storage/postgres/freshness/links/read.go":                                             "d9b5dba650762fcd8f2fc50cc05679df1deaf3d9551d09f4232354b3d4247985",
 	"internal/storage/postgres/freshness/links/read_sql.go":                                         "17c7286b263c251cc580573a60ef7b29e8778ffe3c0ca36f1165280fb7571616",
@@ -83,8 +83,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
-	pinnedCoreserveVersion = "v0.9.20"
+	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedCoreserveVersion = "v0.9.22"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

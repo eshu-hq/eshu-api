@@ -93,21 +93,23 @@ func (s *Store) GetPublicRequireSSO(ctx context.Context, tenantID string) (bool,
 }
 
 // setupNeededQuery reads the wizard seal signal for the flag-ON
-// setup-state lane: whether a retrievable (unconsumed, non-empty)
-// bootstrap credential exists in the fixed bootstrap slot. The
-// slot is fixed by the core seeding contract —
-// pgstorage.BootstrapAdminTenantID / BootstrapAdminWorkspaceID
-// (internal/storage/postgres/identity_bootstrap_credential.go, both
-// "default") — so the lane binds those literals, never caller
-// input: the route has no tenant param. A missing, consumed, or
-// cleared row reads as EXISTS-false, never an error. The predicate
-// names sealed_credential (unconsumed AND non-empty is the seal)
-// but selects nothing: no sealed_credential, key_id, or hash ever
-// leaves the row, and the lane holds no DEK and no keyring. One
-// PK point query, no cache (a sealed seal must not be cached), no
-// tx, no lock, no DDL, no write — replica-eligible like the sibling
-// reads.
-const setupNeededQuery = `SELECT EXISTS(SELECT 1 FROM identity_bootstrap_credentials WHERE tenant_id = $1 AND workspace_id = $2 AND consumed_at IS NULL AND sealed_credential <> '')`
+// setup-state lane: whether the fixed bootstrap slot still has an
+// identity_bootstrap_credentials row with setup_completed_at IS NULL.
+// It mirrors core's selectSetupNeededQuery
+// (internal/storage/postgres/identity_bootstrap_credential_sql.go)
+// since the #12776 setup seal: setup_completed_at, not consumed_at, is
+// the permanent seal, so a deferred step-3 seal (credential consumed,
+// step 4 still pending) reads as still needed exactly as core reports
+// it. The slot is fixed by the core seeding contract —
+// pgstorage.BootstrapAdminTenantID / BootstrapAdminWorkspaceID (both
+// "default") — so the lane binds those literals, never caller input:
+// the route has no tenant param. A missing or sealed row reads as
+// EXISTS-false, never an error. The query selects nothing from the
+// row: no sealed_credential, key_id, or hash ever leaves it, and the
+// lane holds no DEK and no keyring. One PK point query, no cache (a
+// sealed seal must not be cached), no tx, no lock, no DDL, no write —
+// replica-eligible like the sibling reads.
+const setupNeededQuery = `SELECT EXISTS(SELECT 1 FROM identity_bootstrap_credentials WHERE tenant_id = $1 AND workspace_id = $2 AND setup_completed_at IS NULL)`
 
 // setupNeededTenantID and setupNeededWorkspaceID are the fixed
 // bootstrap slot the seal read binds: the core "default"/"default"
@@ -117,14 +119,12 @@ const (
 	setupNeededWorkspaceID = "default"
 )
 
-// SetupNeeded reports whether the wizard is still reachable: a
-// retrievable (unconsumed) bootstrap credential exists in the fixed
-// slot. It is the consumer-port read behind the flag-ON setup-state
+// SetupNeeded reports whether the wizard is still reachable: the
+// fixed bootstrap slot exists and setup_completed_at is unset. It is the consumer-port read behind the flag-ON setup-state
 // lane (satellite eshu-hq/eshu-api#195), mirroring the frozen
 // SetupNeeded(ctx) (bool, error) signature so the lane's type
-// assertion reads against the vendored contract. A missing,
-// consumed, or cleared row reads as false (no retrievable
-// credential), never an error. Exactly one finished
+// assertion reads against the vendored contract. A missing or
+// sealed row reads as false, never an error. Exactly one finished
 // postgresql/read span named "auth setup state read" is recorded
 // per successful read; every failure path stays span-silent so a
 // failed read never files success evidence.

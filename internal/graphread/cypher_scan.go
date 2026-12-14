@@ -22,10 +22,16 @@ import (
 // pinned impact, ecosystem, and entities corpora (query_runner_test.go,
 // ecosystem_test.go, cypher_scan_test.go):
 //
-//   - CALL { and Cypher 5 empty-scope CALL () { (subqueries) are allowed;
-//     CALL <proc> and CALL (x) { are refused. Banning CALL outright would
-//     reject the pilot's own sql-table statement, anchor unions, and
-//     entity context subqueries.
+//   - CALL {, Cypher 5 empty-scope CALL () {, and Cypher 5 variable-scope
+//     CALL (a, b) { (subqueries) are allowed; CALL <proc>, CALL (*) {, and
+//     a scope list holding anything but plain identifiers are refused.
+//     Banning CALL outright would reject the pilot's own sql-table
+//     statement, anchor unions, and entity context subqueries. The
+//     variable-scope form is the importing CALL { WITH a, b ... } spelled
+//     the Cypher 5 way; the pinned core infra relationships read (since
+//     coreserve v0.9.22), code chain, and code relationship resolution
+//     use it. A subquery body is still scanned token by token, so a write
+//     inside any of the three forms is still a finding.
 //   - Relationship pattern variable bindings of the form [call:TYPE]
 //     (immediately preceded by '[' and followed by ':') are allowed;
 //     both graphSummaryNeo4jDegreeCypher and CallGraphMetricsEdgesCypher
@@ -180,8 +186,11 @@ func skipCypherSpaces(clean string, i int) int {
 }
 
 // callIsSubquery reports whether the CALL token ending at end is a
-// subquery call: either `CALL {` or Cypher 5 empty-scope `CALL () {`
-// (with optional whitespace or stripped comments between tokens).
+// subquery call: `CALL {`, Cypher 5 empty-scope `CALL () {`, or Cypher 5
+// variable-scope `CALL (a, b) {` (with optional whitespace or stripped
+// comments between tokens). The scope list must be plain identifiers
+// separated by single commas; `*`, a dotted name, or a stripped literal
+// (which stripCypherLiterals leaves as a lone `_`) is not a subquery.
 func callIsSubquery(clean string, end int) bool {
 	i := skipCypherSpaces(clean, end)
 	if i >= len(clean) {
@@ -193,12 +202,55 @@ func callIsSubquery(clean string, end int) bool {
 	if clean[i] != '(' {
 		return false
 	}
-	i = skipCypherSpaces(clean, i+1)
-	if i >= len(clean) || clean[i] != ')' {
+	i, ok := skipCallScopeList(clean, skipCypherSpaces(clean, i+1))
+	if !ok {
 		return false
 	}
-	i = skipCypherSpaces(clean, i+1)
+	i = skipCypherSpaces(clean, i)
 	return i < len(clean) && clean[i] == '{'
+}
+
+// skipCallScopeList consumes a CALL scope list that starts at i (just
+// past the opening parenthesis and any spaces) through its closing
+// parenthesis. It returns the index after the ')' and whether the list
+// was empty or held only plain identifiers separated by commas.
+func skipCallScopeList(clean string, i int) (int, bool) {
+	if i < len(clean) && clean[i] == ')' {
+		return i + 1, true
+	}
+	for {
+		next := skipScopeIdentifier(clean, i)
+		if next == i || clean[i:next] == "_" {
+			return i, false
+		}
+		i = skipCypherSpaces(clean, next)
+		if i >= len(clean) {
+			return i, false
+		}
+		switch clean[i] {
+		case ')':
+			return i + 1, true
+		case ',':
+			i = skipCypherSpaces(clean, i+1)
+		default:
+			return i, false
+		}
+	}
+}
+
+// skipScopeIdentifier returns the index after the plain identifier
+// ([A-Za-z_][A-Za-z0-9_]*) starting at i, or i when none starts there.
+func skipScopeIdentifier(clean string, i int) int {
+	j := i
+	for j < len(clean) {
+		c := clean[j]
+		isLetter := c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+		if !isLetter && (j == i || c < '0' || c > '9') {
+			break
+		}
+		j++
+	}
+	return j
 }
 
 // callIsRelPatternBinding reports whether the CALL token spanning

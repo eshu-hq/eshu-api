@@ -356,8 +356,10 @@ func TestAdminDeadLettersBoundedListParity(t *testing.T) {
 		if store.calls != 1 {
 			t.Fatalf("store calls = %d, want 1", store.calls)
 		}
-		if store.got.Limit != 10 {
-			t.Errorf("limit = %d, want the caller limit 10 (no silent default)", store.got.Limit)
+		// apilib v0.5.1 reads one lookahead row past the caller page
+		// of 10 to derive truncated/next_offset.
+		if store.got.Limit != 11 || store.got.Offset != 0 {
+			t.Errorf("limit/offset = %d/%d, want the caller limit 10 plus the lookahead row (11) from offset 0 (no silent default)", store.got.Limit, store.got.Offset)
 		}
 		if store.got.FailureClass != "fc" || store.got.Domain != "d" || store.got.ScopeID != "s" || store.got.CollectorKind != "ck" {
 			t.Errorf("filter = %+v, want trimmed selectors", store.got)

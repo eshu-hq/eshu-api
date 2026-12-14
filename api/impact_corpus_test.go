@@ -148,8 +148,13 @@ var workloadContextLegs = []corpusLeg{
 	{name: "context repository resolve", call: "run", has: []string{"workload_id", "repository_limit"}},
 	{name: "deployment topology instances", call: "run", has: []string{"workload_id", "instance_limit"}},
 	{name: "deployment topology platforms", call: "run", has: []string{"repo_id", "provisioned_platform_limit"}},
-	{name: "repository context reads", call: "run", has: []string{"repo_id"}, absent: []string{"workload_id", "limit", "provisioned_platform_limit"}, count: 2},
-	{name: "infrastructure graph fallback", call: "run", has: []string{"repo_id", "limit"}},
+	// Since coreserve v0.9.22 the repository dependencies read is
+	// bounded (QueryRepoDependenciesBounded binds $limit), so it joins
+	// the infrastructure graph fallback in the repo_id+limit family and
+	// the API-surface endpoint count is the one unbounded
+	// repository-keyed read left.
+	{name: "repository API surface count", call: "run", has: []string{"repo_id"}, absent: []string{"workload_id", "limit", "provisioned_platform_limit"}},
+	{name: "bounded dependencies and infrastructure graph fallback", call: "run", has: []string{"repo_id", "limit"}, count: 2},
 }
 
 var corpusRoutes = []corpusRoute{

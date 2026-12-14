@@ -543,15 +543,15 @@ a break-glass code, a `Set-Cookie` or a CSRF value
 (`TestAuthG5aRequestLogNeverCarriesBodyOrSecrets`). No metric family is
 added.
 
-The ten auth-G5b operator and first-run routes (`eshu-hq/eshu-api#582`:
+The eleven auth-G5b operator and first-run routes (`eshu-hq/eshu-api#582`:
 bootstrap, break-glass enable, invitation create and accept, the admin
-password reset, MFA reset and disable, and the setup claim, admin and
-MFA steps) file the same way as the auth-G4 writes, never a core
+password reset, MFA reset and disable, the setup claim, admin and MFA
+steps, and, since coreserve v0.9.22, the setup complete step) file the same way as the auth-G4 writes, never a core
 outcome. With the compute flag on and the G5b routes unmounted (the
 identity write DSN, a G2 DSN, or an enforcement source absent), the boot
-logs one WARN, `auth-G5b routes are not mounted: ...`, naming the ten
+logs one WARN, `auth-G5b routes are not mounted: ...`, naming the eleven
 routes (from the seam's own list, `api.AuthG5bRoutes`), with `flag` and
-`absent` (variable names, never values); the ten routes then answer the
+`absent` (variable names, never values); the eleven routes then answer the
 local `503` and log no WARN per request. The library wiring info line
 carries `auth_g5b_mounted` and names `auth-G5b` among the mounted waves.
 Every G5b route except invitation accept appends its governance audit
@@ -743,7 +743,7 @@ verify before retrying`, and `details.reason` `outcome_unknown`, and files
 `local_unknown_outcome_503` with `failure=outcome_unknown`. A caller must
 check the result (list its tokens, read its session) before retrying: a
 retried create mints a second row. The G4 token list keeps the retryable
-`503`. All ten auth-G5b routes are writes and follow the same rule
+`503`. All eleven auth-G5b routes are writes and follow the same rule
 (`failure=late_commit` or `failure=outcome_unknown`): a late setup MFA
 `200` keeps its recovery codes and session cookie, and a late invitation
 or break-glass `201` keeps its one-time code. The six auth-G6a routes are

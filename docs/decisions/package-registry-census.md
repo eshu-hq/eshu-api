@@ -1032,3 +1032,31 @@ foreign and session credentials still relay.
   only `Grants` serving this route against live Postgres and the
   graph) is listed in "Deferred live proof (all package-registry
   leaves)".
+
+## Amended at coreserve v0.9.22 (core #12729 vulnerability hints)
+
+The v0.9.22 sync pins core 40e6120c, where the packages list attaches
+registry vulnerability hints to every non-empty page.
+
+- New Postgres read: `listPackageVulnerabilityHintsQuery` in
+  `internal/query/package/registry/vulnerability_hints_store.go`. It
+  runs once per non-empty page and never on an empty one. It reads
+  `fact_records` (`fact_id`, `fact_kind`, `schema_version`, `payload`,
+  `scope_id`, `generation_id`, `is_tombstone`), `ingestion_scopes`
+  (`scope_id`, `active_generation_id`), and `scope_generations`
+  (`scope_id`, `generation_id`, `status`).
+- Grant delta: none. The correlation read already needs every one of
+  those columns, so `Grants` is unchanged.
+- Pins: the four new family files (`cursors.go`,
+  `factschema_decode_package_vulnerability_hint.go`,
+  `vulnerability_hints.go`, `vulnerability_hints_store.go`) join
+  `grants_pin_test.go` (32 to 36 files). `vulnerability_hints.go` is a
+  leg-dispatch source. `TestPinnedCensusCoversTheFamilyPackage` now
+  fails when core adds a family file without a pin.
+- Parity: the scripted Postgres world answers the hint read
+  (`api/package_registry_pg_hints_test.go`).
+  `TestPackageRegistryPackagesHintsPassThrough` proves seeded hints,
+  the 50-hint cap, and the truncation flag reach the wire
+  byte-identical to the direct library mount and the core forward.
+  `TestPackageRegistryPackagesHintReadFailure` pins the fixed 500 with
+  no backend text.

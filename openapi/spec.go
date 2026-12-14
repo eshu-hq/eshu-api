@@ -138,6 +138,7 @@ func familyPaths() string {
 		strings.TrimSpace(auth.AdminInvitations) + "\n" +
 		strings.TrimSpace(auth.AdminProviderConfigMutations) + "\n" +
 		strings.TrimSpace(status.AdminRecovery) + "\n" +
+		strings.TrimSpace(status.AdminRecoveryQueries) + "\n" +
 		strings.TrimSpace(status.AdminReads) + "\n" +
 		strings.TrimSpace(status.DeltaUnionCompleteness) + "\n" +
 		strings.TrimSpace(status.ReindexProgress) + "\n" +
@@ -178,6 +179,7 @@ func familyPaths() string {
 		strings.TrimSpace(catalog.Playbooks) + "\n" +
 		strings.TrimSpace(status.StatusReads) + "\n" +
 		strings.TrimSpace(status.StatusExtraReads) + "\n" +
+		strings.TrimSpace(status.StatusIndexLegacy) + "\n" +
 		strings.TrimSpace(status.Operations) + "\n" +
 		strings.TrimSpace(status.CollectorReadiness) + "\n" +
 		strings.TrimSpace(freshness.Causality) + "\n" +
@@ -218,6 +220,8 @@ func familyPaths() string {
 		strings.TrimSpace(cloud.RuntimeDrift) + "\n" +
 		strings.TrimSpace(cloud.AWSRuntimeDrift) + "\n" +
 		strings.TrimSpace(code.Routes) + "\n" +
+		strings.TrimSpace(code.Compare) + "\n" +
+		strings.TrimSpace(code.Complexity) + "\n" +
 		strings.TrimSpace(code.Graph) + "\n" +
 		strings.TrimSpace(code.Quality) + "\n" +
 		strings.TrimSpace(code.Divergence) + "\n" +

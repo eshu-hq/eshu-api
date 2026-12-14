@@ -100,18 +100,18 @@ No statement selects `sealed_secret` or `configuration`, and none reads
 ## Grants (census-derived, fixture-proven)
 
 Role `eshu_api_authlib_provider_write`, column level only, no table-level
-privilege, no DELETE, member of no role. 43 column privileges: 27 INSERT,
-6 UPDATE, 10 SELECT. The single record is
+privilege, no DELETE, member of no role. 49 column privileges: 29 INSERT,
+8 UPDATE, 12 SELECT (43 before coreserve v0.9.22). The single record is
 `authG6bProviderWriteGrants` (`cmd/eshu-api/auth_g6b_fixture_db_test.go`).
 
 | Table | INSERT | UPDATE | SELECT |
 | --- | --- | --- | --- |
-| `identity_provider_configs` | the 15 columns of `:19-33` | `active_revision_id, status, updated_at` | `provider_config_id, tenant_id, provider_kind, provider_key_hash, status, active_revision_id, tombstoned_at` |
+| `identity_provider_configs` | the 17 columns of `insertProviderConfigQuery` (the 15 earlier ones plus `display_label, brand_preset`) | `active_revision_id, status, updated_at, display_label, brand_preset` | `provider_config_id, tenant_id, provider_kind, provider_key_hash, status, active_revision_id, tombstoned_at, display_label, brand_preset` |
 | `identity_provider_config_revisions` | the 12 columns of `:45-56` (incl. `sealed_secret`, `configuration`) | `status, activated_at, superseded_at` | `provider_config_id, revision_id, status` |
 
 Nothing on `governance_audit_events` (the audit pool's role appends),
 `browser_sessions`, the identity, credential, MFA, token or bootstrap
-tables. `TestFixture_AuthG6bNegativeGrants` pins exactly those 43
+tables. `TestFixture_AuthG6bNegativeGrants` pins exactly those 49
 privileges, reads every census SELECT column, and gets `42501` on every
 read of `sealed_secret`, `configuration`, `configuration_hash`,
 `metadata_handle`, `credential_handle`, `issuer_hash`, `SELECT *`, any
@@ -121,14 +121,41 @@ the dest, shows the owner sees an `ESK1.` envelope free of the plaintext
 and a configuration free of the secret, and the role is refused every
 read of either, `RETURNING sealed_secret` included.
 
+### Amended at coreserve v0.9.22 (core #12774 provider branding)
+
+Core migration 499 adds `identity_provider_configs.display_label` and
+`brand_preset`. The create INSERT now names both, the row lock
+(`selectProviderConfigForUpdateQuery`) selects both, and an update that
+carries branding runs `setProviderConfigBrandingQuery`, whose `CASE ...
+ELSE display_label` / `ELSE brand_preset` arms read the stored values.
+So the role needs INSERT, UPDATE, and SELECT on both columns. Each was
+probed on PostgreSQL 18 against the pinned SQL (`EXPLAIN EXECUTE` under
+the role; 42501 without the grant). Before the change the G6b lane
+failed every create with SQLSTATE 42703 on the old fixture schema, then
+42501 on the new one. The create's `ON CONFLICT` now names no arbiter
+(`ON CONFLICT DO NOTHING`), so `SELECT (provider_key_hash)` is no longer
+read by any G6b statement. It stays granted so an already-provisioned
+role is not narrowed by this pin; the census may drop it later.
+
+**Grant before deploy (ops-qa):**
+
+```sql
+GRANT INSERT (display_label, brand_preset), UPDATE (display_label, brand_preset),
+  SELECT (display_label, brand_preset) ON identity_provider_configs TO eshu_api_authlib_provider_write;
+```
+
 ### Deviations from the ruling's literal lists
 
-None in the grant set: the fixture found no missing or extra column. The
-ruling's partial-index rule holds and is proved on the library's own
-statement: a sibling role holding the census minus `SELECT
+None in the grant set: the fixture found no missing or extra column.
+Before coreserve v0.9.22 the ruling's partial-index rule held on the
+library's own statement: a sibling role holding the census minus `SELECT
 (provider_key_hash)` (an arbiter column) or minus `SELECT (tombstoned_at)`
-(the index predicate column) is refused the verbatim create statement
-with `42501`. `xmax` is not read, so it is not granted.
+(the index predicate column) was refused the verbatim create statement
+with `42501`. At v0.9.22 the create names no arbiter, so the same
+sibling roles are allowed it; `TestFixture_AuthG6bNegativeGrants` now
+pins that, and `TestAuthG6bInsertConfigMatchesPinnedModule` keeps the
+statement byte-identical to the pinned module. `xmax` is not read, so it
+is not granted.
 
 Fixture shape deviations (recorded, not grant changes):
 
@@ -182,12 +209,14 @@ own database, PostgreSQL 18.7):
 No 5xx, no `40P01`, `pg_stat_database.deadlocks` 0, no request reaches
 core.
 
-**FINDING (reference behaviour, not fixed).** A client-supplied
-`provider_config_id` that already exists under another identity key hits
-the primary key, not the partial-index arbiter, and the library answers
-`500` (`failed to write provider config`). The differential asserts the
-dest equals the reference on that request
-(`existing_id_other_key_500` in `g6bEdgeCases`). Upstream ask.
+**FINDING (fixed upstream at coreserve v0.9.22).** A client-supplied
+`provider_config_id` that already exists under another identity key used
+to hit the primary key, not the partial-index arbiter, and the library
+answered `500` (`failed to write provider config`). Core #12774 made the
+create `ON CONFLICT DO NOTHING` with no inference target, so any unique
+violation takes the duplicate-key path and both sides answer `409`. The
+differential asserts the dest equals the reference on that request
+(`existing_id_other_key_409` in `g6bEdgeCases`).
 
 ## Telemetry
 
@@ -201,7 +230,10 @@ dest equals the reference on that request
   `TestAuthG6bRequestLogNeverCarriesBodyQueryOrSecrets` (canary lane
   test) and `TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets` (the real
   library with a recording tracer, the request log, the library logs and
-  `GET /metrics` on success, 400, 401 and 500 legs). The library's
+  `GET /metrics` on success, 400, 401, 409 and 500 legs; since v0.9.22
+the 500 leg is forced by an owner-installed trigger that raises on one
+fixed `provider_config_id`, because the existing-id create now answers
+409). The library's
   store-failure line (`admin provider config write failed`) logs through
   the process default `slog` logger, not the eshu-api JSON logger, with
   the driver error text (no secret; the fixture routes the default into
@@ -210,8 +242,7 @@ dest equals the reference on that request
 
 ## Upstream asks (record only)
 
-The existing-id 500 (check the primary key, or answer 409); write-time
-URL validation and an SSRF-safe client (G6d); a detached audit context in
+Write-time URL validation and an SSRF-safe client (G6d); a detached audit context in
 the library; the store-failure line on an injected logger rather than the
 `slog` default.
 

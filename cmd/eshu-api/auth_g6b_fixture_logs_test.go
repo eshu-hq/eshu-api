@@ -43,8 +43,12 @@ func g6bSpanText(spans []sdktrace.ReadOnlySpan) string {
 // G6b route runs against the real provider_write library with secret
 // canaries in the body (client_secret, sp_private_key, sp_certificate),
 // the query, the bearer, the cookie, and the CSRF header, on success and
-// failure legs both (the library's own 400, the chain's 401, and the
-// existing-id 500 whose failure cause lands on a span). No log line, no
+// failure legs both (the library's own 400 and 409, the chain's 401, and
+// a store-failure 500 whose cause lands on a span). Since coreserve
+// v0.9.22 the existing-id create answers 409 (core #12774), so the 500
+// leg is forced: an owner-installed trigger raises on one fixed
+// provider_config_id, the INSERT fails, and the library logs its own
+// store-failure line. No log line, no
 // span, and no GET /metrics series carries any canary, and each request
 // logs exactly one request line.
 func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
@@ -77,6 +81,7 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 		t.Fatal("dest boot did not mount the G6b library")
 	}
 	h := srv.Handler("")
+	forceG6bStoreFailure(t, f.owner, g6bLogFailID)
 	const query = "?client_secret=g6b-canary-query&sp_private_key=g6b-canary-query"
 	admin := g4Case{apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid), query: query}
 	shared := g4Case{apply: bearer(g2FixtureKey), query: query}
@@ -87,7 +92,7 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	}, query: query}
 	canaries := []string{
 		"g6b-canary-query", "g6b-canary-secret-create", "g6b-canary-secret-update", "g6b-canary-secret-shared",
-		"g6b-canary-secret-500", "g6b-canary-sp-key", "g6b-canary-sp-cert", "g6b-canary-bearer", "g6b-canary-csrf",
+		"g6b-canary-secret-500", "g6b-canary-secret-pk", "g6b-canary-sp-key", "g6b-canary-sp-cert", "g6b-canary-bearer", "g6b-canary-csrf",
 		"g6b-canary-cookie", "g6b-canary-secret-forged", g2FixtureKey, g2CookieValid, "csrf-" + g2CookieValid,
 	}
 	const base = "/api/v0/auth/admin/provider-configs"
@@ -103,7 +108,8 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 		{base + "/" + g6bSeed, g6bOIDCBody("", "cid-g6b-log-upd", "g6b-canary-secret-update"), admin},
 		{base + "/" + g6bSeed + "/revert", g6bRevertBody(g6bSeedRev0), admin},
 		{base + "/" + g6bSeed + "/disable", `{}`, admin},
-		{base, g6bOIDCBody("pc-act", "cid-g6b-log-pk", "g6b-canary-secret-500"), admin},
+		{base, g6bOIDCBody("pc-act", "cid-g6b-log-pk", "g6b-canary-secret-pk"), admin},
+		{base, g6bOIDCBody(g6bLogFailID, "cid-g6b-log-500", "g6b-canary-secret-500"), admin},
 		{base, `{"provider_kind":"oidc","issuer":"` + g6bIssuer + `","client_id":"cid-none"}`, admin},
 		{base, g6bOIDCBody("", "cid-g6b-log-forged", "g6b-canary-secret-forged"), forged},
 	}
@@ -111,7 +117,7 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	for _, l := range legs {
 		statuses[g4Raw(h, g6bCase(l.path, l.body, l.c)).Code] = true
 	}
-	for _, code := range []int{http.StatusOK, http.StatusBadRequest, http.StatusUnauthorized, http.StatusInternalServerError} {
+	for _, code := range []int{http.StatusOK, http.StatusBadRequest, http.StatusUnauthorized, http.StatusConflict, http.StatusInternalServerError} {
 		if !statuses[code] {
 			t.Errorf("no leg answered %d; the canary does not cover that outcome (got %v)", code, statuses)
 		}

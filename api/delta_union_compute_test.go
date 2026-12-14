@@ -100,17 +100,40 @@ func TestDeltaUnionCensus(t *testing.T) {
 
 // TestDeltaUnionOnServesReportLocally pins the ON success path on every
 // spelling the wave gate carries (v0, v1 alias, trailing slash): the
-// apilib report bytes with HTML escaping off, the store sees the
+// apilib report page bytes with HTML escaping off, the store sees the
 // trimmed scopes, and the core is never contacted.
 func TestDeltaUnionOnServesReportLocally(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
 	_, handler, core := deltaUnionServer(t, store, nil)
+	// apilib v0.5.1 serves the report as one bounded offset page: the
+	// report's repos and mismatch count plus the page fields and the
+	// canonical pagination block (two repos, default limit 100, offset 0,
+	// exact total, no next page).
+	report := deltaUnionTestReport()
 	var buf strings.Builder
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(deltaUnionTestReport()); err != nil {
+	if err := enc.Encode(map[string]any{
+		"repos":       report.Repos,
+		"mismatches":  report.Mismatches,
+		"count":       2,
+		"limit":       100,
+		"offset":      0,
+		"truncated":   false,
+		"next_offset": nil,
+		"pagination": struct {
+			Mode        string `json:"mode"`
+			Returned    int    `json:"returned"`
+			Limit       int    `json:"limit"`
+			TotalCount  int    `json:"total_count"`
+			Accuracy    string `json:"total_count_accuracy"`
+			TotalPages  int    `json:"total_pages"`
+			CurrentPage int    `json:"current_page"`
+			HasMore     bool   `json:"has_more"`
+		}{"offset", 2, 100, 2, "exact", 1, 1, false},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	wantBody := buf.String()

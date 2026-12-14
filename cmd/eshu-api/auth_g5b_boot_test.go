@@ -23,7 +23,7 @@ import (
 // Auth-G5b L1 boot (eshu-hq/eshu-api#582): with the compute flag on, the
 // G2 chain built, and the identity_write pool configured, the boot builds a
 // coreserve NewCoreServeMux whose handlers write the identity_write pool and
-// hands it to the G5 seam. Any other state mounts nothing, so the ten G5b
+// hands it to the G5 seam. Any other state mounts nothing, so the eleven G5b
 // routes answer their legacy lane (flag off) or the G1 local 503 (flag on).
 
 // g5bIdentityWriteTestDSN is a dead-port DSN on its own login: the pool
@@ -289,8 +289,8 @@ func TestAuthG5bUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	warnAuthG5bUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{authwrite.IdentityWriteDSNEnv})
 	text := buf.String()
 	routes := api.AuthG5bRoutes()
-	if len(routes) != 10 {
-		t.Fatalf("seam routes = %d, want the ten G5b routes", len(routes))
+	if len(routes) != 11 {
+		t.Fatalf("seam routes = %d, want the eleven G5b routes", len(routes))
 	}
 	for _, route := range routes {
 		if got := strings.Count(text, route+","); got+strings.Count(text, route+" answer") != 1 {

@@ -58,6 +58,18 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 		mux.Handle(route, s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.setupWriteThrough))))
 		mux.Handle(route+"/", s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.setupWriteThrough))))
 	}
+	// Setup step 4 (core #12776) seals setup permanently and is
+	// authenticated, so it registers behind requireAuthGate rather than
+	// in the public carve-out above: flag OFF an unauthenticated caller
+	// gets 401 and an authenticated one the terminated local 503; flag
+	// ON the G5 seam hands it to the G5b library, which requires an
+	// all-scope session and answers 403 otherwise. The trailing-slash
+	// spelling rides the same chain for the never-split reason.
+	for _, route := range setupAuthenticatedRoutes {
+		gated := s.instrumented(viaNative, s.authG5Seam(route, s.requireAuthGate(http.HandlerFunc(s.setupWriteThrough))))
+		mux.Handle(route, gated)
+		mux.Handle(route+"/", gated)
+	}
 	// Native dispatch, AdminProviderConfigMutations: the six admin
 	// provider-config mutation routes register explicitly with the
 	// AllScopes authorizer, ahead of the /api/ fallback. Each

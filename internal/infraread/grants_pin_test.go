@@ -15,23 +15,23 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and infra route dispatch (#235, #236, #428, #429) rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261213134043-0b4b268b930b
-// (coreserve v0.9.20).
+// github.com/eshu-hq/eshu/go v0.0.0-20261214032247-40e6120c7afb
+// (coreserve v0.9.22).
 var pinnedCensusSources = map[string]string{
-	"internal/query/infra.go":                                              "7224b620866d7d30a1096eeae3d793216f9058662b26d0be31ee0d3223814f76",
-	"internal/query/infra_relationship_filter.go":                          "5ff2bb841ccb932b19a4fdb3c9a2dcdc84f9054b13675241114440aab108df04",
-	"internal/query/infra_scope.go":                                        "e431cd1073a95cecd8f34892ac7bd0a7651894b99cd38103f1a480657398bd62",
+	"internal/query/infra.go":                                              "64829096891969c3eb17008a8c3b16e6a66a89a2dcfe745bd615b54ae7b53a0d",
+	"internal/query/infra_relationship_filter.go":                          "346023791cd98f64907678e84ed6c7cdc9194df1feddb021c9b87dbe40ceff7e",
+	"internal/query/infra_scope.go":                                        "e9c16a5013227d16495916fe544663189ec1897aaed5788572d270b2479e2850",
 	"internal/query/infra_scope_grant.go":                                  "bed32c0d9bb9f1d15634751ae1468583960d2d034edb6ec618522b49df7bd42e",
 	"internal/query/infra_scope_grant_capped.go":                           "e0508be71515b7f9ba5a449971b9396921879c9cf41a0a3b7efad84f28ee0eab",
 	"internal/query/infra_search_predicates.go":                            "daf6174dc3a0a50b4f8d452b0ff193fb4c5e5db4327a05272e03da485f7e29b6",
-	"internal/query/infra_argocd_search.go":                                "63e8f6084df26abb39bcd8622b9d05d45b6c8be3fda0510d65c4e424091302a9",
+	"internal/query/infra_argocd_search.go":                                "b5123258e20295f45a7dd5a38b7cac6684dd0d23e004e04a44865132f0f02334",
 	"internal/query/infra_resource_aggregates.go":                          "a188f805f5d808396f5f2eb0437122895d1e25aec06771f76a1b8405330ee151",
-	"internal/query/infra_resource_aggregates_handler.go":                  "85ae16fed18aff9c222c43b3a533b4401854b0df05a2f23359935fb08949e002",
+	"internal/query/infra_resource_aggregates_handler.go":                  "851f8fa9c1b3476f49fd4b010eb9891d10fd6090d2cf1deae6c6881b88b0496a",
 	"internal/query/infra_resource_aggregates_read_model.go":               "deddaaee854652101088e08cc9b05bfd83c80a34a0ef292c492f8280a97de2bb",
 	"internal/query/infra_resource_aggregates_cypher.go":                   "2620a46cc29c79747273ff9367f958368b263f64b642a2f0e7425277013232d0",
-	"internal/query/infra_resource_aggregates_scope.go":                    "d9f7181dd024a9417015e5cd97edeefd44096130b464832c822fa1d9bf4b18ca",
+	"internal/query/infra_resource_aggregates_scope.go":                    "76f47ed946e748a0a851abd8595b049cce695d50b121335a15d7c5b6b4aaf1f8",
 	"internal/query/infra/fulltext/start.go":                               "ee9ed4a3ca72e1c4f4a705a68b1bc56225ebb787817ed9768e9e629e2a65e167",
-	"internal/query/serve_router.go":                                       "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/serve_router.go":                                       "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/query/serve_adapters_core.go":                                "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
 	"internal/storage/postgres/infra/inventory/reader.go":                  "ad0f16c4f453d14e2f0f8ca8846e73648d49a18347b50c41f3b50a5b96694b8e",
 	"internal/storage/postgres/infra/inventory/fence.go":                   "c4233ecb68a367334e18b4cf395cdef49ed6514d6f4ec92a3e8bc7ff23c243fd",
@@ -57,8 +57,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
-	pinnedCoreserveVersion = "v0.9.20"
+	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedCoreserveVersion = "v0.9.22"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	pinnedCoreServeVersion = "v0.9.20"
-	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
+	pinnedCoreServeVersion = "v0.9.22"
+	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
 )
 
 var pinnedUpstreamDigests = map[string]string{
@@ -27,22 +27,22 @@ var pinnedUpstreamDigests = map[string]string{
 	"internal/query/semanticsearch/failure.go":                                           "197c1f9099b92e82276a9e85032004f544a319ce5c88c48e6ef00437c02db1a0",
 	"internal/query/semanticsearch/handler_tracing.go":                                   "a175eea0f7deda0214b4bcda4adb2f8ed825563d17c2a483650eed85c8340748",
 	"internal/query/semanticsearch/read_admission.go":                                    "890bd6574005fbc9c64dd73a8f8478631c0b0e8a384af1de8760a90c03396851",
-	"internal/query/semanticsearch/semantic_search.go":                                   "f894c5abb7bf51c4ac31326d8cc5bb956bd3eba63f67eecb834de699a46d485d",
+	"internal/query/semanticsearch/semantic_search.go":                                   "69de1df4e5a4029641e2e878762e0cbe69d6262b72978252999b42c24a2b03f2",
 	"internal/query/semanticsearch/semantic_search_freshness.go":                         "9a62854491f7475b68c8de61c5850086242147b6750a78edb6c938a835e281c4",
 	"internal/query/semanticsearch/semantic_search_hybrid.go":                            "9be9a888db6ec39f32dcbd6e5c5157fadff978258618af76ba516a8821a92ae8",
 	"internal/query/semanticsearch/semantic_search_index_cache.go":                       "1eeade42ea496b4675665fc9569044956ce4a46fc6045c4ff8093f970620b1ce",
-	"internal/query/semanticsearch/semantic_search_params.go":                            "ca08b0dc52d9abeb4258acd15497cb5b08a0ef9c1cb0b5d0fcf36e6be3ba0694",
+	"internal/query/semanticsearch/semantic_search_params.go":                            "d93b7d34fdbbeba6fbadec1443ace4d2db87695b9bd9bff4eb6a4e304f98cb62",
 	"internal/query/semanticsearch/semantic_search_persisted_vector.go":                  "b697fb0bf4c124025812d047df0f981afda0d890a8fa7b89a7f8b46df607f006",
 	"internal/query/semanticsearch/semantic_search_postgres.go":                          "8c4bd9147027c23dc8e525f86376342838192fc812ec97e7aa93e6d5d8fec286",
 	"internal/query/semanticsearch/semantic_search_rerank.go":                            "23c6564a5b9c80d2a67ee8cfccece20af325253efd1a17b0cf18fad453fa3fd9",
-	"internal/query/semanticsearch/semantic_search_response.go":                          "86f89d204494d79c58ef1ba00bf872603b7a15a556c367b8b9ab8f3fa984e860",
+	"internal/query/semanticsearch/semantic_search_response.go":                          "641dc7ea9668bf94db3acfbee0edfb20690852452a07d62d9ce1be8912b56bb9",
 	"internal/query/semanticsearch/semantic_search_scope.go":                             "6544e86b6e1dac160fc47a58b90a9d90547dcaddcf4eed0f0865dbe64da9e434",
 	"internal/query/semanticsearch/semantic_search_scope_resolution.go":                  "9929111715f7bfa3979b7d5c7952ec5f3a2943fc0dc55750a21c409f7df52be8",
 	"internal/query/semanticsearch/semantic_search_snapshot.go":                          "aff19c636c2a59bdb989dd0d7fc1e417dd02c814f6e0ccdb7a5c9c460be3a14a",
 	"internal/query/semanticsearch/semantic_search_telemetry.go":                         "e4dc4e3d7af02a91ae12be72bb9c7eec821d3bfaa50d1703e6e5e43294e89ac8",
 	"internal/query/semanticsearch/semantic_search_vector_ready_store.go":                "775cd82faa0c6455ff2ef08f3f9a8c6e1a6a7bdbc9ebca3a3a2b62d15e719471",
 	"internal/query/serve_adapters_data.go":                                              "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
-	"internal/query/serve_router.go":                                                     "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/serve_router.go":                                                     "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/searchembedruntime/config.go":                                              "9fcc168e51e11e5d6dd14ba1090b0811cb2dab6365615ccc5bf77218398d3dd5",
 	"internal/storage/postgres/eshu_search_document.go":                                  "48917342f949e9a5537acb7b69db2a368c475132ede2259ce79c19b1104f082d",
 	"internal/storage/postgres/eshu_search_vector_documents.go":                          "4e59cc62759a31ab0cd5cb01d2b1d2713ffb8ea03b61a445604f3e49c88c329b",

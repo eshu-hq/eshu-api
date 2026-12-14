@@ -33,16 +33,27 @@ func g5bSetupBody(password string) string {
 	return `{"username":"` + g5bSetupUser + `","password":"` + password + `"}`
 }
 
+// g5bSetupDeferredBody is a setup MFA body that defers the wizard seal to
+// the authenticated step 4 (core #12776 defer_seal).
+func g5bSetupDeferredBody(password string) string {
+	return `{"username":"` + g5bSetupUser + `","password":"` + password + `","defer_seal":true}`
+}
+
 // g5bSetupAdminBody is a setup admin body proving the sealed credential
 // and supplying the replacement administrator password.
 func g5bSetupAdminBody(password string) string {
 	return `{"username":"` + g5bSetupUser + `","password":"` + password + `","new_password":"` + g5bSetupNewPassword + `"}`
 }
 
-// g5bRoutes are the ten routes in an order that leaves each success leg
+// g5bRoutes are the eleven routes in an order that leaves each success leg
 // reachable: the bootstrap first (it needs an instance with no local
 // credential), the lifecycle routes on the target user, the disable last
-// of those, then the setup trio, whose MFA step seals the wizard.
+// of those, then the setup wizard. Its MFA step defers the seal
+// (defer_seal, core #12776), so step 3 consumes the bootstrap envelope
+// while setup stays open, and the authenticated step 4
+// (POST /api/v0/auth/setup/complete, an all-scope seal) answers 2xx and
+// seals the wizard. The undeferred MFA seal is pinned by
+// TestFixture_AuthG5bSetupWizardEndToEnd.
 func g5bRoutes() []g5bRoute {
 	return []g5bRoute{
 		{"/api/v0/auth/local/bootstrap", `{"tenant_id":"t-g5b","workspace_id":"w-1","login_id":"g5b-boot","profile_handle":"g5b-boot",` +
@@ -58,7 +69,8 @@ func g5bRoutes() []g5bRoute {
 		{"/api/v0/auth/local/users/" + g5bTarget + "/disable", `{}`, true},
 		{"/api/v0/auth/setup/claim", g5bSetupBody(g5bSetupPassword), true},
 		{"/api/v0/auth/setup/admin", g5bSetupAdminBody(g5bSetupPassword), true},
-		{"/api/v0/auth/setup/mfa", g5bSetupBody(g5bSetupPassword), true},
+		{"/api/v0/auth/setup/mfa", g5bSetupDeferredBody(g5bSetupPassword), true},
+		{"/api/v0/auth/setup/complete", `{}`, true},
 	}
 }
 

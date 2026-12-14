@@ -27,6 +27,7 @@ const Entities = `
                 "additionalProperties": false,
                 "required": ["name"],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 199, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. Resolve reads at most 200 ranked matches, so a value below 0 or above 199 answers 400 and a page reaching row 200 carries no next_offset."},
                   "name": {"type": "string", "description": "Entity name to search for"},
                   "type": {"type": "string", "description": "Entity type filter (for example function, class, workload, or cloud_resource). Optional: omitting it with no repo_id searches every kind. Unknown types fail closed."},
                   "repo_id": {"type": "string", "description": "Optional repository ID filter"},
@@ -46,6 +47,9 @@ const Entities = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "entities": {
                       "type": "array",
                       "description": "Ranked matches carrying kind, canonical id, and next selector. Owner: entity.resolvedEntityResponse via Handler.ResolveEntity.",
@@ -277,7 +281,8 @@ const Entities = `
                     "next_offset": {"type": "integer", "description": "Absent when the page is complete; pass as offset for the next page.", "nullable": true},
                     "ordering": {"type": "string", "description": "Deterministic page order: path, endpoint_id."},
                     "frameworks": {"type": "array", "items": {"type": "string"}, "description": "Parser framework names derived from source kinds, present when any row carries one. Owner: repository.buildGraphAPISurface via frameworkNamesFromSourceKinds."},
-                    "framework_route_count": {"type": "integer", "description": "Endpoint rows carrying a framework source kind, present with frameworks. Owner: repository.buildGraphAPISurface via countFrameworkEndpointRows."}
+                    "framework_route_count": {"type": "integer", "description": "Endpoint rows carrying a framework source kind, present with frameworks. Owner: repository.buildGraphAPISurface via countFrameworkEndpointRows."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by repository.QueryRepoAPISurfacePaged."}
                   }
                 }
               }
@@ -349,7 +354,8 @@ const Entities = `
                     "lower_bound": {"type": "boolean", "description": "True only when a read bound fired (then the paged set is not a census); false when the read completed without hitting a bound."},
                     "ordering": {"type": "string", "description": "Deterministic page order: repository, repo_id."},
                     "page_size": {"type": "integer", "description": "Consumers per page from the request limit. Owner: entity.Handler.GetServiceDownstreamConsumers."},
-                    "ceiling_reached": {"type": "boolean", "description": "Present and true only when the merged set was trimmed at the internal read ceiling."}
+                    "ceiling_reached": {"type": "boolean", "description": "Present and true only when the merged set was trimmed at the internal read ceiling."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by entity.Handler.GetServiceDownstreamConsumers."}
                   }
                 }
               }

@@ -21,6 +21,7 @@ const ReplatformingOwnership = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "scope_id": {"type": "string", "description": "Exact AWS collector scope, for example aws:123456789012:us-east-1:lambda."},
                   "account_id": {"type": "string", "description": "AWS account ID used to bound the active finding read."},
@@ -30,7 +31,7 @@ const ReplatformingOwnership = `
                     "description": "Optional finding kinds: orphaned_cloud_resource, unmanaged_cloud_resource, unknown_cloud_resource, or ambiguous_cloud_resource.",
                     "items": {"type": "string"}
                   },
-                  "limit": {"type": "integer", "description": "Maximum findings to compose into the bounded page (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum findings to compose into the bounded page (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "offset": {"type": "integer", "description": "Zero-based result offset for paging the bounded page.", "default": 0}
                 },
                 "anyOf": [
@@ -49,25 +50,26 @@ const ReplatformingOwnership = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "scope_id": {"type": "string"},
-                    "account_id": {"type": "string"},
-                    "region": {"type": "string"},
-                    "finding_kinds": {"type": "array", "items": {"type": "string"}},
-                    "story": {"type": "string"},
-                    "ownership_packets": {"type": "array", "items": {"$ref": "#/components/schemas/ReplatformingOwnershipPacket"}},
-                    "packets_count": {"type": "integer"},
-                    "ambiguous_count": {"type": "integer"},
-                    "unattributed_count": {"type": "integer"},
-                    "rejected_count": {"type": "integer"},
-                    "total_findings_count": {"type": "integer"},
-                    "limit": {"type": "integer"},
-                    "offset": {"type": "integer"},
-                    "truncated": {"type": "boolean"},
-                    "next_offset": {"type": ["integer", "null"]},
-                    "truth_basis": {"type": "string"},
-                    "analysis_status": {"type": "string"},
-                    "recommended_next_checks": {"type": "array", "items": {"type": "string"}},
-                    "limitations": {"type": "array", "items": {"type": "string"}}
+                    "scope_id": {"type": "string", "description": "Echo of the caller's scope_id bound, emitted by the iac ownership-packets handler from ManagementFilter.ScopeID."},
+                    "account_id": {"type": "string", "description": "Echo of the caller's account_id bound, emitted by the iac ownership-packets handler from ManagementFilter.AccountID."},
+                    "region": {"type": "string", "description": "Echo of the caller's region bound, emitted by the iac ownership-packets handler from ManagementFilter.Region."},
+                    "finding_kinds": {"type": "array", "items": {"type": "string"}, "description": "Echo of the caller's normalized finding-kind filter, emitted by the iac ownership-packets handler from ManagementFilter.FindingKinds."},
+                    "story": {"type": "string", "description": "One-line composition summary rendered by iac.replatformingOwnershipStory from the caller's filter and the packet counts."},
+                    "ownership_packets": {"type": "array", "items": {"$ref": "#/components/schemas/ReplatformingOwnershipPacket"}, "description": "Bounded ownership packets, emitted by the iac ownership-packets handler from buildReplatformingOwnershipSummary as ReplatformingOwnershipPacket views (component shape)."},
+                    "packets_count": {"type": "integer", "description": "Packets composed in this page, emitted by the iac ownership-packets handler as len(summary.Packets)."},
+                    "ambiguous_count": {"type": "integer", "description": "Packets with conflicting candidates, counted by the iac ownership-packets handler from summary.AmbiguousCount."},
+                    "unattributed_count": {"type": "integer", "description": "Packets with no attribution, counted by the iac ownership-packets handler from summary.UnattributedCount."},
+                    "rejected_count": {"type": "integer", "description": "Packets refused by the safety gate, counted by the iac ownership-packets handler from summary.RejectedCount."},
+                    "total_findings_count": {"type": "integer", "description": "Total active findings inspected for this page, emitted by the iac ownership-packets handler from the store count."},
+                    "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the iac ownership-packets handler from ManagementFilter.Limit."},
+                    "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the iac ownership-packets handler from ManagementFilter.Offset."},
+                    "truncated": {"type": "boolean", "description": "True when more findings exist past this page, emitted by iac.ManagementTruncated."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset to fetch the next page (0 when not truncated), emitted by iac.ManagementNextOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the iac ownership-packets handler."},
+                    "truth_basis": {"type": "string", "description": "Truth-basis label for this composition, emitted by the iac ownership-packets handler (always materialized_reducer_rows)."},
+                    "analysis_status": {"type": "string", "description": "Composition status label emitted by the iac ownership-packets handler (always replatforming_ownership_packets)."},
+                    "recommended_next_checks": {"type": "array", "items": {"type": "string"}, "description": "Fixed follow-up checks for ambiguous and refused packets, emitted by the iac ownership-packets handler."},
+                    "limitations": {"type": "array", "items": {"type": "string"}, "description": "Fixed limitation strings for this composition, emitted by the iac ownership-packets handler."}
                   }
                 }
               }

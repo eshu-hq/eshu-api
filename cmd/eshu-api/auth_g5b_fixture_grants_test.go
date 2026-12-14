@@ -42,16 +42,18 @@ func g5bDenied(t *testing.T, db *sql.DB, stmt string) {
 }
 
 // TestFixture_AuthG5bNegativeGrants pins least privilege on the
-// identity_write role. The role holds exactly the 332 census column
+// identity_write role. The role holds exactly the 357 census column
 // privileges (every one live, none extra) and exactly ONE table-level
 // privilege, DELETE on identity_local_auth_attempts; every census SELECT
 // column is readable and that DELETE runs. Every statement outside the
 // census is refused with 42501: SELECT on password_hash,
 // password_parameters_hash, secret_credential_handle, public_key_hash, or
 // recovery_code_hash; anything on identity_token_metadata, the
-// provider-config tables, or governance_audit_events; any write on
-// identity_role_grants or identity_sign_in_policies; DELETE or TRUNCATE
-// anywhere else. The role is a member of no role.
+// provider-config tables, or governance_audit_events; any UPDATE or
+// DELETE on identity_role_grants, a SELECT beyond its ON CONFLICT arbiter
+// columns (the bootstrap catalog seed only inserts there), any write on
+// identity_sign_in_policies; DELETE or TRUNCATE anywhere else. The role is
+// a member of no role.
 func TestFixture_AuthG5bNegativeGrants(t *testing.T) {
 	f := newG5bFixture(t, testDEK(t))
 	ctx := context.Background()
@@ -132,8 +134,9 @@ WHERE x.grantee = $1 ORDER BY 1`, roleOID)
 		"INSERT INTO identity_provider_configs (provider_config_id) VALUES ('x')",
 		"SELECT event_id FROM governance_audit_events",
 		"INSERT INTO governance_audit_events (event_id) VALUES ('x')",
-		"INSERT INTO identity_role_grants (tenant_id) VALUES ('x')",
+		"SELECT feature FROM identity_role_grants",
 		"UPDATE identity_role_grants SET status = 'revoked'",
+		"DELETE FROM identity_role_grants",
 		"INSERT INTO identity_sign_in_policies (tenant_id) VALUES ('x')",
 		"UPDATE identity_sign_in_policies SET require_sso = true",
 		"DELETE FROM identity_users",
@@ -143,7 +146,8 @@ WHERE x.grantee = $1 ORDER BY 1`, roleOID)
 		"DELETE FROM browser_sessions",
 		"TRUNCATE identity_local_auth_attempts",
 		"UPDATE identity_local_credentials SET password_hash = 'x'",
-		"UPDATE identity_users SET subject_id_hash = 'x'",
+		"UPDATE identity_users SET tombstoned_at = now()",
+		"UPDATE identity_bootstrap_credentials SET generated_at = now()",
 		"UPDATE identity_bootstrap_credentials SET key_id = 'x'",
 		"SELECT created_at FROM identity_users",
 		"SELECT failed_attempts FROM identity_local_auth_attempts",

@@ -15,29 +15,29 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and evidence/deployable-unit route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261213134043-0b4b268b930b
-// (coreserve v0.9.20).
+// github.com/eshu-hq/eshu/go v0.0.0-20261214032247-40e6120c7afb
+// (coreserve v0.9.22).
 var pinnedCensusSources = map[string]string{
-	"internal/query/evidence/admission_decision_store.go":               "e377f46d0d4111ad4f0050e0da9b7dd501d5e848811ab31fb0e901bc6c8f42fe",
-	"internal/query/evidence/admission_decision_types.go":               "7ddcdfa054d63ab3cefc2deb0d25eae6c9daf2c1a4688d2d77020e23447071c2",
-	"internal/query/evidence/admission_decisions.go":                    "3de42fae9b0b0c88564ea1ef1867741093a99a3fd557bbed7e926cceffc5de5f",
+	"internal/query/evidence/admission_decision_store.go":               "15ea051cbcd9b6193cc18a4b1278750bdc0367e60a28e31a122169e7baf0fd40",
+	"internal/query/evidence/admission_decision_types.go":               "49dbb66793ddc9567a5c0c97bc791e4eecfdd2566c37a285ba1c62d085f53a2c",
+	"internal/query/evidence/admission_decisions.go":                    "f2ec3b6f58b1b73dfc2ac486b1af16f34a072586dfa21d77ceb9e70ad4c57270",
 	"internal/query/evidence/bundle_live.go":                            "e896d09701db26a87ad2ba4c3de77fe5ec15376a0912921523196050d446ab9d",
 	"internal/query/evidence/capabilities.go":                           "8e64f21a1842cc05c8c9db9d2169de3af324d147e0f584f18c84226bb5473689",
-	"internal/query/evidence/citation.go":                               "2debb1100be11dd6da64824157e9049c6bfd77f0c8996096e0542cfc173052e4",
+	"internal/query/evidence/citation.go":                               "10f1b503c94fd24e28366d4e66f358ad547d9e2242b6744cc46ee147c712129e",
 	"internal/query/evidence/citation_public.go":                        "c9b617a2defe2c52922d1190081e4e21164e07517b50693117e1bc90d0dac361",
 	"internal/query/evidence/citation_unified.go":                       "04bd2bed91baa9ab338364229502fc58079b31396dce20e9ff8e8fe0e0885816",
 	"internal/query/evidence/content_entity_access_batch.go":            "d982e7fb410aa043c305dc7bc924c0a4c148b68bcac78396181e36333361fc54",
-	"internal/query/evidence/deployable_unit_packet.go":                 "59fbc3594cb83a35d5a69ef39d832c967584aa06ad1c545be839a2cbab4745ff",
+	"internal/query/evidence/deployable_unit_packet.go":                 "6a228136917607c2e6bfc5c5ce7a3be65d930eee700f3f0db132c8803ca460bf",
 	"internal/query/evidence/handler.go":                                "ae3333bee83958fcfe1931bf888618a066814e0a3223e536bbcf0d61feb0c9c8",
 	"internal/query/evidence/read_admission.go":                         "4169afaa74a2d405ec67d43eec6c60d59c34a9aa21ec1cc94cc8db47592e067e",
 	"internal/query/evidence_read_model.go":                             "1831bb1b05a582bb0fff6eb7b923393a38f32b547aa44a1f1290249ea4a09981",
-	"internal/query/content_reader.go":                                  "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
+	"internal/query/content_reader.go":                                  "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
 	"internal/query/content_reader_entity.go":                           "c244c9eae69b72e661b0dd272f6ea91ab7ce6da330d90f2f9922067eef4de102",
 	"internal/query/content_reader_evidence_citation.go":                "c0ea4295811cd856a86ffc2d84c7558ae2552e74014196a817e561584e76e238",
-	"internal/query/serve_router.go":                                    "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/serve_router.go":                                    "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/query/serve_adapters_data.go":                             "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
-	"internal/storage/postgres/admission/decisions.go":                  "53130a04578e3915a6cb4d989682b8cce13a88416b83ccb8169a661a956c907f",
-	"internal/storage/postgres/admission/reader.go":                     "13f371bf82de6e5ada11b73f2dc83f49dfc48bcd598aaaf99d1c858a9b7b9728",
+	"internal/storage/postgres/admission/decisions.go":                  "f1fcd128dda23aafcc501fc4a6eb726322dd2640bf79dc9edeb9b7377383daeb",
+	"internal/storage/postgres/admission/reader.go":                     "d16872da207f7f44775e070c6d4eea86bde88ffd27aea19336d0a83d2ca9758f",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":     "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/004_content_store.sql":        "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 	"internal/storage/postgres/migrations/007a_admission_decisions.sql": "d2004bb1953ce8a94576020708658f5e0248dea05d8defde9cb3e284bdccfb4e",
@@ -60,8 +60,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
-	pinnedCoreserveVersion = "v0.9.20"
+	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedCoreserveVersion = "v0.9.22"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

@@ -31,7 +31,9 @@ var contentEntitiesSearchCorpus = contentOpCorpus{
 		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","limit":2}`, http.StatusOK},
 		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","limit":2,"offset":2}`, http.StatusOK},
 		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","limit":201}`, http.StatusOK},
-		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","limit":-1,"offset":-5}`, http.StatusOK},
+		// Since coreserve v0.9.22 (bounded pagination) a limit below 1 is
+		// refused with 400 ("limit must be >= 1"), no longer clamped.
+		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","limit":-1,"offset":-5}`, http.StatusBadRequest},
 		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","offset":10000}`, http.StatusOK},
 		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","offset":10001}`, http.StatusBadRequest},
 		{contentEntitiesSearchPrefix, `{"query":"zebraquartz"}`, http.StatusOK},

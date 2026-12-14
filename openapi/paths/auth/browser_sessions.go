@@ -8,8 +8,8 @@ package auth
 // workspace-context switch PATCH (tier-C dispatch clones, not
 // termination). Each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/auth/routes.go
-// at commit aa58debdd8102042f6c7e8b8e2e2944805889ef3 (sha256
-// 709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a,
+// at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
+// cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059,
 // byte-identical there and at the D2 wave and D8 stale pins). Core ships the lane
 // entries and the D9 login-family entries in one file, so no whole-file
 // byte-identical port can serve this lane only; this subset keeps the
@@ -99,6 +99,7 @@ const BrowserSessions = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["tenant_id", "workspace_id"],
                 "properties": {
                   "tenant_id": {"type": "string"},

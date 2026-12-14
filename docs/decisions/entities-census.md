@@ -62,6 +62,19 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
      ``CALL (`x`) {`` never collapses into `CALL () {`, while continuing to
      reject `CALL <proc>`, `CALL (x) {`, `CALL (*) {`, `CALL ()` without `'{'`,
      dotted `call.x`, and any write keyword inside `{ ... }`.
+   - **Amended at coreserve v0.9.22:** `callIsSubquery` also accepts the
+     Cypher 5 variable-scope subquery `CALL (a, b) {`, the importing form
+     of the already-allowed `CALL { WITH a, b ... }`. The pinned core
+     infra relationships read (`internal/query/infra_scope.go`
+     `infraRelationshipCypher`, two `CALL (n) {` subqueries bounded by
+     `SKIP $offset LIMIT $edge_limit`) uses it, as do the code chain,
+     code relationship resolution, and deployed-infra security
+     enrichment reads; without the amendment the scanner refuses the
+     relationships read and the lane answers 500. The scope list must be
+     plain identifiers separated by commas; `CALL (*) {`, dotted names,
+     stripped literals (``CALL (`x`) {``), `CALL (x)` without `'{'`, and
+     any write keyword inside the body stay refused
+     (`TestCypherWriteFindings_CallAndStartCorrections`).
 3. **Mandatory dual-store `503`:** Build the `entities` library mux ONLY when
    `graphReady && dbReady` and fail closed locally with `503` (no `Retry-After`)
    unless `s.core != nil && lane.library != nil && lane.graphReady && lane.dbReady`,

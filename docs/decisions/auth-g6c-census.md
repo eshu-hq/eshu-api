@@ -154,7 +154,7 @@ reproduce it column for column.
 
 | Table | SELECT columns |
 | --- | --- |
-| `identity_provider_configs` | `provider_config_id, tenant_id, provider_kind, status, active_revision_id, created_at, updated_at, tombstoned_at` |
+| `identity_provider_configs` | `provider_config_id, tenant_id, provider_kind, status, active_revision_id, created_at, updated_at, tombstoned_at, display_label, brand_preset` |
 | `identity_provider_config_revisions` | `provider_config_id, revision_id, status, sealed_secret, configuration, created_at, activated_at, superseded_at` |
 | `tenants` | `tenant_id, status, tombstoned_at` |
 
@@ -182,6 +182,18 @@ SAML synthesis lookup above. The negative-grants fixture revokes it and
 shows the lookup refused, so the two-table list alone is short whenever
 `ESHU_SAML_PROVIDERS_JSON` names a provider. The other deviation is
 none: the provider-config columns are the ruling's list verbatim.
+
+**Amended at coreserve v0.9.22 (core #12774 provider branding, bounded
+pagination).** The list and detail reads now select `c.display_label`
+and `c.brand_preset` (core migration 499), so the role gains `SELECT
+(display_label, brand_preset)` on `identity_provider_configs`, beyond
+the ruling's list. The list read is now `LIMIT $2 OFFSET $3` and the
+revisions read `LIMIT $3 OFFSET $4` (bind values in `authG6cRouteSQL`:
+limit 100, offset 0). Before the change the G6c lane failed
+`TestAuthG6cRouteSQLMatchesPinnedModule` and the list and detail legs
+answered 500. **Grant before deploy (ops-qa):** `GRANT SELECT
+(display_label, brand_preset) ON identity_provider_configs TO
+eshu_api_authlib_provider_read`.
 
 ## Audit and telemetry
 

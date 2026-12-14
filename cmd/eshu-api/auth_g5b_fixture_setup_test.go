@@ -137,10 +137,13 @@ func TestFixture_AuthG5bSetupWizardEndToEnd(t *testing.T) {
 	}
 }
 
-// TestFixture_AuthG5bSetupSealedAnswers410 pins the sealed wizard: with
-// the envelope consumed (the first admin login blanks it) and with no
-// envelope at all (no seed), the three setup steps answer 410 for every
-// credential class on both sides, identically, and change no table.
+// TestFixture_AuthG5bSetupSealedAnswers410 pins the closed wizard. Since
+// coreserve v0.9.22 (core #12776) the seal is setup_completed_at, not
+// consumed_at: an envelope consumed by a defer_seal MFA step but not yet
+// sealed answers 409 on the three pre-auth steps, while an envelope
+// consumed and sealed (what the first admin login's consume statement
+// writes) and no envelope at all (no seed) answer 410. Each state answers
+// the same for every credential class on both sides and changes no table.
 func TestFixture_AuthG5bSetupSealedAnswers410(t *testing.T) {
 	_, calls := failingCore(t)
 	p := newG5bPair(t)
@@ -149,9 +152,13 @@ func TestFixture_AuthG5bSetupSealedAnswers410(t *testing.T) {
 		{name: "shared_key", apply: bearer(g2FixtureKey)},
 		{name: "cookie_admin", apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)},
 	}
-	for _, seal := range []struct{ name, stmt string }{
-		{"consumed envelope", `UPDATE identity_bootstrap_credentials SET consumed_at = now(), sealed_credential = ''`},
-		{"no envelope", `DELETE FROM identity_bootstrap_credentials`},
+	for _, seal := range []struct {
+		name, stmt string
+		want       int
+	}{
+		{"consumed, seal deferred", `UPDATE identity_bootstrap_credentials SET consumed_at = now(), sealed_credential = ''`, http.StatusConflict},
+		{"consumed envelope", `UPDATE identity_bootstrap_credentials SET setup_completed_at = consumed_at`, http.StatusGone},
+		{"no envelope", `DELETE FROM identity_bootstrap_credentials`, http.StatusGone},
 	} {
 		mustExec(t, p.dest.owner, seal.stmt)
 		mustExec(t, p.ref.owner, seal.stmt)
@@ -163,13 +170,13 @@ func TestFixture_AuthG5bSetupSealedAnswers410(t *testing.T) {
 		} {
 			for _, c := range creds {
 				name := seal.name + ": POST " + s.path + " [" + c.name + "]"
-				if got := g5bLeg(t, p, name, g5bCase(s.path, s.body, c)); got.status != http.StatusGone {
-					t.Errorf("%s: dest answered %d, want 410", name, got.status)
+				if got := g5bLeg(t, p, name, g5bCase(s.path, s.body, c)); got.status != seal.want {
+					t.Errorf("%s: dest answered %d, want %d", name, got.status, seal.want)
 				}
 			}
 		}
 		if d := g5bStateDiff(g5bState(t, p.dest.owner), before); d != "" {
-			t.Errorf("%s: a sealed step changed the tables: %s", seal.name, d)
+			t.Errorf("%s: a closed step changed the tables: %s", seal.name, d)
 		}
 	}
 	if n := calls.Load(); n != 0 {

@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.19 to v0.9.20 on parent 0b4b268b930b, tag 7e0600e52294).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.20 to v0.9.22 on parent 40e6120c7afb).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.20); every
+# two pinned libraries (go/apilib v0.5.1, go/coreserve v0.9.22); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -43,8 +43,9 @@
 # v0.9.20 Wave 2-D parent bump (b3d7889ec1ab -> ec4e1d3ea4d9): +1 package (measured: 614 -> 615 package lines; 520 migrations (+0 new migrations; 0 new Postgres tables/columns/grants), carrying security findings active-generation AWS coverage gaps (#12671), dedicated-slice cloudposture finding prune alignment (#12673), direct Crossplane XR-to-XRD and OCI package resolution (#12667), undecodable aws_resource quarantine (#12680), sole-loader transient AWS carry (#12682), and bounded GET /api/v0/ecosystem/dependency-graph with batch EcosystemSummaries (#12675/#12685); adds internal/storage/postgres/security/coverage — pure Postgres read store, zero net/http or outbound HTTP dialing surface — reviewed).
 # v0.9.20 Wave C parent bump (ec4e1d3ea4d9 -> 9689dd0a2706): +1 package (measured: 615 -> 616 package lines; 520 migrations (+0 new migrations; 0 new Postgres tables/columns/grants), carrying ecosystem dependency-graph pagination/platform-scope tightening (#12697/#12703), first-party package manifest DEPENDS_ON resolution and composer source_tool (#12707/#12714), Kustomize/Helm DEPLOYS_FROM hardening (#12708/#12719), relationship-edge cursor pagination and DEPENDS_ON/SATISFIED_BY/READS_REMOTE_STATE parity (#12709/#12717/#12723), repository list org/include_stubs filters and role summaries (#12710/#12713/#12678), and ecosystem dependency-graph org/include_stubs/verbs/exclude_tools filters (#12711/#12720); adds internal/reducer/manifestdep — pure reducer package, zero net/http or outbound HTTP dialing surface — reviewed).
 # v0.9.20 supply-chain read-model parent bump (9689dd0a2706 -> 0b4b268b930b): +5 packages (measured: 616 -> 621 package lines; 523 migrations (+3: 496_fact_records_terraform_remote_state_readers_idx.sql, 497_supply_chain_read_models.sql adding sbom_components_current, security_scanning_alerts_current, cicd_runs_current, and cicd_deployments_current, and 498_supply_chain_read_models_browse_indexes.sql), carrying expanded supply-chain schemas and current-state read models (#12257), SBOM/attestation/CI/CD/security graph materialization (#12258), and supply-chain MCP parity with the five read-model routes and service-story supply_chain_posture (#12259); adds internal/mcp/supply/chain/readmodel, internal/query/supply/readmodel, internal/reducer/supplychain/graphmodel, internal/reducer/supplychain/readmodel, and internal/storage/postgres/supply/readmodel — server-side handlers, reducer projectors, and Postgres stores only, zero outbound HTTP clients or dialers (no http.Client, http.Get/Post, http.NewRequest, Transport, or net.Dial) — reviewed; new grants recorded in internal/supplyread, internal/cicdread, and internal/servicesread).
+# v0.9.22 delta vs v0.9.20: +6 packages (measured: 621 -> 627 package lines; parent moves 0b4b268b930b -> 40e6120c7afb with 526 migrations (+3: 499_identity_provider_configs_branding.sql adding identity_provider_configs.display_label and brand_preset, 500_identity_bootstrap_setup_completed_at.sql adding identity_bootstrap_credentials.setup_completed_at, and 500b_identity_bootstrap_setup_completed_at_backfill.sql), carrying apilib v0.5.1 strict JSON request decoding, bounded offset pagination across list reads, package vulnerability hints (#12729), the default tenant (#12774), the sealed first-run setup flow with POST /api/v0/auth/setup/complete (#12776), external-identity provisioning on self-service API tokens (#12783), and GET /api/v0/repositories/by-language/count; adds internal/authbrand, internal/mcp/annotation, internal/mcp/fields, internal/mcp/paging, internal/mcp/result/page, and internal/query/fields — pure value, MCP metadata, and request field-projection packages; only internal/query/fields imports net/http, to read *http.Request query parameters, with zero outbound HTTP clients or dialers (no http.Client, http.Get/Post, http.NewRequest, Transport, or net.Dial) — reviewed; new column grants for the auth_read, session_write (G4), identity_login (G5a), identity_write (G5b), provider_write (G6b), provider_read (G6c) and provider_probe (G6d) roles, recorded in internal/authread, the cmd/eshu-api auth fixtures, and the docs/decisions auth census amendments; the reader families need none).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { rg '^#' scripts/coreserve-v0.9.20-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.20-closure.txt
+#   { rg '^#' scripts/coreserve-v0.9.22-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.22-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -59,6 +60,7 @@ github.com/eshu-hq/eshu/go/internal/ask/governance
 github.com/eshu-hq/eshu/go/internal/ask/provider
 github.com/eshu-hq/eshu/go/internal/ask/render
 github.com/eshu-hq/eshu/go/internal/askwiring
+github.com/eshu-hq/eshu/go/internal/authbrand
 github.com/eshu-hq/eshu/go/internal/authsafe
 github.com/eshu-hq/eshu/go/internal/boundedset
 github.com/eshu-hq/eshu/go/internal/buildinfo
@@ -122,6 +124,7 @@ github.com/eshu-hq/eshu/go/internal/mcp
 github.com/eshu-hq/eshu/go/internal/mcp/access/posture
 github.com/eshu-hq/eshu/go/internal/mcp/admission/decisions
 github.com/eshu-hq/eshu/go/internal/mcp/alerts
+github.com/eshu-hq/eshu/go/internal/mcp/annotation
 github.com/eshu-hq/eshu/go/internal/mcp/ask
 github.com/eshu-hq/eshu/go/internal/mcp/cicd
 github.com/eshu-hq/eshu/go/internal/mcp/cloud
@@ -139,6 +142,7 @@ github.com/eshu-hq/eshu/go/internal/mcp/deploy/config
 github.com/eshu-hq/eshu/go/internal/mcp/documentation
 github.com/eshu-hq/eshu/go/internal/mcp/ecosystem
 github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution
+github.com/eshu-hq/eshu/go/internal/mcp/fields
 github.com/eshu-hq/eshu/go/internal/mcp/freshness
 github.com/eshu-hq/eshu/go/internal/mcp/iac/management
 github.com/eshu-hq/eshu/go/internal/mcp/impact
@@ -150,10 +154,12 @@ github.com/eshu-hq/eshu/go/internal/mcp/observability/assets
 github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage
 github.com/eshu-hq/eshu/go/internal/mcp/ownership
 github.com/eshu-hq/eshu/go/internal/mcp/package/registry
+github.com/eshu-hq/eshu/go/internal/mcp/paging
 github.com/eshu-hq/eshu/go/internal/mcp/playbooks
 github.com/eshu-hq/eshu/go/internal/mcp/relationships
 github.com/eshu-hq/eshu/go/internal/mcp/replatforming
 github.com/eshu-hq/eshu/go/internal/mcp/repository/deployed/infra
+github.com/eshu-hq/eshu/go/internal/mcp/result/page
 github.com/eshu-hq/eshu/go/internal/mcp/result/shape
 github.com/eshu-hq/eshu/go/internal/mcp/router
 github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration
@@ -322,6 +328,7 @@ github.com/eshu-hq/eshu/go/internal/query/entity
 github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback
 github.com/eshu-hq/eshu/go/internal/query/entitysemantics
 github.com/eshu-hq/eshu/go/internal/query/evidence
+github.com/eshu-hq/eshu/go/internal/query/fields
 github.com/eshu-hq/eshu/go/internal/query/freshness
 github.com/eshu-hq/eshu/go/internal/query/graph/rows
 github.com/eshu-hq/eshu/go/internal/query/graph/statement

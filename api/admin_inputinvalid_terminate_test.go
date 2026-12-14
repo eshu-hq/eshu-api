@@ -320,8 +320,10 @@ func TestAdminInputInvalidFactsBoundedListParity(t *testing.T) {
 		if store.got.ScopeID != "scope-1" || store.got.GenerationID != "gen-1" {
 			t.Errorf("filter = %+v, want the trimmed pair", store.got)
 		}
-		if store.got.Limit != 10 {
-			t.Errorf("limit = %d, want the caller bound", store.got.Limit)
+		// apilib v0.5.1 reads one lookahead row past the caller bound
+		// of 10 to derive truncated/next_offset.
+		if store.got.Limit != 11 || store.got.Offset != 0 {
+			t.Errorf("limit/offset = %d/%d, want the caller bound 10 plus the lookahead row (11) from offset 0", store.got.Limit, store.got.Offset)
 		}
 	})
 

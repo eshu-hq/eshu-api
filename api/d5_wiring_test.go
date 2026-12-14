@@ -100,6 +100,7 @@ var d5ProbeGETs = []d5ProbeGET{
 	{Path: "/api/v0/query-playbooks", OperationID: "listQueryPlaybooks"},
 	{Path: "/api/v0/repositories", OperationID: "listRepositories"},
 	{Path: "/api/v0/repositories/by-language", OperationID: "listRepositoriesByLanguage"},
+	{Path: "/api/v0/repositories/by-language/count", OperationID: "countRepositoriesByLanguage"},
 	{Path: "/api/v0/repositories/language-inventory", OperationID: "getRepositoryLanguageInventory"},
 	{Path: "/api/v0/repositories/{repo_id}/branches", OperationID: "getRepositoryBranches"},
 	{Path: "/api/v0/repositories/{repo_id}/content", OperationID: "getRepositoryContent"},
@@ -168,9 +169,10 @@ func d5ServedPaths(t *testing.T, origin string) map[string]any {
 	return paths
 }
 
-// TestD5ProbeFrozen pins the probe surface against the wave tables: 57
-// terminated GETs across D2-D4, of which 54 carry a served spec entry
-// and 3 stay absent by disclosure (the story GET terminated in the W5
+// TestD5ProbeFrozen pins the probe surface against the wave tables: 58
+// terminated GETs across D2-D4 (the 58th is the by-language count read
+// core split out at the coreserve v0.9.22 sync), of which 55 carry a
+// served spec entry and 3 stay absent by disclosure (the story GET terminated in the W5
 // story lane, so it is no D4 wave GET at all). A wave change (route
 // added, removed, renamed) fails here until the probe table, the
 // expected absences, and the owning lane move together.
@@ -178,11 +180,11 @@ func TestD5ProbeFrozen(t *testing.T) {
 	t.Parallel()
 
 	waveGETs := d5WaveGETs()
-	if len(waveGETs) != 57 {
-		t.Fatalf("wave GETs = %d, want 57 (12 D2 + 8 D3 + 37 D4): move the probe with the owning lane", len(waveGETs))
+	if len(waveGETs) != 58 {
+		t.Fatalf("wave GETs = %d, want 58 (12 D2 + 8 D3 + 38 D4): move the probe with the owning lane", len(waveGETs))
 	}
-	if len(d5ProbeGETs) != 54 {
-		t.Fatalf("probe GETs = %d, want 54: move the probe with the owning lane", len(d5ProbeGETs))
+	if len(d5ProbeGETs) != 55 {
+		t.Fatalf("probe GETs = %d, want 55: move the probe with the owning lane", len(d5ProbeGETs))
 	}
 	if len(d5ExpectedAbsent) != 3 {
 		t.Fatalf("expected-absent GETs = %d, want 3: each absence needs its disclosing contract", len(d5ExpectedAbsent))

@@ -282,8 +282,11 @@ func TestAdminWorkItemsBoundedListParity(t *testing.T) {
 		if store.calls != 1 {
 			t.Fatalf("store calls = %d, want 1", store.calls)
 		}
-		if store.got.Limit != 100 {
-			t.Errorf("limit = %d, want the default 100", store.got.Limit)
+		// apilib v0.5.1 reads one lookahead row past the page to
+		// derive truncated/next_offset: the default page of 100 asks
+		// the store for 101 from offset 0.
+		if store.got.Limit != 101 || store.got.Offset != 0 {
+			t.Errorf("limit/offset = %d/%d, want the default page 100 plus the lookahead row (101) from offset 0", store.got.Limit, store.got.Offset)
 		}
 		if store.got.ScopeID != "s1" || store.got.Stage != "st" || store.got.FailureClass != "fc" {
 			t.Errorf("filter = %+v, want trimmed selectors", store.got)

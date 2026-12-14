@@ -18,7 +18,7 @@ import (
 // flag on, the shared auth chain built by the G2 step, and the
 // identity_write pool configured, the boot builds another coreserve
 // NewCoreServeMux and hands it to the G5 seam (api/auth_g5_seam.go), which
-// serves it for the ten G5b operator and first-run routes only.
+// serves it for the eleven G5b operator and first-run routes only.
 //
 //   - Handlers: a BuildAuthWiring over the identity_write pool (role
 //     eshu_api_authlib_identity_write: column-level grants plus the one
@@ -41,7 +41,7 @@ import (
 //     holds because every auth library pool is primary-pinned
 //     (authwrite.Open opens each through adminwrite.OpenPinned).
 //   - Any precondition absent (the identity_write DSN, a G2 DSN, or an
-//     enforcement source) leaves the mux unbuilt: the ten routes answer
+//     enforcement source) leaves the mux unbuilt: the eleven routes answer
 //     the G1 local 503, never the relay, and the boot logs one WARN naming
 //     every absent variable and the routes (from api.AuthG5bRoutes).
 //   - The pool registers its gauges and connect-failure rows under

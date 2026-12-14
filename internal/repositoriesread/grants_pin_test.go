@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 97 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261213134043-0b4b268b930b, coreserve v0.9.20 — both
+// v0.0.0-20261214032247-40e6120c7afb, coreserve v0.9.22 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
 // aggregate, coverage, resolve, refs, workload-identity, and
@@ -49,12 +49,12 @@ import (
 // live proof (a live lane serving each PG-legged route as a role
 // holding only Grants) is the second guard.
 var pinnedCensusSources = map[string]string{
-	"internal/query/content_reader.go":                                                      "1dfff89fb09658d366664c5a020156ea017483544445578cb6a717d9d0fa3d73",
+	"internal/query/content_reader.go":                                                      "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
 	"internal/query/content_reader_repository_refs.go":                                      "9710b83f7aba8289394007d019b4c29613fed4621d7d5ca994c363611415bb8f",
 	"internal/query/content_reader_language.go":                                             "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
 	"internal/query/content_reader_language_inventory.go":                                   "7a4e630a4d486eec18908d34fd1f68abe080007ac485d0927a7e5dd87d59c87e",
 	"internal/query/content_reader_coverage.go":                                             "7713d841a34c2bbf52d0efb6c7319fc33c5b503f0de340b1e3d261675bff7fe3",
-	"internal/query/content_reader_repository_catalog.go":                                   "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/query/content_reader_repository_catalog.go":                                   "fb0e26b878a95f247b8574344b5d8bb7f0558d58b63942bb268054161a67ac4e",
 	"internal/content/artifacts/statements.go":                                              "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
 	"internal/storage/postgres/repository_freshness.go":                                     "6c71dc22be3efb8ed38ab711c448cf5ea61a973652e3dca23ecf4167e0ff2ffc",
 	"internal/storage/postgres/repository_freshness_sql.go":                                 "58fac7d1ac985d656ff13f30e450edb77ba09939c05b3fb3c3f97bd9794575c1",
@@ -70,22 +70,22 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/backfill/generation_cte.go":                                  "90ef91a38e4744f9a992134e2d15a2e7e2f5dd8432a6b25fcfbb99cda0c48848",
 	"internal/query/repository/reads_read_admission.go":                                     "2501bf42b796010f010e6e6072f9e6f48177dbbd0223401480081d8b4973ad28",
 	"internal/query/repository/reads_read_admission_contract_test.go":                       "413a668893d354e88cbafd5a77d6e1cebb187ff578673201bf173cd4434d0bf1",
-	"internal/query/repository/handler.go":                                                  "a5dfed15d4cc6a22ad72fb2de67a27cee6ba5c5b2accbab35dbf73e8e3424e40",
+	"internal/query/repository/handler.go":                                                  "9bf0b7d89f9944d1ff1ecf0aa78eb81588739b42febfbfc4841faae4d5aef915",
 	"internal/query/repository/content_list.go":                                             "62b92867b32d26b8e42f3abff124b55d6a84ca8175b607a8da8a7407a846bf82",
 	"internal/query/repository/list_filter.go":                                              "1d80ae04c1d3875fffd72469d0721f8f114863bf439a1e251d63e7c51924121c",
 	"internal/query/repository/selection_annotation.go":                                     "d48a5c74c01c6be72b02231effbb99b2362cb54faca7c527403ce5bd75aa1036",
 	"internal/query/repository/retirement_state.go":                                         "b62c0177cd57e7bc35bed572a5cd1cefcf164d9b3d131bf7750921458a1483be",
-	"internal/query/repository/branches.go":                                                 "48fa21b64a3bc4c1e94cbcd8f1fec5613dd4e6f17eaf3c81242a9d7d360e2a1c",
+	"internal/query/repository/branches.go":                                                 "56dac54c3220ce27682d0fbde677df059ac155e06d377115f5fb49e0d0f8d6ae",
 	"internal/query/repository/content.go":                                                  "5c5a6248fb66829afc76b26987b2427446e6dce143a4f1950e6868acd1e4103e",
-	"internal/query/repository/tree.go":                                                     "f2dd900b784c9f96dfee84e3aace4ca5f2525da5444408273d1148a8ae3c1913",
-	"internal/query/repository/coverage.go":                                                 "b98c61e387b846e1dd629572b2e105d3878a0e34290671815f776b626b2a480e",
+	"internal/query/repository/tree.go":                                                     "f2fc4fdb02a8162b06a04c98c259ff2c875407389bcee043b5c6ad21a872d0c7",
+	"internal/query/repository/coverage.go":                                                 "71c976c70a3130ddd66db43a5046cbf014e330bef54b89e6a4bbd9eae23c2e80",
 	"internal/query/repository/stats.go":                                                    "b8b4adb1cd3a65d54f7b38641f85c5ae2931cfc7ca27c5a3386317eabd5e529b",
 	"internal/query/repository/freshness.go":                                                "806c8c1fb967e61c136299f8110bbc3255d0d6290c7958cc5f2bd188f316e84a",
-	"internal/query/repository/language_inventory.go":                                       "c621fa954bf1700ec533952b38a08c1e7fc7405343f23f063af3eee67a9e5ef1",
-	"internal/query/repository/context.go":                                                  "3254012db3bc3edf8799b09e8d6e96202c2de7c3621ac72a9f200eb6b908b428",
-	"internal/query/repository/context_degrade.go":                                          "2a5aae6011d4adc00847072cbdf6932975f0861e3c2b39ac16a8e1b030f7117e",
+	"internal/query/repository/language_inventory.go":                                       "44fb54f5a4d26f3b175d3e0ffc3fd394b7ca50b7320043be09cd70dd643f8b2a",
+	"internal/query/repository/context.go":                                                  "681d3ded09412e7fb630887a1712e2818e40c96e9f2b6917fd7e53190b331d28",
+	"internal/query/repository/context_degrade.go":                                          "2f0b9e763140a51da3e16b93c511597c792e0b7c7aeef33442104a7943ecb33b",
 	"internal/query/manifest/store.go":                                                      "5bc6519931a5d2e4e6b26250363984b92774db7af2ce11cb062e844b349db9cb",
-	"internal/query/serve_router.go":                                                        "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/serve_router.go":                                                        "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                         "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                        "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                             "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -101,19 +101,19 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository_read_model_summary.go":                                       "8ae0ec7525fca8a33ab14d038fcc4d36dffb0068776b7561c6eb455e10760d01",
 	"internal/query/repository_deployment_evidence_read_model.go":                           "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
 	"internal/query/documentation_read_model.go":                                            "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
-	"internal/query/documentation_target_read_model.go":                                     "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
-	"internal/query/documentation_facts.go":                                                 "9d0981ca47cb1d4811bf0621021ca08e05f4a621b20cf5db89759e8730a5fef3",
+	"internal/query/documentation_target_read_model.go":                                     "94741f419806ed5442b311432e8042e2fb6ae27d6e0b06a6c3c7530f1712d2c6",
+	"internal/query/documentation_facts.go":                                                 "37edd1d7ec0dbeefe2ee59ca375685472e1a5dcc2bd6a15490b1e26eec8eb224",
 	"internal/query/documentation_source_only.go":                                           "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
 	"internal/query/service_story_target_support.go":                                        "81264d29a3c31cd0d6e29608d9c74e6c5ab1ed514d1c511ebf8f0c4572978321",
 	"internal/query/service_story_target_support_source_only.go":                            "f0ef493e9b4ac8d3018bdb8416ade7ca17736681cc6c4dd2ff8b303736b5fc6c",
 	"internal/query/content_reader_by_type.go":                                              "d1c3c68e09c24fdb3d64e09beeb78d9f430830dc7adc44b93cb5a8db21e0e60f",
 	"internal/query/repository/story_coverage.go":                                           "006973bfe0a0b5c9c53b4b0baccc9d3056ac7e376ac74ccee4c4932ac21c3515",
-	"internal/query/repository/story_counts.go":                                             "0e8a2654bb9fdb0adda2ae5ff7019ae6a594c1d176a91c5496615ee08cb43ad7",
+	"internal/query/repository/story_counts.go":                                             "4075f7f2b91776101c458e569d4da4a7b282b867bfad195ae940d76869ee3850",
 	"internal/query/repository/story_deployment_evidence.go":                                "b92bfce999f4cc1c9b5857023a0681279ea999d64fcf0529a09872d60323911a",
 	"internal/query/repository/semantics.go":                                                "eca1bb92937c9f9d8d8a9fb750ca31d7f26437052a20e509847db09125bf228d",
 	"internal/query/repository/infrastructure.go":                                           "7ee440201af5c5933451c56538bc8bf62a45b8cccff16e55c8bbf00c0532b882",
 	"internal/query/repository/narrative_enrichment.go":                                     "d7be77eda71183becf4ed01d203f8072ecc1162f0f9b7d305281a26ede01c26d",
-	"internal/query/repository/context_helpers.go":                                          "29c055014b0feec22b11247d8846f02f94df8e0fb6a51e2711ab5fe9fa58c823",
+	"internal/query/repository/context_helpers.go":                                          "266cae616d24ed9eb9de61018660976ba3930ccc08c1e647b167ea813b3f487c",
 	"internal/query/repository/story_evidence_detail.go":                                    "dac5ce86ef4c36066c015b0bac03575a208d15866feb00f7aa4a8374c5baa235",
 	"internal/query/repository/deployment_artifacts_stage.go":                               "e5d53a45193d79530be4d4e5378e56bf9fd8956889f5820a2c0483e56b6da45a",
 	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go":          "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
@@ -125,14 +125,14 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/querycontract/story_collection_helpers.go":                              "938701d62d5cf694ab203bb86b0798341be972a5a004607ff0f4fa0acbf700ef",
 	"internal/query/support/routing.go":                                                     "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
 	"internal/query/support/jira_issue_link.go":                                             "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
-	"internal/query/repository/catalog.go":                                                  "83079b4f28cf5d4e78f123dedb723567370bad1596a353905a7516b2ec8f513b",
-	"internal/query/repository/catalog_page.go":                                             "415639e93ab36f197be7e5e90b6fb65cd8f9839af49c22879d5d1a4393150c5a",
-	"internal/query/repository/catalog_workload_environments.go":                            "b344f8e857e8b01d79439c390e61d152a6c7f5f414e5909467930d8aed333944",
+	"internal/query/repository/catalog.go":                                                  "6491d308bd8ec6b8a66fa7cf99698c0391c40ac301ae162fe910f6c5bb3a1618",
+	"internal/query/repository/catalog_page.go":                                             "c80dbea3998bf3c4e4b81370b68c6bec17e1a9e810c6200a18422220b4c90b4d",
+	"internal/query/repository/catalog_workload_environments.go":                            "746ff05dc720a1b1b747928eb401c07f9bf458ec10bf4287970eb38318bf03d0",
 	"internal/query/repository/dependency_cluster.go":                                       "d28a0d56912a36c321efe6123fe5acd0a6fe3b68cb8d62a6084cdc3494b2afa8",
 	"internal/query/repository/dependency_edge_unscoped.go":                                 "74742d1a436754b189e252ae22c9022c05bce5ee8d8cf7cdd90481c07c70ef58",
 	"internal/query/repository/dependency_edge_cap.go":                                      "92d027a8e90e770faedf273e7800170e2eccf6e2043325a605a64f645ef88837",
 	"internal/query/service/catalog_correlations.go":                                        "36358f0c482cf28af6cb836c7e0cb4a3957b30283cbdba3839007efa925f17cc",
-	"internal/query/deploy/config/handler.go":                                               "d73270740a48a2204bc4047b8b1495d2261ce2d6d5917947aaa4bfdf1dca8d31",
+	"internal/query/deploy/config/handler.go":                                               "8c87f6bed0120e4849458d2e8b9716f83a618b82ac320ca6d0cb3fa17dd2346a",
 	"internal/query/deploy/config/service_scope.go":                                         "3f165e3fa86696cd0fe927afe595a58be664ca7f8d179bbd57723d5d622bdd52",
 	"internal/query/selector/selector.go":                                                   "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/deploy/config/store.go":                                      "673266c4d706a04bf8f3d507a13a1452dec2d4ec4034f0cc9cd204e85196dbc9",
@@ -143,10 +143,10 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/kubernetes/enrich.go":                                                        "1c6ee74ea240a88970c87850a74fe6d8996dcc558623ba4acb18ce665fc5c12e",
 	"internal/query/kubernetes/enrich_target.go":                                                 "8d8ab4fde5135ddc08ac89ddc3c2bbb951c2c16efc93cf6dc1d75b3954a60c52",
 	"internal/query/kubernetes/graph_grant.go":                                                   "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
-	"internal/query/kubernetes/resources_sql.go":                                                 "df51a358aa0fb96f348a147082415199c047c5f1158d673b13ab27d117a0b161",
-	"internal/query/kubernetes/resources_store.go":                                               "9b8f23b00ad3d7f069911e5ec5de2f2e842b31c84333028a8e689ed3be6639ff",
+	"internal/query/kubernetes/resources_sql.go":                                                 "bafa3c37fb373407ea03d95a2def2ba53feb2927232602f3a2062bb85f6a3550",
+	"internal/query/kubernetes/resources_store.go":                                               "8779744b4253f2753e2167a06c1b3918b867f9c9d02c9810aff4c3fe224e7fbf",
 	"internal/query/repository/deployed/infra/live_kubernetes.go":                                "531a5a830c51bce79670e408d4b6b35d84c9535b8fe2e84e2beef9029e45d707",
-	"internal/query/repository/deployed/infra/handler.go":                                        "09685a1c834acc3cc676083a9d93b353ef47a1a524e349ac1087494f88e409e9",
+	"internal/query/repository/deployed/infra/handler.go":                                        "3211c9d902fc0280384a96063193571cb3c063bc909d8c888a7a16ea209bdc27",
 	"internal/query/incident/fleet_enrich.go":                                                    "a0f2991fd363f45e1a15163b400b021c51831a9e61a238cfee7b8c89628f7f1b",
 	"internal/query/incident/fleet_sql.go":                                                       "4670a54a286490009a60a98ead9c5fd611d6bca31b4eeaa782260369d3f3f3ec",
 	"internal/query/incident/fleet_store.go":                                                     "e3963e58417cee295bc248a3744e62781795856e0e92e0cc5bc511cbf0808377",
@@ -241,8 +241,8 @@ var factTableMigrations = []string{}
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261213134043-0b4b268b930b"
-	pinnedCoreserveVersion = "v0.9.20"
+	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedCoreserveVersion = "v0.9.22"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

@@ -379,8 +379,11 @@ func TestAdminDecisionsBoundedListParity(t *testing.T) {
 		if store.calls != 1 {
 			t.Fatalf("store calls = %d, want 1", store.calls)
 		}
-		if store.got.Limit != 100 {
-			t.Errorf("limit = %d, want the core default 100", store.got.Limit)
+		// apilib v0.5.1 (and core, which delegates to it) reads one
+		// lookahead row past the page: the core default page of 100
+		// asks the store for 101 from offset 0.
+		if store.got.Limit != 101 || store.got.Offset != 0 {
+			t.Errorf("limit/offset = %d/%d, want the core default page 100 plus the lookahead row (101) from offset 0", store.got.Limit, store.got.Offset)
 		}
 		if store.got.IncludeEvidence {
 			t.Error("include_evidence = true, want the caller shape passed through (absent stays false)")

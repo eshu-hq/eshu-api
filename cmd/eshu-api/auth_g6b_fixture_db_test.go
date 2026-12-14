@@ -58,23 +58,36 @@ const authG6bProviderWriteRole = "eshu_api_authlib_provider_write"
 // (provider_config_id, status), and every WHERE column; FOR UPDATE rides
 // the UPDATE grant. %[1]s is the role. Any change here must change the
 // census in the same change.
+//
+// coreserve v0.9.22 (core #12774, migration 499) adds the login-button
+// branding: the create INSERT names display_label and brand_preset, the
+// row lock (selectProviderConfigForUpdateQuery) selects both, and an
+// update carrying branding runs setProviderConfigBrandingQuery, an UPDATE
+// whose CASE ... ELSE display_label / brand_preset arms read the current
+// values. Each of the three privileges on the two columns is probed on
+// PostgreSQL 18 against the pinned SQL. The create's ON CONFLICT now names
+// no arbiter (ON CONFLICT DO NOTHING), so it no longer reads
+// provider_key_hash; that SELECT stays granted so an already-provisioned
+// role is not narrowed by this pin.
 const authG6bProviderWriteGrants = `
 GRANT INSERT (provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash,
   metadata_url_hash, entity_id_hash, client_id_hash, credential_handle, active_revision_id,
-  duplicate_of_provider_config_id, created_at, updated_at, tombstoned_at) ON identity_provider_configs TO %[1]s;
+  duplicate_of_provider_config_id, created_at, updated_at, tombstoned_at, display_label, brand_preset) ON
+  identity_provider_configs TO %[1]s;
 GRANT INSERT (provider_config_id, revision_id, status, configuration_hash, metadata_hash, metadata_handle,
   credential_handle, sealed_secret, configuration, created_at, activated_at, superseded_at) ON
   identity_provider_config_revisions TO %[1]s;
-GRANT UPDATE (active_revision_id, status, updated_at) ON identity_provider_configs TO %[1]s;
+GRANT UPDATE (active_revision_id, status, updated_at, display_label, brand_preset) ON identity_provider_configs TO
+  %[1]s;
 GRANT UPDATE (status, activated_at, superseded_at) ON identity_provider_config_revisions TO %[1]s;
 GRANT SELECT (provider_config_id, tenant_id, provider_kind, provider_key_hash, status, active_revision_id,
-  tombstoned_at) ON identity_provider_configs TO %[1]s;
+  tombstoned_at, display_label, brand_preset) ON identity_provider_configs TO %[1]s;
 GRANT SELECT (provider_config_id, revision_id, status) ON identity_provider_config_revisions TO %[1]s;
 `
 
-// authG6bCensusColumns is the census column privilege count: 27 INSERT,
-// 6 UPDATE and 10 SELECT.
-const authG6bCensusColumns = 43
+// authG6bCensusColumns is the census column privilege count: 29 INSERT,
+// 8 UPDATE and 12 SELECT.
+const authG6bCensusColumns = 49
 
 // authG6bCensusGrantLines is the number of column GRANT statements in
 // authG6bProviderWriteGrants (two tables x INSERT, UPDATE, SELECT).
@@ -206,4 +219,28 @@ func newG6bPair(t *testing.T) *g6bPair {
 	p.destH, p.lib, p.pools = g6bDest(t, g6bFixtureEnv(t, p.dest))
 	p.refH = g2Reference(t, p.ref.owner, g6bFixtureEnv(t, p.ref))
 	return p
+}
+
+// g6bLogFailID is the provider_config_id forceG6bStoreFailure refuses.
+const g6bLogFailID = "pc-g6b-log-500"
+
+// forceG6bStoreFailure installs, as the scratch database owner, a BEFORE
+// INSERT trigger on identity_provider_configs that raises for exactly one
+// provider_config_id, so a create of that id fails inside the store and
+// the library takes its own store-failure path (500 plus its error line).
+// Every other row inserts normally. The raised message carries no
+// request byte.
+func forceG6bStoreFailure(t *testing.T, owner *sql.DB, id string) {
+	t.Helper()
+	mustExec(t, owner, `CREATE FUNCTION g6b_force_store_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'g6b forced store failure';
+END $$`)
+	mustExec(t, owner, fmt.Sprintf(`CREATE TRIGGER g6b_force_store_failure BEFORE INSERT ON identity_provider_configs
+FOR EACH ROW WHEN (NEW.provider_config_id = '%s') EXECUTE FUNCTION g6b_force_store_failure()`, id))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = owner.ExecContext(ctx, "DROP TRIGGER IF EXISTS g6b_force_store_failure ON identity_provider_configs")
+		_, _ = owner.ExecContext(ctx, "DROP FUNCTION IF EXISTS g6b_force_store_failure()")
+	})
 }

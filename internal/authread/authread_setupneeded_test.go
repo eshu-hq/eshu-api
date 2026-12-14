@@ -53,9 +53,14 @@ func TestStore_SetupNeededNoRowDefaultsFalse(t *testing.T) {
 
 // TestStore_SetupNeededQueryShapePinsGuardrails pins the SQL
 // guardrails: the EXISTS form over identity_bootstrap_credentials,
-// the fixed-slot predicates, and the credential-value columns that
-// must NEVER be selected (no sealed_credential, no key_id, no
-// hashes, no DEK/keyring — the lane reads the seal signal only).
+// the fixed-slot predicates, the setup_completed_at seal predicate
+// core's selectSetupNeededQuery uses since #12776, and the
+// credential-value columns that must NEVER be selected (no
+// sealed_credential, no key_id, no hashes, no DEK/keyring — the lane
+// reads the seal signal only). consumed_at is no longer the seal: a
+// deferred step-3 seal consumes the credential while setup stays open
+// for the authenticated step 4, so a consumed_at predicate would
+// report the wizard closed while core still reports it open.
 func TestStore_SetupNeededQueryShapePinsGuardrails(t *testing.T) {
 	t.Parallel()
 
@@ -64,8 +69,7 @@ func TestStore_SetupNeededQueryShapePinsGuardrails(t *testing.T) {
 		"FROM identity_bootstrap_credentials",
 		"tenant_id = $1",
 		"workspace_id = $2",
-		"consumed_at IS NULL",
-		"sealed_credential <> ''",
+		"setup_completed_at IS NULL",
 	} {
 		if !strings.Contains(setupNeededQuery, clause) {
 			t.Fatalf("store SQL missing %q:\n%s", clause, setupNeededQuery)
@@ -75,7 +79,8 @@ func TestStore_SetupNeededQueryShapePinsGuardrails(t *testing.T) {
 		t.Fatalf("store SQL has %d bind markers, want exactly 2 (fixed slot only)", got)
 	}
 	for _, forbidden := range []string{
-		"SELECT sealed_credential",
+		"consumed_at",
+		"sealed_credential",
 		"key_id",
 		"password_hash",
 		"recovery_code",

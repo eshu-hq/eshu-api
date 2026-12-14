@@ -96,6 +96,10 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 	if !authCompute {
 		return nil, nil
 	}
+	// The flag-ON providers lane resolves an empty tenant_id against the
+	// same ESHU_DEFAULT_TENANT_ID core reads (#12774); blank keeps
+	// "default". Flag off never reads it.
+	srv.WithAuthDefaultTenantID(getenv(api.AuthDefaultTenantEnvVar))
 	unified := api.UnifiedAuthEnabled(getenv)
 	srv.WithUnifiedAuth(unified)
 	mode, err := api.BootstrapModeFromEnv(getenv)
@@ -103,6 +107,14 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 		return nil, err
 	}
 	srv.WithBootstrapMode(mode)
+	// The setup-state claim_mode echo (#12776) reads the same
+	// ESHU_SETUP_TOKEN[_FILE] the library wiring verifies claims with,
+	// and refuses the boot on an invalid token as core does.
+	setupToken, err := api.SetupTokenConfiguredFromEnv(getenv)
+	if err != nil {
+		return nil, err
+	}
+	srv.WithSetupTokenConfigured(setupToken)
 	lib, err := buildLibraryAuthWith(getenv, mode, apiKey, pools, log)
 	if err != nil {
 		return nil, err

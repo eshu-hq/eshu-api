@@ -21,6 +21,7 @@ type setupNeededPort interface {
 type setupStateBody struct {
 	NeedsSetup    bool   `json:"needs_setup"`
 	BootstrapMode string `json:"bootstrap_mode"`
+	ClaimMode     string `json:"claim_mode"`
 }
 
 func (s *Server) serveSetupState(w http.ResponseWriter, r *http.Request) {

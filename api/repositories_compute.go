@@ -192,6 +192,8 @@ func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 		return s.serveRepositoriesBranchesRouted
 	case repositoriesByLanguagePath:
 		return s.serveRepositoriesByLanguageRouted
+	case repositoriesByLanguageCountPath:
+		return s.serveRepositoriesByLanguageCountRouted
 	case repositoriesLanguageInventoryPath:
 		return s.serveRepositoriesLanguageInventoryRouted
 	case repositoriesTreePath:
