@@ -206,12 +206,12 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	}
 }
 
-// TestProvidersCompute_SsoGateQueryErrorFailsClosed pins the
-// fail-closed gate read: a gate query error closes to the permanent
+// TestProvidersCompute_PolicyReadErrorFailsClosed pins the
+// fail-closed policy read: a policy query error closes to the permanent
 // local 503 (explicitly stricter than the core fail-open default,
 // which keeps local login offered when the policy read fails) with
 // zero core contact.
-func TestProvidersCompute_SsoGateQueryErrorFailsClosed(t *testing.T) {
+func TestProvidersCompute_PolicyReadErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	store := seededComputeStore(parityProviderItem)
@@ -223,19 +223,19 @@ func TestProvidersCompute_SsoGateQueryErrorFailsClosed(t *testing.T) {
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
 	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("ON gate-error status = %d, want the permanent local 503", rec.Code)
+		t.Fatalf("ON policy-error status = %d, want the permanent local 503", rec.Code)
 	}
 	if got := rec.Header().Get("Retry-After"); got != "" {
-		t.Fatalf("ON gate-error Retry-After = %q, want absent (permanent 503)", got)
+		t.Fatalf("ON policy-error Retry-After = %q, want absent (permanent 503)", got)
 	}
 	assertBackendUnavailable(t, rec)
 }
 
-// TestProvidersCompute_SsoGateMissingFailsClosed pins the
-// gate-less store leg: a wired store that cannot answer the
-// consumer-side gate must 503 instead of serving ungated, with zero
-// core contact.
-func TestProvidersCompute_SsoGateMissingFailsClosed(t *testing.T) {
+// TestProvidersCompute_PolicyPortMissingFailsClosed pins the
+// policy-port-missing leg: a wired store that cannot answer the
+// SignInPolicyReadStore port must 503 instead of serving without a
+// policy check, with zero core contact.
+func TestProvidersCompute_PolicyPortMissingFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
@@ -245,7 +245,7 @@ func TestProvidersCompute_SsoGateMissingFailsClosed(t *testing.T) {
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
 	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("ON gateless-store status = %d, want the permanent local 503 (never ungated serve)", rec.Code)
+		t.Fatalf("ON missing-policy-port status = %d, want the permanent local 503 (never serve without policy)", rec.Code)
 	}
 	assertBackendUnavailable(t, rec)
 }

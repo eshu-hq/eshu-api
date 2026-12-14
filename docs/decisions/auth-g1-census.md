@@ -182,7 +182,8 @@ compute flag and the auth reader pool:
   empty tenant stays 200-false both lanes — the port assertion
   lives inside the non-empty branch). The interplay proof runs
   BOTH leaves from the same server and store (gated tenant:
-  providers 503 + sign-in 200-true; open tenant: both 200).
+  providers 200 with `local_login_offered: false` + sign-in 200-true;
+  open tenant: both 200).
 - **Closure golden** — unchanged: the runtime transitive closure
   over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
   (476 packages plus header) in the v0.1.0 golden (now
@@ -316,8 +317,8 @@ compute flag and the auth reader pool:
   introduced); telemetry OFF `core_ok` vs ON `local_ok` (no core
   answered the ON lane). The interplay proof runs ALL THREE
   leaves from the same server and the same store (gated tenant:
-  providers 503 + sign-in 200-true + setup-state 200 with its own
-  seal bit; open tenant: all three 200).
+  providers 200 with `local_login_offered: false` + sign-in 200-true +
+  setup-state 200 with its own seal bit; open tenant: all three 200).
 - **Closure golden** — unchanged: the runtime transitive closure
   over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
   (476 packages plus header) in the v0.1.0 golden (now

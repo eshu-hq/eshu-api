@@ -157,12 +157,20 @@ func TestProvidersCompute_PageParamValidationRelays(t *testing.T) {
 	}
 	for _, tc := range cases {
 		store := seededComputeStore(parityProviderItem)
+		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(store)
+		srv.WithTelemetry(tel).WithAuthCompute(true).WithAuthProviderStore(store)
 
 		rec := serveProvidersOnce(t, srv, "/api/v0/auth/providers?tenant_id=t1&"+tc.query)
 		if rec.Code != tc.want {
 			t.Fatalf("%s status = %d %q, want %d", tc.query, rec.Code, rec.Body.String(), tc.want)
+		}
+		snap := tel.snapshot()
+		if got := snap.dispatches["auth_providers"]["native"][outcomeLocalOK]; got != 1 {
+			t.Errorf("%s dispatches[auth_providers][native][local_ok] = %d, want 1", tc.query, got)
+		}
+		if got := snap.dispatches["auth_providers"]["native"][outcomeLocal503]; got != 0 {
+			t.Errorf("%s dispatches[auth_providers][native][local_503] = %d, want 0", tc.query, got)
 		}
 		if tc.want != http.StatusBadRequest {
 			continue
