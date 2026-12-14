@@ -73,10 +73,10 @@ func TestSecretsIAMGrantsRenderTheCensus(t *testing.T) {
 
 // documentationWant is the census rendering of the documentation
 // family (docs/decisions/documentation-census.md "Grant manifest"):
-// USAGE on public plus column-level SELECT on the 18 columns Q1–Q13
+// USAGE on public plus column-level SELECT on the 19 columns Q1–Q13
 // reference anywhere in their bodies.
 var documentationWant = []string{
-	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
 	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,

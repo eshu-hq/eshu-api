@@ -42,7 +42,7 @@ var semanticConsultedFiles = map[string]string{
 	"internal/query/documentation_authz.go":                                                            "83e2aab448d5eec4804c0a2bd5d763f3327dab854f1f4bf820927a5d7ab2f591",
 	"internal/query/documentation_facts.go":                                                            "3f2522d4d9a11c6187dd9ac7ff0f8baef2238a8bfcdeaa80a5e3e2135c304f15",
 	"internal/query/documentation_payload_helpers.go":                                                  "23aef2151c606ede75c9a501263696d78815d1571c7405dfa3cc1d2612009c9d",
-	"internal/query/documentation_read_model.go":                                                       "baac4fce62e6ad5ca357b605ce4d13b1a3e4a60f1d667a31072e6d3d74d0f076",
+	"internal/query/documentation_read_model.go":                                                       "f3b0fc13b03736fc970d7b5f763fc09a551c88de9379f226f9b0ffc407d5cef7",
 	"internal/query/documentation_target_read_model.go":                                                "94741f419806ed5442b311432e8042e2fb6ae27d6e0b06a6c3c7530f1712d2c6",
 	"internal/query/content_reader.go":                                                                 "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
 	"internal/query/serve_router.go":                                                                   "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",

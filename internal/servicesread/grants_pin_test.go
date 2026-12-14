@@ -14,7 +14,7 @@ import (
 )
 
 // pinnedCensusSources pins, by sha256, the 73 core files under
-// github.com/eshu-hq/eshu/go v0.0.0-20261214143752-dabf57564bb7
+// github.com/eshu-hq/eshu/go v0.0.0-20261214183607-0a8304a26733
 // (parent of coreserve v0.9.22) that the Grants census rests on.
 // pinnedCoreserveSources pins coreserve v0.9.22's own wiring file. Any
 // edit to a pinned file or any module bump fails this test until the
@@ -43,7 +43,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/container_image_identity_v3_sql.go":                                                          "6aa904be53441bb494e8e54d26489e56abd8707a3dbe91365654f2f23d79692b",
 	"internal/query/container_image_candidate_explanation.go":                                                    "47552374bb2ed8bac0f45987a9cfd6bd76c36cb1b27bfadac7c2754ebd99b160",
 	"internal/query/sbom_attestation_attachments.go":                                                             "cb4f0112f5d94d04c6429a869aad85e4f556c82216e93e26f7ed5306bdc25911",
-	"internal/query/documentation_read_model.go":                                                                 "baac4fce62e6ad5ca357b605ce4d13b1a3e4a60f1d667a31072e6d3d74d0f076",
+	"internal/query/documentation_read_model.go":                                                                 "f3b0fc13b03736fc970d7b5f763fc09a551c88de9379f226f9b0ffc407d5cef7",
 	"internal/query/documentation_target_read_model.go":                                                          "94741f419806ed5442b311432e8042e2fb6ae27d6e0b06a6c3c7530f1712d2c6",
 	"internal/query/documentation_source_only.go":                                                                "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
 	"internal/query/documentation_facts.go":                                                                      "3f2522d4d9a11c6187dd9ac7ff0f8baef2238a8bfcdeaa80a5e3e2135c304f15",
@@ -105,7 +105,7 @@ var pinnedCoreserveSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261214143752-dabf57564bb7"
+	pinnedParentVersion    = "v0.0.0-20261214183607-0a8304a26733"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
