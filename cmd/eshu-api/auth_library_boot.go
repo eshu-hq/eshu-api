@@ -272,6 +272,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	attrs = append(attrs, lib.authG6dLogAttrs()...)
 	attrs = append(attrs, lib.authG7aLogAttrs()...)
 	attrs = append(attrs, lib.authG7bLogAttrs()...)
+	attrs = append(attrs, "auth_providers_login_kinds", strings.Join(authProviderLoginRuntime(lib, getenv).Kinds(), ","))
 	if keyringState == "nil_degraded" {
 		log.Warn(message, attrs...)
 	} else {

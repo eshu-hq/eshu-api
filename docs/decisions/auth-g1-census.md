@@ -106,6 +106,43 @@ compute flag and the auth reader pool:
   it (N1)). Full-shape parity holds
   for sso-disabled + empty-tenant legs
   (`TestProvidersCompute_DifferentialParity`).
+- **Login-runtime kind suppression (amended in `eshu-hq/eshu-api#860`
+  item 3)** — the listing never offers a login button whose runtime
+  this process does not serve. The flag-ON boot builds an
+  `authread.LoginRuntime` from the auth library waves
+  (`cmd/eshu-api/auth_providers_runtime_boot.go`): SAML is live only
+  with auth-G7a mounted and the SAML environment active
+  (`ESHU_AUTH_SAML_ENABLED`, else a non-empty `ESHU_SAML_PROVIDERS_JSON`);
+  GitHub is live only with auth-G7b mounted and the GitHub environment
+  active (`ESHU_AUTH_GITHUB_ENABLED` decides when set, so `false` wins
+  over a config file; else a non-blank `ESHU_AUTH_GITHUB_CONFIG_FILE`).
+  `external_oidc` rows are always eligible. The boot attaches
+  `authread.Store.WithLoginRuntime(...)` before serving starts. The
+  restriction runs in the SQL (`AND provider_kind = ANY($4)`,
+  `listActiveProvidersByKindQuery`), so the `LIMIT limit+1 OFFSET offset`
+  probe pages over eligible rows only and `count`, `truncated`,
+  `next_offset`, and `pagination` stay exact. `provider_kind` is already
+  granted and already referenced, so **no new grant** is needed. The
+  wiring info line reports the eligible kinds as
+  `auth_providers_login_kinds` (for example `external_oidc,external_saml`).
+  Pinned by `TestStore_LoginRuntimeFiltersInSQL`,
+  `TestListActiveProvidersByKindQuery_OnlyAddsKindPredicate`,
+  `TestAuthProviderLoginRuntimeFollowsMountedRuntime`,
+  `TestApplyAuthProviderLoginRuntimePagesExactly`,
+  `TestApplyAuthProviderLoginRuntimeListsLiveKinds`, and the
+  live-PostgreSQL `TestFixture_AuthReadLoginKindsUnderReaderGrants`
+  (runs as a role holding only the seven granted columns; skips unless
+  `ESHU_API_AUTH_G2_PG_DSN` is set).
+  **Core divergence:** core's `coreAuthProviderListStore`
+  (`internal/core/auth/adapters_authproviders.go` at coreserve v0.9.22)
+  declares the same SAML and GitHub predicate, but core's `wiring.go`
+  replaces a nil SAML or GitHub handler with an empty struct before it
+  builds the store, so core's runtime flags are always true and its
+  filter never fires. The satellite implements the declared predicate,
+  not that wiring defect; core still lists those rows. Also out of scope
+  here: core adds env-registered SAML, OIDC, and GitHub providers and
+  drops DB rows whose ids collide with them, while this store is
+  DB-only.
 - **Rollback** — exact routing/config inverse: unset the flag and
   the route core-fetches exactly 2 calls (list plus port) with
   legacy bytes (`TestProvidersCompute_FlagOffRollback`). No data
