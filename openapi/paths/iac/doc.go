@@ -4,8 +4,8 @@
 // Package iac holds the ported OpenAPI path fragments for the IaC-drift
 // and replatforming routes: Routes (the five management POSTs),
 // Resources (the candidate-page GET), TerraformConfigStateDrift,
-// Replatforming, ReplatformingOwnership, ReplatformingSelectors, and
-// ReplatformingRollups — each an exported JSON string constant that
+// Replatforming, ReplatformingOwnership, ReplatformingSelectors,
+// ReplatformingRollups, and ReplatformingPosture — each an exported JSON string constant that
 // openapi.Spec concatenates into the published document.
 //
 // The replatforming_*.go fragments live here, not in a separate

@@ -115,6 +115,7 @@ func routeTableTables() []any {
 		v0920WorkingContextRoutes, v0920EcosystemDependencyGraphRoutes,
 		v0920SupplyChainReadModelRoutes, v0920CICDReadModelRoutes,
 		v0922Goal5VaultRoutes, v0922Goal5DocumentationRoutes, v0922Goal5WorkItemRoutes,
+		v0922ReplatformingPostureRoutes, v0922SecurityPostureRoutes,
 	}
 }
 

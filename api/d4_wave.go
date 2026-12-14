@@ -135,6 +135,6 @@ var d4Wave = []d4Route{
 	{Method: "POST", Path: "/api/v0/infra/resources/search", Family: "infra", Serve: d4ServeGated, Fragment: "paths/infrastructure/routes.go"},
 	{Method: "POST", Path: "/api/v0/investigation-workflows/resolve", Family: "investigation_workflows", Serve: d4ServeGated, Fragment: "paths/evidence/investigation_workflows.go"},
 	{Method: "POST", Path: "/api/v0/query-playbooks/resolve", Family: "playbooks", Serve: d4ServeGated, Fragment: "paths/catalog/playbooks.go"},
-	{Method: "POST", Path: "/api/v0/relationships/catalog", Family: "infra", Serve: d4ServeGated, Fragment: "paths/infrastructure/routes.go"},
-	{Method: "POST", Path: "/api/v0/relationships/edges", Family: "infra", Serve: d4ServeGated, Fragment: "paths/infrastructure/routes.go"},
+	{Method: "POST", Path: "/api/v0/relationships/catalog", Family: "infra", Serve: d4ServeGated, Fragment: "paths/infrastructure/relationships.go"},
+	{Method: "POST", Path: "/api/v0/relationships/edges", Family: "infra", Serve: d4ServeGated, Fragment: "paths/infrastructure/relationships.go"},
 }

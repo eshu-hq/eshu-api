@@ -83,8 +83,8 @@ func TestD4WaveFrozen(t *testing.T) {
 		"POST /api/v0/infra/resources/search infra gated paths/infrastructure/routes.go",
 		"POST /api/v0/investigation-workflows/resolve investigation_workflows gated paths/evidence/investigation_workflows.go",
 		"POST /api/v0/query-playbooks/resolve playbooks gated paths/catalog/playbooks.go",
-		"POST /api/v0/relationships/catalog infra gated paths/infrastructure/routes.go",
-		"POST /api/v0/relationships/edges infra gated paths/infrastructure/routes.go",
+		"POST /api/v0/relationships/catalog infra gated paths/infrastructure/relationships.go",
+		"POST /api/v0/relationships/edges infra gated paths/infrastructure/relationships.go",
 	}
 	if len(d4Wave) != len(want) {
 		t.Fatalf("d4Wave holds %d routes, want frozen %d: move the ownership map, the fragments, and this mirror together",

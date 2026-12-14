@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 328,
-  "served": 323,
+  "mounted": 332,
+  "served": 327,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -109,6 +109,8 @@
     "GET /api/v0/package-registry/packages/inventory",
     "GET /api/v0/package-registry/versions",
     "GET /api/v0/query-playbooks",
+    "GET /api/v0/replatforming/posture",
+    "GET /api/v0/replatforming/rogue-resources",
     "GET /api/v0/replatforming/selectors",
     "GET /api/v0/repositories",
     "GET /api/v0/repositories/by-language",
@@ -135,8 +137,10 @@
     "GET /api/v0/security/cve/{cve_id}/correlation",
     "GET /api/v0/security/findings",
     "GET /api/v0/security/findings/summary",
+    "GET /api/v0/security/network/security-groups",
     "GET /api/v0/security/posture",
     "GET /api/v0/security/remediation/progress",
+    "GET /api/v0/security/remediation/resources",
     "GET /api/v0/security/remediation/top-actions",
     "GET /api/v0/security/toxic-combinations",
     "GET /api/v0/security/trusted-advisor/checks",
@@ -329,6 +333,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "447415ea9ed07257060261905825f10027f7217250ec348578e5ee3221d2c512",
+  "spec_sha256": "75909f3777f2a66b436a411a57c5ec245a2f63e1ba8e143810c816a7fe2487a7",
   "spec_version": "v0"
 }

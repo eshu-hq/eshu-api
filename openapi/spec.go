@@ -164,6 +164,7 @@ func familyPaths() string {
 		strings.TrimSpace(cloud.Routes) + "\n" +
 		strings.TrimSpace(cloud.DNSRecords) + "\n" +
 		strings.TrimSpace(infrastructure.Routes) + "\n" +
+		strings.TrimSpace(infrastructure.Relationships) + "\n" +
 		strings.TrimSpace(infrastructure.ResourceAggregate) + "\n" +
 		strings.TrimSpace(repository.PackageRegistry) + "\n" +
 		strings.TrimSpace(repository.PackageRegistryAggregate) + "\n" +
@@ -247,6 +248,7 @@ func familyPaths() string {
 		strings.TrimSpace(iac.ReplatformingRollups) + "\n" +
 		strings.TrimSpace(iac.Replatforming) + "\n" +
 		strings.TrimSpace(iac.ReplatformingOwnership) + "\n" +
+		strings.TrimSpace(iac.ReplatformingPosture) + "\n" +
 		strings.TrimSpace(impact.Routes) + "\n" +
 		strings.TrimSpace(impact.Contract) + "\n" +
 		strings.TrimSpace(impact.Rest) + "\n" +
@@ -271,6 +273,7 @@ func familyPaths() string {
 		strings.TrimSpace(search.Semantic) + "\n" +
 		strings.TrimSpace(security.Routes) + "\n" +
 		strings.TrimSpace(security.Wave3Routes) + "\n" +
+		strings.TrimSpace(security.Wave2PostureRoutes) + "\n" +
 		strings.TrimSpace(service.Catalog) + "\n" +
 		strings.TrimSpace(status.AnswerNarration) + "\n" +
 		strings.TrimSpace(status.CollectorExtractionReadiness) + "\n" +

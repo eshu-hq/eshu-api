@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and replatforming route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261214183607-0a8304a26733
-// (coreserve v0.9.22), including all 38 non-test .go files in
+// github.com/eshu-hq/eshu/go v0.0.0-20261214190529-527a1f832f68
+// (coreserve v0.9.22), including all 40 non-test .go files in
 // internal/query/iac/ guarded by the whole-package glob check below.
 var pinnedCensusSources = map[string]string{
 	"internal/query/iac/aws_runtime_drift.go":                        "b206c79f2ae1d84753b87e4fae6c974d6f4cee96137b2de71bbc01c153153edd",
@@ -24,9 +24,9 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/iac/config_shape_hints.go":                       "d3914b02d9276d2b9809d91d0a1bdd41678b04b6acb5ebeaa4c7851edd72ef58",
 	"internal/query/iac/dead_bounds.go":                              "91281c9cd24b9a434a76b44087baaed028037a97282eeb40c4df5e70426044b7",
 	"internal/query/iac/dead_content_admission.go":                   "3f4d1bb0ff0f3b1779476292985d96d9af043a1b3085b76fe8fdfccf3c0cb92f",
-	"internal/query/iac/doc.go":                                      "db773a2b7d63f93b04a032e906463496a50b9d881fde1e5b24d2617d751184f5",
+	"internal/query/iac/doc.go":                                      "dd61654871e7b7f5e7223714ec7f6d7fde3b8b3a79f844a3e24998f5d22841f6",
 	"internal/query/iac/drifted_attributes.go":                       "f5f9a62b2a60c212e278d96aa9cbfc47d8e1f2cca574d58b745a406844e99903",
-	"internal/query/iac/handler.go":                                  "ea3554b0f163555ac2f232555787a98f8d9e6192d4dce7ba4f070694823aa673",
+	"internal/query/iac/handler.go":                                  "64817ef7546fee99235da956365b671a6d2076902a128d144259cdc6a27d554e",
 	"internal/query/iac/handler_tracing.go":                          "9c93cdd901e3619c388e54fa2e1e9a7b9d3914f4cd9b30ac2f773e9a24d143fe",
 	"internal/query/iac/import_mappings.go":                          "a340a834f29385d3ad8d6ee01a5633f230a73cb08ab4afb10b6c673a601be2fe",
 	"internal/query/iac/import_plan.go":                              "6b0d922d03d03685edef7c3b3cc07669a55bcb88f8b6eda504b7d03257393e87",
@@ -48,6 +48,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/iac/replatforming_plan_contract.go":              "d66b886179c0c546978a6c96191efd0ce883b01a15e7ee54e1d735341137bcce",
 	"internal/query/iac/replatforming_plan_contract_validate.go":     "66ea6510b4f6894e5159dee6c73e639b0b4dbceabe42f1235af3bc313dfe9363",
 	"internal/query/iac/replatforming_plan_handler.go":               "fa8d7d607d50bdfc1f47b508456047bf8389624846f3578d68416d55c09e943c",
+	"internal/query/iac/replatforming_posture.go":                    "d0bd92842130b53d7b1e066e9954541a846513e8a8c119ab76d752a1a96af8e2",
+	"internal/query/iac/replatforming_posture_graph.go":              "ead5d09810c21d7e0e3da48cd36463a9e571bd145c83b0a005b037c60281a4e8",
 	"internal/query/iac/replatforming_rollups.go":                    "bbba97344f827f6c939f2e921e5c9abab35c4c859d78b7d8d09f29866049b31e",
 	"internal/query/iac/replatforming_rollups_handler.go":            "397860ed20f0f0258d4b39cdcf5abb7e6e3985bd18eb0fc60a60a466effdf82a",
 	"internal/query/iac/replatforming_selectors_handler.go":          "0f3a19c06efee0b15c8a8dcf27a6b13b11941d0caacb86dd033a0b47a41dc3f2",
@@ -82,14 +84,14 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261214183607-0a8304a26733"
+	pinnedParentVersion    = "v0.0.0-20261214190529-527a1f832f68"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 46 {
-		t.Errorf("pinnedCensusSources has %d files, want 46 (38 internal/query/iac + 8 storage/router/migrations)", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 48 {
+		t.Errorf("pinnedCensusSources has %d files, want 48 (40 internal/query/iac + 8 storage/router/migrations)", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {
@@ -132,8 +134,8 @@ func TestPinnedCensusSource(t *testing.T) {
 			t.Errorf("unpinned internal/query/iac source %s at %s: audit and pin its digest", rel, version)
 		}
 	}
-	if iacNonTest != 38 {
-		t.Errorf("internal/query/iac non-test .go file count = %d, want 38", iacNonTest)
+	if iacNonTest != 40 {
+		t.Errorf("internal/query/iac non-test .go file count = %d, want 40", iacNonTest)
 	}
 
 	for rel, want := range pinnedCensusSources {
