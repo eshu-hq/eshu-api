@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 28 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261214032247-40e6120c7afb,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261214143752-dabf57564bb7,
 // coreserve v0.9.22): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery and
 // ListServiceCatalogCorrelationsBatchQuery), the repository catalog SQL
@@ -48,7 +48,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/ownership/hydrate.go":                            "9009b0c228c7ae0dea14070f5c89273535616c87b19e3b9e5aaca22186d9e554",
 	"internal/query/ownership/resolve.go":                            "5aa6ea77de54e9a68190094ad376c3b363592a0a864cb8fab904f0c1a0255bb2",
 	"internal/query/ownership/types.go":                              "60cc1cf2c9cd138b3d19f9baacc21a5b5b7310714d7a961ae23f53211ead0a83",
-	"internal/query/serve_router.go":                                 "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
+	"internal/query/serve_router.go":                                 "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
 	"internal/query/serve_adapters_core.go":                          "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
 	"internal/query/serve_adapters_data.go":                          "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -78,7 +78,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedParentVersion    = "v0.0.0-20261214143752-dabf57564bb7"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

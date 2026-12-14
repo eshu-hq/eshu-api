@@ -13,35 +13,39 @@ import (
 	"testing"
 )
 
-// pinnedSecretsIAMSources pins, by sha256, the 15 core files the
+// pinnedSecretsIAMSources pins, by sha256, the 19 core files the
 // secrets/IAM grant census rests on at the linked parent module
 // (docs/decisions/secrets-iam-census.md "Digest pin set"): every
 // non-test Go file of internal/query/secrets (the handlers, the
 // leg dispatch, and the store SQL), the serve wiring that builds
 // the stores from CoreServeDeps.DB (serve_router.go), the read
 // store adapter that passes each statement straight to
-// *sql.DB.QueryContext (adapters.go), and the three migrations
+// *sql.DB.QueryContext (adapters.go), and the four migrations
 // defining the censused tables. coreserve exports no secrets/IAM
 // read manifest, so grants_secretsiam.go rests on having read
 // exactly this code; any edit to a pinned file, a comment
 // included, needs a reviewed re-census and a re-pin here. The live
 // proof (cmd/eshu-api TestFindingsReaderLive) is the second guard.
 var pinnedSecretsIAMSources = map[string]string{
-	"internal/query/secrets/authz.go":                                "20c18a52e03e2b913b6fe2da5659358ed8b747c0c5ff1f476457215d57b96044",
-	"internal/query/secrets/doc.go":                                  "bde3769f54056f1521630d77211c0d162dcd2e20753fba77df609523ea4bdc84",
-	"internal/query/secrets/grant_posture.go":                        "58ba6913cdc6b7bffdb42826813397c490e36b2c6e862a3083241b8ee8e7789f",
-	"internal/query/secrets/handler.go":                              "12d8d68c32b08fd492b4a5f4ca87b7ea1c4bb02a9af82ddbf330e873596a8dca",
-	"internal/query/secrets/handler_tracing.go":                      "1415d6eeb72dbe04a800a8c00dee9b1fbcddb6df3fd34b902bf13a9a8ca6bcd8",
-	"internal/query/secrets/posture_handlers.go":                     "dd755c6b15b527a4dfebd21f1fb801a17db1b177e75929e9ee3d0a365876544a",
-	"internal/query/secrets/posture_stores.go":                       "57af805411730463cd3bfdaf11447310852c8037b484f579e03ef5a0ea91e099",
-	"internal/query/secrets/read_admission.go":                       "d855e842e0ff3f710ae4f6e19b60f4aa058b25e2412fbb5644c4daaf19e6f897",
-	"internal/query/secrets/summary.go":                              "5f753e165774f06fa397fa652f872fbe386549013bf3cc2129c0db644a6bf0b0",
-	"internal/query/secrets/trust_chain.go":                          "90b59a79a6459724d27cf71fdcad13cd975fc12e9d9102cae85d92aec58841c1",
-	"internal/query/serve_router.go":                                 "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
-	"internal/storage/postgres/adapters.go":                          "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
-	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
-	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
-	"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	"internal/query/secrets/access_paths.go":                                                    "9304879106564c6b17c975bff34df7573f0b5c039ba9a15c4396b38371cf521f",
+	"internal/query/secrets/authz.go":                                                           "20c18a52e03e2b913b6fe2da5659358ed8b747c0c5ff1f476457215d57b96044",
+	"internal/query/secrets/doc.go":                                                             "f336e5bb1d170c1fb506a0bd1002ee7e6ddac5cf247cd74fa4a8bba0f4fc686c",
+	"internal/query/secrets/grant_posture.go":                                                   "58ba6913cdc6b7bffdb42826813397c490e36b2c6e862a3083241b8ee8e7789f",
+	"internal/query/secrets/handler.go":                                                         "e39e02b434ff876ad4908a57b2f4ce452ee36bf605ea4d9d104ea7be3ed06f4c",
+	"internal/query/secrets/handler_tracing.go":                                                 "fc655390d036dc0ca5bb494d128c07923fd63e68fd5476e69a95f5a516cc2595",
+	"internal/query/secrets/posture_handlers.go":                                                "3ad005485b67653ec8c03ea05d8103d52d390e06ef2c00c6b79d0312a9376acb",
+	"internal/query/secrets/posture_stores.go":                                                  "2874743f29825840982ddec1d081f758aa6f9aa5a6eb9e1535e38d4bc32889d2",
+	"internal/query/secrets/read_admission.go":                                                  "d855e842e0ff3f710ae4f6e19b60f4aa058b25e2412fbb5644c4daaf19e6f897",
+	"internal/query/secrets/summary.go":                                                         "5f753e165774f06fa397fa652f872fbe386549013bf3cc2129c0db644a6bf0b0",
+	"internal/query/secrets/trust_chain.go":                                                     "f5f38f35613f02006af1a26a63b316c9ca15a684d8529d8ba2370c1909ba5ca0",
+	"internal/query/secrets/vault_inventory.go":                                                 "cc9cf502b65fb9d73fbd06a4c94bc3a701e66fd336af455d1bf3ea7a94bb98af",
+	"internal/query/secrets/vault_inventory_store.go":                                           "7633450d9803c3bb024ccd441ae7befa337ffaa9665265607dd643574df6db87",
+	"internal/query/serve_router.go":                                                            "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
+	"internal/storage/postgres/adapters.go":                                                     "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
+	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                             "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
+	"internal/storage/postgres/migrations/002_scope_generations.sql":                            "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
+	"internal/storage/postgres/migrations/003_fact_records.sql":                                 "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	"internal/storage/postgres/migrations/501_goal5_work_items_and_vault_inventory_current.sql": "6aea1e8c3887026e1fac6d3b758d11969678c28761e6b29f1343a6f027eba339",
 }
 
 // pinnedSecretsIAMDir is the handler package the census pins whole:
@@ -56,7 +60,7 @@ const pinnedSecretsIAMDir = "internal/query/secrets"
 // the version assertions make every bump fail here by name, so
 // re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedParentVersion    = "v0.0.0-20261214143752-dabf57564bb7"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

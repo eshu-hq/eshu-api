@@ -273,6 +273,15 @@ func specScopeMounted() []string {
 	for _, entry := range v0920CICDReadModelRoutes {
 		add(entry.Method + " " + entry.Path)
 	}
+	for _, entry := range v0922Goal5VaultRoutes {
+		add(entry.Method + " " + entry.Path)
+	}
+	for _, entry := range v0922Goal5DocumentationRoutes {
+		add(entry.Method + " " + entry.Path)
+	}
+	for _, entry := range v0922Goal5WorkItemRoutes {
+		add(entry.Method + " " + entry.Path)
+	}
 	out := make([]string, 0, len(mounted))
 	for key := range mounted {
 		out = append(out, key)
@@ -317,17 +326,19 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 // working-context route + 1 v0.9.20 Wave 2-D ecosystem dependency-graph
 // route + 5 v0.9.20 migration 497 read-model routes: 3 supply-chain and
 // 2 CI/CD + 2 v0.9.22 routes: the setup/complete seal and the
-// repositories by-language count) = 324 mounted (324 native + 0
-// explicit relay holds); the by-design exclusion count is 5 (the three
-// mux-level non-API mounts plus the two doc-UI shells), so the served
-// operation count reconciles at 319: the full CUTOVER + v0.9.11 +
-// v0.9.12 + v0.9.13 + v0.9.14 + v0.9.18 + v0.9.19 + v0.9.20 Wave 3 +
-// Wave 2-B + Wave 2-D + read-model + v0.9.22 surface.
+// repositories by-language count + 4 v0.9.22 Goal 5 routes: Vault
+// inventory, documentation search, work-items list and detail) = 328
+// mounted (328 native + 0 explicit relay holds); the by-design
+// exclusion count is 5 (the three mux-level non-API mounts plus the two
+// doc-UI shells), so the served operation count reconciles at 323: the
+// full CUTOVER + v0.9.11 + v0.9.12 + v0.9.13 + v0.9.14 + v0.9.18 +
+// v0.9.19 + v0.9.20 Wave 3 + Wave 2-B + Wave 2-D + read-model + v0.9.22
+// + Goal 5 surface.
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 324 {
-		t.Fatalf("mounted operations = %d, want 324 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident + 1 v0.9.19 ownership resolve + 7 v0.9.20 Wave 3 + 1 v0.9.20 working-context + 1 v0.9.20 ecosystem dependency-graph + 5 v0.9.20 read-model routes + 2 v0.9.22 routes): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 328 {
+		t.Fatalf("mounted operations = %d, want 328 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident + 1 v0.9.19 ownership resolve + 7 v0.9.20 Wave 3 + 1 v0.9.20 working-context + 1 v0.9.20 ecosystem dependency-graph + 5 v0.9.20 read-model routes + 2 v0.9.22 routes + 4 v0.9.22 Goal 5 routes): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 5 {
 		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)

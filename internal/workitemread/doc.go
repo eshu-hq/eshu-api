@@ -4,9 +4,10 @@
 // Package workitemread owns the work-item evidence reader pool and the
 // least-privilege grant manifest of its role (eshu-hq/eshu-api#313;
 // record docs/decisions/work-items-census.md): one pool for
-// GET /api/v0/work-items/evidence, handed to the pinned
-// coreserve.NewCoreServeMux as CoreServeDeps.DB, which builds core's
-// work-item store and handler from it. No boot wiring lives here: the
+// GET /api/v0/work-items/evidence, GET /api/v0/work-items, and
+// GET /api/v0/work-items/{work_item_key} (#12262/#12264), handed to the
+// pinned coreserve.NewCoreServeMux as CoreServeDeps.DB, which builds
+// core's work-item store and handler from it. No boot wiring lives here: the
 // boot step is cmd/eshu-api/workitem_boot.go. It opens this pool only
 // when ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE is on, ESHU_QUERY_PROFILE is
 // blank or production, a shared key is configured, and the DSN is set.
@@ -35,10 +36,12 @@
 //     ConnectError with fixed text and a closed reason, counted by the
 //     boot on the work_items_read pool label.
 //   - The grant manifest (Grants) and boot probe (Probe). coreserve
-//     v0.8.2 exports no work-item read grant manifest, so the rows are
+//     exports no work-item read grant manifest, so the rows are
 //     dest-authored in core's grant vocabulary: column SELECT on
-//     fact_records (9 columns), ingestion_scopes (2 columns), and
-//     scope_generations (3 columns), plus USAGE on schema public. Probe
+//     fact_records (9 columns), ingestion_scopes (2 columns),
+//     scope_generations (3 columns), and work_items_current (29 columns,
+//     excluding bookkeeping columns fencing_token and row_updated_at),
+//     plus USAGE on schema public (43 columns across 4 tables). Probe
 //     is the dest-owned presence, privilege, and minimal-shape probe
 //     with compatible, incompatible, and absent verdicts, and never
 //     queries eshu_schema_migrations. grants_pin_test.go digest-pins

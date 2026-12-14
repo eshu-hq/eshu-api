@@ -182,9 +182,9 @@ func TestSecretsIAMParityStatusClasses(t *testing.T) {
 		"/api/v0/secrets-iam/identity-trust-chains?scope_id=S":         {http.StatusBadRequest, `limit is required`},
 		"/api/v0/secrets-iam/identity-trust-chains?scope_id=S&limit=0": {http.StatusBadRequest, `limit must be between 1 and 200`},
 		"/api/v0/secrets-iam/privilege-posture-observations?limit=10":  {http.StatusBadRequest, `scope_id or observation_id is required`},
-		"/api/v0/secrets-iam/secret-access-paths?limit=10":             {http.StatusBadRequest, `scope_id, path_id, chain_id, or vault_mount_join_key is required`},
+		"/api/v0/secrets-iam/secret-access-paths?limit=10":             {http.StatusBadRequest, `scope_id, path_id, chain_id, vault_mount_join_key, vault_role, vault_mount, vault_policy, or kv_path is required`},
 		"/api/v0/secrets-iam/posture-gaps?limit=10":                    {http.StatusBadRequest, `scope_id, gap_id, or service_account_join_key is required`},
-		"/api/v0/secrets-iam/identity-trust-chains?limit=10":           {http.StatusBadRequest, `scope_id, chain_id, workload_object_id, service_account_join_key, or iam_role_fingerprint is required`},
+		"/api/v0/secrets-iam/identity-trust-chains?limit=10":           {http.StatusBadRequest, `scope_id, chain_id, workload_object_id, service_account_join_key, iam_role_fingerprint, vault_role, vault_mount, vault_policy, or kv_path is required`},
 		"/api/v0/secrets-iam/posture-gaps/?scope_id=S&limit=10":        {http.StatusNotFound, ``},
 	} {
 		rec := serveSecretsIAMIdentical(handler, target, "", nil)

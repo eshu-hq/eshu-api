@@ -44,9 +44,16 @@ Parity claims for the work-item evidence compute lane exclude these three cases,
 
 - Opens as the **16th** primary-line term after `searchReader` (validating the 16-term prefix of `59`, `870` of `1000` on `1+1`), ahead of `serviceCatalogReader` (17th, `61` prefix, `874` total), Wave 2's `manifestReader` (18th, `63` prefix, `878` total), `correlationsReader` (19th, `65` prefix, `882` total), and `incidentReader` (20th, `67` prefix, `886` total, via `reservePrimaryLinePool`), `codeownersReader` (21st, `69` prefix, `890` total), and `compareReader` (22nd and final: `PrimaryDefaultDemand() = 71` across 22 consumers, `53` connections per replica spare on the `124` share, `894` of `1000` on `1+1`, `965` of `1000` on `2+1` where `71 <= 82`).
 
-## Upstream digest pins (`coreserve v0.8.2`)
+## Upstream digest pins (`coreserve v0.9.22`, parent `dabf57564bb7`)
 
-Pinned in `internal/workitemread/grants_pin_test.go` against `github.com/eshu-hq/eshu/go@v0.0.0-20261204204624-96d23482bb2d`:
-- `internal/query/workitem/{handler,sql,store,evidence,scope,page,read_kinds,state,capability,evidence_read_admission}.go`
+Pinned in `internal/workitemread/grants_pin_test.go` against `github.com/eshu-hq/eshu/go@v0.0.0-20261214143752-dabf57564bb7`:
+- `internal/query/workitem/{capability,doc,evidence,evidence_read_admission,handler,handler_tracing,page,read_kinds,read_model,read_model_store,scope,sql,state,store}.go`
 - `internal/query/serve_router.go`
-- `internal/storage/postgres/migrations/{001_ingestion_scopes,002_scope_generations,003_fact_records}.sql`
+- `internal/storage/postgres/migrations/{001_ingestion_scopes,002_scope_generations,003_fact_records,501_goal5_work_items_and_vault_inventory_current}.sql`
+
+## Goal 5 Wave 3 re-census (`dabf57564bb7`, `eshu#12262`/`#12264`)
+
+- Added `GET /api/v0/work-items` and `GET /api/v0/work-items/{work_item_key}` behind `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` and `w8bNarrowReadGate` (PG-only, zero new pools or flags).
+- Grant delta for `eshu_api_work_items_read` (`internal/workitemread.Grants`): `+1` table (`public.work_items_current`), `+29` columns (`components`, `created_at`, `epic_key`, `external_links`, `fact_id`, `fix_versions`, `generation_id`, `issue_links`, `issue_type`, `labels`, `linked_repository_ids`, `observed_at`, `parent_key`, `priority`, `project_key`, `project_name`, `provider`, `provider_work_item_id`, `resolution`, `resolved_at`, `scope_id`, `source_url`, `sprint_name`, `sprint_state`, `status`, `subtask_keys`, `summary`, `updated_at`, `work_item_key`). Role total: 4 tables / 43 columns.
+- Ungranted (refused `42501`): `fencing_token` and `row_updated_at` (reducer bookkeeping).
+- Existing `eshu_api_work_items_read` roles MUST be granted these 29 columns before deploying this build, or the boot probe reports `incompatible` and the work-items lane answers local `503`.

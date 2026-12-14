@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 70 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261214032247-40e6120c7afb, coreserve v0.9.22 — both
+// v0.0.0-20261214143752-dabf57564bb7, coreserve v0.9.22 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken from — the ContentReader impact legs with their
 // shared filter builders and the parallel topic reader — the serve
@@ -65,7 +65,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/impact/deployment/ecs_task_store.go":               "22da811ae51c0ef977e861296bd565c40a51716e9cbbd87e6724b26e46ae10e8",
 	"internal/query/impact/deployment/live_evidence_store.go":          "f10baaac30cb8e50b6a88e13f08371f102270303cd185ba2e12e2139a6f3685a",
 	"internal/query/impact/deployment/live_evidence_store_declared.go": "dd8a3bc13037118d5346b5046062e243a240399c6246b07bd8a7e58d7ca59bd0",
-	"internal/query/serve_router.go":                                   "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
+	"internal/query/serve_router.go":                                   "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
 	// Leg dispatch (legDispatchSources): which store legs run.
 	"internal/query/family_impact_change_surface_code.go":                        "760290cf727a1de659909701bca67e988a3bdbabf11d31df691decfa0c2d1ffa",
 	"internal/query/family_impact_trace_deployment.go":                           "d7b72907e59a3305088075577e234ee1c967800a3634c47bdd0bcdae84401858",
@@ -119,7 +119,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repositoryartifacts/repository_config_artifacts_stats.go":                    "f5208c3db88dc99656c14fc28d1cf8e9755490f7847cc5ef868803e43bc213a2",
 	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go":               "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
 	"internal/query/service/deployment_evidence.go":                                              "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
-	"internal/query/service/query_enrichment.go":                                                 "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
+	"internal/query/service/query_enrichment.go":                                                 "84f2e279518e8110b3b0bfcc437cbdd39c4824e4c96120889f74c542aac3a2d5",
 	"internal/query/service/query_evidence.go":                                                   "87e0ec064ec285182f4520d01a4bdeaed749d0661357cd867e0d3a1244511f89",
 	"internal/query/service/story_target_support_reads.go":                                       "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
 	"internal/query/service_alias.go":                                                            "a162760dfc2b8a52d8120e473ae1c3674c5d1305140722d21106f4b40700078b",
@@ -129,7 +129,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/kubernetes/graph_grant.go":                                                   "ebbe2f840e2fad5c1366b08ccaa1f6d26a16a6b224bf0ae96691c9febd5f4561",
 	"internal/query/kubernetes/resources_sql.go":                                                 "bafa3c37fb373407ea03d95a2def2ba53feb2927232602f3a2062bb85f6a3550",
 	"internal/query/kubernetes/resources_store.go":                                               "8779744b4253f2753e2167a06c1b3918b867f9c9d02c9810aff4c3fe224e7fbf",
-	"internal/query/impact/resource_investigation.go":                                            "19b1655fca25bf490b64073624667c84f5ccb6cbbf5115342a316343e9c00c61",
+	"internal/query/impact/resource_investigation.go":                                            "5c3d3e6de4770f72b74203f27952b05d266c40d00d07635af82ac65df1941ccd",
 	"internal/query/incident/fleet_enrich.go":                                                    "a0f2991fd363f45e1a15163b400b021c51831a9e61a238cfee7b8c89628f7f1b",
 	"internal/query/incident/fleet_sql.go":                                                       "4670a54a286490009a60a98ead9c5fd611d6bca31b4eeaa782260369d3f3f3ec",
 	"internal/query/incident/fleet_store.go":                                                     "e3963e58417cee295bc248a3744e62781795856e0e92e0cc5bc511cbf0808377",
@@ -190,7 +190,7 @@ var factTableMigrations = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedParentVersion    = "v0.0.0-20261214143752-dabf57564bb7"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

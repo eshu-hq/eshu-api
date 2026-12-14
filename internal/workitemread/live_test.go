@@ -41,6 +41,7 @@ func TestWorkItemReadGrantsLive(t *testing.T) {
 		"table fact_records",
 		"table ingestion_scopes",
 		"table scope_generations",
+		"table work_items_current",
 	})
 
 	// Full corebootstrap scratch DB.
@@ -229,6 +230,10 @@ func assertWriteDenied(t *testing.T, ctx context.Context, db *sql.DB) {
 		"DELETE FROM fact_records WHERE false",
 		"UPDATE ingestion_scopes SET scope_id = scope_id WHERE false",
 		"INSERT INTO scope_generations(generation_id, scope_id, status) VALUES ('g', 's', 'active')",
+		"DELETE FROM work_items_current WHERE false",
+		"SELECT fencing_token FROM work_items_current",
+		"SELECT row_updated_at FROM work_items_current",
+		"SELECT * FROM work_items_current",
 		"CREATE TABLE public.should_fail_write_test(id int)",
 	}
 	for _, stmt := range writes {

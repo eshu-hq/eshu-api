@@ -61,6 +61,7 @@ SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
 SRC_SHA_V0920_WAVE_C="9689dd0a2706d25c58196b948393e101898b3539"
 SRC_SHA_V0920_READMODELS="0b4b268b930b43d8d38b9d2f35bd3957b5b0e5d7"
 SRC_SHA_V0922="40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb"
+SRC_SHA_V0922_GOAL5="dabf57564bb7e3415a5b1db1487d9668d99fd208"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1071,9 +1072,9 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cicd/run_correla
   "openapi/paths/cicd/run_correlation_aggregate.go" \
   "773195b7a28e5f3ebb5555fccc628400df4db7deb2b791ba26d9fb52392677c5"
 
-check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/documentation.go" \
+check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/evidence/documentation.go" \
   "openapi/paths/evidence/documentation.go" \
-  "59205adae80bfb42ead518d39175ef9fc0f3bbb7c38e889f98dc2d2173958879"
+  "b13d68ab409bf07d05d499aae1ed4010c35bc887fcf12146eb71e77a38e39b23"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/documentation_finding_aggregate.go" \
   "openapi/paths/evidence/documentation_finding_aggregate.go" \
@@ -1087,9 +1088,9 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/investi
   "openapi/paths/evidence/investigation_workflows.go" \
   "5c8444eacc8ebbe50bb34344efe5113381f78a8f0d0bdec6eb1da5ad4c25fc26"
 
-check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/routes.go" \
+check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/cloud/routes.go" \
   "openapi/paths/cloud/routes.go" \
-  "57c2f9cc4fd592a48027244aa1d161258dd90d4bbdb2cee65734eab011e31510"
+  "a720d62d0a4789f16680eda54fd86c15471ea973138dac755697fca167ada97a"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/dns_records.go" \
   "openapi/paths/cloud/dns_records.go" \
@@ -2440,9 +2441,9 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/runtime_dr
   "openapi/paths/cloud/runtime_drift.go" \
   "7d35d0b19e3490c03215f635d82336c312f395d2fdd040740ac9713d0cbf3c57"
 
-check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/inventory.go" \
+check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/cloud/inventory.go" \
   "openapi/paths/cloud/inventory.go" \
-  "56dad70f2d227959a61a4985ff1b87c0ad3022e4cd10f6dde2557c27f3b6b8f6"
+  "d27f1cf2413b76c7901d5c3bc98b92a666cd78cc6b0cdec6e4c8725b0dc7dce0"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/ssm_host_inventory.go" \
   "openapi/paths/cloud/ssm_host_inventory.go" \
@@ -2513,9 +2514,9 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/evidence/visualiz
   "openapi/paths/evidence/visualization_packets.go" \
   "f35f9787acb963779002780aa155d9da1c04c46d7f563440214d04ffefb974ff"
 
-check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/work_item.go" \
+check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/evidence/work_item.go" \
   "openapi/paths/evidence/work_item.go" \
-  "788135c5d29d89d09a59d630ac8b6be3cd0732ebc8dd566267ca1f333115be23"
+  "53e1dbf2c6dc022bb840e72db4b872e03673aafce455dd166b54fe30cac99285"
 
 # Row-7: the IaC entries.
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatforming.go" \
@@ -2588,9 +2589,9 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/o
   "openapi/paths/infrastructure/observability_coverage.go" \
   "0265db356b87eaaee26f5ac897bdf009c5da267119df5161adbd8410ce6533d4"
 
-check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/secrets_iam.go" \
+check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/infrastructure/secrets_iam.go" \
   "openapi/paths/infrastructure/secrets_iam.go" \
-  "471db6e9f46eec1b7eba226a2097c8bcd4c2c71927f8b41865a68361db8f55cf"
+  "d30f026a90a5c8a9a38d8dfb3448502bc2e2e23e9c404bc09b4f991e6b954192"
 
 # Row-7: the repository entries.
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/dependencies.go" \

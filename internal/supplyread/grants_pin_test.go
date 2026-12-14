@@ -19,7 +19,7 @@ import (
 // 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, 14 v0.9.20 Wave 3
 // cloud posture/remediation/Trusted Advisor files, and 7 migration 497
 // read-model files under their comments below) at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261214032247-40e6120c7afb, coreserve v0.9.22): the store
+// v0.0.0-20261214143752-dabf57564bb7, coreserve v0.9.22): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -47,7 +47,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/catalog_handler.go":                     "88c4c802a58855ca2ae13294f55d113fb10da2c00414234aa357d73ef2d70d3e",
 	"internal/query/supply/chain/evidence_handler.go":                    "7d02bf790612e213c724ed7d8007b326e73a8abcd93094e003ebac583f9eeb0b",
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "a02423c72e968fc753637c4c012e9126d8541cb1f512281a8b28e7693eb8e822",
-	"internal/query/serve_router.go":                                     "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
+	"internal/query/serve_router.go":                                     "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
 	"internal/query/serve_adapters_data.go":                              "26a28aa02cc78b4260b1d56ace2ad438a768e85574f00ad5fe3cf6882abccd4f",
 	"internal/query/selector/selector.go":                                "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/advisory/rollup/cte.go":                   "83de22e56cd04ea78c2ac37a49f23eaedef76159a4a76bd5b1d33dde39dfcec3",

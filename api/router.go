@@ -310,6 +310,13 @@ func (s *Server) routes() *http.ServeMux {
 	// ESHU_API_SUPPLY_CHAIN_COMPUTE, and CI/CD runs and deployments behind
 	// ESHU_API_CICD_COMPUTE. See api/coreserve_v0920_readmodel_routes.go.
 	s.registerV0920ReadModelRoutes(mux)
+	// go/coreserve v0.9.22 Goal 5 (#12262/#12263/#12264) search and
+	// read-model routes: Vault structural inventory behind
+	// ESHU_API_SECRETS_IAM_COMPUTE, documentation search behind
+	// ESHU_API_DOCUMENTATION_COMPUTE, and Jira work-items list and detail
+	// behind ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE. See
+	// api/coreserve_v0922_goal5_routes.go.
+	s.registerV0922Goal5Routes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

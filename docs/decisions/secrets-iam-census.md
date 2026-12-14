@@ -471,3 +471,13 @@ Merging dark needs none of these; flag ON live needs all.
   differential suites and the live differential (see
   `secrets-iam-census-differential.md`), over seeded
   rows, not rows from a real deployment.
+
+## Goal 5 Wave 3 re-census (`dabf57564bb7`, `eshu#12262`/`#12264`)
+
+Re-censused against `github.com/eshu-hq/eshu/go@v0.0.0-20261214143752-dabf57564bb7` (`go/coreserve v0.9.22`):
+
+- Added `GET /api/v0/vault/inventory` behind `ESHU_API_SECRETS_IAM_COMPUTE` and `w8aReadGate` (PG-only, zero new pools or flags).
+- `GET /api/v0/secrets-iam/identity-trust-chains` and `GET /api/v0/secrets-iam/secret-access-paths` now `LEFT JOIN` / `JOIN` `public.vault_inventory_current` for scope-bound additive Vault structural names and `vault_role`/`vault_mount`/`vault_policy`/`kv_path`/`capability` filters.
+- Grant delta for `eshu_api_findings_read` (`internal/findingsread.SecretsIAMGrants`): `+1` table (`public.vault_inventory_current`), `+25` columns (`alias_name`, `auth_method`, `bound_namespaces`, `bound_service_account_join_keys`, `capabilities`, `configured_roles`, `engine_type`, `entity_key`, `entity_kind`, `entity_name`, `fact_id`, `generation_id`, `group_name`, `kv_path`, `metadata`, `mount_path`, `namespace`, `observed_at`, `policy_name`, `policy_names`, `role_name`, `rule_count`, `rules`, `scope_id`, `vault_cluster_id`). Secrets/IAM family total: 4 tables / 36 columns; `findingsread.Grants()` union total: 13 tables / 112 columns.
+- Ungranted (refused `42501`): `fencing_token`, `updated_at` (reducer bookkeeping), and `bound_service_accounts` (raw ServiceAccount names, excluded by Fork 1 security invariant).
+- Existing `eshu_api_findings_read` roles MUST be granted these 25 columns before deploying this build, or the boot probe reports `incompatible` and the findings lanes answer local `503`.

@@ -44,3 +44,37 @@ func TestReadModelRoutesMountedInV0920(t *testing.T) {
 		t.Fatalf("outbound HTTP calls = %d, want 0", got)
 	}
 }
+
+// TestGoal5RoutesMountedInV0922 proves the pinned v0.9.22 coreserve mux on
+// parent dabf57564bb7 mounts the four Goal 5 Wave 3 routes (#12262/#12263/
+// #12264) and validates their parameters before any store read, with zero
+// outbound HTTP calls.
+func TestGoal5RoutesMountedInV0922(t *testing.T) {
+	var hits atomic.Int64
+	installHTTPGuard(t, &hits)
+
+	mux := serveFixtureMux(t, func(context.Context) error { return nil })
+
+	for _, tc := range []struct {
+		target   string
+		wantCode int
+		wantSub  string
+	}{
+		{"/api/v0/vault/inventory?limit=0", http.StatusBadRequest, "limit must be between 1 and 200"},
+		{"/api/v0/work-items?limit=0", http.StatusBadRequest, "limit must be between 1 and 200"},
+		{"/api/v0/work-items/PROJ-123", http.StatusInternalServerError, "get work item detail failed"},
+		{"/api/v0/documentation/search", http.StatusBadRequest, "documentation search requires q or at least one filter"},
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.target, nil))
+		if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), "404 page not found") {
+			t.Fatalf("GET %s hit mux default 404, want the mounted Goal 5 handler", tc.target)
+		}
+		if rec.Code != tc.wantCode || !strings.Contains(strings.ToLower(rec.Body.String()), strings.ToLower(tc.wantSub)) {
+			t.Fatalf("GET %s = %d %s, want %d containing %q", tc.target, rec.Code, rec.Body.String(), tc.wantCode, tc.wantSub)
+		}
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("outbound HTTP calls = %d, want 0", got)
+	}
+}

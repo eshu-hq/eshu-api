@@ -193,11 +193,13 @@ func TestImpactResourceInvestigationParity(t *testing.T) {
 // TestImpactResourceInvestigationFuzzyPhase proves the fuzzy
 // phase through the production runner: exact predicates answer
 // empty, so the query-only body resolves only when the fuzzy
-// predicates run — 32 selector statements (16 exact + 16
-// fuzzy, including DNSRecord since #12368 and ContainerImage,
-// Package, SBOMDocument, and AdvisoryGroup since #12259),
-// sections after, every statement past the production scanner
-// inside QueryRunner.
+// predicates run — 42 selector statements (21 exact + 21
+// fuzzy, including DNSRecord since #12368, ContainerImage,
+// Package, SBOMDocument, and AdvisoryGroup since #12259, and
+// WorkItem, DocumentationDocument, SecretsIAMVaultAuthRole,
+// SecretsIAMVaultPolicy, and SecretsIAMSecretMetadataPath since
+// #12264), sections after, every statement past the production
+// scanner inside QueryRunner.
 func TestImpactResourceInvestigationFuzzyPhase(t *testing.T) {
 	t.Parallel()
 
@@ -210,19 +212,19 @@ func TestImpactResourceInvestigationFuzzyPhase(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"resolved"`) {
 		t.Errorf("fuzzy-phase body = %q, want resolved via the fuzzy predicates", rec.Body.String())
 	}
-	assertSectionsRan(t, fake, 32)
+	assertSectionsRan(t, fake, 42)
 
 	// The resource_id form never enters the fuzzy phase: with
 	// the candidate withheld from exact predicates it stays
-	// no_match after exactly one 16-statement selector pass.
+	// no_match after exactly one 21-statement selector pass.
 	exact := &shapedGraphSessions{fuzzyOnly: true}
 	exactMux := impactBlastMux(t, deadImpactDB(t), shapedQueryRunner(t, exact))
 	rec = serveResourceIdentical(exactMux, impactResourceInvestigationPath, resourceInvestigationBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("exact-only resource-investigation = %d %q, want the no_match 200", rec.Code, rec.Body.String())
 	}
-	if got := exact.countWith("selector"); got != 16 {
-		t.Errorf("resource_id selector statements = %d, want exactly 16 (fuzzy phase not entered)", got)
+	if got := exact.countWith("selector"); got != 21 {
+		t.Errorf("resource_id selector statements = %d, want exactly 21 (fuzzy phase not entered)", got)
 	}
 	if got := exact.countWith("instance_ids"); got != 0 {
 		t.Errorf("instance_ids statements = %d, want 0 (no sections on no_match)", got)
