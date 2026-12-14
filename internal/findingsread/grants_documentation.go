@@ -28,8 +28,12 @@ import (
 //   - ingestion_scopes: the active-generation binding (scope_id,
 //     active_generation_id), the empty-scope label (status), the
 //     repository-scope lookup on facts?repo= (source_key, payload),
-//     the fleet lateral scope-kind filter and ordering (scope_kind),
-//     and the findings page's scope payload.
+//     the findings page's scope payload, and, since eshu#12265
+//     (527a1f832f68), the fleet-wide facts/search CROSS JOIN LATERAL
+//     read (documentation_repository_scope.go), which filters, orders,
+//     and projects scope_kind to drive unanchored q/source_system/
+//     space_key/document_class reads from the documentation and
+//     repository scopes.
 //   - scope_generations: the generation label and the source-only
 //     counts (scope_id, generation_id, status).
 //

@@ -317,6 +317,12 @@ func (s *Server) routes() *http.ServeMux {
 	// behind ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE. See
 	// api/coreserve_v0922_goal5_routes.go.
 	s.registerV0922Goal5Routes(mux)
+	// go/coreserve v0.9.22 at eshu/go 527a1f832f68 graph-only posture
+	// routes: replatforming posture and rogue resources behind
+	// ESHU_API_IAC_COMPUTE (findings lane, graph leg), and security-group
+	// posture and per-resource remediation behind ESHU_API_IMPACT_COMPUTE.
+	// See api/coreserve_v0922_posture_routes.go.
+	s.registerV0922PostureRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

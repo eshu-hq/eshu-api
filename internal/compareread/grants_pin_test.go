@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 14 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261214183607-0a8304a26733,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261214190529-527a1f832f68,
 // coreserve v0.9.22): every non-test source of internal/query/compare,
 // the service evidence loader (query_evidence.go,
 // query_evidence_types.go), ContentReader (content_reader.go),
@@ -54,7 +54,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261214183607-0a8304a26733"
+	pinnedParentVersion    = "v0.0.0-20261214190529-527a1f832f68"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

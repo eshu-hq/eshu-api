@@ -74,10 +74,10 @@ func TestEcosystemDependencyGraphOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 func TestRelationshipEdgesOpenAPIFragmentIncludesWaveCContracts(t *testing.T) {
 	t.Parallel()
 
-	raw := "{" + strings.TrimRight(strings.TrimSpace(Routes), ",") + "}"
+	raw := "{" + strings.TrimRight(strings.TrimSpace(Relationships), ",") + "}"
 	var parsed map[string]map[string]map[string]any
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		t.Fatalf("unmarshal infrastructure Routes fragment: %v", err)
+		t.Fatalf("unmarshal infrastructure Relationships fragment: %v", err)
 	}
 	const wantPath = "/api/v0/relationships/edges"
 	op, ok := parsed[wantPath]["post"]
@@ -116,5 +116,48 @@ func TestRelationshipEdgesOpenAPIFragmentIncludesWaveCContracts(t *testing.T) {
 		if _, ok := respProps[wantProp]; !ok {
 			t.Errorf("POST %s 200 schema missing property %q", wantPath, wantProp)
 		}
+	}
+
+	// The endpoint context fields (eshu/go 527a1f832f68) document what
+	// query.relationshipEdge emits for each edge.
+	edges, _ := respProps["edges"].(map[string]any)
+	items, _ := edges["items"].(map[string]any)
+	itemProps, _ := items["properties"].(map[string]any)
+	for _, wantProp := range []string{
+		"source_label", "source_repo_id", "source_file_path",
+		"target_label", "target_repo_id", "target_file_path",
+	} {
+		if _, ok := itemProps[wantProp]; !ok {
+			t.Errorf("POST %s 200 edges[] schema missing endpoint context property %q", wantPath, wantProp)
+		}
+	}
+}
+
+// TestRelationshipsFragmentOwnsCatalogAndEdges pins the upstream split:
+// Relationships carries exactly the catalog and edges path items, and
+// Routes no longer repeats either.
+func TestRelationshipsFragmentOwnsCatalogAndEdges(t *testing.T) {
+	t.Parallel()
+
+	parse := func(name, fragment string) map[string]any {
+		var parsed map[string]any
+		raw := "{" + strings.TrimRight(strings.TrimSpace(fragment), ",") + "}"
+		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+			t.Fatalf("unmarshal infrastructure %s fragment: %v", name, err)
+		}
+		return parsed
+	}
+	rel := parse("Relationships", Relationships)
+	routes := parse("Routes", Routes)
+	for _, path := range []string{"/api/v0/relationships/catalog", "/api/v0/relationships/edges"} {
+		if _, ok := rel[path]; !ok {
+			t.Errorf("Relationships missing %s", path)
+		}
+		if _, ok := routes[path]; ok {
+			t.Errorf("Routes still carries %s: it moved to Relationships", path)
+		}
+	}
+	if len(rel) != 2 {
+		t.Errorf("Relationships has %d paths, want 2", len(rel))
 	}
 }

@@ -61,7 +61,8 @@ SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
 SRC_SHA_V0920_WAVE_C="9689dd0a2706d25c58196b948393e101898b3539"
 SRC_SHA_V0920_READMODELS="0b4b268b930b43d8d38b9d2f35bd3957b5b0e5d7"
 SRC_SHA_V0922="40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb"
-SRC_SHA_V0922_GOAL5="0a8304a26733175eec6f4f58313f37c586147e7c"
+SRC_SHA_V0922_GOAL5="dabf57564bb7e3415a5b1db1487d9668d99fd208"
+SRC_SHA_V0922_POSTURE="527a1f832f6835856a0ad645418cb14b0e2e48e5"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1072,7 +1073,7 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cicd/run_correla
   "openapi/paths/cicd/run_correlation_aggregate.go" \
   "773195b7a28e5f3ebb5555fccc628400df4db7deb2b791ba26d9fb52392677c5"
 
-check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/evidence/documentation.go" \
+check_file_at "$SRC_SHA_V0922_POSTURE" "go/internal/query/openapi/paths/evidence/documentation.go" \
   "openapi/paths/evidence/documentation.go" \
   "822523ca73c1f0ae21c9b1933d72ac246a83044b40bbc35be0ff10a28901e49a"
 
@@ -1144,6 +1145,14 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/security/trusted
   "openapi/paths/security/trusted_advisor.go" \
   "055753be911602982fe500cec0c3c9e3ac0d935dc9168a681348a5bb3f8ef365"
 
+check_file_at "$SRC_SHA_V0922_POSTURE" "go/internal/query/openapi/paths/security/network_groups.go" \
+  "openapi/paths/security/network_groups.go" \
+  "2debbac22060fbce036743ce01a97ef704bca0f5d436f44001591b2fe888ac62"
+
+check_file_at "$SRC_SHA_V0922_POSTURE" "go/internal/query/openapi/paths/security/remediation_resources.go" \
+  "openapi/paths/security/remediation_resources.go" \
+  "bc3051f50cef0fba5a21d0c22702276c59d17957d092f54cf28c13861b876d57"
+
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/kubernetes_live.go" \
   "openapi/paths/infrastructure/kubernetes_live.go" \
   "5cd665428bb32c690d1807afd1556870d05a7e1bf4604456d0d8385c431a8c06"
@@ -1152,55 +1161,95 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/impact/host_blas
   "openapi/paths/impact/host_blast_radius.go" \
   "e2eab3a1c998815d5fa3872b43f1a8d01d1f091b742c8d1f093b9dd0840de3fe"
 
-# infrastructure/routes.go carries two documented description-line
-# updates for #824 (the relationships catalog and edges routes answer
-# the local retryable 503 once the 30s wave request budget has expired,
-# including for a graph-deadline 504 produced at or after the budget
-# instant; a graph deadline under a live budget still answers 504).
-# The gate pins the core file's sha256, proves the pinned core carries
-# the replaced sentence on both description lines (Routes payload
-# lines 325 and 379), proves each dest line is exactly that core line
-# with the documented sentence substituted, and proves every other
-# payload line matches byte-for-byte.
+# The relationships catalog and edges path items moved upstream from
+# infrastructure/routes.go into infrastructure/relationships.go at
+# 527a1f832f68 (endpoint context fields on edges, verb paging on the
+# catalog). The satellite mirrors that split:
+#
+#   - routes.go keeps the pinned core routes.go payload at
+#     SRC_SHA_V0920_WAVE_C byte for byte, minus its relationships path
+#     items (core payload lines 321-447, which the gate proves are exactly
+#     the catalog and edges items) that relationships.go now carries.
+#   - relationships.go carries two documented description-line updates for
+#     #824 (the relationships catalog and edges routes answer the local
+#     retryable 503 once the 30s wave request budget has expired,
+#     including for a graph-deadline 504 produced at or after the budget
+#     instant; a graph deadline under a live budget still answers 504). The
+#     gate pins the core file's sha256 at SRC_SHA_V0922_POSTURE, proves the
+#     pinned core carries the replaced sentence on both description lines
+#     (Relationships payload lines 5 and 74), proves each dest line is
+#     exactly that core line with the documented sentence substituted, and
+#     proves every other payload line matches byte-for-byte.
+infra_fragment_payload() {
+  local const_name="$1" file="$2"
+  awk -v open="const ${const_name} = \`" '$0 == open {flag=1;next} flag && /^`$/{exit} flag' "$file"
+}
+
 check_infra_routes_description_at() {
-  local sha="$SRC_SHA_V0920_WAVE_C"
-  local fetched
-  fetched="$(fetch_at "$sha" "go/internal/query/openapi/paths/infrastructure/routes.go")"
-  local got_hash
+  local routes_sha="$SRC_SHA_V0920_WAVE_C"
+  local fetched got_hash
+  fetched="$(fetch_at "$routes_sha" "go/internal/query/openapi/paths/infrastructure/routes.go")"
   got_hash="$(sha256sum "$fetched" | cut -d' ' -f1)"
   if [[ "$got_hash" != "ec311f46e38dd7e6c4dc869906f4b159f8a5a40ac3dac7dbd1286ea025d2b1be" ]]; then
-    echo "FAIL: go/internal/query/openapi/paths/infrastructure/routes.go at ${sha} hash ${got_hash} != recorded ec311f46e38dd7e6c4dc869906f4b159f8a5a40ac3dac7dbd1286ea025d2b1be" >&2
+    echo "FAIL: go/internal/query/openapi/paths/infrastructure/routes.go at ${routes_sha} hash ${got_hash} != recorded ec311f46e38dd7e6c4dc869906f4b159f8a5a40ac3dac7dbd1286ea025d2b1be" >&2
+    exit 1
+  fi
+  local dest_routes core_routes
+  dest_routes="$(infra_fragment_payload Routes "${REPO_ROOT}/openapi/paths/infrastructure/routes.go")"
+  core_routes="$(infra_fragment_payload Routes "$fetched")"
+  if [[ -z "$dest_routes" || -z "$core_routes" ]]; then
+    echo "FAIL: empty Routes payload in dest or pinned core source at ${routes_sha}" >&2
+    exit 1
+  fi
+  if [[ "$(sed -n '321p' <<<"$core_routes")" != '    "/api/v0/relationships/catalog": {' ||
+    "$(sed -n '375p' <<<"$core_routes")" != '    "/api/v0/relationships/edges": {' ||
+    "$(wc -l <<<"$core_routes" | tr -d ' ')" != "447" ]]; then
+    echo "FAIL: pinned core Routes payload at ${routes_sha} no longer ends with the catalog (321) and edges (375-447) items" >&2
+    exit 1
+  fi
+  if ! diff <(printf '%s\n' "$dest_routes") <(sed -n '1,320p' <<<"$core_routes") > /dev/null; then
+    echo "FAIL: dest Routes payload differs from pinned core payload lines 1-320 at ${routes_sha}" >&2
+    diff <(printf '%s\n' "$dest_routes") <(sed -n '1,320p' <<<"$core_routes") >&2 || true
+    exit 1
+  fi
+  echo "OK: openapi/paths/infrastructure/routes.go matches pinned core payload minus the relationships items"
+
+  local rel_sha="$SRC_SHA_V0922_POSTURE"
+  fetched="$(fetch_at "$rel_sha" "go/internal/query/openapi/paths/infrastructure/relationships.go")"
+  got_hash="$(sha256sum "$fetched" | cut -d' ' -f1)"
+  if [[ "$got_hash" != "1c7705699ab2167ca88017aebebf5068c242df6dc77e64b66540872b9953ab64" ]]; then
+    echo "FAIL: go/internal/query/openapi/paths/infrastructure/relationships.go at ${rel_sha} hash ${got_hash} != recorded 1c7705699ab2167ca88017aebebf5068c242df6dc77e64b66540872b9953ab64" >&2
     exit 1
   fi
   local core_sentence='A graph read that exceeds its deadline answers 504.'
   local dest_sentence='A graph read that exceeds its deadline while the request budget is still live answers 504. When the 30s request budget itself has expired, the route instead answers the local retryable 503 backend_unavailable with reason timeout and Retry-After: 1, including for a graph-deadline 504 produced at or after the budget instant.'
   local dest_payload core_payload
-  dest_payload="$(awk '/^const Routes = `$/{flag=1;next} flag && /^`$/{exit} flag' "${REPO_ROOT}/openapi/paths/infrastructure/routes.go")"
-  core_payload="$(awk '/^const Routes = `$/{flag=1;next} flag && /^`$/{exit} flag' "$fetched")"
+  dest_payload="$(infra_fragment_payload Relationships "${REPO_ROOT}/openapi/paths/infrastructure/relationships.go")"
+  core_payload="$(infra_fragment_payload Relationships "$fetched")"
   if [[ -z "$dest_payload" || -z "$core_payload" ]]; then
-    echo "FAIL: empty Routes payload in dest or pinned core source at ${sha}" >&2
+    echo "FAIL: empty Relationships payload in dest or pinned core source at ${rel_sha}" >&2
     exit 1
   fi
   local n core_line dest_line want_line
-  for n in 325 379; do
+  for n in 5 74; do
     core_line="$(sed -n "${n}p" <<<"$core_payload")"
     dest_line="$(sed -n "${n}p" <<<"$dest_payload")"
     if [[ "$core_line" != *"$core_sentence"* ]]; then
-      echo "FAIL: pinned core Routes payload line ${n} at ${sha} no longer carries the recorded 504 sentence" >&2
+      echo "FAIL: pinned core Relationships payload line ${n} at ${rel_sha} no longer carries the recorded 504 sentence" >&2
       exit 1
     fi
     want_line="${core_line/"$core_sentence"/"$dest_sentence"}"
     if [[ "$dest_line" != "$want_line" ]]; then
-      echo "FAIL: dest Routes payload line ${n} differs from the documented #824 description override" >&2
+      echo "FAIL: dest Relationships payload line ${n} differs from the documented #824 description override" >&2
       exit 1
     fi
   done
-  if ! diff <(awk 'NR!=325 && NR!=379' <<<"$dest_payload") <(awk 'NR!=325 && NR!=379' <<<"$core_payload") > /dev/null; then
-    echo "FAIL: dest Routes payload differs from pinned core source outside the documented description lines" >&2
-    diff <(awk 'NR!=325 && NR!=379' <<<"$dest_payload") <(awk 'NR!=325 && NR!=379' <<<"$core_payload") >&2 || true
+  if ! diff <(awk 'NR!=5 && NR!=74' <<<"$dest_payload") <(awk 'NR!=5 && NR!=74' <<<"$core_payload") > /dev/null; then
+    echo "FAIL: dest Relationships payload differs from pinned core source outside the documented description lines" >&2
+    diff <(awk 'NR!=5 && NR!=74' <<<"$dest_payload") <(awk 'NR!=5 && NR!=74' <<<"$core_payload") >&2 || true
     exit 1
   fi
-  echo "OK: openapi/paths/infrastructure/routes.go matches pinned core source modulo the documented #824 descriptions"
+  echo "OK: openapi/paths/infrastructure/relationships.go matches pinned core source modulo the documented #824 descriptions"
 }
 
 check_infra_routes_description_at
@@ -2526,6 +2575,10 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatformin
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatforming_ownership.go" \
   "openapi/paths/iac/replatforming_ownership.go" \
   "5a1233428140d6764942151c3263470a4dd6c8a82f13da49a6779ea67195061a"
+
+check_file_at "$SRC_SHA_V0922_POSTURE" "go/internal/query/openapi/paths/iac/replatforming_posture.go" \
+  "openapi/paths/iac/replatforming_posture.go" \
+  "41768e2e50dd3fecd76d5e1fbb164bf471b9ae77a847adc60b75eaf06ef3fb00"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatforming_rollups.go" \
   "openapi/paths/iac/replatforming_rollups.go" \
