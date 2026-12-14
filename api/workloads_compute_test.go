@@ -454,6 +454,9 @@ func TestWorkloadsCypherCorpusAndSpans(t *testing.T) {
 		{"ingressPostureBaseCypher", []string{"MATCH (edge:CloudResource)"}},
 		{"ingressPostureWafCypher", []string{"AWS_wafv2_web_acl_protects_resource"}},
 		{"ingressPostureTLSCypher", []string{"AWS_acm_certificate_used_by_resource"}},
+		{"loadServiceVaultAccessPaths", []string{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", "SECRETS_IAM_GRANTS_SECRET_READ"}},
+		{"loadServiceWorkItems", []string{"LINKED_TO_REPO", "WorkItem", "CHILD_OF"}},
+		{"loadServiceDocumentationDocuments", []string{"DOCUMENTS_REPO", "DocumentationDocument", "REFERENCES_WORK_ITEM"}},
 		{"buildServiceDocumentationOverview", []string{"MATCH (r:Repository {id: $repo_id}) RETURN r.id as id"}},
 		{"QueryRelatedRepositoryArtifactSources", []string{"->(related:Repository)", "UNION"}},
 	}

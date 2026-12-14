@@ -83,15 +83,17 @@ func TestFindingsReaderLive(t *testing.T) {
 	})
 
 	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
-		// The role holds the family union (secrets/IAM, documentation,
-		// and IaC including #410 dead and #12225 Terraform catalog), so
-		// the granted set is the union's 87 columns across 12 tables.
+		// The role holds the family union (secrets/IAM including Goal 5
+		// vault_inventory_current, documentation, and IaC including #410
+		// dead and #12225 Terraform catalog), so the granted set is the
+		// union's 112 columns across 13 tables.
 		granted := []string{
 			`SELECT content, relative_path, repo_id FROM content_files`,
 			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri FROM fact_records`,
 			`SELECT artifact_name, artifact_path, confidence, evidence, family, finding, generation_id, limitations, observed_at, reachability, repo_id, scope_id, updated_at FROM iac_reachability_rows`,
 			`SELECT active_generation_id, payload, scope_id, scope_kind, source_key, status FROM ingestion_scopes`,
 			`SELECT generation_id, ingested_at, scope_id, status FROM scope_generations`,
+			`SELECT alias_name, auth_method, bound_namespaces, bound_service_account_join_keys, capabilities, configured_roles, engine_type, entity_key, entity_kind, entity_name, fact_id, generation_id, group_name, kv_path, metadata, mount_path, namespace, observed_at, policy_name, policy_names, role_name, rule_count, rules, scope_id, vault_cluster_id FROM vault_inventory_current`,
 			`SELECT * FROM iac_reachability_rows`,
 		}
 		denied := []string{
@@ -102,6 +104,9 @@ func TestFindingsReaderLive(t *testing.T) {
 			`SELECT collector_kind FROM ingestion_scopes`,
 			`SELECT trigger_kind FROM scope_generations`,
 			`SELECT payload FROM scope_generations`,
+			`SELECT fencing_token FROM vault_inventory_current`,
+			`SELECT bound_service_accounts FROM vault_inventory_current`,
+			`SELECT updated_at FROM vault_inventory_current`,
 			`SELECT artifact_type FROM content_files`,
 			`SELECT commit_sha FROM content_files`,
 			`SELECT content_hash FROM content_files`,
@@ -111,7 +116,7 @@ func TestFindingsReaderLive(t *testing.T) {
 			`SELECT * FROM content_files`,
 		}
 		for table, column := range map[string]string{
-			"fact_records": "payload", "ingestion_scopes": "scope_id", "scope_generations": "status",
+			"fact_records": "payload", "ingestion_scopes": "scope_id", "scope_generations": "status", "vault_inventory_current": "role_name",
 		} {
 			denied = append(denied,
 				`SELECT * FROM `+table,
@@ -318,6 +323,21 @@ func seedFindingsLiveScopes(t *testing.T, db *retireLiveDB, scope, other string)
 	fact("fl-gap-a", scope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open",
 		"reason":"liaison manquée","evidence_fact_ids":["ev-4"],"missing_evidence":["binding"],"unsupported_layers":["vault"]}`)
 	fact("fl-gap-b", scope, "gen-s-active", gaps, false, `{"gap_type":"stale_role","state":"open"}`)
+	db.exec(t, `INSERT INTO vault_inventory_current (
+		scope_id, entity_kind, entity_key, generation_id, fact_id,
+		vault_cluster_id, namespace, mount_path, auth_method, engine_type,
+		role_name, policy_name, kv_path, group_name, entity_name, alias_name,
+		capabilities, policy_names, bound_service_account_join_keys,
+		bound_service_accounts, bound_namespaces, configured_roles,
+		rules, rule_count, metadata, observed_at
+	) VALUES (
+		$1, 'auth_role', 'vr-1', 'gen-s-active', 'fl-vault-1',
+		'prod-vault', 'admin', 'auth/kubernetes/', 'kubernetes', '',
+		'payments-role', '', '', '', '', '',
+		ARRAY['read'], ARRAY['pol-1'], ARRAY['sa-1'],
+		ARRAY['raw-sa-never-granted'], ARRAY['payments'], ARRAY[]::text[],
+		'[]'::jsonb, 0, '{"mount_join_key":"kv-1"}'::jsonb, $2
+	)`, scope, now)
 }
 
 // findingsLiveWant is what one served target must and must not carry.
@@ -338,6 +358,7 @@ func findingsLiveTargets() map[string]findingsLiveWant {
 		base + "secret-access-paths?vault_mount_join_key=kv-1&limit=10":          {[]string{"fl-path-a"}, []string{"fl-path-b"}},
 		base + "posture-gaps?" + s + "&after_gap_id=fl-gap-a&limit=10":           {[]string{"fl-gap-b"}, []string{"fl-gap-a"}},
 		base + "posture-gaps?service_account_join_key=sa-1&limit=10":             {[]string{"fl-gap-a"}, []string{"fl-gap-b"}},
+		"/api/v0/vault/inventory?" + s + "&limit=10":                             {[]string{"payments-role", "prod-vault"}, []string{"raw-sa-never-granted"}},
 		// Superseded, tombstoned, and other-scope facts would turn the
 		// exact chain bucket into a count above 1.
 		findingsLiveSummaryTarget: {[]string{
@@ -407,8 +428,8 @@ func requireFindingsColumnNecessity(t *testing.T, db *retireLiveDB, role liveRol
 			}
 		}
 	}
-	if swept != 11 {
-		t.Fatalf("swept %d census columns, want the 11 of the secrets/IAM census", swept)
+	if swept != 36 {
+		t.Fatalf("swept %d census columns, want the 36 of the secrets/IAM census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d census columns over %d targets", swept, len(targets))
 }

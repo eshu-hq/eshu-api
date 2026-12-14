@@ -394,3 +394,11 @@ Dark merge is unblocked: flag OFF opens no pool.
 - Whether production writes findings into more than one generation of a
   scope, and how long retention keeps superseded ones.
 - Indexes beyond the migrations listed in the probe.
+
+## Goal 5 Wave 3 re-census (`dabf57564bb7`, `eshu#12262`/`#12264`)
+
+Re-censused against `github.com/eshu-hq/eshu/go@v0.0.0-20261214143752-dabf57564bb7` (`go/coreserve v0.9.22`):
+
+- Added `GET /api/v0/documentation/search` behind `ESHU_API_DOCUMENTATION_COMPUTE` and `d4ReadGate` (PG-only, zero new pools or flags), reusing `DocumentationFacts` and repository access grants.
+- Added optional `source_system`, `space_key`, and `document_class` filters to `GET /api/v0/documentation/facts`, `GET /api/v0/documentation/findings`, and `GET /api/v0/documentation/search`.
+- Grant delta for documentation (`internal/findingsread.DocumentationGrants`): `+0` tables / `+0` columns (all referenced columns, including `fact_records.source_system`, are already in the 18-column documentation census). Digest pins in `grants_documentation_pin_test.go` and `grants_semantic_pin_test.go` re-pinned.

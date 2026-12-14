@@ -14,7 +14,7 @@ import (
 )
 
 // pinnedCensusSources pins, by sha256, the 73 core files under
-// github.com/eshu-hq/eshu/go v0.0.0-20261214032247-40e6120c7afb
+// github.com/eshu-hq/eshu/go v0.0.0-20261214143752-dabf57564bb7
 // (parent of coreserve v0.9.22) that the Grants census rests on.
 // pinnedCoreserveSources pins coreserve v0.9.22's own wiring file. Any
 // edit to a pinned file or any module bump fails this test until the
@@ -29,7 +29,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/entity/service_story_supply_chain.go":                                                        "bbee0475485631c55d9f76f87b6a74fdd3094e9791f60259a72663d7d74b0902",
 	"internal/query/entity/service_workload_resolution.go":                                                       "5503e3a6f407d115a3db75a652626cde56f68de46543369ab6e4cb022cd60252",
 	"internal/query/entity/workload_context.go":                                                                  "bb14d77928b86eaea0fbb9a0b0d61d59820a42dbea17423dc4c3870084ae9c55",
-	"internal/query/service/query_enrichment.go":                                                                 "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
+	"internal/query/service/query_enrichment.go":                                                                 "84f2e279518e8110b3b0bfcc437cbdd39c4824e4c96120889f74c542aac3a2d5",
 	"internal/query/service/downstream_consumers_list.go":                                                        "3d535af3fa1b1200f41f8f849ac57e1b4e1a1c682740b9637b73e26a14493cea",
 	"internal/query/service/deployment_evidence.go":                                                              "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
 	"internal/query/service/story_target_support_reads.go":                                                       "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
@@ -43,10 +43,10 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/container_image_identity_v3_sql.go":                                                          "6aa904be53441bb494e8e54d26489e56abd8707a3dbe91365654f2f23d79692b",
 	"internal/query/container_image_candidate_explanation.go":                                                    "47552374bb2ed8bac0f45987a9cfd6bd76c36cb1b27bfadac7c2754ebd99b160",
 	"internal/query/sbom_attestation_attachments.go":                                                             "cb4f0112f5d94d04c6429a869aad85e4f556c82216e93e26f7ed5306bdc25911",
-	"internal/query/documentation_read_model.go":                                                                 "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
+	"internal/query/documentation_read_model.go":                                                                 "baac4fce62e6ad5ca357b605ce4d13b1a3e4a60f1d667a31072e6d3d74d0f076",
 	"internal/query/documentation_target_read_model.go":                                                          "94741f419806ed5442b311432e8042e2fb6ae27d6e0b06a6c3c7530f1712d2c6",
 	"internal/query/documentation_source_only.go":                                                                "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
-	"internal/query/documentation_facts.go":                                                                      "37edd1d7ec0dbeefe2ee59ca375685472e1a5dcc2bd6a15490b1e26eec8eb224",
+	"internal/query/documentation_facts.go":                                                                      "3f2522d4d9a11c6187dd9ac7ff0f8baef2238a8bfcdeaa80a5e3e2135c304f15",
 	"internal/query/content_reader.go":                                                                           "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
 	"internal/query/content_reader_by_type.go":                                                                   "d1c3c68e09c24fdb3d64e09beeb78d9f430830dc7adc44b93cb5a8db21e0e60f",
 	"internal/query/content_reader_framework_routes.go":                                                          "e1d237a58996dba30366950ebf4bd2c5d6670d0826178c369704ecfa7fb493f5",
@@ -57,7 +57,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository_deployment_evidence_read_model.go":                                                "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
 	"internal/query/impact/deployment/consumer_search.go":                                                        "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
 	"internal/content/artifacts/statements.go":                                                                   "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
-	"internal/query/serve_router.go":                                                                             "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
+	"internal/query/serve_router.go":                                                                             "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
 	"internal/serviceintelhttp/doc.go":                                                                           "d8087faa35d524ac1446d45056532ffa6c81ec90f634bd37cc0e5d82c4762ab8",
 	"internal/serviceintelhttp/handler.go":                                                                       "0f82239646e7bec638e7a3028fdfef7df136f064ae6eaf22a54f7dba50f0f178",
 	"internal/serviceintelhttp/incident_source.go":                                                               "92b1ce159dc4207d0a45bc09bdca91d9fc63af6fc3bc53cd417857087ef3acbd",
@@ -105,7 +105,7 @@ var pinnedCoreserveSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261214032247-40e6120c7afb"
+	pinnedParentVersion    = "v0.0.0-20261214143752-dabf57564bb7"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

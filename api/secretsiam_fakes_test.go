@@ -131,22 +131,44 @@ func (c secretsIAMFakeConn) QueryContext(_ context.Context, query string, args [
 	if limit, ok := args[len(args)-1].Value.(int64); ok && int(limit) < len(rows) {
 		rows = rows[:limit]
 	}
-	return &secretsIAMFakeRows{rows: rows}, nil
+	return &secretsIAMFakeRows{kind: kind, rows: rows}, nil
 }
 
 type secretsIAMFakeRows struct {
+	kind string
 	rows []secretsIAMFakeRow
 	next int
 }
 
-func (*secretsIAMFakeRows) Columns() []string { return []string{"fact_id", "payload"} }
-func (*secretsIAMFakeRows) Close() error      { return nil }
+func (r *secretsIAMFakeRows) Columns() []string {
+	switch r.kind {
+	case secretsIAMTrustChainKind:
+		return []string{"fact_id", "payload", "vault_role_name", "vault_mount_path", "vault_policy_names"}
+	case secretsIAMAccessPathKind:
+		return []string{"fact_id", "payload", "vault_cluster_id", "vault_namespace", "vault_mount_path", "vault_policy_name", "kv_path"}
+	default:
+		return []string{"fact_id", "payload"}
+	}
+}
+func (*secretsIAMFakeRows) Close() error { return nil }
 func (r *secretsIAMFakeRows) Next(dest []driver.Value) error {
 	if r.next >= len(r.rows) {
 		return io.EOF
 	}
 	dest[0] = r.rows[r.next].id
 	dest[1] = []byte(r.rows[r.next].payload)
+	switch r.kind {
+	case secretsIAMTrustChainKind:
+		dest[2] = ""
+		dest[3] = ""
+		dest[4] = "{}"
+	case secretsIAMAccessPathKind:
+		dest[2] = ""
+		dest[3] = ""
+		dest[4] = ""
+		dest[5] = ""
+		dest[6] = ""
+	}
 	r.next++
 	return nil
 }

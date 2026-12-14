@@ -61,7 +61,10 @@
 // content-entity facts (the IaC inventory before its read model is
 // ready), IaC repository files for dead-IaC fallback (#410), Terraform
 // provider/module catalog declarations and active USES_MODULE edges
-// (#12225/#12342; 87 columns across 12 tables in Grants), and the bounded Wave 2 semantic
+// (#12225/#12342), non-secret HashiCorp Vault structural inventory
+// rows (vault_inventory_current: 25 columns excluding fencing_token,
+// bound_service_accounts, and updated_at, #12262/#12264; 112 columns
+// across 13 tables in Grants), and the bounded Wave 2 semantic
 // evidence routes (GET /api/v0/semantic/code-hints #274 and GET
 // /api/v0/semantic/documentation-observations #275), which read a
 // strict subset of DocumentationGrants with +0 grant delta. When

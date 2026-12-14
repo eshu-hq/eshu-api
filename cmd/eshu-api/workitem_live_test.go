@@ -51,6 +51,10 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 		"DELETE FROM fact_records WHERE false",
 		"UPDATE ingestion_scopes SET scope_id = scope_id WHERE false",
 		"INSERT INTO scope_generations(generation_id, scope_id, status) VALUES ('x', 'y', 'active')",
+		"DELETE FROM work_items_current WHERE false",
+		"SELECT fencing_token FROM work_items_current",
+		"SELECT row_updated_at FROM work_items_current",
+		"SELECT * FROM work_items_current",
 	} {
 		if code := db.sqlStateAs(t, role, stmt); code != "42501" {
 			t.Fatalf("write stmt %q SQLSTATE = %q, want 42501", stmt, code)
@@ -60,6 +64,9 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	// 2. Differential parity across queries, pagination, errors, trailing slash, and both Accept shapes.
 	auth := "Bearer " + w8bPGTestAPIKey
 	targets := []string{
+		"/api/v0/work-items?scope_id=jira:proj:TEST&limit=20",
+		"/api/v0/work-items/TEST-101",
+		"/api/v0/work-items/MISSING-999",
 		"/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=2",
 		"/api/v0/work-items/evidence?work_item_key=TEST-102&limit=20",
 		"/api/v0/work-items/evidence?scope_id=jira:proj:MISSING&limit=20",
@@ -79,7 +86,15 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 		}
 	}
 
-	// Assert real non-empty decoded rows for single-item and empty-scope queries.
+	// Assert real non-empty decoded rows for indexed work-items list/detail, single-item evidence, and empty-scope queries.
+	listRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/work-items?scope_id=jira:proj:TEST&limit=20", auth, "", "application/json")
+	if listRes.status != http.StatusOK || !strings.Contains(listRes.body, `"work_item_key":"TEST-101"`) || !strings.Contains(listRes.body, `"count":1`) {
+		t.Fatalf("work-items list = %d (%s), want 200 with TEST-101 and count 1", listRes.status, listRes.body)
+	}
+	detailRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/work-items/TEST-101", auth, "", "application/json")
+	if detailRes.status != http.StatusOK || !strings.Contains(detailRes.body, `"work_item_key":"TEST-101"`) {
+		t.Fatalf("work-items detail = %d (%s), want 200 with TEST-101", detailRes.status, detailRes.body)
+	}
 	singleRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/work-items/evidence?work_item_key=TEST-102&limit=20", auth, "", "application/json")
 	if singleRes.status != http.StatusOK {
 		t.Fatalf("work_item_key=TEST-102 status = %d (%s), want 200", singleRes.status, singleRes.body)
@@ -240,7 +255,11 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 				_ = dropPool.Close()
 				t.Fatal(err)
 			}
-			res := issueW8bLiveReq(bypassMux, http.MethodGet, "/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=20", auth, "", "application/json")
+			target := "/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=20"
+			if g.Table == "work_items_current" {
+				target = "/api/v0/work-items?limit=20"
+			}
+			res := issueW8bLiveReq(bypassMux, http.MethodGet, target, auth, "", "application/json")
 			_ = dropPool.Close()
 			if res.status != http.StatusInternalServerError {
 				t.Fatalf("bypass(drop %s.%s) = %d (%s), want 500 on missing privilege", g.Table, col, res.status, res.body)

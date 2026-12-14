@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 324,
-  "served": 319,
+  "mounted": 328,
+  "served": 323,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -60,6 +60,7 @@
     "GET /api/v0/documentation/findings/count",
     "GET /api/v0/documentation/findings/inventory",
     "GET /api/v0/documentation/findings/{finding_id}/evidence-packet",
+    "GET /api/v0/documentation/search",
     "GET /api/v0/ecosystem/dependency-graph",
     "GET /api/v0/ecosystem/overview",
     "GET /api/v0/entities/{entity_id}/context",
@@ -185,7 +186,10 @@
     "GET /api/v0/surface-inventory",
     "GET /api/v0/terraform/modules",
     "GET /api/v0/terraform/providers",
+    "GET /api/v0/vault/inventory",
+    "GET /api/v0/work-items",
     "GET /api/v0/work-items/evidence",
+    "GET /api/v0/work-items/{work_item_key}",
     "GET /api/v0/workloads/{workload_id}/context",
     "GET /api/v0/workloads/{workload_id}/story",
     "PATCH /api/v0/auth/admin/sign-in-policy",
@@ -325,6 +329,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "5f98dc4f015947772b4bba666afb3d395c168d3028c1c30244459c2a1b600ef5",
+  "spec_sha256": "47288c142495301acf1cebd4490c96833d65f99208963338712d778d5bb8e040",
   "spec_version": "v0"
 }

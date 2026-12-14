@@ -51,11 +51,13 @@ type censusSpec struct {
 }
 
 var jsonbColumns = map[string]bool{
-	"fact_records.payload": true,
+	"fact_records.payload":              true,
+	"work_items_current.external_links": true,
+	"work_items_current.issue_links":    true,
 }
 
 func censusSpecsFromManifest() []censusSpec {
-	specs := make([]censusSpec, 0, 18)
+	specs := make([]censusSpec, 0, 48)
 	for _, g := range Grants() {
 		switch g.Kind {
 		case coreserve.AdminMutationObjectSchema:

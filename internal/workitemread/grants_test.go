@@ -15,8 +15,8 @@ func TestGrants_ExactLeastPrivilegeManifest(t *testing.T) {
 	t.Parallel()
 
 	grants := Grants()
-	if len(grants) != 4 {
-		t.Fatalf("len(Grants()) = %d, want 4", len(grants))
+	if len(grants) != 5 {
+		t.Fatalf("len(Grants()) = %d, want 5", len(grants))
 	}
 
 	wantSchema := coreserve.AdminMutationGrant{
@@ -48,6 +48,37 @@ func TestGrants_ExactLeastPrivilegeManifest(t *testing.T) {
 			"generation_id",
 			"scope_id",
 			"status",
+		},
+		"work_items_current": {
+			"components",
+			"created_at",
+			"epic_key",
+			"external_links",
+			"fact_id",
+			"fix_versions",
+			"generation_id",
+			"issue_links",
+			"issue_type",
+			"labels",
+			"linked_repository_ids",
+			"observed_at",
+			"parent_key",
+			"priority",
+			"project_key",
+			"project_name",
+			"provider",
+			"provider_work_item_id",
+			"resolution",
+			"resolved_at",
+			"scope_id",
+			"source_url",
+			"sprint_name",
+			"sprint_state",
+			"status",
+			"subtask_keys",
+			"summary",
+			"updated_at",
+			"work_item_key",
 		},
 	}
 

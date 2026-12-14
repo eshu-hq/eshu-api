@@ -32,6 +32,7 @@ func renderAll(t *testing.T, grants []coreserve.AdminMutationGrant) []string {
 // rows the five statement shapes read.
 var secretsIAMWant = []string{
 	`GRANT SELECT ("active_generation_id", "scope_id") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("alias_name", "auth_method", "bound_namespaces", "bound_service_account_join_keys", "capabilities", "configured_roles", "engine_type", "entity_key", "entity_kind", "entity_name", "fact_id", "generation_id", "group_name", "kv_path", "metadata", "mount_path", "namespace", "observed_at", "policy_name", "policy_names", "role_name", "rule_count", "rules", "scope_id", "vault_cluster_id") ON TABLE "public"."vault_inventory_current" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
 	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,
@@ -113,6 +114,7 @@ var unionWant = []string{
 	`GRANT SELECT ("repo_id") ON TABLE "public"."infra_resource_entity_dirty_repos" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "line_number", "module_name", "normalized_source", "raw_version", "relative_path", "repo_id", "scope_id", "source", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch") ON TABLE "public"."terraform_module_declarations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("constraints", "generation_id", "hash_count", "line_number", "provider_alias", "provider_name", "provider_source", "raw_version", "relative_path", "repo_id", "scope_id", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch") ON TABLE "public"."terraform_provider_declarations" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("alias_name", "auth_method", "bound_namespaces", "bound_service_account_join_keys", "capabilities", "configured_roles", "engine_type", "entity_key", "entity_kind", "entity_name", "fact_id", "generation_id", "group_name", "kv_path", "metadata", "mount_path", "namespace", "observed_at", "policy_name", "policy_names", "role_name", "rule_count", "rules", "scope_id", "vault_cluster_id") ON TABLE "public"."vault_inventory_current" TO "eshu_api_findings_read"`,
 	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,
 }
 
@@ -137,8 +139,8 @@ func TestGrantsIsTheFamilyUnion(t *testing.T) {
 			colCount += len(g.Columns)
 		}
 	}
-	if tableCount != 12 || colCount != 87 {
-		t.Fatalf("Grants union = %d tables / %d columns, want 12 / 87", tableCount, colCount)
+	if tableCount != 13 || colCount != 112 {
+		t.Fatalf("Grants union = %d tables / %d columns, want 13 / 112", tableCount, colCount)
 	}
 	if got := renderAll(t, union); !slices.Equal(got, want) {
 		t.Fatalf("Grants =\n%v\nwant\n%v", got, want)
