@@ -28,6 +28,7 @@ import (
 //   - ingestion_scopes: the active-generation binding (scope_id,
 //     active_generation_id), the empty-scope label (status), the
 //     repository-scope lookup on facts?repo= (source_key, payload),
+//     the fleet lateral scope-kind filter and ordering (scope_kind),
 //     and the findings page's scope payload.
 //   - scope_generations: the generation label and the source-only
 //     counts (scope_id, generation_id, status).
@@ -55,7 +56,7 @@ var documentationGrants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "payload", "scope_id", "source_key", "status"},
+		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,

@@ -61,7 +61,7 @@ SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
 SRC_SHA_V0920_WAVE_C="9689dd0a2706d25c58196b948393e101898b3539"
 SRC_SHA_V0920_READMODELS="0b4b268b930b43d8d38b9d2f35bd3957b5b0e5d7"
 SRC_SHA_V0922="40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb"
-SRC_SHA_V0922_GOAL5="dabf57564bb7e3415a5b1db1487d9668d99fd208"
+SRC_SHA_V0922_GOAL5="0a8304a26733175eec6f4f58313f37c586147e7c"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1074,7 +1074,7 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cicd/run_correla
 
 check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/evidence/documentation.go" \
   "openapi/paths/evidence/documentation.go" \
-  "b13d68ab409bf07d05d499aae1ed4010c35bc887fcf12146eb71e77a38e39b23"
+  "822523ca73c1f0ae21c9b1933d72ac246a83044b40bbc35be0ff10a28901e49a"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/documentation_finding_aggregate.go" \
   "openapi/paths/evidence/documentation_finding_aggregate.go" \

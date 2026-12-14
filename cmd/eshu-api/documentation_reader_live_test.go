@@ -35,7 +35,7 @@ import (
 //     postgresql/read store span, pinned per route at the census
 //     statement counts (count 4, inventory 1, packets 1, facts?repo= 3:
 //     the Q4 lookup, the Q5 page, and the Q8 empty-scope label);
-//   - least privilege by body: revoking any one of the 18 documentation
+//   - least privilege by body: revoking any one of the 19 documentation
 //     census columns changes at least one answer's bytes, and a revoked
 //     ingestion_scopes.source_key changes facts?repo= while it still
 //     answers 200 (the census's silent degradation);
@@ -215,8 +215,8 @@ func requireDocumentationColumnNecessity(t *testing.T, db *retireLiveDB, role li
 			}
 		}
 	}
-	if swept != 18 {
-		t.Fatalf("swept %d census columns, want the 18 of the documentation census", swept)
+	if swept != 19 {
+		t.Fatalf("swept %d census columns, want the 19 of the documentation census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d census columns over %d targets", swept, len(targets))
 }

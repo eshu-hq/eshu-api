@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261214143752-dabf57564bb7, coreserve v0.9.22): the route
+// v0.0.0-20261214183607-0a8304a26733, coreserve v0.9.22): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its

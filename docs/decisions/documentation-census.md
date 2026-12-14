@@ -70,7 +70,7 @@ grant-filtered caller, a class the local lane never serves.
 | Table | Columns |
 |---|---|
 | `public.fact_records` (10) | `fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri` |
-| `public.ingestion_scopes` (5) | `active_generation_id, payload, scope_id, source_key, status` |
+| `public.ingestion_scopes` (6) | `active_generation_id, payload, scope_id, scope_kind, source_key, status` |
 | `public.scope_generations` (3) | `generation_id, scope_id, status` |
 
 SQL functions needing an `EXECUTE` grant: none. The bodies use only
@@ -79,7 +79,7 @@ built-ins (`jsonb_build_object`, `jsonb_build_array`, `jsonb_typeof`,
 `eshu_*` function. The pinned migrations declare no row-level security.
 
 Proven live on a disposable PostgreSQL 18: a role holding exactly this
-manifest served the probe corpus, and revoking any one of the 18
+manifest served the probe corpus, and revoking any one of the 19
 columns changed at least one answer.
 
 **A missing grant can be silent.** `resolveDocumentationRepositoryScope`
@@ -402,3 +402,10 @@ Re-censused against `github.com/eshu-hq/eshu/go@v0.0.0-20261214143752-dabf57564b
 - Added `GET /api/v0/documentation/search` behind `ESHU_API_DOCUMENTATION_COMPUTE` and `d4ReadGate` (PG-only, zero new pools or flags), reusing `DocumentationFacts` and repository access grants.
 - Added optional `source_system`, `space_key`, and `document_class` filters to `GET /api/v0/documentation/facts`, `GET /api/v0/documentation/findings`, and `GET /api/v0/documentation/search`.
 - Grant delta for documentation (`internal/findingsread.DocumentationGrants`): `+0` tables / `+0` columns (all referenced columns, including `fact_records.source_system`, are already in the 18-column documentation census). Digest pins in `grants_documentation_pin_test.go` and `grants_semantic_pin_test.go` re-pinned.
+
+## Goal 5 query-fixes re-census (`0a8304a26733`, `eshu#12265`/`#12833`)
+
+Re-censused against `github.com/eshu-hq/eshu/go@v0.0.0-20261214183607-0a8304a26733` (`go/coreserve v0.9.22`):
+
+- Unscoped fleet-wide `active_join` documentation search and metadata reads (`q`, `source_system`, `space_key`, `document_class` without `scope_id`/`generation_id`/target refs) now route through a scope-driven `CROSS JOIN LATERAL` over canonical `ingestion_scopes` (`documentation_source`, `documentation`, `repository`) with inner `LIMIT limit+offset+1`.
+- Grant delta for documentation (`internal/findingsread.DocumentationGrants`): `+0` tables / `+1` column (`public.ingestion_scopes.scope_kind`, `18 -> 19` columns) for the fleet lateral `scope_kind` filter and scope-major ordering. Role-level union (`internal/findingsread.Grants()`, `eshu_api_findings_read`): `+0` tables / `+0` columns (`iacGrants` already grants `public.ingestion_scopes.scope_kind`). Digest pins for `documentation_read_model.go` and `documentation_repository_scope.go` in `grants_documentation_pin_test.go` re-pinned.
