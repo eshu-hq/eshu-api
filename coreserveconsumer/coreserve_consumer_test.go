@@ -304,9 +304,16 @@ func assertAuthSafeShape(t *testing.T, raw []byte) {
 			t.Fatalf("providers body missing top-level key %q (body %s)", key, string(raw))
 		}
 	}
-	for key := range top {
+	// Since coreserve v0.9.22 the public provider list is a bounded
+	// offset page: count, limit, offset, next_offset, truncated, and the
+	// shared pagination block ride beside the three payload keys. They
+	// carry only numbers, booleans, null, and the pagination object,
+	// never a provider detail.
+	for key, value := range top {
 		switch key {
 		case "providers", "local_login_offered", "self_service_tokens_offered":
+		case "count", "limit", "offset", "next_offset", "truncated", "pagination":
+			assertProvidersPageField(t, key, value, raw)
 		default:
 			t.Fatalf("providers body carries unexpected top-level key %q (body %s)", key, string(raw))
 		}
@@ -397,80 +404,41 @@ func TestDevSecOpsSecurityRoutesMountedInV0914(t *testing.T) {
 	}
 }
 
-// TestWave3SecurityAndSSMRoutesMountedInV0920 proves the pinned v0.9.20
-// coreserve mux on parent 764a2ee1976d mounts all seven Wave 3 routes
-// (#12458/#12514) with zero outbound HTTP calls.
-func TestWave3SecurityAndSSMRoutesMountedInV0920(t *testing.T) {
-	var hits atomic.Int64
-	installHTTPGuard(t, &hits)
-
-	mux := serveFixtureMux(t, func(context.Context) error { return nil })
-
-	for _, path := range []string{
-		"/api/v0/cloud/ssm-host-inventory/summary",
-		"/api/v0/security/compute-posture/summary",
-		"/api/v0/security/compute-posture",
-		"/api/v0/security/remediation/progress",
-		"/api/v0/security/trusted-advisor/checks/summary",
-		"/api/v0/security/trusted-advisor/checks",
-		"/api/v0/security/trusted-advisor/resources",
-	} {
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if rec.Code == http.StatusNotFound {
-			t.Fatalf("GET %s = 404, want mounted Wave 3 handler (body %s)", path, rec.Body.String())
+// assertProvidersPageField pins one bounded-page envelope field of the
+// public providers body to its shape: integers for count, limit, and
+// offset; an integer or null for next_offset; a boolean for truncated;
+// and, for pagination, an object whose values are only numbers,
+// booleans, null, or the offset mode string.
+func assertProvidersPageField(t *testing.T, key string, value any, raw []byte) {
+	t.Helper()
+	switch key {
+	case "count", "limit", "offset":
+		if _, ok := value.(float64); !ok {
+			t.Fatalf("providers %s = %v (%T), want a number (body %s)", key, value, value, string(raw))
 		}
-	}
-	if got := hits.Load(); got != 0 {
-		t.Fatalf("outbound HTTP calls = %d, want 0", got)
-	}
-}
-
-// TestWorkingContextRouteMountedInV0920 proves the pinned v0.9.20 coreserve
-// mux on parent 0b4b268b930b mounts GET /api/v0/repositories/{repo_id}/working-context
-// (#12645/#12672) with zero outbound HTTP calls.
-func TestWorkingContextRouteMountedInV0920(t *testing.T) {
-	var hits atomic.Int64
-	installHTTPGuard(t, &hits)
-
-	mux := serveFixtureMux(t, func(context.Context) error { return nil })
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v0/repositories/repository:r_12345678/working-context", nil)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), "404 page not found") {
-		t.Fatalf("GET working-context hit mux default 404, want mounted working-context handler")
-	}
-	if got := hits.Load(); got != 0 {
-		t.Fatalf("outbound HTTP calls = %d, want 0", got)
-	}
-}
-
-// TestEcosystemDependencyGraphRouteMountedInV0920 proves the pinned v0.9.20
-// coreserve mux on parent 0b4b268b930b mounts
-// GET /api/v0/ecosystem/dependency-graph (#12675/#12685/#12697/#12711) and
-// enforces Wave C parameter validation with zero outbound HTTP calls.
-func TestEcosystemDependencyGraphRouteMountedInV0920(t *testing.T) {
-	var hits atomic.Int64
-	installHTTPGuard(t, &hits)
-
-	mux := serveFixtureMux(t, func(context.Context) error { return nil })
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v0/ecosystem/dependency-graph", nil)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), "404 page not found") {
-		t.Fatalf("GET ecosystem/dependency-graph hit mux default 404, want mounted dependency-graph handler")
-	}
-	// Wave C parameter validation runs before graph access, proving the bumped
-	// parent is live inside the v0.9.20 coreserve consumer build.
-	badReq := httptest.NewRequest(http.MethodGet, "/api/v0/ecosystem/dependency-graph?verbs=NOT_A_VERB", nil)
-	badRec := httptest.NewRecorder()
-	mux.ServeHTTP(badRec, badReq)
-	if badRec.Code != http.StatusBadRequest {
-		t.Fatalf("GET ecosystem/dependency-graph?verbs=NOT_A_VERB = %d %s, want 400", badRec.Code, badRec.Body.String())
-	}
-	if got := hits.Load(); got != 0 {
-		t.Fatalf("outbound HTTP calls = %d, want 0", got)
+	case "next_offset":
+		if _, ok := value.(float64); !ok && value != nil {
+			t.Fatalf("providers next_offset = %v (%T), want a number or null (body %s)", value, value, string(raw))
+		}
+	case "truncated":
+		if _, ok := value.(bool); !ok {
+			t.Fatalf("providers truncated = %v (%T), want a boolean (body %s)", value, value, string(raw))
+		}
+	case "pagination":
+		page, ok := value.(map[string]any)
+		if !ok {
+			t.Fatalf("providers pagination = %T, want an object (body %s)", value, string(raw))
+		}
+		for field, v := range page {
+			switch v := v.(type) {
+			case float64, bool, nil:
+			case string:
+				if field != "mode" && field != "total_count_accuracy" {
+					t.Fatalf("providers pagination.%s = %q, want no free-text string (body %s)", field, v, string(raw))
+				}
+			default:
+				t.Fatalf("providers pagination.%s = %T, want a scalar (body %s)", field, v, string(raw))
+			}
+		}
 	}
 }

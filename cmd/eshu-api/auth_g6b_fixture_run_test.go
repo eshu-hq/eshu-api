@@ -67,14 +67,15 @@ type g6bEdgeCase struct {
 // in each tenant (the identity key is per tenant: 409 in the same tenant,
 // 200 in the other; the matrix's create of pc-g6b-new first succeeds for
 // the t-xtn admin, which runs before cookie_admin, so the t-active admin's
-// later create of that id is the primary-key 500 below), a kind
+// later create of that id is the primary-key conflict below), a kind
 // mismatch (400, G3's seeded pc-act is kind "oidc"), a revert to an
 // unknown revision (404), a revert to the active revision (200,
 // changed=false), and a client-supplied provider_config_id that already
-// exists under another identity key: the INSERT hits the primary key, not
-// the partial-index arbiter, and the library answers 500 (reference
-// behaviour, asserted equal on both sides and not fixed here; upstream
-// ask).
+// exists under another identity key. Before coreserve v0.9.22 that INSERT
+// hit the primary key outside the partial-index arbiter and the library
+// answered 500; core #12774 dropped the inference target (ON CONFLICT DO
+// NOTHING), so any unique violation is the duplicate-key path and the
+// library answers 409 on both sides.
 func g6bEdgeCases() []g6bEdgeCase {
 	active := csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)
 	other := csrfCookie(g3CookieOther, "csrf-"+g3CookieOther)
@@ -92,7 +93,7 @@ func g6bEdgeCases() []g6bEdgeCase {
 		{"kind_mismatch_update", post("/pc-act", g6bOIDCBody("", "cid-k", "g6b-secret-k"), active), http.StatusBadRequest},
 		{"revert_unknown_revision", post("/"+g6bSeed+"/revert", g6bRevertBody("rev-g6b-none"), active), http.StatusNotFound},
 		{"revert_to_active_noop", post("/"+g6bSeed+"/revert", g6bRevertBody(g6bSeedRev0), active), http.StatusOK},
-		{"existing_id_other_key_500", post("", g6bOIDCBody("pc-act", "cid-g6b-pk", "g6b-secret-pk"), active), http.StatusInternalServerError},
+		{"existing_id_other_key_409", post("", g6bOIDCBody("pc-act", "cid-g6b-pk", "g6b-secret-pk"), active), http.StatusConflict},
 		{"missing_secret", post("", `{"provider_kind":"oidc","issuer":"`+g6bIssuer+`","client_id":"cid-none"}`, active), http.StatusBadRequest},
 	}
 }

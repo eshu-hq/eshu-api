@@ -46,7 +46,7 @@ var packageRegistryPackagesSpellings = []string{
 func packageRegistryPackagesSeededLibrary(t *testing.T) http.Handler {
 	t.Helper()
 	library, _ := packageRegistryPackagesLibrary(t,
-		newPackageRegistryPGWorld(packageRegistryCollectorKind),
+		newPackageRegistryPackagesHintWorld(),
 		newPackageRegistryPackagesGraph(packageRegistryPackagesCorpus(), packageRegistryPackagesVersions))
 	return library
 }
@@ -177,7 +177,7 @@ func TestPackageRegistryPackagesOnUsesNoCore(t *testing.T) {
 	for _, spelling := range packageRegistryPackagesSpellings {
 		for _, query := range []string{packageRegistryPackagesQuery, packageRegistryPackagesEmptyQuery} {
 			target := spelling + query
-			world := newPackageRegistryPGWorld(packageRegistryCollectorKind)
+			world := newPackageRegistryPackagesHintWorld()
 			library, _ := packageRegistryPackagesLibrary(t, world,
 				newPackageRegistryPackagesGraph(packageRegistryPackagesCorpus(), packageRegistryPackagesVersions))
 			h := newPackageRegistryHarness(t, library, true)
@@ -229,9 +229,13 @@ func assertPackageRegistryPackagesLocalEvidence(t *testing.T, target, query stri
 		t.Errorf("%s: library spans %q lack query.package_registry_packages", target, names)
 	}
 	probes := world.collectorProbes()
+	hintReads := world.hintReadIDs()
 	if query == packageRegistryPackagesEmptyQuery {
 		if len(probes) != 1 || probes[0] != packageRegistryCollectorKind {
 			t.Errorf("%s: readiness probes = %q, want one %s probe from the local Postgres world", target, probes, packageRegistryCollectorKind)
+		}
+		if len(hintReads) != 0 {
+			t.Errorf("%s: hint reads = %q, want none on an empty page", target, hintReads)
 		}
 		packageRegistryAssertBody(t, target, rec.Body.String(), `"readiness_state":"ready_zero_results"`)
 		return
@@ -239,6 +243,13 @@ func assertPackageRegistryPackagesLocalEvidence(t *testing.T, target, query stri
 	if len(probes) != 0 {
 		t.Errorf("%s: readiness probes = %q, want none on a non-empty page", target, probes)
 	}
+	// Core #12729: the non-empty page reads its hints from the local
+	// Postgres world, once, and the seeded left-pad hints pass through.
+	if len(hintReads) != 1 {
+		t.Errorf("%s: hint reads = %q, want one from the local Postgres world", target, hintReads)
+	}
+	packageRegistryAssertBody(t, target, rec.Body.String(),
+		`"vulnerability_hints":[`, `"advisory_id":"GHSA-lp-0001"`, `"advisory_id":"NPM-0002"`)
 }
 
 // TestPackageRegistryPackagesReadiness pins the readiness split: the

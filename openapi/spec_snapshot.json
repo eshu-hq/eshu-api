@@ -1,7 +1,7 @@
 {
   "disclosed_absent": 5,
-  "mounted": 322,
-  "served": 317,
+  "mounted": 324,
+  "served": 319,
   "served_operations": [
     "DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}",
     "DELETE /api/v0/auth/browser-session",
@@ -111,6 +111,7 @@
     "GET /api/v0/replatforming/selectors",
     "GET /api/v0/repositories",
     "GET /api/v0/repositories/by-language",
+    "GET /api/v0/repositories/by-language/count",
     "GET /api/v0/repositories/language-inventory",
     "GET /api/v0/repositories/{repo_id}/branches",
     "GET /api/v0/repositories/{repo_id}/content",
@@ -239,6 +240,7 @@
     "POST /api/v0/auth/saml/providers/{provider_id}/acs",
     "POST /api/v0/auth/setup/admin",
     "POST /api/v0/auth/setup/claim",
+    "POST /api/v0/auth/setup/complete",
     "POST /api/v0/auth/setup/mfa",
     "POST /api/v0/aws/runtime-drift/findings",
     "POST /api/v0/cloud/runtime-drift/findings",
@@ -323,6 +325,6 @@
   ],
   "snapshot_version": 1,
   "source": "openapi.Spec() in-process (never a live fetch)",
-  "spec_sha256": "d20bb562c01c9c5f322457610658ab9f0f737ef6de4cc9f5d94915078169d1d2",
+  "spec_sha256": "5f98dc4f015947772b4bba666afb3d395c168d3028c1c30244459c2a1b600ef5",
   "spec_version": "v0"
 }

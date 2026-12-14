@@ -7,8 +7,8 @@ package auth
 // eshu-hq/eshu#9669): the metadata-only caller-sessions GET (tier-C
 // dispatch clone, not termination). Each payload line below is verbatim
 // from the pinned core file go/internal/query/openapi/paths/auth/routes.go
-// at commit aa58debdd8102042f6c7e8b8e2e2944805889ef3 (sha256
-// 709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a,
+// at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
+// cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059,
 // byte-identical there and at the D2 wave and D8 stale pins). Same subset treatment
 // as the BrowserSessions fragment, gated by scripts/check-parity.sh.
 const SessionList = `
@@ -40,21 +40,25 @@ const SessionList = `
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "description": "Caller browser sessions page emitted by the session list handler.",
                   "properties": {
                     "sessions": {
                       "type": "array",
+                      "description": "Active session metadata rows (sessionJSON); never carries a session hash or secret.",
                       "items": {
                         "type": "object",
+                        "description": "One session row: timestamps, tenant/workspace, current marker, and revocation time.",
                         "properties": {
-                          "issued_at": {"type": "string", "format": "date-time"},
-                          "last_seen_at": {"type": "string", "format": "date-time"},
-                          "idle_expires_at": {"type": "string", "format": "date-time"},
-                          "absolute_expires_at": {"type": "string", "format": "date-time"},
-                          "tenant_id": {"type": "string"},
-                          "workspace_id": {"type": "string"},
-                          "current": {"type": "boolean"},
-                          "revoked_at": {"type": "string", "format": "date-time"}
-                        }
+                          "issued_at": {"type": "string", "format": "date-time", "description": "When the session was issued, per the session list handler."},
+                          "last_seen_at": {"type": "string", "format": "date-time", "description": "When the session was last seen, per the session list handler."},
+                          "idle_expires_at": {"type": "string", "format": "date-time", "description": "Idle expiry of the session, per the session list handler."},
+                          "absolute_expires_at": {"type": "string", "format": "date-time", "description": "Absolute expiry of the session, per the session list handler."},
+                          "tenant_id": {"type": "string", "description": "Session tenant id, per the session list handler."},
+                          "workspace_id": {"type": "string", "description": "Session workspace id, per the session list handler."},
+                          "current": {"type": "boolean", "description": "True for the row of the calling session, per the session list handler."},
+                          "revoked_at": {"type": "string", "format": "date-time", "description": "When the session was revoked, per the session list handler; absent when active."}
+                        },
+                        "required": ["issued_at", "last_seen_at", "idle_expires_at", "absolute_expires_at", "current"]
                       }
                     },
                     "prev": {
@@ -64,7 +68,13 @@ const SessionList = `
                     "next": {
                       "type": "string",
                       "description": "Relative URL to the next page of results. Present only when more results exist."
-                    }
+                    },
+                    "count": {"type": "integer", "description": "Sessions returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-100, default 20)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more sessions exist past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the session list handler via pagination.OffsetLowerBound."}
                   }
                 }
               }

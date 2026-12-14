@@ -232,18 +232,27 @@ The single source is the iac census
 `scripts/auth_g4_session_write_census.py` (`eshu-hq/eshu-api#567`, L0a,
 `boatsgroup/iac-eks-eshu#829`). The fixture ports it column for column as
 `authG4SessionWriteGrants` (`cmd/eshu-api/auth_g4_fixture_db_test.go`):
-146 column privileges, none table-level.
+203 column privileges, none table-level (146 before the coreserve
+v0.9.22 amendment below).
 
 | Privilege | Table | Columns |
 | --- | --- | --- |
 | INSERT | `browser_sessions` | all 26 columns of `createBrowserSessionQuery` |
+| INSERT | `identity_users` | `user_id, subject_id_hash, status, profile_handle_hash, created_at, updated_at, disabled_at, tombstoned_at` (v0.9.22) |
+| INSERT | `identity_tenant_memberships` | `tenant_id, workspace_id, user_id, status, membership_source, policy_revision_hash, effective_at, expires_at, disabled_at, tombstoned_at, created_at, updated_at` (v0.9.22) |
+| INSERT | `identity_membership_roles` | `tenant_id, workspace_id, user_id, role_id, assignment_source, status, policy_revision_hash, effective_at, expires_at, tombstoned_at, created_at, updated_at` (v0.9.22) |
 | INSERT | `identity_token_metadata` | `token_id, token_hash, token_class, tenant_id, workspace_id, user_id, service_principal_id, status, display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, revoked_at, last_used_at, created_at, updated_at` |
 | UPDATE | `browser_sessions` | the 24 `ON CONFLICT (session_hash) DO UPDATE` SET columns (every column but `session_hash`, `created_at`) |
 | UPDATE | `identity_token_metadata` | `status, revoked_at, updated_at` |
+| UPDATE | `identity_tenant_memberships` | `policy_revision_hash, updated_at` (v0.9.22) |
+| UPDATE | `identity_membership_roles` | `status, assignment_source, policy_revision_hash, tombstoned_at, updated_at` (v0.9.22) |
 | SELECT | `browser_sessions` | those 24 plus `session_hash` (the conflict target) |
 | SELECT | `identity_token_metadata` | `token_id, token_class, tenant_id, workspace_id, user_id, service_principal_id, status, display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, revoked_at` |
 | SELECT | `identity_users` | `user_id, subject_id_hash, status, disabled_at, tombstoned_at` |
-| SELECT | `identity_tenant_memberships` | `user_id, tenant_id, workspace_id, status, disabled_at, tombstoned_at, effective_at, expires_at` |
+| SELECT | `identity_tenant_memberships` | `user_id, tenant_id, workspace_id, status, disabled_at, tombstoned_at, effective_at, expires_at`, plus `policy_revision_hash, updated_at` (v0.9.22) |
+| SELECT | `identity_membership_roles` | `tenant_id, workspace_id, user_id, role_id, assignment_source, status, tombstoned_at, effective_at, expires_at, policy_revision_hash, updated_at` (v0.9.22) |
+| SELECT | `identity_roles` | `tenant_id, role_id, status, tombstoned_at` (v0.9.22) |
+| SELECT | `identity_local_credentials` | `user_id` (v0.9.22) |
 | SELECT | `identity_service_principals` | `service_principal_id, tenant_id, workspace_id, owner_user_id, status, disabled_at, tombstoned_at` |
 | SELECT | `identity_sign_in_policies` | `tenant_id, require_sso, allow_local_user_creation, require_mfa_for_all_users, idle_timeout_seconds, absolute_timeout_seconds, sso_admin_verified_at, sso_admin_verified_provider_config_id, policy_revision_hash, updated_at` |
 | SELECT | `tenants` | `tenant_id, status, tombstoned_at` |
@@ -253,7 +262,7 @@ The differential runs the dest on this role and requires answers and
 table state identical to the owner-backed reference, so the set is
 sufficient: the fixture found no missing or extra column, so the census
 stands unchanged. `TestFixture_AuthG4NegativeGrants` proves it is exact
-and not wider: the role holds exactly these 146 column privileges
+and not wider: the role holds exactly these 203 column privileges
 (`pg_attribute.attacl`) and no table-level privilege (`pg_class.relacl`);
 every census SELECT column is readable; and the role is refused (`42501`)
 every `DELETE` and `TRUNCATE`, `SELECT (token_hash)` and
@@ -266,6 +275,50 @@ rewrite any session row (including `all_scopes` and `csrf_token_hash`);
 that is inherent in a role that may insert sessions. The session and
 audit roles keep their G2 sets; the overlap of UPDATE on
 `browser_sessions` with the session role is harmless.
+
+### Amended at coreserve v0.9.22 (core #12783 SSO token provisioning)
+
+Core #12783 lets a GitHub or OIDC browser session create (and rotate)
+its own personal API token without a local account. Before it does, the
+self-service path calls `EnsureExternalIdentityUser` on this pool: it
+inserts the subject's `identity_users` row when none exists (no local
+credential; it reads only `identity_local_credentials.user_id` to refuse
+a subject that has one), upserts the tenant membership and the synced
+role assignments (`ON CONFLICT ... DO UPDATE`, so the arbiter and
+`EXCLUDED`-read columns need SELECT), and checks the session's role ids
+against `identity_roles`. Each new grant was probed on PostgreSQL 18
+against the pinned SQL (`EXPLAIN EXECUTE` under the role, 42501 without
+it), and `TestFixture_AuthG4ExternalSSOTokenProvision` drives the route:
+on the pre-amendment set the dest answered `500` (`permission denied for
+table identity_users`, SQLSTATE 42501) where the reference answered
+`201`; with the amendment both answer `201` twice and write the same
+user, membership, role and token rows. The amendment adds 57 column
+privileges (32 INSERT, 7 UPDATE, 18 SELECT) and eight grant lines. Still
+no DELETE anywhere, no UPDATE on `identity_users`, no write on
+`identity_roles`, and nothing on `identity_local_credentials` beyond
+`user_id`; the negative test pins each. This widens session_write from
+session and token rows to identity provisioning: a compromised pool can
+now create users, memberships and role assignments for existing role
+ids. That is the upstream design (the SSO subject is made durable on the
+token pool); the widening is recorded for review.
+
+**Grant before deploy (ops-qa):**
+
+```sql
+GRANT INSERT (user_id, subject_id_hash, status, profile_handle_hash, created_at, updated_at, disabled_at,
+  tombstoned_at) ON identity_users TO eshu_api_authlib_session_write;
+GRANT INSERT (tenant_id, workspace_id, user_id, status, membership_source, policy_revision_hash, effective_at,
+  expires_at, disabled_at, tombstoned_at, created_at, updated_at),
+  UPDATE (policy_revision_hash, updated_at),
+  SELECT (policy_revision_hash, updated_at) ON identity_tenant_memberships TO eshu_api_authlib_session_write;
+GRANT INSERT (tenant_id, workspace_id, user_id, role_id, assignment_source, status, policy_revision_hash,
+  effective_at, expires_at, tombstoned_at, created_at, updated_at),
+  UPDATE (status, assignment_source, policy_revision_hash, tombstoned_at, updated_at),
+  SELECT (tenant_id, workspace_id, user_id, role_id, assignment_source, status, tombstoned_at, effective_at,
+  expires_at, policy_revision_hash, updated_at) ON identity_membership_roles TO eshu_api_authlib_session_write;
+GRANT SELECT (tenant_id, role_id, status, tombstoned_at) ON identity_roles TO eshu_api_authlib_session_write;
+GRANT SELECT (user_id) ON identity_local_credentials TO eshu_api_authlib_session_write;
+```
 
 ## Telemetry
 

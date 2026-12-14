@@ -14,7 +14,9 @@ import (
 // operator and first-run routes (#352 bootstrap, #353 break-glass enable,
 // #355 invitation create, #356 invitation accept, #364 #363 #362 the admin
 // password reset, MFA reset and disable, #367 #366 #368 the setup claim,
-// admin and MFA steps) ride the G5 seam at their three registration loops.
+// admin and MFA steps), plus setup step 4 (POST /api/v0/auth/setup/complete,
+// core #12776, coreserve v0.9.22), ride the G5 seam at their registration
+// loops.
 // Flag off they keep their legacy lanes exactly; flag on they serve the
 // identity_write library mux verbatim through the write lane, or the G1
 // local 503 when no G5b mux is wired.
@@ -31,6 +33,7 @@ var g5bWant = []string{
 	"POST /api/v0/auth/setup/claim",
 	"POST /api/v0/auth/setup/admin",
 	"POST /api/v0/auth/setup/mfa",
+	"POST /api/v0/auth/setup/complete",
 }
 
 // g5bSlashTwin reports whether the loop that registers route also
@@ -38,13 +41,13 @@ var g5bWant = []string{
 // and d8 gated loops do (minus the two d8SlashSkip entries), the d8 public
 // loop registers exact paths only.
 func g5bSlashTwin(route string) bool {
-	if slices.Contains(setupMutationRoutes, route) {
+	if slices.Contains(setupMutationRoutes, route) || slices.Contains(setupAuthenticatedRoutes, route) {
 		return true
 	}
 	return slices.Contains(d8GatedRoutes, route) && !d8SlashSkip[route]
 }
 
-// g5bProbes lists every G5b spelling the seam switches: the ten exact
+// g5bProbes lists every G5b spelling the seam switches: the eleven exact
 // paths (wildcards filled) and the slash twins their loop registers.
 func g5bProbes() []g2Probe {
 	var out []g2Probe
@@ -61,7 +64,9 @@ func g5bProbes() []g2Probe {
 }
 
 // TestAuthG5bRouteTableIsTheTenRoutes pins the wave table to exactly the
-// ten G5b patterns in their registration tables: the setup trio in the
+// eleven G5b patterns in their registration tables (ten at the wave's
+// cut, plus setup step 4 from core #12776 in the authenticated setup
+// loop): the setup trio in the
 // setup loop, invitation accept in the d8 public loop, the other six in
 // the d8 gated loop; and the exported list to a copy of it.
 func TestAuthG5bRouteTableIsTheTenRoutes(t *testing.T) {
@@ -74,7 +79,7 @@ func TestAuthG5bRouteTableIsTheTenRoutes(t *testing.T) {
 	}
 	site := map[string]string{
 		setupClaimRoute: "setup", setupAdminRoute: "setup", setupMFARoute: "setup",
-		d8InvitationsAccept: "public",
+		setupCompleteRoute: "setup-authenticated", d8InvitationsAccept: "public",
 	}
 	for _, r := range got {
 		want := site[r]
@@ -82,7 +87,7 @@ func TestAuthG5bRouteTableIsTheTenRoutes(t *testing.T) {
 			want = "gated"
 		}
 		var have []string
-		for name, table := range map[string][]string{"setup": setupMutationRoutes, "gated": d8GatedRoutes, "public": d8PublicRoutes} {
+		for name, table := range map[string][]string{"setup": setupMutationRoutes, "setup-authenticated": setupAuthenticatedRoutes, "gated": d8GatedRoutes, "public": d8PublicRoutes} {
 			if slices.Contains(table, r) {
 				have = append(have, name)
 			}

@@ -65,6 +65,7 @@ SRC_SHA_V0920_WAVE3="764a2ee1976dd1f4a6ccab71d77f65fc71c05c1c"
 SRC_SHA_V0920_WORKING_CONTEXT="b3d7889ec1ab584c56b9badbe28f18f5d405aeff"
 SRC_SHA_V0920_WAVE_C="9689dd0a2706d25c58196b948393e101898b3539"
 SRC_SHA_V0920_READMODELS="0b4b268b930b43d8d38b9d2f35bd3957b5b0e5d7"
+SRC_SHA_V0922="40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -73,14 +74,15 @@ trap 'rm -rf "$tmpdir"' EXIT
 # dispatches over HTTP write-through. Two exemptions, per the P1
 # shared-library GO (eshu-hq/eshu-api#456) and the G1 auth drive
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
-# the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
+# the pinned github.com/eshu-hq/eshu/go/apilib v0.5.1 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.20 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.19 on parent 287771d6d959 with
-# 512 migrations (+3 over v0.9.19: 485-487 for cloud_resource_origin_inputs),
-# carrying stamped cloud resource management_origin (#12444/#12511), raw
-# n.uid impact trace anchor fix (#12513), clean_scan collector evidence
-# (#12477), plus Epic #12459 CODEOWNERS/ownership resolution (#12460-#12463);
+# github.com/eshu-hq/eshu/go/coreserve v0.9.22 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.20 on parent 40e6120c7afb with
+# 526 migrations (+3 over v0.9.20: 499 provider branding, 500 and 500b
+# bootstrap setup_completed_at), carrying apilib v0.5.1 strict JSON
+# decoding, bounded offset pagination, package vulnerability hints
+# (#12729), the default tenant (#12774), and the sealed first-run setup
+# flow (#12776);
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -98,8 +100,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.20"
-  local closure_golden="scripts/coreserve-v0.9.20-closure.txt"
+  local coreserve_want="v0.9.22"
+  local closure_golden="scripts/coreserve-v0.9.22-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -110,8 +112,8 @@ check_no_core_import() {
     cat "${tmpdir}/apilib.err" >&2
     exit 1
   }
-  if [ "${apilib_pin}" != "v0.5.0 clean" ]; then
-    echo "FAIL: apilib exemption needs exactly v0.5.0 with no replace, got: ${apilib_pin}" >&2
+  if [ "${apilib_pin}" != "v0.5.1 clean" ]; then
+    echo "FAIL: apilib exemption needs exactly v0.5.1 with no replace, got: ${apilib_pin}" >&2
     exit 1
   fi
   if ! (cd "${root}" && go list -deps 'github.com/eshu-hq/eshu/go/apilib/...') >"${tmpdir}/apilib.deps" 2>"${tmpdir}/apilib.deps.err"; then
@@ -145,7 +147,7 @@ check_no_core_import() {
     cat "${tmpdir}/core.deps" >&2
     exit 1
   fi
-  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.5.0 and go/coreserve ${coreserve_want}"
+  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.5.1 and go/coreserve ${coreserve_want}"
   if [ ! -s "${root}/${closure_golden}" ]; then
     echo "FAIL: ${closure_golden} is missing or empty" >&2
     exit 1
@@ -312,13 +314,6 @@ check_file "go/internal/query/openapi/paths/auth/sign_in_policy.go" \
   "openapi/paths/auth/sign_in_policy.go" \
   "8e158762038a0d5e1719b1b75e865b80962be88a92e69872453fc300e0174cf3"
 
-# Native spec (Decision 5(c)): the terminal-failure OpenAPI fragment is a
-# byte-identical port of the pinned core file, gated here like the
-# upstream evidence above.
-check_file "go/internal/query/openapi/paths/status/collector_terminal_failure_acknowledgement.go" \
-  "openapi/paths/status/collector_terminal_failure_acknowledgement.go" \
-  "238401aab7e91208d466cd897beb7257d2be8f845ee4cc5025e35b15746e0121"
-
 check_file_at() {
   local sha="$1" src_path="$2" dest_rel="$3" want_hash="$4"
   local fetched
@@ -335,6 +330,14 @@ check_file_at() {
   fi
   echo "OK: ${dest_rel} byte-identical to ${src_path} at ${sha}"
 }
+
+# Native spec (Decision 5(c)): the terminal-failure OpenAPI fragment is a
+# byte-identical port of the pinned core file, gated here like the
+# upstream evidence above (re-pinned at coreserve v0.9.22, so it is
+# checked at SRC_SHA_V0922 once check_file_at is defined).
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/collector_terminal_failure_acknowledgement.go" \
+  "openapi/paths/status/collector_terminal_failure_acknowledgement.go" \
+  "2147b3839b342427d2ef603f294c79d676c4b49c27a9da9131f68b572000146a"
 
 check_fragment_subset_at() {
   local sha="$1" src_path="$2" dest_rel="$3" want_hash="$4"
@@ -485,17 +488,17 @@ check_file_at "$SRC_SHA_MAIN" "go/internal/query/openapi/paths/auth/admin_mutati
 # added — fragment only); the grant and create POSTs share path keys
 # with the family GETs, so they live in this reads fragment rather than
 # the mutations fragment.
-check_file_at "$SRC_SHA_MAIN" "go/internal/query/openapi/paths/auth/admin_reads.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/admin_reads.go" \
   "openapi/paths/auth/admin_reads.go" \
-  "ce77d72fdd6b448b8a42e9b15981fbdc2053beeadbecd46ba61dbd427365da6e"
+  "7c9669bff712423d0bcf1713fdd18826d44f23e522f0a88a7786695e0c5df864"
 
 check_file_at "$SRC_SHA_MAIN" "go/internal/query/admin/identity/admission_contract_test.go" \
   "contracts/upstream/admin_identity_admission_contract_test.go" \
   "1dcf3c4cb97170cbd0c3a33d65539e3a1472ff66381e2a9762e9a60c96826559"
 
-check_file_at "$SRC_SHA_SETUP" "go/internal/query/setup_admission_contract_test.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/setup_admission_contract_test.go" \
   "contracts/upstream/setup_admission_contract_test.go" \
-  "b5dc9640b1683fd0cd259343483201ecd3c0c5a5d68262205fa65c3cb827a0ea"
+  "fe1134ee8cd9c75e100af2413f16121dbd0c14a9f04552d3c7d9a228d6222179"
 
 check_file_at "$SRC_SHA_PROVIDERCONFIG" "go/internal/query/admin/provider/config/mutation_admission_contract_test.go" \
   "contracts/upstream/mutation_admission_contract_test.go" \
@@ -514,9 +517,9 @@ check_file_at "$SRC_SHA_PROVIDERCONFIG" "go/internal/query/admin/provider/config
 # core file. The create/update POSTs share path keys with the family
 # GETs, so per the core OpenAPI convention they stay in the unported
 # reads fragment; the reads-split follow-up ports them.
-check_fragment_subset_at "$SRC_SHA_PROVIDERCONFIG" "go/internal/query/openapi/paths/auth/admin_provider_configs.go" \
+check_fragment_subset_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/admin_provider_configs.go" \
   "openapi/paths/auth/admin_provider_config_mutations.go" \
-  "afa45de81720f466b8b9f66949605564be21e9efa8ddb8c62e71600b127824ef"
+  "b5944a34415f19b453a9ffe1b622f97f42b4c0c3dfe0b22790f3d5b54f17b550"
 
 check_file_at "$SRC_SHA_AUTHLOGIN" "go/internal/query/oidc_login_admission_contract_test.go" \
   "contracts/upstream/oidc_login_admission_contract_test.go" \
@@ -587,17 +590,17 @@ check_file_at "$SRC_SHA_WAVE1" "go/internal/query/freshness/read_admission_contr
 # files at the Wave-1 merge. All three are standalone entries — not
 # paths-closing entries shaped like the Compare fragment — so no
 # disclosed absence was needed.
-check_file_at "$SRC_SHA_WAVE1" "go/internal/query/openapi/paths/freshness/changed_since.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/freshness/changed_since.go" \
   "openapi/paths/freshness/changed_since.go" \
-  "26db6d16d8936ab0398ccd94e447305eedbe98fb0707a87e9f87e8e1d11fb9e0"
+  "9a5421e8b418f1be663b52c08701b6a48fff825627e8b6147bc6ce8b0134791f"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/freshness/generations.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/freshness/generations.go" \
   "openapi/paths/freshness/generations.go" \
-  "86963f2731d8d199676ccd9d45e176c03884f24aeb22cfb75e8827989e5c4c28"
+  "d7f73ef7ec67af5e8dca6e6f5e1e555ebd4f5f98228a7e88d3bf674378db01c7"
 
-check_file_at "$SRC_SHA_WAVE1" "go/internal/query/openapi/paths/freshness/service_changed_since.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/freshness/service_changed_since.go" \
   "openapi/paths/freshness/service_changed_since.go" \
-  "e15d5b3dfeb864d0384893c58752a9d40bb49e8e63a24af0308b12b6d2243a05"
+  "a4a1ecfdd1078199aa6a305a6e6032995d9845a689597aa5c450f4236492acdd"
 
 # Wave-2 Content point-read pin (eshu-hq/eshu#10504, unwired seam):
 # the frozen method-set test, byte-identical to the merge commit. The
@@ -629,9 +632,9 @@ check_file_at "$SRC_SHA_WAVE2_CONTENT" "go/internal/query/content_read_admission
 # the pinned core file. The search entries now terminate natively in
 # the W4 search wave with their own fragment, so no served key names
 # a relay-only route.
-check_fragment_subset_named_at "$SRC_SHA_WAVE2_CONTENT" "go/internal/query/openapi/paths/search/content.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/search/content.go" \
   "openapi/paths/search/content_point_reads.go" \
-  "d8254d1b9313db556f69b3d9b40925fc4a64094aa6629aa47dad16aa728edcca" \
+  "c4ee023e4915595078d1f39715b90e7293814d4ceeb1d182890d1e945cc7ebbc" \
   "ContentPointReads"
 
 # W4 Content search spec (satellite eshu-hq/eshu-api#111, updated to
@@ -639,9 +642,9 @@ check_fragment_subset_named_at "$SRC_SHA_WAVE2_CONTENT" "go/internal/query/opena
 # line-verbatim subset of the pinned core content fragment. The dest
 # fragment is a NEW wave file, never an extension of the point-reads
 # file.
-check_fragment_subset_named_at "$SRC_SHA_V099" "go/internal/query/openapi/paths/search/content.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/search/content.go" \
   "openapi/paths/search/content_search.go" \
-  "5f8db0c14b4a00134db37e1e60e37e2dc0b6eb8a3eeee169787155b5e0079d1b" \
+  "c4ee023e4915595078d1f39715b90e7293814d4ceeb1d182890d1e945cc7ebbc" \
   "ContentSearch"
 
 # W6a Code-flow pin (eshu-hq/eshu#10552, unwired seam): the frozen
@@ -681,13 +684,20 @@ check_file_at "$SRC_SHA_D7" "go/internal/query/admin/skip_admission_contract_tes
 # verbatim in the pinned core file. The relay-only four keep their own
 # path keys there and stay out of this fragment, so no served key
 # duplicates a relayed route.
-check_fragment_subset_named_at "$SRC_SHA_RECOVERY" "go/internal/query/openapi/paths/status/admin.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin.go" \
   "openapi/paths/status/admin_recovery.go" \
-  "26c7669744ebb6b29a18bb9d95c7186e24785421afb8d733d9d9a3a246a78eb9" \
+  "2b9935d0631766c479b05f4a4de936dec508631bcb0e0625a328e40eaf3f23cb" \
   "AdminRecovery"
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin_queries.go" \
+  "openapi/paths/status/admin_recovery_queries.go" \
+  "85df5465a998b7053b42c778273a1f650f8d866746591a2e493817670bb7d0f7" \
+  "AdminRecoveryQueries"
 
 # Native spec (Decision 5(c)): the admin-four OpenAPI fragment derives
-# from three core path files at the D7 merge. Core splits the four lane
+# from three core path files, first pinned at the D7 merge and re-pinned
+# at the coreserve v0.9.22 sync. admin_schemas.go also ships verbatim as
+# openapi/paths/status/admin_schemas.go, the schema constants AdminD7
+# and the D3 query fragment splice. Core splits the four lane
 # entries across admin.go (reindex) and admin_queries.go (dead-letter,
 # skip, backfill) and splices schema constants from admin_schemas.go
 # into them with string concatenation, so no line-presence subset can
@@ -696,17 +706,20 @@ check_fragment_subset_named_at "$SRC_SHA_RECOVERY" "go/internal/query/openapi/pa
 # evaluates the pinned constants and proves AdminD7 equals the four
 # entries byte for byte. The four lane path keys are unique to this
 # lane, so no served key duplicates another lane's route.
-check_file_at "$SRC_SHA_D7" "go/internal/query/openapi/paths/status/admin.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin.go" \
   "contracts/upstream/openapi_status_admin.go" \
-  "17069f5d54e55b33322d6fea1bb767e8c15cfa0593d8466b2621ab26f8b52d2a"
+  "2b9935d0631766c479b05f4a4de936dec508631bcb0e0625a328e40eaf3f23cb"
 
-check_file_at "$SRC_SHA_D7" "go/internal/query/openapi/paths/status/admin_queries.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin_queries.go" \
   "contracts/upstream/openapi_status_admin_queries.go" \
-  "abc6f3bba763b9b56732f1443d9caf6cdb7685668e70509221bd3e3d7c11c9c0"
+  "85df5465a998b7053b42c778273a1f650f8d866746591a2e493817670bb7d0f7"
 
-check_file_at "$SRC_SHA_D7" "go/internal/query/openapi/paths/status/admin_schemas.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin_schemas.go" \
   "contracts/upstream/openapi_status_admin_schemas.go" \
-  "d8d014e833ef87d81849b2adfe0a72facce26c16f0508c2f44089dc6fadbcc76"
+  "0352880ef6f949d7a2769d5e2b996114d150392da6fe6b3dc336ddcc550d622b"
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin_schemas.go" \
+  "openapi/paths/status/admin_schemas.go" \
+  "0352880ef6f949d7a2769d5e2b996114d150392da6fe6b3dc336ddcc550d622b"
 
 # Native spec (Decision 5(c)): the retire-unclaimed OpenAPI fragment is
 # a byte-identical port of the pinned core file. The fragment predates
@@ -739,37 +752,37 @@ check_file_at "$SRC_SHA_D8" "go/internal/query/session_admission_contract_test.g
 # so the D8 gates below and the D2/D3 gates above pin the same bytes
 # from their own lane pins). The invitations POST merges into the D3
 # fragment key; every lane's path keys stay unique.
-check_fragment_subset_named_at "$SRC_SHA_D8" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/browser_sessions.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "BrowserSessions"
 
-check_fragment_subset_named_at "$SRC_SHA_D8" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/session_list.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "SessionList"
 
-check_fragment_subset_named_at "$SRC_SHA_D8" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/auth_profile.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "AuthProfile"
 
-check_fragment_subset_named_at "$SRC_SHA_D8" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/local_identity.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "LocalIdentity"
 
-check_fragment_subset_named_at "$SRC_SHA_D8" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/admin_invitations.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "AdminInvitations"
 
 # D8 session-resolver wave (Decision 5(c)): the API-token and TOTP
 # entries are whole-file byte-identical ports of the pinned core
 # files (each file carries only its lane's path keys).
-check_file_at "$SRC_SHA_D8" "go/internal/query/openapi/paths/auth/tokens.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/tokens.go" \
   "openapi/paths/auth/api_tokens.go" \
-  "465aae5df7bc4cc938c4ecbf5800ed704c20447111a9c115f6c07c87393aec59"
+  "ac69adba248f209b8080018affdca31f654c009a52669e3fb476304b22355c65"
 
 check_file_at "$SRC_SHA_D8" "go/internal/query/openapi/paths/auth/totp.go" \
   "openapi/paths/auth/totp.go" \
@@ -791,9 +804,9 @@ check_file_at "$SRC_SHA_D9" "go/internal/query/oidc_login_admission_contract_tes
 # check_excerpt_at calls below (that function is defined after this
 # block; calling it here fails with command-not-found).
 
-check_fragment_subset_named_at "$SRC_SHA_D9" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/oidc_login.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "OIDCLogin"
 
 # D9 GitHub-login wave (satellite D9 GitHub lane, arbiter
@@ -808,9 +821,9 @@ check_file_at "$SRC_SHA_D9_GITHUB" "go/internal/query/github_login_admission_con
   "contracts/upstream/github_login_admission_contract_test.go" \
   "f6a7fc9920176c76c8cf6e5ec223e881323564405b5931770d43db9f7256889c"
 
-check_fragment_subset_named_at "$SRC_SHA_D9_GITHUB" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/github_login.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "GitHubLogin"
 
 # D9 SAML-login wave (satellite D9 SAML lane, arbiter
@@ -827,9 +840,9 @@ check_file_at "$SRC_SHA_D9_SAML" "go/internal/query/saml_login_admission_contrac
   "contracts/upstream/saml_login_admission_contract_test.go" \
   "bc04787bd208bf07428f4a9bc4660946342c7e4f3b60121202cb7f0a070556d0"
 
-check_fragment_subset_named_at "$SRC_SHA_D9_SAML" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/saml_login.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "SAMLLogin"
 
 # D8 session-resolver wave (Decision 5(c)): the 11 schemas the lane
@@ -867,9 +880,9 @@ check_recovery_schemas_at "$SRC_SHA_RECOVERY"
 # subset, which reuses the provider-config lane pin (the file is
 # byte-identical at both pins, hash afa45de8...). The doc-UI shells are
 # line-verbatim subsets of the pinned core openapi/spec.go.
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/catalog/capabilities.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/catalog/capabilities.go" \
   "openapi/paths/catalog/capabilities.go" \
-  "e29adb2cc78925212cc8e4c2882b063f2bcf15ff867b03a72a2febd2e8937229"
+  "435794ad91cb28df03a9ae0a535f060f45e8eb335961da013909b7c7dbef3400"
 
 check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/cli/score.go" \
   "openapi/paths/cli/score.go" \
@@ -899,19 +912,19 @@ check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/service/intellig
   "openapi/paths/service/intelligence_report.go" \
   "dab88e52d3a8e94b0d98a949e376ce56babfe4650c63a5fe82a27a5fbcae7362"
 
-check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/auth_providers.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "AuthProviders"
 
-check_fragment_subset_named_at "$SRC_SHA_PROVIDERCONFIG" "go/internal/query/openapi/paths/auth/admin_provider_configs.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/admin_provider_configs.go" \
   "openapi/paths/auth/admin_provider_config_reads.go" \
-  "afa45de81720f466b8b9f66949605564be21e9efa8ddb8c62e71600b127824ef" \
+  "b5944a34415f19b453a9ffe1b622f97f42b4c0c3dfe0b22790f3d5b54f17b550" \
   "AdminProviderConfigReads"
 
-check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/status/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/routes.go" \
   "openapi/paths/status/api_router_openapi.go" \
-  "24a57b35c675cb33ad5011343a0aeb68d49e9d05d7645f397de2d88e8e5afa61" \
+  "9a9849cf815f4f6c98bd7b04bc4daf21ee12ff845fa9def177af05d11a94a071" \
   "OpenAPISpec"
 
 # D3 admin/identity/recovery reads (Decision 5(c)): the six admin
@@ -924,14 +937,14 @@ check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/
 # path keys there and stay out of these fragments, so no served key
 # duplicates a relayed route — except the invitations key, which the
 # served document carries get-only until D8 ports the POST.
-check_fragment_subset_named_at "$SRC_SHA_RECOVERY" "go/internal/query/openapi/paths/status/admin.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin_queries.go" \
   "openapi/paths/status/admin_reads.go" \
-  "26c7669744ebb6b29a18bb9d95c7186e24785421afb8d733d9d9a3a246a78eb9" \
+  "85df5465a998b7053b42c778273a1f650f8d866746591a2e493817670bb7d0f7" \
   "AdminReads"
 
-check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/auth/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/routes.go" \
   "openapi/paths/auth/admin_invitations.go" \
-  "709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a" \
+  "cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059" \
   "AdminInvitations"
 
 # D3 Gap 02 trio (satellite eshu-hq/eshu-api#70, core eshu-hq/eshu#10412
@@ -965,17 +978,17 @@ check_file_at "$SRC_SHA_GAP02" "go/internal/query/admin/shared_projection_tuning
   "contracts/upstream/shared_projection_tuning_report_read_admission_contract_test.go" \
   "ef5b390bf4885124d246fefdeaa651f8a653ce6989a7785fa5952df635c541c4"
 
-check_file_at "$SRC_SHA_V0910" "go/internal/query/openapi/paths/status/delta_union_completeness.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/delta_union_completeness.go" \
   "openapi/paths/status/delta_union_completeness.go" \
-  "f82efea46d4ab20a0d8d2c249f2be873627e966d19508adbda8b682bfc0e7cda"
+  "6597583f84080a7ad01fe1bb0f6e00fc2ffe89fc79e1a6e4ca4d302201f9c787"
 
-check_file_at "$SRC_SHA_GAP02" "go/internal/query/openapi/paths/status/reindex_progress.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/reindex_progress.go" \
   "openapi/paths/status/reindex_progress.go" \
-  "d018e6d902873fd22a09a57959dd21124ce194b5c481ee93e9a262af06f10a88"
+  "2fb57834455c875d4b12310209a94d45b682306d8c1e28a34730c01005a9e155"
 
-check_fragment_subset_named_at "$SRC_SHA_GAP02" "go/internal/query/openapi/paths/status/admin.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/admin.go" \
   "openapi/paths/status/admin_tuning_report.go" \
-  "26c7669744ebb6b29a18bb9d95c7186e24785421afb8d733d9d9a3a246a78eb9" \
+  "2b9935d0631766c479b05f4a4de936dec508631bcb0e0625a328e40eaf3f23cb" \
   "AdminTuningReport"
 
 # Delta-union completeness local compute (satellite eshu-hq/eshu-api#169
@@ -989,9 +1002,9 @@ check_file_at "$SRC_SHA_DELTAUNION" "go/internal/storage/postgres/delta_union_co
   "contracts/upstream/delta_union_completeness_postgres.go" \
   "b554ba0bcfb30fb23b57ccabc96515886165a8b3d72b95c62af1595354dfd3fb"
 
-check_file_at "$SRC_SHA_DELTAUNION" "go/internal/query/admin/delta_union_completeness.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/admin/delta_union_completeness.go" \
   "contracts/upstream/delta_union_completeness_handler.go" \
-  "262a34fe328cc02a38b289da5d05e84ddc2876a5c560cbc927dcec0113cd7cbc"
+  "82436c596b9d766e80c3daf63b6a124e4ba17dc72488147760716c2197c72008"
 
 # Gap 04 Compare pin (satellite eshu-hq/eshu-api#72, core
 # eshu-hq/eshu#10425 merge 3870181f): the versioned admission pin
@@ -1055,49 +1068,49 @@ check_file_at "$SRC_SHA_W3SUPP" "go/internal/query/iac/search_admission_external
 # line-verbatim subsets of the pinned core files at SRC_SHA_WAVE (every
 # file below is byte-identical at the D2 wave pin and at origin/main,
 # so no new source pin is minted — see docs/provenance.md).
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/cicd/routes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cicd/routes.go" \
   "openapi/paths/cicd/routes.go" \
-  "ddf2537b643884319ef98554f883a37a58f88bcab026ad94c32b34b747e07167"
+  "0381d9453019679a89dbe2eeef95b6b0faf1a45ba0cc1a6256e4e9be548873cd"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/cicd/run_correlation_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cicd/run_correlation_aggregate.go" \
   "openapi/paths/cicd/run_correlation_aggregate.go" \
-  "f69d8339a3fa2a926ec5173f0655ac1bf1f3411b13438e310cff3f221bdb409d"
+  "773195b7a28e5f3ebb5555fccc628400df4db7deb2b791ba26d9fb52392677c5"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/evidence/documentation.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/documentation.go" \
   "openapi/paths/evidence/documentation.go" \
-  "3fa8a202c0ac4a3935eb1b98c097c535e0ba95d17f0f07a2491815a458183635"
+  "59205adae80bfb42ead518d39175ef9fc0f3bbb7c38e889f98dc2d2173958879"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/evidence/documentation_finding_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/documentation_finding_aggregate.go" \
   "openapi/paths/evidence/documentation_finding_aggregate.go" \
-  "8c7eaa6fb39036ea12a65bd10ee092e534d620651c9b33a1fcbb25fae4db9b72"
+  "71810b8fbc43f9f9ee8bd9d623a111126306289f2cf4fcbae4af8fc7a55d809c"
 
 check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/evidence/bundle.go" \
   "openapi/paths/evidence/bundle.go" \
   "f62e158efa2734993c1fb4c3ecd8d0a5f24e36343937bba3048fa29b9b4b48a2"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/evidence/investigation_workflows.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/investigation_workflows.go" \
   "openapi/paths/evidence/investigation_workflows.go" \
-  "347f93d71ca8e54a7cb0350829261ffcb4661afdace73d69352912168f886054"
+  "5c8444eacc8ebbe50bb34344efe5113381f78a8f0d0bdec6eb1da5ad4c25fc26"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/cloud/routes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/routes.go" \
   "openapi/paths/cloud/routes.go" \
-  "f5100fdf2301c0d1db3bb7f540abe5f186b39fbc0cb0be6413633b9a3b730a11"
+  "57c2f9cc4fd592a48027244aa1d161258dd90d4bbdb2cee65734eab011e31510"
 
-check_file_at "$SRC_SHA_V0912" "go/internal/query/openapi/paths/cloud/dns_records.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/dns_records.go" \
   "openapi/paths/cloud/dns_records.go" \
-  "f8fc1bc9cf449f351a7319a102800b669bffeeb19bc85e2faa9056722342c181"
+  "e1f58a68dcf038a531c0a2fe318092c6436a0857cec7129bd0a0341254af4a8a"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/iac/terraform_catalog.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/terraform_catalog.go" \
   "openapi/paths/iac/terraform_catalog.go" \
-  "1d97bc5bb74aec5b1ff3de5628e8f5ae0a7e6e0a8b0ead09f25df4ac0609760c"
+  "b9583918603aa8864d5be15cdbdf622a5eec53aca84d59d02bb1e95b610426a0"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/repository/deployed_infrastructure.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/deployed_infrastructure.go" \
   "openapi/paths/repository/deployed_infrastructure.go" \
-  "2622f6e9a4cc7e94ddd1b3daaf147e2334cc84ff0aff3647292e790937282ba8"
+  "2d7c8c9fbb825871bab7fb7d23112c7989e8b7233c933eb59f882279860abf51"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/deploy/config/routes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/deploy/config/routes.go" \
   "openapi/paths/deploy/config/routes.go" \
-  "a33fe0081c9beafe5657e42d4e1186d3fdfa02117c45c5f61f9e40b45ab46133"
+  "9820d2049e85dddb7c350e74322a5492ef9f79f321aa7e01d203ab72fd0ba37e"
 
 check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/toxic_combinations.go" \
   "openapi/paths/security/toxic_combinations.go" \
@@ -1107,9 +1120,9 @@ check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/finding
   "openapi/paths/security/findings.go" \
   "36353f1f75a44737cc50b81077b8b93d4a9b0318ee72795a02b31e4fda016f16"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/findings_summary.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/security/findings_summary.go" \
   "openapi/paths/security/findings_summary.go" \
-  "62a5cbddb3f47a9809dfd52a910b20290429d0c62cbe99430584f8b80e076fee"
+  "d57636b1871c67c19a84896c4c01444efbe6fcf3eefa7804ea04bb96c1bd8282"
 
 check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/cve_correlation.go" \
   "openapi/paths/security/cve_correlation.go" \
@@ -1119,29 +1132,29 @@ check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/posture
   "openapi/paths/security/posture.go" \
   "c1b8b877ece2d6e17ab78f431e2fa8549e2a96023992a9bbaaeba6b3c8a0369b"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/remediation.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/security/remediation.go" \
   "openapi/paths/security/remediation.go" \
-  "62a114f312e113da8078bafc5b13449724cb8cb107251611db2cb29f8f0f31bc"
+  "2807d33a8c726af8876f4fd13389a9efd5eb4f5804354bc82fa63f802c936e4e"
 
-check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/security/compute_posture.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/security/compute_posture.go" \
   "openapi/paths/security/compute_posture.go" \
-  "b4a25b9864d39f06828ea73f4668a9d85d85fd3a2060051fec4f34b38e0e6bd3"
+  "125b6a0e366862e373ec859ca6b19e94ad2c9d0654d41663b74b17c32f3711c9"
 
-check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/security/remediation_progress.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/security/remediation_progress.go" \
   "openapi/paths/security/remediation_progress.go" \
-  "a03a279048cdc737c2c3211e09066be6b535be237898f3aab1ae7082581e6fc3"
+  "a2b4b2ce1ff59b62871dadfe798bcaf2876c5278817c35ad4de567cefe7384eb"
 
-check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/security/trusted_advisor.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/security/trusted_advisor.go" \
   "openapi/paths/security/trusted_advisor.go" \
-  "46f1514361e1604c63e36f2e6eb6786f6fa1a8ae4c46087f9c65bb7c6aa9fc51"
+  "055753be911602982fe500cec0c3c9e3ac0d935dc9168a681348a5bb3f8ef365"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/infrastructure/kubernetes_live.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/kubernetes_live.go" \
   "openapi/paths/infrastructure/kubernetes_live.go" \
-  "42bdcae3d3104bd4e5fa9ff3abe6507d704418da42486b7800a3cb2965d936e7"
+  "5cd665428bb32c690d1807afd1556870d05a7e1bf4604456d0d8385c431a8c06"
 
-check_file_at "$SRC_SHA_V0913" "go/internal/query/openapi/paths/impact/host_blast_radius.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/impact/host_blast_radius.go" \
   "openapi/paths/impact/host_blast_radius.go" \
-  "fe072196e52ec834807cd977f0ea6729826a04482956a22df2f0f628cb3ce488"
+  "e2eab3a1c998815d5fa3872b43f1a8d01d1f091b742c8d1f093b9dd0840de3fe"
 
 # infrastructure/routes.go carries two documented description-line
 # updates for #824 (the relationships catalog and edges routes answer
@@ -1196,59 +1209,60 @@ check_infra_routes_description_at() {
 
 check_infra_routes_description_at
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/infrastructure/resource_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/resource_aggregate.go" \
   "openapi/paths/infrastructure/resource_aggregate.go" \
-  "52caf0997f965428af702d0ebfbc99f3ada3007d3979e993f74c06ad01a64765"
+  "91d2a577c0dd19707a7572a5eb10cf62f176b275ae45aee39b88c383d757a2fd"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/repository/package_registry.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/package_registry.go" \
   "openapi/paths/repository/package_registry.go" \
-  "b47f0506bdf450443d689bfeb815f4a72b4d2ba367e2686db6d5918c5472517c"
+  "fc18559497be33f666c31a2c5689f5d399add215bcc46747216e755bbd9f73d7"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/repository/package_registry_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/package_registry_aggregate.go" \
   "openapi/paths/repository/package_registry_aggregate.go" \
-  "9cc3627c261b109d31e83e12b860c988671078d74affa88cf045e8429688d8eb"
+  "6fff130e013b5e3e131dbf7d7cd753af3673074a1aa696672ee9c919b05b19c1"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/repository/branches.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/branches.go" \
   "openapi/paths/repository/branches.go" \
-  "1b92ee9e992dbf3cbca68983687ce31dde638193b16de965a3085d5222fd9d67"
+  "18bc2e2c346adfbbe1b565fb0b94a1c25ff907246bea90323e6d2c61b0be1f94"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/repository/stats_and_coverage.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/stats_and_coverage.go" \
   "openapi/paths/repository/stats_and_coverage.go" \
-  "2823f88f0659e77fa347ff72eb9f1bd3147343ad022efb737ab1201eb0bc293a"
+  "07f280f533dcdec35fb6750f2d3c6fdd1c83a352e5891eda8436ef6a4aed7d66"
 
 check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/repository/freshness.go" \
   "openapi/paths/repository/freshness.go" \
   "9b60537e00fea4e8c6b535b9359498c9c0ee9d912fedca52562c6f0bdae78c4a"
 
-check_file_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/catalog/playbooks.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/catalog/playbooks.go" \
   "openapi/paths/catalog/playbooks.go" \
-  "f6a66c1873062dde7c6d7a3ef2bbc10e8293665f9e3971a61a3274f1909d2d46"
+  "e62005ad20523acded3bcbc39e9a688e24f93db6631c22269c1a5c2b73883593"
 
-# D4 subsets: the evidence routes entry drops core's dangling 501
-# UnsupportedCapability response (no definition at the pin — porting it
-# would dangle the served document); the deployable-unit entry ports
+# D4 subsets: the evidence routes entry ports whole since the coreserve
+# v0.9.22 sync (core's admission-decisions 501 now refs the defined
+# NotImplemented response, so the earlier dangling-ref omission is
+# gone); the deployable-unit entry ports
 # alone from the shared investigations file; the repository subset drops
 # the mux-health entry (dest serves its own probe shape) and the
 # schema-interpolated story entry (no line-verbatim port without a core
 # import). Every remaining payload line is verbatim in the pinned file.
-check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/evidence/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/routes.go" \
   "openapi/paths/evidence/evidence_routes.go" \
-  "8c9950983d889af526fcd886ee02944f9179c99fde60c191c972c53605df563a" \
+  "9ef619a911cafaf747b8abdcbf33af8bc06a049eb00158cd6a4bb20330adc072" \
   "EvidenceRoutes"
 
-check_fragment_subset_named_at "$SRC_SHA_WAVE" "go/internal/query/openapi/paths/evidence/investigations.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/investigations.go" \
   "openapi/paths/evidence/deployable_unit.go" \
-  "df0e51563c025a4c6571f31a04704c9abce4b9e33e613baadac5d4e316924cb0" \
+  "1d0ada737aed67f3b09fd00cc47141dde7684ec65beda1ab883f370f590a3ac7" \
   "DeployableUnitPacket"
 
-check_fragment_subset_named_at "$SRC_SHA_V0920_WAVE_C" "go/internal/query/openapi/paths/repository/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/routes.go" \
   "openapi/paths/repository/repository_routes.go" \
-  "05cf706bf6282e4dd118ecaa96d7bc3fc0c692e2d834a6986e519bccd9863701" \
+  "c632c43c6ea93f1058f2594a2ee2571871630fd608525631fdcd826f27770348" \
   "RepositoryRoutes"
 
-check_file_at "$SRC_SHA_V0920_WAVE_C" "go/internal/query/openapi/paths/repository/context.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/context.go" \
   "openapi/paths/repository/context.go" \
-  "fab31cf6959f10ca06d440436cd457f8af4fee7f17a085aeb0f334ef310d7f49"
+  "e596a38eda9e41bd4430ec65b8aa83912bd4f2f62b082d38ce0b779c1a92a2aa"
 
 # The doc-UI shells ride their const openers (`const swaggerUIHTML =
 # `<!doctype html>` in core): no standalone doctype line exists to
@@ -1413,17 +1427,17 @@ check_d4_components_at
 # ImpactExplain) over the core unexported consts, sharing the
 # byte-identical runtime_context.go sibling; the status reads fragment
 # ports only the seven lane entries, never a relayed key.
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/status/collector_readiness.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/collector_readiness.go" \
   "openapi/paths/status/collector_readiness.go" \
-  "6195a2a10f062a8b3c36c59f049c25f81e808e4b0b4fbdedb3c2b9204927c46b"
+  "f56b9fdb88e2a23605b9df4b50c6e289c08e205aeb17a68be8b841f424c561bc"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/status/shared_shapes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/shared_shapes.go" \
   "openapi/paths/status/shared_shapes.go" \
-  "2959dcaa072eb789cb8b1e97d961450598db7c1fcbe4ae3bf3828af38ac91d57"
+  "9040181a6a5e1b3308a3fc53093c806f1b407f879340679913a7597ccd1ab457"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/status/operator_control_plane.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/operator_control_plane.go" \
   "openapi/paths/status/operator_control_plane.go" \
-  "fc58c514a42d02b56bd879f1b74678c3ee3c494bf8be49ef129525abda0f28c9"
+  "da199ca4d3b38bf8386959905b23e712b30f4161c1e9ef4f133ebce55a88c242"
 
 check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/status/semantic.go" \
   "openapi/paths/status/semantic.go" \
@@ -1437,58 +1451,58 @@ check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/runtim
   "openapi/paths/supply/chain/runtime_context.go" \
   "ec83120edab5d9b4d75622cc748d24c8f88f06036f8bc23e377a8b9830e6b83b"
 
-check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/advisory_catalog.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/advisory_catalog.go" \
   "openapi/paths/supply/chain/advisory_catalog.go" \
-  "f2e5427af0b309a9a09963afc080c376155141decff8686d08cc2a63e3b96854"
+  "50ba77a33fe3fe0be6b6497f8cee76981a8edef3819b00affe3fb54697ef8aea"
 
-check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/advisory_evidence.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/advisory_evidence.go" \
   "openapi/paths/supply/chain/advisory_evidence.go" \
-  "8d1b978ecfbd0cf71a9d9016b2eb1da9013a7e58434dc9ae9a3a573f51b16f6c"
+  "121596c478aed02fa97900a8bfb71a42baf14f98d67a0daf4b22e5d26fa0e868"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/container_images.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/container_images.go" \
   "openapi/paths/supply/chain/container_images.go" \
-  "29ca221b684f1f3f1b88042121090f5f7ce136dae6812f8071e5dc911d1c42a1"
+  "d7490402a80ba4d63dc6a7b3ae4833bb9f937d596c9e015418ebaa129b518ac8"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/container_image_identity_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/container_image_identity_aggregate.go" \
   "openapi/paths/supply/chain/container_image_identity_aggregate.go" \
-  "457eaadc8b6c325b96bb399610577c2145fd7d77ba4e9902b8286f71b7b07600"
+  "7eba63ac382526c56f58989eeb49f29be56d4d07f44219ae538c0bdd22aeee6a"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/supply/chain/impact_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/impact_aggregate.go" \
   "openapi/paths/supply/chain/impact_aggregate.go" \
-  "69e26e5158857e12565057e1b586c521bd8d2de204936b4caa96625d8444beed"
+  "6e7a58e32f23745bcc39af435b416caef60c32bdef305d6e3d73e692bade880d"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/sbom_attestations.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/sbom_attestations.go" \
   "openapi/paths/supply/chain/sbom_attestations.go" \
-  "9571183b1fd617e39ecf214e5b9a679dcb73342b0b7f8c68c7a380f151fa710b"
+  "72d9aecbbc125a4efceb0c65b01fd66f08b5a0daf28c7f4b668f94bc3d7ef023"
 
-check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/sbom_attestation_attachment_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/sbom_attestation_attachment_aggregate.go" \
   "openapi/paths/supply/chain/sbom_attestation_attachment_aggregate.go" \
-  "c8aad4c90a5a1f0973b542c172e9e492582ef82ae2112614a7170f34962cf856"
+  "3b6a06bcf9a7212dee8aeea699bb0a1b4c1443bc0e5177c9a2e8442ce87d215f"
 
 check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/security_alerts.go" \
   "openapi/paths/supply/chain/security_alerts.go" \
   "98b3f2716e6b0d4868616aaf5e3bfdfe2f8641923abad3c43d8980d6175a4475"
 
 # Migration 497 read-model fragments (eshu#12257/#12258/#12259).
-check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/readmodel_routes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/readmodel_routes.go" \
   "openapi/paths/supply/chain/readmodel_routes.go" \
-  "78fed002de4f6c1d8d0ae11df98fde70294318d17574730c272e2e6017837275"
+  "fd89b95b83769dcede01118d29e1a71d9c2aa76492eed1cae3e88da310145305"
 
-check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/cicd/runs_deployments.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cicd/runs_deployments.go" \
   "openapi/paths/cicd/runs_deployments.go" \
-  "7a33685d514445e56981050c15b4cbb5b6308fc31eaf8558358baf5dccc74963"
+  "f59741434a350238102f8845109f9575c3f9c398c0354014e2bc9fbb52a191dd"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/supply/chain/security_alert_aggregate.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/security_alert_aggregate.go" \
   "openapi/paths/supply/chain/security_alert_aggregate.go" \
-  "33a63ed925d327dbbd0abe0a37a0c8dfcddb17b04cf432a8fc1a65bf6ac2e9b3"
+  "f74c9937a22c0fc92b683bcc457cbb2767a3a5d9065acf58b16f8f5713c7e27a"
 
 check_file_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/vulnerability_scanner_contract.go" \
   "openapi/paths/supply/chain/vulnerability_scanner_contract.go" \
   "3dbfbc45e39e80ba183ee7f0a45acd40cf1cd0de596fdd99dff63420326a6ca8"
 
-check_fragment_subset_named_at "$SRC_SHA_V0920" "go/internal/query/openapi/paths/status/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/routes.go" \
   "openapi/paths/status/status_reads.go" \
-  "7c101b9b113b9aba2d5bfc745413f26923f59bbdde1e1277cf4a95fd4d882585" \
+  "9a9849cf815f4f6c98bd7b04bc4daf21ee12ff845fa9def177af05d11a94a071" \
   "StatusReads"
 
 # D6 phase-2 extra-port Status legs (eshu-hq/eshu#10405): the operations
@@ -1497,18 +1511,22 @@ check_fragment_subset_named_at "$SRC_SHA_V0920" "go/internal/query/openapi/paths
 # routes file (routes.go is byte-identical between the D6 pin and the
 # phase-2 merge, so the file hash recurs — the gate still anchors each
 # fragment at the phase-2 merge for provenance).
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/status/operations.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/operations.go" \
   "openapi/paths/status/operations.go" \
-  "c08724b8fd0474e8a7df16e7d3f907cdc25a5a8a35b02704ed09db4bf7b6f9bb"
+  "7b54d44718d238f04beb38b6eb8d233a1feb29d1d5cd60db6d476a08a3397449"
 
-check_fragment_subset_named_at "$SRC_SHA_STATUS_EXTRA" "go/internal/query/openapi/paths/status/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/routes.go" \
   "openapi/paths/status/status_extra_reads.go" \
-  "24a57b35c675cb33ad5011343a0aeb68d49e9d05d7645f397de2d88e8e5afa61" \
+  "9a9849cf815f4f6c98bd7b04bc4daf21ee12ff845fa9def177af05d11a94a071" \
   "StatusExtraReads"
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/index_legacy.go" \
+  "openapi/paths/status/status_index_legacy.go" \
+  "1d33e94bf6a5da39948cc5301ad0f2076153e9b7bbda94fc14905ba615a87b82" \
+  "StatusIndexLegacy"
 
-check_fragment_subset_named_at "$SRC_SHA_D6" "go/internal/query/openapi/paths/supply/chain/impact_explain.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/impact_explain.go" \
   "openapi/paths/supply/chain/impact_explain.go" \
-  "7b64a8ce69cc2802157303f1fd50a2914a5cd2c9693743368da0889639852f3e" \
+  "401fd62983d26b85e13b288f58359a9dc686c90aa860028aa85f49fb7cdccc30" \
   "ImpactExplain"
 
 check_fragment_subset_named_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/supply/chain/impact_findings.go" \
@@ -2405,140 +2423,146 @@ check_excerpt_at "$SRC_SHA_W6" "contracts/upstream/code-query-read-wire-shapes.t
 # package doc.go files the lane adds carry dest-owned package docs
 # and ride no pin, like every earlier doc.go.
 # Row-7: the first-run setup wizard entry.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/auth/setup.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/auth/setup.go" \
   "openapi/paths/auth/setup.go" \
-  "b604d3d622ca2530ad1ddb5f3b087bf1c3b999ec2223ab157d53f755cde84a32"
+  "0d7f2c629b590128071c962ed4001c91810b3d63af2072a572bd2df3274fa4df"
 
 # Row-7: the component-extension and surface-inventory entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/catalog/component_extensions.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/catalog/component_extensions.go" \
   "openapi/paths/catalog/component_extensions.go" \
-  "9077503fe9a79a75de7077167acca93d13734191559d1832b1180d9ed54ba959"
+  "207fb68cb17996a607fe963f6975a3edc74911c524ac841e87dd8a67dedb36cb"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/catalog/surface_inventory.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/catalog/surface_inventory.go" \
   "openapi/paths/catalog/surface_inventory.go" \
-  "f000b3202b9676fb16b64b1447aab0673d213b9686dbd535947b448cf0c6df45"
+  "3e7e101e35c170507d63d6b1b96fd5de655bf791d80a33b687633766b8ca3f5c"
 
 # Row-7: the cloud drift and inventory entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/cloud/aws_runtime_drift.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/aws_runtime_drift.go" \
   "openapi/paths/cloud/aws_runtime_drift.go" \
-  "5bf4571e450a38b5db5fab321ae835e7beb0bb09024984daf11a3530975be6e0"
+  "5073b6046696888111b60f1669e8a3b6388590c409de28131244635119b99267"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/cloud/runtime_drift.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/runtime_drift.go" \
   "openapi/paths/cloud/runtime_drift.go" \
-  "28c09ca4a1202b82676a6b268605878a8d44e475386a926bbd78c44b096628a6"
+  "7d35d0b19e3490c03215f635d82336c312f395d2fdd040740ac9713d0cbf3c57"
 
-check_file_at "$SRC_SHA_V0912" "go/internal/query/openapi/paths/cloud/inventory.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/inventory.go" \
   "openapi/paths/cloud/inventory.go" \
-  "edcb7fade0bb9a4aabd2893081673f82cbb20d66e5b895a10efe822fd4878a3e"
+  "56dad70f2d227959a61a4985ff1b87c0ad3022e4cd10f6dde2557c27f3b6b8f6"
 
-check_file_at "$SRC_SHA_V0920_WAVE3" "go/internal/query/openapi/paths/cloud/ssm_host_inventory.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/ssm_host_inventory.go" \
   "openapi/paths/cloud/ssm_host_inventory.go" \
-  "77ddfb272e3a56ba5a08fba31867ee12f224f29679d27d2fde50abbdd4eabea3"
+  "09c937e8eecfcbeff9b97ad225d6ecce2d0c5a871a75db7c6f67154f9d1dd4a0"
 
 # Row-7: the dead-code entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/dead/cross_repo.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/dead/cross_repo.go" \
   "openapi/paths/code/dead/cross_repo.go" \
-  "c19c2e6573fca47d20401fa8423ba31fa1491ef5df4f2c20256ebf67324e0040"
+  "ec1360fde118008350b7c73ed345ea7f99bf8d7e3509ace878ea563b2b647877"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/dead/investigation.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/dead/investigation.go" \
   "openapi/paths/code/dead/investigation.go" \
-  "34a2bed863e69543128089bab2b2a3f9b62f14e54faca41949ce6c6f1990a06a"
+  "e23fd2fc27fdb095a86da3143b2c910a666c196fade59d7f07fdaf6ccfbbbf45"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/dead/scan.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/dead/scan.go" \
   "openapi/paths/code/dead/scan.go" \
-  "fcaad666284bbe79a6aecc134c354ba17d37f4bd6f4978041b36fbf0c3ebb4da"
+  "fdccc0573e4d1e0e0c98226cd09c5b4d4be10e62ca2cabb1430844d34e63f554"
 
 # Row-7: the remaining code entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/divergence.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/divergence.go" \
   "openapi/paths/code/divergence.go" \
-  "7e876c9e1cb2b6830b7e48d03d49b007d5f6c639465ba8c136a0bf2cde9df0a7"
+  "6d2a22c8827a7078000b60065f15cee8538a129cd88ce992e974a8ce459e948f"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/flow.go" \
   "openapi/paths/code/flow.go" \
   "3d65fa00b254c9862afc5f59eea99638afb48ef6ce2bdbfa2cf7e0be7dedea8a"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/graph.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/graph.go" \
   "openapi/paths/code/graph.go" \
-  "3c213294f020ad3d3fab40a6d5b4d0bc53eff727395efbf00007740c7daa2876"
+  "f718ec65162309dc50bf8f10c4dc16a87fbe1bcacb7136357d6d080038d31819"
 
-check_file_at "$SRC_SHA_V0919" "go/internal/query/openapi/paths/code/owners.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/owners.go" \
   "openapi/paths/code/owners.go" \
-  "8171b548b64ebd2f7682e007eff80c7cf626b5af17344ad20dc715f508929b23"
+  "0020dd25b976d2b841a22c1f74d986623c07a77a04af476b92b97f1125698f9d"
 
-check_file_at "$SRC_SHA_V0919" "go/internal/query/openapi/paths/code/ownership_resolve.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/ownership_resolve.go" \
   "openapi/paths/code/ownership_resolve.go" \
-  "6cc4c71ae0eba41b415f1f6936cc5d8cbecdfd23cca6a1d28939af1f7e4fb114"
+  "fbd16acbe40dd484fcdb75f2809771e28d41ed9cfef7249199095b754fcb269c"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/quality.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/quality.go" \
   "openapi/paths/code/quality.go" \
-  "1035bbae4f1aa4f3e74f144218719c4d059243b8ca10527dfb84e1cb1a6944dd"
+  "f8114e9c93b08dab31edccbe8eb6cf070b7197b0d43feeefd263048aebd211ef"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/routes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/routes.go" \
   "openapi/paths/code/routes.go" \
-  "c19b59d1f1bc29b6f8ded8582a0e0717de13b43d0dab4ea48e899d970b1ef70d"
+  "0ada5bac66726ad729db8dcd9836143b33fa9e3ef89a6ea2432e307744bab132"
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/compare.go" \
+  "openapi/paths/code/compare.go" \
+  "845bf1d216514b775ae8b2b1112f0742024c73acb62f581b27227f482a9d908d"
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/complexity.go" \
+  "openapi/paths/code/complexity.go" \
+  "21231af47276712a18e659d42bf5fd2e4d93bd5b1b6a307453d503ee87d6804e"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/code/security.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/security.go" \
   "openapi/paths/code/security.go" \
-  "7318b5e79a4689e1b1f3bf098b0547cfe1d58030aa543a3e40052c3bd051eba1"
+  "9803e3c460bba6ae77c667183999418df8ec65df2c571453c21fd2c19b37d6fe"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/code/symbols.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/code/symbols.go" \
   "openapi/paths/code/symbols.go" \
-  "84785bd1136e62026e96b5d3aa3fcd9405550a2303bdcca795c70bdb801f9e5c"
+  "180bbcc5637b5d57608e1d2d62d37d9c782694d9909f320795d7020de028ba05"
 
 # Row-7: the evidence entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/evidence/incident_context.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/incident_context.go" \
   "openapi/paths/evidence/incident_context.go" \
-  "5bcded87f3086f2bf4a920bc844fac160d223ae0266a7c616f66d2d9c38e7b65"
+  "b220684044aaa6b20549599a0597488faa818f134ddd9f282b5c0b0272e816d7"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/evidence/visualization_packets.go" \
   "openapi/paths/evidence/visualization_packets.go" \
   "f35f9787acb963779002780aa155d9da1c04c46d7f563440214d04ffefb974ff"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/evidence/work_item.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/work_item.go" \
   "openapi/paths/evidence/work_item.go" \
-  "bafc8719d3e14758b92d92d416593cf739d82a2065446e8daeb8a6e7034ccf7c"
+  "788135c5d29d89d09a59d630ac8b6be3cd0732ebc8dd566267ca1f333115be23"
 
 # Row-7: the IaC entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/replatforming.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatforming.go" \
   "openapi/paths/iac/replatforming.go" \
-  "2c82476da5bdd27bbb3e7daef2b12a7348bf0d11ac3fc6aed809d429da83d70c"
+  "ed788297265d1813af06196db971b2b3d24ea2fc1d843619e558429bf8f5f675"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/replatforming_ownership.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatforming_ownership.go" \
   "openapi/paths/iac/replatforming_ownership.go" \
-  "9da36fb66e0747fe20f0acf710118c2a23e2b8c0f26dc5203722f0f0f70f5992"
+  "5a1233428140d6764942151c3263470a4dd6c8a82f13da49a6779ea67195061a"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/replatforming_rollups.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatforming_rollups.go" \
   "openapi/paths/iac/replatforming_rollups.go" \
-  "df8bd5f74c2ce174686c7d037dad4116cfb4c3d9fd5e5e212f5d1b19424f0f0b"
+  "ab0b89bf91d21b0c8a5232ede6bba5afaa17de801f17baa6b2c002900d12aa06"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/replatforming_selectors.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/replatforming_selectors.go" \
   "openapi/paths/iac/replatforming_selectors.go" \
-  "27536f6bd55ef2bd1ae4ec3432a52d4e805b8beed9706bc75055e883c899ed72"
+  "5509b67d53e7a1795fad3bd2f2361ac32951e800232ec6e77ccefcf0cad6931b"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/resources.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/resources.go" \
   "openapi/paths/iac/resources.go" \
-  "dde6a49e593351f6b0a80ff1768d6bbefcc976ce78f76a7e9f408bc32fccb22e"
+  "75cf9d393bd52f8434ff65d9596f4edcac6a1843815896833ba1864bf1575a44"
 
 check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/iac/management.go" \
   "openapi/paths/iac/management.go" \
   "60452e5325ebff262cb5d28d6249354336a2dd3b3bc244936374e4da3bee7f3d"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/iac/routes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/routes.go" \
   "openapi/paths/iac/routes.go" \
-  "2c170b91e00513c0deeb2eda30a9b8cb0d3e25bb3f618e85a19cada76449af4c"
+  "65f62fff6bea5ef4af82bfe7ffb8ce7c0bdb5f39c04f000ff452b794e3719da0"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/iac/terraform_config_state_drift.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/iac/terraform_config_state_drift.go" \
   "openapi/paths/iac/terraform_config_state_drift.go" \
-  "5e8fecf1c389e06b5aea712a04fc17fca8a77d4921618649ec4cfb04ba0a3c41"
+  "caeffb6b05c87f2ddee79f1d79938c10e825f2b9c43bb78d526a6158fbea5f63"
 
 # Row-7: the impact entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/contract.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/impact/contract.go" \
   "openapi/paths/impact/contract.go" \
-  "4db5a5beb812ef5f182dcddb2118b6d233fdad22cb12e0ed9596a251ccc762c5"
+  "fb92d468ce918137ec4b42f767b400c72f04bfec56b91539879bedb3a1210955"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/deployment_config_influence.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/impact/deployment_config_influence.go" \
   "openapi/paths/impact/deployment_config_influence.go" \
-  "6cdae6874d78302008ae6891fbcc954b530f390e6f9ebc336b36c6c8cc930a0e"
+  "495bd61fb4b801dd86f22a673430a5b96bd3a56ef98a45df02710523253cfa54"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/exposure.go" \
   "openapi/paths/impact/exposure.go" \
@@ -2552,61 +2576,61 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/k8s_resour
   "openapi/paths/impact/k8s_resource_limits.go" \
   "9d1bc3baa3638655104d9ccc17c8f229fbd5d1f5a65907c0cbc0ed5369403f74"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/impact/rest.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/impact/rest.go" \
   "openapi/paths/impact/rest.go" \
-  "74fd7c9d13e39015724c971ee8b161fd306da7e0c699ba00ec4af524de959f53"
+  "375583e1567a3e707090055b3226709f81708b4ffd13adf9d1a299ff40201f99"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/selection.go" \
   "openapi/paths/impact/selection.go" \
   "dceb7f7315fa3eec3f5b3c065f2100c2bcc085af7e8fd4683a889b19c89c7983"
 
 # Row-7: the infrastructure entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/infrastructure/kubernetes.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/kubernetes.go" \
   "openapi/paths/infrastructure/kubernetes.go" \
-  "cb5cad50cc8ebaf9d5a794e066ecd9fdfb0846cbc7fc80f5760d429096c99bd4"
+  "5db6dfbd8187122f39f4204e0483626b7a63cd54f19b1c3eaf5d5818f8ca45ea"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/infrastructure/observability_coverage.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/observability_coverage.go" \
   "openapi/paths/infrastructure/observability_coverage.go" \
-  "43e3c59faf821e150c1a3f7527a277c96efb160c3ba79c707bde48be0952d591"
+  "0265db356b87eaaee26f5ac897bdf009c5da267119df5161adbd8410ce6533d4"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/infrastructure/secrets_iam.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/infrastructure/secrets_iam.go" \
   "openapi/paths/infrastructure/secrets_iam.go" \
-  "208a6bbb4483e04cad71dcc367e00da676c80518036aad22729ae4b5b37c7836"
+  "471db6e9f46eec1b7eba226a2097c8bcd4c2c71927f8b41865a68361db8f55cf"
 
 # Row-7: the repository entries.
-check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/repository/dependencies.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/dependencies.go" \
   "openapi/paths/repository/dependencies.go" \
-  "c26edc93a693c9349435fac4561a7e7fa0f26f7a8b1db3ed85fc9502fd71bf80"
+  "38af8aad8879e30f3b53d3fdb3a16ca309d77b3097e7cf774ac84068b5a19faf"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/repository/manifest_dependencies.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/manifest_dependencies.go" \
   "openapi/paths/repository/manifest_dependencies.go" \
-  "3ae691d89511b8d7a59c4e3a8310e96719c814f4b20c7139e6f66e5b2729adb5"
+  "8d9df0aa60d6e37bd22a69639c8f5c2178cd0de35e1d3041f2f92ee4b9abe6f4"
 
-check_file_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/repository/runtime_declarations.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/repository/runtime_declarations.go" \
   "openapi/paths/repository/runtime_declarations.go" \
-  "8748c59166a906aeca1f7c96a8d41c58d86192d988122d019c72a9500afc54d3"
+  "5ca50f9fbb8656d657c4f7c1aa56b549889ffc398d5277eb14fe2a3d6e7ca80f"
 
 check_file_at "$SRC_SHA_V0920_WORKING_CONTEXT" "go/internal/query/openapi/paths/repository/working_context.go" \
   "openapi/paths/repository/working_context.go" \
   "38b27cf6d1641893d09effb0eaf1b6f3b22f5c9428eec604818bc4c57d9776f3"
 
 # Row-7: the search entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/search/graph_entities.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/search/graph_entities.go" \
   "openapi/paths/search/graph_entities.go" \
-  "7f827ae0d0476f17cfca0d3f00fce8931cd7113ddf8c1d0b2d0371a9b0ac21be"
+  "26a59244f16dbeedc9d8644e19b7f1f96d671cd8da240975934048695f48469c"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/search/semantic.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/search/semantic.go" \
   "openapi/paths/search/semantic.go" \
-  "107dfea85833db41ed6c54ac2006c5688ad5a655da6ed2686a96941b9fb3ccd7"
+  "604f9f033c814eca1daca5ab70d20c5784373072902821856934faa683cbd981"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/search/semantic_evidence.go" \
   "openapi/paths/search/semantic_evidence.go" \
   "9fbd24f091b96f5339fd07fdf4d6f5ed1bbc63d2eec95b6c36c3990c609bf2f8"
 
 # Row-7: the service-catalog entry.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/service/catalog.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/service/catalog.go" \
   "openapi/paths/service/catalog.go" \
-  "d941da745fc2ef5aa6c1aa443b74598990b31777e670488475018355d5ecaf20"
+  "2dcf39dacf536e695813d3be6888cdb271500d6fd2b6171f5772107796fbc7af"
 
 # Row-7: the status entries.
 # answer_narration.go carries a single documented description-line update
@@ -2651,13 +2675,13 @@ check_row7_answer_narration_description_at() {
 
 check_row7_answer_narration_description_at
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/collector_extraction_readiness.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/collector_extraction_readiness.go" \
   "openapi/paths/status/collector_extraction_readiness.go" \
-  "30fd7472772a962b9c81a75abfa0a6b4246c794d49200b8fc3cc44beca19500d"
+  "b3e5ea19042e9683e7cb0a29087a15c0ed8814aa7842dde70aa1e192d4ec1660"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/fact_schema_version.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/fact_schema_version.go" \
   "openapi/paths/status/fact_schema_version.go" \
-  "b79579c19efb4cd76d650da528cb0a51a4ad6d269e49421f2c6d0f75cb3673a1"
+  "4a92522cee871f69055ffa78774ab4974577b5448146f0987c17b5e8c4ed132f"
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/governance.go" \
   "openapi/paths/status/governance.go" \
@@ -2667,18 +2691,18 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/hosted_rea
   "openapi/paths/status/hosted_readiness.go" \
   "ef5ea0568c414264c4784b6e84bfa9e93e933955eccfa247012e56fe3c285254"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/metrics.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/status/metrics.go" \
   "openapi/paths/status/metrics.go" \
-  "e443973ea2e2c0f900246a1c0dde0d1bd29b9333426667f0a6154e41ac9dde9f"
+  "8b573b9a0438ff5efc243c07d5a217b71cbf3c026e4ff30e32a3e222138b0aea"
 
 # Row-7: the supply-chain entries.
-check_file_at "$SRC_SHA_V0920_READMODELS" "go/internal/query/openapi/paths/supply/chain/images.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/images.go" \
   "openapi/paths/supply/chain/images.go" \
-  "63c0ef5aec388b071bdc7c7fca7d95a002e297ee25fa2409353388c6121b3f46"
+  "1e3d5f63984a26552b2ab06bff297f570979c2d24b659c5d072ed7761a9202a2"
 
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/supply/chain/tag_history.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/supply/chain/tag_history.go" \
   "openapi/paths/supply/chain/tag_history.go" \
-  "b82c6acf0da902a7b746265cf84e49f4a0288de27d96db29c05824b616d97670"
+  "baa22dc448a01eacdb15de91573d0dd5bdf4d81188e0e5888d3b8afbc7cd2944"
 
 # Row-7 subsets (Decision 5(c)): the investigation-packets entry, the
 # repository-story entry (which interpolates the shared schema
@@ -2687,9 +2711,9 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/supply/chain/tag_
 # every payload line of each dest fragment (the const string body,
 # which is the only JSON the assembly consumes) appears verbatim in
 # its pinned core file.
-check_fragment_subset_named_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/evidence/investigations.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/investigations.go" \
   "openapi/paths/evidence/investigation_packets.go" \
-  "c20d408449629c40c29cf65a71fe020a4015b4fd5b99c86d878ad74e7edc7809" \
+  "1d0ada737aed67f3b09fd00cc47141dde7684ec65beda1ab883f370f590a3ac7" \
   "InvestigationPackets"
 
 check_fragment_subset_named_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths/repository/story.go" \
@@ -2697,19 +2721,22 @@ check_fragment_subset_named_at "$SRC_SHA_V0911" "go/internal/query/openapi/paths
   "ec0d09ccf848867ddc5e1691abfb9fd423cdf9e05da5f2c20be638cdb76c9b7e" \
   "RepositoryStory"
 
-check_fragment_subset_named_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/impact/routes.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/impact/routes.go" \
   "openapi/paths/impact/routes.go" \
-  "94f72ae25931a54e1d963107e69ce6d67e17413f59e64102f271a5b25e48003e" \
+  "d6cf59be5be36df674113a81c091ba4e4f6762bf7535c65fdc999a82e0706afb" \
   "Routes"
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/impact/blast_radius.go" \
+  "openapi/paths/impact/blast_radius.go" \
+  "8bc79f9b8a0675b846ef8ca469d53ff52ff0f2ea6da78229df347263817cb873"
 
-check_fragment_subset_named_at "$SRC_SHA_V099" "go/internal/query/openapi/paths/search/entities.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/search/entities.go" \
   "openapi/paths/search/entities.go" \
-  "787402787c02054c95ba65e25990b8084b78fd2141f6f094cbf906e13b3e856b" \
+  "778a10ec3ba39fdb08e856b7c05d1fe5b7064d8e4c2750d72dc833abd0ba08d4" \
   "Entities"
 
-check_fragment_subset_named_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/search/story.go" \
+check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/search/story.go" \
   "openapi/paths/search/story.go" \
-  "a313be5939f9be51a3ee29f4810e96e75302c467b0bc8138c465d1ab4b81377c" \
+  "610ce283479f6399d2f5b8a01fc16a7c6c801de28a5d3e5156150572ec9a8922" \
   "ServiceStory"
 
 # Row-7 compare entry: the dest fragment folds the paths-closing tail
@@ -2838,9 +2865,23 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/schema/runtime_topology
   "openapi/schema/runtime_topology_limits.go" \
   "69b36c54591f597ed46157406dc87ce783ad2f0613c6056be153c0669e5ebde5"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/schema/pagination.go" \
+check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/schema/pagination.go" \
   "openapi/schema/pagination.go" \
-  "1b208c2e1253763b1b4aeba8bf32a46a87923901bcf868e9a090549373fe8847"
+  "031d882aaf74b7426843cdf9c490dbbce3e4b585be612845290a9e723c89ae7e"
+
+# Login-provider branding rules (core #12774): internal/authbrand is a
+# byte-identical copy of the core package, so the auth reader lane's
+# pre-auth label and icon derivation cannot drift from core's
+# coreLoginProviderItem.
+check_file_at "$SRC_SHA_V0922" "go/internal/authbrand/brand.go" \
+  "internal/authbrand/brand.go" \
+  "5c030fc383910c4a4618238831b736cb643735fd1cd1c0ce3715eba7d59f21e8"
+check_file_at "$SRC_SHA_V0922" "go/internal/authbrand/brand_test.go" \
+  "internal/authbrand/brand_test.go" \
+  "587edc231327793c46f3959fa98c29b97ca18119f708ea0e598fe9f216062a83"
+check_file_at "$SRC_SHA_V0922" "go/internal/authbrand/doc.go" \
+  "internal/authbrand/doc.go" \
+  "2edff8ec1acea1fead758b59571caccad8e2af774f52191c2347acc5af403554"
 
 # Row-7 components (Decision 5(c)): every ported line of the row-7
 # block in openapi/components.json — the EntityId/WorkloadId

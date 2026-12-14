@@ -16,7 +16,7 @@ const RunCorrelationAggregate = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "scope_id", "in": "query", "schema": {"type": "string"}},
-          {"name": "repository_id", "in": "query", "description": "Canonical repository id or human source repository selector (name, repo slug, indexed path, local path, or remote URL). Unknown or ambiguous selectors return a selector error instead of an empty aggregate.", "schema": {"type": "string"}},
+          {"name": "repository_id", "in": "query", "description": "Canonical repository id or human source repository selector (name, repo slug, indexed path, local path, or remote URL). Unknown selectors answer 404 and ambiguous selectors answer 409 instead of an empty aggregate.", "schema": {"type": "string"}},
           {"name": "commit_sha", "in": "query", "schema": {"type": "string"}},
           {"name": "provider", "in": "query", "schema": {"type": "string"}},
           {"name": "artifact_digest", "in": "query", "schema": {"type": "string"}},
@@ -32,17 +32,22 @@ const RunCorrelationAggregate = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "total_correlations": {"type": "integer"},
-                    "by_outcome": {"type": "object", "additionalProperties": {"type": "integer"}},
-                    "by_environment": {"type": "object", "additionalProperties": {"type": "integer"}},
-                    "by_provider": {"type": "object", "additionalProperties": {"type": "integer"}},
-                    "scope": {"type": "object"}
+                    "total_correlations": {"type": "integer", "description": "Reducer-owned CI/CD run correlations matching the filters."},
+                    "by_outcome": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Correlation counts by outcome (exact, derived, ambiguous, unresolved, rejected). Bucket names are outcome values; render as bars, never a fixed enum."},
+                    "by_environment": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Correlation counts by environment. Rows with an empty environment fold to unknown. Bucket names are environment values; render as bars, never a fixed enum."},
+                    "by_provider": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Correlation counts by provider. Rows with an empty provider fold to unknown. Bucket names are provider values; render as bars, never a fixed enum."},
+                    "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Echo of the filters applied to this aggregate, as string pairs (only non-empty filters appear). Render as filter chips, never a fixed form."}
                   }
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
@@ -55,7 +60,7 @@ const RunCorrelationAggregate = `
         "parameters": [
           {"name": "group_by", "in": "query", "schema": {"type": "string", "enum": ["outcome", "environment", "repository_id", "provider"], "default": "outcome"}},
           {"name": "scope_id", "in": "query", "schema": {"type": "string"}},
-          {"name": "repository_id", "in": "query", "description": "Canonical repository id or human source repository selector (name, repo slug, indexed path, local path, or remote URL). Unknown or ambiguous selectors return a selector error instead of an empty inventory.", "schema": {"type": "string"}},
+          {"name": "repository_id", "in": "query", "description": "Canonical repository id or human source repository selector (name, repo slug, indexed path, local path, or remote URL). Unknown selectors answer 404 and ambiguous selectors answer 409 instead of an empty inventory.", "schema": {"type": "string"}},
           {"name": "commit_sha", "in": "query", "schema": {"type": "string"}},
           {"name": "provider", "in": "query", "schema": {"type": "string"}},
           {"name": "artifact_digest", "in": "query", "schema": {"type": "string"}},
@@ -75,28 +80,36 @@ const RunCorrelationAggregate = `
                   "properties": {
                     "buckets": {
                       "type": "array",
+                      "description": "Grouped count buckets ordered by count desc, per the inventory handler.",
                       "items": {
                         "type": "object",
+                        "description": "One grouped count bucket. Owner: cicd run-correlations inventory handler.",
                         "properties": {
-                          "dimension": {"type": "string"},
-                          "value": {"type": "string"},
-                          "count": {"type": "integer"}
+                          "dimension": {"type": "string", "description": "Bucket dimension value; the label comes from the group_by request value."},
+                          "value": {"type": "string", "description": "Group value."},
+                          "count": {"type": "integer", "description": "Correlations in this bucket."}
                         }
                       }
                     },
-                    "count": {"type": "integer"},
-                    "limit": {"type": "integer"},
-                    "offset": {"type": "integer"},
-                    "group_by": {"type": "string"},
-                    "truncated": {"type": "boolean"},
+                    "count": {"type": "integer", "description": "Buckets in this page."},
+                    "limit": {"type": "integer", "description": "Echo of the requested page bound."},
+                    "offset": {"type": "integer", "description": "Echo of the requested page offset."},
+                    "group_by": {"type": "string", "description": "Echo of the requested grouping dimension."},
+                    "truncated": {"type": "boolean", "description": "True when more buckets matched than this page carries; continue with next_offset."},
                     "next_offset": {"type": ["integer", "null"], "description": "Next offset to request when truncated is true; null when the page is complete or when the next offset would exceed the documented maximum (10000)."},
-                    "scope": {"type": "object"}
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata naming count_ci_cd_run_correlations as suggested_rollup_tool."},
+                    "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Echo of the filters applied to this aggregate, as string pairs (only non-empty filters appear). Render as filter chips, never a fixed form."}
                   }
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }

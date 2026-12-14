@@ -47,11 +47,21 @@ const authG5aIdentityLoginRole = "eshu_api_authlib_identity_login"
 // eshu-hq/eshu-api#578: the single source for these grants;
 // docs/decisions/auth-g5a-census.md). Column level except the one
 // table-level DELETE on identity_local_auth_attempts (a successful login
-// clears the lockout row). No SELECT on the bootstrap envelope
-// (sealed_credential, key_id), no write on the identity, role, membership
+// clears the lockout row). No SELECT on the bootstrap envelope key
+// (key_id), no write on the identity, role, membership
 // or invitation tables, nothing on identity_token_metadata, the
 // provider-config tables, or governance_audit_events. %[1]s is the role.
 // Any change here must diff against that census in the same change.
+//
+// Since coreserve v0.9.22 (core #12776) the first-login consume
+// statement (core consumeBootstrapCredentialQuery) also seals
+// setup_completed_at = COALESCE(setup_completed_at, $4) and adds a
+// non-empty sealed_credential predicate. PostgreSQL checks SELECT on every
+// column an UPDATE reads, WHERE clause and SET expressions included, so
+// the role needs UPDATE and SELECT on setup_completed_at and SELECT on
+// sealed_credential, or every login fails 42501. The sealed_credential
+// read is forced by that upstream predicate and is recorded in
+// docs/decisions/auth-g5a-census.md as a narrowed boundary.
 const authG5aIdentityLoginGrants = `
 GRANT INSERT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
   policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
@@ -69,7 +79,7 @@ GRANT UPDATE (csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject
   allowed_permission_features, allowed_permission_data_classes, external_provider_config_id,
   external_subject_id_hash, external_auth_validated_at, external_auth_stale_after, external_group_hashes,
   issued_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
-GRANT UPDATE (sealed_credential, consumed_at) ON identity_bootstrap_credentials TO %[1]s;
+GRANT UPDATE (sealed_credential, consumed_at, setup_completed_at) ON identity_bootstrap_credentials TO %[1]s;
 GRANT UPDATE (used_at, updated_at) ON identity_break_glass_windows TO %[1]s;
 GRANT UPDATE (failed_attempts, locked_until, last_failed_at, updated_at) ON identity_local_auth_attempts TO %[1]s;
 GRANT UPDATE (status, revoked_at) ON identity_local_credentials TO %[1]s;
@@ -81,7 +91,8 @@ GRANT SELECT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id
   external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
   external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
   absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
-GRANT SELECT (tenant_id, workspace_id, subject_id_hash, consumed_at) ON identity_bootstrap_credentials TO %[1]s;
+GRANT SELECT (tenant_id, workspace_id, subject_id_hash, consumed_at, sealed_credential,
+  setup_completed_at) ON identity_bootstrap_credentials TO %[1]s;
 GRANT SELECT (break_glass_code_hash, expires_at, enabled_at, status, disabled_at, used_at, tenant_id,
   workspace_id, subject_id_hash, policy_revision_hash) ON identity_break_glass_windows TO %[1]s;
 GRANT SELECT (user_id, failed_attempts, locked_until, last_failed_at, updated_at) ON identity_local_auth_attempts TO %[1]s;
@@ -102,10 +113,10 @@ GRANT SELECT (tenant_id, workspace_id, status, tombstoned_at, policy_revision_ha
 GRANT DELETE ON identity_local_auth_attempts TO %[1]s;
 `
 
-// The census grant counts: 52 INSERT, 39 UPDATE and 114 SELECT column
-// privileges (205) on 26 column GRANT lines, and one table-level DELETE.
+// The census grant counts: 52 INSERT, 40 UPDATE and 116 SELECT column
+// privileges (208) on 26 column GRANT lines, and one table-level DELETE.
 const (
-	authG5aCensusColumns    = 205
+	authG5aCensusColumns    = 208
 	authG5aCensusGrantLines = 26
 )
 

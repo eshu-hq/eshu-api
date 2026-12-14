@@ -145,7 +145,9 @@ func TestCollectorAcksOnServesRecordsLocally(t *testing.T) {
 			t.Errorf("%s: store deadline %v, want one inside the %v budget", target, store.deadline, CollectorAcksRequestBudget)
 		}
 	}
-	wantFilter := apilibadmin.TerminalFailureAckListFilter{CollectorKind: " jira ", InstanceID: " sel-inst-zzz ", ScopeID: " sel-scope-zzz ", Limit: 7}
+	// apilib v0.5.1 reads one lookahead row past the caller limit of 7
+	// to derive truncated/next_offset, so the store sees 8 from offset 0.
+	wantFilter := apilibadmin.TerminalFailureAckListFilter{CollectorKind: " jira ", InstanceID: " sel-inst-zzz ", ScopeID: " sel-scope-zzz ", Limit: 8}
 	if !reflect.DeepEqual(store.filters[0], wantFilter) {
 		t.Errorf("filter = %+v, want %+v", store.filters[0], wantFilter)
 	}
@@ -153,8 +155,10 @@ func TestCollectorAcksOnServesRecordsLocally(t *testing.T) {
 	if ref := apilibCollectorAcksAnswer(&fakeCollectorAckStore{records: collectorAcksTestRecords()}, `{}`); empty.Code != http.StatusOK || empty.Body.String() != ref.Body.String() {
 		t.Errorf("{} body: %d %q, want %q", empty.Code, empty.Body.String(), ref.Body.String())
 	}
-	if last := store.filters[len(store.filters)-1]; last != (apilibadmin.TerminalFailureAckListFilter{}) {
-		t.Errorf("{} filter = %+v, want the zero filter", last)
+	// An absent limit takes the apilib default page of 100 plus the
+	// lookahead row; the selectors stay zero.
+	if last := store.filters[len(store.filters)-1]; last != (apilibadmin.TerminalFailureAckListFilter{Limit: 101}) {
+		t.Errorf("{} filter = %+v, want the zero selectors with the default page lookahead (Limit 101)", last)
 	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
@@ -329,9 +333,15 @@ func TestCollectorAcksOnGateMatrix(t *testing.T) {
 	failures := &fakeCollectorFailureStore{page: collectorFailuresTestPage()}
 	srv.WithCollectorFailuresCompute(true).WithCollectorFailureStore(failures)
 	before := core.hits
-	for _, path := range []string{adminCollectorAcksQueryPath, adminCollectorFailuresQueryPath} {
-		if rec := serveCollectorAcks(handler, path, collectorFailuresBody, ""); rec.Code != http.StatusOK {
-			t.Errorf("%s: %d, want the local 200", path, rec.Code)
+	// Each lane gets its own body: apilib v0.5.1 strict-decodes both
+	// (as core, which delegates to it, does), so the failures body's
+	// cursor is an unknown field on the acknowledgements query.
+	for _, leg := range []struct{ path, body string }{
+		{adminCollectorAcksQueryPath, collectorAcksBody},
+		{adminCollectorFailuresQueryPath, collectorFailuresBody},
+	} {
+		if rec := serveCollectorAcks(handler, leg.path, leg.body, ""); rec.Code != http.StatusOK {
+			t.Errorf("%s: %d, want the local 200", leg.path, rec.Code)
 		}
 	}
 	if core.hits != before || store.callCount() != 1 || failures.callCount() != 1 {

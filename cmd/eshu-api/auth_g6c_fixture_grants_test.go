@@ -41,14 +41,16 @@ SELECT
     c.created_at,
     c.updated_at,
     r.sealed_secret,
-    r.configuration
+    r.configuration,
+    c.display_label,
+    c.brand_preset
 FROM identity_provider_configs c
 LEFT JOIN identity_provider_config_revisions r
     ON r.provider_config_id = c.provider_config_id AND r.revision_id = c.active_revision_id
 WHERE c.tenant_id = $1 AND c.tombstoned_at IS NULL
 ORDER BY c.provider_config_id ASC
-LIMIT 500
-`, []any{"t-active"}},
+LIMIT $2 OFFSET $3
+`, []any{"t-active", 100, 0}},
 	{"detail", "identity_provider_config_reads.go", "selectProviderConfigDetailQuery", `
 SELECT
     c.provider_config_id,
@@ -59,7 +61,9 @@ SELECT
     c.created_at,
     c.updated_at,
     r.sealed_secret,
-    r.configuration
+    r.configuration,
+    c.display_label,
+    c.brand_preset
 FROM identity_provider_configs c
 LEFT JOIN identity_provider_config_revisions r
     ON r.provider_config_id = c.provider_config_id AND r.revision_id = c.active_revision_id
@@ -76,9 +80,9 @@ SELECT
 FROM identity_provider_config_revisions r
 JOIN identity_provider_configs c ON c.provider_config_id = r.provider_config_id
 WHERE r.provider_config_id = $1 AND c.tenant_id = $2 AND c.tombstoned_at IS NULL
-ORDER BY r.created_at DESC
-LIMIT 200
-`, []any{"pc-act", "t-active"}},
+ORDER BY r.created_at DESC, r.revision_id ASC
+LIMIT $3 OFFSET $4
+`, []any{"pc-act", "t-active", 100, 0}},
 	{"saml_synthesis", "identity_saml_sql.go", "selectActiveSAMLProviderConfigQuery", `
 SELECT pc.provider_config_id
 FROM identity_provider_configs pc

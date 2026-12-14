@@ -52,6 +52,19 @@ const authG4SessionWriteRole = "eshu_api_authlib_session_write"
 // on identity_token_metadata.token_hash, nothing on
 // governance_audit_events. %s is the role. Any change here must diff
 // against that census in the same change.
+//
+// Amended at coreserve v0.9.22 (core #12783): a GitHub or OIDC browser
+// session creating or rotating its own personal token makes its subject
+// durable first (EnsureExternalIdentityUser), on this pool. That inserts
+// identity_users (never a local credential; the user_id read on
+// identity_local_credentials only checks for one), upserts the tenant
+// membership and the synced role assignments (ON CONFLICT DO UPDATE, so
+// the EXCLUDED-read and arbiter columns need SELECT), and checks the
+// session's roles against identity_roles. Still no DELETE, no UPDATE on
+// identity_users, and nothing on identity_local_credentials beyond
+// user_id. TestFixture_AuthG4ExternalSSOTokenProvision proves each grant:
+// without them the dest answers 500 (42501) where the reference answers
+// 201.
 const authG4SessionWriteGrants = `
 GRANT INSERT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
   policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
@@ -59,14 +72,22 @@ GRANT INSERT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id
   external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
   external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
   absolute_expires_at, revoked_at, created_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT INSERT (tenant_id, workspace_id, user_id, role_id, assignment_source, status, policy_revision_hash,
+  effective_at, expires_at, tombstoned_at, created_at, updated_at) ON identity_membership_roles TO %[1]s;
+GRANT INSERT (tenant_id, workspace_id, user_id, status, membership_source, policy_revision_hash, effective_at,
+  expires_at, disabled_at, tombstoned_at, created_at, updated_at) ON identity_tenant_memberships TO %[1]s;
 GRANT INSERT (token_id, token_hash, token_class, tenant_id, workspace_id, user_id, service_principal_id,
   status, display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, revoked_at,
   last_used_at, created_at, updated_at) ON identity_token_metadata TO %[1]s;
+GRANT INSERT (user_id, subject_id_hash, status, profile_handle_hash, created_at, updated_at, disabled_at,
+  tombstoned_at) ON identity_users TO %[1]s;
 GRANT UPDATE (csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class, policy_revision_hash,
   role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids, allowed_repository_ids,
   allowed_permission_features, allowed_permission_data_classes, external_provider_config_id,
   external_subject_id_hash, external_auth_validated_at, external_auth_stale_after, external_group_hashes,
   issued_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT UPDATE (status, assignment_source, policy_revision_hash, tombstoned_at, updated_at) ON identity_membership_roles TO %[1]s;
+GRANT UPDATE (policy_revision_hash, updated_at) ON identity_tenant_memberships TO %[1]s;
 GRANT UPDATE (status, revoked_at, updated_at) ON identity_token_metadata TO %[1]s;
 GRANT SELECT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
   policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
@@ -74,11 +95,16 @@ GRANT SELECT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id
   external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
   external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
   absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT SELECT (user_id) ON identity_local_credentials TO %[1]s;
+GRANT SELECT (tenant_id, workspace_id, user_id, role_id, assignment_source, status, tombstoned_at,
+  effective_at, expires_at, policy_revision_hash, updated_at) ON identity_membership_roles TO %[1]s;
+GRANT SELECT (tenant_id, role_id, status, tombstoned_at) ON identity_roles TO %[1]s;
 GRANT SELECT (service_principal_id, tenant_id, workspace_id, owner_user_id, status, disabled_at, tombstoned_at) ON identity_service_principals TO %[1]s;
 GRANT SELECT (tenant_id, require_sso, allow_local_user_creation, require_mfa_for_all_users,
   idle_timeout_seconds, absolute_timeout_seconds, sso_admin_verified_at,
   sso_admin_verified_provider_config_id, policy_revision_hash, updated_at) ON identity_sign_in_policies TO %[1]s;
-GRANT SELECT (user_id, tenant_id, workspace_id, status, disabled_at, tombstoned_at, effective_at, expires_at) ON identity_tenant_memberships TO %[1]s;
+GRANT SELECT (user_id, tenant_id, workspace_id, status, disabled_at, tombstoned_at, effective_at, expires_at,
+  policy_revision_hash, updated_at) ON identity_tenant_memberships TO %[1]s;
 GRANT SELECT (token_id, token_class, tenant_id, workspace_id, user_id, service_principal_id, status,
   display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, revoked_at) ON identity_token_metadata TO %[1]s;
 GRANT SELECT (user_id, subject_id_hash, status, disabled_at, tombstoned_at) ON identity_users TO %[1]s;
@@ -86,9 +112,9 @@ GRANT SELECT (tenant_id, status, tombstoned_at) ON tenants TO %[1]s;
 GRANT SELECT (tenant_id, workspace_id, status, tombstoned_at, policy_revision_hash) ON workspaces TO %[1]s;
 `
 
-// authG4CensusColumns is the census grant count: 43 INSERT, 27 UPDATE and
-// 76 SELECT column privileges.
-const authG4CensusColumns = 146
+// authG4CensusColumns is the census grant count: 75 INSERT, 34 UPDATE and
+// 94 SELECT column privileges (146 before the v0.9.22 amendment).
+const authG4CensusColumns = 203
 
 // G4 fixture credentials and rows (test-only). Every session below is an
 // all-scopes local_user session of u-1 in t-active/w-1 whose CSRF secret is

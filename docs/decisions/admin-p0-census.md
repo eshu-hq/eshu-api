@@ -1178,7 +1178,13 @@ telemetry, and counts as migrated only after the ops-qa live proof.
   above it, limit 1 and 501, kind and instance, instance alone and
   padded, hosted-sensitive and insensitive records, a scope, a
   kind-mismatched row, a missing instance row, and bad JSON. An
-  acknowledgement written on the primary shows on the next read.
+  acknowledgement written on the primary shows on the next read. At
+  coreserve v0.9.22 (bounded pagination) the goldens were re-recorded:
+  both lanes add the pagination envelope and refuse limit 501 with 400
+  before any query (it was a clamp on collector failures and a 500 on
+  acknowledgements); the acknowledgement read probes limit+1 rows, so
+  "limited above it" moved to two below the record count and a new
+  fifteenth case pins the limit+1 read reaching the not-current record.
 - **Security checklist** — the #322 manifest covers this read:
   `reason`, `actor_class`, `correlation_id`, `scope_id`, `work_item_id`,
   and the raw class reach the response body only; `actor_id_hash` and

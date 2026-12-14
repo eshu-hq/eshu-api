@@ -258,10 +258,13 @@ Known divergences (disclosed, not hidden):
   interpolates the shared `schema.EvidenceBoundaries` helper and has
   no line-verbatim port without a core import, so its fragment never
   lands (see `eshu-hq/eshu-api#74`).
-- The served admission-decisions entry omits the core 501
-  `UnsupportedCapability` response: that `$ref` target has no
-  definition in the pinned core tree, so porting the line would dangle
-  the served document (`TestSpec_LocalRefsResolve` fails closed).
+- The served admission-decisions entry omitted the core 501
+  `UnsupportedCapability` response through coreserve v0.9.20: that
+  `$ref` target had no definition in the pinned core tree, so porting
+  the line would have dangled the served document
+  (`TestSpec_LocalRefsResolve` fails closed). At the v0.9.22 sync core
+  refs the defined `NotImplemented` response instead, so the entry now
+  serves the 501 (`TestSpec_D4DisclosedOmissions`).
 - The four slash-skip literals (`documentation/findings/count`,
   `documentation/findings/inventory`, `repositories/by-language`,
   `repositories/language-inventory`) skip the duplicate slash

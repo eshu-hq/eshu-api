@@ -195,6 +195,22 @@ func treeEntryCount(t *testing.T, body string) int {
 	return len(decoded.Entries)
 }
 
+// treePageTotal decodes the tree page's pagination total and its
+// accuracy class.
+func treePageTotal(t *testing.T, body string) (int, string) {
+	t.Helper()
+	var decoded struct {
+		Pagination struct {
+			TotalCount int    `json:"total_count"`
+			Accuracy   string `json:"total_count_accuracy"`
+		} `json:"pagination"`
+	}
+	if err := json.Unmarshal([]byte(body), &decoded); err != nil {
+		t.Fatalf("tree body is not JSON: %v: %.300q", err, body)
+	}
+	return decoded.Pagination.TotalCount, decoded.Pagination.Accuracy
+}
+
 // TestRepositoriesTreeCapBoundary proves the 50,000-file
 // cap-after-filter over the dedicated cap seed in parity
 // across all three legs (standalone, ON, OFF-forward): the
@@ -228,18 +244,26 @@ func TestRepositoriesTreeCapBoundary(t *testing.T) {
 		{"standalone", standalone},
 		{"on", handler},
 	}
+	// Core v0.9.22 pages the tree (default 200, max 1000 entries per
+	// page) on top of the 50,000-file source cap, so every case reads
+	// the max page and the cap shows in the pagination block: a
+	// source-capped read (truncated at the cap, including the indexed
+	// ref fast path) reports a lower-bound total, while a filtered read
+	// whose matching set fits the cap reports its exact total.
 	for _, tc := range []struct {
 		target      string
 		status      int
 		entries     int
 		truncated   bool
+		total       int
+		accuracy    string
 		description string
 	}{
-		{"/api/v0/repositories/repo-huge/tree", http.StatusOK, 1, true, "unfiltered truncates at the cap"},
-		{"/api/v0/repositories/repo-huge/tree?recursive=true", http.StatusOK, 50001, true, "unfiltered recursive truncates file rows at the cap"},
-		{"/api/v0/repositories/repo-huge/tree?language=python", http.StatusOK, 1, false, "filtered matching set stays under the cap"},
-		{"/api/v0/repositories/repo-huge/tree?language=go&recursive=true", http.StatusOK, 50001, false, "filtered go set fills but never exceeds the cap"},
-		{"/api/v0/repositories/repo-huge/tree?ref=" + url.QueryEscape(repositoriesContentHugeSHA), http.StatusOK, 1, true, "indexed ref fast path"},
+		{"/api/v0/repositories/repo-huge/tree?limit=1000", http.StatusOK, 1, true, 1, "lower_bound", "unfiltered truncates at the cap"},
+		{"/api/v0/repositories/repo-huge/tree?recursive=true&limit=1000", http.StatusOK, 1000, true, 50001, "lower_bound", "unfiltered recursive truncates file rows at the cap"},
+		{"/api/v0/repositories/repo-huge/tree?language=python&limit=1000", http.StatusOK, 1, false, 1, "exact", "filtered matching set stays under the cap"},
+		{"/api/v0/repositories/repo-huge/tree?language=go&recursive=true&limit=1000", http.StatusOK, 1000, true, 50001, "exact", "filtered go set fills but never exceeds the cap"},
+		{"/api/v0/repositories/repo-huge/tree?limit=1000&ref=" + url.QueryEscape(repositoriesContentHugeSHA), http.StatusOK, 1, true, 1, "lower_bound", "indexed ref fast path"},
 	} {
 		recs := make([]*httptest.ResponseRecorder, len(legs))
 		for i := range legs {
@@ -252,6 +276,9 @@ func TestRepositoriesTreeCapBoundary(t *testing.T) {
 			}
 			if strings.Contains(rec.Body.String(), `"truncated":true`) == !tc.truncated {
 				t.Fatalf("%s %s truncation flag wrong: %.120q", legs[i].name, tc.description, rec.Body.String()[:min(120, len(rec.Body.String()))])
+			}
+			if total, accuracy := treePageTotal(t, rec.Body.String()); total != tc.total || accuracy != tc.accuracy {
+				t.Fatalf("%s %s pagination total = %d (%s), want %d (%s)", legs[i].name, tc.description, total, accuracy, tc.total, tc.accuracy)
 			}
 			recs[i] = rec
 		}

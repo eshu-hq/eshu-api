@@ -13,7 +13,7 @@ import (
 )
 
 // TestFixture_AuthG5bDifferential drives every credential class on every
-// G5b spelling (the ten routes and the slash twins their loops register)
+// G5b spelling (the eleven routes and the slash twins their loops register)
 // through the dest boot and the owner-backed reference mux, each on its
 // own identically seeded database in the same order, and requires
 // identical status, observable headers, normalized body, governance audit

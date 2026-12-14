@@ -21,6 +21,7 @@ const Quality = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "check": {"type": "string", "enum": ["complexity", "function_length", "argument_count", "refactoring_candidates"], "default": "refactoring_candidates"},
                   "repo_id": {"type": "string", "description": "Optional repository selector"},
@@ -47,23 +48,31 @@ const Quality = `
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "description": "Function quality inspection page emitted by handleCodeQualityInspection.",
                   "properties": {
-                    "check": {"type": "string"},
-                    "repo_id": {"type": "string"},
-                    "language": {"type": "string"},
-                    "limit": {"type": "integer"},
-                    "offset": {"type": "integer"},
-                    "truncated": {"type": "boolean"},
-                    "thresholds": {"type": "object", "additionalProperties": true},
-                    "results": {"type": "array", "items": {"type": "object", "additionalProperties": true}},
-                    "recommended_next_calls": {"type": "array", "items": {"type": "object", "additionalProperties": true}}
+                    "count": {"type": "integer", "description": "Rows returned on this page."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
+                    "source": {"type": "string", "description": "Read source (\"graph\") reported by handleCodeQualityInspection."},
+                    "source_backend": {"type": "string", "description": "Backend that served the inspection (\"graph\"), per handleCodeQualityInspection."},
+                    "check": {"type": "string", "description": "Quality check echoed by handleCodeQualityInspection."},
+                    "repo_id": {"type": "string", "description": "Repository selector echoed by handleCodeQualityInspection."},
+                    "language": {"type": "string", "description": "Language filter echoed by handleCodeQualityInspection."},
+                    "limit": {"type": "integer", "description": "Page bound echoed by handleCodeQualityInspection."},
+                    "offset": {"type": "integer", "description": "Page offset echoed by handleCodeQualityInspection."},
+                    "truncated": {"type": "boolean", "description": "True when more rows exist past this page, per handleCodeQualityInspection."},
+                    "result_key": {"type": "string", "description": "Row identity key (\"entity_id\") reported by handleCodeQualityInspection."},
+                    "thresholds": {"type": "object", "description": "Effective thresholds keyed by threshold name, per handleCodeQualityInspection.", "additionalProperties": true},
+                    "results": {"type": "array", "description": "Quality rows (content-index rows plus per-row quality facts) returned by handleCodeQualityInspection.", "items": {"type": "object", "description": "One quality row (open map). Owner: handleCodeQualityInspection.", "additionalProperties": true}},
+                    "recommended_next_calls": {"type": "array", "description": "Follow-up get_file_lines calls from quality.NextCalls, one per result row.", "items": {"type": "object", "additionalProperties": true, "description": "One follow-up call (quality.NextCalls): tool get_file_lines with repo_id, relative_path, start_line, and end_line."}}
                   }
                 }
               }
             }
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"$ref": "#/components/responses/NotImplemented"}
         }
       }
     },

@@ -33,6 +33,16 @@ import (
 //     relationship_kind, candidate_repository_ids) and the
 //     package_ids and relationship_kinds array filters are JSONB
 //     path reads, so the payload column is the only grant they need.
+//   - Vulnerability-hint read (package/registry/vulnerability_hints_store.go,
+//     listPackageVulnerabilityHintsQuery, core #12729, added at the
+//     coreserve v0.9.22 sync; one statement per non-empty packages
+//     page): fact_records (fact_id, fact_kind, schema_version,
+//     payload, scope_id, generation_id, is_tombstone) joined to
+//     ingestion_scopes (scope_id, active_generation_id) and
+//     scope_generations (scope_id, generation_id, status). The hint
+//     fields and the per-package match are JSONB reads of payload. It
+//     reads only columns the correlation read already needs, so it
+//     adds no grant row.
 //   - Collector readiness (collector_list_readiness_postgres.go,
 //     collectorConfiguredQuery, behind the four package
 //     registry reads that gate a list on a configured collector:

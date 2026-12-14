@@ -94,7 +94,8 @@ const ServiceStory = `
                       "source_paths": {"type": "array", "description": "Graph-only. Distinct endpoint source paths. Owner: repository/api_surface.go buildGraphAPISurface.", "items": {"type": "string"}},
                       "spec_paths": {"type": "array", "description": "Distinct API spec relative paths. Owner: service/query_enrichment_rows.go buildServiceAPISurface.", "items": {"type": "string"}},
                       "detail_limit": {"type": "integer", "description": "Graph-only. Row bound the endpoint detail read ran under. Owner: repository/api_surface.go buildGraphAPISurface."},
-                      "detail_truncated": {"type": "boolean", "description": "Graph-only. True when the endpoint rows were cut at the detail bound. Owner: repository/api_surface.go buildGraphAPISurface."}
+                      "detail_truncated": {"type": "boolean", "description": "Graph-only. True when the endpoint rows were cut at the detail bound. Owner: repository/api_surface.go buildGraphAPISurface."},
+                      "lists_truncated": {"type": "boolean", "description": "Present and true when hostnames, docs_routes, spec_paths, spec_versions or api_versions was cut to the service story item limit; spec_count and the other counts keep the totals, and result_limits.truncated is true. Owner: querycontract.CapAPISurfaceLists via service/story_dossier.go buildServiceDossierAPISurface."}
                     }, "required": ["endpoint_count", "method_count", "spec_count", "endpoints", "truncated"]},
                     "evidence_detail": {"type": "string", "enum": ["full", "handles"], "description": "The evidence_detail the response was shaped with."},
                     "evidence_detail_drilldown": {"type": "object", "additionalProperties": true, "description": "Present only under handles when a family was reduced: how to fetch the full rows."},
@@ -354,7 +355,8 @@ const ServiceStory = `
                       "repo_slug": {"type": "string", "description": "Repository slug from the graph read; present only when the graph resolved the repository."},
                       "has_remote": {"type": "boolean", "description": "Whether the graph-resolved repository carries a remote URL."},
                       "local_path_present": {"type": "boolean", "description": "Whether the graph-resolved repository carries a local path."},
-                      "api_spec_paths": {"type": "array", "items": {"type": "string"}, "description": "Sorted API spec relative paths; present only when at least one spec was observed."}
+                      "api_spec_paths": {"type": "array", "items": {"type": "string"}, "description": "Sorted API spec relative paths, capped at the service story item limit; api_spec_count carries the total. Present only when at least one spec was observed."},
+                      "api_spec_paths_truncated": {"type": "boolean", "description": "Present and true when api_spec_paths was cut to the service story item limit; result_limits.truncated is then true. Owner: service/story_overview.go buildServiceDocumentationOverview."}
                     }},
                     "support_overview": {"type": "object", "description": "Dependency/dependent/consumer counts plus the paged downstream-consumer drilldown: when a downstream read bound fired, consumer_list_tool (list_service_downstream_consumers) and consumer_list_path return the keyset-ordered consumer set past the dossier read bound (itself a bounded scan; the list reports lower_bound true only when a bound fired). Owner: service/story_overview.go buildServiceSupportOverviewWithContext; every key is sparse except the base counts.", "properties": {
                       "dependency_count": {"type": "integer", "description": "Repository-level dependency rows for the resolved repository. Owner: service/story_overview.go buildServiceSupportOverviewWithContext."},
@@ -398,6 +400,30 @@ const ServiceStory = `
                       "truncated": {"type": "boolean", "description": "True when more bound, granted live objects exist than limit."},
                       "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its object bound."}
                     }, "required": ["status", "source", "objects", "count", "limit", "truncated", "binding_truncated"]},
+                    "observability": {"type": "object", "description": "Optional bounded observability context bound to the service's repository (assets.ObservabilityEnricher over observability_assets_current and #12236 observability topology edges), filtered by the caller's grant. Present when observability assets or OBSERVED_CALLS edges are bound or the read failed; a failed read keeps the story.", "properties": {
+                      "status": {"type": "string", "enum": ["attached", "no_binding", "not_granted", "unavailable", "read_failed"], "description": "Enrichment status emitted as assets.EnrichmentSectionStatus."},
+                      "source": {"type": "string", "description": "Read model the assets come from, observability_assets_current."},
+                      "dashboards": {"type": "array", "description": "Bound dashboards in fleet browse order, at most limit.", "items": {"type": "object", "description": "One observability dashboard row (assets.AssetRow).", "additionalProperties": true}},
+                      "alert_rules": {"type": "array", "description": "Bound alert rules and active alerts in fleet browse order, at most limit.", "items": {"type": "object", "description": "One observability rule or active alert row (assets.AssetRow).", "additionalProperties": true}},
+                      "firing_alert_count": {"type": "integer", "description": "Count of active firing alerts across the returned rules."},
+                      "observed_calls": {"type": "array", "description": "Bounded OBSERVED_CALLS edges linked to the service's workloads or repository.", "items": {"type": "object", "description": "One runtime service call edge (assets.ObservedCall).", "additionalProperties": true}},
+                      "count": {"type": "integer", "description": "Total attached items across dashboards, alert_rules, and observed_calls."},
+                      "limit": {"type": "integer", "description": "Asset bound for the section."},
+                      "truncated": {"type": "boolean", "description": "True when more bound, granted items exist than limit."},
+                      "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its asset bound."}
+                    }, "required": ["status", "source", "dashboards", "alert_rules", "firing_alert_count", "observed_calls", "count", "limit", "truncated", "binding_truncated"]},
+                    "incidents": {"type": "object", "description": "Optional bounded PagerDuty and incident context bound to the service's repository (incident.FleetEnricher over pagerduty_entities_current, incidents_current, and #12236 PagerDuty topology edges), filtered by the caller's grant. On-call responders expose display names and user IDs only. Present when bound or the read failed; a failed read keeps the story.", "properties": {
+                      "status": {"type": "string", "enum": ["attached", "no_binding", "not_granted", "unavailable", "read_failed"], "description": "Enrichment status emitted as incident.FleetEnrichmentStatus."},
+                      "source": {"type": "string", "description": "Read models the items come from, pagerduty_entities_current,incidents_current."},
+                      "services": {"type": "array", "description": "Bound PagerDuty technical and business services.", "items": {"type": "object", "description": "One projected PagerDuty service row (incident.FleetPagerDutyServiceRow).", "additionalProperties": true}},
+                      "escalation_policies": {"type": "array", "description": "Bound PagerDuty escalation policies.", "items": {"type": "object", "description": "One projected escalation policy row (incident.FleetEscalationPolicyRow).", "additionalProperties": true}},
+                      "current_on_calls": {"type": "array", "description": "Bound sanitized on-call schedules (display names and user IDs only).", "items": {"type": "object", "description": "One sanitized on-call schedule row (incident.FleetOnCallScheduleRow).", "additionalProperties": true}},
+                      "recent_incidents": {"type": "array", "description": "Recent incidents affecting the bound PagerDuty services or escalation policies.", "items": {"type": "object", "description": "One current-state incident row (incident.FleetIncidentRow).", "additionalProperties": true}},
+                      "count": {"type": "integer", "description": "Total attached items across services, escalation_policies, current_on_calls, and recent_incidents."},
+                      "limit": {"type": "integer", "description": "Per-list item bound for the section."},
+                      "truncated": {"type": "boolean", "description": "True when any bound list exceeded limit."},
+                      "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its entity bound."}
+                    }, "required": ["status", "source", "services", "escalation_policies", "current_on_calls", "recent_incidents", "count", "limit", "truncated", "binding_truncated"]},
                     "evidence_boundaries": ` + schema.EvidenceBoundaries + `
                   }
                 }

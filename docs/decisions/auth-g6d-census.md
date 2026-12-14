@@ -141,19 +141,19 @@ under the role.
 ## Grants (census-derived, fixture-proven)
 
 Role `eshu_api_authlib_provider_probe`, column level only, no table-level
-privilege, no INSERT, no DELETE, member of no role. 14 column privileges:
-12 SELECT, 2 UPDATE. The single record is `authG6dProviderProbeGrants`
+privilege, no INSERT, no DELETE, member of no role. 16 column privileges:
+14 SELECT, 2 UPDATE (14 before coreserve v0.9.22). The single record is `authG6dProviderProbeGrants`
 (`cmd/eshu-api/auth_g6d_fixture_db_test.go`).
 
 | Table | SELECT | UPDATE |
 | --- | --- | --- |
-| `identity_provider_configs` | `provider_config_id, tenant_id, provider_kind, status, active_revision_id, created_at, updated_at, tombstoned_at` | `status, updated_at` (the status flip; also what the `FOR UPDATE` lock needs) |
+| `identity_provider_configs` | `provider_config_id, tenant_id, provider_kind, status, active_revision_id, created_at, updated_at, tombstoned_at, display_label, brand_preset` | `status, updated_at` (the status flip; also what the `FOR UPDATE` lock needs) |
 | `identity_provider_config_revisions` | `provider_config_id, revision_id, sealed_secret, configuration` | none |
 
 Nothing on `governance_audit_events` (the audit pool's role appends),
 `browser_sessions`, `tenants`, the identity, credential, MFA, token or
 bootstrap tables. `TestFixture_AuthG6dNegativeGrants` pins exactly those
-14 privileges, reads every census SELECT column (`sealed_secret`
+16 privileges, reads every census SELECT column (`sealed_secret`
 included), runs the four library statements, and gets `42501` on every
 read of the hash, handle and dedup columns, the four trimmed revision
 columns (`status`, `created_at`, `activated_at`, `superseded_at`),
@@ -163,6 +163,18 @@ Sibling roles prove the load-bearing grants: without
 `SELECT (sealed_secret)` the material read is refused, without
 `SELECT (configuration)` the material read is refused, and without
 `UPDATE (status)` the status flip is refused.
+
+### Amended at coreserve v0.9.22 (core #12774 provider branding)
+
+The enable login-readiness detail read (`selectProviderConfigDetailQuery`)
+and the enable row lock (`selectProviderConfigForUpdateQuery`) now also
+select `display_label` and `brand_preset` (core migration 499), so the
+role gains `SELECT (display_label, brand_preset)` on
+`identity_provider_configs`; probed on PostgreSQL 18 against the pinned
+SQL (42501 without it). Before the change the G6d lane failed every seed
+create. **Grant before deploy (ops-qa):** `GRANT SELECT (display_label,
+brand_preset) ON identity_provider_configs TO
+eshu_api_authlib_provider_probe`.
 
 ### Deviations from the ruling's literal lists
 

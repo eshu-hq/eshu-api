@@ -18,7 +18,7 @@ import (
 // owner-backed reference mux, each on its own identically seeded database
 // in the same order, then the edge cases (g6bEdgeCases: cross tenant,
 // duplicate key, kind mismatch, unknown and no-op revert, and the
-// existing-id 500 finding), and requires identical status, observable
+// existing-id conflict), and requires identical status, observable
 // headers, normalized body, governance audit rows, and table state after
 // every request. Every route must have answered 2xx on the dest at least
 // once, so a harness that denies everything cannot pass. The dest core

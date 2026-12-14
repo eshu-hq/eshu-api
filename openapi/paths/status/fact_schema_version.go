@@ -21,6 +21,12 @@ const FactSchemaVersion = `
             "in": "query",
             "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 200},
             "description": "Maximum number of fact-kind rows to return."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "default": 0},
+            "description": "Zero-based fact-kind offset for paging."
           }
         ],
         "responses": {
@@ -31,22 +37,27 @@ const FactSchemaVersion = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "schema_version": {"type": "string"},
-                    "status": {"type": "string", "enum": ["available"]},
+                    "schema_version": {"type": "string", "description": "Registry schema version served by the fact-schema-version handler."},
+                    "status": {"type": "string", "enum": ["available"], "description": "Registry availability; the registry is static so it always reads available."},
                     "fact_schema_versions": {
                       "type": "array",
+                      "description": "One entry per core fact kind in the in-binary registry from go/internal/facts.",
                       "items": {
                         "type": "object",
+                        "description": "One core fact kind entry. Owner: in-binary registry go/internal/facts.",
                         "properties": {
-                          "fact_kind": {"type": "string"},
-                          "schema_version": {"type": "string"}
+                          "fact_kind": {"type": "string", "description": "Core fact kind, for example terraform_state_resource."},
+                          "schema_version": {"type": "string", "description": "Schema version the current binary supports for the fact kind."}
                         }
                       }
                     },
-                    "count": {"type": "integer"},
-                    "total_count": {"type": "integer"},
-                    "limit": {"type": "integer"},
-                    "truncated": {"type": "boolean"}
+                    "count": {"type": "integer", "description": "Fact-kind rows in this page."},
+                    "total_count": {"type": "integer", "description": "Fact-kind rows in the registry."},
+                    "limit": {"type": "integer", "description": "Applied page limit."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when rows were left out past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query/fact_schema_version.go via pagination.OffsetExact."}
                   }
                 }
               }
@@ -87,12 +98,12 @@ const FactSchemaVersion = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "schema_version": {"type": "string"},
-                    "status": {"type": "string", "enum": ["available"]},
-                    "fact_kind": {"type": "string"},
-                    "supported_version": {"type": "string"},
-                    "candidate": {"type": "string"},
-                    "compatibility": {"type": "string", "enum": ["supported", "unsupported_major", "unsupported_minor", "unknown_kind"]}
+                    "schema_version": {"type": "string", "description": "Registry schema version served by the fact-schema-version handler."},
+                    "status": {"type": "string", "enum": ["available"], "description": "Registry availability; the registry is static so it always reads available."},
+                    "fact_kind": {"type": "string", "description": "Core fact kind from the path parameter."},
+                    "supported_version": {"type": "string", "description": "Supported schema version for the fact kind from the in-binary registry."},
+                    "candidate": {"type": "string", "description": "Candidate version echoed back; empty when no candidate was supplied."},
+                    "compatibility": {"type": "string", "enum": ["supported", "unsupported_major", "unsupported_minor", "unknown_kind"], "description": "Classification of the candidate against the supported version."}
                   }
                 }
               }

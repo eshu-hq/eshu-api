@@ -49,7 +49,10 @@ const authG6cProviderReadRole = "eshu_api_authlib_provider_read"
 // (core: internal/storage/postgres/identity_provider_config_reads.go
 // selectProviderConfigsQuery, selectProviderConfigDetailQuery,
 // selectProviderConfigRevisionsQuery; docs/decisions/auth-g6c-census.md).
-// The two provider-config lines are the ruling's section 2 list verbatim.
+// The two provider-config lines are the ruling's section 2 list verbatim,
+// plus display_label and brand_preset on identity_provider_configs, which
+// the list and detail reads select since coreserve v0.9.22 (core #12774,
+// migration 499).
 // The tenants line is the one recorded deviation: the list route's
 // env-only SAML synthesis runs selectActiveSAMLProviderConfigQuery
 // (core: internal/storage/postgres/identity_saml_sql.go), which joins
@@ -57,7 +60,7 @@ const authG6cProviderReadRole = "eshu_api_authlib_provider_read"
 // anywhere; nothing on governance_audit_events. %[1]s is the role.
 const authG6cProviderReadGrants = `
 GRANT SELECT (provider_config_id, tenant_id, provider_kind, status, active_revision_id, created_at, updated_at,
-  tombstoned_at) ON identity_provider_configs TO %[1]s;
+  tombstoned_at, display_label, brand_preset) ON identity_provider_configs TO %[1]s;
 GRANT SELECT (provider_config_id, revision_id, status, sealed_secret, configuration, created_at, activated_at,
   superseded_at) ON identity_provider_config_revisions TO %[1]s;
 GRANT SELECT (tenant_id, status, tombstoned_at) ON tenants TO %[1]s;

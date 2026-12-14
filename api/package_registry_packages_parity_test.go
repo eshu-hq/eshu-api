@@ -206,24 +206,43 @@ var packageRegistryPackagesEmpty = []packageRegistryParityInput{
 func TestPackageRegistryPackagesParity(t *testing.T) {
 	t.Parallel()
 	graph := newPackageRegistryPackagesGraph(packageRegistryPackagesCorpus(), packageRegistryPackagesVersions)
-	world := newPackageRegistryPGWorld(packageRegistryCollectorKind)
+	world := newPackageRegistryPackagesHintWorld()
 	library, _ := packageRegistryPackagesLibrary(t, world, graph)
 	inputs := append(append([]packageRegistryParityInput(nil), packageRegistryPackagesNonEmpty...), packageRegistryPackagesInvalid...)
 	runPackageRegistryDualDifferentialOver(t, "package-registry-packages", inputs, library)
 	if probes := world.collectorProbes(); len(probes) != 0 {
 		t.Errorf("readiness probes = %q, want none: a non-empty page and a 400 never probe", probes)
 	}
-	if stmts := world.statements(); len(stmts) != 0 {
-		t.Errorf("Postgres statements = %q, want none: these rows read only the graph", stmts)
+	// Since core #12729 a non-empty page reads its packages'
+	// vulnerability hints from Postgres; that read is the only
+	// statement these rows may issue, and the non-empty rows must
+	// issue it.
+	stmts := world.statements()
+	if len(stmts) == 0 {
+		t.Error("Postgres statements = none, want the per-page vulnerability-hint reads")
+	}
+	for _, stmt := range stmts {
+		if !strings.Contains(stmt, packageRegistryHintQueryFragment) {
+			t.Errorf("Postgres statement %.120q, want only vulnerability-hint reads: these rows read rows from the graph", stmt)
+		}
 	}
 
 	rec := servePackageRegistryIdentical(library, packageRegistryPackagesTarget+"?ecosystem=npm&limit=2", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("seeded packages = %d %q, want the handler 200", rec.Code, rec.Body.String())
 	}
+	// The pinned library reads limit+1 rows and reports truncation only
+	// when the lookahead row is a real package. Here the lookahead is
+	// the uid-less orphan (an identity issue), so the page answers
+	// truncated=false with the issue filed; the next leg pins the
+	// truncated=true shape where the lookahead is a package.
 	packageRegistryAssertBody(t, "seeded packages", rec.Body.String(),
-		`"count":2`, `"limit":2`, `"truncated":true`, `"package_id":"pkg:npm/@acme/core"`, `"package_id":"pkg:npm/left-pad"`,
-		`"version_count":0`, `"readiness_state":"ready_with_results"`)
+		`"count":2`, `"limit":2`, `"truncated":false`, `"package_id":"pkg:npm/@acme/core"`, `"package_id":"pkg:npm/left-pad"`,
+		`"reason":"package_id_missing"`,
+		`"version_count":0`, `"readiness_state":"ready_with_results"`, `"advisory_id":"GHSA-lp-0001"`)
+	rec = servePackageRegistryIdentical(library, packageRegistryPackagesTarget+"?ecosystem=pypi&limit=1", "")
+	packageRegistryAssertBody(t, "truncated packages", rec.Body.String(),
+		`"count":1`, `"limit":1`, `"truncated":true`, `"package_id":"pkg:pypi/flask"`, `"next_cursor":"`)
 	rec = servePackageRegistryIdentical(library, packageRegistryPackagesTarget+"?ecosystem=npm&limit=6", "")
 	packageRegistryAssertBody(t, "identity issue", rec.Body.String(),
 		`"reason":"package_id_missing"`, `"truncated":false`, `"version_count":12`)
@@ -298,10 +317,14 @@ func TestPackageRegistryPackagesParityEmptyPageReadiness(t *testing.T) {
 func TestPackageRegistryPackagesDispatchesEveryGraphStatement(t *testing.T) {
 	t.Parallel()
 	graph := newPackageRegistryPackagesGraph(packageRegistryPackagesCorpus(), packageRegistryPackagesVersions)
-	library, _ := packageRegistryPackagesLibrary(t, newPackageRegistryPGWorld(), graph)
+	world := newPackageRegistryPGWorld()
+	library, _ := packageRegistryPackagesLibrary(t, world, graph)
 	rec := servePackageRegistryIdentical(library, packageRegistryPackagesTarget+"?ecosystem=pypi&limit=5", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("packages = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	if reads := world.hintReadIDs(); len(reads) != 1 {
+		t.Errorf("hint reads = %q, want one per non-empty page", reads)
 	}
 	stmts := graph.statements()
 	if len(stmts) != 2 || !strings.Contains(stmts[0], packageRegistryPackagesRowsFragment) || !strings.Contains(stmts[1], packageRegistryPackagesCountsFragment) {

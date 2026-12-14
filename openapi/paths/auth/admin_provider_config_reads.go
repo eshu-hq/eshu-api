@@ -14,8 +14,8 @@ package auth
 //
 // Provenance: each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/auth/admin_provider_configs.go
-// at commit 99381691b1ac49254e813e5a013cfb654d432491 (sha256
-// afa45de81720f466b8b9f66949605564be21e9efa8ddb8c62e71600b127824ef).
+// at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
+// b5944a34415f19b453a9ffe1b622f97f42b4c0c3dfe0b22790f3d5b54f17b550).
 // Core ships reads and mutations in one file, so no whole-file
 // byte-identical port can serve reads only; this subset keeps the
 // line-verbatim property instead, gated by scripts/check-parity.sh.
@@ -29,6 +29,10 @@ const AdminProviderConfigReads = `
         "description": "All-scopes admin route. Merges DB-backed provider configs with env/file-registered providers (env-file authoritative): a DB row whose provider_config_id matches an env-registered provider is returned with shadowed_by_environment=true and its sealed secret is never consulted for login. Never returns a secret — only has_secret, secret_fingerprint, and key_id.",
         "operationId": "listAdminProviderConfigs",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum provider configs to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based offset for paging."}
+        ],
         "responses": {
           "200": {
             "description": "The tenant's provider configs.",
@@ -36,17 +40,26 @@ const AdminProviderConfigReads = `
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "description": "Tenant provider configs page emitted by the provider config list handler (DB-backed configs merged with env/file-registered providers).",
                   "properties": {
                     "provider_configs": {
                       "type": "array",
+                      "description": "Provider config detail rows (providerConfigDetailJSON): never carry a secret, only has_secret, secret_fingerprint, and key_id.",
                       "items": {"$ref": "#/components/schemas/AdminProviderConfig"}
                     },
-                    "truncated": {"type": "boolean"}
-                  }
+                    "count": {"type": "integer", "description": "Provider configs returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more provider configs exist past offset+count, per the provider config list handler."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the provider config list handler."}
+                  },
+                  "required": ["provider_configs", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -55,7 +68,7 @@ const AdminProviderConfigReads = `
       "post": {
         "tags": ["auth"],
         "summary": "Create a DB-backed identity provider config",
-        "description": "All-scopes admin route that creates a new draft provider config with one active revision carrying the sealed secret. client_secret (oidc) or sp_private_key/sp_certificate (saml) are write-only: never echoed back, never logged. The provider cannot be enabled until it passes a test-connection call. Emits a governance audit event.",
+        "description": "All-scopes admin route that creates a new draft provider config with one active revision carrying the sealed secret. client_secret (oidc) or sp_private_key/sp_certificate (saml) are write-only: never echoed back, never logged. The provider cannot be enabled until it passes a test-connection call. Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "createAdminProviderConfig",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -110,7 +123,7 @@ const AdminProviderConfigReads = `
       "post": {
         "tags": ["auth"],
         "summary": "Update an identity provider config, creating a new active revision",
-        "description": "All-scopes admin route. Every change creates a new audited revision superseding the current one. The full secret must be resupplied on every update — write-only secrets are never carried forward automatically (the AAD binds each sealed envelope to its own revision id specifically to prevent that). Emits a governance audit event.",
+        "description": "All-scopes admin route. Every change creates a new audited revision superseding the current one. The full secret must be resupplied on every update — write-only secrets are never carried forward automatically (the AAD binds each sealed envelope to its own revision id specifically to prevent that). Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "updateAdminProviderConfig",
         "x-scoped-token-support": true,
         "parameters": [{"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}}],
@@ -146,7 +159,11 @@ const AdminProviderConfigReads = `
         "description": "All-scopes admin route. Never returns a secret — only has_secret per revision.",
         "operationId": "listAdminProviderConfigRevisions",
         "x-scoped-token-support": true,
-        "parameters": [{"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "parameters": [
+          {"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum revisions to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based offset for paging."}
+        ],
         "responses": {
           "200": {
             "description": "The provider config's revision history, newest first.",
@@ -154,22 +171,33 @@ const AdminProviderConfigReads = `
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "description": "Provider config revision history (newest first) emitted by the revision list handler.",
                   "properties": {
                     "revisions": {
                       "type": "array",
+                      "description": "Revision rows projected by the revision list handler.",
                       "items": {
                         "type": "object",
+                        "description": "One revision row: id, status, secret presence, and lifecycle timestamps.",
                         "properties": {
-                          "revision_id": {"type": "string"},
-                          "status": {"type": "string"},
-                          "has_secret": {"type": "boolean"},
-                          "created_at": {"type": "string", "format": "date-time"},
-                          "activated_at": {"type": "string", "format": "date-time"},
-                          "superseded_at": {"type": "string", "format": "date-time"}
-                        }
+                          "revision_id": {"type": "string", "description": "Revision id projected by the revision list handler."},
+                          "status": {"type": "string", "description": "Revision status projected by the revision list handler."},
+                          "has_secret": {"type": "boolean", "description": "Whether the revision carries a sealed secret, per the revision list handler."},
+                          "created_at": {"type": "string", "format": "date-time", "description": "When the revision was created, per the revision list handler."},
+                          "activated_at": {"type": "string", "format": "date-time", "description": "When the revision activated, per the revision list handler; absent when never active."},
+                          "superseded_at": {"type": "string", "format": "date-time", "description": "When the revision was superseded, per the revision list handler; absent when never superseded."}
+                        },
+                        "required": ["revision_id", "status", "has_secret", "created_at"]
                       }
-                    }
-                  }
+                    },
+                    "count": {"type": "integer", "description": "Revisions returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more revisions exist past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the revision list handler."}
+                  },
+                  "required": ["revisions", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }

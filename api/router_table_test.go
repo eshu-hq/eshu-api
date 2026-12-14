@@ -100,7 +100,7 @@ var routeTableInlineLiterals = []string{
 func routeTableTables() []any {
 	return []any{
 		iacNativeRoutes, iacResourcesRoutes, adminIdentityRoutes,
-		setupMutationRoutes, providerConfigRoutes, d7Routes,
+		setupMutationRoutes, setupAuthenticatedRoutes, providerConfigRoutes, d7Routes,
 		d8GatedRoutes, d8PublicRoutes, d9Routes, d9GitHubRoutes,
 		d9SAMLRoutes, recoveryRoutes, adminSignInPolicyReadWave,
 		leafbWave, d3Wave, d3TrioWave, d4Wave, storyWave, packetWave,

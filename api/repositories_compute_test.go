@@ -215,6 +215,8 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 		"/api/v0/repositories/",
 		"/api/v0/repositories/by-language",
 		"/api/v0/repositories/by-language/",
+		"/api/v0/repositories/by-language/count",
+		"/api/v0/repositories/by-language/count/",
 		"/api/v0/repositories/language-inventory",
 		"/api/v0/repositories/language-inventory/",
 		"/api/v0/repositories/{repo_id}/freshness",

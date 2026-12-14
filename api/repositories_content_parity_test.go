@@ -53,7 +53,8 @@ var repositoriesByLanguageInputs = []repositoriesParityInput{
 	{"alias terraform", "/api/v0/repositories/by-language?language=terraform", ""},
 	{"javascript single", "/api/v0/repositories/by-language?language=javascript", ""},
 	{"unknown language", "/api/v0/repositories/by-language?language=banana", ""},
-	{"count shape", "/api/v0/repositories/by-language?language=go&limit=0", ""},
+	{"count shape", "/api/v0/repositories/by-language/count?language=go", ""},
+	{"limit zero rejected", "/api/v0/repositories/by-language?language=go&limit=0", ""},
 	{"limit probe", "/api/v0/repositories/by-language?language=go&limit=1", ""},
 	{"offset page", "/api/v0/repositories/by-language?language=go&limit=1&offset=1", ""},
 	{"past end page", "/api/v0/repositories/by-language?language=go&limit=1&offset=9", ""},
@@ -121,14 +122,23 @@ func TestRepositoriesByLanguageParity(t *testing.T) {
 			t.Errorf("by-language terraform body lacks %s: %.500q", want, rec.Body.String())
 		}
 	}
-	rec = serveRepositoriesIdentical(mustRepositoriesContentHandler(t), "/api/v0/repositories/by-language?language=go&limit=0", "")
+	rec = serveRepositoriesIdentical(mustRepositoriesContentHandler(t), "/api/v0/repositories/by-language/count?language=go", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("by-language count = %d %q, want the handler 200", rec.Code, rec.Body.String())
 	}
-	for _, want := range []string{`"repository_count":2`, `"file_count":3`, `"repositories":[]`} {
+	// The count route (core v0.9.22) answers the aggregate only: no
+	// per-repository page rides it.
+	for _, want := range []string{`"repository_count":2`, `"file_count":3`, `"normalized_languages":["go"]`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("by-language count body lacks %s: %.500q", want, rec.Body.String())
 		}
+	}
+	if strings.Contains(rec.Body.String(), `"repositories"`) {
+		t.Errorf("by-language count body carries a repositories page: %.500q", rec.Body.String())
+	}
+	rec = serveRepositoriesIdentical(mustRepositoriesContentHandler(t), "/api/v0/repositories/by-language?language=go&limit=0", "")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "limit must be an integer >= 1") {
+		t.Errorf("by-language limit=0 = %d %q, want the 400 that sends count reads to /by-language/count", rec.Code, rec.Body.String())
 	}
 	rec = serveRepositoriesIdentical(mustRepositoriesContentHandler(t), "/api/v0/repositories/by-language", "")
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "language is required") {
@@ -228,7 +238,7 @@ func TestRepositoriesL3BlankLanguageFakeFidelity(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "LICENSE") {
 		t.Errorf("by-language unknown carries the blank-language file: %.500q", rec.Body.String())
 	}
-	rec = serveRepositoriesIdentical(handler, "/api/v0/repositories/by-language?language=unknown&limit=0", "")
+	rec = serveRepositoriesIdentical(handler, "/api/v0/repositories/by-language/count?language=unknown", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("by-language unknown count = %d %q, want the handler 200", rec.Code, rec.Body.String())
 	}

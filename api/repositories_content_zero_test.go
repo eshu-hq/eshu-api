@@ -260,7 +260,7 @@ func TestRepositoriesL3DeadDBShapes(t *testing.T) {
 		wantMsg string
 	}{
 		{"by-language read", "/api/v0/repositories/by-language?language=go", "repositories by language read failed"},
-		{"by-language count", "/api/v0/repositories/by-language?language=go&limit=0", "repositories by language count failed"},
+		{"by-language count", "/api/v0/repositories/by-language/count?language=go", "repositories by language count failed"},
 		{"inventory", "/api/v0/repositories/language-inventory", "repository language inventory read failed"},
 		{"tree files", "/api/v0/repositories/repo-current/tree", "repository tree file list failed"},
 		{"tree path context", "/api/v0/repositories/repo-current/tree?language=go", "repository tree path context read failed"},
@@ -303,7 +303,7 @@ func TestRepositoriesL3FailureAttribution(t *testing.T) {
 		wantMsg string
 	}{
 		{"by-language read", failSeed("language_rows AS MATERIALIZED"), "/api/v0/repositories/by-language?language=go", "repositories by language read failed"},
-		{"by-language count", failSeed("COUNT(DISTINCT repo_id)"), "/api/v0/repositories/by-language?language=go&limit=0", "repositories by language count failed"},
+		{"by-language count", failSeed("COUNT(DISTINCT repo_id)"), "/api/v0/repositories/by-language/count?language=go", "repositories by language count failed"},
 		{"inventory", failSeed("per_repo AS"), "/api/v0/repositories/language-inventory", "repository language inventory read failed"},
 		{"tree files", failSeed("ORDER BY relative_path"), "/api/v0/repositories/repo-current/tree", "repository tree file list failed"},
 		{"tree path context", failSeed("EXISTS ("), "/api/v0/repositories/repo-current/tree?language=go", "repository tree path context read failed"},

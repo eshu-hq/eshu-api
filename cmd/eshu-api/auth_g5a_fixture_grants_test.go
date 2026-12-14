@@ -20,12 +20,13 @@ import (
 var authG5aGrantLine = regexp.MustCompile(`GRANT (INSERT|UPDATE|SELECT) \(([^)]*)\)\s+ON (\w+) TO`)
 
 // TestFixture_AuthG5aNegativeGrants pins least privilege on the
-// identity_login role. The role holds exactly the 205 census column
+// identity_login role. The role holds exactly the 208 census column
 // privileges (every one live, none extra) and exactly one table-level
 // privilege, the DELETE on identity_local_auth_attempts; every census
 // SELECT column is readable; and every statement outside the census is
-// refused with 42501: SELECT on the bootstrap envelope (sealed_credential,
-// key_id), any write on identity_users, identity_roles,
+// refused with 42501: SELECT on the bootstrap envelope key (key_id), a
+// bootstrap write beyond the consume columns, any write on identity_users,
+// identity_roles,
 // identity_tenant_memberships, identity_membership_roles or
 // identity_invitations, anything on identity_token_metadata, the
 // provider-config tables or governance_audit_events, any other DELETE or
@@ -100,11 +101,16 @@ WHERE x.grantee = $1 ORDER BY 1`, roleOID)
 		t.Errorf("the one table-level DELETE = %v, want allowed", err)
 	}
 	for _, stmt := range []string{
-		// The bootstrap envelope is written (blanked), never read.
-		"SELECT sealed_credential FROM identity_bootstrap_credentials",
+		// The bootstrap envelope is blanked and its key never read. Since
+		// coreserve v0.9.22 the consume statement's non-empty
+		// sealed_credential predicate forces SELECT on sealed_credential (see authG5aIdentityLoginGrants);
+		// key_id, the hashes, and the rename columns stay out.
 		"SELECT key_id FROM identity_bootstrap_credentials",
+		"SELECT username_hash FROM identity_bootstrap_credentials",
 		"SELECT * FROM identity_bootstrap_credentials",
 		"UPDATE identity_bootstrap_credentials SET key_id = 'x'",
+		"UPDATE identity_bootstrap_credentials SET subject_id_hash = 'x'",
+		"UPDATE identity_bootstrap_credentials SET username_hash = 'x'",
 		"SELECT password_parameters_hash FROM identity_local_credentials",
 		// No write on the identity, role, membership, or invitation tables.
 		"UPDATE identity_users SET status = 'disabled'",

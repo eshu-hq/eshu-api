@@ -10,6 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -43,20 +46,50 @@ func g6bDenied(t *testing.T, db *sql.DB, stmt string, args ...any) {
 }
 
 // g6bInsertConfig is the pinned create statement
-// (core storage/postgres/identity_provider_config_writes_sql.go:17-39),
-// verbatim, so the arbiter privilege rule is proved on the library's own
-// SQL text.
+// (core storage/postgres/identity_provider_config_writes_sql.go
+// insertProviderConfigQuery), verbatim (TestAuthG6bInsertConfigMatchesPinnedModule),
+// so the arbiter privilege checks run the library's own SQL text.
 const g6bInsertConfig = `
 INSERT INTO identity_provider_configs (
-    provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash, metadata_url_hash,
-    entity_id_hash, client_id_hash, credential_handle, active_revision_id, duplicate_of_provider_config_id,
-    created_at, updated_at, tombstoned_at
-) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, $8, NULL, NULL, NULL, $9, $9, NULL)
-ON CONFLICT (tenant_id, provider_kind, provider_key_hash)
-    WHERE tombstoned_at IS NULL
-    DO NOTHING
+    provider_config_id,
+    tenant_id,
+    provider_kind,
+    provider_key_hash,
+    status,
+    issuer_hash,
+    metadata_url_hash,
+    entity_id_hash,
+    client_id_hash,
+    credential_handle,
+    active_revision_id,
+    duplicate_of_provider_config_id,
+    created_at,
+    updated_at,
+    tombstoned_at,
+    display_label,
+    brand_preset
+) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, $8, NULL, NULL, NULL, $9, $9, NULL, $10, $11)
+ON CONFLICT DO NOTHING
 RETURNING provider_config_id
 `
+
+// TestAuthG6bInsertConfigMatchesPinnedModule keeps g6bInsertConfig
+// byte-identical to the pinned library's insertProviderConfigQuery, so the
+// arbiter checks below run the statement production runs.
+func TestAuthG6bInsertConfigMatchesPinnedModule(t *testing.T) {
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("go list the pinned library module: %v", err)
+	}
+	file := filepath.Join(strings.TrimSpace(string(out)), "internal", "storage", "postgres", "identity_provider_config_writes_sql.go")
+	src, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("read %s: %v", file, err)
+	}
+	if !strings.Contains(string(src), "const insertProviderConfigQuery = `"+g6bInsertConfig+"`") {
+		t.Errorf("g6bInsertConfig is not byte-identical to insertProviderConfigQuery in the pinned %s", file)
+	}
+}
 
 // TestFixture_AuthG6bNegativeGrants pins least privilege on the
 // provider_write role. The role holds exactly the 43 census column
@@ -67,11 +100,14 @@ RETURNING provider_config_id
 // identity_provider_configs or its revisions outside the census columns;
 // DELETE or TRUNCATE anywhere; anything on governance_audit_events,
 // browser_sessions, the local credential, MFA, token, and bootstrap
-// tables. The role is a member of no role. A sibling role holding the
-// census minus one partial-index ON CONFLICT column (an arbiter column, or
-// the index predicate column tombstoned_at) runs the library's create
-// statement verbatim and is refused, so the arbiter and predicate SELECTs
-// are load-bearing, not slack. No statement reads xmax.
+// tables. The role is a member of no role. No statement reads xmax.
+// Since coreserve v0.9.22 (core #12774) the create is ON CONFLICT DO
+// NOTHING with no inference target, so it reads no arbiter column: a
+// sibling role holding the census minus SELECT (provider_key_hash) or
+// minus SELECT (tombstoned_at) runs the library's create statement
+// verbatim and is allowed. Those two SELECTs are slack for the create
+// (kept so a provisioned role is not narrowed by the pin); before
+// v0.9.22 the same sibling roles were refused the arbiter statement.
 func TestFixture_AuthG6bNegativeGrants(t *testing.T) {
 	f := newG6bFixture(t, testDEK(t))
 	ctx := context.Background()
@@ -157,7 +193,7 @@ WHERE r.rolname = $1`, f.pwRole).Scan(&memberships); err != nil {
 		t.Error("the census grants xmax; no provider_write statement reads it")
 	}
 
-	args := []any{"pc-g6b-arbiter", "t-active", "external_oidc", g2Hash("g6b-arbiter-key"), nil, nil, nil, nil, "2026-01-01T00:00:00Z"}
+	args := []any{"pc-g6b-arbiter", "t-active", "external_oidc", g2Hash("g6b-arbiter-key"), nil, nil, nil, nil, "2026-01-01T00:00:00Z", nil, nil}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin: %v", err)
@@ -167,8 +203,15 @@ WHERE r.rolname = $1`, f.pwRole).Scan(&memberships); err != nil {
 	}
 	_ = tx.Rollback()
 	for _, drop := range []string{"provider_key_hash", "tombstoned_at"} {
-		short := g6bShortRole(t, f, drop)
-		g6bDenied(t, g6bRoleDB(t, short), g6bInsertConfig, args...)
+		short := g6bRoleDB(t, g6bShortRole(t, f, drop))
+		tx, err := short.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin without SELECT (%s): %v", drop, err)
+		}
+		if _, err := tx.ExecContext(ctx, g6bInsertConfig, args...); err != nil {
+			t.Errorf("the census minus SELECT (%s) ran the targetless create = %v, want allowed", drop, err)
+		}
+		_ = tx.Rollback()
 	}
 }
 

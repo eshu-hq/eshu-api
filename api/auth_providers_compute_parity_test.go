@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -190,7 +191,9 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 		t.Fatalf("open leg ON local_login_offered = %v, want true (gate open)", got)
 	}
 
-	// ON with no tenant: the gate is skipped and answers 200; OFF fails closed 503.
+	// ON with no tenant: the lane gates the default tenant (coreserve
+	// v0.9.22 lists it, core #12774) and answers 200 with the gate
+	// open; OFF fails closed 503.
 	offBareRec := httptest.NewRecorder()
 	offOpen.Handler(DefaultV0Sunset).ServeHTTP(offBareRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
@@ -204,10 +207,10 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 		t.Fatalf("no-tenant leg ON status = %d, want 200", onBareRec.Code)
 	}
 	if got := decodeProvidersBody(t, onBareRec.Body.Bytes())["local_login_offered"]; got != true {
-		t.Fatalf("no-tenant leg ON local_login_offered = %v, want true (gate skipped)", got)
+		t.Fatalf("no-tenant leg ON local_login_offered = %v, want true (default-tenant gate open)", got)
 	}
-	if got := onOpenStore.GateCalls(); got != 1 {
-		t.Fatalf("gate consultations = %d, want exactly 1 (tenant leg only; the no-tenant default skips the gate)", got)
+	if _, gate := onOpenStore.Tenants(); !slices.Equal(gate, []string{"t1", "default"}) {
+		t.Fatalf("gate consultations = %v, want [t1 default] (the named tenant, then the resolved default)", gate)
 	}
 }
 

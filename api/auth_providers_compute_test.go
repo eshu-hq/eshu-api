@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,15 +37,19 @@ import (
 // P-READ span evidence can only come from the store read path. It
 // also implements the consumer-side SSO gate port (GetRequireSSO):
 // requireSSO flips the per-tenant gate, gateErr fails the gate read,
-// and gateCalls counts gate consultations (the empty-tenant default
-// skips the gate, so gateCalls stays flat there).
+// and gateTenants records every gate consultation (the empty-tenant
+// leg gates the resolved default tenant, so it counts there too).
 type computeFakeStore struct {
 	mu         sync.Mutex
 	calls      int
-	gateCalls  int
 	items      []coreserve.AuthProviderItem
 	requireSSO bool
 	gateErr    error
+	// listTenants and gateTenants record the tenant every list and
+	// gate call named, so the default-tenant legs can prove the gate
+	// judges the same tenant the library lists.
+	listTenants []string
+	gateTenants []string
 }
 
 // seededComputeStore builds a fake store serving items.
@@ -72,6 +77,7 @@ var parityProviderItem = coreserve.AuthProviderItem{
 func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
 	f.mu.Lock()
 	f.calls++
+	f.listTenants = append(f.listTenants, tenantID)
 	f.mu.Unlock()
 	RecordStoreSpan(ctx, StoreSpan{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Name: "auth providers list"})
 	if tenantID == "" {
@@ -84,9 +90,9 @@ func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID stri
 // per-tenant require_sso flag the ON lane consults before serving.
 // It is intentionally span-silent (the policy check is not a data
 // read), so the per-request P-READ evidence stays exactly-one.
-func (f *computeFakeStore) GetRequireSSO(_ context.Context, _ string) (bool, error) {
+func (f *computeFakeStore) GetRequireSSO(_ context.Context, tenantID string) (bool, error) {
 	f.mu.Lock()
-	f.gateCalls++
+	f.gateTenants = append(f.gateTenants, tenantID)
 	f.mu.Unlock()
 	if f.gateErr != nil {
 		return false, f.gateErr
@@ -100,11 +106,11 @@ func (f *computeFakeStore) Calls() int {
 	return f.calls
 }
 
-// GateCalls counts GetRequireSSO consultations.
-func (f *computeFakeStore) GateCalls() int {
+// Tenants returns copies of the tenants the list and gate calls named.
+func (f *computeFakeStore) Tenants() (list, gate []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.gateCalls
+	return append([]string(nil), f.listTenants...), append([]string(nil), f.gateTenants...)
 }
 
 // listOnlyStore is a coreserve.AuthProviderStore that deliberately
@@ -310,11 +316,14 @@ func TestProvidersCompute_StoreErrorFailsClosed(t *testing.T) {
 	AssertStoreSpans(t, rec, nil)
 }
 
-// TestProvidersCompute_EmptyTenantZeroContact pins the empty-tenant
-// leg under the flag: the library zero default (empty providers,
-// local login offered) with zero store calls, zero spans, and zero
-// core contact.
-func TestProvidersCompute_EmptyTenantZeroContact(t *testing.T) {
+// TestProvidersCompute_EmptyTenantListsDefaultTenant pins the
+// empty-tenant leg under the flag at coreserve v0.9.22 (core #12774):
+// the library lists the default tenant ("default" when
+// ESHU_DEFAULT_TENANT_ID is unset) instead of answering the zero
+// default, so the lane gates that tenant first and the library lists
+// exactly the tenant the gate judged, with one store read, one
+// P-READ span, and zero core contact.
+func TestProvidersCompute_EmptyTenantListsDefaultTenant(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
@@ -329,13 +338,14 @@ func TestProvidersCompute_EmptyTenantZeroContact(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("flag-ON empty-tenant status = %d, want 200", recorder.Code)
 	}
-	if body := recorder.Body.String(); !strings.Contains(body, `"providers":[]`) {
-		t.Fatalf("flag-ON empty-tenant body = %q, want the zero default", body)
+	if body := recorder.Body.String(); !strings.Contains(body, `"provider_config_id":"fixture-oidc-1"`) {
+		t.Fatalf("flag-ON empty-tenant body = %q, want the default tenant's providers", body)
 	}
-	if got := store.Calls(); got != 0 {
-		t.Fatalf("store calls = %d, want 0 on the empty-tenant default", got)
+	list, gate := store.Tenants()
+	if want := []string{"default"}; !slices.Equal(list, want) || !slices.Equal(gate, want) {
+		t.Fatalf("list tenants = %v, gate tenants = %v, want both %v", list, gate, want)
 	}
-	AssertStoreSpans(t, rec, nil)
+	AssertStoreSpans(t, rec, []StoreSpanExpectation{{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 1, Max: 1}})
 	if got := recorder.Header().Get("Cache-Control"); got != "public, max-age=60" {
 		t.Fatalf("Cache-Control = %q, want the library posture", got)
 	}

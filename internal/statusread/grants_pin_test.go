@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261213134043-0b4b268b930b, coreserve v0.9.20): the route
+// v0.0.0-20261214032247-40e6120c7afb, coreserve v0.9.22): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -49,13 +49,13 @@ import (
 // proof (cmd/eshu-api/status_ingesters_live_test.go) is the second
 // guard: it serves the route as a role holding only Grants.
 var pinnedCensusSources = map[string]string{
-	"internal/query/status.go":                                                               "06c10af2d9b4c19f904d39726e82696000cbc64cfe1e2526320907cfb68e35fe",
-	"internal/query/status_mappers.go":                                                       "5e52438157c19554cd4f86a50a2d8bef8084b327b9dbc96f8d47935fbd2e608f",
-	"internal/query/status_collector_readiness.go":                                           "3306d2762eb1c62af2f3e07e9f0459ab9856f13bcd711742dcbae12ce0fef931",
+	"internal/query/status.go":                                                               "1e2fb810001b6a045bec151f904390a7bb78c91aeba9a7caef98f0744bafb9ad",
+	"internal/query/status_mappers.go":                                                       "176abd70d625a432740d5f47fc9dd2215bdc2c8ed97f51ef40d95f99854b7a14",
+	"internal/query/status_collector_readiness.go":                                           "ceed287f3e9aa1832fecbf887b665c08d7d2ddcd1f366e8075c292b32a80d6a2",
 	"internal/query/status_freshness_causality.go":                                           "5b5e103229cfbb347035921067603d0e0c050ff0d08afe8923b0bf3355658b7f",
-	"internal/query/status_semantic_extraction.go":                                           "6749a1fc88aa856c4daaf08d7addcffd8284bbb3c76e4719eec7aba9192d0558",
+	"internal/query/status_semantic_extraction.go":                                           "e6cc0ac2725f5e36b2917fd7753ba7cb0584c999d2be5572cf61e0c0ac05d088",
 	"internal/query/serve_adapters_core.go":                                                  "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/query/serve_router.go":                                                         "feb7b931573863561f685de6597ba1590bfcfc4c4d03b615ca4aec601e2af56d",
+	"internal/query/serve_router.go":                                                         "8676f1985e3dbc5396de3652bbb895484e2e1e4bb2e9fe56766002eee300e97e",
 	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",
 	"internal/runtime/postgres/status_reader.go":                                             "706fe848e8e2eb1e960e570349859a60a1966c647b8887a8ee633d5a1b2b55b2",
 	"internal/storage/postgres/status.go":                                                    "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",
@@ -101,13 +101,13 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/003_fact_records.sql":                              "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
 	"internal/storage/postgres/migrations/036_collector_evidence_summary.sql":                "172929c082e1acb8b8516ed14598fd47ba94702537a95b8fc1e4ce04f6d09ad0",
 	"internal/storage/postgres/migrations/296_collector_evidence_summary_instance_id.sql":    "c73898391b889bf378000a241cbf1aa8f692eb521f898586dc5a80a578600e88",
-	"internal/query/status_operations.go":                                                    "9c043951f2342eee36620474f9f7430245d5955918fe98b6840e784c2ded7378",
-	"internal/storage/postgres/status_operations.go":                                         "98bb312d3a874a25b7a059169731ee10c2039745af751d2323d4dd1747641399",
-	"internal/query/operator_control_plane.go":                                               "d4b9d0571dcc375bcb439b92e2c91910d308051c3173e1f339cc72701b8ec013",
+	"internal/query/status_operations.go":                                                    "8a31c1b05911ccb924fdb68d8b1b69d35543b563a61735922763e24dd927e81a",
+	"internal/storage/postgres/status_operations.go":                                         "434b191e2e4633b5d0542f4528fb5cacf38dcdf2decda202494fe038f642879b",
+	"internal/query/operator_control_plane.go":                                               "7f052bccff5167eb58b10baa033c283df563d0d6b3f639385fa5108651249e48",
 	"internal/query/status_governance.go":                                                    "0372e383df69e6605d58d92f648c565575865c046b861baa809e760a59f9be62",
-	"internal/storage/postgres/governance/audit/store.go":                                    "7114a7da7befc5aa05d6949415253a4964451ae2aaebd5ba11ec05139dbe973a",
+	"internal/storage/postgres/governance/audit/store.go":                                    "28ce9f8a85505b581343f196d24054dc6fce5d710563e6c9f99e61371b9449e7",
 	"internal/storage/postgres/governance/audit/reader.go":                                   "8cdeb14f5264f80d6874e975cb044e37baf524820b70b1dbcfb620e94011e23e",
-	"internal/storage/postgres/governance/audit/helpers.go":                                  "ed8de20bd338ca5c0626ef15645000ce40bd6b3d61b9841aa4b0b2265d0ea642",
+	"internal/storage/postgres/governance/audit/helpers.go":                                  "89574de6e251134d2efa9590d03fa4bbb24408b79b47dacc56627c81de9819e6",
 	"internal/storage/postgres/migrations/006b_governance_audit_events.sql":                  "8660e65d71d05ace9193371e668efa7a0be375f0ae4b3949be37d4ce51a23f58",
 	"internal/storage/postgres/repository_retirement_reads.go":                               "6ae3282865b756d5802ac2726015f1ac94de38b3b6f8b6d04b855712654e7744",
 	"internal/storage/postgres/migrations/207_repository_retirements.sql":                    "7776852a103ef9a9c2b5db24beef2065614a1355405d344d35d8a17844eb590f",

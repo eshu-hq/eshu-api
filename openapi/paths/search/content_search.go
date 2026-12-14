@@ -13,8 +13,8 @@ package search
 // lockstep with the handlers and contracts/content-search-termination.md.
 //
 // The four entries are a line-verbatim subset of the pinned core file
-// go/internal/query/openapi/paths/search/content.go at the v0.9.9
-// parent b0ace498de8c (see scripts/check-parity.sh): that file carries
+// go/internal/query/openapi/paths/search/content.go at the coreserve
+// v0.9.22 sync pin (see scripts/check-parity.sh): that file carries
 // the lane entries mid-list with separator commas — not a paths-closing
 // entry shaped like the Compare fragment — so the subset concatenates
 // without re-shaping and no disclosed absence is recorded.
@@ -49,7 +49,7 @@ const ContentSearch = `
                     "type": "string",
                     "description": "Alias for query used by MCP content-search tools. Case-insensitive substring to find in file content. Matched literally: %, _, and \\ are ordinary characters, not wildcards or regular expression syntax."
                   },
-                  "limit": {"type": "integer", "default": 50, "maximum": 200},
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000},
                   "budget_ms": {"type": "integer", "minimum": 100, "maximum": 10000, "description": "Optional per-request work budget in milliseconds for searches with no repository filter. Omitted uses ESHU_CONTENT_SEARCH_BUDGET_MS. Refused (400) when the search is scoped."},
                   "cursor": {
@@ -86,6 +86,8 @@ const ContentSearch = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "results": {"type": "array", "items": {"$ref": "#/components/schemas/FileContent"}, "description": "File rows in the page, an ordered prefix of the exact answer on a partial page. Omitted when group_by=\"repo_id\". Owner: contentread.contentSearchResponse."},
                     "group_by": {"type": "string", "enum": ["repo_id"], "description": "Aggregation mode echoed when group_by was set on the request. Owner: contentread.groupedContentSearchResponse."},
                     "groups": {
@@ -173,7 +175,7 @@ const ContentSearch = `
                     "type": "string",
                     "description": "Alias for query used by MCP content-search tools. Case-insensitive substring to find in entity source snippets. Matched literally: %, _, and \\ are ordinary characters, not wildcards or regular expression syntax."
                   },
-                  "limit": {"type": "integer", "default": 50, "maximum": 200},
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000},
                   "cursor": {
                     "type": "object",
@@ -276,7 +278,8 @@ const ContentSearch = `
                         "start_line": {"type": "integer", "description": "Start line of the last served row. Owner: contentread.searchDockerfileInstalls."},
                         "entity_id": {"type": "string", "description": "Entity id of the last served row. Owner: contentread.searchDockerfileInstalls."}
                       }
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by contentread.writeDockerfileInstallSearch."}
                   }
                 }
               }
@@ -313,7 +316,8 @@ const ContentSearch = `
               "count": {"type": "integer", "description": "Rows in this page. Owner: contentread.writePHPConfigSearch."},
               "limit": {"type": "integer", "description": "Page size the configuration read ran under. Owner: contentread.writePHPConfigSearch."},
               "truncated": {"type": "boolean", "description": "True when configuration rows remain past this page. Owner: contentread.writePHPConfigSearch."},
-              "next_cursor": {"type": "string", "description": "Present when truncated is true; pass as cursor to continue"}
+              "next_cursor": {"type": "string", "description": "Present when truncated is true; pass as cursor to continue"},
+              "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by contentread.writePHPConfigSearch."}
             }
           }}}},
           "400": {"$ref": "#/components/responses/BadRequest"},

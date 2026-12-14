@@ -14,45 +14,62 @@
 //     flag behind the per-tenant SSO gate AND the flag-ON public
 //     sign-in-policy read — satellite eshu-hq/eshu-api#196, same
 //     column, same single-column point lookup, no new grant), and
-//     identity_bootstrap_credentials (the seal signal behind the
-//     flag-ON setup-state read — satellite eshu-hq/eshu-api#195,
-//     EXISTS-only, no credential column selected),
+//     identity_bootstrap_credentials (the setup_completed_at seal
+//     behind the flag-ON setup-state read — satellite
+//     eshu-hq/eshu-api#195, core #12776 — EXISTS-only, no credential
+//     column selected),
 //     SELECT only, each scoped to a fixed slot;
-//   - the only columns read are provider_config_id and
-//     provider_kind for the listing, plus require_sso for the gate
-//     and the public policy read — no domain, metadata URL, entity
-//     ID, secret, or group name ever leaves the row, matching the
-//     core listActiveLoginProviders projection the lane mirrors and
-//     the core selectSignInPolicy require_sso projection both
-//     readers mirror. The setup-state read selects NO column at
-//     all: the EXISTS predicate names sealed_credential (the seal
-//     needs the unconsumed-and-nonempty test) but the value never
-//     leaves the row — no sealed_credential, key_id, or hash is
-//     ever projected, and the lane holds no DEK and no keyring;
-//   - the display label and kind normalization re-derive in Go
-//     from provider_kind (never echoed from a stored name), so no
-//     operator-chosen string reaches the pre-auth surface.
+//   - the only columns read are provider_config_id, provider_kind,
+//     and the operator-chosen login-button branding (display_label,
+//     brand_preset; core #12774, migration 499) for the listing,
+//     plus require_sso for the gate and the public policy read — no
+//     domain, metadata URL, entity ID, secret, or group name ever
+//     leaves the row, matching the core listActiveLoginProviders
+//     projection the lane mirrors and the core selectSignInPolicy
+//     require_sso projection both readers mirror. The setup-state
+//     read selects NO column at all: the EXISTS predicate names
+//     setup_completed_at (the seal) but the value never leaves the
+//     row — no sealed_credential, key_id, or hash is ever projected,
+//     and the lane holds no DEK and no keyring;
+//   - the display label and icon hint derive in Go through
+//     internal/authbrand (a byte-identical copy of the core package):
+//     a stored display_label or brand_preset reaches the pre-auth
+//     surface only when it still passes the authbrand rules (at most
+//     64 printable characters, no angle brackets or control or
+//     format characters; a preset that fits the kind), and otherwise
+//     the generic protocol label and icon serve, exactly as the core
+//     adapter's coreLoginProviderItem does. The listing pages with the
+//     core LIMIT limit+1 / OFFSET probe (ListLoginProvidersPage), so
+//     the pinned handler serves the core lower-bound page shape.
 //
 // Reader wiring (out-of-band, never in serving pods):
 //
 //	CREATE ROLE eshu_api_auth_read WITH LOGIN;
 //	GRANT CONNECT ON DATABASE <core> TO eshu_api_auth_read;
 //	GRANT USAGE ON SCHEMA public TO eshu_api_auth_read;
-//	GRANT SELECT (provider_config_id, provider_kind, tenant_id, status, tombstoned_at)
+//	GRANT SELECT (provider_config_id, provider_kind, tenant_id, status, tombstoned_at,
+//	    display_label, brand_preset)
 //	    ON identity_provider_configs TO eshu_api_auth_read;
 //	GRANT SELECT (tenant_id, require_sso)
 //	    ON identity_sign_in_policies TO eshu_api_auth_read;
-//	GRANT SELECT (tenant_id, workspace_id, consumed_at, sealed_credential)
+//	GRANT SELECT (tenant_id, workspace_id, setup_completed_at)
 //	    ON identity_bootstrap_credentials TO eshu_api_auth_read;
 //
 // The grants are column-level, scoped to the columns the queries
 // reference. PostgreSQL requires SELECT privilege on every column a
 // query references, WHERE clause included, not only on projected
-// ones: the setup-state predicate requires sealed_credential to be non-empty, so
-// the role needs SELECT on that column even though the value is
-// never projected. The key_id and hash columns of
-// identity_bootstrap_credentials are never granted, so the role
-// cannot read them through any query.
+// ones: the setup-state predicate tests setup_completed_at (core
+// migration 500), so the role needs SELECT on that column even though
+// the value is never projected. Since coreserve v0.9.22 the listing
+// also projects display_label and brand_preset (core migration 499),
+// so a role provisioned before that pin needs
+// GRANT SELECT (display_label, brand_preset) ON identity_provider_configs
+// before the binary rolls out, or the providers lane answers the local
+// 503. The setup-state query no longer references
+// consumed_at or sealed_credential; a role granted those for the
+// earlier seal predicate keeps working and can drop them. The key_id
+// and hash columns of identity_bootstrap_credentials are never
+// granted, so the role cannot read them through any query.
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by
@@ -86,6 +103,7 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
+	"github.com/eshu-hq/eshu-api/internal/authbrand"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -248,47 +266,87 @@ func (s *Store) Close() {
 
 // listActiveProvidersQuery selects the active OIDC, SAML, and GitHub
 // provider rows scoped to a single tenant for the pre-auth
-// discovery read, mirroring the core listActiveLoginProviders
-// projection (identity_provider_configs, same kinds, same
+// discovery read, mirroring the core listActiveLoginProvidersQuery
+// (core storage/postgres/identity_admin_reads_providers.go at
+// coreserve v0.9.22: identity_provider_configs, same kinds, same
 // active-and-not-tombstoned filter, same kind-then-id order, same
-// 200-row cap). Scoping to one tenant prevents cross-tenant
-// provider enumeration by anonymous callers. Only the two auth-safe
-// columns are selected: no domain, metadata URL, entity ID, or
-// credential handle ever leaves the row.
+// LIMIT/OFFSET page). Scoping to one tenant prevents cross-tenant
+// provider enumeration by anonymous callers. Only the two
+// identifiers and the operator-chosen login-button branding
+// (display_label, brand_preset; core #12774) are selected: no
+// domain, metadata URL, entity ID, or credential handle ever leaves
+// the row, and the branding is re-validated through authbrand
+// before it reaches the item.
 const listActiveProvidersQuery = `SELECT
     provider_config_id,
-    provider_kind
+    provider_kind,
+    COALESCE(display_label, ''),
+    COALESCE(brand_preset, '')
 FROM identity_provider_configs
 WHERE tenant_id = $1
   AND provider_kind IN ('external_oidc', 'external_saml', 'external_github')
   AND status = 'active'
   AND tombstoned_at IS NULL
 ORDER BY provider_kind ASC, provider_config_id ASC
-LIMIT 200
+LIMIT $2 OFFSET $3
 `
 
-// ListLoginProviders returns the tenant's active login providers,
-// projected to the auth-safe coreserve shape. An empty tenant is a
-// usage error (the library never calls with one — the handler
-// answers the zero default first); a nil pool is the unconfigured
-// lane. Unknown provider kinds are skipped: the pre-auth surface
-// only names the three login-facing protocol classes.
+// Page bounds mirroring the core coreAuthProviderListStore
+// ListLoginProvidersPage (core internal/core/auth/adapters_authproviders.go
+// at coreserve v0.9.22): a non-positive limit is 100, a larger one is
+// held to 500, and the offset is held to [0, 10000]. The unpaged
+// ListLoginProviders reads the core 500-row first page.
+const (
+	defaultProviderPageLimit = 100
+	maxProviderPageLimit     = 500
+	maxProviderPageOffset    = 10000
+)
+
+// ListLoginProviders returns the tenant's first page of active login
+// providers (at most 500), projected to the auth-safe coreserve
+// shape, the way the core adapter's unpaged read does. The pinned
+// handler prefers ListLoginProvidersPage; this method keeps the
+// coreserve.AuthProviderStore port satisfied.
 func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+	items, _, err := s.ListLoginProvidersPage(ctx, tenantID, maxProviderPageLimit, 0)
+	return items, err
+}
+
+// ListLoginProvidersPage returns one bounded offset page of the
+// tenant's active login providers and whether more rows follow. It
+// probes with LIMIT limit+1 like the core adapter, so a tenant with
+// more providers than one page paginates instead of truncating
+// silently, and the pinned coreserve handler serves the same
+// lower-bound page shape core serves. An empty tenant is a usage
+// error (the library never calls with one: the handler resolves the
+// default tenant first); a nil pool is the unconfigured lane.
+// Unknown provider kinds are skipped.
+func (s *Store) ListLoginProvidersPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]coreserve.AuthProviderItem, bool, error) {
 	if s == nil || s.pool == nil {
-		return nil, fmt.Errorf("authread: store is not configured")
+		return nil, false, fmt.Errorf("authread: store is not configured")
 	}
 	tenantID = strings.TrimSpace(tenantID)
 	if tenantID == "" {
-		return nil, fmt.Errorf("authread: tenant_id is required for login provider listing")
+		return nil, false, fmt.Errorf("authread: tenant_id is required for login provider listing")
 	}
-	rows, err := s.pool.Query(ctx, listActiveProvidersQuery, tenantID)
+	if limit <= 0 {
+		limit = defaultProviderPageLimit
+	} else if limit > maxProviderPageLimit {
+		limit = maxProviderPageLimit
+	}
+	offset = min(max(offset, 0), maxProviderPageOffset)
+	rows, err := s.pool.Query(ctx, listActiveProvidersQuery, tenantID, limit+1, offset)
 	if err != nil {
-		return nil, fmt.Errorf("authread: list active login providers: %w", err)
+		return nil, false, fmt.Errorf("authread: list active login providers: %w", err)
 	}
 	defer rows.Close()
 	items, err := scanProviderRows(rows)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// The P-READ span evidence (satellite eshu-hq/eshu-api#191): one
 	// finished postgresql/read span per successful reader query,
@@ -300,10 +358,14 @@ func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]core
 		Operation: storespans.StoreOpRead,
 		Name:      "auth providers list",
 	})
+	truncated := len(items) > limit
+	if truncated {
+		items = items[:limit]
+	}
 	if items == nil {
 		items = []coreserve.AuthProviderItem{}
 	}
-	return items, nil
+	return items, truncated, nil
 }
 
 // providerRows is the minimal row cursor scanProviderRows reads:
@@ -317,17 +379,20 @@ type providerRows interface {
 }
 
 // scanProviderRows folds queried rows into the auth-safe shape,
-// skipping unknown provider kinds. Display labels and kind
-// normalizations re-derive from provider_kind in Go (mirroring the
-// core adapter): no stored name, domain, or IdP identifier echoes.
+// skipping unknown provider kinds. Labels and icon hints derive
+// through authbrand exactly as the core adapter's
+// coreLoginProviderItem does: a stored display_label or brand_preset
+// that passes today's rules is kept, anything else falls back to the
+// generic protocol label and icon, so a row edited outside the admin
+// API cannot push unsafe text onto the anonymous login page.
 func scanProviderRows(rows providerRows) ([]coreserve.AuthProviderItem, error) {
 	var items []coreserve.AuthProviderItem
 	for rows.Next() {
-		var id, kind string
-		if err := rows.Scan(&id, &kind); err != nil {
+		var id, kind, label, preset string
+		if err := rows.Scan(&id, &kind, &label, &preset); err != nil {
 			return nil, fmt.Errorf("authread: scan active login provider item: %w", err)
 		}
-		item, ok := projectProviderItem(id, kind)
+		item, ok := projectProviderItem(id, kind, label, preset)
 		if !ok {
 			continue
 		}
@@ -339,35 +404,30 @@ func scanProviderRows(rows providerRows) ([]coreserve.AuthProviderItem, error) {
 	return items, nil
 }
 
-// projectProviderItem maps one (id, core provider_kind) row to the
-// auth-safe item. Only the three login-facing kinds project; every
-// other kind reports false and stays off the pre-auth surface. The
-// labels are generic protocol-class strings: no domain, org, or IdP
-// brand ever appears.
-func projectProviderItem(id, kind string) (coreserve.AuthProviderItem, bool) {
-	switch kind {
-	case "external_oidc", "oidc":
-		return coreserve.AuthProviderItem{
-			ProviderConfigID: id,
-			DisplayLabel:     "Single sign-on (OIDC)",
-			ProviderKind:     "oidc",
-			IconHint:         "oidc",
-		}, true
-	case "external_saml", "saml":
-		return coreserve.AuthProviderItem{
-			ProviderConfigID: id,
-			DisplayLabel:     "Single sign-on (SAML)",
-			ProviderKind:     "saml",
-			IconHint:         "saml",
-		}, true
-	case "external_github", "github":
-		return coreserve.AuthProviderItem{
-			ProviderConfigID: id,
-			DisplayLabel:     "GitHub",
-			ProviderKind:     "github",
-			IconHint:         "github",
-		}, true
-	default:
+// projectProviderItem maps one (id, core provider_kind, display_label,
+// brand_preset) row to the auth-safe item. Only the three
+// login-facing kinds project; every other kind reports false and
+// stays off the pre-auth surface.
+func projectProviderItem(id, kind, label, preset string) (coreserve.AuthProviderItem, bool) {
+	displayLabel := authbrand.DisplayLabel(kind, label)
+	if displayLabel == "" {
 		return coreserve.AuthProviderItem{}, false
+	}
+	return coreserve.AuthProviderItem{
+		ProviderConfigID: id,
+		DisplayLabel:     displayLabel,
+		ProviderKind:     strings.TrimPrefix(canonicalProviderKind(kind), "external_"),
+		IconHint:         authbrand.IconHint(kind, preset),
+	}, true
+}
+
+// canonicalProviderKind maps the short API spelling of a login-facing
+// kind to the stored long form; any other value passes through.
+func canonicalProviderKind(kind string) string {
+	switch kind {
+	case "oidc", "saml", "github":
+		return "external_" + kind
+	default:
+		return kind
 	}
 }

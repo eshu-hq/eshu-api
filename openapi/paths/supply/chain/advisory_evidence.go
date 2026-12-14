@@ -230,7 +230,8 @@ const AdvisoryEvidence = `
                     "truncated": {"type": "boolean", "description": "Whether more rows exist past this page, emitted by listAdvisoryEvidence."},
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listAdvisoryEvidence only when truncated carries the last row key forward; absent otherwise.", "properties": {
                       "after_advisory_key": {"type": "string", "description": "Advisory key of the last row, emitted by listAdvisoryEvidence for the next page cursor."}
-                    }}
+                    }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["advisories", "count", "detail", "limit", "scope", "truncated"]
                 }
@@ -380,7 +381,32 @@ const AdvisoryEvidence = `
                     "evidence_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Evidence fact ids behind the advisory, emitted by getVulnerabilityDetail (advisory.EvidenceRow.EvidenceFactIDs)."},
                     "latest_observed_at": {"type": "string", "description": "Latest source observation time, emitted by getVulnerabilityDetail (advisory.EvidenceRow.LatestObservedAt)."},
                     "source_freshness": {"type": "string", "description": "Source freshness signal, emitted by getVulnerabilityDetail (advisory.EvidenceRow.SourceFreshness)."},
-                    "source_confidence": {"type": "string", "description": "Source confidence signal, emitted by getVulnerabilityDetail (advisory.EvidenceRow.SourceConfidence)."}
+                    "source_confidence": {"type": "string", "description": "Source confidence signal, emitted by getVulnerabilityDetail (advisory.EvidenceRow.SourceConfidence)."},
+                    "affected_package_count": {"type": "integer", "description": "Total affected_packages rows before the 50-item detail cap; present when affected_packages_truncated is true."},
+                    "affected_packages_truncated": {"type": "boolean", "description": "True when affected_packages exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "affected_product_count": {"type": "integer", "description": "Total affected_products rows before the 50-item detail cap; present when affected_products_truncated is true."},
+                    "affected_products_truncated": {"type": "boolean", "description": "True when affected_products exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "reference_count": {"type": "integer", "description": "Total references rows before the 50-item detail cap; present when references_truncated is true."},
+                    "references_truncated": {"type": "boolean", "description": "True when references exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "evidence_fact_count": {"type": "integer", "description": "Total evidence_fact_ids before the 50-item detail cap; present when evidence_fact_ids_truncated is true."},
+                    "evidence_fact_ids_truncated": {"type": "boolean", "description": "True when evidence_fact_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "cve_id_count": {"type": "integer", "description": "Total cve_ids entries before the 50-item detail cap; present when cve_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "cve_ids_truncated": {"type": "boolean", "description": "True when cve_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "ghsa_id_count": {"type": "integer", "description": "Total ghsa_ids entries before the 50-item detail cap; present when ghsa_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "ghsa_ids_truncated": {"type": "boolean", "description": "True when ghsa_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "osv_id_count": {"type": "integer", "description": "Total osv_ids entries before the 50-item detail cap; present when osv_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "osv_ids_truncated": {"type": "boolean", "description": "True when osv_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "source_id_count": {"type": "integer", "description": "Total source_ids entries before the 50-item detail cap; present when source_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "source_ids_truncated": {"type": "boolean", "description": "True when source_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "source_count": {"type": "integer", "description": "Total sources entries before the 50-item detail cap; present when sources_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "sources_truncated": {"type": "boolean", "description": "True when sources exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "epss_count": {"type": "integer", "description": "Total epss entries before the 50-item detail cap; present when epss_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "epss_truncated": {"type": "boolean", "description": "True when epss exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "kev_count": {"type": "integer", "description": "Total kev entries before the 50-item detail cap; present when kev_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "kev_truncated": {"type": "boolean", "description": "True when kev exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "source_disagreement_count": {"type": "integer", "description": "Total source_disagreements entries before the 50-item detail cap; present when source_disagreements_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "source_disagreements_truncated": {"type": "boolean", "description": "True when source_disagreements exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "truncated": {"type": "boolean", "description": "True when any evidence list on this advisory, or any list nested inside its source, affected package, KEV, or disagreement rows, was truncated at the 50-item cap."}
                   },
                   "required": ["advisory_key", "canonical_id"]
                 }

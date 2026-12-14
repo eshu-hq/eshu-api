@@ -10,8 +10,8 @@ package evidence
 //
 // Provenance: every payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/evidence/investigations.go
-// at commit 17feac86e0 (sha256
-// df0e51563c025a4c6571a04704ab9abce4b9abcfb3ba304d624cb0,
+// at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
+// 1d0ada737aed67f3b09fd00cc47141dde7684ec65beda1ab883f370f590a3ac7,
 // the D2 wave pin). This subset keeps the line-verbatim property
 // instead of a whole-file port (gated by scripts/check-parity.sh).
 const DeployableUnitPacket = `
@@ -27,6 +27,8 @@ const DeployableUnitPacket = `
           {"name": "generation_id", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Scope generation id that bounds the admission decision read."},
           {"name": "repository_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional repository anchor used to narrow deployable-unit decisions."},
           {"name": "repo_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Alias for repository_id."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 200}, "description": "Maximum admission decisions to include in the packet (1-200, default 200)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based admission-decision offset for paging."},
           {"name": "max_source_facts", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}, "description": "Optional lower cap for the packet source_facts layer."}
         ],
         "responses": {

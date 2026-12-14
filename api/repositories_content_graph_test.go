@@ -125,7 +125,7 @@ func TestRepositoriesL3DispatchesEveryStatement(t *testing.T) {
 			1, 0,
 		},
 		{
-			"/api/v0/repositories/by-language?language=go&limit=0",
+			"/api/v0/repositories/by-language/count?language=go",
 			http.StatusOK,
 			[]string{"COUNT(DISTINCT repo_id)"},
 			nil,

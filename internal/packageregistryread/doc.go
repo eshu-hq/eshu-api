@@ -6,8 +6,10 @@
 // eshu-hq/eshu-api#69, vehicle PR for #248-#254): one pool for the
 // package registry family's Postgres legs, handed to the pinned
 // coreserve library mux as CoreServeDeps.DB, which builds the
-// correlation store, the collector-readiness store, and the Content
-// store the repository selector reads from it (pin serve_router.go). It mirrors internal/repositoriesread and
+// correlation store (which also serves the packages list's
+// vulnerability-hint read since coreserve v0.9.22), the
+// collector-readiness store, and the Content store the repository
+// selector reads from it (pin serve_router.go). It mirrors internal/repositoriesread and
 // internal/supplyread. No boot wiring lives here: the boot step that
 // opens this pool, joins the thirteenth poolbudget term, and hands the
 // handle to the package-registry mux is
@@ -28,13 +30,14 @@
 //   - The grant manifest (Grants) and boot probe (Probe).
 //     coreserve v0.8.2 exports no package-registry-read manifest, so
 //     the rows are dest-authored from the correlation,
-//     collector-readiness, and selector catalog SQL at the pinned
+//     vulnerability-hint, collector-readiness, and selector catalog SQL
+//     at the pinned
 //     parent — but in core's own grant vocabulary
 //     (coreserve.AdminMutationGrant), never hand-written GRANT text. The pinned
 //     coreserve.ProbeAdminMutationSchema cannot judge these
 //     columns, so Probe is the dest-owned presence, privilege, and
 //     minimal-shape probe with compatible, incompatible, and absent
-//     verdicts. grants_pin_test.go digest-pins the 32 core files the
+//     verdicts. grants_pin_test.go digest-pins the 36 core files the
 //     census rests on and asserts the parent and coreserve module
 //     versions by name, so any bump or any edit to those files
 //     fails a test here until the census is retaken.

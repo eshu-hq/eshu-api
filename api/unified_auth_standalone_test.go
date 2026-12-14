@@ -259,7 +259,7 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		body   string
 	}{
 		{http.MethodPost, "/api/v0/admin/dead-letters/query", `{"limit":5,"timeout_ms":1000}`},
-		{http.MethodPost, "/api/v0/admin/work-items/query", `{"limit":5,"timeout_ms":1000}`},
+		{http.MethodPost, "/api/v0/admin/work-items/query", `{"limit":5}`},
 		{http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=s1", ""},
 		{http.MethodPost, "/api/v0/admin/collector-failures/query", `{"collector_kind":"git","instance_id":"inst-1","limit":5}`},
 		{http.MethodPost, "/api/v0/admin/collector-failures/acknowledgements/query", `{"collector_kind":"git","instance_id":"inst-1","limit":5}`},
@@ -330,7 +330,7 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		{name: "scoped_allowlisted_d3", token: scopedToken, method: http.MethodPost, path: "/api/v0/admin/dead-letters/query", body: `{"limit":5,"timeout_ms":1000}`, want: http.StatusOK},
 		{name: "scoped_mount_code_bundles", token: scopedToken, method: http.MethodPost, path: "/api/v0/code/bundles", body: `{}`, wantID: "sub-scoped", want: http.StatusOK},
 		{name: "oidc_mount_code_search", token: oidcToken, method: http.MethodPost, path: "/api/v0/code/search", body: `{}`, wantID: "sub-oidc", want: http.StatusOK},
-		{name: "scoped_denied_work_items", token: scopedToken, method: http.MethodPost, path: "/api/v0/admin/work-items/query", body: `{"limit":5,"timeout_ms":1000}`, want: http.StatusForbidden},
+		{name: "scoped_denied_work_items", token: scopedToken, method: http.MethodPost, path: "/api/v0/admin/work-items/query", body: `{"limit":5}`, want: http.StatusForbidden},
 		{name: "scoped_denied_admin_mutation", token: scopedToken, method: http.MethodPost, path: "/api/v0/admin/recover-generations", body: `{}`, want: http.StatusForbidden},
 		{name: "scoped_denied_answer_quality_score", token: scopedToken, method: http.MethodPost, path: "/api/v0/answer-quality/score", body: `{}`, want: http.StatusForbidden},
 	} {

@@ -37,12 +37,14 @@ func readerCases(s readerSeed) []readerCase {
 	return []readerCase{
 		{"live default", f, "key", fb("jira", s.live, ""), 200, `{"count":7,`},
 		{"live classes bounded", f, "key", fb("jira", s.live, ""), 200, `"failure_class":"unknown","failure_operation":"unknown"`},
-		{"live limit 1", f, "key", fb("jira", s.live, `"limit":1`), 200, `"next_cursor":"s1","truncated":true`},
+		{"live limit 1", f, "key", fb("jira", s.live, `"limit":1`), 200, `"next_cursor":"s1","pagination":{"mode":"cursor","returned":1,"limit":1,`},
 		{"live cursor walk", f, "key", fb("jira", s.live, `"limit":1,"cursor":"s1"`), 200, `{"count":2,`},
 		{"live cursor at the end", f, "key", fb("jira", s.live, `"limit":2,"cursor":"s7"`), 200, `{"count":1,`},
 		{"live limit 0", f, "key", fb("jira", s.live, `"limit":0`), 200, `{"count":7,`},
 		{"live limit 500", f, "key", fb("jira", s.live, `"limit":500`), 200, `{"count":7,`},
-		{"live limit 501", f, "key", fb("jira", s.live, `"limit":501`), 200, `{"count":7,`},
+		// Since coreserve v0.9.22 (bounded pagination) a limit past the
+		// 500 maximum is refused before any query, no longer clamped.
+		{"live limit 501", f, "key", fb("jira", s.live, `"limit":501`), 400, "limit must be <= 500"},
 		{"padded selectors", f, "key", fb(" jira ", " "+s.live+" ", ""), 200, `{"count":7,`},
 		{"unknown instance", f, "key", fb("jira", s.p+"-none", ""), 200, `{"count":0,`},
 		{"kind mismatch", f, "key", fb("aws", s.live, ""), 200, `{"count":0,`},
@@ -55,9 +57,13 @@ func readerCases(s readerSeed) []readerCase {
 		{"missing fields", f, "key", `{"collector_kind":"jira"}`, 400, "collector_kind and instance_id are required"},
 
 		{"acks unfiltered reaches the stale record", a, "key", `{}`, 500, acksFailed},
-		{"acks unfiltered above it", a, "key", ab(fmt.Sprintf(`"limit":%d`, s.ackCount-1)), 200, fmt.Sprintf(`"count":%d`, s.ackCount-1)},
+		// Since coreserve v0.9.22 the acknowledgement read probes limit+1
+		// rows to detect truncation, so the largest limit that stays above
+		// the stale record is ackCount-2, and ackCount-1 reaches it.
+		{"acks lookahead reaches the stale record", a, "key", ab(fmt.Sprintf(`"limit":%d`, s.ackCount-1)), 500, acksFailed},
+		{"acks unfiltered above it", a, "key", ab(fmt.Sprintf(`"limit":%d`, s.ackCount-2)), 200, fmt.Sprintf(`"count":%d`, s.ackCount-2)},
 		{"acks limit 1", a, "key", ab(`"limit":1`), 200, `"count":1`},
-		{"acks limit 501", a, "key", ab(`"limit":501`), 500, acksFailed},
+		{"acks limit 501", a, "key", ab(`"limit":501`), 400, "limit must be <= 500"},
 		{"acks kind and instance", a, "key", ab(fmt.Sprintf(`"collector_kind":"jira","instance_id":%q`, s.live)), 200, `"count":1`},
 		{"acks instance", a, "key", ab(fmt.Sprintf(`"instance_id":%q`, s.live)), 200, `"count":2`},
 		{"acks padded instance", a, "key", ab(fmt.Sprintf(`"instance_id":%q`, " "+s.live+" ")), 200, `"count":2`},
@@ -110,11 +116,11 @@ func requireReaderMatrix(t *testing.T, db *retireLiveDB, r liveRole, s readerSee
 	rec := httptest.NewRecorder()
 	b.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	for series, want := range map[string]int{
-		`eshu_api_terminal_failure_reads_total{|operation="collector_failures_query",result="ok"}`:                     15,
+		`eshu_api_terminal_failure_reads_total{|operation="collector_failures_query",result="ok"}`:                     14,
 		`eshu_api_terminal_failure_reads_total{|operation="collector_failures_query",result="projection_not_current"}`: 1,
-		`eshu_api_terminal_failure_reads_total{|operation="collector_failures_query",result="bad_request"}`:            2,
+		`eshu_api_terminal_failure_reads_total{|operation="collector_failures_query",result="bad_request"}`:            3,
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="ok"}`:                       10,
-		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="bad_request"}`:              1,
+		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="bad_request"}`:              2,
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="projection_not_current"}`:   3,
 		`eshu_api_db_pool_max_open_connections{|pool="collector_failure_read"`:                                         failureread.DefaultMaxConns,
 		`eshu_api_db_pool_connect_failures_total{|pool="collector_failure_read",reason="not_primary"`:                  0,

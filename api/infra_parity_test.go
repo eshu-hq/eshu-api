@@ -69,13 +69,16 @@ func (s *infraParityGraphSession) Run(_ context.Context, cypher string, params m
 		default:
 			return []map[string]any{{"bucket": "aws", "bucket_count": int64(4)}}, nil
 		}
-	case strings.Contains(cypher, "collect(DISTINCT") && strings.Contains(cypher, "outgoing"):
-		// #428 POST /api/v0/infra/relationships.
+	case strings.Contains(cypher, "AS outgoing") && strings.Contains(cypher, "AS incoming"):
+		// #428 POST /api/v0/infra/relationships. Since coreserve v0.9.22
+		// each direction is its own CALL (n) subquery bounded by
+		// SKIP $offset LIMIT $edge_limit (limit+1 lookahead); the fake
+		// applies the same window to each list.
 		eid, _ := params["entity_id"].(string)
 		if eid != "ent-vpc-1" {
 			return nil, nil
 		}
-		return []map[string]any{{
+		row := map[string]any{
 			"id":                   "ent-vpc-1",
 			"name":                 "prod-vpc",
 			"labels":               []any{"CloudResource"},
@@ -99,7 +102,10 @@ func (s *infraParityGraphSession) Run(_ context.Context, cypher string, params m
 				"source_resource_type": "",
 				"source_data_type":     "",
 			}},
-		}}, nil
+		}
+		row["outgoing"] = infraParityEdgeWindow(row["outgoing"].([]any), params)
+		row["incoming"] = infraParityEdgeWindow(row["incoming"].([]any), params)
+		return []map[string]any{row}, nil
 	case strings.Contains(cypher, "running_image_digest"):
 		// #429 POST /api/v0/infra/resources/search.
 		return []map[string]any{{
@@ -200,6 +206,21 @@ func (r *infraParityRows) Next(dest []driver.Value) error {
 	copy(dest, r.rows[r.idx])
 	r.idx++
 	return nil
+}
+
+// infraParityEdgeWindow applies the relationship read's per-direction
+// SKIP $offset LIMIT $edge_limit to one canned edge list.
+func infraParityEdgeWindow(edges []any, params map[string]any) []any {
+	offset, _ := params["offset"].(int)
+	limit, ok := params["edge_limit"].(int)
+	if offset >= len(edges) {
+		return []any{}
+	}
+	edges = edges[offset:]
+	if ok && limit >= 0 && limit < len(edges) {
+		edges = edges[:limit]
+	}
+	return edges
 }
 
 func newInfraParityMuxesWithFactory(t testing.TB) (aggMux, graphMux http.Handler, factory *infraParityGraphFactory) {

@@ -39,6 +39,11 @@ const (
 	// aggregates over content_files + ingestion_scopes catalog
 	// CTE; ts/tsx + tf/hcl alias families).
 	repositoriesByLanguagePath = "/api/v0/repositories/by-language"
+	// repositoriesByLanguageCountPath is the count-only by-language
+	// read core split out at the coreserve v0.9.22 sync (PG content:
+	// the same language aggregate, no per-repository page; by-language
+	// itself now rejects limit=0).
+	repositoriesByLanguageCountPath = "/api/v0/repositories/by-language/count"
 	// repositoriesLanguageInventoryPath is #259 (PG content:
 	// language inventory aggregates, no per-repo fetch).
 	repositoriesLanguageInventoryPath = "/api/v0/repositories/language-inventory"
@@ -63,6 +68,23 @@ func (s *Server) serveRepositoriesByLanguageRouted(w http.ResponseWriter, r *htt
 // repositories reader; readiness still requires the graph too,
 // matching the lane's single needsDB split).
 func (s *Server) serveRepositoriesByLanguageLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveRepositoriesLocalAs(w, r, true, true)
+}
+
+// serveRepositoriesByLanguageCountRouted is the by-language count flag
+// switch, on the same repositories compute flag as #258.
+func (s *Server) serveRepositoriesByLanguageCountRouted(w http.ResponseWriter, r *http.Request) {
+	if s.repositoriesCompute {
+		s.serveRepositoriesByLanguageCountLocal(w, r)
+		return
+	}
+	s.serveD4Terminated(w, r)
+}
+
+// serveRepositoriesByLanguageCountLocal terminates one shared-key
+// by-language count GET locally with zero core contact, behind the
+// dbReady gate (its aggregate reads the repositories reader).
+func (s *Server) serveRepositoriesByLanguageCountLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
 }
 

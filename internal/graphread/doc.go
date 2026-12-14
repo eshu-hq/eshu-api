@@ -335,7 +335,9 @@
 //     scanned at runtime before any session opens (cypher_scan.go): data-
 //     write clauses, schema/security/admin heads, LOAD CSV, procedure
 //     CALLs, and apoc./dbms. namespaces refuse with zero driver contact;
-//     CALL { subqueries and statement-internal start/stop variables pass.
+//     CALL { subqueries, Cypher 5 CALL () { and variable-scope
+//     CALL (a, b) { subqueries (plain identifiers only; their bodies are
+//     still scanned), and statement-internal start/stop variables pass.
 //     On Community this scanner is the only in-process write barrier for
 //     the QueryRunner, so it fails closed on scanner doubt, never open.
 //     The recorded-statement corpus in the api package records

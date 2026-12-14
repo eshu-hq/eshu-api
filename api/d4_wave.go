@@ -4,7 +4,7 @@
 package api
 
 // D4 Native-next reads termination (Refs eshu-hq/eshu#9669, part of
-// #6707). This file owns the frozen wave table: the 45 routes across
+// #6707). This file owns the frozen wave table: the 46 routes across
 // the 8 Native-next families the satellite terminates after the D3
 // admin/identity/recovery reads lane (the repositories story GET
 // terminated in the W5 story lane — see the d4Wave comment below). It mirrors
@@ -78,9 +78,11 @@ type d4Route struct {
 	Fragment string
 }
 
-// d4Wave is the frozen D4 termination target: 45 routes across the 8
+// d4Wave is the frozen D4 termination target: 46 routes across the 8
 // Native-next families (CICD, Documentation, Infra, PackageRegistry,
-// Repositories, Evidence, InvestigationWorkflows, Playbooks). The
+// Repositories, Evidence, InvestigationWorkflows, Playbooks), the 46th
+// being the by-language count read core split out at the coreserve
+// v0.9.22 sync. The
 // repositories story GET terminated natively in the W5 story lane
 // under its own versioned pin (minting a whole-Repositories pin to
 // cover it here would retroactively widen D4, which stays forbidden),
@@ -118,6 +120,7 @@ var d4Wave = []d4Route{
 	{Method: "GET", Path: "/api/v0/query-playbooks", Family: "playbooks", Serve: d4ServeGated, Fragment: "paths/catalog/playbooks.go"},
 	{Method: "GET", Path: "/api/v0/repositories", Family: "repositories", Serve: d4ServeGated, Fragment: "paths/repository/routes.go"},
 	{Method: "GET", Path: "/api/v0/repositories/by-language", Family: "repositories", Serve: d4ServeGated, Fragment: "paths/repository/routes.go"},
+	{Method: "GET", Path: "/api/v0/repositories/by-language/count", Family: "repositories", Serve: d4ServeGated, Fragment: "paths/repository/routes.go"},
 	{Method: "GET", Path: "/api/v0/repositories/language-inventory", Family: "repositories", Serve: d4ServeGated, Fragment: "paths/repository/routes.go"},
 	{Method: "GET", Path: "/api/v0/repositories/{repo_id}/branches", Family: "repositories", Serve: d4ServeGated, Fragment: "paths/repository/branches.go"},
 	{Method: "GET", Path: "/api/v0/repositories/{repo_id}/content", Family: "repositories", Serve: d4ServeGated, Fragment: "paths/repository/routes.go"},

@@ -7,8 +7,8 @@ package auth
 // the caller-identity profile GET (tier-C dispatch clone, not
 // termination). Each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/auth/routes.go
-// at commit aa58debdd8102042f6c7e8b8e2e2944805889ef3 (sha256
-// 709fe6b3e96967fa615bff59a8c02cb8c1c5fbc6a05744bf57835170a5ad633a,
+// at commit 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb (sha256
+// cd2ec7bd93d807a9b1f7b431af1a60f2afe7d76cbf31d53fccc4e2b94aaa5059,
 // byte-identical there and at the D2 wave and D8 stale pins). Same subset treatment
 // as the BrowserSessions fragment, gated by scripts/check-parity.sh.
 const AuthProfile = `
@@ -26,31 +26,38 @@ const AuthProfile = `
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "description": "Caller identity profile aggregated by handleProfile; never exposes session hashes, token hashes, or credential handles.",
                   "properties": {
-                    "external_provider_config_id": {"type": "string"},
-                    "active_tenant_id": {"type": "string"},
-                    "active_workspace_id": {"type": "string"},
-                    "role_ids": {"type": "array", "items": {"type": "string"}},
-                    "allowed_permission_features": {"type": "array", "items": {"type": "string"}},
-                    "permission_catalog_enforced": {"type": "boolean"},
+                    "external_provider_config_id": {"type": "string", "description": "Identity provider config id from the caller's auth context, per handleProfile; absent for local identity."},
+                    "active_tenant_id": {"type": "string", "description": "Active tenant id from the caller's auth context, per handleProfile."},
+                    "active_workspace_id": {"type": "string", "description": "Active workspace id from the caller's auth context, per handleProfile."},
+                    "role_ids": {"type": "array", "description": "Role ids from the caller's auth context, per handleProfile.", "items": {"type": "string"}},
+                    "allowed_permission_features": {"type": "array", "description": "Permitted permission features from the caller's auth context, per handleProfile.", "items": {"type": "string"}},
+                    "permission_catalog_enforced": {"type": "boolean", "description": "Whether the permission catalog is enforced for the caller, per handleProfile."},
                     "mfa": {
                       "type": "object",
+                      "description": "Safe MFA status fields looked up by handleProfile; never a credential handle or hash.",
                       "properties": {
-                        "has_active_mfa": {"type": "boolean"},
-                        "factor_kind": {"type": "string"}
-                      }
+                        "has_active_mfa": {"type": "boolean", "description": "Whether the caller has an active MFA factor, per handleProfile."},
+                        "factor_kind": {"type": "string", "description": "Active MFA factor kind, per handleProfile; empty when none."}
+                      },
+                      "required": ["has_active_mfa"]
                     },
                     "memberships": {
                       "type": "array",
+                      "description": "Active tenant/workspace membership only; no full per-subject membership query exists, per handleProfile.",
                       "items": {
                         "type": "object",
+                        "description": "The caller's active tenant/workspace membership.",
                         "properties": {
-                          "tenant_id": {"type": "string"},
-                          "workspace_id": {"type": "string"}
-                        }
+                          "tenant_id": {"type": "string", "description": "Active tenant id, per handleProfile."},
+                          "workspace_id": {"type": "string", "description": "Active workspace id, per handleProfile."}
+                        },
+                        "required": ["tenant_id", "workspace_id"]
                       }
                     }
-                  }
+                  },
+                  "required": ["permission_catalog_enforced", "mfa", "memberships"]
                 }
               }
             }

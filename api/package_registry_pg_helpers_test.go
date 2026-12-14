@@ -20,6 +20,11 @@ package api
 //     tables (the correlation store's fact_records, ingestion_scopes
 //     and scope_generations reads) add their arms through the extra
 //     hook, which is offered every statement first.
+//   - its built-in hint arm answers the vulnerability-hint read the
+//     packages list runs on every NON-EMPTY page (#12729,
+//     vulnerability_hints_store.go listPackageVulnerabilityHintsQuery):
+//     the facts seeded in hints, per package_id, capped at the
+//     statement's per-package LIMIT $4.
 //   - queryErr makes every statement fail with a chosen error: the
 //     deterministic PG-readiness-failure leg. A handler that reads
 //     the probe on an empty page then ships the library's own
@@ -80,6 +85,13 @@ type packageRegistryPGWorld struct {
 	// probes records the collector kind argument of every readiness
 	// probe, in order.
 	probes []string
+	// hints maps a package_id to the active vulnerability-hint facts
+	// the built-in hint arm serves for it, in store order
+	// (package_registry_pg_hints_test.go).
+	hints map[string][]packageRegistryPGHint
+	// hintReads records the package_id argument of every hint read,
+	// in order.
+	hintReads [][]string
 }
 
 // newPackageRegistryPGWorld builds a world where each kind in
@@ -197,6 +209,9 @@ func (c *packageRegistryPGConn) QueryContext(ctx context.Context, query string, 
 		configured := w.configured[kind]
 		w.mu.Unlock()
 		return &packageRegistryPGRows{cols: []string{"configured"}, vals: [][]driver.Value{{configured}}}, nil
+	}
+	if strings.Contains(query, packageRegistryHintQueryFragment) {
+		return w.serveHints(args)
 	}
 	head := query
 	if len(head) > 120 {

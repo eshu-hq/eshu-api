@@ -11,7 +11,8 @@ package status
 // scripts/check-parity.sh.
 //
 // Provenance: each payload line below is verbatim from the pinned core
-// file go/internal/query/openapi/paths/status/routes.go at the wave pin
+// file go/internal/query/openapi/paths/status/routes.go at the
+// coreserve v0.9.22 sync pin
 // (see docs/provenance.md). Keep it in lockstep with the handler.
 const OpenAPISpec = `
     "/api/v0/openapi.json": {
@@ -25,7 +26,7 @@ const OpenAPISpec = `
             "description": "OpenAPI specification",
             "content": {
               "application/json": {
-                "schema": {"type": "object"}
+                "schema": {"type": "object", "additionalProperties": true, "description": "The served OpenAPI 3.0 document itself: its openapi, info, paths, and components blocks. The shape is self-referential, so no fixed property set is pinned. Owner: query openapi.Spec."}
               }
             }
           }
