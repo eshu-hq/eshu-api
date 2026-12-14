@@ -464,10 +464,10 @@ case "$first" in
 *) bad "includes: C-sort order (first fragment: $first)" ;;
 esac
 
-if grep -q 'SRC_SHA_V0920_WAVE3=' scripts/check-parity.sh; then
-	ok "parity script pins SRC_SHA_V0920_WAVE3 OpenAPI fragments"
+if grep -q 'SRC_SHA_V0922=' scripts/check-parity.sh; then
+	ok "parity script pins SRC_SHA_V0922 OpenAPI fragments"
 else
-	bad "parity script missing SRC_SHA_V0920_WAVE3 pin"
+	bad "parity script missing SRC_SHA_V0922 pin"
 fi
 if grep -q 'SRC_SHA_V0920_WORKING_CONTEXT=' scripts/check-parity.sh; then
 	ok "parity script pins SRC_SHA_V0920_WORKING_CONTEXT OpenAPI fragment"
