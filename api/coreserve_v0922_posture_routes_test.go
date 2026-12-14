@@ -234,3 +234,69 @@ func TestV0922PostureRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 		}
 	}
 }
+
+// TestV0922PostureRoutes_LaneIsolation pins that replatforming posture routes
+// serve exclusively through the findings/IaC lane (ESHU_API_IAC_COMPUTE) and
+// Wave 2 security routes serve exclusively through the impact lane
+// (ESHU_API_IMPACT_COMPUTE), so swapping the two lanes or flags fails.
+func TestV0922PostureRoutes_LaneIsolation(t *testing.T) {
+	t.Parallel()
+
+	coreMux, _ := v0912RealCoreMux(t, &v0922PostureFakeGraph{}, nil)
+	var findingsCalls, impactCalls atomic.Int64
+	findingsLib := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		findingsCalls.Add(1)
+		coreMux.ServeHTTP(w, r)
+	})
+	impactLib := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		impactCalls.Add(1)
+		coreMux.ServeHTTP(w, r)
+	})
+
+	iacOnly := NewServer(skeletonTestKey).
+		WithFindingsFlags(FindingsFlags{IaC: true}).
+		WithFindingsLibrary(findingsLib).WithFindingsDBReady(false).WithFindingsGraphReady(true).
+		WithImpactCompute(false).WithImpactLibrary(impactLib).WithImpactGraphReady(true).WithImpactDBReady(true).
+		Handler(DefaultV0Sunset)
+
+	for _, p := range []string{replatformingPosturePath, replatformingRogueResourcesPath} {
+		if rec := v0912DoReq(iacOnly, http.MethodGet, p, "", skeletonTestKey, ""); rec.Code != http.StatusOK {
+			t.Fatalf("iacOnly GET %s = %d %s, want 200", p, rec.Code, rec.Body.String())
+		}
+	}
+	for _, p := range []string{securityNetworkGroupsPath, securityRemediationResources} {
+		rec := v0912DoReq(iacOnly, http.MethodGet, p, "", skeletonTestKey, "")
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("iacOnly GET %s = %d %s, want 503", p, rec.Code, rec.Body.String())
+		}
+		assertBackendUnavailable(t, rec)
+	}
+	if findingsCalls.Load() != 2 || impactCalls.Load() != 0 {
+		t.Fatalf("iacOnly lane calls = (findings=%d, impact=%d), want (2, 0)", findingsCalls.Load(), impactCalls.Load())
+	}
+
+	findingsCalls.Store(0)
+	impactCalls.Store(0)
+
+	impactOnly := NewServer(skeletonTestKey).
+		WithFindingsFlags(FindingsFlags{}).
+		WithFindingsLibrary(findingsLib).WithFindingsDBReady(true).WithFindingsGraphReady(true).
+		WithImpactCompute(true).WithImpactLibrary(impactLib).WithImpactGraphReady(true).WithImpactDBReady(false).
+		Handler(DefaultV0Sunset)
+
+	for _, p := range []string{securityNetworkGroupsPath, securityRemediationResources} {
+		if rec := v0912DoReq(impactOnly, http.MethodGet, p, "", skeletonTestKey, ""); rec.Code != http.StatusOK {
+			t.Fatalf("impactOnly GET %s = %d %s, want 200", p, rec.Code, rec.Body.String())
+		}
+	}
+	for _, p := range []string{replatformingPosturePath, replatformingRogueResourcesPath} {
+		rec := v0912DoReq(impactOnly, http.MethodGet, p, "", skeletonTestKey, "")
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("impactOnly GET %s = %d %s, want 503", p, rec.Code, rec.Body.String())
+		}
+		assertBackendUnavailable(t, rec)
+	}
+	if findingsCalls.Load() != 0 || impactCalls.Load() != 2 {
+		t.Fatalf("impactOnly lane calls = (findings=%d, impact=%d), want (0, 2)", findingsCalls.Load(), impactCalls.Load())
+	}
+}
