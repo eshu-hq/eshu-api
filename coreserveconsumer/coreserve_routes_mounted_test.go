@@ -78,7 +78,7 @@ func TestEcosystemDependencyGraphRouteMountedInV0920(t *testing.T) {
 		t.Fatalf("GET ecosystem/dependency-graph hit mux default 404, want mounted dependency-graph handler")
 	}
 	// Wave C parameter validation runs before graph access, proving the bumped
-	// parent is live inside the v0.9.20 coreserve consumer build.
+	// parent is live inside the v0.9.22 coreserve consumer build.
 	badReq := httptest.NewRequest(http.MethodGet, "/api/v0/ecosystem/dependency-graph?verbs=NOT_A_VERB", nil)
 	badRec := httptest.NewRecorder()
 	mux.ServeHTTP(badRec, badReq)

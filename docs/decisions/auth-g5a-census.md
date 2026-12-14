@@ -331,8 +331,10 @@ never reads it" no longer holds: the identity_login role can now read the
 sealed bootstrap ciphertext, and the login lane also holds the DEK for
 TOTP. `key_id` stays ungranted. The grant is forced by the upstream
 predicate, not chosen here; a core change that tests the blanked state
-without naming `sealed_credential` would let it be revoked again. This
-needs an arbiter ruling before ops-qa applies it.
+without naming `sealed_credential` (tracked in `eshu-hq/eshu#12822`, using
+a stored generated `envelope_present` column) will allow revoking
+`SELECT (sealed_credential)` again in a follow-up sync. Accepted with
+conditions by arbiter review.
 
 **Grant before deploy (ops-qa):**
 

@@ -194,7 +194,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 		s.dispatchLocalOutcome(r, outcomeLocalError, time.Since(entryStart))
 		return
 	}
-	if captured.status != http.StatusOK {
+	if captured.status != http.StatusOK && captured.status != http.StatusBadRequest {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: auth compute backend is unavailable")
@@ -206,7 +206,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 			w.Header().Add(key, value)
 		}
 	}
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(captured.status)
 	_, _ = w.Write(captured.body)
 }
 

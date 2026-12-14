@@ -92,7 +92,7 @@ func TestAuthG6bInsertConfigMatchesPinnedModule(t *testing.T) {
 }
 
 // TestFixture_AuthG6bNegativeGrants pins least privilege on the
-// provider_write role. The role holds exactly the 43 census column
+// provider_write role. The role holds exactly the 49 census column
 // privileges (every one live, none extra) and no table-level privilege;
 // every census SELECT column is readable. Every statement outside the
 // census is refused with 42501: any read of sealed_secret, configuration,

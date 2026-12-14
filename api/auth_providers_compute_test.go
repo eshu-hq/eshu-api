@@ -439,3 +439,35 @@ func TestDispatchLocalOutcome_DirectPathFilesDispatch(t *testing.T) {
 		t.Errorf("dispatches[auth_providers][native][local_503] = %d, want 1", got)
 	}
 }
+
+// TestProvidersCompute_InvalidPaginationRelays400 proves that invalid
+// limit/offset parameters on GET /api/v0/auth/providers answer 400 Bad
+// Request with outcomeLocalOK rather than 503 backend_unavailable.
+func TestProvidersCompute_InvalidPaginationRelays400(t *testing.T) {
+	t.Parallel()
+
+	for _, rawQuery := range []string{"limit=0", "limit=501", "limit=abc", "offset=-1"} {
+		t.Run(rawQuery, func(t *testing.T) {
+			t.Parallel()
+			tel := NewTelemetry(discardLogger())
+			srv := NewServer(skeletonTestKey)
+			srv.telemetry = tel
+			srv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
+
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1&"+rawQuery, nil)
+			rec := httptest.NewRecorder()
+			srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("GET /api/v0/auth/providers?%s status = %d, want 400 (body=%s)", rawQuery, rec.Code, rec.Body.String())
+			}
+			snap := tel.snapshot()
+			if got := snap.dispatches["auth_providers"]["native"][outcomeLocalOK]; got != 1 {
+				t.Errorf("dispatches[auth_providers][native][local_ok] = %d, want 1", got)
+			}
+			if got := snap.dispatches["auth_providers"]["native"][outcomeLocal503]; got != 0 {
+				t.Errorf("dispatches[auth_providers][native][local_503] = %d, want 0", got)
+			}
+		})
+	}
+}
