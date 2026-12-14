@@ -193,6 +193,13 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: library auth cookie mode: %w", api.AuthComputeEnvVar, err)
 	}
+	// Validate ESHU_AUTH_SAML_ENABLED before any BuildAuthWiring: core
+	// parses it too (when the probe getenv does not hide it) and wraps the
+	// strconv error, which quotes the raw value. authG7aSAMLLive refuses
+	// a non-boolean naming the variable, never the value, on every path.
+	if _, err := authG7aSAMLLive(getenv); err != nil {
+		return nil, err
+	}
 	tel, err := telemetryBuilder(getenv, log)
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: otel providers: %w", api.AuthComputeEnvVar, err)

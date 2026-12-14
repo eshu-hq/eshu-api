@@ -80,21 +80,20 @@ compute flag and the auth reader pool:
   `scripts/check-parity.sh`: ANY diff (growth or shrinkage)
   fails parity, so the two pinned libraries pull no wider eshu
   tree than recorded.
-- **Parity boundary (closed by the per-tenant SSO gate)** — the
-  ON lane consults `require_sso` through the consumer-side gate
-  (`ssoGateReader`, `api/auth_providers_compute.go`) before
-  mounting the library handler: empty `tenant_id` skips the
-  check (core parity — the library zero default), a missing
-  policy row reads as `false` (the core no-row default), `true`
-  closes to the permanent local 503 with zero core contact, and
-  a gate query error closes the same way (fail-closed,
-  explicitly stricter than the core fail-open default). The
-  library policy port stays nil but is unreachable for gated
-  tenants, so the old nil-default divergence is gone. Pinned by
-  the flipped `TestProvidersCompute_SsoEnabledBoundary`
-  (OFF `require_sso=true` 200/`false`; ON same tenant 503;
-  ON `require_sso=false` + ON no-tenant 200 matching OFF on
-  canonical parity — 200 both lanes, equal `Cache-Control` and
+- **Parity boundary (updated in `#857` via `SignInPolicyReadStore`)** — the
+  ON lane hands `authread.Store` as `coreserve.SignInPolicyReadStore`
+  wrapped in `failClosedPolicy` (`api/auth_providers_policy.go`) into
+  `coreserve.AuthProviderListHandler`: omitted/blank `tenant_id` resolves
+  to `ESHU_DEFAULT_TENANT_ID` (default `"default"`), a missing policy
+  row reads as `RequireSSO=false` (the core no-row default),
+  `require_sso=true` returns HTTP `200` with `local_login_offered: false`
+  and the active SSO providers (never `503`), and a policy read error or
+  missing policy port still closes to the permanent local `503`
+  (fail-closed, stricter than the library's fail-open default). Pinned by
+  `TestProvidersCompute_SsoEnabledBoundary`,
+  `TestProvidersCompute_RequireSSOListsProvidersNoLocalLogin`, and
+  `TestProvidersCompute_PolicyFailureFailsClosed`
+  (canonical parity — 200 both lanes, equal `Cache-Control` and
   `Content-Type`, bodies equal after JSON decoding (the
   DifferentialParity standard) — not raw bytes; ON relays the
   pinned library rendering verbatim (sorted map keys,
@@ -183,7 +182,8 @@ compute flag and the auth reader pool:
   empty tenant stays 200-false both lanes — the port assertion
   lives inside the non-empty branch). The interplay proof runs
   BOTH leaves from the same server and store (gated tenant:
-  providers 503 + sign-in 200-true; open tenant: both 200).
+  providers 200 with `local_login_offered: false` + sign-in 200-true;
+  open tenant: both 200).
 - **Closure golden** — unchanged: the runtime transitive closure
   over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
   (476 packages plus header) in the v0.1.0 golden (now
@@ -317,8 +317,8 @@ compute flag and the auth reader pool:
   introduced); telemetry OFF `core_ok` vs ON `local_ok` (no core
   answered the ON lane). The interplay proof runs ALL THREE
   leaves from the same server and the same store (gated tenant:
-  providers 503 + sign-in 200-true + setup-state 200 with its own
-  seal bit; open tenant: all three 200).
+  providers 200 with `local_login_offered: false` + sign-in 200-true +
+  setup-state 200 with its own seal bit; open tenant: all three 200).
 - **Closure golden** — unchanged: the runtime transitive closure
   over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
   (476 packages plus header) in the v0.1.0 golden (now

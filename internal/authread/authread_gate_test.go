@@ -19,12 +19,12 @@ func TestStore_RequireSSOTrueAndFalse(t *testing.T) {
 		// ssoMode rows need one ids entry to yield the single
 		// policy row; the (id, kind) pair itself is unread.
 		pool := &fakeAuthPool{rows: &fakeAuthRows{ids: []string{"t"}, ssoMode: true, ssoVal: want}}
-		got, err := NewStoreFromPool(pool).GetRequireSSO(context.Background(), "tenant_a")
+		got, err := NewStoreFromPool(pool).requireSSOViaPolicy(context.Background(), "tenant_a")
 		if err != nil {
-			t.Fatalf("GetRequireSSO = %v, want no error", err)
+			t.Fatalf("GetSignInPolicy = %v, want no error", err)
 		}
 		if got != want {
-			t.Fatalf("GetRequireSSO = %v, want %v", got, want)
+			t.Fatalf("GetSignInPolicy = %v, want %v", got, want)
 		}
 		if pool.args[0] != "tenant_a" {
 			t.Fatalf("gate bind arg = %v, want the tenant only", pool.args)
@@ -40,12 +40,12 @@ func TestStore_RequireSSONoRowDefaultsFalse(t *testing.T) {
 	t.Parallel()
 
 	pool := &fakeAuthPool{rows: &fakeAuthRows{ssoMode: true}}
-	got, err := NewStoreFromPool(pool).GetRequireSSO(context.Background(), "tenant_new")
+	got, err := NewStoreFromPool(pool).requireSSOViaPolicy(context.Background(), "tenant_new")
 	if err != nil {
-		t.Fatalf("GetRequireSSO on no row = %v, want no error", err)
+		t.Fatalf("GetSignInPolicy on no row = %v, want no error", err)
 	}
 	if got {
-		t.Fatal("GetRequireSSO on no row = true, want false (core default)")
+		t.Fatal("GetSignInPolicy on no row = true, want false (core default)")
 	}
 }
 
@@ -84,8 +84,8 @@ func TestStore_RequireSSOEmptyTenantFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	pool := &fakeAuthPool{rows: &fakeAuthRows{ssoMode: true}}
-	if _, err := NewStoreFromPool(pool).GetRequireSSO(context.Background(), "  "); err == nil {
-		t.Fatal("GetRequireSSO with blank tenant = nil, want a usage error")
+	if _, err := NewStoreFromPool(pool).requireSSOViaPolicy(context.Background(), "  "); err == nil {
+		t.Fatal("GetSignInPolicy with blank tenant = nil, want a usage error")
 	}
 	if pool.query != "" {
 		t.Fatalf("pool queried %q on blank tenant, want zero contact", pool.query)
@@ -99,11 +99,11 @@ func TestStore_RequireSSONilPoolFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	var store *Store
-	if _, err := store.GetRequireSSO(context.Background(), "tenant_a"); err == nil {
-		t.Fatal("nil Store GetRequireSSO = nil, want the not-configured error")
+	if _, err := store.requireSSOViaPolicy(context.Background(), "tenant_a"); err == nil {
+		t.Fatal("nil Store GetSignInPolicy = nil, want the not-configured error")
 	}
-	if _, err := NewStoreFromPool(nil).GetRequireSSO(context.Background(), "tenant_a"); err == nil {
-		t.Fatal("nil-pool Store GetRequireSSO = nil, want the not-configured error")
+	if _, err := NewStoreFromPool(nil).requireSSOViaPolicy(context.Background(), "tenant_a"); err == nil {
+		t.Fatal("nil-pool Store GetSignInPolicy = nil, want the not-configured error")
 	}
 }
 
@@ -115,8 +115,8 @@ func TestStore_RequireSSOQueryErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	pool := &fakeAuthPool{err: errors.New("pool: connection refused")}
-	if _, err := NewStoreFromPool(pool).GetRequireSSO(context.Background(), "tenant_a"); err == nil {
-		t.Fatal("GetRequireSSO on pool failure = nil, want an error")
+	if _, err := NewStoreFromPool(pool).requireSSOViaPolicy(context.Background(), "tenant_a"); err == nil {
+		t.Fatal("GetSignInPolicy on pool failure = nil, want an error")
 	}
 }
 
@@ -127,11 +127,32 @@ func TestStore_RequireSSOScanErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	pool := &fakeAuthPool{rows: &fakeAuthRows{ids: []string{"t"}, ssoMode: true, scanErr: errors.New("fake scan boom")}}
-	if _, err := NewStoreFromPool(pool).GetRequireSSO(context.Background(), "tenant_a"); err == nil {
-		t.Fatal("GetRequireSSO on scan failure = nil, want an error")
+	if _, err := NewStoreFromPool(pool).requireSSOViaPolicy(context.Background(), "tenant_a"); err == nil {
+		t.Fatal("GetSignInPolicy on scan failure = nil, want an error")
 	}
 	rowsFail := &fakeAuthPool{rows: &fakeAuthRows{ids: []string{"t"}, ssoMode: true, ssoVal: true, rowsErr: errors.New("fake rows boom")}}
-	if _, err := NewStoreFromPool(rowsFail).GetRequireSSO(context.Background(), "tenant_a"); err == nil {
-		t.Fatal("GetRequireSSO on rows error = nil, want an error")
+	if _, err := NewStoreFromPool(rowsFail).requireSSOViaPolicy(context.Background(), "tenant_a"); err == nil {
+		t.Fatal("GetSignInPolicy on rows error = nil, want an error")
+	}
+}
+
+// requireSSOViaPolicy reads the tenant policy through the production
+// GetSignInPolicy port and returns its RequireSSO bit, so the gate
+// cases above drive the exact method the providers lane consults.
+func (s *Store) requireSSOViaPolicy(ctx context.Context, tenantID string) (bool, error) {
+	policy, err := s.GetSignInPolicy(ctx, tenantID)
+	return policy.RequireSSO, err
+}
+
+// TestStore_GetSignInPolicyErrorIsNotAPolicy pins the fail-closed
+// contract the providers lane relies on: a read error returns the
+// zero policy with the error, never a silent default.
+func TestStore_GetSignInPolicyErrorIsNotAPolicy(t *testing.T) {
+	t.Parallel()
+
+	pool := &fakeAuthPool{err: errors.New("pool: connection refused")}
+	policy, err := NewStoreFromPool(pool).GetSignInPolicy(context.Background(), "tenant_a")
+	if err == nil || !strings.Contains(err.Error(), "connection refused") {
+		t.Fatalf("GetSignInPolicy on pool failure = (%+v, %v), want the wrapped pool error", policy, err)
 	}
 }

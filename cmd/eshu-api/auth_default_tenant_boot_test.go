@@ -32,11 +32,11 @@ func (s *defaultTenantBootStore) ListLoginProviders(_ context.Context, tenantID 
 	return []coreserve.AuthProviderItem{}, nil
 }
 
-func (s *defaultTenantBootStore) GetRequireSSO(_ context.Context, tenantID string) (bool, error) {
+func (s *defaultTenantBootStore) GetSignInPolicy(_ context.Context, tenantID string) (coreserve.SignInPolicy, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gateTenants = append(s.gateTenants, tenantID)
-	return false, nil
+	return coreserve.SignInPolicy{}, nil
 }
 
 // TestAuthComputeBootWiresDefaultTenant pins the boot read of

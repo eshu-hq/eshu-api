@@ -156,8 +156,8 @@ func (s *interplayStore) ListLoginProviders(_ context.Context, tenantID string) 
 	return []coreserve.AuthProviderItem{parityProviderItem}, nil
 }
 
-func (s *interplayStore) GetRequireSSO(_ context.Context, _ string) (bool, error) {
-	return s.requireSSO, nil
+func (s *interplayStore) GetSignInPolicy(_ context.Context, _ string) (coreserve.SignInPolicy, error) {
+	return coreserve.SignInPolicy{RequireSSO: s.requireSSO}, nil
 }
 
 func (s *interplayStore) GetPublicRequireSSO(ctx context.Context, _ string) (bool, error) {
@@ -167,9 +167,9 @@ func (s *interplayStore) GetPublicRequireSSO(ctx context.Context, _ string) (boo
 
 // TestSignInPolicyCompute_SharedFlagProvidersInterplay pins BOTH
 // leaves from the same server and the same store: on a gated
-// (require_sso=true) tenant the providers lane answers the local
-// 503 while the sign-in-policy lane answers 200-true (true is data,
-// never denial); on an open tenant both answer 200. Zero core
+// (require_sso=true) tenant the providers lane answers 200 with
+// local_login_offered=false (#857) while the sign-in-policy lane
+// answers 200-true (true is data, never denial); on an open tenant both answer 200. Zero core
 // contact on every ON leg.
 func TestSignInPolicyCompute_SharedFlagProvidersInterplay(t *testing.T) {
 	t.Parallel()
@@ -181,7 +181,7 @@ func TestSignInPolicyCompute_SharedFlagProvidersInterplay(t *testing.T) {
 		wantSignIn200   bool
 		wantSignInValue bool
 	}{
-		{"gated", true, http.StatusServiceUnavailable, true, true},
+		{"gated", true, http.StatusOK, true, true},
 		{"open", false, http.StatusOK, true, false},
 	} {
 		store := &interplayStore{requireSSO: tc.requireSSO}
@@ -194,6 +194,9 @@ func TestSignInPolicyCompute_SharedFlagProvidersInterplay(t *testing.T) {
 			httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
 		if providersRec.Code != tc.wantProviders {
 			t.Fatalf("%s: providers status = %d, want %d", tc.name, providersRec.Code, tc.wantProviders)
+		}
+		if got := decodeProvidersBody(t, providersRec.Body.Bytes())["local_login_offered"]; got != !tc.requireSSO {
+			t.Fatalf("%s: providers local_login_offered = %v, want %v", tc.name, got, !tc.requireSSO)
 		}
 
 		signInRec := httptest.NewRecorder()

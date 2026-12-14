@@ -11,11 +11,10 @@ import (
 	"testing"
 )
 
-// TestProvidersCompute_DefaultTenantGated pins the fail-closed SSO
-// gate on the empty-tenant leg: the library now lists the default
-// tenant there, so a default tenant with require_sso=true must close
-// to the permanent local 503 exactly like a named gated tenant, and
-// never reach the library (whose nil policy would offer local login).
+// TestProvidersCompute_DefaultTenantGated pins the require_sso=true
+// sign-in policy leg on the empty-tenant path (#857): a default tenant
+// with require_sso=true answers 200 with its active providers and
+// local_login_offered=false (never 503, and never offering local login).
 func TestProvidersCompute_DefaultTenantGated(t *testing.T) {
 	t.Parallel()
 
@@ -26,16 +25,18 @@ func TestProvidersCompute_DefaultTenantGated(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
 
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("gated default tenant status = %d, want the permanent local 503", recorder.Code)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("gated default tenant status = %d %q, want 200", recorder.Code, recorder.Body.String())
 	}
-	if strings.Contains(recorder.Body.String(), `"local_login_offered":true`) {
-		t.Fatalf("gated default tenant body offers local login: %q", recorder.Body.String())
+	if !strings.Contains(recorder.Body.String(), `"local_login_offered":false`) {
+		t.Fatalf("gated default tenant body lacks local_login_offered=false: %q", recorder.Body.String())
 	}
-	assertBackendUnavailable(t, recorder)
+	if !strings.Contains(recorder.Body.String(), fixtureProviderItem.ProviderConfigID) {
+		t.Fatalf("gated default tenant body lacks active provider: %q", recorder.Body.String())
+	}
 	list, gate := store.Tenants()
-	if len(list) != 0 || !slices.Equal(gate, []string{"default"}) {
-		t.Fatalf("list tenants = %v, gate tenants = %v, want no list and the gate on [default]", list, gate)
+	if want := []string{"default"}; !slices.Equal(list, want) || !slices.Equal(gate, want) {
+		t.Fatalf("list tenants = %v, policy tenants = %v, want both %v", list, gate, want)
 	}
 }
 
