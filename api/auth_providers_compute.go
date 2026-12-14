@@ -4,7 +4,6 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -28,17 +27,15 @@ import (
 // Library rule (N1 #446 no-fork): the leaf mounts the pinned
 // coreserve handler and never hand-copies core derivation logic.
 // The dest PG store behind it lives in internal/authread and
-// implements the store port (coreserve.AuthProviderStore) plus the
-// consumer-side SSO gate port (ssoGateReader) over the single
-// require_sso column. The library policy port stays nil AND
-// unreachable for gated tenants: the lane consults the gate before
-// mounting the handler, so require_sso=true closes to the local 503
-// instead of ever serving the library nil-policy default true.
-// (coreserve v0.1.0 did not export the policy value type, so the G1
-// leaf could not implement SignInPolicyReadStore; the gate answers
-// the boolean the lane actually enforces. coreserve v0.2.0 exports
-// SignInPolicy and SignInPolicyReadStore (types.go:29, :67), but the
-// gate stays consumer-owned until a G-wave revisits it.)
+// implements both the provider listing port
+// (coreserve.AuthProviderStore) and the sign-in policy read port
+// (coreserve.SignInPolicyReadStore) over the single require_sso
+// column (#857). The lane hands that policy port to
+// coreserve.AuthProviderListHandler so require_sso=true returns 200
+// with the tenant's providers and local_login_offered=false. The
+// library fails OPEN on a policy read error; the lane wraps the
+// port (failClosedPolicy, api/auth_providers_policy.go) and closes
+// that leg to the local 503 instead.
 
 // AuthComputeEnvVar is the single G1-G7 compute flag. Read once at
 // boot by cmd/eshu-api; unset or any other value keeps every leaf on
@@ -94,43 +91,33 @@ func (s *Server) serveProvidersRouted(w http.ResponseWriter, r *http.Request) {
 	s.serveProviders(w, r)
 }
 
-// ssoGateReader is the consumer-side SSO gate port the flag-ON
-// providers lane consults before mounting the library handler. The
-// production authread store implements it over the single
-// require_sso column; the type assertion below keeps the lane
-// honest: a wired store that cannot answer the gate fails closed
-// instead of serving ungated.
-type ssoGateReader interface {
-	GetRequireSSO(ctx context.Context, tenantID string) (bool, error)
-}
-
 // serveProvidersLocal terminates one providers GET from the local
 // PG-backed store through the pinned coreserve handler with zero
 // core contact.
 //
-// The lane first consults the per-tenant SSO gate on the resolved
-// tenant (an empty tenant_id resolves to the default tenant, core
-// parity at #12774 — see auth_providers_default_tenant.go — and a
-// missing policy row reads as require_sso=false, the core no-row
-// default): require_sso=true closes to the permanent local 503
-// backend_unavailable with never a Retry-After and never a
-// local_login_offered=true body. A gate query error closes the same
-// way — fail-closed, explicitly stricter than the core fail-open
-// default, which keeps local login offered when the policy read
-// fails — and a store without the gate method closes too, so no
-// wiring can serve ungated. Only then does the lane mount the
-// pinned AuthProviderListHandler (Policy stays nil) and capture its
-// answer. A 200 relays byte-for-byte, preserving the library
-// Cache-Control posture (public, max-age=60). Any non-200 closes to
-// the permanent local 503 backend_unavailable with never a
-// Retry-After: a store failure must never surface as the library 500
-// and a client cancel as the 499. A nil store answers the same 503
+// The lane mounts the pinned AuthProviderListHandler with the
+// resolved default tenant (ESHU_DEFAULT_TENANT_ID, else "default";
+// the library lists it when tenant_id is absent or blank) and the
+// store's policy port behind failClosedPolicy, then captures the
+// answer. The library validates limit/offset first, lists, then
+// reads the policy once: require_sso=true yields
+// local_login_offered=false, and a missing policy row reads as
+// require_sso=false (the core no-row default). A store without the
+// policy port closes to the permanent local 503 before the library
+// runs, and a policy read error closes the same way after it —
+// explicitly stricter than the library fail-open default. A 200
+// relays byte-for-byte, preserving the library Cache-Control posture
+// (public, max-age=60); a 400 (bad limit or offset) relays the same
+// way. Any other answer closes to the permanent local 503
+// backend_unavailable with never a Retry-After: a store failure must
+// never surface as the library 500 and a client cancel as the 499.
+// A nil store answers the same 503
 // without touching the library or the core: the unconfigured lane
 // fails closed, never falls back. Dest synthesizes no Location and
 // no Set-Cookie here; whatever the capture holds on the 200 path is
-// the library's own headers. The lane files local_ok on a 200 and
-// local_503 otherwise — never a core outcome, since no core
-// answered.
+// the library's own headers. The lane files local_ok on a 200 or 400,
+// local_error on panic, and local_503 otherwise — never a core
+// outcome, since no core answered.
 
 // dispatchLocalOutcome files one native-compute dispatch step. It
 // mirrors dispatchOutcome (same row, same log line) but files the
@@ -157,36 +144,19 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 			"eshu-api: auth compute store is not configured")
 		return
 	}
-	// coreserve v0.9.22 (core #12774) lists the default tenant when the
-	// request names none, so the gate judges the resolved tenant on
-	// every request and the library is handed the same default: the
-	// tenant gated is always the tenant listed.
-	defaultTenant := resolveAuthDefaultTenantID(s.authDefaultTenantID)
-	tenant := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
-	if tenant == "" {
-		tenant = defaultTenant
-	}
-	gate, ok := store.(ssoGateReader)
+	policyPort, ok := store.(coreserve.SignInPolicyReadStore)
 	if !ok {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: auth compute store cannot answer the sign-in gate")
+			"eshu-api: auth compute store cannot answer the sign-in policy")
 		return
 	}
-	requireSSO, err := gate.GetRequireSSO(r.Context(), tenant)
-	if err != nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: auth compute backend is unavailable")
-		return
+	policy := &failClosedPolicy{inner: policyPort}
+	handler := &coreserve.AuthProviderListHandler{
+		Store:           store,
+		Policy:          policy,
+		DefaultTenantID: resolveAuthDefaultTenantID(s.authDefaultTenantID),
 	}
-	if requireSSO {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: auth compute backend is unavailable")
-		return
-	}
-	handler := &coreserve.AuthProviderListHandler{Store: store, DefaultTenantID: defaultTenant}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
 	captured := &captureResponseWriter{header: http.Header{}}
@@ -194,7 +164,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 		s.dispatchLocalOutcome(r, outcomeLocalError, time.Since(entryStart))
 		return
 	}
-	if captured.status != http.StatusOK && captured.status != http.StatusBadRequest {
+	if policy.err != nil || (captured.status != http.StatusOK && captured.status != http.StatusBadRequest) {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: auth compute backend is unavailable")

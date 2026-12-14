@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -115,26 +114,15 @@ func TestProvidersCompute_TrailingSlashParity(t *testing.T) {
 	}
 }
 
-// TestProvidersCompute_SsoEnabledBoundary pins the per-tenant SSO
-// gate: the ON lane consults require_sso before serving. With
-// require_sso=true the OFF path derives local_login_offered=false
-// from the policy port while the ON lane for the same tenant
-// answers the permanent local 503 with never a
-// local_login_offered=true body; with require_sso=false and with no
-// tenant the ON lane answers 200 matching OFF. The provider list
-// itself stays identical; only the gate differs. Zero core contact
-// on every ON leg.
-//
-// Equality note: the open/no-tenant legs assert canonical parity
-// — 200 both lanes, equal Cache-Control and Content-Type, bodies
-// equal after JSON decoding (the DifferentialParity standard) —
-// not raw bytes; ON relays the pinned library rendering verbatim
-// (sorted map keys, HTML-unescaped, trailing newline); OFF
-// synthesizes via json.Marshal over the legacy struct (field order,
-// HTML-escaped, no newline); key order, escaping, trailing
-// whitespace are unobservable in JSON and neither lane emits a
-// byte-derived validator, so raw-byte equality is not this route's
-// contract; do not post-process library bytes to force it (N1).
+// TestProvidersCompute_SsoEnabledBoundary pins the per-tenant
+// sign-in policy on the ON lane (#857, core #12774 parity): the
+// library derives local_login_offered from the tenant policy, so
+// require_sso=true answers 200 with the active providers and
+// local_login_offered=false (never a 503, never the password form);
+// require_sso=false answers 200 with local_login_offered=true; and
+// an omitted tenant lists the default tenant and consults its
+// policy. The OFF lane fails closed 503 unconfigured on every leg.
+// Zero core contact on every ON leg.
 func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	t.Parallel()
 
@@ -147,8 +135,10 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 		t.Fatalf("OFF require_sso=true status = %d %q, want 503 unconfigured", offClosedRec.Code, offClosedRec.Body.String())
 	}
 
-	// ON with the gate closed for the same tenant: permanent local
-	// 503, never a local_login_offered=true body, zero core contact.
+	// ON with require_sso=true for the same tenant (#857, core
+	// #12774 parity): the library answer, 200 with the tenant's
+	// active providers and local_login_offered=false — an SSO-only
+	// login page, never the local password form and never a 503.
 	onClosedStore := seededComputeStore(parityProviderItem)
 	onClosedStore.requireSSO = true
 	onClosed := NewServer(skeletonTestKey)
@@ -156,16 +146,19 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	onClosedRec := httptest.NewRecorder()
 	onClosed.Handler(DefaultV0Sunset).ServeHTTP(onClosedRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
-	if onClosedRec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("ON require_sso=true status = %d, want the permanent local 503", onClosedRec.Code)
+	if onClosedRec.Code != http.StatusOK {
+		t.Fatalf("ON require_sso=true status = %d %q, want 200", onClosedRec.Code, onClosedRec.Body.String())
 	}
-	if got := onClosedRec.Header().Get("Retry-After"); got != "" {
-		t.Fatalf("ON require_sso=true Retry-After = %q, want absent (permanent 503)", got)
+	closedBody := decodeProvidersBody(t, onClosedRec.Body.Bytes())
+	if got := closedBody["local_login_offered"]; got != false {
+		t.Fatalf("ON require_sso=true local_login_offered = %v, want false", got)
 	}
-	if strings.Contains(onClosedRec.Body.String(), `"local_login_offered":true`) {
-		t.Fatalf("ON require_sso=true body offers local login: %q", onClosedRec.Body.String())
+	if providers, _ := closedBody["providers"].([]any); len(providers) != 1 {
+		t.Fatalf("ON require_sso=true providers = %v, want the one active provider", closedBody["providers"])
 	}
-	assertBackendUnavailable(t, onClosedRec)
+	if list, gate := onClosedStore.Tenants(); len(list) != 1 || list[0] != "t1" || len(gate) != 1 || gate[0] != "t1" {
+		t.Fatalf("ON require_sso=true reads list=%v policy=%v, want one each for t1", list, gate)
+	}
 
 	offOpen := NewServer(skeletonTestKey)
 
@@ -191,9 +184,8 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 		t.Fatalf("open leg ON local_login_offered = %v, want true (gate open)", got)
 	}
 
-	// ON with no tenant: the lane gates the default tenant (coreserve
-	// v0.9.22 lists it, core #12774) and answers 200 with the gate
-	// open; OFF fails closed 503.
+	// ON with no tenant: the default tenant is listed and its policy
+	// consulted (#12774); OFF fails closed 503.
 	offBareRec := httptest.NewRecorder()
 	offOpen.Handler(DefaultV0Sunset).ServeHTTP(offBareRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
@@ -207,10 +199,10 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 		t.Fatalf("no-tenant leg ON status = %d, want 200", onBareRec.Code)
 	}
 	if got := decodeProvidersBody(t, onBareRec.Body.Bytes())["local_login_offered"]; got != true {
-		t.Fatalf("no-tenant leg ON local_login_offered = %v, want true (default-tenant gate open)", got)
+		t.Fatalf("no-tenant leg ON local_login_offered = %v, want true (default tenant open)", got)
 	}
-	if _, gate := onOpenStore.Tenants(); !slices.Equal(gate, []string{"t1", "default"}) {
-		t.Fatalf("gate consultations = %v, want [t1 default] (the named tenant, then the resolved default)", gate)
+	if _, gate := onOpenStore.Tenants(); len(gate) != 2 || gate[0] != "t1" || gate[1] != "default" {
+		t.Fatalf("policy consultations = %v, want [t1 default] (one per request)", gate)
 	}
 }
 

@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"strings"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -60,14 +62,23 @@ func (s *Store) readRequireSSO(ctx context.Context, tenantID string) (bool, erro
 	return requireSSO, nil
 }
 
-// GetRequireSSO reports the tenant's require_sso flag for the
-// per-tenant SSO gate the providers compute lane consults. It
-// shares readRequireSSO (the one SQL source) with the public
-// reader below. The read is intentionally span-silent (the policy
-// check is not a data read), so the per-request P-READ evidence
-// stays exactly-one.
-func (s *Store) GetRequireSSO(ctx context.Context, tenantID string) (bool, error) {
-	return s.readRequireSSO(ctx, tenantID)
+// GetSignInPolicy implements coreserve.SignInPolicyReadStore for the
+// providers compute lane (#857): the library derives
+// local_login_offered from the returned RequireSSO. Only require_sso
+// is read; the other core policy fields stay zero because the
+// pre-auth posture consults nothing else. A tenant with no policy
+// row reads as RequireSSO=false (the core no-row default); a query
+// or scan failure returns the error, which the lane closes to the
+// local 503 (the library alone would fail open). It shares
+// readRequireSSO (the one SQL source) with the public reader below
+// and is intentionally span-silent (the policy check is not a data
+// read), so the per-request P-READ evidence stays exactly-one.
+func (s *Store) GetSignInPolicy(ctx context.Context, tenantID string) (coreserve.SignInPolicy, error) {
+	requireSSO, err := s.readRequireSSO(ctx, tenantID)
+	if err != nil {
+		return coreserve.SignInPolicy{}, err
+	}
+	return coreserve.SignInPolicy{RequireSSO: requireSSO}, nil
 }
 
 // GetPublicRequireSSO reports the tenant's require_sso flag for

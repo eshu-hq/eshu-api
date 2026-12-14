@@ -114,8 +114,8 @@ func (standaloneAuthProviderStore) ListLoginProviders(context.Context, string) (
 	return nil, nil
 }
 
-func (standaloneAuthProviderStore) GetRequireSSO(context.Context, string) (bool, error) {
-	return false, nil
+func (standaloneAuthProviderStore) GetSignInPolicy(context.Context, string) (coreserve.SignInPolicy, error) {
+	return coreserve.SignInPolicy{}, nil
 }
 
 func (standaloneAuthProviderStore) GetPublicRequireSSO(context.Context, string) (bool, error) {

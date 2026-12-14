@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -28,13 +29,16 @@ import (
 //     resolution joins, and the browser-session mint; census
 //     docs/decisions/auth-g7a-census.md). The ACS mints the session through
 //     the wiring's browser-session adapter over that same pool.
-//   - SAML is env-gated inside the wiring: ESHU_SAML_PROVIDERS_JSON must be
-//     non-empty with at least one provider (core
-//     core/auth/adapters_saml.go:71-73, 113-115), even for DB-backed
-//     providers. Unset, the mounted routes answer the library's own 503.
-//     Every wave's wiring reads it, so a malformed value fails the G2
-//     wiring and refuses the whole boot. The satellite must carry the same
-//     SAML environment as core.
+//   - SAML is env-gated inside the wiring (core
+//     internal/core/auth/adapters_saml.go newCoreSAMLHandler, #12774):
+//     ESHU_AUTH_SAML_ENABLED parses with strconv.ParseBool; false disables
+//     SAML even with ESHU_SAML_PROVIDERS_JSON set, true activates it with
+//     no env providers (DB-backed providers only), an unparsable value
+//     fails startup, and unset leaves a non-empty ESHU_SAML_PROVIDERS_JSON
+//     alone to activate it (authG7aSAMLLive). Inactive, the mounted routes
+//     answer the library's own 503. Every wave's wiring reads both, so a
+//     malformed value fails the G2 wiring and refuses the whole boot. The
+//     satellite must carry the same SAML environment as core.
 //   - GovernanceAudit: the G4 decorator (authG4AuditStore, auth_g4_audit.go,
 //     reused unchanged) around a NewGovernanceAuditStore over the AUDIT
 //     pool, so the ACS login row (appended on every outcome) survives an
@@ -52,9 +56,9 @@ import (
 //     enforcement source) leaves the mux unbuilt: the three routes answer
 //     the G1 local 503, never the relay, and the boot logs one WARN naming
 //     every absent variable and the routes (from api.AuthG7aRoutes).
-//     Except when ESHU_SAML_PROVIDERS_JSON is set: then the boot fails
-//     (buildAuthG7a) naming the flag and every absent variable, never a
-//     value, instead of WARNing unmounted.
+//     Except when the SAML environment activates SAML: then the boot fails
+//     (buildAuthG7a) naming the flag, the activating variable, and every
+//     absent variable, never a value, instead of WARNing unmounted.
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_saml_login beside the other auth library pools.
 
@@ -63,9 +67,42 @@ import (
 const authG7aSAMLLoginPoolLabel = "auth_library_saml_login"
 
 // authSAMLProvidersEnv is core's SAML provider list variable (core
-// core/auth/adapters_saml.go coreEnvSAMLProvidersJSON). Non-empty, every
-// wiring builds a SAML handler, which needs a database.
+// internal/core/auth/env.go coreEnvSAMLProvidersJSON). Non-empty with
+// ESHU_AUTH_SAML_ENABLED unset, every wiring builds a SAML handler, which
+// needs a database.
 const authSAMLProvidersEnv = "ESHU_SAML_PROVIDERS_JSON"
+
+// authSAMLEnabledEnv is core's SAML activation switch (core
+// internal/core/auth/env.go coreEnvAuthSAMLEnabled, #12774), parsed with
+// strconv.ParseBool. True, every wiring builds a SAML handler even with no
+// provider JSON, which needs a database.
+const authSAMLEnabledEnv = "ESHU_AUTH_SAML_ENABLED"
+
+// authG7aSAMLLive reports whether the SAML environment activates SAML,
+// mirroring core newCoreSAMLHandler: a set ESHU_AUTH_SAML_ENABLED decides
+// (true on, false off even with provider JSON), and unset defers to a
+// non-empty ESHU_SAML_PROVIDERS_JSON. Both values are trimmed, as core's
+// EnvOrEmpty trims. An unparsable switch is an error naming the variable,
+// never its value.
+func authG7aSAMLLive(getenv func(string) string) (bool, error) {
+	if raw := strings.TrimSpace(getenv(authSAMLEnabledEnv)); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return false, fmt.Errorf("eshu-api: %s on: %s is not a boolean", api.AuthComputeEnvVar, authSAMLEnabledEnv)
+		}
+		return enabled, nil
+	}
+	return strings.TrimSpace(getenv(authSAMLProvidersEnv)) != "", nil
+}
+
+// authG7aSAMLActivator names the variable that activated SAML, for the
+// fail-fast boot error: the switch when it is set, else the provider list.
+func authG7aSAMLActivator(getenv func(string) string) string {
+	if strings.TrimSpace(getenv(authSAMLEnabledEnv)) != "" {
+		return authSAMLEnabledEnv
+	}
+	return authSAMLProvidersEnv
+}
 
 // authLibraryProbeGetenv is the environment the flag-ON boot's first,
 // database-less BuildAuthWiring reads (auth_library_boot.go). That probe
@@ -76,7 +113,8 @@ const authSAMLProvidersEnv = "ESHU_SAML_PROVIDERS_JSON"
 // variables from the probe once its wave can serve it, and the wave
 // wirings, which all have a database, parse them instead (a malformed
 // value then refuses the boot at the G2 wiring): SAML hides
-// ESHU_SAML_PROVIDERS_JSON behind the saml_login pool (auth-G7a), and
+// ESHU_SAML_PROVIDERS_JSON and ESHU_AUTH_SAML_ENABLED behind the
+// saml_login pool (auth-G7a), and
 // OIDC/GitHub hide exactly their four activation variables behind the
 // oauth_login pool (auth-G7b, auth_g7b_boot.go). The two hides compose
 // independently; without the family's pool the probe sees its variables
@@ -90,7 +128,7 @@ func authLibraryProbeGetenv(getenv func(string) string, pools *authwrite.Pools) 
 		return getenv
 	}
 	return func(key string) string {
-		if haveSAML && key == authSAMLProvidersEnv {
+		if haveSAML && (key == authSAMLProvidersEnv || key == authSAMLEnabledEnv) {
 			return ""
 		}
 		if haveOAuth && authG7bIsIdPEnv(key) {
@@ -104,16 +142,21 @@ func authLibraryProbeGetenv(getenv func(string) string, pools *authwrite.Pools) 
 // hold, and leaves lib.g7a nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
 //
-// A set SAML environment with G7a otherwise unmounted fails the boot
-// (eshu-hq/eshu-api#606 3b): WARN+nil would report SAML as merely dark
-// while the environment promises it. The error names the flag and every
-// absent variable (never a value).
+// An active SAML environment (authG7aSAMLLive) with G7a otherwise
+// unmounted fails the boot (eshu-hq/eshu-api#606 3b): WARN+nil would
+// report SAML as merely dark while the environment promises it. The error
+// names the flag, the activating variable, and every absent variable
+// (never a value).
 func buildAuthG7a(lib *libraryAuth, in authLibraryInputs) error {
+	samlLive, err := authG7aSAMLLive(in.getenv)
+	if err != nil {
+		return err
+	}
 	samlLogin, haveSAMLLogin := in.pools.DB(authwrite.SAMLLogin)
 	if !haveSAMLLogin || lib.chain == nil {
-		if strings.TrimSpace(in.getenv(authSAMLProvidersEnv)) != "" {
-			return fmt.Errorf("eshu-api: %s on: %s is set but auth-G7a is not mounted (%s); unset it or configure every absent variable",
-				api.AuthComputeEnvVar, authSAMLProvidersEnv, strings.Join(authG7aAbsent(in, haveSAMLLogin), ", "))
+		if samlLive {
+			return fmt.Errorf("eshu-api: %s on: %s activates SAML but auth-G7a is not mounted (%s); unset it or configure every absent variable",
+				api.AuthComputeEnvVar, authG7aSAMLActivator(in.getenv), strings.Join(authG7aAbsent(in, haveSAMLLogin), ", "))
 		}
 		warnAuthG7aUnmounted(in.log, authG7aAbsent(in, haveSAMLLogin))
 		return nil
@@ -131,13 +174,13 @@ func buildAuthG7a(lib *libraryAuth, in authLibraryInputs) error {
 	}); err != nil {
 		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
 	}
-	lib.g7a = authG7aMux{Handler: mux, samlEnv: strings.TrimSpace(in.getenv(authSAMLProvidersEnv)) != ""}
+	lib.g7a = authG7aMux{Handler: mux, samlEnv: samlLive}
 	return nil
 }
 
 // authG7aMux is the G7a library mux as mounted: the mux itself, served
-// unchanged, plus whether the SAML environment was set at boot, for the
-// wiring info line.
+// unchanged, plus whether the SAML environment activated SAML at boot
+// (authG7aSAMLLive), for the wiring info line.
 type authG7aMux struct {
 	http.Handler
 	samlEnv bool
@@ -193,8 +236,8 @@ const authG7aUnmountedPrefix = "auth-G7a routes are not mounted"
 
 // authG7aLogAttrs returns the G7a key-value pairs for the library wiring
 // info line: whether the mux is mounted, and whether the SAML environment
-// that enables its handlers is set (false means the mounted routes answer
-// the library's own 503).
+// activates its handlers (false means the mounted routes answer the
+// library's own 503).
 func (lib *libraryAuth) authG7aLogAttrs() []any {
 	mounted, _ := lib.g7a.(authG7aMux)
 	return []any{"auth_g7a_mounted", lib.g7a != nil, "auth_g7a_saml_env", mounted.samlEnv}

@@ -134,22 +134,22 @@ func TestStore_GetPublicRequireSSOErrorEmitsNoSpan(t *testing.T) {
 	}
 }
 
-// TestStore_GetRequireSSOStaysSpanSilent pins the gate's existing
+// TestStore_GetSignInPolicyStaysSpanSilent pins the gate's existing
 // silence: the per-tenant SSO gate the providers lane consults
 // emits no span, so the per-request P-READ evidence on that lane
 // stays exactly-one even after the public reader lands beside it.
-func TestStore_GetRequireSSOStaysSpanSilent(t *testing.T) {
+func TestStore_GetSignInPolicyStaysSpanSilent(t *testing.T) {
 	t.Parallel()
 
 	pool := &fakeAuthPool{rows: &fakeAuthRows{ids: []string{"t"}, ssoMode: true, ssoVal: true}}
 	rec := &storespans.RecordingStoreSpans{}
 	ctx := storespans.WithStoreSpanRecorder(context.Background(), rec)
-	got, err := NewStoreFromPool(pool).GetRequireSSO(ctx, "tenant_a")
+	got, err := NewStoreFromPool(pool).requireSSOViaPolicy(ctx, "tenant_a")
 	if err != nil {
-		t.Fatalf("GetRequireSSO = %v, want no error", err)
+		t.Fatalf("GetSignInPolicy = %v, want no error", err)
 	}
 	if !got {
-		t.Fatal("GetRequireSSO = false, want the canned true")
+		t.Fatal("GetSignInPolicy = false, want the canned true")
 	}
 	if spans := rec.Snapshot(); len(spans) != 0 {
 		t.Fatalf("gate spans = %v, want none (gate stays span-silent)", spans)

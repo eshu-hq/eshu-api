@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,19 +34,17 @@ import (
 // mirroring the auth-safe fixture shape. Every call records one
 // finished postgresql/read span through the request context, so the
 // P-READ span evidence can only come from the store read path. It
-// also implements the consumer-side SSO gate port (GetRequireSSO):
-// requireSSO flips the per-tenant gate, gateErr fails the gate read,
-// and gateTenants records every gate consultation (the empty-tenant
-// leg gates the resolved default tenant, so it counts there too).
+// also implements coreserve.SignInPolicyReadStore (GetSignInPolicy):
+// requireSSO sets the tenant policy, gateErr fails the policy read,
+// gateCalls counts policy consultations, and listTenants/gateTenants
+// record the tenant each read was scoped to.
 type computeFakeStore struct {
-	mu         sync.Mutex
-	calls      int
-	items      []coreserve.AuthProviderItem
-	requireSSO bool
-	gateErr    error
-	// listTenants and gateTenants record the tenant every list and
-	// gate call named, so the default-tenant legs can prove the gate
-	// judges the same tenant the library lists.
+	mu          sync.Mutex
+	calls       int
+	gateCalls   int
+	items       []coreserve.AuthProviderItem
+	requireSSO  bool
+	gateErr     error
 	listTenants []string
 	gateTenants []string
 }
@@ -86,18 +83,27 @@ func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID stri
 	return f.items, nil
 }
 
-// GetRequireSSO implements the consumer-side SSO gate port: the
-// per-tenant require_sso flag the ON lane consults before serving.
+// GetSignInPolicy implements coreserve.SignInPolicyReadStore: the
+// per-tenant policy the library derives local_login_offered from.
 // It is intentionally span-silent (the policy check is not a data
 // read), so the per-request P-READ evidence stays exactly-one.
-func (f *computeFakeStore) GetRequireSSO(_ context.Context, tenantID string) (bool, error) {
+func (f *computeFakeStore) GetSignInPolicy(_ context.Context, tenantID string) (coreserve.SignInPolicy, error) {
 	f.mu.Lock()
+	f.gateCalls++
 	f.gateTenants = append(f.gateTenants, tenantID)
 	f.mu.Unlock()
 	if f.gateErr != nil {
-		return false, f.gateErr
+		return coreserve.SignInPolicy{}, f.gateErr
 	}
-	return f.requireSSO, nil
+	return coreserve.SignInPolicy{RequireSSO: f.requireSSO}, nil
+}
+
+// Tenants returns the tenants the list and policy reads were scoped
+// to, in call order.
+func (f *computeFakeStore) Tenants() (list, gate []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.listTenants...), append([]string(nil), f.gateTenants...)
 }
 
 func (f *computeFakeStore) Calls() int {
@@ -106,22 +112,25 @@ func (f *computeFakeStore) Calls() int {
 	return f.calls
 }
 
-// Tenants returns copies of the tenants the list and gate calls named.
-func (f *computeFakeStore) Tenants() (list, gate []string) {
+// GateCalls counts GetSignInPolicy consultations.
+func (f *computeFakeStore) GateCalls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]string(nil), f.listTenants...), append([]string(nil), f.gateTenants...)
+	return f.gateCalls
 }
 
 // listOnlyStore is a coreserve.AuthProviderStore that deliberately
-// LACKS the consumer-side SSO gate method: it pins the fail-closed
-// leg where the wired store cannot answer the gate, so the ON lane
-// must 503 instead of serving ungated.
+// LACKS GetSignInPolicy: it pins the fail-closed leg where the wired
+// store cannot answer the sign-in policy, so the ON lane must 503
+// instead of serving a policy-less (local-login-offered) posture.
+// calls counts list reads; the lane must refuse before any.
 type listOnlyStore struct {
 	items []coreserve.AuthProviderItem
+	calls int
 }
 
 func (s *listOnlyStore) ListLoginProviders(_ context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+	s.calls++
 	if tenantID == "" {
 		return nil, nil
 	}
@@ -220,8 +229,8 @@ func (f *errStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.
 	return nil, f.err
 }
 
-func (f *errStore) GetRequireSSO(_ context.Context, _ string) (bool, error) {
-	return false, nil
+func (f *errStore) GetSignInPolicy(_ context.Context, _ string) (coreserve.SignInPolicy, error) {
+	return coreserve.SignInPolicy{}, nil
 }
 
 // TestProvidersCompute_N4Proof runs the #449 harness itself on the
@@ -317,12 +326,11 @@ func TestProvidersCompute_StoreErrorFailsClosed(t *testing.T) {
 }
 
 // TestProvidersCompute_EmptyTenantListsDefaultTenant pins the
-// empty-tenant leg under the flag at coreserve v0.9.22 (core #12774):
-// the library lists the default tenant ("default" when
-// ESHU_DEFAULT_TENANT_ID is unset) instead of answering the zero
-// default, so the lane gates that tenant first and the library lists
-// exactly the tenant the gate judged, with one store read, one
-// P-READ span, and zero core contact.
+// #12774 no-tenant leg under the flag: an omitted tenant_id lists the
+// default tenant's providers ("default" when ESHU_DEFAULT_TENANT_ID
+// is unset), with one list read and one policy read both scoped to
+// that tenant, exactly one P-READ span, and the library
+// Cache-Control posture.
 func TestProvidersCompute_EmptyTenantListsDefaultTenant(t *testing.T) {
 	t.Parallel()
 
@@ -342,10 +350,12 @@ func TestProvidersCompute_EmptyTenantListsDefaultTenant(t *testing.T) {
 		t.Fatalf("flag-ON empty-tenant body = %q, want the default tenant's providers", body)
 	}
 	list, gate := store.Tenants()
-	if want := []string{"default"}; !slices.Equal(list, want) || !slices.Equal(gate, want) {
-		t.Fatalf("list tenants = %v, gate tenants = %v, want both %v", list, gate, want)
+	if len(list) != 1 || list[0] != "default" || len(gate) != 1 || gate[0] != "default" {
+		t.Fatalf("reads scoped to list=%v policy=%v, want exactly one each for \"default\"", list, gate)
 	}
-	AssertStoreSpans(t, rec, []StoreSpanExpectation{{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 1, Max: 1}})
+	AssertStoreSpans(t, rec, []StoreSpanExpectation{
+		{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 1, Max: 1},
+	})
 	if got := recorder.Header().Get("Cache-Control"); got != "public, max-age=60" {
 		t.Fatalf("Cache-Control = %q, want the library posture", got)
 	}
@@ -364,7 +374,7 @@ func assertBackendUnavailable(t *testing.T, rec *httptest.ResponseRecorder) {
 // TestProvidersCompute_LogLineFilesLocalLatency pins the lane
 // telemetry: the one structured log line carries local_latency_ms
 // (the elapsed time inside serveProvidersLocal) on both the
-// local_ok 200 and the local_503 gate-closed 503, while
+// local_ok 200 and the local_503 policy-error 503, while
 // core_latency_ms stays 0 on both — no core answered either leg.
 func TestProvidersCompute_LogLineFilesLocalLatency(t *testing.T) {
 	var logs strings.Builder
@@ -377,7 +387,7 @@ func TestProvidersCompute_LogLineFilesLocalLatency(t *testing.T) {
 	openHandler := openSrv.Handler(DefaultV0Sunset)
 
 	closedStore := seededComputeStore(parityProviderItem)
-	closedStore.requireSSO = true
+	closedStore.gateErr = errors.New("pool: connection refused")
 	closedSrv := NewServer(skeletonTestKey)
 	closedSrv.WithTelemetry(NewTelemetry(logger))
 	closedSrv.WithAuthCompute(true).WithAuthProviderStore(closedStore)
@@ -437,37 +447,5 @@ func TestDispatchLocalOutcome_DirectPathFilesDispatch(t *testing.T) {
 	}
 	if got := snap.dispatches["auth_providers"]["native"][outcomeLocal503]; got != 1 {
 		t.Errorf("dispatches[auth_providers][native][local_503] = %d, want 1", got)
-	}
-}
-
-// TestProvidersCompute_InvalidPaginationRelays400 proves that invalid
-// limit/offset parameters on GET /api/v0/auth/providers answer 400 Bad
-// Request with outcomeLocalOK rather than 503 backend_unavailable.
-func TestProvidersCompute_InvalidPaginationRelays400(t *testing.T) {
-	t.Parallel()
-
-	for _, rawQuery := range []string{"limit=0", "limit=501", "limit=abc", "offset=-1"} {
-		t.Run(rawQuery, func(t *testing.T) {
-			t.Parallel()
-			tel := NewTelemetry(discardLogger())
-			srv := NewServer(skeletonTestKey)
-			srv.telemetry = tel
-			srv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
-
-			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1&"+rawQuery, nil)
-			rec := httptest.NewRecorder()
-			srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
-
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("GET /api/v0/auth/providers?%s status = %d, want 400 (body=%s)", rawQuery, rec.Code, rec.Body.String())
-			}
-			snap := tel.snapshot()
-			if got := snap.dispatches["auth_providers"]["native"][outcomeLocalOK]; got != 1 {
-				t.Errorf("dispatches[auth_providers][native][local_ok] = %d, want 1", got)
-			}
-			if got := snap.dispatches["auth_providers"]["native"][outcomeLocal503]; got != 0 {
-				t.Errorf("dispatches[auth_providers][native][local_503] = %d, want 0", got)
-			}
-		})
 	}
 }

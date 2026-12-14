@@ -637,7 +637,8 @@ boot whenever core-api would:
   refuses the boot. Do not copy core-api's provider-login settings onto
   eshu-api yet. Two exceptions: since auth-G7a
   (`eshu-hq/eshu-api#606`), with `ESHU_API_AUTH_SAML_LOGIN_DSN` set, the
-  startup check does not see `ESHU_SAML_PROVIDERS_JSON`; and since
+  startup check does not see `ESHU_SAML_PROVIDERS_JSON` or
+  `ESHU_AUTH_SAML_ENABLED`; and since
   auth-G7b (`eshu-hq/eshu-api#609`), with
   `ESHU_API_AUTH_OAUTH_LOGIN_DSN` set, it does not see the four
   `ESHU_AUTH_OIDC_*` / `ESHU_AUTH_GITHUB_*` activation variables. Either
@@ -649,7 +650,12 @@ boot whenever core-api would:
   (`GET /api/v0/auth/providers`) lists when a request names no
   `tenant_id`, the same variable core reads (core #12774, since
   coreserve v0.9.22). Trimmed; blank means `default`, the tenant the
-  first-admin bootstrap creates. Read once at boot.
+  first-admin bootstrap creates. Read once at boot. Since
+  `eshu-hq/eshu-api#857`, the providers lane passes `authread.Store` as
+  `coreserve.SignInPolicyReadStore` behind a fail-closed decorator so
+  `require_sso=true` returns `200` with `local_login_offered: false` and
+  the active providers (never `503`), while policy read errors or missing
+  stores still close to `503`.
 - **`ESHU_SETUP_TOKEN` or `ESHU_SETUP_TOKEN_FILE`:** the optional
   pre-shared first-run setup token (core #12776, since coreserve
   v0.9.22). The file variable wins when its trimmed path is non-empty.
@@ -1268,9 +1274,15 @@ this change enables nothing; the live flip is its own change.
   bytes, unchanged, under the G7 lane: a late `2xx` or `3xx` passes
   through unchanged, and any other late answer is the outcome-unknown
   `503`; metadata keeps the retryable `503`.
-- **SAML environment:** the library serves SAML only when
-  `ESHU_SAML_PROVIDERS_JSON` is set with at least one provider, even for
-  providers stored in the database. Unset, the mounted routes answer the
+- **SAML environment:** the library serves SAML when
+  `ESHU_AUTH_SAML_ENABLED` is `true` (parsed as a Go bool, trimmed), even
+  with no `ESHU_SAML_PROVIDERS_JSON`: database-only SAML
+  (`eshu-hq/eshu-api#857`). `false` turns SAML off even with the JSON set.
+  A value that is not a bool refuses the boot without echoing it. Unset,
+  the library serves SAML only when `ESHU_SAML_PROVIDERS_JSON` is set
+  with at least one provider, even for providers stored in the
+  database. A live switch without `ESHU_API_AUTH_SAML_LOGIN_DSN` refuses
+  the boot. With neither, the mounted routes answer the
   library's own `503` (`saml provider store is not configured`, or `saml
   login is not configured` on the ACS), and the wiring line says
   `auth_g7a_saml_env=false`. Set the same `ESHU_SAML_PROVIDERS_JSON` and
