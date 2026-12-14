@@ -15,14 +15,14 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/authread"
 )
 
-// TestFixture_AuthReadLoginKindsUnderReaderGrants runs both providers
+// TestFixture_AuthG2LoginKindsUnderReaderGrants runs both providers
 // listings (unrestricted and kind-restricted, eshu-hq/eshu-api#860) on a
 // throwaway PostgreSQL as a role holding exactly the documented
 // eshu_api_auth_read column grants on identity_provider_configs, over the
 // pinned core DDL. It proves the provider_kind = ANY($4) predicate binds a
 // Go []string, needs no new grant, and pages exactly. It skips unless
 // ESHU_API_AUTH_G2_PG_DSN names the fixture cluster.
-func TestFixture_AuthReadLoginKindsUnderReaderGrants(t *testing.T) {
+func TestFixture_AuthG2LoginKindsUnderReaderGrants(t *testing.T) {
 	f := newG2Fixture(t)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	for _, row := range []struct {
@@ -72,6 +72,7 @@ status, created_at, updated_at, tombstoned_at) VALUES ($1, 't-active', $2, $3, '
 		{"saml and github unmounted", store.WithLoginRuntime(authread.LoginRuntime{}), [][]string{{"oidc-1", "oidc-2"}, {"oidc-3"}}},
 		{"saml live", store.WithLoginRuntime(authread.LoginRuntime{SAML: true}), [][]string{{"oidc-1", "oidc-2"}, {"oidc-3", "saml-1"}}},
 		{"github live", store.WithLoginRuntime(authread.LoginRuntime{GitHub: true}), [][]string{{"gh-1", "oidc-1"}, {"oidc-2", "oidc-3"}}},
+		{"both live", store.WithLoginRuntime(authread.LoginRuntime{SAML: true, GitHub: true}), [][]string{{"gh-1", "oidc-1"}, {"oidc-2", "oidc-3"}, {"saml-1"}}},
 	} {
 		var got [][]string
 		for offset := 0; ; offset += 2 {

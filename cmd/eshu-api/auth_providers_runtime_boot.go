@@ -47,7 +47,7 @@ const (
 // config file), and unset defers to a non-blank
 // ESHU_AUTH_GITHUB_CONFIG_FILE. Values are trimmed, as core's EnvOrEmpty
 // trims. An unparsable switch reads as not live; core refuses that value
-// when the wave wiring builds, so the boot never serves with it.
+// when the wave wiring builds, so auth-G7b never mounts with it.
 func authGitHubLoginLive(getenv func(string) string) bool {
 	if raw := strings.TrimSpace(getenv(authGitHubEnabledEnv)); raw != "" {
 		enabled, err := strconv.ParseBool(raw)

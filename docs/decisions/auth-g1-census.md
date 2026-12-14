@@ -130,7 +130,7 @@ compute flag and the auth reader pool:
   `TestAuthProviderLoginRuntimeFollowsMountedRuntime`,
   `TestApplyAuthProviderLoginRuntimePagesExactly`,
   `TestApplyAuthProviderLoginRuntimeListsLiveKinds`, and the
-  live-PostgreSQL `TestFixture_AuthReadLoginKindsUnderReaderGrants`
+  live-PostgreSQL `TestFixture_AuthG2LoginKindsUnderReaderGrants`
   (runs as a role holding only the seven granted columns; skips unless
   `ESHU_API_AUTH_G2_PG_DSN` is set).
   **Core divergence:** core's `coreAuthProviderListStore`
