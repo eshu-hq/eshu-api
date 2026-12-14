@@ -89,15 +89,17 @@ func (s *server) build() (*boot, error) {
 		b.opened("admin_read", func(context.Context) { store.Close() })
 		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
 	}
+	var authStore *authread.Store
 	if authCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
 		defer cancel()
-		authStore, err := authread.NewStore(openCtx, *authCfg)
+		opened, err := authread.NewStore(openCtx, *authCfg)
 		if err != nil {
 			return fail(err)
 		}
-		b.opened("auth_read", func(context.Context) { authStore.Close() })
-		srv.WithAuthProviderStore(authStore)
+		authStore = opened
+		b.opened("auth_read", func(context.Context) { opened.Close() })
+		srv.WithAuthProviderStore(opened)
 	}
 	// With both auth library pools open, the flag-ON step also mounts
 	// the auth-G2 library mux on the G2 seam (#514).
@@ -106,6 +108,9 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	b.libraryAuth = lib
+	// The providers lane lists only the login kinds G7a and G7b serve
+	// (#860 item 3, auth_providers_runtime_boot.go).
+	applyAuthProviderLoginRuntime(srv, authStore, lib, os.Getenv)
 	if err := applyUnifiedAuthBoot(b, srv, os.Getenv, s.apiKey, lib, s.log); err != nil {
 		return fail(err)
 	}

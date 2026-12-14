@@ -40,7 +40,13 @@
 //     the generic protocol label and icon serve, exactly as the core
 //     adapter's coreLoginProviderItem does. The listing pages with the
 //     core LIMIT limit+1 / OFFSET probe (ListLoginProvidersPage), so
-//     the pinned handler serves the core lower-bound page shape.
+//     the pinned handler serves the core lower-bound page shape;
+//   - a store built with WithLoginRuntime (authread_kinds.go,
+//     eshu-hq/eshu-api#860) lists only the login kinds whose runtime
+//     the process serves: external_oidc always, external_saml and
+//     external_github only when their login runtime is live. The
+//     filter is one extra predicate on the already-granted
+//     provider_kind column, inside the SQL, so paging stays exact.
 //
 // Reader wiring (out-of-band, never in serving pods):
 //
@@ -206,6 +212,9 @@ type Pool interface {
 // coreserve.AuthProviderStore.
 type Store struct {
 	pool Pool
+	// kinds is the eligible provider_kind set from WithLoginRuntime
+	// (authread_kinds.go), or nil for the unrestricted listing.
+	kinds []string
 }
 
 // newStore binds an open pool. Production opens its pool through
@@ -320,7 +329,9 @@ func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]core
 // lower-bound page shape core serves. An empty tenant is a usage
 // error (the library never calls with one: the handler resolves the
 // default tenant first); a nil pool is the unconfigured lane.
-// Unknown provider kinds are skipped.
+// Unknown provider kinds are skipped. A store from WithLoginRuntime
+// binds the eligible kinds into the query, so the probe pages over
+// eligible rows only.
 func (s *Store) ListLoginProvidersPage(
 	ctx context.Context,
 	tenantID string,
@@ -339,7 +350,8 @@ func (s *Store) ListLoginProvidersPage(
 		limit = maxProviderPageLimit
 	}
 	offset = min(max(offset, 0), maxProviderPageOffset)
-	rows, err := s.pool.Query(ctx, listActiveProvidersQuery, tenantID, limit+1, offset)
+	query, args := s.listingQuery(tenantID, limit+1, offset)
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("authread: list active login providers: %w", err)
 	}

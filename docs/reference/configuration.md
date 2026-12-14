@@ -684,6 +684,14 @@ auth-G7a leaf adds `auth_g7a_mounted` and `auth_g7a_saml_env` and names
 `auth-G7a` (`eshu-hq/eshu-api#606`). The auth-G7b leaf adds
 `auth_g7b_mounted` and `auth_g7b_egress_guard` and names `auth-G7b`
 among the mounted waves when it mounts (`eshu-hq/eshu-api#609`).
+The line also carries `auth_providers_login_kinds`, the stored provider
+kinds the pre-auth providers listing (`GET /api/v0/auth/providers`) may
+return (`eshu-hq/eshu-api#860`): `external_oidc` always, `external_saml`
+only when auth-G7a is mounted and the SAML environment activates SAML,
+and `external_github` only when auth-G7b is mounted and
+`ESHU_AUTH_GITHUB_ENABLED` (when set) or `ESHU_AUTH_GITHUB_CONFIG_FILE`
+activates GitHub login. Rows of any other kind are filtered in SQL, so
+pagination stays exact. No new grant is needed for `eshu_api_auth_read`.
 
 ## Auth compute flag: library session, audit, admin, identity, provider, and login pools
 
