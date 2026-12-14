@@ -180,6 +180,7 @@ func documentationLiveTargets() []string {
 		"findings/inventory?group_by=bogus", "findings/inventory?limit=501", "findings/inventory?offset=10001",
 		"findings/find_1/evidence-packet", "findings/%20/evidence-packet", "findings/find_2/evidence-packet",
 		"findings/nope/evidence-packet",
+		"search?q=hello&scope_id=s1", "search?q=nope&scope_id=s1",
 	} {
 		out = append(out, base+p)
 	}

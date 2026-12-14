@@ -96,6 +96,7 @@ func TestDocumentationReaderLive(t *testing.T) {
 			base + "evidence-packets/pkt_2/freshness":                   {403, []string{`permission_denied`}, nil},
 			base + "evidence-packets/nope/freshness":                    {404, []string{`not_found`}, nil},
 			base + "facts?scope_id=s1":                                  {200, []string{`dl-src-1`, `dl-sec-1`, `+00:00`}, nil},
+			base + "search?q=hello&scope_id=s1":                         {200, []string{`dl-src-1`, `hello runbook`}, nil},
 		} {
 			got := documentationLiveServe(dest, target, "", nil)
 			if got.code != want.code {

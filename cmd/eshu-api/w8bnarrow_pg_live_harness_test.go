@@ -52,6 +52,23 @@ func seedW8bNarrowPGCorpus(t *testing.T, db *retireLiveDB) {
 			VALUES ($1, $2, $3, 'work_item.record', '1.0.0', 'jira', 'declared', 'jira', $1, $1, $4, $4, false, $5::jsonb)`,
 			f.id, "jira:proj:TEST", "gen_wi_1", now.Add(f.offset), payload)
 	}
+	// Seed a current-state work item row so /api/v0/work-items and
+	// /api/v0/work-items/{work_item_key} exercise live Postgres row scanning.
+	db.exec(t, `INSERT INTO work_items_current (
+		scope_id, provider, provider_work_item_id, work_item_key, generation_id,
+		fact_id, project_key, project_name, issue_type, status, priority,
+		resolution, summary, source_url, parent_key, epic_key,
+		sprint_name, sprint_state, labels, components, fix_versions,
+		subtask_keys, issue_links, linked_repository_ids, external_links,
+		created_at, updated_at, resolved_at, observed_at
+	) VALUES (
+		'jira:proj:TEST', 'jira_cloud', '10001', 'TEST-101', 'gen_wi_1',
+		'wi_fact_1', 'TEST', 'Test Project', 'Story', 'In Progress', 'High',
+		'', 'First work item', 'https://jira.example/browse/TEST-101', '', 'TEST-1',
+		'Sprint 1', 'active', ARRAY['payments'], ARRAY['api'], ARRAY['1.0.0'],
+		ARRAY[]::text[], '[]'::jsonb, ARRAY['repo-canon-1'], '[]'::jsonb,
+		$1, $1, NULL, $1
+	)`, now.Add(time.Second))
 
 	// 2. Service-catalog repository scopes (canonical + non-canonical slug + ambiguous slug) (#276).
 	// Core's local-descriptor evidence query derives the scope id as
