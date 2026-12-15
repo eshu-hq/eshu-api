@@ -211,22 +211,27 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 // evaluate SQL, so this test pins the statement text itself. A
 // schema missing an arbiter index probes compatible on relkind
 // alone and 500s at request time, where the Upsert transaction's
-// ON CONFLICT clauses need their inference arbiters. The four
-// arbiters are the exact ON CONFLICT targets the pinned SQL
-// executes: scope_id on ingestion_scopes
+// ON CONFLICT clauses need their inference arbiters. The arbiters
+// are the exact ON CONFLICT targets the pinned SQL executes:
+// scope_id on ingestion_scopes
 // (ensureVulnerabilitySuppressionScopeQuery) and on
 // projector_scope_claim_fences (the scope-insert trigger),
-// fact_id on fact_records (upsertFactBatchClassified), and
-// work_item_id on fact_work_items (enqueueProjectorWorkQuery);
+// work_item_id on fact_work_items (enqueueProjectorWorkQuery), and
+// the dual-mode fact_records arbiter (upsertFactBatchClassified):
+// the legacy single-column (fact_id) unique or the Stage 2B
+// partitioned composite (domain_family, fact_id) unique in that
+// order (pinned by TestProbeQueryPinsFactRecordsDualArbiter);
 // scope_generations carries no ON CONFLICT on this path and is
-// exempted by exact name.
+// exempted by exact name. Every leg demands a ready, valid,
+// non-partial unique (pinned by TestProbeQueryRejectsArbiterImpostors),
+// so a partial or invalid arbiter fails closed instead of 500ing.
 func TestProbeQueryPinsArbiterIndexes(t *testing.T) {
 	for _, want := range []string{
 		"pg_catalog.pg_index",
 		"i.indisunique",
 		"i.indnkeyatts = 1",
 		"i.indkey[0]",
-		"WHEN 'fact_records' THEN 'fact_id'",
+		"WHEN 'fact_records' THEN EXISTS (",
 		"WHEN 'fact_work_items' THEN 'work_item_id'",
 		"ELSE 'scope_id'",
 		"WHEN 'scope_generations' THEN TRUE",

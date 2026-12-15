@@ -80,8 +80,8 @@ type Report struct {
 // census table must be a table (relkind 'r' or 'p', never a
 // same-named view — this lane writes, so there is no view
 // exception) carrying the Upsert transaction's ON CONFLICT arbiter
-// — a single-column unique index on exactly the arbiter column,
-// which a primary key backs — and every census payload column
+// — a ready, valid, non-partial unique index on exactly the arbiter
+// columns (fact_records is dual-mode) — and every census payload column
 // must be pg_catalog.jsonb. The namespace is part of the payload
 // check, because a same-named user domain (public.jsonb over
 // text) would otherwise probe compatible and only fail at request
@@ -153,26 +153,69 @@ SELECT 'table', rel.table_name,
        -- schema missing an arbiter probes compatible on relkind
        -- alone and 500s at request time. scope_generations carries
        -- no ON CONFLICT on this path, so only its relkind is
-       -- judged. The arbiter test is exact: one single-column
-       -- unique key on exactly the arbiter column (indnkeyatts = 1,
-       -- so a wider unique containing the column does not satisfy
-       -- inference), which a primary key backs.
+       -- judged. The arbiter test is exact and fail-closed: a
+       -- ready, valid, non-partial unique key (indisvalid,
+       -- indisready, indpred IS NULL) on exactly the arbiter columns,
+       -- which a primary key backs. fact_records is dual-mode: the
+       -- legacy (fact_id) or the partitioned (domain_family, fact_id)
+       -- unique in that order; any other shape fails closed.
        CASE WHEN rel.relid IS NULL THEN FALSE
             ELSE rel.relkind IN ('r', 'p')
                  AND CASE rel.table_name
                      WHEN 'scope_generations' THEN TRUE
+                     -- fact_records is dual-mode: the Upsert
+                     -- transaction's ON CONFLICT arbiter is the legacy
+                     -- (fact_id) unique or the Stage 2B partitioned
+                     -- (domain_family, fact_id) unique in that order.
+                     -- Any other shape fails closed.
+                     WHEN 'fact_records' THEN EXISTS (
+                         SELECT 1
+                         FROM pg_catalog.pg_index AS i
+                         WHERE i.indrelid = rel.relid
+                           AND i.indisunique
+                           AND i.indisvalid
+                           AND i.indisready
+                           AND i.indpred IS NULL
+                           AND (
+                               (i.indnkeyatts = 1
+                                AND i.indkey[0] = (
+                                    SELECT a.attnum
+                                    FROM pg_catalog.pg_attribute AS a
+                                    WHERE a.attrelid = rel.relid
+                                      AND a.attname = 'fact_id'
+                                      AND NOT a.attisdropped
+                                ))
+                               OR (i.indnkeyatts = 2
+                                   AND i.indkey[0] = (
+                                       SELECT a.attnum
+                                       FROM pg_catalog.pg_attribute AS a
+                                       WHERE a.attrelid = rel.relid
+                                         AND a.attname = 'domain_family'
+                                         AND NOT a.attisdropped
+                                   )
+                                   AND i.indkey[1] = (
+                                       SELECT a.attnum
+                                       FROM pg_catalog.pg_attribute AS a
+                                       WHERE a.attrelid = rel.relid
+                                         AND a.attname = 'fact_id'
+                                         AND NOT a.attisdropped
+                                   ))
+                           )
+                     )
                      ELSE EXISTS (
                          SELECT 1
                          FROM pg_catalog.pg_index AS i
                          WHERE i.indrelid = rel.relid
                            AND i.indisunique
+                           AND i.indisvalid
+                           AND i.indisready
+                           AND i.indpred IS NULL
                            AND i.indnkeyatts = 1
                            AND i.indkey[0] = (
                                SELECT a.attnum
                                FROM pg_catalog.pg_attribute AS a
                                WHERE a.attrelid = rel.relid
                                  AND a.attname = CASE rel.table_name
-                                     WHEN 'fact_records' THEN 'fact_id'
                                      WHEN 'fact_work_items' THEN 'work_item_id'
                                      ELSE 'scope_id' END
                                  AND NOT a.attisdropped
