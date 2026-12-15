@@ -37,7 +37,7 @@ func TestProbeQueryPinsFactRecordsDualArbiter(t *testing.T) {
 	df := strings.Index(comp, "'domain_family'")
 	k1 := strings.Index(comp, "i.indkey[1]")
 	fi := strings.Index(comp, "'fact_id'")
-	if !(k0 >= 0 && df > k0 && k1 > df && fi > k1) {
+	if k0 < 0 || df <= k0 || k1 <= df || fi <= k1 {
 		t.Errorf("composite arbiter does not pair indkey[0]='domain_family' before indkey[1]='fact_id' (offsets k0=%d df=%d k1=%d fi=%d)", k0, df, k1, fi)
 	}
 }
