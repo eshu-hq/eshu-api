@@ -21,14 +21,24 @@ func TestProbeQueryPinsFactRecordsDualArbiter(t *testing.T) {
 		"WHEN 'fact_records' THEN EXISTS (",
 		"i.indnkeyatts = 1",
 		"i.indnkeyatts = 2",
-		"i.indkey[0]",
-		"i.indkey[1]",
-		"'domain_family'",
 		"rel.relkind IN ('r', 'p')",
 	} {
 		if !strings.Contains(probeQuery, want) {
 			t.Errorf("probeQuery lacks dual-mode arbiter check %q", want)
 		}
+	}
+	// Positional pairing: indkey[0] must bind to domain_family and indkey[1] to fact_id.
+	i2 := strings.Index(probeQuery, "i.indnkeyatts = 2")
+	if i2 < 0 {
+		return
+	}
+	comp := probeQuery[i2:]
+	k0 := strings.Index(comp, "i.indkey[0]")
+	df := strings.Index(comp, "'domain_family'")
+	k1 := strings.Index(comp, "i.indkey[1]")
+	fi := strings.Index(comp, "'fact_id'")
+	if !(k0 >= 0 && df > k0 && k1 > df && fi > k1) {
+		t.Errorf("composite arbiter does not pair indkey[0]='domain_family' before indkey[1]='fact_id' (offsets k0=%d df=%d k1=%d fi=%d)", k0, df, k1, fi)
 	}
 }
 
@@ -42,6 +52,7 @@ func TestProbeQueryRejectsArbiterImpostors(t *testing.T) {
 	for _, want := range []string{
 		"i.indisvalid",
 		"i.indisready",
+		"i.indimmediate",
 		"i.indpred IS NULL",
 	} {
 		if !strings.Contains(probeQuery, want) {

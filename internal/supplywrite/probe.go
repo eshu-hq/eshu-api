@@ -175,6 +175,7 @@ SELECT 'table', rel.table_name,
                            AND i.indisunique
                            AND i.indisvalid
                            AND i.indisready
+                           AND i.indimmediate
                            AND i.indpred IS NULL
                            AND (
                                (i.indnkeyatts = 1
@@ -209,6 +210,7 @@ SELECT 'table', rel.table_name,
                            AND i.indisunique
                            AND i.indisvalid
                            AND i.indisready
+                           AND i.indimmediate
                            AND i.indpred IS NULL
                            AND i.indnkeyatts = 1
                            AND i.indkey[0] = (

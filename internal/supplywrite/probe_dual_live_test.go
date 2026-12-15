@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -25,11 +26,8 @@ import (
 // cmd/eshu-api. Table and column names are census constants, never
 // caller input; the role password is test-only.
 
-// dualLiveRole is the least-privilege login the proof probes as.
-const dualLiveRole = "supplywrite_dual_probe"
-
-// dualLivePassword is a test-only password for dualLiveRole on the
-// throwaway cluster. It never leaves this test.
+// dualLivePassword is a test-only password for the scratch role on
+// the throwaway database. It never leaves this test.
 const dualLivePassword = "dual-probe-live-pw"
 
 // dualLiveTables carries the five census tables with exactly their
@@ -133,52 +131,51 @@ func dualLiveGrant(t *testing.T, owner *sql.DB, role string) {
 	}
 }
 
-// dualLiveDB builds the minimal census schema and the
-// least-privilege role on the throwaway cluster and returns a pool
-// opened as that role, so Probe judges exactly what the boot
-// judges. The caller rebuilds fact_records between legs and
-// re-issues dualLiveGrant after every rebuild.
-func dualLiveDB(t *testing.T, owner *sql.DB, base string) *sql.DB {
+// dualLiveDB creates an isolated scratch database and unique
+// least-privilege role on the throwaway cluster, returning the
+// scratch owner pool, the role pool, and the role name. LIFO
+// t.Cleanup drops the scratch database WITH (FORCE) and the role so
+// the shared fixture database is never mutated and nothing leaks.
+func dualLiveDB(t *testing.T, admin *sql.DB, base string) (*sql.DB, *sql.DB, string) {
 	t.Helper()
-	var roleExists bool
-	if err := owner.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = '` + dualLiveRole + `')`).Scan(&roleExists); err != nil {
-		t.Fatalf("role probe: %v", err)
-	}
-	if roleExists {
-		// The previous run's grants (table columns, schema USAGE,
-		// database CONNECT) block DROP ROLE until revoked; DROP
-		// OWNED BY revokes them all while the role owns nothing.
-		dualLiveExec(t, owner, `DROP OWNED BY `+dualLiveRole)
-	}
-	dualLiveExec(t, owner,
-		`DROP TABLE IF EXISTS public.fact_records, public.fact_work_items, public.ingestion_scopes, public.projector_scope_claim_fences, public.scope_generations`,
-		`DROP ROLE IF EXISTS `+dualLiveRole,
-		`CREATE ROLE `+dualLiveRole+` LOGIN PASSWORD '`+dualLivePassword+`'`,
-		`GRANT CONNECT ON DATABASE `+dualLiveDBName(t, owner)+` TO `+dualLiveRole,
-		`GRANT USAGE ON SCHEMA public TO `+dualLiveRole,
-		dualLiveTables,
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UTC().UnixNano())
+	dbName := "supplywrite_dual_" + suffix
+	roleName := "supplywrite_dual_role_" + suffix
+	dualLiveExec(t, admin,
+		`CREATE DATABASE `+dbName,
+		`CREATE ROLE `+roleName+` LOGIN PASSWORD '`+dualLivePassword+`'`,
+		`GRANT CONNECT ON DATABASE `+dbName+` TO `+roleName,
 	)
-	dualLiveGrant(t, owner, dualLiveRole)
+	t.Cleanup(func() {
+		_, _ = admin.Exec(`DROP DATABASE IF EXISTS ` + dbName + ` WITH (FORCE)`)
+		_, _ = admin.Exec(`DROP ROLE IF EXISTS ` + roleName)
+	})
+
 	u, err := url.Parse(base)
 	if err != nil {
 		t.Fatalf("parse live DSN: %v", err)
 	}
-	u.User = url.UserPassword(dualLiveRole, dualLivePassword)
-	roleDB, err := sql.Open("pgx", u.String())
+	u.Path = "/" + dbName
+	scratchOwner, err := sql.Open("pgx", u.String())
+	if err != nil {
+		t.Fatalf("open scratch owner pool: %v", err)
+	}
+	t.Cleanup(func() { _ = scratchOwner.Close() })
+
+	dualLiveExec(t, scratchOwner,
+		`GRANT USAGE ON SCHEMA public TO `+roleName,
+		dualLiveTables,
+	)
+	dualLiveGrant(t, scratchOwner, roleName)
+
+	uRole := *u
+	uRole.User = url.UserPassword(roleName, dualLivePassword)
+	roleDB, err := sql.Open("pgx", uRole.String())
 	if err != nil {
 		t.Fatalf("open role pool: %v", err)
 	}
 	t.Cleanup(func() { _ = roleDB.Close() })
-	return roleDB
-}
-
-func dualLiveDBName(t *testing.T, owner *sql.DB) string {
-	t.Helper()
-	var name string
-	if err := owner.QueryRow(`SELECT current_database()`).Scan(&name); err != nil {
-		t.Fatalf("current database: %v", err)
-	}
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+	return scratchOwner, roleDB, roleName
 }
 
 func dualLiveProbe(t *testing.T, roleDB *sql.DB) Report {
@@ -203,19 +200,19 @@ func TestProbeDualModeLive(t *testing.T) {
 	if base == "" {
 		t.Skip("ESHU_TEST_PG_DSN unset: the dual-mode arbiter proof needs a live PostgreSQL 18 database")
 	}
-	owner, err := sql.Open("pgx", base)
+	admin, err := sql.Open("pgx", base)
 	if err != nil {
-		t.Fatalf("open owner pool: %v", err)
+		t.Fatalf("open admin pool: %v", err)
 	}
-	t.Cleanup(func() { _ = owner.Close() })
-	var version string
-	if err := owner.QueryRow(`SHOW server_version_num`).Scan(&version); err != nil {
+	t.Cleanup(func() { _ = admin.Close() })
+	var versionNum int
+	if err := admin.QueryRow(`SELECT current_setting('server_version_num')::int`).Scan(&versionNum); err != nil {
 		t.Fatalf("server version: %v", err)
 	}
-	if !strings.HasPrefix(version, "18") {
-		t.Skipf("server_version_num = %s: the dual-mode proof needs PostgreSQL 18", version)
+	if versionNum < 180000 {
+		t.Skipf("server_version_num = %d: the dual-mode proof needs PostgreSQL 18+", versionNum)
 	}
-	roleDB := dualLiveDB(t, owner, base)
+	owner, roleDB, roleName := dualLiveDB(t, admin, base)
 
 	t.Run("legacy single-column arbiter probes compatible", func(t *testing.T) {
 		report := dualLiveProbe(t, roleDB)
@@ -240,16 +237,16 @@ func TestProbeDualModeLive(t *testing.T) {
 			`DROP TABLE public.fact_records`,
 			dualPartitionedFactRecords,
 		)
-		dualLiveGrant(t, owner, dualLiveRole)
+		dualLiveGrant(t, owner, roleName)
 		var relkind string
-		if err := owner.QueryRow(`SELECT relkind FROM pg_catalog.pg_class WHERE relname = 'fact_records'`).Scan(&relkind); err != nil {
+		if err := owner.QueryRow(`SELECT relkind FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace AND relname = 'fact_records'`).Scan(&relkind); err != nil {
 			t.Fatalf("fact_records relkind: %v", err)
 		}
 		if relkind != "p" {
 			t.Fatalf("relkind = %q, want the partitioned parent 'p'", relkind)
 		}
 		var indrelid string
-		if err := owner.QueryRow(`SELECT c.relname FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indrelid WHERE i.indisunique AND i.indnkeyatts = 2 AND c.relname = 'fact_records'`).Scan(&indrelid); err != nil {
+		if err := owner.QueryRow(`SELECT c.relname FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indrelid WHERE i.indisunique AND i.indnkeyatts = 2 AND c.relnamespace = 'public'::regnamespace AND c.relname = 'fact_records'`).Scan(&indrelid); err != nil {
 			t.Fatalf("composite arbiter on the parent: %v", err)
 		}
 		report := dualLiveProbe(t, roleDB)
