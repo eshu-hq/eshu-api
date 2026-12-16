@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 97 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261214190529-527a1f832f68, coreserve v0.9.22 — both
+// v0.0.0-20261216034305-24767a540cc5, coreserve v0.9.22 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
 // aggregate, coverage, resolve, refs, workload-identity, and
@@ -85,7 +85,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository/context.go":                                                  "681d3ded09412e7fb630887a1712e2818e40c96e9f2b6917fd7e53190b331d28",
 	"internal/query/repository/context_degrade.go":                                          "2f0b9e763140a51da3e16b93c511597c792e0b7c7aeef33442104a7943ecb33b",
 	"internal/query/manifest/store.go":                                                      "5bc6519931a5d2e4e6b26250363984b92774db7af2ce11cb062e844b349db9cb",
-	"internal/query/serve_router.go":                                                        "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
+	"internal/query/serve_router.go":                                                        "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                         "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                        "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                             "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -241,7 +241,7 @@ var factTableMigrations = []string{}
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261214190529-527a1f832f68"
+	pinnedParentVersion    = "v0.0.0-20261216034305-24767a540cc5"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

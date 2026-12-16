@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the CI/CD run-correlations (#199, #200, #201) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261214190529-527a1f832f68,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261216034305-24767a540cc5,
 // coreserve v0.9.22 — both versions asserted in TestPinnedCensusSource):
 // all 13 non-test sources in internal/query/cicd/, the 7 router/reader/
 // artifact statement files, the 4 repositoryartifacts loader files, the 4
@@ -37,7 +37,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/cicd/run_correlation_aggregates_handler.go":                  "0486f530445383366c1dca3b781046775f57cbf4aed06024eecc8276022d2f6c",
 	"internal/query/cicd/run_correlations.go":                                    "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
 	"internal/query/serve.go":                                                    "5886a97e8a98bba0622f455cdcd547cefe3277d4bc7924031020082953f66c23",
-	"internal/query/serve_router.go":                                             "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
+	"internal/query/serve_router.go":                                             "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
 	"internal/query/collector_list_readiness_postgres.go":                        "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
 	"internal/query/content_reader.go":                                           "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
 	"internal/query/content_reader_language.go":                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
@@ -63,7 +63,7 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261214190529-527a1f832f68"
+	pinnedParentVersion    = "v0.0.0-20261216034305-24767a540cc5"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

@@ -50,16 +50,18 @@ import (
 //     scope_generations (12 columns).
 //   - writeVulnerabilitySuppressionFacts → upsertStreamingFacts →
 //     upsertFactBatchClassified (facts_streaming.go): INSERT INTO
-//     fact_records (all 17 columns) ON CONFLICT (fact_id) DO
-//     UPDATE SET (the 14 non-key columns) WHERE fencing and owner
-//     guards plus the twelve IS DISTINCT FROM legs, RETURNING
-//     fact_id. Settled live: the DO UPDATE demands SELECT on
-//     every SET column (revoking SELECT on observed_at or
-//     ingested_at — the two SET columns the payload reload never
-//     reads — denies the statement), the guard legs demand
-//     SELECT on the twelve compared columns plus scope_id and
-//     generation_id, and RETURNING demands SELECT on fact_id;
-//     the union is SELECT on all 17. The RETURNING-absent
+//     fact_records (all 18 columns, including domain_family since
+//     eshu#12863/#12871) ON CONFLICT (fact_id) DO UPDATE SET (the 14
+//     non-key columns; domain_family is a pure function of fact_kind
+//     and listed in factGuardKeyColumns, so neither DO UPDATE SET nor
+//     the guard legs touch it) WHERE fencing and owner guards plus
+//     the twelve IS DISTINCT FROM legs, RETURNING fact_id. Settled
+//     live: the DO UPDATE demands SELECT on every SET column
+//     (revoking SELECT on observed_at or ingested_at — the two SET
+//     columns the payload reload never reads — denies the statement),
+//     the guard legs demand SELECT on the twelve compared columns
+//     plus scope_id and generation_id, and RETURNING demands SELECT
+//     on fact_id; the union is SELECT on those 17 columns. The RETURNING-absent
 //     classifier (selectUnchangedFactIDs, unchanged_guard.go)
 //     never executes on this path — fact ids are
 //     generation-scoped hashes, so a fresh generation's batch is
@@ -128,7 +130,7 @@ var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeInsert,
-		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key"},
+		Columns: []string{"collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
