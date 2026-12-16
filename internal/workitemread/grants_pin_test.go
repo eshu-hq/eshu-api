@@ -17,7 +17,7 @@ import (
 
 const (
 	pinnedParentMod     = "github.com/eshu-hq/eshu/go"
-	pinnedParentVersion = "v0.0.0-20261216163608-14285adc1836"
+	pinnedParentVersion = "v0.0.0-20261216223517-e4362cc6812f"
 	pinnedCoreServeMod  = "github.com/eshu-hq/eshu/go/coreserve"
 	pinnedCoreServeVer  = "v0.9.22"
 )
