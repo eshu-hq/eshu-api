@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and cloud route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261216050314-41a6b4128aeb
+// github.com/eshu-hq/eshu/go v0.0.0-20261216163608-14285adc1836
 // (coreserve v0.9.22).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_code_correlation.go":                           "a410fe5042d3932a3a8369a718aa01403383b4420cbe4b8ffd18249444e9b3aa",
@@ -24,6 +24,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_rollout_signal.go":                             "82361b0c80ba58df7e72334f6e09ef7dccd552d7153d5bbd40bb8bc7e0771df6",
 	"internal/query/cloud_resources.go":                                            "f1111266cf0664d7833807662be88a85cb2d32e1d1eb7e099d633e919ce70f3c",
 	"internal/query/cloud_resource_list_store.go":                                  "2a2a8b2fb254920626ab1f72d6aaccbc804f5bb52ba9351fbe7573ec1b8ebc36",
+	"internal/query/resource_enrichment_sql.go":                                    "d29623402c5d6df3ad58c07980d44f05daef759c79c77579b33c48521d33dac5",
 	"internal/query/summary_owning_repo.go":                                        "09708b15c204ed7b723e5586a912f45042579100a271dda9ef3a3b18bb4cb197",
 	"internal/query/summary_origin_stamped.go":                                     "d3ff93c802cffe7161916456e0f0277f224f715164751386c50718ebc47b62f1",
 	"internal/query/summary_stamped.go":                                            "1bb058ea2cb4aee8f5d00810967c64c175f64c8da8b7d468db7e3abb10ab10ea",
@@ -57,6 +58,7 @@ var legDispatchSources = []string{
 	"internal/query/cloud_inventory_rollout_signal.go",
 	"internal/query/cloud_resources.go",
 	"internal/query/cloud_resource_list_store.go",
+	"internal/query/resource_enrichment_sql.go",
 	"internal/query/summary_owning_repo.go",
 	"internal/query/summary_origin_stamped.go",
 	"internal/query/summary_stamped.go",
@@ -77,14 +79,14 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261216050314-41a6b4128aeb"
+	pinnedParentVersion    = "v0.0.0-20261216163608-14285adc1836"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 30 {
-		t.Errorf("pinnedCensusSources has %d files, want 30", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 31 {
+		t.Errorf("pinnedCensusSources has %d files, want 31", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {

@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 70 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261216050314-41a6b4128aeb, coreserve v0.9.22 — both
+// v0.0.0-20261216163608-14285adc1836, coreserve v0.9.22 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken from — the ContentReader impact legs with their
 // shared filter builders and the parallel topic reader — the serve
@@ -198,7 +198,7 @@ var factTableMigrations = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261216050314-41a6b4128aeb"
+	pinnedParentVersion    = "v0.0.0-20261216163608-14285adc1836"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

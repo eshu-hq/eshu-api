@@ -14,7 +14,7 @@ import (
 )
 
 // pinnedCensusSources pins, by sha256, the 73 core files under
-// github.com/eshu-hq/eshu/go v0.0.0-20261216050314-41a6b4128aeb
+// github.com/eshu-hq/eshu/go v0.0.0-20261216163608-14285adc1836
 // (parent of coreserve v0.9.22) that the Grants census rests on.
 // pinnedCoreserveSources pins coreserve v0.9.22's own wiring file. Any
 // edit to a pinned file or any module bump fails this test until the
@@ -105,7 +105,7 @@ var pinnedCoreserveSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261216050314-41a6b4128aeb"
+	pinnedParentVersion    = "v0.0.0-20261216163608-14285adc1836"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

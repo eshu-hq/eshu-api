@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the CI/CD run-correlations (#199, #200, #201) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261216050314-41a6b4128aeb,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261216163608-14285adc1836,
 // coreserve v0.9.22 — both versions asserted in TestPinnedCensusSource):
 // all 13 non-test sources in internal/query/cicd/, the 7 router/reader/
 // artifact statement files, the 4 repositoryartifacts loader files, the 4
@@ -63,7 +63,7 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261216050314-41a6b4128aeb"
+	pinnedParentVersion    = "v0.0.0-20261216163608-14285adc1836"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
