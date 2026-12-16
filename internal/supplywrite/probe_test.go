@@ -224,6 +224,10 @@ func TestProbeQueryPinsArbiterIndexes(t *testing.T) {
 	for _, want := range []string{
 		"pg_catalog.pg_index",
 		"i.indisunique",
+		"i.indisvalid",
+		"i.indisready",
+		"i.indimmediate",
+		"i.indpred IS NULL",
 		"i.indnkeyatts = 1",
 		"i.indkey[0]",
 		"WHEN 'fact_records' THEN 'fact_id'",
