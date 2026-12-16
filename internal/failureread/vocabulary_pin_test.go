@@ -95,7 +95,7 @@ var (
 	// pinnedSources is the sha256 of each core file that defines the
 	// vocabulary, relative to the parent module root.
 	pinnedSources = map[string]string{
-		"internal/status/collector/terminal_failure_classes.go": "4b5d1941aafe0250277bd2cc4d97dafe54cd90e68afde85a94dd0dd33f72f4d3",
+		"internal/status/collector/terminal_failure_classes.go": "4e3902bf2ab5cb4c5db9784521bc281238b915d32addcfab25e88d9f21c62511",
 		"internal/scope/collector_kind.go":                      "86e1a4dcdc4fd400ed0f5f428d9003957431986a3584a028c4db28d4650149c8",
 	}
 )

@@ -390,6 +390,9 @@ func TestD5Wiring_NoUndocumentedGETs(t *testing.T) {
 	for _, path := range v0922PostureReadSpecKeys {
 		probed[path] = true
 	}
+	for _, path := range v0922SecurityTriageReadSpecKeys {
+		probed[path] = true
+	}
 	for _, keys := range [][]string{
 		codeFlowSpecKeys,
 		codeSearchSpecKeys,
