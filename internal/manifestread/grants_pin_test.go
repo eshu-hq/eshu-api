@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and the lane's execution rest on, at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261216050314-41a6b4128aeb,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261216163608-14285adc1836,
 // coreserve v0.9.22 — both versions asserted in TestPinnedCensusSource):
 // the serve wiring (serve_router.go); every non-test file of the
 // manifest handler package (internal/query/manifest); the Postgres fact
@@ -47,7 +47,7 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261216050314-41a6b4128aeb"
+	pinnedParentVersion    = "v0.0.0-20261216163608-14285adc1836"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

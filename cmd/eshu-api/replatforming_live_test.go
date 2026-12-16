@@ -413,8 +413,8 @@ func seedReplatformingLive(t *testing.T, db *retireLiveDB) {
 			t.Fatalf("marshal payload: %v", err)
 		}
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, 'aws', $1, $5, $5, $6, $7::jsonb)`,
+			source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, 'aws', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`,
 			id, scopeID, gen, kind, obs, tomb, string(raw))
 	}
 
@@ -445,7 +445,7 @@ func seedReplatformingLive(t *testing.T, db *retireLiveDB) {
 	insertFact("rl-tomb", replatformingLiveScopeEast, "gen-east-active", replatformingLiveFactKind, now, true, map[string]any{
 		"arn": "arn:aws:s3:::tombstone-bucket", "candidate_kind": "s3_bucket", "finding_kind": "unmanaged_cloud_resource", "management_status": "cloud_only", "confidence": 0.9,
 	})
-	insertFact("rl-wrong-kind", replatformingLiveScopeEast, "gen-east-active", "other_fact", now, false, map[string]any{
+	insertFact("rl-wrong-kind", replatformingLiveScopeEast, "gen-east-active", "aws_resource", now, false, map[string]any{
 		"arn": "arn:aws:s3:::wrong-kind-bucket", "candidate_kind": "s3_bucket", "finding_kind": "unmanaged_cloud_resource", "management_status": "cloud_only", "confidence": 0.9,
 	})
 	insertFact("rl-west", replatformingLiveScopeWest, "gen-west-active", replatformingLiveFactKind, now, false, map[string]any{

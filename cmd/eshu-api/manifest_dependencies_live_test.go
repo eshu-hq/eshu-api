@@ -320,8 +320,8 @@ VALUES ('gen-full-1', 'repo-manifest-full', 'schedule', 'sha-full-1', FALSE, $1,
 		},
 	}
 	for _, f := range fullFacts {
-		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'repo-manifest-full', 'gen-full-1', 'content_entity', $2, '1.0.0', 'git', 1, 'exact', 'git', $2, 'https://git.invalid/org/full', $1, $3, $3, FALSE, $4::jsonb)`,
+		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, 'repo-manifest-full', 'gen-full-1', 'content_entity', $2, '1.0.0', 'git', 1, 'exact', 'git', $2, 'https://git.invalid/org/full', $1, $3, $3, FALSE, $4::jsonb, fact_domain_family('content_entity'))`,
 			f.id, f.key, f.at, f.payload)
 	}
 
@@ -339,13 +339,13 @@ VALUES ('gen-delta-active', 'repo-manifest-delta', 'schedule', 'sha-delta-head',
 		baseTime.Add(2*time.Minute))
 	db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = 'gen-delta-active' WHERE scope_id = 'repo-manifest-delta'`)
 
-	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload)
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('fact-delta-base-dep', 'repo-manifest-delta', 'gen-delta-base', 'content_entity', 'content_entity:delta:axios', '1.0.0', 'git', 1, 'exact', 'git', 'content_entity:delta:axios', 'https://git.invalid/org/delta', 'rec-base', $1, $1, FALSE,
-        '{"entity_type":"Variable","entity_name":"axios","relative_path":"package.json","entity_metadata":{"config_kind":"dependency","package_manager":"npm","version":"^1.7.0","section":"dependencies"}}'::jsonb)`,
+        '{"entity_type":"Variable","entity_name":"axios","relative_path":"package.json","entity_metadata":{"config_kind":"dependency","package_manager":"npm","version":"^1.7.0","section":"dependencies"}}'::jsonb, fact_domain_family('content_entity'))`,
 		baseTime)
-	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload)
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('fact-delta-repo', 'repo-manifest-delta', 'gen-delta-active', 'repository', 'repository:repo-manifest-delta', '1.0.0', 'git', 2, 'exact', 'git', 'repository:repo-manifest-delta', 'https://git.invalid/org/delta', 'rec-delta', $1, $1, FALSE,
-        '{"delta_generation":true,"repo_path":"/org/delta","delta_relative_paths":["README.md"]}'::jsonb)`,
+        '{"delta_generation":true,"repo_path":"/org/delta","delta_relative_paths":["README.md"]}'::jsonb, fact_domain_family('repository'))`,
 		baseTime.Add(2*time.Minute))
 	db.exec(t, `INSERT INTO generation_retention_events (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, pruned_at)
 VALUES ('evt-unrelated', 'hash-unrelated-scope', 'hash-unrelated-gen', 'repository', 'default', 'v1', 'ttl', $1)`, baseTime)

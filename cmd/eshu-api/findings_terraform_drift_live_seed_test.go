@@ -85,8 +85,8 @@ func seedTerraformDriftLive(t *testing.T, db *retireLiveDB) {
 	fact := func(id, scopeID, gen string, tombstone bool, offset time.Duration, payload string) {
 		ts := now.Add(offset)
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, 'reducer', $1, $5, $5, $6, $7::jsonb)`, id, scopeID, gen, tdLiveFactKind, ts, tombstone, payload)
+			source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, 'reducer', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`, id, scopeID, gen, tdLiveFactKind, ts, tombstone, payload)
 	}
 	fact("td-fact-1", tdLiveMainScope, "gen-td-active", false, 0, tdLivePayload("1", "aws_s3_bucket.logs", "exact", "attribute_mismatch", "s3", 0.98))
 	fact("td-fact-2", tdLiveMainScope, "gen-td-active", false, -time.Minute, tdLivePayload("2", "aws_iam_role.app", "ambiguous", "missing_in_state", "s3", 0.62))

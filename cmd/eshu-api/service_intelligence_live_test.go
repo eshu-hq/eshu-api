@@ -62,8 +62,8 @@ func seedServiceIntelLivePG(t *testing.T, db *retireLiveDB, s serviceIntelLiveSe
 		db.exec(t, `INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
 			collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-			source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload
-		) VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'reported', $5, $1, $6, $7, $8, $8, FALSE, $9::jsonb)`,
+			source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family
+		) VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'reported', $5, $1, $6, $7, $8, $8, FALSE, $9::jsonb, fact_domain_family($4))`,
 			id, scopeID, scopeID+"-gen", kind, sys, uri, recID, now, payload)
 	}
 
@@ -114,8 +114,8 @@ func seedServiceIntelLivePG(t *testing.T, db *retireLiveDB, s serviceIntelLiveSe
 	ck2, pay2 := mkFinding("intel-imp-2-"+s.suffix, "CVE-2025-1002", "npm:axios", 75, "high")
 
 	db.exec(t, `ALTER TABLE fact_records DISABLE TRIGGER fact_records_reject_supply_chain_impact_finding`)
-	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload)
-		VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'test', $1, 'high', $4, $4, $5::jsonb)`,
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload, domain_family)
+		VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'test', $1, 'high', $4, $4, $5::jsonb, fact_domain_family('reducer_supply_chain_impact_finding'))`,
 		"intel-imp-1-"+s.suffix, s.repoID, repoGen, now, pay1)
 	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports (fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id, priority_score, source_confidence, suppression_state, impact_status, ecosystem, severity_bucket, repository_id, cve_id, package_id, subject_digest, image_ref, priority_bucket, observed_version, match_reason, payload)
 		VALUES ($1, $2, $3, $4, $1, 1, 90, 'high', 'active', 'affected_exact', 'npm', 'critical', $3, 'CVE-2025-1001', 'npm:lodash', '', '', 'critical', '1.0.0', 'npm_semver_affected_range', $5::jsonb)`,

@@ -293,8 +293,8 @@ func seedCodeownersLivePG(t *testing.T, db *retireLiveDB, suffix, repoA, repoB s
 
 	insertFact := func(id, gen string, tombstone bool, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, 'reducer_service_catalog_correlation', $1, 'service_catalog', $1, $4, $4, $5, $6::jsonb)`,
+			source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, 'reducer_service_catalog_correlation', $1, 'service_catalog', $1, $4, $4, $5, $6::jsonb, fact_domain_family('reducer_service_catalog_correlation'))`,
 			id, scope, gen, now, tombstone, payload)
 	}
 	// Active exact manifest owner for repoA.

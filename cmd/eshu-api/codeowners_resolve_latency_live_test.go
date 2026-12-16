@@ -219,8 +219,8 @@ func seedOwnershipBatchFixture(
 		uid := fmt.Sprintf("cr:exact:%02d:%s", i, suffix)
 		insertRepoScope(repoID, fmt.Sprintf("batch-exact-%02d-%s", i, suffix), slug)
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, 'reducer_service_catalog_correlation', $1, 'service_catalog', $1, $4, $4, FALSE, $5::jsonb)`,
+			source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, 'reducer_service_catalog_correlation', $1, 'service_catalog', $1, $4, $4, FALSE, $5::jsonb, fact_domain_family('reducer_service_catalog_correlation'))`,
 			fmt.Sprintf("co-batch-corr-%02d-%s", i, suffix), scope, gen, now,
 			fmt.Sprintf(`{"repository_id":%q,"owner_ref":"team-exact-%02d","outcome":"exact"}`, repoID, i))
 		exactRows = append(exactRows, map[string]any{

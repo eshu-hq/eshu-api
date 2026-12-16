@@ -83,8 +83,8 @@ VALUES ($1, $2, 'scheduled', $3, $3, 'active')`, id+"-gen", id, now)
 	scope("sl-repo", "repository", `{"repo_id":"repo:acme/widgets","name":"widgets"}`)
 	scope("sl-repo2", "repository", `{"repo_id":"repo:acme/gadgets","name":"gadgets"}`)
 	fact := func(id, scopeID, kind, payload string) {
-		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'test', $1, $5, $5, $6::jsonb)`, id, scopeID, scopeID+"-gen", kind, now, payload)
+		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, 'test', $1, $5, $5, $6::jsonb, fact_domain_family($4))`, id, scopeID, scopeID+"-gen", kind, now, payload)
 	}
 	fact("sl-f1", "sl-vuln", "vulnerability.cve",
 		`{"cve_id":"CVE-2024-0001","ghsa_id":"GHSA-aaaa-bbbb-cccc","source":"nvd","severity_label":"high","cvss_score":"7.5","published_at":"2024-01-02T00:00:00Z"}`)

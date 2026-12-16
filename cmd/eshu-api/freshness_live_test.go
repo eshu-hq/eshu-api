@@ -57,11 +57,11 @@ func seedFreshnessLivePG(t *testing.T, db *retireLiveDB, seed freshnessLiveSeed)
 	db.exec(t, `INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind,
 		source_confidence, source_system, source_fact_key, stable_fact_key,
-		observed_at, ingested_at, is_tombstone, payload
+		observed_at, ingested_at, is_tombstone, payload, domain_family
 	) VALUES
-		($1, $2, $3, 'api_endpoint', '1.0.0', 'git', 'declared', 'git', 'k-unchanged', 'fact-unchanged', $4, $4, false, '{"method":"GET","path":"/health"}'::jsonb),
-		($5, $2, $6, 'api_endpoint', '1.0.0', 'git', 'declared', 'git', 'k-unchanged', 'fact-unchanged', $7, $7, false, '{"method":"GET","path":"/health"}'::jsonb),
-		($8, $2, $6, 'api_endpoint', '1.0.0', 'git', 'declared', 'git', 'k-added', 'fact-added', $7, $7, false, '{"method":"POST","path":"/orders"}'::jsonb)`,
+		($1, $2, $3, 'service_catalog.entity', '1.0.0', 'git', 'declared', 'git', 'k-unchanged', 'fact-unchanged', $4, $4, false, '{"method":"GET","path":"/health"}'::jsonb, fact_domain_family('service_catalog.entity')),
+		($5, $2, $6, 'service_catalog.entity', '1.0.0', 'git', 'declared', 'git', 'k-unchanged', 'fact-unchanged', $7, $7, false, '{"method":"GET","path":"/health"}'::jsonb, fact_domain_family('service_catalog.entity')),
+		($8, $2, $6, 'service_catalog.entity', '1.0.0', 'git', 'declared', 'git', 'k-added', 'fact-added', $7, $7, false, '{"method":"POST","path":"/orders"}'::jsonb, fact_domain_family('service_catalog.entity'))`,
 		"f1-"+seed.priorGenID, seed.scopeID, seed.priorGenID, t1,
 		"f2-"+seed.currentGenID, seed.currentGenID, t2,
 		"f3-"+seed.currentGenID)
@@ -91,14 +91,14 @@ func seedFreshnessLivePG(t *testing.T, db *retireLiveDB, seed freshnessLiveSeed)
 	db.exec(t, `INSERT INTO changed_since_link_deltas (
 		scope_id, generation_id, prior_generation_id, fact_category, classification,
 		stable_fact_key, prior_fact_kind, current_fact_kind, prior_state, current_state, current_tombstoned
-	) VALUES ($1, $2, $3, 'facts', 'added', 'fact-added', NULL, 'api_endpoint', NULL, E'\\x01', false)`,
+	) VALUES ($1, $2, $3, 'facts', 'added', 'fact-added', NULL, 'service_catalog.entity', NULL, E'\\x01', false)`,
 		seed.scopeID, seed.currentGenID, seed.priorGenID)
 
 	db.exec(t, `INSERT INTO changed_since_key_state (
 		scope_id, fact_category, stable_fact_key, fact_kind, state, owner_uri
 	) VALUES
-		($1, 'facts', 'fact-unchanged', 'api_endpoint', E'\\x02', NULL),
-		($1, 'facts', 'fact-added', 'api_endpoint', E'\\x01', NULL)`,
+		($1, 'facts', 'fact-unchanged', 'service_catalog.entity', E'\\x02', NULL),
+		($1, 'facts', 'fact-added', 'service_catalog.entity', E'\\x01', NULL)`,
 		seed.scopeID)
 
 	// Service materialization lineage + snapshots (#228).

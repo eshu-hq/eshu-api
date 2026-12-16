@@ -50,8 +50,8 @@ VALUES ($1, $2, 'scheduled', $3, $3, 'active')`, id+"-gen", id, now)
 VALUES ('sec-scope-old', 'sec-scope', 'scheduled', $1, $1, 'superseded')`, now)
 
 	fact := func(id, gen, payload string) {
-		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload)
-VALUES ($1, 'sec-scope', $2, 'reducer_security_alert_reconciliation', $1, 'test', $1, 'high', $3, $3, $4::jsonb)`, id, gen, now, payload)
+		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, 'sec-scope', $2, 'reducer_security_alert_reconciliation', $1, 'test', $1, 'high', $3, $3, $4::jsonb, fact_domain_family('reducer_security_alert_reconciliation'))`, id, gen, now, payload)
 	}
 	fact("sec-rec-a", "sec-scope-gen", `{"provider":"github","provider_alert_id":"1","provider_alert_number":1,"provider_state":"open","repository_id":"repo:acme/widgets","provider_repository_id":"security-alert:github:acme/widgets","package_id":"npm:lodash","cve_ids":["CVE-2026-0001"],"ghsa_ids":["GHSA-aaaa-bbbb-cccc"],"reconciliation_status":"matched","eshu_impact_status":"impacted"}`)
 	fact("sec-rec-b", "sec-scope-gen", `{"provider":"github","provider_alert_id":"2","provider_alert_number":2,"provider_state":"fixed","repository_id":"repo:acme/widgets","provider_repository_id":"security-alert:github:acme/widgets","package_id":"npm:express","cve_ids":["CVE-2026-0002"],"ghsa_ids":[],"reconciliation_status":"fixed"}`)

@@ -253,8 +253,8 @@ func seedPackageRegistryPGLive(t *testing.T, db *retireLiveDB, s *packageRegistr
 			t.Fatalf("marshal fact %s: %v", id, err)
 		}
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, '1.0.0', 'eshu', $1, $5, $5, $6, $7::jsonb)`,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, '1.0.0', 'eshu', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`,
 			id, scopeID, genID, kind, now, tombstone, string(raw))
 	}
 
@@ -299,7 +299,7 @@ func seedPackageRegistryPGLive(t *testing.T, db *retireLiveDB, s *packageRegistr
 	insertFact(s.factPending, s.scopePending, s.genPending, pkgRegConsumptionKind, false, map[string]any{
 		"package_id": s.pkgAlpha, "relationship_kind": "consumption", "repository_id": s.repoBillingID, "outcome": "exact",
 	})
-	insertFact(s.factOtherKind, s.scopeCorr, s.genActive, "unrelated_package_fact", false, map[string]any{
+	insertFact(s.factOtherKind, s.scopeCorr, s.genActive, "aws_resource", false, map[string]any{
 		"package_id": s.pkgAlpha, "relationship_kind": "consumption", "repository_id": s.repoBillingID, "outcome": "exact",
 	})
 
