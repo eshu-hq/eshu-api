@@ -149,7 +149,7 @@ func requireRetireLaneContention(t *testing.T, db *retireLiveDB, writer, audit l
     scope_id, acceptance_unit_id, source_run_id, generation_id, status, attempt_count, created_at, updated_at)
 VALUES ($1, 'c-run', 'git', $2, 'git', $1, $1, $1, $1, 'pending', 0, now(), now())`, id, seed.gitInstance)
 	}
-	db.exec(t, `UPDATE collector_instances SET enabled = TRUE, deactivated_at = NULL WHERE instance_id = $1`, seed.gitInstance)
+	db.exec(t, `UPDATE collector_instances SET enabled = TRUE, claims_enabled = TRUE, deactivated_at = NULL WHERE instance_id = $1`, seed.gitInstance)
 	if code, answer := retirePost(replicaA.handler, retirePath, "key", body); code != http.StatusConflict {
 		t.Fatalf("retire after a committed reactivation = %d %s, want 409", code, answer)
 	}

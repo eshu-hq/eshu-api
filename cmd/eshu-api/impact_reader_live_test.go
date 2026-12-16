@@ -82,8 +82,8 @@ func TestImpactReaderLive(t *testing.T) {
 			`SELECT singleton, state FROM content_substring_index_state`,
 			// L7 closure rows (grants.go): fact tables, scope
 			// catalog, and relationship read models.
-			`SELECT fact_id, scope_id, generation_id, fact_kind, is_tombstone, payload FROM fact_records`,
-			`SELECT scope_id, scope_kind, source_key, active_generation_id, payload FROM ingestion_scopes`,
+			`SELECT fact_id, scope_id, generation_id, fact_kind, is_tombstone, observed_at, payload FROM fact_records`,
+			`SELECT scope_id, scope_kind, source_key, source_system, status, active_generation_id, payload FROM ingestion_scopes`,
 			`SELECT generation_id, scope_id, status FROM scope_generations`,
 			`SELECT generation_id, scope, status FROM relationship_generations`,
 			// The evidence read model's CTE selects r.*, so the
@@ -99,8 +99,8 @@ func TestImpactReaderLive(t *testing.T) {
 			`SELECT template_dialect FROM content_files`,
 			`SELECT indexed_at FROM content_file_references`,
 			`SELECT stable_fact_key FROM fact_records`,
-			`SELECT source_system FROM ingestion_scopes`,
-			`SELECT status FROM ingestion_scopes`,
+			`SELECT collector_kind FROM ingestion_scopes`,
+			`SELECT partition_key FROM ingestion_scopes`,
 			`SELECT payload FROM scope_generations`,
 			`SELECT run_id FROM relationship_generations`,
 		}
