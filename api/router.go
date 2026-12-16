@@ -323,6 +323,11 @@ func (s *Server) routes() *http.ServeMux {
 	// posture and per-resource remediation behind ESHU_API_IMPACT_COMPUTE.
 	// See api/coreserve_v0922_posture_routes.go.
 	s.registerV0922PostureRoutes(mux)
+	// go/coreserve v0.9.22 at eshu/go 41a6b4128aeb Wave 2 security triage
+	// routes: findings coverage matrix and bounded CloudTrail activity
+	// summaries behind ESHU_API_IMPACT_COMPUTE (impact lane, DB + graph).
+	// See api/coreserve_v0922_security_triage_routes.go.
+	s.registerV0922SecurityTriageRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

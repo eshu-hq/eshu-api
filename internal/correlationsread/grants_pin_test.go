@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the kubernetes (#244) and observability (#246) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261216034305-24767a540cc5,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261216050314-41a6b4128aeb,
 // coreserve v0.9.22 — both versions asserted in TestPinnedCensusSource):
 // every non-test source of internal/query/kubernetes and
 // internal/query/observability/coverage, the serve wiring
@@ -73,7 +73,7 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261216034305-24767a540cc5"
+	pinnedParentVersion    = "v0.0.0-20261216050314-41a6b4128aeb"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 

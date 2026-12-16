@@ -63,6 +63,7 @@ SRC_SHA_V0920_READMODELS="0b4b268b930b43d8d38b9d2f35bd3957b5b0e5d7"
 SRC_SHA_V0922="40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb"
 SRC_SHA_V0922_GOAL5="dabf57564bb7e3415a5b1db1487d9668d99fd208"
 SRC_SHA_V0922_POSTURE="527a1f832f6835856a0ad645418cb14b0e2e48e5"
+SRC_SHA_V0922_SECURITY_TRIAGE="41a6b4128aeb7222e62223bbe164ec6a4df64cd9"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -1113,13 +1114,21 @@ check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/toxic_c
   "openapi/paths/security/toxic_combinations.go" \
   "9ebfe22c55da671e54f1621ce5fe91ca837424fad660138e1573d71f00ff86cd"
 
-check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/findings.go" \
+check_file_at "$SRC_SHA_V0922_SECURITY_TRIAGE" "go/internal/query/openapi/paths/security/findings.go" \
   "openapi/paths/security/findings.go" \
-  "36353f1f75a44737cc50b81077b8b93d4a9b0318ee72795a02b31e4fda016f16"
+  "44e77e1d3f6c0024e17fe96428d7660a99a6806751a60d8d0c729408610a0238"
 
-check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/security/findings_summary.go" \
+check_file_at "$SRC_SHA_V0922_SECURITY_TRIAGE" "go/internal/query/openapi/paths/security/findings_summary.go" \
   "openapi/paths/security/findings_summary.go" \
-  "d57636b1871c67c19a84896c4c01444efbe6fcf3eefa7804ea04bb96c1bd8282"
+  "32f3dd04d8873729431ba4bb604fddb5488ec4245bb1f9368471c91a919a1196"
+
+check_file_at "$SRC_SHA_V0922_SECURITY_TRIAGE" "go/internal/query/openapi/paths/security/findings_coverage.go" \
+  "openapi/paths/security/findings_coverage.go" \
+  "aebbc5877acaa9b48f21168174a521cb5220daf447a087d402de37bb9ae8e803"
+
+check_file_at "$SRC_SHA_V0922_SECURITY_TRIAGE" "go/internal/query/openapi/paths/security/cloudtrail_activity.go" \
+  "openapi/paths/security/cloudtrail_activity.go" \
+  "bcc01f7e557a4457651e8c00df217d773a63fbb208707755f15e631553904d12"
 
 check_file_at "$SRC_SHA_V0914" "go/internal/query/openapi/paths/security/cve_correlation.go" \
   "openapi/paths/security/cve_correlation.go" \

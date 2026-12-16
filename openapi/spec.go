@@ -274,6 +274,7 @@ func familyPaths() string {
 		strings.TrimSpace(security.Routes) + "\n" +
 		strings.TrimSpace(security.Wave3Routes) + "\n" +
 		strings.TrimSpace(security.Wave2PostureRoutes) + "\n" +
+		strings.TrimSpace(security.Wave2TriageRoutes) + "\n" +
 		strings.TrimSpace(service.Catalog) + "\n" +
 		strings.TrimSpace(status.AnswerNarration) + "\n" +
 		strings.TrimSpace(status.CollectorExtractionReadiness) + "\n" +

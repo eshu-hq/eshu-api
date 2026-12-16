@@ -12,7 +12,10 @@
 // (#12458/#12514) compute posture, remediation progress, and Trusted Advisor
 // fragments verbatim from 764a2ee1976d (exported via Wave3Routes), plus the
 // Wave 2 security-group posture and per-resource remediation fragments
-// verbatim from 527a1f832f68 (exported via Wave2PostureRoutes).
+// verbatim from 527a1f832f68 (exported via Wave2PostureRoutes), plus the
+// Wave 2 security triage fragments (findings, findings_summary,
+// findings_coverage, and cloudtrail_activity) verbatim from 41a6b4128aeb
+// (coverage and CloudTrail exported via Wave2TriageRoutes).
 //
 // The sibling security path consts are folded into Routes by a source-level
 // `+` in toxic_combinations.go rather than joined again in openapi/spec.go;

@@ -174,6 +174,16 @@ import (
 // The v0.9.14 DevSecOps security reads ride the supply-chain lane
 // (eshu-api#841) and are censused in internal/supplyread, not here.
 //
+// Wave 2 security findings coverage & CloudTrail activity reads (eshu#12851,
+// eshu#12858, coreserve.SecurityFindingsCoverageReadGrants): GET
+// /api/v0/security/findings/coverage, GET /api/v0/security/cloudtrail/activity,
+// and coverage warning hydration on /security/findings and /security/findings/summary
+// read ingestion_scopes (active_generation_id, scope_id, source_system, status)
+// and fact_records (fact_id, fact_kind, generation_id, is_tombstone, observed_at,
+// payload, scope_id). Unioning SecurityFindingsCoverageReadGrants adds three
+// columns to this census: fact_records.observed_at, ingestion_scopes.source_system,
+// and ingestion_scopes.status.
+//
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
@@ -203,11 +213,11 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
+		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
+		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "source_system", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "relationship_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
