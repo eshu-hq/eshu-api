@@ -50,6 +50,7 @@
 #
 # v0.9.22 posture parent bump (dabf57564bb7 -> 527a1f832f68): +1 package (measured: 639 -> 640 package lines; zero new migrations; carries eshu#12831 declarative provider disable, eshu#12833 knowledge/Vault resource-investigation anchors and the bounded fleet documentation search (#12265), eshu#12834 relationship edge endpoint context and replatforming posture/rogue-resources reads, eshu#12835 shared_projection_intents completed_at/repository_id grants, and eshu#12832 console fixes; adds internal/query/iac/portability, a pure target-cloud portability classifier importing only cmp, fmt, slices, and strings, with zero net/http imports and zero outbound HTTP clients or dialers — reviewed; +0 PG role grant delta).
 # v0.9.22 EC2 ownership sync parent bump (527a1f832f68 -> 24767a540cc5): +3 packages (measured: 640 -> 643 package lines; carries eshu#12878/#12880 EC2 display_name/LaunchTemplate/ASG ownership resolution + cloud-resource hydration, eshu#12857 incident TRIGGERED_BY_FINDING graph link enrichment, eshu#12858 CloudTrail activity summary, eshu#12863/#12871 fact_records.domain_family dual-write, and eshu#12879/#12885 reducer/migration improvements; adds internal/query/security/cloudtrail (HTTP handler types only, zero outbound HTTP client/dialer), internal/reducer/incidentfinding, and internal/storage/postgres/security/cloudtrail — reviewed; +1 column grant in supplywrite: INSERT(domain_family) on public.fact_records for eshu#12871 dual-write, +0 grant delta on all reader roles).
+# v0.9.22 status readiness & collector evidence sync parent bump (14285adc1836 -> e4362cc6812f): +1 package (measured: 643 -> 644 package lines; carries eshu#12912 backfill-gated migration deferral + sequential ctid backfill and eshu#12913 collector_evidence_summary write-on-change + hashed SubPlan; adds internal/storage/postgres/backfill/domain/family importing only context, fmt, strconv, strings, time, internal/facts, and internal/storage/postgres/{array,db} with zero net/http imports and zero outbound HTTP clients or dialers — reviewed; +0 PG role grant delta).
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
 github.com/eshu-hq/eshu/go/coreserve
@@ -618,6 +619,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/admission
 github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup
 github.com/eshu-hq/eshu/go/internal/storage/postgres/array
 github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill
+github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/domain/family
 github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted
 github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr
 github.com/eshu-hq/eshu/go/internal/storage/postgres/claim/fence
