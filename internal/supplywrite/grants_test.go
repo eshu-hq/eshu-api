@@ -77,6 +77,38 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	}
 }
 
+// TestGrantsCensusColumnTriples pins the writer manifest's size by
+// privilege: the Stage 2B domain_family dual-write (eshu-hq/eshu#11944)
+// adds one INSERT triple on fact_records while the DO UPDATE SET list
+// is unchanged and the column is neither SET nor compared, so the
+// SELECT row stays at 17 (settled live: the lane serves
+// create/repeat/mutate with SELECT (domain_family) ungranted — it is
+// not censused, so the execution necessity sweep never revokes it).
+// The census moves 104 -> 105 triples (62 INSERT, 26 SELECT,
+// 17 UPDATE). A drift in any leg means the manifest no longer matches
+// the Upsert the pin test re-censused.
+func TestGrantsCensusColumnTriples(t *testing.T) {
+	byPriv := map[coreserve.AdminMutationPrivilege]int{}
+	total := 0
+	for _, g := range Grants() {
+		byPriv[g.Privilege] += len(g.Columns)
+		total += len(g.Columns)
+	}
+	if total != 105 {
+		t.Fatalf("census triples = %d, want 105", total)
+	}
+	want := map[coreserve.AdminMutationPrivilege]int{
+		coreserve.AdminMutationPrivilegeInsert: 62,
+		coreserve.AdminMutationPrivilegeSelect: 26,
+		coreserve.AdminMutationPrivilegeUpdate: 17,
+	}
+	for priv, n := range want {
+		if byPriv[priv] != n {
+			t.Errorf("census %s triples = %d, want %d", priv, byPriv[priv], n)
+		}
+	}
+}
+
 // TestGrantsCarryNoDeleteOrAuditSurface pins the negative census:
 // the Upsert transaction deletes nothing and appends no audit, so
 // no DELETE row and no governance/audit table may appear.

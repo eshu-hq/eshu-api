@@ -97,6 +97,27 @@ func suppReset(t *testing.T, db *retireLiveDB) {
 	db.exec(t, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, suppLiveScope)
 }
 
+// requireSuppressionDomainFamily proves the Stage 2B dual-write
+// (eshu-hq/eshu#11944): every fact the suppression upsert writes
+// carries domain_family = 'supply_chain' (the domain of its
+// vulnerability.suppression fact kind), with no NULL left behind.
+func requireSuppressionDomainFamily(t *testing.T, db *retireLiveDB, handler http.Handler) {
+	t.Helper()
+	suppReset(t, db)
+	if rec := suppPostLive(handler, "key", suppLivePath, suppBody("dom-1", "first"), ""); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %q, want 201", rec.Code, rec.Body.String())
+	}
+	distinct := db.count(t, `SELECT count(DISTINCT domain_family) FROM fact_records WHERE scope_id = $1`, suppLiveScope)
+	nul := db.count(t, `SELECT count(*) FROM fact_records WHERE scope_id = $1 AND domain_family IS NULL`, suppLiveScope)
+	if distinct != 1 || nul != 0 {
+		t.Fatalf("domain_family distinct = %d, null = %d, want 1 and 0 (every fact dual-writes one domain)", distinct, nul)
+	}
+	var family string
+	if err := db.admin.QueryRow(db.ctx, `SELECT domain_family FROM fact_records WHERE scope_id = $1 LIMIT 1`, suppLiveScope).Scan(&family); err != nil || family != "supply_chain" {
+		t.Fatalf("domain_family = %q (%v), want supply_chain", family, err)
+	}
+}
+
 // bootSuppressionLane boots the real build() over env and requires
 // the suppression lane wired write-ready.
 func bootSuppressionLane(t *testing.T, coreURL string, env map[string]string) *boot {
@@ -187,6 +208,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 		}
 	})
 
+	t.Run("domain family dual-write", func(t *testing.T) { requireSuppressionDomainFamily(t, db, b.handler) })
 	t.Run("projector wake notify", func(t *testing.T) { requireSuppressionProjectorWake(t, db, b.handler) })
 	t.Run("differential parity", func(t *testing.T) { requireSuppressionParity(t, db, b.handler, reference) })
 	t.Run("auth legs", func(t *testing.T) { requireSuppressionAuthLegs(t, db, writer, ownerDB, b.handler) })

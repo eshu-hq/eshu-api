@@ -153,10 +153,16 @@ SELECT 'table', rel.table_name,
        -- schema missing an arbiter probes compatible on relkind
        -- alone and 500s at request time. scope_generations carries
        -- no ON CONFLICT on this path, so only its relkind is
-       -- judged. The arbiter test is exact: one single-column
+       -- judged. The arbiter test is exact: one live, single-column
        -- unique key on exactly the arbiter column (indnkeyatts = 1,
        -- so a wider unique containing the column does not satisfy
-       -- inference), which a primary key backs.
+       -- inference), which a primary key backs. Only a usable
+       -- arbiter counts: indisvalid (a failed CONCURRENTLY build
+       -- never enforces), indisready (a still-building index
+       -- answers no conflict), indimmediate (a DEFERRABLE unique
+       -- defers to commit and cannot arbitrate a row-level
+       -- conflict), and indpred IS NULL (a partial predicate does
+       -- not cover every conflicting row).
        CASE WHEN rel.relid IS NULL THEN FALSE
             ELSE rel.relkind IN ('r', 'p')
                  AND CASE rel.table_name
@@ -166,6 +172,10 @@ SELECT 'table', rel.table_name,
                          FROM pg_catalog.pg_index AS i
                          WHERE i.indrelid = rel.relid
                            AND i.indisunique
+                           AND i.indisvalid
+                           AND i.indisready
+                           AND i.indimmediate
+                           AND i.indpred IS NULL
                            AND i.indnkeyatts = 1
                            AND i.indkey[0] = (
                                SELECT a.attnum
