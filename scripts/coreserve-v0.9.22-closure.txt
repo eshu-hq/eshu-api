@@ -49,6 +49,7 @@
 #   { rg '^#' scripts/coreserve-v0.9.22-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | rg '^github\.com/eshu-hq/eshu/' | rg -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.22-closure.txt
 #
 # v0.9.22 posture parent bump (dabf57564bb7 -> 527a1f832f68): +1 package (measured: 639 -> 640 package lines; zero new migrations; carries eshu#12831 declarative provider disable, eshu#12833 knowledge/Vault resource-investigation anchors and the bounded fleet documentation search (#12265), eshu#12834 relationship edge endpoint context and replatforming posture/rogue-resources reads, eshu#12835 shared_projection_intents completed_at/repository_id grants, and eshu#12832 console fixes; adds internal/query/iac/portability, a pure target-cloud portability classifier importing only cmp, fmt, slices, and strings, with zero net/http imports and zero outbound HTTP clients or dialers — reviewed; +0 PG role grant delta).
+# v0.9.22 EC2 ownership sync parent bump (527a1f832f68 -> 24767a540cc5): +3 packages (measured: 640 -> 643 package lines; carries eshu#12878/#12880 EC2 display_name/LaunchTemplate/ASG ownership resolution + cloud-resource hydration, eshu#12857 incident TRIGGERED_BY_FINDING graph link enrichment, eshu#12858 CloudTrail activity summary, eshu#12863/#12871 fact_records.domain_family dual-write, and eshu#12879/#12885 reducer/migration improvements; adds internal/query/security/cloudtrail (HTTP handler types only, zero outbound HTTP client/dialer), internal/reducer/incidentfinding, and internal/storage/postgres/security/cloudtrail — reviewed; +1 column grant in supplywrite: INSERT(domain_family) on public.fact_records for eshu#12871 dual-write, +0 grant delta on all reader roles).
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
 github.com/eshu-hq/eshu/go/coreserve
@@ -404,6 +405,7 @@ github.com/eshu-hq/eshu/go/internal/query/search/rank
 github.com/eshu-hq/eshu/go/internal/query/search/unscoped
 github.com/eshu-hq/eshu/go/internal/query/secrets
 github.com/eshu-hq/eshu/go/internal/query/security
+github.com/eshu-hq/eshu/go/internal/query/security/cloudtrail
 github.com/eshu-hq/eshu/go/internal/query/security/compute/posture
 github.com/eshu-hq/eshu/go/internal/query/security/progress
 github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor
@@ -492,6 +494,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile
 github.com/eshu-hq/eshu/go/internal/reducer/iampolicy
 github.com/eshu-hq/eshu/go/internal/reducer/incident
 github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel
+github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding
 github.com/eshu-hq/eshu/go/internal/reducer/inheritance
 github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair
 github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker
@@ -661,6 +664,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/scope
 github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index
 github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention
 github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines
+github.com/eshu-hq/eshu/go/internal/storage/postgres/security/cloudtrail
 github.com/eshu-hq/eshu/go/internal/storage/postgres/security/coverage
 github.com/eshu-hq/eshu/go/internal/storage/postgres/semantic
 github.com/eshu-hq/eshu/go/internal/storage/postgres/status/collectors

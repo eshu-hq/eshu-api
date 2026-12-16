@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 36 core files the Grants
 // census rests on (one map entry per file) at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261214190529-527a1f832f68, coreserve v0.9.22 — both
+// v0.0.0-20261216034305-24767a540cc5, coreserve v0.9.22 — both
 // versions asserted in TestPinnedCensusSource): every non-test
 // source of the package registry family
 // (internal/query/package/registry — the correlation and
@@ -66,7 +66,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/package/registry/vulnerability_hints_store.go":                    "f4414c3dfcc84d9b315a097ee693521b3db713753abb50d0eb5d589e6aeffd81",
 	"internal/query/collector_list_readiness.go":                                      "73e8f80fe8e638da64f26bd305af76fa9d57b460c5e0ffeb56abe621e47968d7",
 	"internal/query/collector_list_readiness_postgres.go":                             "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
-	"internal/query/serve_router.go":                                                  "3d32cebe7966fc1a7718306681e6bbef42cf806642fd201a0ff313a7c1e50ca3",
+	"internal/query/serve_router.go":                                                  "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
 	"internal/query/content_reader.go":                                                "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
 	"internal/query/content_reader_repository_catalog.go":                             "fb0e26b878a95f247b8574344b5d8bb7f0558d58b63942bb268054161a67ac4e",
 	"internal/query/selector/selector.go":                                             "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
@@ -112,7 +112,7 @@ var legDispatchSources = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261214190529-527a1f832f68"
+	pinnedParentVersion    = "v0.0.0-20261216034305-24767a540cc5"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
