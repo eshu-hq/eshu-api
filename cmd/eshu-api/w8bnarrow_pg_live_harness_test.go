@@ -48,8 +48,8 @@ func seedW8bNarrowPGCorpus(t *testing.T, db *retireLiveDB) {
 	}
 	for _, f := range wiFacts {
 		payload := `{"provider":"jira_cloud","project_key":"TEST","work_item_key":"` + f.key + `","provider_work_item_id":"` + f.providerID + `","linked_repository_id":"repo-canon-1","title":"` + f.title + `"}`
-		db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, 'work_item.record', '1.0.0', 'jira', 'declared', 'jira', $1, $1, $4, $4, false, $5::jsonb)`,
+		db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, 'work_item.record', '1.0.0', 'jira', 'declared', 'jira', $1, $1, $4, $4, false, $5::jsonb, fact_domain_family('work_item.record'))`,
 			f.id, "jira:proj:TEST", "gen_wi_1", now.Add(f.offset), payload)
 	}
 	// Seed a current-state work item row so /api/v0/work-items and
@@ -89,12 +89,12 @@ func seedW8bNarrowPGCorpus(t *testing.T, db *retireLiveDB) {
 		"git-repository-scope:repo-ambig-b", now, "gen_ambig_b")
 
 	// Service catalog correlation fact + local descriptor source fact with non-empty source_uri.
-	db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
-		VALUES ($1, $2, $3, 'reducer_service_catalog_correlation', '1.0.0', 'reducer', 'declared', 'eshu', $1, $1, NULL, $4, $4, false, $5::jsonb)`,
+	db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		VALUES ($1, $2, $3, 'reducer_service_catalog_correlation', '1.0.0', 'reducer', 'declared', 'eshu', $1, $1, NULL, $4, $4, false, $5::jsonb, fact_domain_family('reducer_service_catalog_correlation'))`,
 		"sc_corr_1", "git-repository-scope:repo-canon-1", "gen_repo_1", now.Add(time.Second),
 		`{"repository_id":"repo-canon-1","entity_ref":"component:default/demo-svc","service_id":"svc-demo","workload_id":"wl-demo","owner_ref":"group:default/platform","correlation_kind":"catalog_entity_to_repository"}`)
-	db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
-		VALUES ($1, $2, $3, 'service_catalog.entity', '1.0.0', 'git', 'declared', 'git', $1, $1, 'catalog-info.yaml', $4, $4, false, $5::jsonb)`,
+	db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		VALUES ($1, $2, $3, 'service_catalog.entity', '1.0.0', 'git', 'declared', 'git', $1, $1, 'catalog-info.yaml', $4, $4, false, $5::jsonb, fact_domain_family('service_catalog.entity'))`,
 		"sc_desc_1", "git-repository-scope:repo-canon-1", "gen_repo_1", now.Add(2*time.Second),
 		`{"entity_ref":"component:default/demo-svc","name":"demo-svc","kind":"Component","repository_id":"repo-canon-1"}`)
 }

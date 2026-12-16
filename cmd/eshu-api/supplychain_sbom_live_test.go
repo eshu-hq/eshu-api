@@ -52,8 +52,8 @@ VALUES ($1, $2, 'scheduled', $3, $3, 'active')`, id+"-gen", id, now)
 	scope("sbom-supports", `{}`)
 
 	fact := func(id, payload string) {
-		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload)
-VALUES ($1, 'sbom-scope', 'sbom-scope-gen', 'reducer_sbom_attestation_attachment', $1, 'test', $1, 'high', $2, $2, $3::jsonb)`, id, now, payload)
+		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, 'sbom-scope', 'sbom-scope-gen', 'reducer_sbom_attestation_attachment', $1, 'test', $1, 'high', $2, $2, $3::jsonb, fact_domain_family('reducer_sbom_attestation_attachment'))`, id, now, payload)
 	}
 	fact("sbom-att-a", fmt.Sprintf(`{"subject_digest":%q,"document_id":"doc-1","document_digest":"sha256:doc1","attachment_status":"attached_verified","artifact_kind":"sbom","repository_ids":["repo:acme/app-src"],"workload_ids":["deploy/web"],"service_ids":["svc:web"],"canonical_writes":1}`, sbomDigestA))
 	fact("sbom-att-b", fmt.Sprintf(`{"subject_digest":%q,"document_id":"doc-2","document_digest":"sha256:doc2","attachment_status":"attached_parse_only","artifact_kind":"attestation","repository_ids":["repo:acme/app-src"],"workload_ids":["deploy/web"],"service_ids":["svc:web"],"canonical_writes":0}`, sbomDigestB))

@@ -123,16 +123,16 @@ VALUES ($1, $2, 'scheduled', $3, $3, 'active')`, id+"-gen", id, now)
 	// affected-package fact the readiness target resolution
 	// resolves CVE-2024-0001 to npm:lodash through (without it the
 	// consumption-key owner validation never executes).
-	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload)
-VALUES ('imp-evidence-1', 'imp-repo', 'imp-repo-gen', 'vulnerability.cve', 'imp-evidence-1', 'test', 'imp-evidence-1', 'high', $1, $1, '{"cve_id":"CVE-2024-0001","source":"nvd"}'::jsonb)`, now)
-	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload)
-VALUES ('imp-aff-1', 'imp-vuln', 'imp-vuln-gen', 'vulnerability.affected_package', 'imp-aff-1', 'test', 'imp-aff-1', 'high', $1, $1, '{"cve_id":"CVE-2024-0001","package_id":"npm://registry.npmjs.org/lodash","ecosystem":"npm","package_name":"lodash"}'::jsonb)`, now)
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload, domain_family)
+VALUES ('imp-evidence-1', 'imp-repo', 'imp-repo-gen', 'vulnerability.cve', 'imp-evidence-1', 'test', 'imp-evidence-1', 'high', $1, $1, '{"cve_id":"CVE-2024-0001","source":"nvd"}'::jsonb, fact_domain_family('vulnerability.cve'))`, now)
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload, domain_family)
+VALUES ('imp-aff-1', 'imp-vuln', 'imp-vuln-gen', 'vulnerability.affected_package', 'imp-aff-1', 'test', 'imp-aff-1', 'high', $1, $1, '{"cve_id":"CVE-2024-0001","package_id":"npm://registry.npmjs.org/lodash","ecosystem":"npm","package_name":"lodash"}'::jsonb, fact_domain_family('vulnerability.affected_package'))`, now)
 
 	db.exec(t, `ALTER TABLE fact_records DISABLE TRIGGER fact_records_reject_supply_chain_impact_finding`)
 	for _, f := range impactSeedFindings {
 		if f.fact {
-			db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'test', $1, 'high', $4, $4, $5::jsonb)`,
+			db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_confidence, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'test', $1, 'high', $4, $4, $5::jsonb, fact_domain_family('reducer_supply_chain_impact_finding'))`,
 				f.factID, f.scope, f.scope+"-gen", now, f.payload())
 		}
 		if f.support {

@@ -53,8 +53,8 @@ func seedDocumentationLive(t *testing.T, db *retireLiveDB) {
 
 	fact := func(id, scopeID, gen, kind, sourceURI, sourceRecord, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, 'docs', $1, NULLIF($5, ''), NULLIF($6, ''), $7, $7, FALSE, $8::jsonb)`,
+			source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, 'docs', $1, NULLIF($5, ''), NULLIF($6, ''), $7, $7, FALSE, $8::jsonb, fact_domain_family($4))`,
 			id, scopeID, gen, kind, sourceURI, sourceRecord, at, payload)
 	}
 	const readable = `"permissions":{"viewer_can_read_source":true,"source_acl_evaluated":true},"states":{"permission_decision":"allowed","freshness_state":"fresh"}`

@@ -43,8 +43,8 @@ func seedCorrelationsLiveCorpus(t *testing.T, db *retireLiveDB) {
 		db.exec(t, `INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
 			collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-			is_tombstone, payload
-		) VALUES ($1, 'scope-corr-1', $2, $3, $1, '1.0.0', 'reducer', 'reducer', $1, $4, $4, $5, $6::jsonb)`,
+			is_tombstone, payload, domain_family
+		) VALUES ($1, 'scope-corr-1', $2, $3, $1, '1.0.0', 'reducer', 'reducer', $1, $4, $4, $5, $6::jsonb, fact_domain_family($3))`,
 			id, gen, kind, now, tombstone, payload)
 	}
 

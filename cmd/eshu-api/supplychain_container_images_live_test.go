@@ -82,8 +82,8 @@ SET active_set_id = decode(repeat($1, 32), 'hex'), last_set_id = decode(repeat($
     source_system = 'test', collector_kind = 'test', source_confidence = 'high', source_fact_key = 'intent:ci-live', observed_at = $2, ingested_at = $2
 WHERE scope_id = 'ci-supports' AND active_generation_id = 'ci-supports-gen'`, setID, now)
 
-	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ci-fact-b', 'ci-legacy', 'ci-legacy-gen', 'reducer_container_image_identity', 'ci-fact-b', 'test', 'ci-fact-b', $1, $1, $2::jsonb)`,
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ci-fact-b', 'ci-legacy', 'ci-legacy-gen', 'reducer_container_image_identity', 'ci-fact-b', 'test', 'ci-fact-b', $1, $1, $2::jsonb, fact_domain_family('reducer_container_image_identity'))`,
 		now, fmt.Sprintf(`{"digest":%q,"image_ref":"ghcr.io/acme/legacy@%s","repository_id":"ghcr.io/acme/legacy","outcome":"tag_resolved","identity_strength":"tag_observation_with_digest","source_repository_ids":["repo:acme/legacy-src"],"workload_ids":["deploy/legacy"],"service_ids":["svc:legacy"],"canonical_writes":1}`, containerDigestB, containerDigestB))
 
 	db.exec(t, `INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled, configuration, last_observed_at, deactivated_at, created_at, updated_at)

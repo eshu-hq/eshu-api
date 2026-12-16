@@ -77,8 +77,8 @@ func seedStatusPipelineLive(t *testing.T, db *retireLiveDB) {
 VALUES ('st-tfscope', 'state_snapshot', 'terraform_state', 'st-tfscope', 'terraform_state', 'p', $1, $1, 'active', '{"locator_hash":"st-locator","backend_kind":"s3"}')`, now)
 	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 VALUES ('terraform_state:st-tfscope:locator:lineage-1:serial:7', 'st-tfscope', 'scheduled', $1, $1, 'active')`, now)
-	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('st-tf-warn-1', 'st-tfscope', 'terraform_state:st-tfscope:locator:lineage-1:serial:7', 'terraform_state_warning', 'st-tf-warn-1', 'terraform_state', 'st-tf-warn-1', $1, $1, '{"warning_kind":"state_serial_gap","reason":"seeded","severity":"warning","actionability":"operator","source":"seed","source_handle":"seed-handle"}')`, now)
+	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('st-tf-warn-1', 'st-tfscope', 'terraform_state:st-tfscope:locator:lineage-1:serial:7', 'terraform_state_warning', 'st-tf-warn-1', 'terraform_state', 'st-tf-warn-1', $1, $1, '{"warning_kind":"state_serial_gap","reason":"seeded","severity":"warning","actionability":"operator","source":"seed","source_handle":"seed-handle"}', fact_domain_family('terraform_state_warning'))`, now)
 }
 
 // seedStatusFreshnessLive plants the ingesters seed plus

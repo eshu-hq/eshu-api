@@ -300,8 +300,8 @@ func seedSemanticEvidenceLive(t *testing.T, db *retireLiveDB) {
 
 	fact := func(id, scopeID, gen, kind string, tombstone bool, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, 'semantic_llm', $1, $5, $5, $6, $7::jsonb)`,
+			source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, 'semantic_llm', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`,
 			id, scopeID, gen, kind, at, tombstone, payload)
 	}
 

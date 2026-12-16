@@ -88,8 +88,8 @@ func seedSearchLiveCorpus(t *testing.T, db *retireLiveDB) {
 	})
 	db.exec(t, `INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-	) VALUES ($1, $2, $3, 'reducer_eshu_search_document', $4, 'git', $4, $5, $5, FALSE, $6::jsonb)`,
+		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+	) VALUES ($1, $2, $3, 'reducer_eshu_search_document', $4, 'git', $4, $5, $5, FALSE, $6::jsonb, fact_domain_family('reducer_eshu_search_document'))`,
 		searchLiveFactID, searchLiveScopeID, searchLiveGenID, searchLiveDocID, now, string(factPayload),
 	)
 	db.exec(t, `INSERT INTO eshu_search_index_documents (

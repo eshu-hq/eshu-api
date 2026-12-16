@@ -121,8 +121,8 @@ func seedIaCLive(t *testing.T, db *retireLiveDB) {
 		iacLiveDeadFBRepo, tfBody, now)
 	fact := func(id, scope, gen, kind string, tombstone bool, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, 'aws', $1, $5, $5, $6, $7::jsonb)`, id, scope, gen, kind, now, tombstone, payload)
+			source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, 'aws', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`, id, scope, gen, kind, now, tombstone, payload)
 	}
 	entity := func(id, name, typ string) string {
 		return fmt.Sprintf(`{"entity_id":%q,"entity_name":%q,"entity_type":%q,"relative_path":"main.tf","repo_id":"repo-live","entity_metadata":{"resource_type":"aws_s3_bucket","provider":"aws"}}`, id, name, typ)

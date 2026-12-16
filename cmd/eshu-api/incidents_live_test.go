@@ -70,8 +70,8 @@ func seedIncidentLiveDB(t *testing.T, db *retireLiveDB) {
 	}
 
 	insertFact := func(id, scopeID, genID, kind, sys, uri, recID string, ts time.Time, payload string) {
-		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'reported', $5, $1, $6, $7, $8, $8, FALSE, $9::jsonb)`,
+		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'reported', $5, $1, $6, $7, $8, $8, FALSE, $9::jsonb, fact_domain_family($4))`,
 			id, scopeID, genID, kind, sys, uri, recID, ts, payload)
 	}
 
