@@ -78,22 +78,24 @@ claims.
   - `GraphDriven: false` guarantees `startCoreInfraSearchKeyRead` spawns
     zero background goroutines.
 
-## PostgreSQL 4-table census (26 columns)
+## PostgreSQL census (authoritative live manifest: `internal/cloudread/grants.go`, 7 tables / 58 columns)
 
-Every PostgreSQL statement executed by `#202`, `#203`, `#204`, and `#370`
-is an autocommit `SELECT` touching only four `public` tables:
+Original Wave 2A 4-table snapshot (`#202`, `#203`, `#204`, `#370`), updated for
+`fact_records.domain_family` (`eshu#12927` migration 524). Later Wave 2A/v0.9.11/v0.9.20
+additions (`cloud_resource_origin_inputs`, `dns_records_current`,
+`graph_node_owner_backfill_state`, `ingestion_scopes.status`) are tracked authoritatively
+in `internal/cloudread/grants.go` and `docs/reference/configuration.md`:
 
 | Table | Columns (sorted) | Count | Consumers |
 |---|---|---|---|
-| `public.fact_records` | `collector_kind`, `fact_id`, `fact_kind`, `fencing_token`, `generation_id`, `ingested_at`, `is_tombstone`, `observed_at`, `payload` (`jsonb`), `schema_version`, `scope_id`, `source_confidence`, `source_fact_key`, `source_record_id`, `source_system`, `source_uri`, `stable_fact_key` | 17 | `#202`, `#203`, `#204` (`SELECT fact_records.*`), `#370` |
+| `public.fact_records` | `collector_kind`, `domain_family`, `fact_id`, `fact_kind`, `fencing_token`, `generation_id`, `ingested_at`, `is_tombstone`, `observed_at`, `payload` (`jsonb`), `schema_version`, `scope_id`, `source_confidence`, `source_fact_key`, `source_record_id`, `source_system`, `source_uri`, `stable_fact_key` | 18 | `#202`, `#203`, `#204` (`SELECT fact_records.*`), `#370` |
 | `public.graph_node_owner` | `uid`, `winning_row` (`jsonb`) | 2 | `#203` |
 | `public.ingestion_scopes` | `active_generation_id`, `scope_id`, `scope_kind`, `source_key` | 4 | `#202`, `#203`, `#204`, `#370` |
 | `public.scope_generations` | `generation_id`, `scope_id`, `status` | 3 | `#202`, `#203`, `#204` |
 
-Total: `1` schema `USAGE` + `4` table `SELECT` rows (`26` columns total).
-`#204` (`pin: query/ssm_host_inventory_facts.go`) executes
-`SELECT fact_records.*`, which requires all 17 columns defined in
-`003_fact_records.sql`.
+`#204` (`pin: query/ssm_host_inventory_facts.go`) and the `cloud_infra` partition
+pruning predicates require all 18 `fact_records` columns (including `domain_family`
+since `eshu#12927` migration 524).
 
 ## Neo4j Cypher census & QA-only `graphread` consent scope
 

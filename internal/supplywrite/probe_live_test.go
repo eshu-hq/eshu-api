@@ -332,11 +332,22 @@ func TestSupplywriteProbeLive(t *testing.T) {
 
 	t.Run("reversed composite arbiter accepted", func(t *testing.T) {
 		restoreFactRecordsArbiter(t)
+		t.Cleanup(func() {
+			db.exec(t, `DELETE FROM public.fact_records WHERE fact_id = 'rev-arbiter-probe'`)
+		})
 		db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT fact_records_pkey`)
 		db.exec(t, `CREATE UNIQUE INDEX fact_records_composite_key ON public.fact_records (fact_id, domain_family)`)
 		report := probe()
 		if report.Verdict != VerdictCompatible || len(report.Missing) != 0 {
 			t.Fatalf("reversed composite arbiter Probe = (%s, %v), want compatible", report.Verdict, report.Missing)
+		}
+		// Prove live against PG18 that ON CONFLICT (domain_family, fact_id)
+		// arbiter inference accepts the reversed-order unique index without 42P10.
+		const upsertStmt = `INSERT INTO public.fact_records (domain_family, fact_id) VALUES ('supply_chain', 'rev-arbiter-probe') ON CONFLICT (domain_family, fact_id) DO NOTHING`
+		for attempt := range 2 {
+			if _, err := roleDB.ExecContext(context.Background(), upsertStmt); err != nil {
+				t.Fatalf("attempt %d ON CONFLICT (domain_family, fact_id) against reversed (fact_id, domain_family) index failed: %v", attempt+1, err)
+			}
 		}
 	})
 
