@@ -216,10 +216,10 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 // executes: scope_id on ingestion_scopes
 // (ensureVulnerabilitySuppressionScopeQuery) and on
 // projector_scope_claim_fences (the scope-insert trigger),
-// fact_id on fact_records (upsertFactBatchClassified), and
-// work_item_id on fact_work_items (enqueueProjectorWorkQuery);
-// scope_generations carries no ON CONFLICT on this path and is
-// exempted by exact name.
+// (domain_family, fact_id) on fact_records (upsertFactBatchClassified
+// since eshu#11944/#12927), and work_item_id on fact_work_items
+// (enqueueProjectorWorkQuery); scope_generations carries no ON CONFLICT
+// on this path and is exempted by exact name.
 func TestProbeQueryPinsArbiterIndexes(t *testing.T) {
 	for _, want := range []string{
 		"pg_catalog.pg_index",
@@ -228,9 +228,12 @@ func TestProbeQueryPinsArbiterIndexes(t *testing.T) {
 		"i.indisready",
 		"i.indimmediate",
 		"i.indpred IS NULL",
+		"WHEN 'fact_records' THEN EXISTS",
+		"i.indnkeyatts = 2",
+		"a.attname = 'domain_family'",
+		"a.attname = 'fact_id'",
 		"i.indnkeyatts = 1",
 		"i.indkey[0]",
-		"WHEN 'fact_records' THEN 'fact_id'",
 		"WHEN 'fact_work_items' THEN 'work_item_id'",
 		"ELSE 'scope_id'",
 		"WHEN 'scope_generations' THEN TRUE",

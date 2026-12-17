@@ -6,18 +6,20 @@ package supplywrite
 // TestSupplywriteProbeLive is the PG18 live proof of the dest-owned
 // boot probe (eshu-hq/eshu#11944 Stage 2B): on one bootstrapped
 // disposable scratch database, a role holding exactly Grants probes
-// compatible, and every hardened arbiter shape (an invalid index, a
-// partial unique index, a DEFERRABLE unique constraint, and a
-// missing arbiter) plus the domain_family grant legs (missing
-// INSERT and excess UPDATE probe incompatible; the deliberately
-// uncensused SELECT stays compatible) name only the offending
-// piece. The DDL below is a faithful minimal
-// stand-in for the migrated schema at the pinned parent: the five
-// census tables with the Upsert's ON CONFLICT arbiter on its single
-// column (a primary key, as the migration ships it) and every census
-// payload column pg_catalog.jsonb. It needs ESHU_TEST_PG_DSN naming
-// a superuser on a throwaway cluster; the database and the role are
-// dropped on cleanup, so the proof leaks nothing.
+// compatible, and every hardened arbiter shape (a legacy single-column
+// (fact_id) unique index, an invalid index, a partial unique index, a
+// DEFERRABLE unique constraint, and a missing arbiter) plus the
+// domain_family grant legs (missing INSERT, missing SELECT, and excess
+// UPDATE probe incompatible) name only the offending piece, while a
+// reversed-order (fact_id, domain_family) unique index stays
+// compatible. The DDL below is a faithful minimal stand-in for the
+// migrated schema at the pinned parent: the five census tables with
+// the Upsert's ON CONFLICT arbiters — the composite (domain_family,
+// fact_id) primary key on fact_records and single-column primary keys
+// on the other arbiter tables — and every census payload column
+// pg_catalog.jsonb. It needs ESHU_TEST_PG_DSN naming a superuser on a
+// throwaway cluster; the database and the role are dropped on cleanup,
+// so the proof leaks nothing.
 
 import (
 	"context"
@@ -66,14 +68,14 @@ CREATE TABLE public.scope_generations (
 	payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE TABLE public.fact_records (
-	fact_id TEXT PRIMARY KEY,
+	fact_id TEXT NOT NULL,
 	scope_id TEXT NOT NULL DEFAULT '',
 	generation_id TEXT NOT NULL DEFAULT '',
 	fact_kind TEXT NOT NULL DEFAULT '',
 	stable_fact_key TEXT NOT NULL DEFAULT '',
 	schema_version TEXT NOT NULL DEFAULT '0.0.0',
 	collector_kind TEXT NOT NULL DEFAULT 'unknown',
-	domain_family TEXT NULL,
+	domain_family TEXT NOT NULL DEFAULT 'supply_chain',
 	fencing_token BIGINT NOT NULL DEFAULT 0,
 	source_confidence TEXT NOT NULL DEFAULT 'unknown',
 	source_system TEXT NOT NULL DEFAULT '',
@@ -83,7 +85,8 @@ CREATE TABLE public.fact_records (
 	observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 	ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 	is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-	payload JSONB NOT NULL DEFAULT '{}'::jsonb
+	payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+	PRIMARY KEY (domain_family, fact_id)
 );
 CREATE TABLE public.fact_work_items (
 	work_item_id TEXT PRIMARY KEY,
@@ -282,11 +285,12 @@ func TestSupplywriteProbeLive(t *testing.T) {
 	restoreFactRecordsArbiter := func(t *testing.T) {
 		t.Helper()
 		t.Cleanup(func() {
-			db.exec(t, `DROP INDEX IF EXISTS public.fact_records_fact_id_key`)
-			db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT IF EXISTS fact_records_fact_id_deferrable`)
+			db.exec(t, `DROP INDEX IF EXISTS public.fact_records_composite_key`)
+			db.exec(t, `DROP INDEX IF EXISTS public.fact_records_legacy_fact_id_key`)
+			db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT IF EXISTS fact_records_composite_deferrable`)
 			db.exec(t, `DO $$ BEGIN
 				IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = 'fact_records_pkey' AND conrelid = 'public.fact_records'::regclass) THEN
-					ALTER TABLE public.fact_records ADD PRIMARY KEY (fact_id);
+					ALTER TABLE public.fact_records ADD PRIMARY KEY (domain_family, fact_id);
 				END IF;
 			END $$`)
 		})
@@ -300,20 +304,15 @@ func TestSupplywriteProbeLive(t *testing.T) {
 		wantMissing(probe(), "fact_records.domain_family INSERT")
 	})
 
-	// SELECT (domain_family) is deliberately uncensused: the column
-	// is neither SET nor compared on the Upsert path, and
-	// TestSupplyChainSuppressionsLive serves create/repeat/mutate
-	// with it ungranted (it is not in the census, so the execution
-	// necessity sweep never revokes it — the lane simply never holds
-	// it). Revoking it here is a no-op and the probe must stay
-	// compatible; adding it to the census later must update this leg
-	// (no restore: re-granting would leave an excess grant behind).
-	t.Run("SELECT domain_family uncensused", func(t *testing.T) {
+	// Stage 2B PR4c (eshu-hq/eshu#11944, #12927): ON CONFLICT
+	// (domain_family, fact_id) demands SELECT (domain_family), so
+	// revoking it must fail closed with fact_records.domain_family SELECT.
+	t.Run("missing SELECT domain_family", func(t *testing.T) {
 		db.exec(t, `REVOKE SELECT (domain_family) ON TABLE "public"."fact_records" FROM "`+role+`"`)
-		report := probe()
-		if report.Verdict != VerdictCompatible || len(report.Missing) != 0 {
-			t.Fatalf("Probe = (%s, %v), want compatible: SELECT (domain_family) is not in the census", report.Verdict, report.Missing)
-		}
+		t.Cleanup(func() {
+			db.exec(t, supplyProbeRender(t, role, "fact_records", coreserve.AdminMutationPrivilegeSelect, "domain_family"))
+		})
+		wantMissing(probe(), "fact_records.domain_family SELECT")
 	})
 
 	t.Run("excess UPDATE domain_family", func(t *testing.T) {
@@ -324,28 +323,56 @@ func TestSupplywriteProbeLive(t *testing.T) {
 		wantMissing(probe(), "excess table fact_records UPDATE")
 	})
 
+	t.Run("legacy single-column arbiter rejected", func(t *testing.T) {
+		restoreFactRecordsArbiter(t)
+		db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT fact_records_pkey`)
+		db.exec(t, `CREATE UNIQUE INDEX fact_records_legacy_fact_id_key ON public.fact_records (fact_id)`)
+		wantMissing(probe(), "table fact_records")
+	})
+
+	t.Run("reversed composite arbiter accepted", func(t *testing.T) {
+		restoreFactRecordsArbiter(t)
+		t.Cleanup(func() {
+			db.exec(t, `DELETE FROM public.fact_records WHERE fact_id = 'rev-arbiter-probe'`)
+		})
+		db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT fact_records_pkey`)
+		db.exec(t, `CREATE UNIQUE INDEX fact_records_composite_key ON public.fact_records (fact_id, domain_family)`)
+		report := probe()
+		if report.Verdict != VerdictCompatible || len(report.Missing) != 0 {
+			t.Fatalf("reversed composite arbiter Probe = (%s, %v), want compatible", report.Verdict, report.Missing)
+		}
+		// Prove live against PG18 that ON CONFLICT (domain_family, fact_id)
+		// arbiter inference accepts the reversed-order unique index without 42P10.
+		const upsertStmt = `INSERT INTO public.fact_records (domain_family, fact_id) VALUES ('supply_chain', 'rev-arbiter-probe') ON CONFLICT (domain_family, fact_id) DO NOTHING`
+		for attempt := range 2 {
+			if _, err := roleDB.ExecContext(context.Background(), upsertStmt); err != nil {
+				t.Fatalf("attempt %d ON CONFLICT (domain_family, fact_id) against reversed (fact_id, domain_family) index failed: %v", attempt+1, err)
+			}
+		}
+	})
+
 	t.Run("invalid arbiter index", func(t *testing.T) {
 		restoreFactRecordsArbiter(t)
 		db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT fact_records_pkey`)
-		db.exec(t, `CREATE UNIQUE INDEX fact_records_fact_id_key ON public.fact_records (fact_id)`)
+		db.exec(t, `CREATE UNIQUE INDEX fact_records_composite_key ON public.fact_records (domain_family, fact_id)`)
 		// A failed CONCURRENTLY build leaves exactly this behind;
 		// only a superuser may flip the catalog flag, and this
 		// fixture's admin pool is one.
-		db.exec(t, `UPDATE pg_catalog.pg_index SET indisvalid = false WHERE indexrelid = 'public.fact_records_fact_id_key'::regclass`)
+		db.exec(t, `UPDATE pg_catalog.pg_index SET indisvalid = false WHERE indexrelid = 'public.fact_records_composite_key'::regclass`)
 		wantMissing(probe(), "table fact_records")
 	})
 
 	t.Run("partial arbiter index", func(t *testing.T) {
 		restoreFactRecordsArbiter(t)
 		db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT fact_records_pkey`)
-		db.exec(t, `CREATE UNIQUE INDEX fact_records_fact_id_key ON public.fact_records (fact_id) WHERE is_tombstone = FALSE`)
+		db.exec(t, `CREATE UNIQUE INDEX fact_records_composite_key ON public.fact_records (domain_family, fact_id) WHERE is_tombstone = FALSE`)
 		wantMissing(probe(), "table fact_records")
 	})
 
 	t.Run("deferrable arbiter constraint", func(t *testing.T) {
 		restoreFactRecordsArbiter(t)
 		db.exec(t, `ALTER TABLE public.fact_records DROP CONSTRAINT fact_records_pkey`)
-		db.exec(t, `ALTER TABLE public.fact_records ADD CONSTRAINT fact_records_fact_id_deferrable UNIQUE (fact_id) DEFERRABLE INITIALLY DEFERRED`)
+		db.exec(t, `ALTER TABLE public.fact_records ADD CONSTRAINT fact_records_composite_deferrable UNIQUE (domain_family, fact_id) DEFERRABLE INITIALLY DEFERRED`)
 		wantMissing(probe(), "table fact_records")
 	})
 

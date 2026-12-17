@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261216223517-e4362cc6812f, coreserve v0.9.22): the route
+// v0.0.0-20261217075543-24326ce8f3a5, coreserve v0.9.22): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -59,7 +59,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",
 	"internal/runtime/postgres/status_reader.go":                                             "706fe848e8e2eb1e960e570349859a60a1966c647b8887a8ee633d5a1b2b55b2",
 	"internal/storage/postgres/status.go":                                                    "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",
-	"internal/storage/postgres/status_queries.go":                                            "8ee7c1db1692dd3e2054baa618190b41d8dc421f84da815e77d1875b4ad9c761",
+	"internal/storage/postgres/status_queries.go":                                            "535eac47e5c2832a2691f1142cc3ca5802719a7d70efdc08fdb1114d398949c1",
 	"internal/storage/postgres/status_active_work_summary.go":                                "5795b5e5c8e36609011319c27d34cc7c8381a31bb817a560007fed7a834c7640",
 	"internal/storage/postgres/status_blockage.go":                                           "4adb9ec4d73fb2ac9e9efe2390b0853675395d74f46c6975c374368c6e7dc1b3",
 	"internal/storage/postgres/status_read_telemetry.go":                                     "a8afddd7bd075f76bc748b44e1d7ff5c1f7d80165075bfd7870cc027dd6da819",
@@ -94,7 +94,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/382_cross_scope_completion_semantic_targeting.sql": "2d8fca4ea4dbc137cf0eba5d3ead364de78fa200b848e4dfcee1da003efd51fe",
 	"internal/storage/postgres/migrations/415_domain_readiness_gates.sql":                    "d154bcc45c4e5bd45f131e9b13fef00ee12223f794dc20f625a37334d0776eb1",
 	"internal/storage/postgres/status_collector_evidence.go":                                 "d8a12eb0a2d869cca297066da78a4029dea5484e902ec4e0b233448af95c13b8",
-	"internal/storage/postgres/collector_evidence_summary.go":                                "652e02cca707155c1e4dda5e4b10a2cf7fe38908a0f4784fadf0df66a8169b72",
+	"internal/storage/postgres/collector_evidence_summary.go":                                "aa8b416c803630527a7a0df8622ff96a25f017f19acccc161ca7d10974671b57",
 	"internal/storage/postgres/terraform/state/status.go":                                    "59e7fbd6cbd763499453477a384520ac02493fb8bc64c50fef8f59726bd0d83e",
 	"internal/storage/postgres/terraform/state/summary.go":                                   "ec3f65348ab89bf40720fddcfb7e08c7380da1b44055fd5b024a91a3f5305bfc",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                          "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",

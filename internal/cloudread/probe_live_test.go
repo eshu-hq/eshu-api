@@ -59,10 +59,11 @@ CREATE TABLE public.scope_generations (
 	status TEXT NOT NULL
 );
 CREATE TABLE public.fact_records (
-	fact_id TEXT PRIMARY KEY,
+	fact_id TEXT NOT NULL,
 	scope_id TEXT NOT NULL,
 	generation_id TEXT NOT NULL,
 	fact_kind TEXT NOT NULL,
+	domain_family TEXT NOT NULL DEFAULT 'cloud_infra',
 	stable_fact_key TEXT NOT NULL,
 	schema_version TEXT NOT NULL DEFAULT '0.0.0',
 	collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -75,7 +76,8 @@ CREATE TABLE public.fact_records (
 	observed_at TIMESTAMPTZ NOT NULL,
 	ingested_at TIMESTAMPTZ NOT NULL,
 	is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-	payload JSONB NOT NULL DEFAULT '{}'::jsonb
+	payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+	PRIMARY KEY (domain_family, fact_id)
 );
 CREATE TABLE public.graph_node_owner (
 	uid TEXT PRIMARY KEY,

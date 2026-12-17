@@ -740,8 +740,8 @@ real migrated schema. Render every row through
 | `ingestion_scopes` | UPDATE | ingested_at, observed_at, status |
 | `scope_generations` | INSERT | activated_at, freshness_hint, generation_id, ingested_at, is_delta, observed_at, payload, scope_id, source_commit_sha, status, superseded_at, trigger_kind |
 | `scope_generations` | SELECT | generation_id, ingested_at, scope_id, status |
-| `fact_records` | INSERT | collector_kind, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, schema_version, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
-| `fact_records` | SELECT | collector_kind, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, schema_version, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
+| `fact_records` | INSERT | collector_kind, domain_family, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, schema_version, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
+| `fact_records` | SELECT | collector_kind, domain_family, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, schema_version, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
 | `fact_records` | UPDATE | collector_kind, fact_kind, fencing_token, ingested_at, is_tombstone, observed_at, payload, schema_version, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
 | `fact_work_items` | INSERT | attempt_count, claim_until, created_at, domain, failure_class, failure_details, failure_message, generation_id, last_attempt_at, lease_owner, next_attempt_at, payload, scope_id, stage, status, updated_at, visible_at, work_item_id |
 | `fact_work_items` | SELECT | work_item_id |
@@ -760,8 +760,8 @@ denied inside the statement and inside the trigger); the fact
 two timestamp SET columns the payload reload never reads are
 the proof) and on the twelve `IS DISTINCT FROM` guard columns
 plus the owner legs, and `RETURNING fact_id` demands SELECT on
-`fact_id` — the union is SELECT on all 17 `fact_records`
-columns; the scope touch's `CASE` demands SELECT on
+`fact_id` (and the composite `ON CONFLICT (domain_family, fact_id)` arbiter since `eshu#12927` demands SELECT on `domain_family` as well) — the union is SELECT on all 18 `fact_records`
+columns (106 total census triples in `internal/supplywrite/grants.go`); the scope touch's `CASE` demands SELECT on
 `active_generation_id` and `status`. The RETURNING-absent
 classifier never executes on this path (fact ids are
 generation-scoped hashes) and its compare set is a subset of the

@@ -80,9 +80,10 @@ type Report struct {
 // census table must be a table (relkind 'r' or 'p', never a
 // same-named view — this lane writes, so there is no view
 // exception) carrying the Upsert transaction's ON CONFLICT arbiter
-// — a single-column unique index on exactly the arbiter column,
-// which a primary key backs — and every census payload column
-// must be pg_catalog.jsonb. The namespace is part of the payload
+// — a 2-column unique index on (domain_family, fact_id) for
+// fact_records and a single-column unique index on the arbiter
+// column for the other tables, each backed by a primary key — and
+// every census payload column must be pg_catalog.jsonb. The namespace is part of the payload
 // check, because a same-named user domain (public.jsonb over
 // text) would otherwise probe compatible and only fail at request
 // time, where the store SQL's jsonb payload handling does not
@@ -147,18 +148,21 @@ SELECT 'table', rel.table_name,
        -- arbiter indexes at request time
        -- (ensureVulnerabilitySuppressionScopeQuery ON CONFLICT
        -- (scope_id), upsertFactBatchClassified ON CONFLICT
-       -- (fact_id), enqueueProjectorWorkQuery ON CONFLICT
-       -- (work_item_id), and the scope-insert trigger's ON
-       -- CONFLICT (scope_id) on projector_scope_claim_fences): a
-       -- schema missing an arbiter probes compatible on relkind
-       -- alone and 500s at request time. scope_generations carries
-       -- no ON CONFLICT on this path, so only its relkind is
-       -- judged. The arbiter test is exact: one live, single-column
-       -- unique key on exactly the arbiter column (indnkeyatts = 1,
-       -- so a wider unique containing the column does not satisfy
-       -- inference), which a primary key backs. Only a usable
-       -- arbiter counts: indisvalid (a failed CONCURRENTLY build
-       -- never enforces), indisready (a still-building index
+       -- (domain_family, fact_id) since eshu#11944/#12927,
+       -- enqueueProjectorWorkQuery ON CONFLICT (work_item_id), and
+       -- the scope-insert trigger's ON CONFLICT (scope_id) on
+       -- projector_scope_claim_fences): a schema missing an arbiter
+       -- probes compatible on relkind alone and 500s at request time.
+       -- scope_generations carries no ON CONFLICT on this path, so
+       -- only its relkind is judged. The arbiter test is exact: for
+       -- fact_records, one live 2-column unique key on exactly
+       -- (domain_family, fact_id) (either column order satisfies PG
+       -- arbiter inference, indnkeyatts = 2, so the legacy
+       -- single-column (fact_id) key fails closed before 42P10); for
+       -- the other arbiter tables, one live single-column unique key
+       -- (indnkeyatts = 1) on exactly the arbiter column. Only a
+       -- usable arbiter counts: indisvalid (a failed CONCURRENTLY
+       -- build never enforces), indisready (a still-building index
        -- answers no conflict), indimmediate (a DEFERRABLE unique
        -- defers to commit and cannot arbitrate a row-level
        -- conflict), and indpred IS NULL (a partial predicate does
@@ -167,6 +171,34 @@ SELECT 'table', rel.table_name,
             ELSE rel.relkind IN ('r', 'p')
                  AND CASE rel.table_name
                      WHEN 'scope_generations' THEN TRUE
+                     WHEN 'fact_records' THEN EXISTS (
+                         SELECT 1
+                         FROM pg_catalog.pg_index AS i
+                         WHERE i.indrelid = rel.relid
+                           AND i.indisunique
+                           AND i.indisvalid
+                           AND i.indisready
+                           AND i.indimmediate
+                           AND i.indpred IS NULL
+                           AND i.indnkeyatts = 2
+                           AND (
+                               (i.indkey[0] = (
+                                   SELECT a.attnum FROM pg_catalog.pg_attribute AS a
+                                   WHERE a.attrelid = rel.relid AND a.attname = 'domain_family' AND NOT a.attisdropped
+                               ) AND i.indkey[1] = (
+                                   SELECT a.attnum FROM pg_catalog.pg_attribute AS a
+                                   WHERE a.attrelid = rel.relid AND a.attname = 'fact_id' AND NOT a.attisdropped
+                               ))
+                               OR
+                               (i.indkey[0] = (
+                                   SELECT a.attnum FROM pg_catalog.pg_attribute AS a
+                                   WHERE a.attrelid = rel.relid AND a.attname = 'fact_id' AND NOT a.attisdropped
+                               ) AND i.indkey[1] = (
+                                   SELECT a.attnum FROM pg_catalog.pg_attribute AS a
+                                   WHERE a.attrelid = rel.relid AND a.attname = 'domain_family' AND NOT a.attisdropped
+                               ))
+                           )
+                     )
                      ELSE EXISTS (
                          SELECT 1
                          FROM pg_catalog.pg_index AS i
@@ -182,7 +214,6 @@ SELECT 'table', rel.table_name,
                                FROM pg_catalog.pg_attribute AS a
                                WHERE a.attrelid = rel.relid
                                  AND a.attname = CASE rel.table_name
-                                     WHEN 'fact_records' THEN 'fact_id'
                                      WHEN 'fact_work_items' THEN 'work_item_id'
                                      ELSE 'scope_id' END
                                  AND NOT a.attisdropped

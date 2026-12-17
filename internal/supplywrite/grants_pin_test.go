@@ -47,7 +47,7 @@ import (
 // SuppressionMutation unchanged).
 var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/vulnerability_suppression_store.go":              "112f45cc4701283bfb9da2897b1667c00ee68ef25170c43a3b86179783e96d8c",
-	"internal/storage/postgres/facts_streaming.go":                              "9c7ddce5203ff84661f95e7f9791452cdd1ceeb88ae059ed3b3055881a7015aa",
+	"internal/storage/postgres/facts_streaming.go":                              "7615897da3c3d32b8fdf97fe3c32b531582794f9119bf4cf68c02a7be935bbd1",
 	"internal/storage/postgres/unchanged_guard.go":                              "18b3b622262c0e1aa88a9275d4a416903b033756a961659393c53958df7dc5f7",
 	"internal/storage/postgres/projector_queue.go":                              "45a9c6cc2055e39a47efc40991e529a2f5a577b84bf92c05ebf506ac4188240b",
 	"internal/storage/postgres/wake/notify.go":                                  "ce3db8112ae54ef0b74184f5905077279350b50e1c53faf65917dacc05438c5d",

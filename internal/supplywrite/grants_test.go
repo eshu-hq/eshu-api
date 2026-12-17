@@ -62,7 +62,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT INSERT ("collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_supply_chain_suppression_write"`,
 		`GRANT INSERT ("fence", "scope_id") ON TABLE "public"."projector_scope_claim_fences" TO "eshu_api_supply_chain_suppression_write"`,
 		`GRANT SELECT ("active_generation_id", "scope_id", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_supply_chain_suppression_write"`,
-		`GRANT SELECT ("collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_supply_chain_suppression_write"`,
+		`GRANT SELECT ("collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_supply_chain_suppression_write"`,
 		`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_supply_chain_suppression_write"`,
 		`GRANT SELECT ("scope_id") ON TABLE "public"."projector_scope_claim_fences" TO "eshu_api_supply_chain_suppression_write"`,
 		`GRANT SELECT ("work_item_id") ON TABLE "public"."fact_work_items" TO "eshu_api_supply_chain_suppression_write"`,
@@ -78,13 +78,11 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 }
 
 // TestGrantsCensusColumnTriples pins the writer manifest's size by
-// privilege: the Stage 2B domain_family dual-write (eshu-hq/eshu#11944)
-// adds one INSERT triple on fact_records while the DO UPDATE SET list
-// is unchanged and the column is neither SET nor compared, so the
-// SELECT row stays at 17 (settled live: the lane serves
-// create/repeat/mutate with SELECT (domain_family) ungranted — it is
-// not censused, so the execution necessity sweep never revokes it).
-// The census moves 104 -> 105 triples (62 INSERT, 26 SELECT,
+// privilege: Stage 2B PR4b/PR4c (eshu-hq/eshu#11944, #12927) switches
+// upsertFactBatchClassified to ON CONFLICT (domain_family, fact_id),
+// adding SELECT (domain_family) on fact_records while INSERT stays at
+// 18 columns and UPDATE stays at 14 columns (domain_family is never
+// SET). The census moves 105 -> 106 triples (62 INSERT, 27 SELECT,
 // 17 UPDATE). A drift in any leg means the manifest no longer matches
 // the Upsert the pin test re-censused.
 func TestGrantsCensusColumnTriples(t *testing.T) {
@@ -94,12 +92,12 @@ func TestGrantsCensusColumnTriples(t *testing.T) {
 		byPriv[g.Privilege] += len(g.Columns)
 		total += len(g.Columns)
 	}
-	if total != 105 {
-		t.Fatalf("census triples = %d, want 105", total)
+	if total != 106 {
+		t.Fatalf("census triples = %d, want 106", total)
 	}
 	want := map[coreserve.AdminMutationPrivilege]int{
 		coreserve.AdminMutationPrivilegeInsert: 62,
-		coreserve.AdminMutationPrivilegeSelect: 26,
+		coreserve.AdminMutationPrivilegeSelect: 27,
 		coreserve.AdminMutationPrivilegeUpdate: 17,
 	}
 	for priv, n := range want {

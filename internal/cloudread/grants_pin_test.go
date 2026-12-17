@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and cloud route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261216223517-e4362cc6812f
+// github.com/eshu-hq/eshu/go v0.0.0-20261217075543-24326ce8f3a5
 // (coreserve v0.9.22).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_code_correlation.go":                           "a410fe5042d3932a3a8369a718aa01403383b4420cbe4b8ffd18249444e9b3aa",
@@ -24,12 +24,13 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_rollout_signal.go":                             "82361b0c80ba58df7e72334f6e09ef7dccd552d7153d5bbd40bb8bc7e0771df6",
 	"internal/query/cloud_resources.go":                                            "f1111266cf0664d7833807662be88a85cb2d32e1d1eb7e099d633e919ce70f3c",
 	"internal/query/cloud_resource_list_store.go":                                  "2a2a8b2fb254920626ab1f72d6aaccbc804f5bb52ba9351fbe7573ec1b8ebc36",
-	"internal/query/resource_enrichment_sql.go":                                    "d29623402c5d6df3ad58c07980d44f05daef759c79c77579b33c48521d33dac5",
-	"internal/query/summary_owning_repo.go":                                        "09708b15c204ed7b723e5586a912f45042579100a271dda9ef3a3b18bb4cb197",
-	"internal/query/summary_origin_stamped.go":                                     "d3ff93c802cffe7161916456e0f0277f224f715164751386c50718ebc47b62f1",
+	"internal/query/resource_enrichment_sql.go":                                    "ac7a610242e398f038e440a0fbfa72c3ccbcae94b8a89dcffa53891cbf821527",
+	"internal/query/resource_list_provider_page.go":                                "4b4da487dbeee320d3a1c3295c3bd4222ee3589ce3e7d35938c65795f3edfc20",
+	"internal/query/summary_owning_repo.go":                                        "27ade11a96d35ef7c0a3845ed65641bdd87807e81075805317d5f0dc15907b02",
+	"internal/query/summary_origin_stamped.go":                                     "7cd58cde3e7223a640944a9465c64327b269dd2862eacc3d80485d22e5293235",
 	"internal/query/summary_stamped.go":                                            "1bb058ea2cb4aee8f5d00810967c64c175f64c8da8b7d468db7e3abb10ab10ea",
 	"internal/storage/postgres/graph/owner/origin_backfill.go":                     "bcfac50c2a285040867daa1ad9322d1c007cadbc7018928e976b173490f8a218",
-	"internal/storage/postgres/graph/owner/stamp_backfill.go":                      "fa83b0b9351525a354edea09d69967ad95443154c8c6d3147d0d29aebb662126",
+	"internal/storage/postgres/graph/owner/stamp_backfill.go":                      "200e9d69a2498f4003fa80cafaa5a26a1eaa2925e966ddf02d2c08fd571860e4",
 	"internal/query/cloud/dns/handler.go":                                          "85a8f2727726aedc5dbc9ee882f684f1902b49fa79b64a806aee908fdc670e23",
 	"internal/storage/postgres/cloud/dns/read.go":                                  "fa2c83a5dbf28d2c700ab2e0d0ea84f40c064ca868390be4fa4f4e705b3e0c05",
 	"internal/query/ssm_host_inventory_handler.go":                                 "fbb99739c9a5d7c3e298e52ad2042efa9eba2282dc67700edea42c4534338309",
@@ -38,7 +39,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/ssm_host_inventory_committed.go":                               "47b77de9d1652648d015457e7deadf529d4528c26ea99553b1dc0f57a2be1ca6",
 	"internal/query/ssm_host_inventory_overlay.go":                                 "09fbdc7e61dc59e1f33b0e077b506115055ebcfd43b3548c37facca4251b719b",
 	"internal/query/cloud_runtime_drift.go":                                        "bed60c56e26ab46fff1173f3a44c88bc3b48285b152cf9da3c008250e9970698",
-	"internal/query/cloud_runtime_drift_store.go":                                  "17da4b9b713e97f62b74db5f3f3cb4aa0cea0d2de9d50485e23b575ac81fff10",
+	"internal/query/cloud_runtime_drift_store.go":                                  "7c527c3098ffe8517faa4d48f5a90205a16e16c0ea07ccd5c583ec2b81def00e",
 	"internal/storage/postgres/cloud_runtime_drift_aggregate_findings.go":          "b85a6700fe2dffdd98d7e4182937b1ccdd2e1e871632ff31705b234c45167ab2",
 	"internal/query/serve_router.go":                                               "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
 	"internal/query/serve_adapters_core.go":                                        "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
@@ -59,6 +60,7 @@ var legDispatchSources = []string{
 	"internal/query/cloud_resources.go",
 	"internal/query/cloud_resource_list_store.go",
 	"internal/query/resource_enrichment_sql.go",
+	"internal/query/resource_list_provider_page.go",
 	"internal/query/summary_owning_repo.go",
 	"internal/query/summary_origin_stamped.go",
 	"internal/query/summary_stamped.go",
@@ -79,14 +81,14 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261216223517-e4362cc6812f"
+	pinnedParentVersion    = "v0.0.0-20261217075543-24326ce8f3a5"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 31 {
-		t.Errorf("pinnedCensusSources has %d files, want 31", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 32 {
+		t.Errorf("pinnedCensusSources has %d files, want 32", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {
