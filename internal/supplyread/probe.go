@@ -54,8 +54,8 @@ type Report struct {
 	// census object (relkind outside 'r'/'p', or the one named
 	// view exception not a security-invoker view), and
 	// "<table>.<column>" for an absent column, a missing SELECT, or
-	// a payload column that is not pg_catalog.jsonb. Names are
-	// unqualified for public objects and schema-qualified
+	// a payload/winning_row/labels column that is not pg_catalog.jsonb.
+	// Names are unqualified for public objects and schema-qualified
 	// ("table eshu_security.role_policy_state",
 	// "eshu_security.role_policy_state.active") for any other
 	// census schema, so the closed vocabulary stays unambiguous.
@@ -90,8 +90,9 @@ type Report struct {
 // part of the check, because a same-named user domain (public.jsonb
 // over text) would otherwise probe compatible and only fail at
 // request time, where the store SQL's jsonb operators do not exist
-// on the domain; the owner-ledger winning_row column carries the
-// same jsonb operators and the same check. The $1 triples are
+// on the domain; the owner-ledger winning_row column and
+// kubernetes_live_objects_current.labels carry the same jsonb
+// operators and the same check. The $1 triples are
 // (schema, table, column) rows from censusColumns; the result
 // carries one row per triple plus sentinel rows for each census
 // schema and each table. Display names stay unqualified in public
@@ -172,7 +173,7 @@ SELECT 'column',
        CASE WHEN a.attnum IS NULL THEN FALSE
             ELSE has_column_privilege(rel.relid, a.attnum, 'SELECT')
        END,
-       CASE WHEN want.column_name NOT IN ('payload', 'winning_row') THEN TRUE
+       CASE WHEN want.column_name NOT IN ('payload', 'winning_row', 'labels') THEN TRUE
             ELSE COALESCE(t.typname = 'jsonb' AND t.typnamespace = 'pg_catalog'::regnamespace, FALSE)
        END
 FROM want

@@ -19,7 +19,7 @@ require (
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261214202819-1af62a53ed5a // indirect
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.27 // indirect
-	github.com/eshu-hq/eshu/go v0.0.0-20261217075543-24326ce8f3a5 // indirect
+	github.com/eshu-hq/eshu/go v0.0.0-20261217172538-1717f0338109 // indirect
 	github.com/eshu-hq/eshu/go/apilib v0.5.1 // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect

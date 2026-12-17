@@ -919,3 +919,34 @@ are newly pinned (the readmodel handler, cursor, capability, store, SQL,
 types, and migration 497). `serve_router.go` moved for this wiring plus a
 formatting-only regrouping of the observability asset handler; no other
 statement this role runs changed.
+
+## Re-census at parent 1717f0338109 (Kubernetes namespace read model, eshu#12920/#12947)
+
+Taken against parent `v0.0.0-20261217172538-1717f0338109` (`go/coreserve`
+v0.9.22, eshu-hq/eshu#12920 / #12947). All three supply-chain impact
+Kubernetes namespace environment legs —
+`supplyChainKubernetesNamespaceLatestActiveSQL`
+(`impact/runtime_repository_sql.go`, used by the runtime filter and
+`impact/grouped_inventory_sql.go` `group_by=environment`) and
+`SelectKubernetesNamespaceEnvironmentsByDigestQuery`
+(`impact/runtime_environment_store.go`, digest hydration) — now read core
+`v1` cluster-scoped `Namespace` rows from `public.kubernetes_live_objects_current`
+(migration 466) joined to `ingestion_scopes` and `scope_generations`,
+instead of scanning `fact_records` for `kubernetes_live.namespace`.
+
+**Read role (`internal/supplyread`).** `grants_readmodels.go` adds:
+
+- `public.kubernetes_live_objects_current`, 9 columns:
+  `api_version`, `cluster_id`, `kind`, `labels`, `name`, `namespace`,
+  `object_id`, `observed_at`, `scope_id`.
+
+Write-side bookkeeping (`generation_id`, `fencing_token`, `updated_at`) and
+non-Namespace columns (`uid`, `environment`, `metadata_summary`, etc.) are
+not granted and are pinned denied in `requireImpactLeastPrivilege`.
+`supplyread.Probe` verifies `kubernetes_live_objects_current.labels` is
+`pg_catalog.jsonb` alongside `payload` and `winning_row`. Migration
+`466_kubernetes_live_objects_current.sql` joins `grants_pin_test.go`
+(174 pinned sources; 79 in L-IMPACT). `readiness_scanner_authorization.go`
+also moved (`to_regclass` qualified with `current_schema()`, eshu#12935)
+with zero grant delta. All 9 granted columns are serve-proven necessary by
+`TestSupplyChainImpactColumnNecessityLive` (`group_by=environment`).

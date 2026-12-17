@@ -71,8 +71,17 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// never granted across the whole union, never read by
 		// any landed leaf.
 		`SELECT count(*) FROM container_image_identity_support_sets`,
+		// kubernetes_live_objects_current (#12920/#12947) grants only the 9
+		// namespace-environment columns; bookkeeping and non-Namespace columns
+		// stay denied.
+		`SELECT uid FROM kubernetes_live_objects_current`,
+		`SELECT fencing_token FROM kubernetes_live_objects_current`,
+		`SELECT generation_id FROM kubernetes_live_objects_current`,
+		`SELECT environment FROM kubernetes_live_objects_current`,
+		`SELECT updated_at FROM kubernetes_live_objects_current`,
+		`SELECT * FROM kubernetes_live_objects_current`,
 	}
-	for _, table := range []string{"supply_chain_impact_canonical_winners", "supply_chain_impact_finding_supports"} {
+	for _, table := range []string{"supply_chain_impact_canonical_winners", "supply_chain_impact_finding_supports", "kubernetes_live_objects_current"} {
 		denied = append(denied,
 			`INSERT INTO `+table+` DEFAULT VALUES`,
 			`DELETE FROM `+table,
@@ -95,8 +104,9 @@ type impactNecessityColumn struct{ schema, table, column string }
 func impactNecessityColumns(t *testing.T) []impactNecessityColumn {
 	t.Helper()
 	newObjects := map[string]bool{
-		"graph_node_owner": true, "package_manifest_consumption_key_backfill_markers": true,
-		"package_manifest_consumption_key_dirty_scopes": true, "package_manifest_consumption_keys": true,
+		"graph_node_owner": true, "kubernetes_live_objects_current": true,
+		"package_manifest_consumption_key_backfill_markers": true,
+		"package_manifest_consumption_key_dirty_scopes":     true, "package_manifest_consumption_keys": true,
 		"package_registry_identity_keys": true, "role_policy_state": true,
 		"scanner_authority_epochs":                   true,
 		"scanner_image_result_advisory_dependencies": true, "scanner_image_result_evidence_associations": true,
@@ -364,6 +374,7 @@ func requireImpactColumnNecessityShard(t *testing.T, db *retireLiveDB, reader li
 		{on, "/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets"},
 		{off, "/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets"},
 		{on, "/api/v0/supply-chain/impact/inventory?group_by=service_id"},
+		{on, "/api/v0/supply-chain/impact/inventory?group_by=environment"},
 		{off, "/api/v0/supply-chain/impact/inventory?group_by=severity"},
 		{off, "/api/v0/supply-chain/impact/explain?finding_id=finding%3Aimp-f1"},
 		{on, "/api/v0/supply-chain/impact/explain?finding_id=finding%3Aimp-f1"},
