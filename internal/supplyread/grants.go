@@ -175,7 +175,8 @@ import (
 //     runtime probe's owner ledger. When Graph is wired on the
 //     supply-chain mux (v0.9.14 DevSecOps dual-store security routes),
 //     the kubernetes runtime probe reads graph_node_owner,
-//     fact_records (all 17 columns via SELECT fact.* in
+//     fact_records (all 18 columns, including domain_family since
+//     migration 513/524, via SELECT fact.* in
 //     selectSupplyChainImpactRuntimeEnvironmentEvidenceQuery),
 //     ingestion_scopes, and scope_generations.
 //     Readiness adds the package-consumption key tables and
@@ -303,7 +304,7 @@ var baseGrants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key"},
+		Columns: []string{"collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,

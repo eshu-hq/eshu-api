@@ -150,3 +150,36 @@ END $$`)
 		}
 	}
 }
+
+// requireSupplyFactStarDomainFamily proves SELECT (domain_family) is
+// required for supplyread's Graph-wired runtime-environment evidence
+// path (SELECT fact.* FROM fact_records AS fact): with the full
+// census the star-select succeeds; revoking SELECT (domain_family)
+// denies SELECT fact.* with 42501 and flips supplyread.Probe
+// incompatible naming only fact_records.domain_family.
+func requireSupplyFactStarDomainFamily(t *testing.T, db *retireLiveDB, reader liveRole) {
+	t.Helper()
+	const factStarQuery = `SELECT fact.* FROM fact_records AS fact LIMIT 0`
+	if got := db.sqlStateAs(t, reader, factStarQuery); got != "" {
+		t.Fatalf("full-census SELECT fact.* = %s, want success", got)
+	}
+	db.exec(t, `REVOKE SELECT (domain_family) ON TABLE public.fact_records FROM "`+reader.name+`"`)
+	t.Cleanup(func() {
+		db.exec(t, `GRANT SELECT (domain_family) ON TABLE public.fact_records TO "`+reader.name+`"`)
+	})
+	if got := db.sqlStateAs(t, reader, factStarQuery); got != sqlStateDenied {
+		t.Fatalf("revoked domain_family SELECT fact.* = %q, want %s", got, sqlStateDenied)
+	}
+	pool, err := sql.Open("pgx", db.roleDSN(reader, "auto"))
+	if err != nil {
+		t.Fatalf("open reader pool: %v", err)
+	}
+	defer func() { _ = pool.Close() }()
+	report, err := supplyread.Probe(db.ctx, pool)
+	if err != nil {
+		t.Fatalf("Probe with revoked domain_family: %v", err)
+	}
+	if report.Verdict != supplyread.VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records.domain_family"}) {
+		t.Fatalf("Probe with revoked domain_family = (%s, %v), want incompatible naming only fact_records.domain_family", report.Verdict, report.Missing)
+	}
+}

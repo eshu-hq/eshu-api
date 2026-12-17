@@ -404,6 +404,9 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 			}
 		}
 	})
+	t.Run("runtime env fact star domain_family", func(t *testing.T) {
+		requireSupplyFactStarDomainFamily(t, db, reader)
+	})
 	t.Run("shadow jsonb domain probe", func(t *testing.T) {
 		requireSupplyShadowJSONBDomain(t, base)
 	})
@@ -429,9 +432,9 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = 'supply_chain_impact_finding_supports_v1' AND completed_at IS NOT NULL AND contract_version = 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE contract_version > 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_dirty)`,
 	}
 	denied := []string{
-		// fact_records holds all 17 columns at coreserve v0.9.20
-		// (Graph != nil enables runtime environment evidence SELECT
-		// fact.*); excess-column denial rides content_files instead.
+		// fact_records holds all 18 columns (including domain_family)
+		// because Graph != nil enables runtime environment evidence
+		// SELECT fact.*; excess-column denial rides content_files instead.
 		`SELECT template_dialect FROM content_files`,
 		`SELECT repo_id FROM content_files WHERE template_dialect = 'x'`,
 		`SELECT * FROM content_files`,

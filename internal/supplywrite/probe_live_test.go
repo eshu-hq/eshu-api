@@ -6,18 +6,20 @@ package supplywrite
 // TestSupplywriteProbeLive is the PG18 live proof of the dest-owned
 // boot probe (eshu-hq/eshu#11944 Stage 2B): on one bootstrapped
 // disposable scratch database, a role holding exactly Grants probes
-// compatible, and every hardened arbiter shape (an invalid index, a
-// partial unique index, a DEFERRABLE unique constraint, and a
-// missing arbiter) plus the domain_family grant legs (missing
-// INSERT and excess UPDATE probe incompatible; the deliberately
-// uncensused SELECT stays compatible) name only the offending
-// piece. The DDL below is a faithful minimal
-// stand-in for the migrated schema at the pinned parent: the five
-// census tables with the Upsert's ON CONFLICT arbiter on its single
-// column (a primary key, as the migration ships it) and every census
-// payload column pg_catalog.jsonb. It needs ESHU_TEST_PG_DSN naming
-// a superuser on a throwaway cluster; the database and the role are
-// dropped on cleanup, so the proof leaks nothing.
+// compatible, and every hardened arbiter shape (a legacy single-column
+// (fact_id) unique index, an invalid index, a partial unique index, a
+// DEFERRABLE unique constraint, and a missing arbiter) plus the
+// domain_family grant legs (missing INSERT, missing SELECT, and excess
+// UPDATE probe incompatible) name only the offending piece, while a
+// reversed-order (fact_id, domain_family) unique index stays
+// compatible. The DDL below is a faithful minimal stand-in for the
+// migrated schema at the pinned parent: the five census tables with
+// the Upsert's ON CONFLICT arbiters — the composite (domain_family,
+// fact_id) primary key on fact_records and single-column primary keys
+// on the other arbiter tables — and every census payload column
+// pg_catalog.jsonb. It needs ESHU_TEST_PG_DSN naming a superuser on a
+// throwaway cluster; the database and the role are dropped on cleanup,
+// so the proof leaks nothing.
 
 import (
 	"context"
