@@ -43,13 +43,13 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 57 {
-		t.Fatalf("total census columns = %d, want 57", totalCols)
+	if totalCols != 58 {
+		t.Fatalf("total census columns = %d, want 58", totalCols)
 	}
 	want := []string{
 		`GRANT SELECT ("config_repo_id", "fact_id", "generation_id", "is_tombstone", "leg", "management_origin", "match_key", "observed_at", "scope_id") ON TABLE "public"."cloud_resource_origin_inputs" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("account_id", "alias_target_dns_name", "alias_target_hosted_zone_id", "generation_id", "hosted_zone_id", "hosted_zone_name", "is_fingerprinted", "normalized_record_name", "owning_repo_id", "provider", "record_name", "record_type", "record_uid", "region", "scope_id", "target_cloud_resource_uid", "targets", "ttl", "updated_at", "zone_cloud_resource_uid") ON TABLE "public"."dns_records_current" TO "eshu_api_cloud_read"`,
-		`GRANT SELECT ("collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_cloud_read"`,
+		`GRANT SELECT ("collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("uid", "winning_row") ON TABLE "public"."graph_node_owner" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("backfill_key") ON TABLE "public"."graph_node_owner_backfill_state" TO "eshu_api_cloud_read"`,
 		`GRANT SELECT ("active_generation_id", "scope_id", "scope_kind", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_cloud_read"`,

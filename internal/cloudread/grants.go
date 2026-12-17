@@ -24,8 +24,8 @@ import (
 //     dns_records_current (all 20 columns), ingestion_scopes (adding status),
 //     and scope_generations.
 //   - GET /api/v0/cloud/ssm-host-inventory (#204):
-//     fact_records.* (all 17 columns from 003_fact_records.sql),
-//     ingestion_scopes, and scope_generations.
+//     fact_records (all 18 columns, including domain_family for partition
+//     pruning since eshu#12927), ingestion_scopes, and scope_generations.
 //   - POST /api/v0/cloud/runtime-drift/findings (#370):
 //     fact_records and ingestion_scopes.
 //
@@ -55,7 +55,7 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
-			"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id",
+			"collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id",
 			"ingested_at", "is_tombstone", "observed_at", "payload", "schema_version",
 			"scope_id", "source_confidence", "source_fact_key", "source_record_id",
 			"source_system", "source_uri", "stable_fact_key",
