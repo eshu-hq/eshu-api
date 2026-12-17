@@ -13,13 +13,13 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 173 core files the Grants
+// pinnedCensusSources pins, by sha256, the 174 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
-// 21 L-ADV files, 13 L-CIMG files, 78 L-IMPACT files, 8 L-SBOM files,
+// 21 L-ADV files, 13 L-CIMG files, 79 L-IMPACT files, 8 L-SBOM files,
 // 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, 14 v0.9.20 Wave 3
 // cloud posture/remediation/Trusted Advisor files, and 7 migration 497
 // read-model files under their comments below) at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261217075543-24326ce8f3a5, coreserve v0.9.22): the store
+// v0.0.0-20261217172538-1717f0338109, coreserve v0.9.22): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -108,7 +108,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/impact/grouped_inventory.go":                                             "1cc6bd50b5fc852bbfe83d4b0ab7c8c998455bba4901478815c24baf1721b437",
 	"internal/query/supply/chain/impact/grouped_inventory_aws.go":                                         "2f51fbb36fd7c6b0a318fa71de8f0e66246944afc136fbd9e355515c1193606a",
 	"internal/query/supply/chain/impact/grouped_inventory_postgres.go":                                    "93abc35539a448f3acbff560e6077ab8d07334fc946bdb6cf7b4599f90fc8b9b",
-	"internal/query/supply/chain/impact/grouped_inventory_sql.go":                                         "c579122a9fc758859d2b1d5de74961d495f25a421349ee9217034e662f33ad80",
+	"internal/query/supply/chain/impact/grouped_inventory_sql.go":                                         "826b131bc27a5ec169e3acdec0d256b1ce5afae202a80cc0e24426fee8a28ab5",
 	"internal/query/supply/chain/impact/grouped_inventory_supplement.go":                                  "fe1defca2a0eab78da37c6e13efb87fb2214ae883800a5d0a15bcc1e9997cd4f",
 	"internal/query/supply/chain/impact/grouped_inventory_supports.go":                                    "7b08e6f522f44519517b56b60fa3fe8fad09665422094d426c4ffa480a1d40b2",
 	"internal/query/supply/chain/impact/helpers.go":                                                       "1566ac6ea75f570a9bac77df70e8120d9c22f393ceb605720b54c77d6fa19ae7",
@@ -129,14 +129,14 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/impact/readiness_postgres_query_source.go":                               "4408c25339f6c2f44381ba677fca718f0207e0569299ad775f1b5ca9d8bfe95b",
 	"internal/query/supply/chain/impact/readiness_postgres_query_source_scantier.go":                      "4483a13cba7ea2f0ae1dfc8ea6283b23d71c4c77356be46273e156b3ecb4eff2",
 	"internal/query/supply/chain/impact/readiness_postgres_query_targets.go":                              "39eb2b74d2ebd7f15e7012e98acfa3611b1e88559ca8c0ffce7ef0854a5f2861",
-	"internal/query/supply/chain/impact/readiness_scanner_authorization.go":                               "7e365493b9d7f1ec7da90a58be1456183cdc90b3512c2bf80b7f12408c0cfaba",
+	"internal/query/supply/chain/impact/readiness_scanner_authorization.go":                               "8f867936767db88f1c4893ba082392dbe09561efec8a1d75b69f867d91838b5e",
 	"internal/query/supply/chain/impact/readiness_target_ownership.go":                                    "5762b27264de64c141c507ce8a71bad2d0e832b7d30e2ac52ae6ce622cd815ea",
 	"internal/query/supply/chain/impact/readiness_target_resolution.go":                                   "fe421b1a828aaced8a5b25618fb368d0cc64ba8d053c085c18b50e77972720f5",
 	"internal/query/supply/chain/impact/runtime_context_arms_sql.go":                                      "4aa3ec55e11e140eeb088a4b207c1370a8a00bc04be57da0a8412ad5157f8688",
 	"internal/query/supply/chain/impact/runtime_context_store.go":                                         "2546dcab6d7fe75fb4b419b29bd6e61726dd2d42c7432482725c8644e4925bef",
-	"internal/query/supply/chain/impact/runtime_environment_store.go":                                     "d57dba84202af736d74e130486cb5a62f1e1d4ee405305f0dc10c0400cfaaf67",
+	"internal/query/supply/chain/impact/runtime_environment_store.go":                                     "1ccf2e059d0bf9beb3e4350adcd5d60ed2b92e49fb660cd5bb0b8045d59c1895",
 	"internal/query/supply/chain/impact/runtime_filter_sql.go":                                            "bf52aa9c619faeeec5f8f3afc99da9752130ca8f4cd5153849cfe0f3412c6929",
-	"internal/query/supply/chain/impact/runtime_repository_sql.go":                                        "39b59995aa2ec84a571279bca71f2ee5efa9873eb8b8485a8ce942948e5a5265",
+	"internal/query/supply/chain/impact/runtime_repository_sql.go":                                        "10390783710a2825e4507a52efc09361cfe5626b3c09415e49c40863fcca8f25",
 	"internal/query/supply/chain/impact/scanner_filters.go":                                               "6b59e19bb7cc13514b43b29663dd00d8fb9bece43566cf9690ae1a7e7442e4bf",
 	"internal/query/supply/chain/impact/supplement_sql.go":                                                "c0e00d80d28337f11671f757f1dfcaec94b5595c6b12721eced9e3f6d8945d0a",
 	"internal/query/supply/chain/impact/suppression_split_sql.go":                                         "b892e4b374485ebd37b80de3567af28340311dd2b8e945051a91d203887e03cd",
@@ -163,6 +163,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/408_supply_chain_impact_finding_supports_owner_scope_col.sql":   "b4cf46a995f83cde428e9c8c134ab274d08eab3b6cfb12cdf351bfa811af278c",
 	"internal/storage/postgres/migrations/409_supply_chain_impact_canonical_winners_owner_scope_col.sql":  "efbd1ccfdedb102fca526937159ae4b08f30894f232868ac0f587b40c353a6b3",
 	"internal/storage/postgres/migrations/451_supply_chain_impact_winners_repo_severity_priority_idx.sql": "086539ff64a8d2520c8845a90b7aa5d30551775d49711f9726e4acc206dcf6e7",
+	"internal/storage/postgres/migrations/466_kubernetes_live_objects_current.sql":                        "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
 	// L-SBOM (#304/#305/#306): the attachment list and aggregate
 	// stores with their missing-evidence leg, row decode, the
 	// three route handlers, scope resolution, and store ports.

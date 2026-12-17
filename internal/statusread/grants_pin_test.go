@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261217075543-24326ce8f3a5, coreserve v0.9.22): the route
+// v0.0.0-20261217172538-1717f0338109, coreserve v0.9.22): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -61,16 +61,16 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/status.go":                                                    "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",
 	"internal/storage/postgres/status_queries.go":                                            "535eac47e5c2832a2691f1142cc3ca5802719a7d70efdc08fdb1114d398949c1",
 	"internal/storage/postgres/status_active_work_summary.go":                                "5795b5e5c8e36609011319c27d34cc7c8381a31bb817a560007fed7a834c7640",
-	"internal/storage/postgres/status_blockage.go":                                           "4adb9ec4d73fb2ac9e9efe2390b0853675395d74f46c6975c374368c6e7dc1b3",
+	"internal/storage/postgres/status_blockage.go":                                           "1fa92cec1528ffb8e7817cfbd273d8114d0f89f23c93b8772b3675c92439db38",
 	"internal/storage/postgres/status_read_telemetry.go":                                     "a8afddd7bd075f76bc748b44e1d7ff5c1f7d80165075bfd7870cc027dd6da819",
-	"internal/storage/postgres/reducer_generation_filter_sql.go":                             "b4ddfa019e1566b565f583fd5d813f628a3e7e5c7616b9db0017295dd580ebfb",
-	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "8796bc13c9e5710100c630057f371facf2756f34075068ad0bae73eb4fa4016f",
+	"internal/storage/postgres/reducer_generation_filter_sql.go":                             "7b705a8463e76d90c56db67633a4073accca0fe3467b315aa6322b1f69d0ea45",
+	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "a50981e4cfb0ba03dd31ec21c6cb479fe4cd9cf56012ae67c2227bdf35bc1a9b",
 	"internal/storage/postgres/workflow_status.go":                                           "6fc979627853952b53d8ea25529c5dd5348e53de7eb17ebf4bc0eb711d31ef49",
 	"internal/storage/postgres/workflow_backpressure_status.go":                              "0cc33739d2f3b8aa3dd385b19a1ed8973477cf2df164f161f95164dfddb5255c",
 	"internal/storage/postgres/workflow_terminal_failure_status.go":                          "e01ef1ccefcc6e1c6857b80c8fb8e6fd0138793545601c5f185c2be3b93043f7",
 	"internal/storage/postgres/source_pacing_status.go":                                      "463ce336963983fb072d629e73358637a4b6d10222d2b0f185b3d2bb5ee99586",
-	"internal/storage/postgres/source_backpressure.go":                                       "198a1d8b805f9e124d930263499fa80b6247e26375c7f55b7c604cfb9152087f",
-	"internal/storage/postgres/source_backpressure_probe.go":                                 "c199e7068a00e1773fb4b8ff7c577d1bd133d5615bbed1990ff7807cdc7a4b58",
+	"internal/storage/postgres/source_backpressure.go":                                       "fb2262c4029bc8885b47c6afb14b5336cb439b4537e61c12a110c3f4a18e5d81",
+	"internal/storage/postgres/source_backpressure_probe.go":                                 "3b34d3fd5144979e9d5cd172dcac8028d64a609af0db3ccf4b5f73a38955c12e",
 	"internal/storage/postgres/collector_generation_dead_letter_status.go":                   "737134f357966af3e5ae111982dccbad9778273123b2b5f23aca16d8bad86928",
 	"internal/storage/postgres/supply_chain_impact_stuck_partial_status.go":                  "1afb7ba64eda13adf6bb997c95b03db068a333c0317e2304205ee70361d1355e",
 	"internal/storage/postgres/status_aws_cloud.go":                                          "e2321704847a09b3c2f0bce66ac2b762620ef94bd01d43bb21cc1e2bec9fef40",
@@ -80,7 +80,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/semantic/extraction_queue_observability.go":                   "8327072dbc5469350ef98287e93feb5e763183a246410308ae73a6578161d5c7",
 	"internal/storage/postgres/status/summary/sql.go":                                        "80ca7cc240bdcc0593f9549d0d0bc21a22da981a84b7f08a4d8331dfdfe408c1",
 	"internal/storage/postgres/status/summary/config.go":                                     "c7ca326a0cb982296fc7f36e711f59e41e3125f9847dcdcc608811fe00b9ac10",
-	"internal/storage/postgres/status/summary/select.go":                                     "d27878305892e5ab253ba1af89b55ae142db76d07959b590a4fffc3d1ed35539",
+	"internal/storage/postgres/status/summary/select.go":                                     "cb47340bbb1741336427f2988ac30c460ca7f1e1114403064c8b1c6c988a9660",
 	"internal/storage/postgres/migrations/005_fact_work_items.sql":                           "1ec8e11fcab1e34bc5655e2a0e72f7d30181d3f3a81e737a85e22adf416b61df",
 	"internal/storage/postgres/migrations/088_reducer_work_item_reopened_at.sql":             "21b0de129aeea5b901c164417011b271ede77af02068c5a9ec6e2a68edd0614a",
 	"internal/storage/postgres/migrations/096_provenance_edge_identity_upgrade_seed.sql":     "0a0923fc11d61ab76a8e107615877b1541f69aa7a3a5fb487bc967bbcdef1230",

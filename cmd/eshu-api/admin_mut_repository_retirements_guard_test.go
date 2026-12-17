@@ -163,8 +163,10 @@ func TestRepositoryRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 // TestRepositoryRetirementsLaneOperationNamesAgree pins the op identity
 // core's registry, the host table, and the writer families share, plus
 // the measured shape of the row this lane mounts: one POST route with
-// audits, 108 grants, the 42 DELETE tables, exactly one sequence row,
-// and no replay-ledger, governance-audit, or tombstone-delete row.
+// audits, 107 grants, the 41 DELETE tables (eshu#12937 dropped
+// fact_work_items DELETE once row locks replaced LOCK TABLE), exactly
+// one sequence row, and no replay-ledger, governance-audit, or
+// tombstone-delete row.
 func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
@@ -177,8 +179,8 @@ func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 		if manifest.Method != "POST" || manifest.Path != "/api/v0/admin/repository-retirements" || !manifest.Audits {
 			t.Fatalf("retirements manifest route = %s %s audits=%v", manifest.Method, manifest.Path, manifest.Audits)
 		}
-		if len(manifest.Grants) != 108 {
-			t.Fatalf("retirements manifest has %d grants, want 108", len(manifest.Grants))
+		if len(manifest.Grants) != 107 {
+			t.Fatalf("retirements manifest has %d grants, want 107", len(manifest.Grants))
 		}
 		deletes := map[string]bool{}
 		sequences := 0
@@ -209,7 +211,7 @@ func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 			"config_artifact_fence_pending", "config_artifact_paths", "content_entities",
 			"content_file_ref_delta_bases", "content_file_ref_deltas", "content_file_references",
 			"content_files", "crossplane_satisfied_by_redrive_state", "crossplane_satisfied_by_redrive_target_ledger",
-			"fact_work_item_leases", "fact_work_items", "function_graph_ids", "function_sources",
+			"fact_work_item_leases", "function_graph_ids", "function_sources",
 			"function_summaries", "infra_resource_entities", "infra_resource_entity_dirty_repos",
 			"ingestion_scopes", "package_manifest_consumption_key_dirty_scopes", "package_manifest_consumption_keys",
 			"package_registry_identity_keys", "projection_decision_evidence", "projection_decisions",

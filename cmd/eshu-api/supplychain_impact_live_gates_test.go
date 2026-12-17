@@ -30,6 +30,7 @@ var impactGateInputs = []struct {
 	{"count repo", "/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets", http.StatusOK},
 	{"inventory repository", "/api/v0/supply-chain/impact/inventory?group_by=repository_id", http.StatusOK},
 	{"inventory grouped service", "/api/v0/supply-chain/impact/inventory?group_by=service_id", http.StatusOK},
+	{"inventory grouped environment", "/api/v0/supply-chain/impact/inventory?group_by=environment", http.StatusOK},
 	{"explain found", "/api/v0/supply-chain/impact/explain?finding_id=" + url.QueryEscape("finding:imp-f1"), http.StatusOK},
 	{"explain ambiguous", "/api/v0/supply-chain/impact/explain?cve_id=CVE-2024-0001&package_id=npm:lodash", http.StatusOK},
 }

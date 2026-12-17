@@ -172,13 +172,16 @@ import (
 //     owner_scope_id is granted on both: the winners predicate
 //     names it, and the supports select * needs every column.
 //   - Either gate: graph_node_owner (uid, winning_row) is the cloud
-//     runtime probe's owner ledger. When Graph is wired on the
-//     supply-chain mux (v0.9.14 DevSecOps dual-store security routes),
-//     the kubernetes runtime probe reads graph_node_owner,
+//     runtime probe's owner ledger. Kubernetes namespace environment
+//     attribution (runtime filter, grouped inventory group_by=environment,
+//     and digest hydration; eshu#12920/#12947) reads 9 columns of
+//     kubernetes_live_objects_current (see grants_readmodels.go) joined
+//     to ingestion_scopes and scope_generations. When Graph is wired on
+//     the supply-chain mux (v0.9.14 DevSecOps dual-store security routes),
+//     the kubernetes runtime probe also reads graph_node_owner and
 //     fact_records (all 18 columns, including domain_family since
 //     migration 513/524, via SELECT fact.* in
-//     selectSupplyChainImpactRuntimeEnvironmentEvidenceQuery),
-//     ingestion_scopes, and scope_generations.
+//     selectSupplyChainImpactRuntimeEnvironmentEvidenceQuery).
 //     Readiness adds the package-consumption key tables and
 //     markers, vulnerability_source_states (+ packages),
 //     workflow_runs, ingestion_scopes.collector_kind (#12288), and
@@ -465,8 +468,9 @@ var baseGrants = []coreserve.AdminMutationGrant{
 }
 
 // grants is the union of baseGrants, cloudPostureGrants (migration-482 Wave
-// 3 tables, see grants_cloudposture.go), and readModelGrants (migration 497
-// read-model tables, see grants_readmodels.go).
+// 3 tables, see grants_cloudposture.go), and readModelGrants (migration 466
+// kubernetes_live_objects_current and migration 497 read-model tables, see
+// grants_readmodels.go).
 var grants = slices.Concat(baseGrants, cloudPostureGrants, readModelGrants)
 
 // Grants returns the reader role's least-privilege manifest: USAGE on

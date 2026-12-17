@@ -6,28 +6,44 @@ package supplyread
 import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 // readModelGrants extends the supply-chain reader role with least-privilege
-// column-level SELECT grants for the two migration 497 current-state
-// read-model tables read by the three supply/readmodel routes wired on
-// s.supplyChainLibrary (eshu-hq/eshu#12257/#12258/#12259, parent
-// 0b4b268b930b; supply/readmodel/sql.go and store.go):
+// column-level SELECT grants for current-state read-model tables read by
+// routes wired on s.supplyChainLibrary:
 //
+//   - Supply-chain impact Kubernetes namespace environment attribution
+//     (eshu-hq/eshu#12920, #12947; impact/runtime_repository_sql.go,
+//     impact/grouped_inventory_sql.go, impact/runtime_environment_store.go):
+//     kubernetes_live_objects_current (migration 466, 9 cols) — the exact
+//     columns referenced by supplyChainKubernetesNamespaceLatestActiveSQL
+//     (runtime-filter and grouped inventory group_by=environment) and
+//     SelectKubernetesNamespaceEnvironmentsByDigestQuery (digest hydration).
+//     Write-side bookkeeping (generation_id, fencing_token, updated_at) and
+//     non-Namespace columns (uid, environment, metadata_summary, etc.) are
+//     not granted.
 //   - GET /api/v0/supply-chain/sbom-components
-//     (BuildListSBOMComponentsQuery): sbom_components_current (19 cols),
-//     exactly sbomComponentColumns, which also covers every filter, grant,
-//     keyset, and ORDER BY column.
+//     (BuildListSBOMComponentsQuery, eshu-hq/eshu#12257/#12258/#12259,
+//     migration 497): sbom_components_current (19 cols), exactly
+//     sbomComponentColumns, which also covers every filter, grant, keyset,
+//     and ORDER BY column.
 //   - GET /api/v0/supply-chain/code-scanning/alerts and
 //     GET /api/v0/supply-chain/secret-scanning/alerts
-//     (BuildListScanningAlertsQuery): security_scanning_alerts_current
-//     (38 cols), the union of codeScanningAlertColumns and
-//     secretScanningAlertColumns plus the alert_kind discriminator. The
-//     table is metadata only by schema (migration 497): it has no raw
-//     secret, matched snippet, SARIF message, or free-text comment column,
-//     so no granted column can carry one.
+//     (BuildListScanningAlertsQuery, migration 497):
+//     security_scanning_alerts_current (38 cols), the union of
+//     codeScanningAlertColumns and secretScanningAlertColumns plus the
+//     alert_kind discriminator. The table is metadata only by schema
+//     (migration 497): it has no raw secret, matched snippet, SARIF message,
+//     or free-text comment column, so no granted column can carry one.
 //
-// generation_id, fencing_token, and updated_at on both tables are
+// generation_id, fencing_token, and updated_at on all three tables are
 // write-side bookkeeping and are not granted. Repository selector
 // resolution reuses the content-catalog rows already in baseGrants.
 var readModelGrants = []coreserve.AdminMutationGrant{
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "kubernetes_live_objects_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"api_version", "cluster_id", "kind", "labels", "name",
+			"namespace", "object_id", "observed_at", "scope_id",
+		},
+	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "sbom_components_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{

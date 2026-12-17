@@ -166,33 +166,42 @@ func TestProbeIncompatibleOnWrongRelkind(t *testing.T) {
 }
 
 func TestProbeIncompatibleOnPayloadWrongType(t *testing.T) {
-	rows := fullCensusRows()
-	for i, row := range rows {
-		if row[1] == "fact_records.payload" {
-			rows[i] = []driver.Value{"column", "fact_records.payload", true, true, false}
-		}
-	}
-	report, err := Probe(context.Background(), probeDB(t, rows, nil))
-	if err != nil || report.Verdict != VerdictIncompatible {
-		t.Fatalf("Probe = (%v, %v), want incompatible for a non-jsonb payload", report, err)
-	}
-	if !slices.Equal(report.Missing, []string{"fact_records.payload"}) {
-		t.Fatalf("Missing = %v, want the mis-typed payload column", report.Missing)
+	for _, col := range []string{"fact_records.payload", "kubernetes_live_objects_current.labels"} {
+		t.Run(col, func(t *testing.T) {
+			rows := fullCensusRows()
+			for i, row := range rows {
+				if row[1] == col {
+					rows[i] = []driver.Value{"column", col, true, true, false}
+				}
+			}
+			report, err := Probe(context.Background(), probeDB(t, rows, nil))
+			if err != nil || report.Verdict != VerdictIncompatible {
+				t.Fatalf("Probe = (%v, %v), want incompatible for a non-jsonb %s", report, err, col)
+			}
+			if !slices.Equal(report.Missing, []string{col}) {
+				t.Fatalf("Missing = %v, want the mis-typed %s column", report.Missing, col)
+			}
+		})
 	}
 }
 
 // TestProbeQueryPinsPgCatalogJSONB pins the namespace half of the
-// payload shape check: the fake driver above cannot evaluate SQL,
-// so this test pins the statement text itself. A user domain
-// public.jsonb over text shares the typname 'jsonb'; only a
+// payload/winning_row/labels shape check: the fake driver above cannot
+// evaluate SQL, so this test pins the statement text itself. A user
+// domain public.jsonb over text shares the typname 'jsonb'; only a
 // pg_catalog namespace requirement keeps such a column from
 // probing compatible and then failing at request time on the
 // jsonb operators the store SQL runs. The live shadow-domain leg
 // of TestSupplyChainAdvisoryLive proves the semantics against a
 // real catalog.
 func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
-	if !strings.Contains(probeQuery, "t.typnamespace = 'pg_catalog'::regnamespace") {
-		t.Fatal("probeQuery judges payload shape by typname alone: a same-named domain outside pg_catalog would probe compatible")
+	for _, want := range []string{
+		"t.typnamespace = 'pg_catalog'::regnamespace",
+		"'payload', 'winning_row', 'labels'",
+	} {
+		if !strings.Contains(probeQuery, want) {
+			t.Fatalf("probeQuery lacks %q: jsonb columns must enforce pg_catalog.jsonb", want)
+		}
 	}
 }
 

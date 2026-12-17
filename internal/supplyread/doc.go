@@ -11,7 +11,9 @@
 // L-SECALERT, v0.9.14 DevSecOps security routes, v0.9.20 Wave 3
 // #12458 cloud posture, remediation progress, and Trusted Advisor routes,
 // and the migration 497 SBOM component and code/secret scanning alert
-// read models from #12257/#12258/#12259) widen Grants with their own
+// read models from #12257/#12258/#12259, plus migration 466
+// kubernetes_live_objects_current for #12920/#12947 namespace
+// environment attribution) widen Grants with their own
 // store SQL; no grant is widened ahead of its leaf.
 //
 // The reads themselves are core's: the library mux runs core's
@@ -44,8 +46,8 @@
 //     judge them (its expected-shape catalog covers none of these
 //     columns; see probe.go), so Probe is the dest-owned
 //     presence, privilege, and minimal-shape probe (table relkind,
-//     payload pg_catalog.jsonb) with compatible, incompatible, and absent
-//     verdicts. grants_pin_test.go pins the pinned
+//     payload/winning_row/labels pg_catalog.jsonb) with compatible,
+//     incompatible, and absent verdicts. grants_pin_test.go pins the pinned
 //     parent the census was taken against, so a coreserve bump
 //     fails a test here until the SQL is re-censused — the
 //     failureread vocabulary-pin approach.
