@@ -163,10 +163,11 @@ func TestRepositoryRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 // TestRepositoryRetirementsLaneOperationNamesAgree pins the op identity
 // core's registry, the host table, and the writer families share, plus
 // the measured shape of the row this lane mounts: one POST route with
-// audits, 107 grants, the 41 DELETE tables (eshu#12937 dropped
-// fact_work_items DELETE once row locks replaced LOCK TABLE), exactly
-// one sequence row, and no replay-ledger, governance-audit, or
-// tombstone-delete row.
+// audits, 105 grants, the 40 DELETE tables (eshu#12937 dropped
+// fact_work_items DELETE once row locks replaced LOCK TABLE; eshu#12944
+// dropped fact_work_item_leases SELECT and DELETE when dual-writes were
+// removed), exactly one sequence row, and no replay-ledger,
+// governance-audit, lease-mirror, or tombstone-delete row.
 func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
@@ -179,8 +180,8 @@ func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 		if manifest.Method != "POST" || manifest.Path != "/api/v0/admin/repository-retirements" || !manifest.Audits {
 			t.Fatalf("retirements manifest route = %s %s audits=%v", manifest.Method, manifest.Path, manifest.Audits)
 		}
-		if len(manifest.Grants) != 107 {
-			t.Fatalf("retirements manifest has %d grants, want 107", len(manifest.Grants))
+		if len(manifest.Grants) != 105 {
+			t.Fatalf("retirements manifest has %d grants, want 105", len(manifest.Grants))
 		}
 		deletes := map[string]bool{}
 		sequences := 0
@@ -200,7 +201,7 @@ func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 					t.Fatalf("sequence row names %q, want container_image_identity_activation_epoch_seq", g.Table)
 				}
 			}
-			for _, forbidden := range []string{"admin_replay_requests", "governance_audit_events"} {
+			for _, forbidden := range []string{"admin_replay_requests", "governance_audit_events", "fact_work_item_leases"} {
 				if g.Table == forbidden {
 					t.Fatalf("manifest names forbidden table %q", forbidden)
 				}
@@ -211,7 +212,7 @@ func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 			"config_artifact_fence_pending", "config_artifact_paths", "content_entities",
 			"content_file_ref_delta_bases", "content_file_ref_deltas", "content_file_references",
 			"content_files", "crossplane_satisfied_by_redrive_state", "crossplane_satisfied_by_redrive_target_ledger",
-			"fact_work_item_leases", "function_graph_ids", "function_sources",
+			"function_graph_ids", "function_sources",
 			"function_summaries", "infra_resource_entities", "infra_resource_entity_dirty_repos",
 			"ingestion_scopes", "package_manifest_consumption_key_dirty_scopes", "package_manifest_consumption_keys",
 			"package_registry_identity_keys", "projection_decision_evidence", "projection_decisions",
