@@ -68,20 +68,27 @@ enablement (`census:685-686`).
 
 ## Tables and verbs
 
-Measured: the 106-row manifest, exported as the
-`AdminMutationRepositoryRetirements` row of `AdminMutationOperations()`
-with `Audits:true` (`coreserve/mutation.go:130` at v0.5.0), with core
-live proof `TestRepositoryRetirementsLeastPrivilegeLive`. Privileges:
-SELECT 51 / INSERT 5 / UPDATE 7 / DELETE 41 / USAGE 2. The v0.5.0
-measure was 104 rows (SELECT 50, DELETE 40, 179 necessity units); the
-v0.8.1 parent (`6c4ebd579a`) adds two rows on
-`supply_chain_impact_asset_dirty_triggers` (SELECT `asset_scope_id`,
-DELETE table-level), read from the pinned manifest; the necessity
-units were not re-measured. Live roles are built only from
-`Grant.Statement` plus
-`AdminMutationSchemaProbeGrants` (schema USAGE, PUBLIC revoked).
-DELETE is table-level on exactly 41 tables; no DELETE on the
-tombstone table, no `admin_replay_requests` row, and no
+Measured: the 105-row manifest (at parent `10c387243189`), exported as
+the `AdminMutationRepositoryRetirements` row of
+`AdminMutationOperations()` with `Audits:true`
+(`coreserve/mutation.go:130` since v0.5.0), with core live proof
+`TestRepositoryRetirementsLeastPrivilegeLive` (180 necessity units on
+PostgreSQL 18.7). Privileges: SELECT 51 / INSERT 5 / UPDATE 7 /
+DELETE 40 / USAGE 2. Evolution from the v0.5.0 baseline (104 rows:
+SELECT 50, DELETE 40, 179 units): v0.8.1 (`6c4ebd579a`) added
+`supply_chain_impact_asset_dirty_triggers` SELECT + DELETE (106 rows);
+v0.9.14 added `repository_content_coverage_summaries` SELECT + DELETE
+(108 rows, 42 DELETE tables); `1717f0338109` (`eshu#12937`) replaced
+`LOCK TABLE fact_work_items IN EXCLUSIVE MODE` with ordered per-scope
+`FOR NO KEY UPDATE` row locks and dropped `fact_work_items` DELETE
+(107 rows, 41 DELETE tables); `10c387243189` (`eshu#12944` / `#12918`
+PR 2) removed `fact_work_item_leases` dual-writes and dropped
+`fact_work_item_leases` SELECT (`work_item_id`) and DELETE (105 rows,
+180 units, 40 DELETE tables). Live roles are built only from
+`Grant.Statement` plus `AdminMutationSchemaProbeGrants` (schema USAGE,
+PUBLIC revoked). DELETE is table-level on exactly 40 tables; no DELETE
+on the tombstone table or `fact_work_items`, and no
+`fact_work_item_leases`, `admin_replay_requests`, or
 `governance_audit_events` row in the writer manifest.
 
 | Table | Grants |
@@ -103,8 +110,7 @@ tombstone table, no `admin_replay_requests` row, and no
 | `crossplane_satisfied_by_redrive_state` | DELETE (table-level); SELECT (xrd_scope_id) |
 | `crossplane_satisfied_by_redrive_target_ledger` | DELETE (table-level); SELECT (target_scope_id) |
 | `fact_records` | SELECT (scope_id) |
-| `fact_work_item_leases` | DELETE (table-level); SELECT (work_item_id) |
-| `fact_work_items` | DELETE (table-level); SELECT (claim_until, failure_class, failure_details, failure_message, generation_id, scope_id, stage, status, updated_at, work_item_id); UPDATE (claim_until, failure_class, failure_details, lease_owner, status, updated_at) |
+| `fact_work_items` | SELECT (claim_until, failure_class, failure_details, failure_message, generation_id, scope_id, stage, status, updated_at, work_item_id); UPDATE (claim_until, failure_class, failure_details, lease_owner, status, updated_at) |
 | `function_graph_ids` | DELETE (table-level); SELECT (repo) |
 | `function_sources` | DELETE (table-level); SELECT (repo) |
 | `function_summaries` | DELETE (table-level); SELECT (repo) |
@@ -124,6 +130,7 @@ tombstone table, no `admin_replay_requests` row, and no
 | `relationship_evidence_facts` | DELETE (table-level); SELECT (generation_id) |
 | `relationship_generations` | DELETE (table-level); SELECT (generation_id, scope) |
 | `relationship_reference_candidate_keys` | DELETE (table-level); SELECT (generation_id, scope_id) |
+| `repository_content_coverage_summaries` | DELETE (table-level); SELECT (repo_id) |
 | `repository_refs` | DELETE (table-level); SELECT (repo_id) |
 | `repository_reindex_requests` | DELETE (table-level); SELECT (scope_id) |
 | `repository_retirements` | INSERT (actor_class, actor_id_hash, generation_ids_hash, idempotency_key_hash, phase, reason_code, reason_hash, repo_id, requested_at, retirement_id, scope_id, scope_id_hash, state, updated_at); SELECT (idempotency_key_hash, phase, readmitted_at, repo_id, retirement_id, rows_deleted, scope_id, state); UPDATE (phase, retired_at, rows_deleted, state, updated_at) |
@@ -140,14 +147,18 @@ tombstone table, no `admin_replay_requests` row, and no
 | `tenant_repository_grants` | SELECT (scope_id) |
 | `tenant_scope_grants` | SELECT (scope_id) |
 
-`LOCK TABLE ... IN EXCLUSIVE MODE` on `fact_work_items` needs
-UPDATE, DELETE, TRUNCATE or MAINTAIN (README, Role and grant
-discipline). The `fact_work_items` DELETE row is also the fence
-authority. The sequence row covers the cascade-queued invoker
-trigger `ingestion_scopes_container_image_identity_state_reset`,
-which fires as the calling role on the fence's active-pointer null
-pre-18 semantics (parent `repository-retirements.md` Cascade +
-Residual 8); that is why the wirer adds the D5 satellite guard.
+Since `eshu#12937`, the fence no longer takes `LOCK TABLE
+fact_work_items IN EXCLUSIVE MODE`: it takes ordered per-scope
+`FOR NO KEY UPDATE` row locks on the retiring scopes' non-terminal
+`fact_work_items` rows (`ORDER BY work_item_id COLLATE "C"`) alongside
+the sorted per-repository transaction advisory locks, using only the
+existing column `SELECT` and `UPDATE` privileges (no `DELETE` privilege
+required on `fact_work_items`). The sequence row covers the
+cascade-queued invoker trigger
+`ingestion_scopes_container_image_identity_state_reset`, which fires as
+the calling role on the fence's active-pointer null pre-18 semantics
+(parent `repository-retirements.md` Cascade + Residual 8); that is why
+the wirer adds the D5 satellite guard.
 
 ## Transaction and locks
 
@@ -158,17 +169,19 @@ Residual 8); that is why the wirer adds the D5 satellite guard.
   pinned parent).
 - Fence: one transaction for the whole request after a lock-free
   drain. Order: advisory key, scope row locks, under-lock budget
-  recheck, 1 s `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`,
-  live-lease recheck, marks, marker rows, assertion, commit
+  recheck, 1 s ordered per-scope `FOR NO KEY UPDATE` row locks on
+  non-terminal `fact_work_items` rows (`eshu#12937` replaced the prior
+  `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`), live-lease recheck,
+  marks, marker rows, assertion, commit
   (`repository_retirements_fence_attempt.go:111-203`,
   `repository_retirements_fence_attempt.go:212-259`).
 - The advisory lock is taken per repository, sorted, with
   `pg_advisory_xact_lock(hashtext($1), hashtext($2))` in the namespace
   `deferred_relationship_maintenance`.
-- The scope locks use `FOR NO KEY UPDATE`. While the EXCLUSIVE lock is
-  held through the marks, marker write and assertion, every
-  `fact_work_items` writer cluster-wide stalls
-  (`repository_retirements_fence.go:195-203`).
+- Both the scope locks and the `fact_work_items` fence locks use
+  `FOR NO KEY UPDATE` (so unrelated scopes continue claiming freely
+  instead of stalling cluster-wide under a table lock, per
+  `eshu#12937`).
 - Purge: one transaction per repository. It claims the tombstone `FOR
   UPDATE`, takes the scope rows with `FOR NO KEY UPDATE NOWAIT` (a miss
   is the designed `scope_lock_busy` exit), reads the terminal gate,
@@ -176,10 +189,10 @@ Residual 8); that is why the wirer adds the D5 satellite guard.
   sidecars, deletes the scopes and completes the tombstone
   (`repository_retirements_purge.go:184-322`).
 - Lock order is core's (sorted advisory repo keys -> sorted scope rows
-  `FOR NO KEY UPDATE` -> `LOCK TABLE fact_work_items EXCLUSIVE`; per
-  purge: tombstone `FOR UPDATE` -> scope `NOWAIT` -> derive advisory
-  locks -> deletes in core order). The `fact_work_items` DELETE in the
-  manifest exists to authorize the LOCK TABLE, not to delete rows.
+  `FOR NO KEY UPDATE` -> sorted non-terminal `fact_work_items` rows
+  `FOR NO KEY UPDATE`; per purge: tombstone `FOR UPDATE` -> scope
+  `NOWAIT` -> derive advisory locks -> deletes in core order). No
+  `fact_work_items` `DELETE` privilege is required (`eshu#12937`).
 
 ## Idempotency and ledger
 
@@ -323,9 +336,9 @@ plus the D5 version cases → local 503),
 mount leaves the route 404),
 `TestRepositoryRetirementsLaneRegistryMissRefusesBoot`,
 `TestRepositoryRetirementsLaneOperationNamesAgree` (api = adminwrite
-= coreserve = `repository_retirements`; POST route; audits true; 106
-grants; 41 DELETE tables exactly; exactly 1 sequence row; no
-`admin_replay_requests`/`governance_audit_events` /
+= coreserve = `repository_retirements`; POST route; audits true; 105
+grants; 40 DELETE tables exactly; exactly 1 sequence row; no
+`admin_replay_requests`/`governance_audit_events`/`fact_work_item_leases`/
 `repository_retirements`-DELETE row),
 `TestRepositoryRetirementsLaneRollback` (ON→OFF byte-for-byte),
 `TestRepositoryRetirementsLaneBinaryProbeFailsClosed` (real `build()`,
