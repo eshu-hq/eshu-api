@@ -9,14 +9,15 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the least-privilege 7-table, 66-column grant manifest of the
+// grants is the least-privilege 7-table, 68-column grant manifest of the
 // CI/CD reader role (epic eshu-hq/eshu-api#69), censused from every
 // Postgres statement executed behind:
 //
 //   - GET /api/v0/ci-cd/run-correlations (#199):
 //     collector_instances (3 cols), content_files (8 cols),
-//     fact_records (6 cols), ingestion_scopes (4 cols), and
-//     scope_generations (3 cols).
+//     fact_records (8 cols: adding domain_family for partition pruning and
+//     observed_at for #12974 deployment coverage warnings), ingestion_scopes
+//     (4 cols), and scope_generations (3 cols).
 //   - GET /api/v0/ci-cd/run-correlations/count (#200) and
 //     GET /api/v0/ci-cd/run-correlations/inventory (#201):
 //     fact_records, ingestion_scopes, and scope_generations (all subsets
@@ -66,7 +67,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
+		Columns: []string{"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,

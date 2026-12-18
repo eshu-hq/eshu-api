@@ -24,7 +24,7 @@
 //     demand 81 <= 124 per replica, 43 spare on 1+1 replicas, 81 <= 82
 //     on 2+1 replicas).
 //   - Least privilege: Grants() lists USAGE on public plus column-level
-//     SELECT across exactly 2 tables (14 columns total: 8 on fact_records
+//     SELECT across exactly 2 tables (15 columns total: 9 on fact_records
 //     including payload checked as pg_catalog.jsonb, 6 on
 //     ingestion_scopes; zero views, zero functions, zero write
 //     privileges, zero eshu_schema_migrations requirement).

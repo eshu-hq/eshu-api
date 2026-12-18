@@ -27,20 +27,20 @@ import (
 // included, needs a reviewed re-census and a re-pin here. The live
 // proof (cmd/eshu-api TestFindingsReaderLive) is the second guard.
 var pinnedSecretsIAMSources = map[string]string{
-	"internal/query/secrets/access_paths.go":                                                    "9304879106564c6b17c975bff34df7573f0b5c039ba9a15c4396b38371cf521f",
+	"internal/query/secrets/access_paths.go":                                                    "b8ddce82e13311732ebc64939d69b66203177f3d1949bbf9d17847e5bb94107c",
 	"internal/query/secrets/authz.go":                                                           "20c18a52e03e2b913b6fe2da5659358ed8b747c0c5ff1f476457215d57b96044",
 	"internal/query/secrets/doc.go":                                                             "f336e5bb1d170c1fb506a0bd1002ee7e6ddac5cf247cd74fa4a8bba0f4fc686c",
 	"internal/query/secrets/grant_posture.go":                                                   "58ba6913cdc6b7bffdb42826813397c490e36b2c6e862a3083241b8ee8e7789f",
 	"internal/query/secrets/handler.go":                                                         "e39e02b434ff876ad4908a57b2f4ce452ee36bf605ea4d9d104ea7be3ed06f4c",
 	"internal/query/secrets/handler_tracing.go":                                                 "fc655390d036dc0ca5bb494d128c07923fd63e68fd5476e69a95f5a516cc2595",
 	"internal/query/secrets/posture_handlers.go":                                                "3ad005485b67653ec8c03ea05d8103d52d390e06ef2c00c6b79d0312a9376acb",
-	"internal/query/secrets/posture_stores.go":                                                  "2874743f29825840982ddec1d081f758aa6f9aa5a6eb9e1535e38d4bc32889d2",
+	"internal/query/secrets/posture_stores.go":                                                  "3915e66984400b7714ed5dd25c1216891ce3ab0982d125aac038f4ee6e449a6a",
 	"internal/query/secrets/read_admission.go":                                                  "d855e842e0ff3f710ae4f6e19b60f4aa058b25e2412fbb5644c4daaf19e6f897",
-	"internal/query/secrets/summary.go":                                                         "5f753e165774f06fa397fa652f872fbe386549013bf3cc2129c0db644a6bf0b0",
-	"internal/query/secrets/trust_chain.go":                                                     "f5f38f35613f02006af1a26a63b316c9ca15a684d8529d8ba2370c1909ba5ca0",
+	"internal/query/secrets/summary.go":                                                         "4879c3fde8bf325c4a5c6be3ae232d3b3bb9d1173e719f3ea8260e4b0cb08b0f",
+	"internal/query/secrets/trust_chain.go":                                                     "11c8b594516e5aa319aa5e40440072cf096164adb708077221366af84c67a389",
 	"internal/query/secrets/vault_inventory.go":                                                 "cc9cf502b65fb9d73fbd06a4c94bc3a701e66fd336af455d1bf3ea7a94bb98af",
 	"internal/query/secrets/vault_inventory_store.go":                                           "7633450d9803c3bb024ccd441ae7befa337ffaa9665265607dd643574df6db87",
-	"internal/query/serve_router.go":                                                            "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
+	"internal/query/serve_router.go":                                                            "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
 	"internal/storage/postgres/adapters.go":                                                     "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                             "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                            "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -60,8 +60,8 @@ const pinnedSecretsIAMDir = "internal/query/secrets"
 // the version assertions make every bump fail here by name, so
 // re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261218041126-27b073820a7e"
-	pinnedCoreserveVersion = "v0.9.22"
+	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
+	pinnedCoreserveVersion = "v0.9.23"
 )
 
 // linkedCoreModule returns the linked core module directory after

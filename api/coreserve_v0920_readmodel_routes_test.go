@@ -236,8 +236,23 @@ func TestV0920ReadModelRoutes_ScopedTokenIsolation(t *testing.T) {
 			t.Fatalf("empty-grant GET %s = %d %s, want 200 with truth envelope", target, rec.Code, rec.Body.String())
 		}
 	}
-	if delta := db.queries.Load() - before; delta != 0 {
-		t.Fatalf("empty-grant executed %d database reads, want 0", delta)
+	// Since eshu#12974, GET /ci-cd/runs and GET /ci-cd/deployments attach
+	// collector_readiness (one collector_instances probe each) on empty
+	// pages, including empty grants, while still executing zero reads
+	// against any read-model data table.
+	for _, table := range []string{
+		"sbom_components_current",
+		"security_scanning_alerts_current",
+		"cicd_runs_current",
+		"cicd_deployments_current",
+	} {
+		if stmts := db.queriesWith(table); len(stmts) != 0 {
+			t.Fatalf("empty-grant queried read-model table %s (%d times), want 0", table, len(stmts))
+		}
+	}
+	readinessProbes := db.queriesWith("FROM collector_instances")
+	if delta := db.queries.Load() - before; delta != int64(len(readinessProbes)) || len(readinessProbes) != 2 {
+		t.Fatalf("empty-grant executed %d database reads (%d collector_instances readiness probes), want exactly 2 readiness probes and 0 data reads", delta, len(readinessProbes))
 	}
 
 	primaryMarkers := []string{"comp-left-pad", "cs-101", "ss-7", "run-9001", "dep-77"}

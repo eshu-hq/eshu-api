@@ -428,8 +428,8 @@ func requireFindingsColumnNecessity(t *testing.T, db *retireLiveDB, role liveRol
 			}
 		}
 	}
-	if swept != 36 {
-		t.Fatalf("swept %d census columns, want the 36 of the secrets/IAM census", swept)
+	if swept != 37 {
+		t.Fatalf("swept %d census columns, want the 37 of the secrets/IAM census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d census columns over %d targets", swept, len(targets))
 }

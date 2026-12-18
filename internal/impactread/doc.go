@@ -46,7 +46,9 @@
 //     (docs/decisions/impact-census.md, "Re-census at coreserve
 //     v0.9.14"); at coreserve v0.9.18 (eshu#12237) it adds
 //     incidents_current (22 cols), observability_assets_current (23 cols),
-//     and pagerduty_entities_current (19 cols) (13 tables, 137 cols total)
+//     and pagerduty_entities_current (19 cols); at coreserve v0.9.23 it
+//     adds fact_records.domain_family and kubernetes_live_objects_current
+//     (generation_id, group_version_resource) (13 tables, 143 cols total)
 //     for parallel observability/incident enrichment on resource
 //     investigations. grants_pin_test.go digest-pins the core files
 //     the census rests on at the linked parent — the censused

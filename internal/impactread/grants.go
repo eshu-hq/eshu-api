@@ -88,16 +88,19 @@ import (
 //   - ECS task reads, ListRunningTasks (impact/deployment/
 //     ecs_task_store.go: the service CTE, the running-task
 //     lateral, and the image-reference read): fact_records
-//     (fact_id, fact_kind, generation_id, is_tombstone, payload,
-//     scope_id), ingestion_scopes (active_generation_id,
+//     (domain_family, fact_id, fact_kind, generation_id, is_tombstone,
+//     payload, scope_id), ingestion_scopes (active_generation_id,
 //     scope_id), scope_generations (generation_id, scope_id,
 //     status).
 //   - Live pod-template identity reads, HasLiveIdentityMatch and
 //     ListLiveIdentityMatches in both anchor kinds
 //     (impact/deployment/live_evidence_store.go and
-//     live_evidence_store_declared.go): the same fact/scope/
-//     generation join, projecting only payload subfields — a
-//     subset of the ECS rows above, so no further table joins.
+//     live_evidence_store_declared.go): the ArgoCD anchor runs the
+//     fact/scope/generation join with domain_family='kubernetes_runtime';
+//     the declared-object anchor (eshu#12998) reads
+//     kubernetes_live_objects_current joined to ingestion_scopes and
+//     scope_generations, adding generation_id and group_version_resource
+//     to the 20 liveObjectColumns below (22 columns total).
 //   - The TraceContext backend (family_impact_trace_deployment.go
 //     fetchServiceTraceContext, operation "deployment_trace"):
 //     entity workload context (entity/workload_context.go) plus
@@ -213,7 +216,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id"},
+		Columns: []string{"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -234,10 +237,11 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "kubernetes_live_objects_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
-			"api_version", "argocd_app", "cluster_id", "desired_replicas", "hostnames",
-			"image_refs", "kind", "labels", "lb_hostnames", "name", "namespace",
-			"node_name", "object_id", "observed_at", "owning_repo_id", "pod_phase",
-			"ready_replicas", "scope_id", "service_account", "workload_id",
+			"api_version", "argocd_app", "cluster_id", "desired_replicas", "generation_id",
+			"group_version_resource", "hostnames", "image_refs", "kind", "labels",
+			"lb_hostnames", "name", "namespace", "node_name", "object_id", "observed_at",
+			"owning_repo_id", "pod_phase", "ready_replicas", "scope_id", "service_account",
+			"workload_id",
 		},
 	},
 	{

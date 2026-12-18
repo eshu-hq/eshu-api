@@ -75,6 +75,10 @@ CREATE TABLE public.fact_records (
     scope_id TEXT NOT NULL,
     generation_id TEXT NOT NULL,
     fact_kind TEXT NOT NULL,
+    domain_family TEXT NOT NULL DEFAULT 'reducer_derived',
+    source_system TEXT NOT NULL DEFAULT 'git',
+    source_uri TEXT NOT NULL DEFAULT '',
+    observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     payload JSONB NOT NULL,
     is_tombstone BOOLEAN NOT NULL DEFAULT FALSE
 );`
@@ -153,6 +157,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = $1
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND (fact.payload->>'repository_id' = $2 OR fact.payload->'candidate_repository_ids' ? $2)

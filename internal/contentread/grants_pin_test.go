@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and the lane's execution rest on, at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261218041126-27b073820a7e,
-// coreserve v0.9.22 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc,
+// coreserve v0.9.23 — both versions asserted in TestPinnedCensusSource):
 // the serve wiring that builds the content reader and ContentHandler
 // from CoreServeDeps.DB (serve_router.go); every non-test file of the
 // content handler package, which decides which store method each of
@@ -50,11 +50,12 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader_entity_search.go":                                                "93ae1d605080a13b7e617f2ee070ee81a20c83d0b73feaf471debe4ef71a5c17",
 	"internal/query/content_reader_entity_search_page.go":                                           "38b604c8b04a9b207f0d22414e62c97ba113eadd073ebf02735f40f36ae9774c",
 	"internal/query/content_reader_php_config.go":                                                   "94d8a536bcae0bacde58daf6a68c5fcbb6ba6f1c2655264cb4e4d0cafb8e9b63",
-	"internal/query/content_reader_repository_catalog.go":                                           "fb0e26b878a95f247b8574344b5d8bb7f0558d58b63942bb268054161a67ac4e",
-	"internal/query/content_reader_search_page.go":                                                  "fa2466ceb3bada28ddcad403a84683ef4fc12390f71df1b10c03aaf93f78617b",
-	"internal/query/content_reader_search_snippets.go":                                              "1eb263096b5047bb10b7e51eab0d5495ba71e16a56f321d631f3afb844017312",
+	"internal/query/content_reader_repository_catalog.go":                                           "ff9a073c7275e287e7ddeebd0b70aa6e6e3ff42544e706df1f495a1f4300446e",
+	"internal/query/content_reader_search_page.go":                                                  "02a1480cc79054511b30aee2b0536a5b6612ea3b505e99e635785614e38ca5f8",
+	"internal/query/content_reader_search_snippets.go":                                              "d1f45611c1788be6a35fbbad6ea8a49240ef8ce5a5cd18c76f6e14efd25c89a8",
 	"internal/query/contentread/content_entity_authz.go":                                            "7968deb4808b178004d1c5de6b109ca50241f081a3c04c08a5a5ec7a967e1257",
-	"internal/query/contentread/content_handler.go":                                                 "b882efa63c6149772a61151dde53d5eb4051413d50da708699f87d91edde7931",
+	"internal/query/contentread/content_handler.go":                                                 "d080867a701d9646aaa53ce29214a112da72a842661232c26694d10f4a824b62",
+	"internal/query/contentread/content_handler_entity_scope.go":                                    "3e7d79b875ad086f642e262f959d7a3a6d623055e8213ff10cc584e1ba7da660",
 	"internal/query/contentread/content_handler_rerank.go":                                          "a0725b16247589d784f3c09259e1ec301b470b66bf47633245cc1532fe857911",
 	"internal/query/contentread/content_hybrid_rerank.go":                                           "e0decae2290998a43fbef4100d944145352ec34ebd97d7efd44e43f02f316674",
 	"internal/query/contentread/content_types.go":                                                   "6b0b3ebe1f1920f3c963801546fa5838dbc405723642f6f6d9397f80a14ac78c",
@@ -64,24 +65,27 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/contentread/php_config.go":                                                      "ae62271dbf49ab640aec8485aa6f6faf4e3ef785cfd0653880244991e2fcced8",
 	"internal/query/contentread/rank_walk.go":                                                       "ff80a00e6b05e39eecf991e63fd799e64f1128496cc69695d49eb0b009fe743e",
 	"internal/query/contentread/read_bounds.go":                                                     "321991a45e7bc0158bc3d9fe570a32bc4aaa2714768748c8f6f22279b1c8eb0e",
-	"internal/query/contentread/search_request.go":                                                  "757a3624cac785858871b10d4b0f3faf703f11c035f4c940b4cc2ce41ba47d9a",
+	"internal/query/contentread/search_request.go":                                                  "4c693b9f70d3fb2412ed6c5eab54e14ed4b0d6bbe73208be27c885cc84adec24",
 	"internal/query/contentread/selector_error.go":                                                  "efb819ea3d66593e59a5dd964811e016346d927f19940bd61b2e8a864155e8dd",
-	"internal/query/contentread/unscoped_search.go":                                                 "77b0bfef0385c1aa030683d64a5155237290bb5c043977a89abbcd1965ba21e3",
+	"internal/query/contentread/unscoped_search.go":                                                 "52c9cc87b16f1de12f36adeaca4274acdcc590cfa637bef8e5c797e770b3b80a",
 	"internal/query/search/unscoped/budget.go":                                                      "b9036691a799415df81c5f0feb389b10ad84b606b2f3af56c3c913f14b56fa7b",
-	"internal/query/search/unscoped/doc.go":                                                         "42dbe38c53b749d091f5371ddf6c263d0ab7ce1ff3d7522833d3a16276aa5872",
-	"internal/query/search/unscoped/entities.go":                                                    "75e3bf1562b8ebf139dfa8460255c33c62739b88a767199e9ee1094442635c22",
-	"internal/query/search/unscoped/entity_searcher.go":                                             "213020c4dd5d075aedfc08bce7ef8b20bb24e06968823e13cde6b03cea575423",
-	"internal/query/search/unscoped/entity_statements.go":                                           "f69028e9f6b1076d8324add1223debb76ebf47618281d80a03750259af04e0c2",
+	"internal/query/search/unscoped/doc.go":                                                         "d41faee642aa032c646c445230d7310bcdce6031aa2af477d741647e6e8e7521",
+	"internal/query/search/unscoped/entities.go":                                                    "a4a00c6dc2ea8cedec4e704c966778354a06f7cc150fdf6da31f86accca20dfd",
+	"internal/query/search/unscoped/entities_fastpath.go":                                           "acd6aaa8032225308bcc4982584dc15d66c08a3a1c4c326d27e2cd615f296079",
+	"internal/query/search/unscoped/entity_searcher.go":                                             "166dbddb5e0498f6412639fdcfb9c7fa22211fee6a85e294e917f62b5f24a31d",
+	"internal/query/search/unscoped/entity_statements.go":                                           "5e176817bb371182a156d147f2b01c9f1ea38b4e2ce4769f22505923f663d526",
 	"internal/query/search/unscoped/extension.go":                                                   "c61e64eab9ec9ee196cf3b0ece054e485d918e90b70120a40fbf6b2a7ad993e0",
-	"internal/query/search/unscoped/files.go":                                                       "64451308d061f650a4df504b472a36977de68f47688f49ac3a9b821bf87cb2c4",
-	"internal/query/search/unscoped/files_fastpath.go":                                              "8ce6ba567d265fc23ad7e6a2986bc2640e5ab5167e667e763de8029fd09ca57d",
-	"internal/query/search/unscoped/searcher.go":                                                    "3a8a6a85c0a199ea6ae713c3ad658df9e72f5e62681e557c78d4aee584d65423",
-	"internal/query/search/unscoped/shape.go":                                                       "80b705320dd3e84233d9d48c4e93e4ae63225d8dc1b82c4c2406b84b9bdfd461",
+	"internal/query/search/unscoped/files.go":                                                       "ea537e48264f4095736c99d6972982f2c05abf3134ebfda713df7a88a6b89ef6",
+	"internal/query/search/unscoped/files_fastpath.go":                                              "73f438c82386b057b33b39e3cc9ca3975d9c304d5f6b57122745b7b61fab5637",
+	"internal/query/search/unscoped/options.go":                                                     "d43e8811ae728d56b7d40df92cb24f6dddfa1003eed606674223477dc7ce51f1",
+	"internal/query/search/unscoped/searcher.go":                                                    "130ac35e2b8a33253f6de956f71f4322b6673ad65fe04dbc7029878c8f5827e6",
+	"internal/query/search/unscoped/shape.go":                                                       "cfd5655166ef4dde3b1c98fe5e654c1e67a7aae5e70b3357091709dad9509488",
 	"internal/query/search/unscoped/statements.go":                                                  "a4bb7eb19bee1a8a5241dd729d587f4fbdc5f789446f15207870b47401bd3578",
 	"internal/query/search/unscoped/telemetry.go":                                                   "4b6231664e835ee22cfe6eecaeb881eefa7da663c5bff750ca2875334d27c923",
 	"internal/query/search/unscoped/trigram.go":                                                     "daf5665d8fbabd025bd5793e1229c1f62cfe8259f0f60c8f8a96421f530dff62",
-	"internal/query/search/unscoped/walk.go":                                                        "ceedee54f064527b764ead431a2b76be17526daa7b338635bcac0a4d73d54b0e",
-	"internal/query/serve_router.go":                                                                "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
+	"internal/query/search/unscoped/walk.go":                                                        "b0b16b6f92e4dc249922123537ca051899dfd6017fcd06fecd3e698af0a7f5b9",
+	"internal/query/search/unscoped/walk_partial.go":                                                "7e1c8752853cdb00d4149f42c65a060d1edb275060d6f426cad73c514b53cdc9",
+	"internal/query/serve_router.go":                                                                "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                                 "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/004_content_store.sql":                                    "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                    "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
@@ -95,8 +99,8 @@ var pinnedCensusSources = map[string]string{
 // version assertions make every bump fail here by name, so re-pinning
 // is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261218041126-27b073820a7e"
-	pinnedCoreserveVersion = "v0.9.22"
+	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
+	pinnedCoreserveVersion = "v0.9.23"
 )
 
 // TestPinnedCensusSource fails when the linked core module's content

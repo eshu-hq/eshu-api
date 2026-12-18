@@ -108,9 +108,9 @@ import (
 //     granted.
 //
 // baseGrants: USAGE on public plus 17 relation SELECT rows (16 tables + 1
-// SECURITY INVOKER view, 220 columns). grants adds the 7 supply-chain posture
+// SECURITY INVOKER view, 221 columns). grants adds the 7 supply-chain posture
 // tables (38 columns, grants_supplychain_posture.go) for a total of 24
-// relation rows (23 tables + 1 view, 258 columns). Probe also checks EXECUTE
+// relation rows (23 tables + 1 view, 259 columns). Probe also checks EXECUTE
 // on eshu_content_substring_indexes_valid() and
 // eshu_require_content_substring_indexes_ready().
 var baseGrants = []coreserve.AdminMutationGrant{
@@ -172,9 +172,9 @@ var baseGrants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
-			"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id",
-			"ingested_at", "is_tombstone", "observed_at", "payload", "scope_id",
-			"source_confidence", "source_fact_key", "source_record_id",
+			"collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token",
+			"generation_id", "ingested_at", "is_tombstone", "observed_at", "payload",
+			"scope_id", "source_confidence", "source_fact_key", "source_record_id",
 			"source_system", "source_uri", "stable_fact_key",
 		},
 	},

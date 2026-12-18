@@ -22,7 +22,7 @@ var iacWant = []string{
 	`GRANT SELECT ("artifact_name", "artifact_path", "confidence", "evidence", "family", "finding", "generation_id", "limitations", "observed_at", "reachability", "repo_id", "scope_id", "updated_at") ON TABLE "public"."iac_reachability_rows" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("content", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("data_type", "entity_id", "entity_name", "generation_id", "label", "provider", "relative_path", "repo_id", "resource_type") ON TABLE "public"."infra_resource_entities" TO "eshu_api_findings_read"`,
-	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_system") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_system") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "status") ON TABLE "public"."relationship_generations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("details", "generation_id", "relationship_type", "resolved_id", "source_repo_id", "target_repo_id") ON TABLE "public"."resolved_relationships" TO "eshu_api_findings_read"`,
@@ -78,8 +78,8 @@ func TestIaCGrantsRenderTheCensus(t *testing.T) {
 			t.Errorf("grant %+v: unknown kind %q", g, g.Kind)
 		}
 	}
-	if tableCount != 12 || colCount != 83 {
-		t.Errorf("IaCGrants counts = %d tables / %d columns, want 12 / 83", tableCount, colCount)
+	if tableCount != 12 || colCount != 84 {
+		t.Errorf("IaCGrants counts = %d tables / %d columns, want 12 / 84", tableCount, colCount)
 	}
 	for _, g := range Grants() {
 		if g.Kind == coreserve.AdminMutationObjectTable && g.Table == "content_files" {

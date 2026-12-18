@@ -41,7 +41,9 @@
 //     its underlying container_image_identity_supports and
 //     container_image_identity_scope_state tables, plus (v0.9.18)
 //     incidents_current (22 cols), observability_assets_current (23 cols),
-//     and pagerduty_entities_current (19 cols) (11 relations, 168 cols total). Probe uses pg_catalog OID
+//     and pagerduty_entities_current (19 cols), plus (v0.9.23)
+//     fact_records.domain_family and cicd_runs_current (16 cols, #12978)
+//     (12 relations, 185 cols total). Probe uses pg_catalog OID
 //     joins so PG 18.7 never raises on absent schema USAGE, verifies
 //     pg_catalog.jsonb on fact_records.payload and content_entities.metadata,
 //     and checks relkind='v' + security_invoker=true on

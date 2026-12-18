@@ -10,7 +10,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestGrantsRenderLeastPrivilegeRows pins the 24-relation / 258-column
+// TestGrantsRenderLeastPrivilegeRows pins the 24-relation / 259-column
 // least-privilege manifest: USAGE on public plus column-level SELECT on
 // each censused table and the SECURITY INVOKER view, including
 // fact_records.stable_fact_key and omitting
@@ -73,8 +73,8 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	// supply_chain_impact_finding_supports_backfill (3) and
 	// supply_chain_impact_finding_supports_dirty (1) read by its CVE impact
 	// readiness predicate (SupplyChainImpactSupportsReady).
-	if totalCols != 258 {
-		t.Errorf("total column grants = %d, want 258", totalCols)
+	if totalCols != 259 {
+		t.Errorf("total column grants = %d, want 259", totalCols)
 	}
 	wantTables := []string{
 		"container_image_identity_current_supports",

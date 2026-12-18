@@ -43,11 +43,11 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 14 {
-		t.Fatalf("total census columns = %d, want 14", totalCols)
+	if totalCols != 15 {
+		t.Fatalf("total census columns = %d, want 15", totalCols)
 	}
 	want := []string{
-		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_system") ON TABLE "public"."fact_records" TO "eshu_api_replatforming_read"`,
+		`GRANT SELECT ("domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_system") ON TABLE "public"."fact_records" TO "eshu_api_replatforming_read"`,
 		`GRANT SELECT ("active_generation_id", "collector_kind", "scope_id", "scope_kind", "source_system", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_replatforming_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_replatforming_read"`,
 	}

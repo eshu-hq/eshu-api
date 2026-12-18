@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 36 core files the Grants
 // census rests on (one map entry per file) at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261218041126-27b073820a7e, coreserve v0.9.22 — both
+// v0.0.0-20261218181101-c31b0a1dedcc, coreserve v0.9.23 — both
 // versions asserted in TestPinnedCensusSource): every non-test
 // source of the package registry family
 // (internal/query/package/registry — the correlation and
@@ -46,7 +46,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/package/registry/correlation_deref.go":                            "2be2057f4383f47ca858fb8c900e194ee08a06276a1882fa19510ef87a3662e7",
 	"internal/query/package/registry/correlation_handler.go":                          "0f3271c01c17c1cfd6a8c8c6be869372b2a8da45538bc617c49a240307dc7033",
 	"internal/query/package/registry/correlation_page.go":                             "9e3a91acd487e58a6022be87326f3ef72aa52f7dfe5e942ac206d5272b3cfe17",
-	"internal/query/package/registry/correlations.go":                                 "76c83cf3bfdb9efa55ffac39d2d573feed5c19ab81d4cf45dd78bac6b578f793",
+	"internal/query/package/registry/correlations.go":                                 "fae54982f78a5a0135caf1baeebdc2650891bfa49d57536df376755d72a09589",
 	"internal/query/package/registry/cursors.go":                                      "615812b2bd18702e5ac584c60dd43a3688031dbd0e404be093187ad350ffb671",
 	"internal/query/package/registry/cypher.go":                                       "0a84474e1bee61513a90a95dcfb594c9159420f7400af38e4870eb43bfd6b574",
 	"internal/query/package/registry/dependencies_handler.go":                         "37c0c92ec7b18040929c696dca101cb0e891c93930e427a89d4bb18fc44f8d6e",
@@ -63,12 +63,12 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/package/registry/scoped_gates.go":                                 "bb260115de43645a1c907ba6c2cf081fe87aaad3a762be4b73b8461bde852159",
 	"internal/query/package/registry/version_counts.go":                               "a544471f00dd5a10237151ed8d212b50c1a17deff1d94a1ac567c18ee54adfa9",
 	"internal/query/package/registry/vulnerability_hints.go":                          "d8bb98ad9ec056ef15688034c7e4d10914f0185c4ad70bc8fc2d2d730a812338",
-	"internal/query/package/registry/vulnerability_hints_store.go":                    "f4414c3dfcc84d9b315a097ee693521b3db713753abb50d0eb5d589e6aeffd81",
+	"internal/query/package/registry/vulnerability_hints_store.go":                    "074a559b66ef11ff65e6ef25444735340b5f87f95153f8479f0fd18fd7db3176",
 	"internal/query/collector_list_readiness.go":                                      "73e8f80fe8e638da64f26bd305af76fa9d57b460c5e0ffeb56abe621e47968d7",
 	"internal/query/collector_list_readiness_postgres.go":                             "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
-	"internal/query/serve_router.go":                                                  "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
+	"internal/query/serve_router.go":                                                  "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
 	"internal/query/content_reader.go":                                                "598b571bc1a060808203ce77e9607d0e6e0207b5aa34855dd5f324a6d139a89f",
-	"internal/query/content_reader_repository_catalog.go":                             "fb0e26b878a95f247b8574344b5d8bb7f0558d58b63942bb268054161a67ac4e",
+	"internal/query/content_reader_repository_catalog.go":                             "ff9a073c7275e287e7ddeebd0b70aa6e6e3ff42544e706df1f495a1f4300446e",
 	"internal/query/selector/selector.go":                                             "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/query/querycontract/repository_authz.go":                                "550c587af0bd797bc10f995b8c4e06a43475c20e11c1fb4ba066697a93d0e338",
 	"internal/query/querycontract/repository_authz_context.go":                        "ab9716e1ff47db74d7a6584f736dac102bbd09763972ce0ac3d5fabedcc04354",
@@ -112,8 +112,8 @@ var legDispatchSources = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261218041126-27b073820a7e"
-	pinnedCoreserveVersion = "v0.9.22"
+	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
+	pinnedCoreserveVersion = "v0.9.23"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

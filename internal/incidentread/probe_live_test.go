@@ -42,6 +42,7 @@ CREATE TABLE public.scope_generations (
 );
 CREATE TABLE public.fact_records (
 	collector_kind TEXT,
+	domain_family TEXT NOT NULL DEFAULT 'operations',
 	fact_id TEXT PRIMARY KEY,
 	fact_kind TEXT,
 	fencing_token BIGINT,
@@ -57,6 +58,25 @@ CREATE TABLE public.fact_records (
 	source_record_id TEXT,
 	source_system TEXT,
 	source_uri TEXT
+);
+CREATE TABLE public.cicd_runs_current (
+	scope_id TEXT NOT NULL,
+	provider TEXT NOT NULL,
+	run_id TEXT NOT NULL,
+	run_attempt TEXT NOT NULL,
+	fact_id TEXT NOT NULL,
+	repository_id TEXT NOT NULL DEFAULT '',
+	workflow_name TEXT NOT NULL DEFAULT '',
+	workflow_path TEXT NOT NULL DEFAULT '',
+	event TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT '',
+	result TEXT NOT NULL DEFAULT '',
+	branch TEXT NOT NULL DEFAULT '',
+	commit_sha TEXT NOT NULL DEFAULT '',
+	environment TEXT NOT NULL DEFAULT '',
+	url TEXT NOT NULL DEFAULT '',
+	started_at TIMESTAMPTZ NULL,
+	PRIMARY KEY (scope_id, provider, run_id, run_attempt)
 );
 CREATE TABLE public.content_entities (
 	end_line INT,

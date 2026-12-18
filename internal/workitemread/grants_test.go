@@ -30,6 +30,7 @@ func TestGrants_ExactLeastPrivilegeManifest(t *testing.T) {
 
 	wantCols := map[string][]string{
 		"fact_records": {
+			"domain_family",
 			"fact_id",
 			"fact_kind",
 			"generation_id",

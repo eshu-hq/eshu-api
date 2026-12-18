@@ -25,7 +25,7 @@ import (
 //   - Correlation read (package/registry/correlations.go,
 //     listPackageRegistryCorrelationsQuery, behind the correlations
 //     route and, twice per request, the dependency-chains route):
-//     fact_records (fact_id, fact_kind, schema_version,
+//     fact_records (domain_family, fact_id, fact_kind, schema_version,
 //     payload, scope_id, generation_id, is_tombstone) joined to
 //     ingestion_scopes (scope_id, active_generation_id) and
 //     scope_generations (scope_id, generation_id, status). The
@@ -36,7 +36,7 @@ import (
 //   - Vulnerability-hint read (package/registry/vulnerability_hints_store.go,
 //     listPackageVulnerabilityHintsQuery, core #12729, added at the
 //     coreserve v0.9.22 sync; one statement per non-empty packages
-//     page): fact_records (fact_id, fact_kind, schema_version,
+//     page): fact_records (domain_family, fact_id, fact_kind, schema_version,
 //     payload, scope_id, generation_id, is_tombstone) joined to
 //     ingestion_scopes (scope_id, active_generation_id) and
 //     scope_generations (scope_id, generation_id, status). The hint
@@ -79,7 +79,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id"},
+		Columns: []string{"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,

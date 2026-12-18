@@ -13,7 +13,7 @@ const contentEntitiesSearchPrefix = "/api/v0/content/entities/search"
 
 // contentEntitiesSearchCorpus is the entities search corpus (#402):
 // scoped and unscoped searches, selectors, repository sets, limit and
-// offset bounds, truncation, the resume cursor, refused budget_ms, the
+// offset bounds, truncation, the resume cursor, unscoped/scoped budget_ms, the
 // rank_cursor start and its unsupported shapes, a long docstring and
 // source_cache (clipped in Go), an out-of-int4 cursor line, store
 // errors on a NUL byte, malformed bodies, and the trailing-slash
@@ -44,7 +44,10 @@ var contentEntitiesSearchCorpus = contentOpCorpus{
 		{contentEntitiesSearchPrefix, `{"query":"zebraquartz","cursor":{}}`, http.StatusOK},
 		{contentEntitiesSearchPrefix, `{"query":"zebraquartz","cursor":{"repo_id":"repo-search","relative_path":"search/a.txt"}}`, http.StatusBadRequest},
 		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","cursor":{"repo_id":"repo-search","relative_path":"search/a.txt","start_line":1,"entity_id":"search-entity-1"}}`, http.StatusBadRequest},
-		{contentEntitiesSearchPrefix, `{"query":"zebraquartz","budget_ms":500}`, http.StatusBadRequest},
+		// Since eshu#12975 (coreserve v0.9.23) unscoped entity search accepts
+		// budget_ms, while scoped entity search and null budget_ms return 400.
+		{contentEntitiesSearchPrefix, `{"query":"zebraquartz","budget_ms":500}`, http.StatusOK},
+		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","budget_ms":500}`, http.StatusBadRequest},
 		{contentEntitiesSearchPrefix, `{"query":"zebraquartz","budget_ms":null}`, http.StatusBadRequest},
 		{contentEntitiesSearchPrefix, `{"repo_id":"repo-search","query":"zebraquartz","limit":2,"rank_cursor":"start"}`, http.StatusOK},
 		{contentEntitiesSearchPrefix, `{"repo_ids":["repo-search"],"query":"zebraquartz","rank_cursor":"start"}`, http.StatusOK},

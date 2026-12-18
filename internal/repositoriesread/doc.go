@@ -58,7 +58,7 @@
 //     repository_content_coverage_summaries; 474/480/481 added at v0.9.18:
 //     incidents_current, observability_assets_current, and
 //     pagerduty_entities_current for deployed-infra observability/incident
-//     enrichment, 19 tables / 199 columns total) — and asserts
+//     enrichment, 19 tables / 200 columns total including fact_records.domain_family) — and asserts
 //     the parent and coreserve module versions by name, so any
 //     bump or any edit to those files fails a test here until
 //     the legs and their SQL are re-censused.

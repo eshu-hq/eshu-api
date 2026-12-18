@@ -34,8 +34,8 @@
 //   - The grant manifest (Grants) and boot probe (Probe). coreserve
 //     v0.8.2 exports no service-catalog read manifest, so the rows are
 //     dest-authored in core's grant vocabulary: column SELECT on
-//     fact_records (7 columns, explicitly including source_uri so local
-//     descriptor evidence never silently degrades), ingestion_scopes
+//     fact_records (8 columns, explicitly including domain_family and
+//     source_uri so local descriptor evidence never silently degrades), ingestion_scopes
 //     (4 columns, including payload and scope_kind for non-canonical
 //     repository_id matching), and scope_generations (3 columns), plus
 //     USAGE on schema public. Probe validates both fact_records.payload

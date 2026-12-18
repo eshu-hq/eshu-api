@@ -48,6 +48,7 @@ CREATE TABLE public.fact_records (
 	scope_id TEXT NOT NULL,
 	generation_id TEXT NOT NULL,
 	fact_kind TEXT NOT NULL,
+	domain_family TEXT NOT NULL DEFAULT 'cloud_infra',
 	stable_fact_key TEXT NOT NULL,
 	schema_version TEXT NOT NULL DEFAULT '0.0.0',
 	collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -275,7 +276,7 @@ func TestReplatformingReadLive(t *testing.T) {
 		}
 	})
 
-	t.Run("column necessity sweep across all 14 columns", func(t *testing.T) {
+	t.Run("column necessity sweep across all 15 columns", func(t *testing.T) {
 		for _, g := range Grants() {
 			if g.Table == "" {
 				continue
