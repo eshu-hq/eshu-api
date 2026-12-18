@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and evidence/deployable-unit route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261218004557-10c387243189
+// github.com/eshu-hq/eshu/go v0.0.0-20261218041126-27b073820a7e
 // (coreserve v0.9.22).
 var pinnedCensusSources = map[string]string{
 	"internal/query/evidence/admission_decision_store.go":               "15ea051cbcd9b6193cc18a4b1278750bdc0367e60a28e31a122169e7baf0fd40",
@@ -60,7 +60,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218004557-10c387243189"
+	pinnedParentVersion    = "v0.0.0-20261218041126-27b073820a7e"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
