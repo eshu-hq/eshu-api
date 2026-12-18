@@ -92,7 +92,7 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218004557-10c387243189"
+	pinnedParentVersion    = "v0.0.0-20261218041126-27b073820a7e"
 	pinnedCoreserveVersion = "v0.9.22"
 )
 
