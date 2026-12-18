@@ -38,10 +38,10 @@
 //   - The grant manifest (Grants) and boot probe (Probe). coreserve
 //     exports no work-item read grant manifest, so the rows are
 //     dest-authored in core's grant vocabulary: column SELECT on
-//     fact_records (9 columns), ingestion_scopes (2 columns),
+//     fact_records (10 columns), ingestion_scopes (2 columns),
 //     scope_generations (3 columns), and work_items_current (29 columns,
 //     excluding bookkeeping columns fencing_token and row_updated_at),
-//     plus USAGE on schema public (43 columns across 4 tables). Probe
+//     plus USAGE on schema public (44 columns across 4 tables). Probe
 //     is the dest-owned presence, privilege, and minimal-shape probe
 //     with compatible, incompatible, and absent verdicts, and never
 //     queries eshu_schema_migrations. grants_pin_test.go digest-pins

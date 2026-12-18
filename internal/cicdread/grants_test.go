@@ -43,13 +43,13 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 66 {
-		t.Fatalf("total census columns = %d, want 66 (24 run-correlation + 23 cicd_runs_current + 19 cicd_deployments_current)", totalCols)
+	if totalCols != 68 {
+		t.Fatalf("total census columns = %d, want 68 (26 run-correlation/coverage + 23 cicd_runs_current + 19 cicd_deployments_current)", totalCols)
 	}
 	want := []string{
 		`GRANT SELECT ("collector_kind", "deactivated_at", "enabled") ON TABLE "public"."collector_instances" TO "eshu_api_cicd_read"`,
 		`GRANT SELECT ("artifact_type", "commit_sha", "content", "content_hash", "language", "line_count", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_cicd_read"`,
-		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_cicd_read"`,
+		`GRANT SELECT ("domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_cicd_read"`,
 		`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_cicd_read"`,
 		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_cicd_read"`,
 		`GRANT SELECT ("actor", "branch", "commit_sha", "environment", "event", "fact_id", "observed_at", "provider", "provider_repository_id", "provider_updated_at", "repository_id", "result", "run_attempt", "run_id", "run_number", "scope_id", "started_at", "status", "triggering_actor", "url", "workflow_id", "workflow_name", "workflow_path") ON TABLE "public"."cicd_runs_current" TO "eshu_api_cicd_read"`,

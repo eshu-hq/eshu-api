@@ -54,8 +54,8 @@ var documentationGrants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
-			"fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at",
-			"payload", "scope_id", "source_record_id", "source_system", "source_uri",
+			"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone",
+			"observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri",
 		},
 	},
 	{

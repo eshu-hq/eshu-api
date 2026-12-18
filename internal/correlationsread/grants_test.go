@@ -18,7 +18,7 @@ func TestGrantsAreLeastPrivilegeAndExact(t *testing.T) {
 		t.Fatalf("len(Grants()) = %d, want 6 (1 schema + 5 tables)", len(got))
 	}
 	wantCols := map[string][]string{
-		"fact_records":      {"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
+		"fact_records":      {"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
 		"ingestion_scopes":  {"active_generation_id", "scope_id"},
 		"scope_generations": {"generation_id", "scope_id", "status"},
 		// v0.9.14 live resource routes (resources_sql.go): the 20
@@ -74,8 +74,8 @@ func TestGrantsAreLeastPrivilegeAndExact(t *testing.T) {
 			t.Errorf("unexpected grant kind %q: %+v", g.Kind, g)
 		}
 	}
-	if !seenSchema || len(seenTables) != 5 || totalCols != 56 {
-		t.Fatalf("seenSchema=%v seenTables=%v totalCols=%d, want true, 5 tables, 56 cols", seenSchema, seenTables, totalCols)
+	if !seenSchema || len(seenTables) != 5 || totalCols != 57 {
+		t.Fatalf("seenSchema=%v seenTables=%v totalCols=%d, want true, 5 tables, 57 cols", seenSchema, seenTables, totalCols)
 	}
 }
 

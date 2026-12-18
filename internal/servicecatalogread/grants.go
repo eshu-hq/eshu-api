@@ -24,6 +24,7 @@ var manifest = []coreserve.AdminMutationGrant{
 		Table:     "fact_records",
 		Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
+			"domain_family",
 			"fact_id",
 			"fact_kind",
 			"generation_id",
@@ -59,8 +60,8 @@ var manifest = []coreserve.AdminMutationGrant{
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
-// public and column-level SELECT on fact_records (7 columns, including
-// source_uri), ingestion_scopes (4 columns, including payload and
+// public and column-level SELECT on fact_records (8 columns, including
+// domain_family and source_uri), ingestion_scopes (4 columns, including payload and
 // scope_kind), and scope_generations (3 columns). Probe judges the role
 // against exactly these rows, and the live fixture builds the role from
 // exactly these rows. It returns a deep copy.

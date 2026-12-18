@@ -33,7 +33,7 @@ func renderAll(t *testing.T, grants []coreserve.AdminMutationGrant) []string {
 var secretsIAMWant = []string{
 	`GRANT SELECT ("active_generation_id", "scope_id") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("alias_name", "auth_method", "bound_namespaces", "bound_service_account_join_keys", "capabilities", "configured_roles", "engine_type", "entity_key", "entity_kind", "entity_name", "fact_id", "generation_id", "group_name", "kv_path", "metadata", "mount_path", "namespace", "observed_at", "policy_name", "policy_names", "role_name", "rule_count", "rules", "scope_id", "vault_cluster_id") ON TABLE "public"."vault_inventory_current" TO "eshu_api_findings_read"`,
-	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
 	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,
 }
@@ -77,7 +77,7 @@ func TestSecretsIAMGrantsRenderTheCensus(t *testing.T) {
 // reference anywhere in their bodies.
 var documentationWant = []string{
 	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
-	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
 	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,
 }
@@ -107,7 +107,7 @@ var unionWant = []string{
 	`GRANT SELECT ("content", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("data_type", "entity_id", "entity_name", "generation_id", "label", "provider", "relative_path", "repo_id", "resource_type") ON TABLE "public"."infra_resource_entities" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("details", "generation_id", "relationship_type", "resolved_id", "source_repo_id", "target_repo_id") ON TABLE "public"."resolved_relationships" TO "eshu_api_findings_read"`,
-	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "status") ON TABLE "public"."relationship_generations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("marker_name") ON TABLE "public"."infra_resource_entity_backfill_markers" TO "eshu_api_findings_read"`,
@@ -139,8 +139,8 @@ func TestGrantsIsTheFamilyUnion(t *testing.T) {
 			colCount += len(g.Columns)
 		}
 	}
-	if tableCount != 13 || colCount != 112 {
-		t.Fatalf("Grants union = %d tables / %d columns, want 13 / 112", tableCount, colCount)
+	if tableCount != 13 || colCount != 113 {
+		t.Fatalf("Grants union = %d tables / %d columns, want 13 / 113", tableCount, colCount)
 	}
 	if got := renderAll(t, union); !slices.Equal(got, want) {
 		t.Fatalf("Grants =\n%v\nwant\n%v", got, want)

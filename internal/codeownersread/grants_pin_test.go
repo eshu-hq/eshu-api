@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 28 core files the Grants
+// pinnedCensusSources pins, by sha256, the 33 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261218041126-27b073820a7e,
-// coreserve v0.9.22): the service-catalog correlation SQL
+// (github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc,
+// coreserve v0.9.23): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery and
 // ListServiceCatalogCorrelationsBatchQuery), the repository catalog SQL
 // (content_reader_repository_catalog.go), every non-test source of
@@ -26,8 +26,8 @@ import (
 // censused tables. Any edit to a pinned file or any module bump fails
 // this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
-	"internal/query/service/catalog_correlations.go":                 "36358f0c482cf28af6cb836c7e0cb4a3957b30283cbdba3839007efa925f17cc",
-	"internal/query/content_reader_repository_catalog.go":            "fb0e26b878a95f247b8574344b5d8bb7f0558d58b63942bb268054161a67ac4e",
+	"internal/query/service/catalog_correlations.go":                 "8fb3592f267c3822b1604ee761df3dd0d7d31055ee641d38084b9a0861a68af6",
+	"internal/query/content_reader_repository_catalog.go":            "ff9a073c7275e287e7ddeebd0b70aa6e6e3ff42544e706df1f495a1f4300446e",
 	"internal/query/codeowners/capabilities.go":                      "53916f5153d412539e93aaada0f7dd0270bb4a107a5bc34be1ab1d2bdf09df73",
 	"internal/query/codeowners/doc.go":                               "bd4cb2578f235ef19f63d11e17ef2e70ec0283e76d0d419f028a14cad31bc68b",
 	"internal/query/codeowners/handler_tracing.go":                   "46319416637960199b16281eaec2981cf0a67d2b7017f6cb26a6850f303a88ff",
@@ -42,15 +42,20 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/ownership/capabilities.go":                       "a95382d4241669a5ada577c907f0792904f2cba819e3f0a954e1836f1239d2fd",
 	"internal/query/ownership/cypher.go":                             "7cfd92f3d0f19bd5e5d25e96769eb84e6158a715cd6bb3040c38e46c7cbe3482",
 	"internal/query/ownership/decode.go":                             "d35b9cd1f1e046da7e08765424c72dc7e0e87dca6e3a744e31835edca172029f",
-	"internal/query/ownership/doc.go":                                "af0858e3b8a4e0121ff20a8306cc5483f46079caade66cfbc394cec001a21880",
-	"internal/query/ownership/handler.go":                            "ab0af7bce081bb6bbdf0f1c853b7c262beede365322b50b025e7e42230d552aa",
+	"internal/query/ownership/doc.go":                                "713a09502871ba7dd50af406d27e0ec9e20879c778728a0fe6090ab0ddda7b4b",
+	"internal/query/ownership/handler.go":                            "091aab5f8ada0006c9040d4d6adbbce90b0edabab185c76d0ba702ff513c1939",
 	"internal/query/ownership/handler_tracing.go":                    "b39d73ad51bb022b72589a400a22d68172c025b74a18fad75c21d95cc2817431",
 	"internal/query/ownership/hydrate.go":                            "9009b0c228c7ae0dea14070f5c89273535616c87b19e3b9e5aaca22186d9e554",
-	"internal/query/ownership/resolve.go":                            "5aa6ea77de54e9a68190094ad376c3b363592a0a864cb8fab904f0c1a0255bb2",
-	"internal/query/ownership/types.go":                              "587053feec3903c5ec4afa53f61c3d787f9e2a9de7b85daded169b86a61ecb58",
-	"internal/query/serve_router.go":                                 "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
+	"internal/query/ownership/resolve.go":                            "86cc00fcf3696fefc85f57c34f45cfce472211322f3fa237c524e2d36cee1cc3",
+	"internal/query/ownership/resolve_multiresource.go":              "12039d23ed90e4d987e78c10d52e18ee63bb2eab116ea9590ab64e8e62d031b8",
+	"internal/query/ownership/tfstate_fallback.go":                   "8ca9e239dae2cc0fb5ef3eb9e180114d289573bfb760daec435e23cb73ded84d",
+	"internal/query/ownership/types.go":                              "42e5fd30f14202ef3b8690ac3cdd3faf89e8a434520fd6554822d5fcb23d0396",
+	"internal/query/serve_ownership.go":                              "9835927a16628c6b1ce500e4ca418731ed87c45d6cea31394d2d6b8822721b3e",
+	"internal/query/serve_router.go":                                 "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
 	"internal/query/serve_adapters_core.go":                          "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
 	"internal/query/serve_adapters_data.go":                          "68333af93bf158dcdaa069cd8c828b9baf6488b43585ddc48d49f2eebfacaaad",
+	"internal/storage/postgres/cloud_inventory_evidence_sql.go":      "5b842426e886733eb54cf31fe97d2cb7df6c8223e6da166bb3558c123132a85b",
+	"internal/storage/postgres/tfstate/backend_canonical.go":         "e875fd226da1e4ba1216d9a477d81909e5351bceb0d46ef78be87ccdb1b344d1",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -70,22 +75,27 @@ var legDispatchSources = []string{
 	"internal/query/ownership/handler.go",
 	"internal/query/ownership/hydrate.go",
 	"internal/query/ownership/resolve.go",
+	"internal/query/ownership/resolve_multiresource.go",
+	"internal/query/ownership/tfstate_fallback.go",
 	"internal/query/ownership/cypher.go",
 	"internal/query/ownership/decode.go",
+	"internal/query/serve_ownership.go",
 	"internal/query/serve_router.go",
 	"internal/query/serve_adapters_core.go",
 	"internal/query/serve_adapters_data.go",
+	"internal/storage/postgres/cloud_inventory_evidence_sql.go",
+	"internal/storage/postgres/tfstate/backend_canonical.go",
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218041126-27b073820a7e"
-	pinnedCoreserveVersion = "v0.9.22"
+	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
+	pinnedCoreserveVersion = "v0.9.23"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 28 {
-		t.Errorf("pinnedCensusSources has %d files, want 28", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 33 {
+		t.Errorf("pinnedCensusSources has %d files, want 33", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {

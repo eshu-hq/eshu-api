@@ -16,8 +16,8 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the kubernetes (#244) and observability (#246) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261218041126-27b073820a7e,
-// coreserve v0.9.22 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc,
+// coreserve v0.9.23 — both versions asserted in TestPinnedCensusSource):
 // every non-test source of internal/query/kubernetes and
 // internal/query/observability/coverage, the serve wiring
 // (serve_router.go), the repository authz context filter
@@ -28,18 +28,18 @@ import (
 var pinnedCensusSources = map[string]string{
 	"internal/query/kubernetes/capability.go":                                          "1128b7f99b34a467b07ad75d8b26e29fd0a3663d37465440fc53143f56057fb4",
 	"internal/query/kubernetes/correlation_read_admission.go":                          "a2e9b8484efdd63b71fbc51b13ef7e277f30757258072ebab79ad7119d80a524",
-	"internal/query/kubernetes/correlations.go":                                        "c294beb373cef0cd2e8636fdede78648eff9c20c767a80e482a7e2b242eb7ab3",
+	"internal/query/kubernetes/correlations.go":                                        "b71cba41205266de80cd52f4a6ea875713da67be88ff7ba769ca7472b9545c5a",
 	"internal/query/kubernetes/doc.go":                                                 "24822b08a68d46975669fc6b6a7dce4bf2a526e1effdd86427e1d776c3658c95",
 	"internal/query/kubernetes/handler.go":                                             "9011f41d8650ea0277222dfe569499ca7988cc4c1e3fff1ed2d89cdba477245b",
 	"internal/query/kubernetes/handler_tracing.go":                                     "e2837cae0e8ff8e9f4c502d0d823f19d97eff5918c65fba4e548bc6099646a80",
 	"internal/query/kubernetes/runtime_workload_store.go":                              "d64e4837b4e82d0121730a982f259cba35cfe39393b8c5fc90dc6e6c1b61bef0",
 	"internal/query/observability/coverage/capability.go":                              "fd09c302cce7ece4355d4e24d632d4939d8f0e2a0529733a2f8320c7bf957957",
 	"internal/query/observability/coverage/correlation_read_admission.go":              "00016459529c4f97eb268559216ec9ec1c628c148e29a3c537eab09cdb7a084e",
-	"internal/query/observability/coverage/correlations.go":                            "31f266f67d2b5fe176595a1018a7db9a735ee535e7f6a3849f2d27390fdebefe",
+	"internal/query/observability/coverage/correlations.go":                            "4bdec3ee58e94cd422d1be0df868556e74024e79cef86b1a454f25f78ec41619",
 	"internal/query/observability/coverage/doc.go":                                     "c533d38a049d6c862a0fed593d6d83f18247d221f47ffaf245513a549d9e13a7",
 	"internal/query/observability/coverage/handler.go":                                 "5512f80144d74b23a7b91dae2bfaa3e671e14309d2babe821a74de8f64b0a37e",
 	"internal/query/observability/coverage/handler_tracing.go":                         "74367c100373482ba98fc1d113eed4a41d6a341d26b4331b553d09900c0a24b7",
-	"internal/query/serve_router.go":                                                   "d82e853f17dd173327c9dd0774edca56d27563ecdcc3e3b899c521cd29226487",
+	"internal/query/serve_router.go":                                                   "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
 	"internal/query/querycontract/repository_authz.go":                                 "550c587af0bd797bc10f995b8c4e06a43475c20e11c1fb4ba066697a93d0e338",
 	"internal/query/querycontract/repository_authz_context.go":                         "ab9716e1ff47db74d7a6584f736dac102bbd09763972ce0ac3d5fabedcc04354",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                    "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -73,8 +73,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218041126-27b073820a7e"
-	pinnedCoreserveVersion = "v0.9.22"
+	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
+	pinnedCoreserveVersion = "v0.9.23"
 )
 
 func TestPinnedCensusSource(t *testing.T) {

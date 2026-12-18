@@ -32,13 +32,13 @@
 //     reason, counted on the correlations_read pool label.
 //   - The grant manifest (Grants) and boot probe (Probe). Both handlers
 //     read the identical active-fact join over public.fact_records
-//     (6 columns), public.ingestion_scopes (2 columns), and
+//     (7 columns), public.ingestion_scopes (2 columns), and
 //     public.scope_generations (3 columns); observability's unused
 //     Handler.Content touches zero content_* tables. The live resource
 //     reads add public.kubernetes_live_objects_current (22 columns:
 //     the 20 liveObjectColumns of kubernetes/resources_sql.go plus the
 //     environment filter and node_instance_type summary bucket); v0.9.18
-//     adds public.observability_assets_current (23 columns, 5 tables / 56
+//     adds public.observability_assets_current (23 columns, 5 tables / 57
 //     columns total) for fleet observability assets and graph-bound filters. Probe resolves
 //     every census object through world-readable pg_catalog OID joins
 //     (PostgreSQL 18.7 safe without schema USAGE), rejects non-table

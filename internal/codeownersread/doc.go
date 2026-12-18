@@ -42,12 +42,12 @@
 //     verdicts (checking pg_catalog, has_schema_privilege,
 //     has_column_privilege, and pg_catalog.jsonb on fact_records.payload
 //     and ingestion_scopes.payload). grants_pin_test.go digest-pins the
-//     28 core files the census rests on and asserts both module versions
+//     33 core files the census rests on and asserts both module versions
 //     by name, so any bump or edit to those files fails a test here
 //     until the census is retaken.
 //
 // The probe is not at-least: excess privilege probes
-// incompatible (see the excess paragraph below). The manifest names exactly 13 columns
+// incompatible (see the excess paragraph below). The manifest names exactly 17 columns
 // across 3 tables (fact_records, ingestion_scopes, scope_generations)
 // and zero SQL functions. The graph legs ride the shared graphread
 // QueryRunner, not this pool.

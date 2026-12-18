@@ -25,8 +25,8 @@ import (
 //   - Kubernetes correlations (#244, kubernetes/correlations.go,
 //     listKubernetesCorrelationsQuery /
 //     listKubernetesCorrelationsScopedQuery):
-//     fact_records (fact_id, fact_kind, generation_id, is_tombstone,
-//     payload, scope_id) joined to ingestion_scopes
+//     fact_records (domain_family, fact_id, fact_kind, generation_id,
+//     is_tombstone, payload, scope_id) joined to ingestion_scopes
 //     (active_generation_id, scope_id) and scope_generations
 //     (generation_id, scope_id, status).
 //
@@ -34,7 +34,7 @@ import (
 //     observability/coverage/correlations.go,
 //     listObservabilityCoverageCorrelationsQuery /
 //     listObservabilityCoverageCorrelationsScopedQuery):
-//     identical 3 tables and 11 columns. Handler.Content is populated by
+//     identical 3 tables and 12 columns. Handler.Content is populated by
 //     serve_router.go but never read by handler.go, so zero content_*
 //     tables are touched (settled live by TestCorrelationsLive).
 //
@@ -67,7 +67,7 @@ var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
+		Columns: []string{"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -101,7 +101,7 @@ var grants = []coreserve.AdminMutationGrant{
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the kubernetes and
-// observability correlation queries read (5 tables, 56 columns:
+// observability correlation queries read (5 tables, 57 columns:
 // fact_records, ingestion_scopes, kubernetes_live_objects_current,
 // observability_assets_current, and scope_generations). The
 // boot probes the role against exactly these rows (Probe), and the live

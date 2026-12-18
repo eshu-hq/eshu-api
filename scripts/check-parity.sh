@@ -74,13 +74,15 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.1 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.22 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.20 on parent 40e6120c7afb with
-# 526 migrations (+3 over v0.9.20: 499 provider branding, 500 and 500b
-# bootstrap setup_completed_at), carrying apilib v0.5.1 strict JSON
-# decoding, bounded offset pagination, package vulnerability hints
-# (#12729), the default tenant (#12774), and the sealed first-run setup
-# flow (#12776);
+# github.com/eshu-hq/eshu/go/coreserve v0.9.23 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.22 on parent c31b0a1dedcc,
+# carrying CodeFlowReadGrants/CodeContentReadGrants fact_records.domain_family
+# (#12920/#11944/#13007), narrowed repository_retirements (108 -> 105 rows),
+# SecurityFindingsCoverageReadGrants, Wave 44–46 domain_family partition
+# pruning (#12996/#12997/#13001/#13002), live_evidence_store_declared.go
+# kubernetes_live_objects_current migration (#12998), CI/CD deployment coverage
+# (#12974), Terraform-state ARN ownership fallback (#12977), and non-container
+# incident CI/CD run window (#12978);
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -98,8 +100,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.22"
-  local closure_golden="scripts/coreserve-v0.9.22-closure.txt"
+  local coreserve_want="v0.9.23"
+  local closure_golden="scripts/coreserve-v0.9.23-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2

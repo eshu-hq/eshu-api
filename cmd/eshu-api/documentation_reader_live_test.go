@@ -215,8 +215,8 @@ func requireDocumentationColumnNecessity(t *testing.T, db *retireLiveDB, role li
 			}
 		}
 	}
-	if swept != 19 {
-		t.Fatalf("swept %d census columns, want the 19 of the documentation census", swept)
+	if swept != 20 {
+		t.Fatalf("swept %d census columns, want the 20 of the documentation census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d census columns over %d targets", swept, len(targets))
 }

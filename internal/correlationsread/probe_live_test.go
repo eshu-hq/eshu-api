@@ -98,6 +98,7 @@ CREATE TABLE public.fact_records (
 	scope_id TEXT NOT NULL,
 	generation_id TEXT NOT NULL,
 	fact_kind TEXT NOT NULL,
+	domain_family TEXT NOT NULL DEFAULT 'reducer_derived',
 	is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
 	payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );

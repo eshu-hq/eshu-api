@@ -115,8 +115,8 @@ func TestPackageRegistryReadProbeLive(t *testing.T) {
 				}
 			}
 		}
-		if sweptCols != 17 {
-			t.Fatalf("swept %d census columns, want 17", sweptCols)
+		if sweptCols != 18 {
+			t.Fatalf("swept %d census columns, want 18", sweptCols)
 		}
 
 		// Explicitly verify the #248 additive columns: a role holding only
@@ -238,6 +238,7 @@ CREATE TABLE public.fact_records (
     scope_id TEXT NOT NULL REFERENCES public.ingestion_scopes(scope_id) ON DELETE CASCADE,
     generation_id TEXT NOT NULL REFERENCES public.scope_generations(generation_id) ON DELETE CASCADE,
     fact_kind TEXT NOT NULL,
+    domain_family TEXT NOT NULL DEFAULT 'reducer_derived',
     stable_fact_key TEXT NOT NULL,
     schema_version TEXT NOT NULL DEFAULT '1.0.0',
     is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,

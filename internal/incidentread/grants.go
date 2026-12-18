@@ -16,10 +16,12 @@ import (
 //
 //   - IncidentHandler & Authorizer (internal/query/incident/sql/*.go,
 //     internal/query/incident/store/{authorizer,context,review,routing,runtime,
-//     candidates}.go): reads fact_records joined with ingestion_scopes and
-//     scope_generations, content_entities (declared PagerDuty routing), and
+//     runtime_cicd_runs,candidates}.go): reads fact_records (including
+//     domain_family for partition pruning) joined with ingestion_scopes and
+//     scope_generations, content_entities (declared PagerDuty routing),
 //     webhook_refresh_triggers (merged pull requests for commit/review
-//     correlation).
+//     correlation), and cicd_runs_current (16 columns for #12978 non-container
+//     incident repository CI/CD run time-window evidence).
 //   - Service catalog sub-store (internal/query/service/catalog_correlations.go):
 //     reads fact_records joined with ingestion_scopes and scope_generations.
 //   - CI/CD sub-store (internal/query/cicd/run_correlations.go): reads
@@ -41,6 +43,15 @@ import (
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "cicd_runs_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"branch", "commit_sha", "environment", "event", "fact_id",
+			"provider", "repository_id", "result", "run_attempt", "run_id",
+			"scope_id", "started_at", "status", "url", "workflow_name",
+			"workflow_path",
+		},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "container_image_identity_current_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"activation_epoch", "base_image_for_repository_ids", "build_provenance_repository_ids", "canonical_id", "canonical_writes", "cause", "collector_kind", "digest", "evidence_fact_ids", "fencing_token", "generation_id", "identity_id", "identity_strength", "image_ref", "ingested_at", "missing_evidence", "observed_at", "outcome", "published_claim_epoch", "reason", "repository_id", "scope_id", "service_ids", "set_id", "source_confidence", "source_fact_key", "source_layers", "source_repository_ids", "source_revision", "source_revision_provenance", "source_system", "support_id", "workload_ids"},
 	},
@@ -58,7 +69,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri"},
+		Columns: []string{"collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "incidents_current", Privilege: coreserve.AdminMutationPrivilegeSelect,

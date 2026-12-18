@@ -19,7 +19,7 @@
 // codeflowread.WrapConnectorWithName so every PostgreSQL statement emits a
 // "cicd read" store span.
 //
-// Grants holds the 7-table, 66-column least-privilege SELECT manifest for
+// Grants holds the 7-table, 68-column least-privilege SELECT manifest for
 // eshu_api_cicd_read plus schema USAGE on public, with zero views, zero
 // custom SQL functions, zero Neo4j access, and zero eshu_schema_migrations
 // probes. Probe checks every row in one world-readable pg_catalog OID

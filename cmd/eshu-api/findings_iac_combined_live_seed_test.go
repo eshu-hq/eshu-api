@@ -298,8 +298,8 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 			}
 		}
 	}
-	if swept != 83 {
-		t.Fatalf("swept %d census columns, want the 83 of the IaC census", swept)
+	if swept != 84 {
+		t.Fatalf("swept %d census columns, want the 84 of the IaC census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d IaC census columns over %d targets", swept, len(targets))
 }

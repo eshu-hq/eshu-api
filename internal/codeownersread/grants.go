@@ -20,21 +20,27 @@ import (
 //     ListServiceCatalogCorrelationsBatchQuery
 //     (service/catalog_correlations.go, reached from
 //     codeowners/ownership_precedence.go and ownership/hydrate.go):
-//     fact_records (fact_id, fact_kind, generation_id, is_tombstone,
-//     payload, scope_id) joined to ingestion_scopes
+//     fact_records (domain_family, fact_id, fact_kind, generation_id,
+//     is_tombstone, payload, scope_id) joined to ingestion_scopes
 //     (active_generation_id, scope_id) and scope_generations
 //     (generation_id, scope_id, status). All JSONB subfields
 //     (provider, entity_ref, display_name, repository_id,
 //     candidate_repository_ids, service_id, workload_id, owner_ref,
 //     outcome, drift_status) are path reads over payload, so payload is
 //     the only grant they need.
+//   - Leg 1b Terraform-state ARN fallback (#12977, wired by
+//     serve_ownership.go NewOwnershipHandler into ownership/tfstate_fallback.go):
+//     listActiveTerraformStateMatchesForAWSARNsQuery
+//     (cloud_inventory_evidence_sql.go) and listTerraformBackendCanonicalRowsQuery
+//     (tfstate/backend_canonical.go) additionally read fact_records
+//     (observed_at, source_system, source_uri) over the same three tables.
 //   - ContentReader.ListRepositories and ContentReader.MatchRepositories
 //     (content_reader_repository_catalog.go, reached from
 //     codeowners/ownership.go, codeowners/ownership_bulk_selectors.go,
 //     and ownership/hydrate.go for repository selector resolution):
 //     ingestion_scopes (payload, scope_id, scope_kind).
 //
-// Total: USAGE on public plus 13 column SELECT grants across 3 tables,
+// Total: USAGE on public plus 17 column SELECT grants across 3 tables,
 // and 0 SQL functions (built-ins COALESCE, cardinality, ANY, and JSONB
 // operators only). Probe semantics are at-least only on
 // sufficiency, not on destructive or uncensused privilege (#709).
@@ -42,7 +48,7 @@ var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
+		Columns: []string{"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_system", "source_uri"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -55,7 +61,7 @@ var grants = []coreserve.AdminMutationGrant{
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
-// public plus the 13 column-level SELECT grants across 3 tables that
+// public plus the 17 column-level SELECT grants across 3 tables that
 // ListServiceCatalogCorrelationsQuery,
 // ListServiceCatalogCorrelationsBatchQuery, and ContentReader repository
 // catalog lookups read. The boot probes the role against exactly these
