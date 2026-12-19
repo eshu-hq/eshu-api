@@ -12,7 +12,7 @@
 # of statements, past the 90% finish line. The floor may only rise.
 COVERAGE_FLOOR ?= 96.5
 
-.PHONY: ci parity lint test race pre-pr pre-push
+.PHONY: ci parity lint test race pre-pr pre-push verify pr-status
 
 ci: parity lint test race
 
@@ -23,6 +23,12 @@ ci: parity lint test race
 # no local target and are not claimed here; see .github/workflows/ci.yml.
 pre-pr: ci
 pre-push: ci
+
+verify:
+	@bash scripts/prepush-go-test.sh --with-fmt
+
+pr-status:
+	@bash scripts/pr-status.sh
 
 parity:
 	bash scripts/check-parity.sh
