@@ -37,14 +37,26 @@ owner="${owner_repo%%/*}"
 repo="${owner_repo#*/}"
 
 # shellcheck disable=SC2016
-gql_query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved path line}}}}}'
-threads_json="$(gh api graphql \
+gql_query='query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{isResolved}}}}}'
+if ! threads_pages="$(gh api graphql --paginate \
 	-F owner="${owner}" \
 	-F name="${repo}" \
 	-F number="${pr_num}" \
-	-f query="${gql_query}" 2>/dev/null || printf '{}')"
+	-f query="${gql_query}")"; then
+	printf 'pr-status: failed to fetch review threads via GraphQL for %s#%s\n' "${owner_repo}" "${pr_num}" >&2
+	exit 1
+fi
 
-unresolved="$(printf '%s' "${threads_json}" | jq '[.data.repository.pullRequest.reviewThreads.nodes[]? | select(.isResolved == false)] | length')"
+if ! unresolved="$(printf '%s' "${threads_pages}" | jq -s '
+  if (length == 0) or any(.[]; (.errors // []) | length > 0) or any(.[]; .data.repository.pullRequest.reviewThreads.nodes == null) then
+    error("invalid GraphQL reviewThreads response")
+  else
+    [.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length
+  end
+')"; then
+	printf 'pr-status: invalid GraphQL reviewThreads payload for %s#%s\n' "${owner_repo}" "${pr_num}" >&2
+	exit 1
+fi
 
 printf 'PR #%s (%s) state=%s merge=%s head=%s unresolved_threads=%s\n' \
 	"${pr_num}" "${pr_url}" "${pr_state}" "${merge_state}" "${head_sha}" "${unresolved}"

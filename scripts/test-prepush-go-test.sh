@@ -42,14 +42,27 @@ git -C "${repo}" add .
 git -C "${repo}" commit -q -m "base"
 base_sha="$(git -C "${repo}" rev-parse HEAD)"
 
-# 1. Passing edit + stamp creation + stamp hit on rerun
+# 1. Plain run on an unformatted committed file writes fmt=0; subsequent --with-fmt MUST NOT skip and must reject it!
+printf 'package pkg\nfunc Add(a,b int) int {return a+b}\n' > "${repo}/pkg/a.go"
+git -C "${repo}" add pkg/a.go
+git -C "${repo}" commit -q -m "unformatted"
+
+out_plain="$(cd "${repo}" && ESHU_PRE_PUSH_BASE="${base_sha}" bash "${script}")"
+[[ "${out_plain}" == *"vetting and testing 1 package(s)"* ]] || { echo "FAIL plain run: ${out_plain}" >&2; exit 1; }
+
+if (cd "${repo}" && ESHU_PRE_PUSH_BASE="${base_sha}" bash "${script}" --with-fmt >/dev/null 2>&1); then
+	echo "FAIL --with-fmt skipped on fmt=0 stamp and missed unformatted Go" >&2
+	exit 1
+fi
+
+# 2. Properly formatted commit: --with-fmt writes fmt=1; both --with-fmt and plain hit the fmt=1 stamp
 cat <<'GO' > "${repo}/pkg/a.go"
 package pkg
 
 func Add(a, b int) int { return a + b + 0 }
 GO
 git -C "${repo}" add pkg/a.go
-git -C "${repo}" commit -q -m "change"
+git -C "${repo}" commit -q -m "formatted"
 
 out1="$(cd "${repo}" && ESHU_PRE_PUSH_BASE="${base_sha}" bash "${script}" --with-fmt)"
 [[ "${out1}" == *"vetting and testing 1 package(s)"* ]] || { echo "FAIL run1: ${out1}" >&2; exit 1; }
@@ -57,12 +70,8 @@ out1="$(cd "${repo}" && ESHU_PRE_PUSH_BASE="${base_sha}" bash "${script}" --with
 out2="$(cd "${repo}" && ESHU_PRE_PUSH_BASE="${base_sha}" bash "${script}" --with-fmt)"
 [[ "${out2}" == *"skipping duplicate run"* ]] || { echo "FAIL run2 stamp hit: ${out2}" >&2; exit 1; }
 
-# 2. Edit after pass invalidates stamp and catches unformatted Go with --with-fmt
-printf 'package pkg\nfunc Add(a,b int) int {return a+b}\n' > "${repo}/pkg/a.go"
-if (cd "${repo}" && ESHU_PRE_PUSH_BASE="${base_sha}" bash "${script}" --with-fmt >/dev/null 2>&1); then
-	echo "FAIL expected --with-fmt to reject unformatted file" >&2
-	exit 1
-fi
+out3="$(cd "${repo}" && ESHU_PRE_PUSH_BASE="${base_sha}" bash "${script}")"
+[[ "${out3}" == *"skipping duplicate run"* ]] || { echo "FAIL plain hit on fmt=1 stamp: ${out3}" >&2; exit 1; }
 
 # 3. Failing test blocks push
 cat <<'GO' > "${repo}/pkg/a.go"

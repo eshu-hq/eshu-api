@@ -48,15 +48,19 @@ fi
 
 base_sha="$(git rev-parse "${base}^{commit}")"
 head_tree="$(git rev-parse 'HEAD^{tree}')"
-expected_stamp="${head_tree} ${base_sha}"
+stamp_fmt1="${head_tree} ${base_sha} fmt=1"
+stamp_fmt0="${head_tree} ${base_sha} fmt=0"
 tree_clean=0
 if [[ -z "$(git status --porcelain)" ]]; then
 	tree_clean=1
 fi
 
-if [[ "${tree_clean}" -eq 1 && -f "${stamp_file}" && "$(cat "${stamp_file}" 2>/dev/null || true)" == "${expected_stamp}" ]]; then
-	printf 'prepush-go-test: clean HEAD matches verified tree stamp (%s); skipping duplicate run.\n' "${head_tree:0:12}"
-	exit 0
+if [[ "${tree_clean}" -eq 1 && -f "${stamp_file}" ]]; then
+	existing="$(cat "${stamp_file}" 2>/dev/null || true)"
+	if [[ "${existing}" == "${stamp_fmt1}" || ("${with_fmt}" -eq 0 && "${existing}" == "${stamp_fmt0}") ]]; then
+		printf 'prepush-go-test: clean HEAD matches verified tree stamp (%s); skipping duplicate run.\n' "${head_tree:0:12}"
+		exit 0
+	fi
 fi
 
 changed_go=()
@@ -79,7 +83,7 @@ if [[ "${#changed_go[@]}" -eq 0 ]]; then
 	printf 'prepush-go-test: no changed Go files relative to %s.\n' "${base}"
 	if [[ "${tree_clean}" -eq 1 ]]; then
 		mkdir -p "${stamp_dir}"
-		printf '%s\n' "${expected_stamp}" >"${stamp_file}"
+		printf '%s\n' "${stamp_fmt1}" >"${stamp_file}"
 	fi
 	exit 0
 fi
@@ -112,5 +116,9 @@ go test -count=1 "${pkgs[@]}"
 
 if [[ "${tree_clean}" -eq 1 ]]; then
 	mkdir -p "${stamp_dir}"
-	printf '%s\n' "${expected_stamp}" >"${stamp_file}"
+	if [[ "${with_fmt}" -eq 1 ]]; then
+		printf '%s\n' "${stamp_fmt1}" >"${stamp_file}"
+	else
+		printf '%s\n' "${stamp_fmt0}" >"${stamp_file}"
+	fi
 fi
