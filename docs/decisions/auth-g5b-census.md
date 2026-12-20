@@ -161,6 +161,19 @@ exactly.
 | SELECT | `browser_sessions` (25), `identity_bootstrap_credentials (tenant_id, workspace_id, subject_id_hash, consumed_at, sealed_credential, key_id)`, `identity_sign_in_policies` (the G4 ten), `identity_local_credentials`, `identity_mfa_factors`, `identity_mfa_recovery_codes` (`user_id, status, revoked_at` only), `identity_local_auth_attempts (user_id)`, and the conflict-target and EXCLUDED columns below |
 | DELETE (table) | `identity_local_auth_attempts` only (`clearLocalIdentityFailedAttemptsQuery`, `identity_local_sql.go:284`) |
 
+**Amended at coreserve v0.9.24 (migration 533, core #12822/#13048) — no
+grant delta.** Migration 533 adds the STORED generated `envelope_present`
+column and moves only the consume and reopen predicates onto it. Neither
+statement runs on this role: consume runs on the G5a identity_login pool
+(first-login rotation), and reopen is the env-gated operator CLI, which
+eshu-api never exposes (`TestAuthG5bNeverExposesReopenSetup`). The setup
+lane still unseals the first-run envelope through
+`selectBootstrapCredentialQuery` (`SELECT sealed_credential, key_id ...
+AND sealed_credential <> ''`, unchanged upstream), so identity_write
+keeps `SELECT (sealed_credential, key_id)` and gains nothing:
+`envelope_present` is not granted here. The G5a census records the login
+role's swap and its 42501 negative control.
+
 The statements, all `core: internal/storage/postgres/`:
 `identity_local_sql.go` `localIdentityBootstrapLockQuery` :6,
 `countExistingLocalIdentityUsersQuery` :10, `insertLocalIdentityUserQuery`

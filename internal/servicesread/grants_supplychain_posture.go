@@ -47,8 +47,19 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 //     scope_id), ingestion_scopes (active_generation_id, scope_id), and
 //     scope_generations (generation_id, scope_id, status) — all already in
 //     baseGrants (+0 columns).
+//   - At coreserve v0.9.24: buildCVEImpactPostureQuery ranks supports
+//     KEV-first (posture_sql.go ORDER BY ... known_exploited DESC) and its
+//     SELECT * support arms read every supports column, so migration 537's
+//     known_exploited joins the supports grant (eshu#13063); and
+//     loadScanningCoverage (buildPostureCoverageQuery, coverage_sql.go,
+//     migration 534, eshu#13052/#12785) reads
+//     security_scanning_alert_coverage_current (scope_id, alert_kind,
+//     provider, generation_id, coverage_state, truncated,
+//     incomplete_reasons, observed_at) through a correlated EXISTS over
+//     security_scanning_alerts_current that also names its provider
+//     column, widening that grant by provider.
 //
-// Total: +7 tables, +38 columns.
+// Total: +8 tables, +48 columns.
 var supplyChainPostureGrants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "sbom_components_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -66,15 +77,22 @@ var supplyChainPostureGrants = []coreserve.AdminMutationGrant{
 		Columns: []string{"finding_fact_id", "lifecycle", "source_class"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "security_scanning_alert_coverage_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"alert_kind", "coverage_state", "generation_id", "incomplete_reasons",
+			"observed_at", "provider", "scope_id", "truncated",
+		},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "security_scanning_alerts_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"alert_kind", "repository_id", "rule_id", "scope_id", "secret_type", "severity", "state", "validity"},
+		Columns: []string{"alert_kind", "provider", "repository_id", "rule_id", "scope_id", "secret_type", "severity", "state", "validity"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
 			"canonical_key", "fact_id", "generation_id", "has_payload_finding_id", "impact_status",
-			"owner_scope_id", "payload", "priority_score", "repository_id", "scope_id",
-			"severity_bucket", "suppression_state",
+			"known_exploited", "owner_scope_id", "payload", "priority_score", "repository_id",
+			"scope_id", "severity_bucket", "suppression_state",
 		},
 	},
 	{

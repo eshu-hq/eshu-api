@@ -2,7 +2,7 @@ module github.com/eshu-hq/eshu-api/coreserveconsumer
 
 go 1.26.12
 
-require github.com/eshu-hq/eshu/go/coreserve v0.9.23
+require github.com/eshu-hq/eshu/go/coreserve v0.9.24
 
 require (
 	github.com/UserNobody14/tree-sitter-dart v0.0.0-20260520003023-a9bdfa3db2fb // indirect
@@ -19,8 +19,8 @@ require (
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261214202819-1af62a53ed5a // indirect
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.27 // indirect
-	github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc // indirect
-	github.com/eshu-hq/eshu/go/apilib v0.5.1 // indirect
+	github.com/eshu-hq/eshu/go v0.0.0-20261220140249-2d6bff996b37 // indirect
+	github.com/eshu-hq/eshu/go/apilib v0.5.2 // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

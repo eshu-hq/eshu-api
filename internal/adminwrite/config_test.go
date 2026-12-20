@@ -184,7 +184,7 @@ func TestLoadConfigAllOperationsAtDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("all at default must fit: %v", err)
 	}
-	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 796 {
-		t.Fatalf("total = %d, want 796", got)
+	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 800 {
+		t.Fatalf("total = %d, want 800", got)
 	}
 }

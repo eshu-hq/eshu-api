@@ -48,7 +48,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	}
 	want := []string{
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_manifest_read"`,
-		`GRANT SELECT ("collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_manifest_read"`,
+		`GRANT SELECT ("collector_kind", "domain_family", "fact_id", "fact_kind", "fencing_token", "generation_id", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key") ON TABLE "public"."fact_records" TO "eshu_api_manifest_read"`,
 		`GRANT SELECT ("generation_id_hash", "scope_id_hash") ON TABLE "public"."generation_retention_events" TO "eshu_api_manifest_read"`,
 		`GRANT SELECT ("active_generation_id", "scope_id") ON TABLE "public"."ingestion_scopes" TO "eshu_api_manifest_read"`,
 		`GRANT SELECT ("activated_at", "delta_baseline_commit_sha", "delta_union_base_commit_sha", "generation_id", "ingested_at", "is_delta", "observed_at", "scope_id", "source_commit_sha", "status") ON TABLE "public"."scope_generations" TO "eshu_api_manifest_read"`,

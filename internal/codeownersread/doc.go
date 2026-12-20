@@ -47,7 +47,7 @@
 //     until the census is retaken.
 //
 // The probe is not at-least: excess privilege probes
-// incompatible (see the excess paragraph below). The manifest names exactly 17 columns
+// incompatible (see the excess paragraph below). The manifest names exactly 18 columns
 // across 3 tables (fact_records, ingestion_scopes, scope_generations)
 // and zero SQL functions. The graph legs ride the shared graphread
 // QueryRunner, not this pool.

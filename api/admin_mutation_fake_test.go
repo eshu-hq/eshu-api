@@ -34,6 +34,7 @@ var adminMutationExpected = []struct {
 	{"skip", d7SkipRoute, "ESHU_API_ADMIN_MUTATION_SKIP_COMPUTE"},
 	{"reindex", d7ReindexRoute, "ESHU_API_ADMIN_MUTATION_REINDEX_COMPUTE"},
 	{"repository_retirements", retirementRoute, "ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE"},
+	{"scope_retirements", scopeRetirementRoute, "ESHU_API_ADMIN_MUTATION_SCOPE_RETIREMENTS_COMPUTE"},
 }
 
 // adminMutationTestCtxKey is the context key the test injector sets,

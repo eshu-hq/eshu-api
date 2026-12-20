@@ -57,4 +57,15 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// HTTP relay).
 	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
 	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
+	// Native dispatch, AdminScopeRetirement: the scope-retirements POST
+	// and its status GET register together on the one
+	// AdminMutationScopeRetirements lane (the pinned mount registers the
+	// pair together; the GET is never split onto a reader pool). The
+	// trailing slashes stay on the native routes for the same
+	// never-split reason; unconfigured lanes fail closed locally with
+	// 503 backend_unavailable (zero outbound core HTTP relay).
+	mux.Handle(scopeRetirementRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(scopeRetirementRoute, s.scopeRetirementWriteThrough))))
+	mux.Handle(scopeRetirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(scopeRetirementRoute, s.scopeRetirementWriteThrough))))
+	mux.Handle(scopeRetirementStatusRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, s.scopeRetirementWriteThrough))))
+	mux.Handle(scopeRetirementStatusRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, s.scopeRetirementWriteThrough))))
 }

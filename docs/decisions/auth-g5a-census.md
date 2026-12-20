@@ -124,7 +124,7 @@ ported column for column into `authG5aIdentityLoginGrants`
 | `identity_local_auth_attempts` | user_id, failed_attempts, locked_until, last_failed_at, updated_at | the same 5 | failed_attempts, locked_until, last_failed_at, updated_at |
 | `identity_mfa_factors` | factor_id, user_id, factor_kind, status, revoked_at, created_at, secret_credential_handle | the 10 columns of `insertLocalIdentityTOTPFactorQuery` | status, verified_at, last_used_at |
 | `identity_mfa_recovery_codes` | user_id, recovery_code_hash, status, used_at, revoked_at | | status, used_at |
-| `identity_bootstrap_credentials` | tenant_id, workspace_id, subject_id_hash, consumed_at, sealed_credential, setup_completed_at | | sealed_credential, consumed_at, setup_completed_at |
+| `identity_bootstrap_credentials` | tenant_id, workspace_id, subject_id_hash, consumed_at, envelope_present, setup_completed_at | | sealed_credential, consumed_at, setup_completed_at |
 | `identity_break_glass_windows` | break_glass_code_hash, expires_at, enabled_at, status, disabled_at, used_at, tenant_id, workspace_id, subject_id_hash, policy_revision_hash | | used_at, updated_at |
 | `browser_sessions` | session_hash plus the 24 upsert SET columns | all 26 | the 24 SET columns |
 | `workspaces` | tenant_id, workspace_id, status, tombstoned_at, policy_revision_hash | | |
@@ -345,6 +345,36 @@ GRANT SELECT (sealed_credential, setup_completed_at) ON identity_bootstrap_crede
 
 The deploy repo census script `auth_g5a_identity_login_census.py` must
 gain the same three privileges.
+
+### Amended at coreserve v0.9.24 (migration 533, core #12822/#13048)
+
+The core change the v0.9.22 amendment waited for has landed: migration
+533 adds `envelope_present`, a STORED generated projection of
+`sealed_credential <> ''`, and `consumeBootstrapCredentialQuery` now
+predicates on `envelope_present = TRUE` instead of naming the ciphertext
+column. The identity_login role therefore swaps `SELECT
+(sealed_credential)` for `SELECT (envelope_present)` — the column count
+is unchanged (208 privileges on 26 GRANT lines) — and the earlier rule
+holds again: the login blanks the envelope but never reads it. `UPDATE
+(sealed_credential, consumed_at, setup_completed_at)` stays, because the
+consume statement still writes `sealed_credential = ''`. The narrowing
+is proven two ways: the G5a negative-grants fixture now includes
+`SELECT sealed_credential FROM identity_bootstrap_credentials` in its
+42501 denied list, and every census SELECT column (envelope_present
+included) is verified held and readable.
+
+**Grant before deploy (ops-qa):**
+
+```sql
+GRANT SELECT (envelope_present) ON identity_bootstrap_credentials TO eshu_api_authlib_identity_login;
+REVOKE SELECT (sealed_credential) ON identity_bootstrap_credentials FROM eshu_api_authlib_identity_login;
+```
+
+The deploy repo census script `auth_g5a_identity_login_census.py` must
+make the same swap. Ordering matters: grant `envelope_present` before
+rolling the v0.9.24 binary (an ungranted predicate column fails every
+login with 42501); revoking `sealed_credential` can lag the rollout
+safely, since the new binary never reads it.
 
 ## Upgrade trap
 

@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 63 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261218181101-c31b0a1dedcc, coreserve v0.9.23): the route
+// v0.0.0-20261220140249-2d6bff996b37, coreserve v0.9.24): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -64,7 +64,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/status_blockage.go":                                           "1fa92cec1528ffb8e7817cfbd273d8114d0f89f23c93b8772b3675c92439db38",
 	"internal/storage/postgres/status_read_telemetry.go":                                     "a8afddd7bd075f76bc748b44e1d7ff5c1f7d80165075bfd7870cc027dd6da819",
 	"internal/storage/postgres/reducer_generation_filter_sql.go":                             "d9e97133f0f92b945b859b52b7afcdbb98455738b30b5cf92b9e03ddc9653fee",
-	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "a50981e4cfb0ba03dd31ec21c6cb479fe4cd9cf56012ae67c2227bdf35bc1a9b",
+	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "aa60729dfa08c4c9e2f2443e2db7dfb48a7f98c9577f915c5b8a6b5c8d209347",
 	"internal/storage/postgres/workflow_status.go":                                           "6fc979627853952b53d8ea25529c5dd5348e53de7eb17ebf4bc0eb711d31ef49",
 	"internal/storage/postgres/workflow_backpressure_status.go":                              "0cc33739d2f3b8aa3dd385b19a1ed8973477cf2df164f161f95164dfddb5255c",
 	"internal/storage/postgres/workflow_terminal_failure_status.go":                          "e01ef1ccefcc6e1c6857b80c8fb8e6fd0138793545601c5f185c2be3b93043f7",

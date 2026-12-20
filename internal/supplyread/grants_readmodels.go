@@ -32,6 +32,15 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 //     alert_kind discriminator. The table is metadata only by schema
 //     (migration 497): it has no raw secret, matched snippet, SARIF message,
 //     or free-text comment column, so no granted column can carry one.
+//   - Bounded-coverage omission on the same two alert lists
+//     (BuildListIncompleteScanningAlertCoverageQuery, coverage_sql.go,
+//     migration 534, eshu#13052/#12785):
+//     security_scanning_alert_coverage_current (8 cols: scope_id,
+//     alert_kind, provider, generation_id, coverage_state, truncated,
+//     incomplete_reasons, observed_at — exactly coverageColumns plus the
+//     grant and ORDER BY columns the query names; fencing_token,
+//     pages_fetched, state_filter, source_freshness, and updated_at are
+//     write-side or unqueried and stay ungranted).
 //
 // generation_id, fencing_token, and updated_at on all three tables are
 // write-side bookkeeping and are not granted. Repository selector
@@ -51,6 +60,13 @@ var readModelGrants = []coreserve.AdminMutationGrant{
 			"document_id", "ecosystem", "fact_id", "licenses", "observed_at",
 			"package_id", "package_name", "purl", "repository_ids", "scope_id",
 			"subject_digest", "supplier_name", "version", "workload_ids",
+		},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "security_scanning_alert_coverage_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{
+			"alert_kind", "coverage_state", "generation_id", "incomplete_reasons",
+			"observed_at", "provider", "scope_id", "truncated",
 		},
 	},
 	{

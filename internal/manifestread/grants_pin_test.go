@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and the lane's execution rest on, at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc,
-// coreserve v0.9.23 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261220140249-2d6bff996b37,
+// coreserve v0.9.24 — both versions asserted in TestPinnedCensusSource):
 // the serve wiring (serve_router.go); every non-test file of the
 // manifest handler package (internal/query/manifest); the Postgres fact
 // store, SQL, delta-overlay, retention prune probe, and envelope scanner
@@ -32,7 +32,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/manifest/section.go":                                                         "459c94eaf4e156742d7fac782f0f3c9263bbe0f1899ff1b78d37df5c7313b682",
 	"internal/query/manifest/store.go":                                                           "5bc6519931a5d2e4e6b26250363984b92774db7af2ce11cb062e844b349db9cb",
 	"internal/storage/postgres/active_repository_manifest_dependency.go":                         "be54be3a9712525a035687987828e8bec2e48fd66017dc0730ad87d0c53552bd",
-	"internal/storage/postgres/manifest_dependency_read_sql.go":                                  "abf2989c43a79749a87d3a71aa8412d275fdba60b7a270981efe2b6e13967afb",
+	"internal/storage/postgres/manifest_dependency_read_sql.go":                                  "a16a36e8532ab686c9ee3b2f9e2b25ebc6f85cf9b2966fff3b1504b44c3c6647",
 	"internal/storage/postgres/delta_overlay.go":                                                 "fd6d3807ed231ff23b1e57ecbb45e6f9f305465395059a059279846d5ca08de3",
 	"internal/storage/postgres/delta_overlay_query.go":                                           "9b95de113ecc4e01cbcac272be73a62704c35b63993f1392a1799c48e01ea3e0",
 	"internal/storage/postgres/delta_overlay_refusal.go":                                         "a9792ebe8cf17427356d0d05b39d25d4ce62566a4cb4a8601f3b7c127f496f09",
@@ -47,8 +47,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
-	pinnedCoreserveVersion = "v0.9.23"
+	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
+	pinnedCoreserveVersion = "v0.9.24"
 )
 
 // TestPinnedCensusSource fails when the linked core module's manifest

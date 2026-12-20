@@ -9,16 +9,28 @@ import (
 	"fmt"
 	"strings"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 )
 
+const defaultMaxDeltaUnionActiveScopes = 2000
+
+// maxDeltaUnionActiveScopes bounds the active scopes one ReadDeltaUnionActive
+// call reads (#12300). The query lists every active scope generation — full
+// and delta alike — before callers filter to delta-active scopes, so
+// exceeding this bound fails closed with *apilibadmin.DeltaUnionCapError
+// (unit "scopes", AtLeast true) instead of silently truncating the tail on
+// an unfiltered call.
+var maxDeltaUnionActiveScopes = defaultMaxDeltaUnionActiveScopes
+
 // deltaUnionActiveGenerationsQuery lists the active generation of every
-// in-filter scope: the generation the graph must reflect. For a delta it
-// returns the commit its union base resolves at, the #8780 union-base
-// commit COALESCEd to the baseline for a legacy delta, the same rule the
-// union read applies. An empty filter covers every active generation; the
-// LIMIT only guards the unfiltered call against a fleet-wide accident
-// (delta-active scopes are few).
+// in-filter scope (both full-active and delta-active scopes): the generation
+// the graph must reflect. For a delta it returns the commit its union base
+// resolves at, the #8780 union-base commit COALESCEd to the baseline for a
+// legacy delta, the same rule the union read applies. An empty filter covers
+// every active scope in scope_generations; LIMIT $3 queries
+// maxDeltaUnionActiveScopes+1 rows so ReadDeltaUnionActive fails closed when
+// active scopes exceed the cap instead of silently truncating (#12300).
 const deltaUnionActiveGenerationsQuery = `
 SELECT scope_id, generation_id, is_delta,
        COALESCE(delta_union_base_commit_sha, delta_baseline_commit_sha, '')
@@ -26,7 +38,7 @@ FROM scope_generations
 WHERE status = 'active'
   AND ($1 OR scope_id = ANY($2))
 ORDER BY scope_id
-LIMIT 2000
+LIMIT $3
 `
 
 // deltaUnionActiveBaseQuery resolves, for each delta-active scope, the same
@@ -47,6 +59,28 @@ JOIN scope_generations AS g
 ORDER BY a.scope_id, (g.status IN ('active', 'completed')) DESC, g.ingested_at DESC, g.generation_id DESC
 `
 
+// maxDeltaUnionActiveFactRows bounds the total fact rows one
+// ReadDeltaUnionActive call accumulates in memory (#11734). It is a
+// memory-derived safety cap, not a production percentile, and it is NOT
+// sized to cover every call the route admits. The only local scale anchor
+// is illustrative batch arithmetic, not a measured generation size:
+// facts.go notes 91k facts as ~184 batches of 500 round trips. At that
+// illustrative scale one delta-active scope's wanted set (its active
+// generation plus its union base; bases are added only for isDelta
+// scopes below) is ~182k rows, while a full-active scope contributes its
+// single generation (~91k). The route admits up to 500 scopes per check
+// (defaultDeltaUnionMaxScopes in apilib/admin), and the unfiltered
+// golden-gate caller is bounded by maxDeltaUnionActiveScopes (2000) above,
+// so this cap is what bounds total fact rows on both paths: at the
+// illustrative scale 500000/182000 = 2.75, so two large delta-active
+// scopes pass and the third in one call fails closed with the fact-rows
+// cap error ("narrow the scope filter"); the caller re-checks in
+// narrower slices. That fail-closed refusal is the intended trade for
+// bounded memory: past the cap the read returns the error instead of
+// growing process heap without bound (pod OOM) or silently returning a
+// truncated snapshot.
+var maxDeltaUnionActiveFactRows = 500_000
+
 // deltaUnionActiveFactsQuery reads every fact of the wanted generations with
 // the per-row file attribution the assembly needs. Tombstones ride along
 // with their flag; the assembly excludes them from both sides. The Entity
@@ -56,6 +90,9 @@ ORDER BY a.scope_id, (g.status IN ('active', 'completed')) DESC, g.ingested_at D
 // (Module, Parameter, and Variable skip the generic phase-E entity write),
 // so flagging every content_entity row would read correct graphs as Drifted.
 // Both payload casings ride along: collectors emit function and Function.
+// The LIMIT is the #11734 in-SQL bound at maxDeltaUnionActiveFactRows+1: the
+// extra row proves the caller asked past the cap, and no ORDER BY keeps
+// Postgres from sorting the whole wanted set before the bound applies.
 const deltaUnionActiveFactsQuery = `
 SELECT fr.scope_id,
        NULLIF(fr.payload ->> 'repo_id', ''),
@@ -72,6 +109,7 @@ SELECT fr.scope_id,
 FROM (SELECT unnest($1::text[]) AS scope_id, unnest($2::text[]) AS generation_id) AS wanted
 JOIN scope_generations AS g USING (scope_id, generation_id)
 JOIN fact_records AS fr USING (scope_id, generation_id)
+LIMIT $3
 `
 
 // deltaUnionActiveDeltaRepoQuery reads the active deltas' repository facts,
@@ -96,17 +134,62 @@ type DeltaUnionActiveSnapshot struct {
 	Deltas map[string]goldengate.DeltaUnionDeltaPaths
 }
 
-// ReadDeltaUnionActive reads the ACTIVE side for the check: for every
-// in-filter scope, its active generation plus, when the active generation is
-// a delta, the union's base full generation at its baseline. An empty filter
-// covers every active generation, bounded by the scope cap. It never calls
-// the union overlay: the SQL re-derives the expected set independently.
 // deltaUnionActiveGen is one in-filter active generation.
 type deltaUnionActiveGen struct {
 	scope, generation, baseline string
 	isDelta                     bool
 }
 
+// readDeltaUnionActiveGenerations loads active scope generations bounded at
+// maxDeltaUnionActiveScopes and fails closed with *apilibadmin.DeltaUnionCapError
+// (unit "scopes", AtLeast true) when more than maxDeltaUnionActiveScopes match.
+func (s FactStore) readDeltaUnionActiveGenerations(
+	ctx context.Context,
+	scopeIDs []string,
+) ([]deltaUnionActiveGen, error) {
+	var actives []deltaUnionActiveGen
+	rows, err := s.database.QueryContext(ctx, deltaUnionActiveGenerationsQuery,
+		len(scopeIDs) == 0, scopeIDs, maxDeltaUnionActiveScopes+1)
+	if err != nil {
+		return nil, fmt.Errorf("read delta union active generations: %w", err)
+	}
+	scannedScopes := 0
+	for rows.Next() {
+		var gen deltaUnionActiveGen
+		if err := rows.Scan(&gen.scope, &gen.generation, &gen.isDelta, &gen.baseline); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read delta union active generations scan: %w", err)
+		}
+		scannedScopes++
+		if scannedScopes > maxDeltaUnionActiveScopes {
+			_ = rows.Close()
+			return nil, &apilibadmin.DeltaUnionCapError{
+				Count:   maxDeltaUnionActiveScopes + 1,
+				Limit:   maxDeltaUnionActiveScopes,
+				Unit:    "scopes",
+				AtLeast: true,
+			}
+		}
+		actives = append(actives, gen)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, fmt.Errorf("read delta union active generations: %w", err)
+	}
+	_ = rows.Close()
+	return actives, nil
+}
+
+// ReadDeltaUnionActive reads the ACTIVE side for the check: for every
+// in-filter scope, its active generation plus, when the active generation is
+// a delta, the union's base full generation at its baseline. An empty filter
+// covers every active generation, bounded in SQL at maxDeltaUnionActiveScopes
+// (failing closed past it with *apilibadmin.DeltaUnionCapError, unit "scopes",
+// AtLeast true, #12300). It never calls the union overlay: the SQL re-derives
+// the expected set independently. The facts read is bounded in SQL at
+// maxDeltaUnionActiveFactRows; a wanted set past it fails closed with
+// *apilibadmin.DeltaUnionCapError (unit "fact rows", AtLeast true) and no
+// snapshot, so callers narrow the scope filter instead of truncating (#11734).
 func (s FactStore) ReadDeltaUnionActive(
 	ctx context.Context,
 	scopeIDs []string,
@@ -115,24 +198,10 @@ func (s FactStore) ReadDeltaUnionActive(
 		return DeltaUnionActiveSnapshot{}, fmt.Errorf("fact store database is required")
 	}
 	snapshot := DeltaUnionActiveSnapshot{Deltas: make(map[string]goldengate.DeltaUnionDeltaPaths)}
-	var actives []deltaUnionActiveGen
-	rows, err := s.database.QueryContext(ctx, deltaUnionActiveGenerationsQuery, len(scopeIDs) == 0, scopeIDs)
+	actives, err := s.readDeltaUnionActiveGenerations(ctx, scopeIDs)
 	if err != nil {
-		return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union active generations: %w", err)
+		return DeltaUnionActiveSnapshot{}, err
 	}
-	for rows.Next() {
-		var gen deltaUnionActiveGen
-		if err := rows.Scan(&gen.scope, &gen.generation, &gen.isDelta, &gen.baseline); err != nil {
-			_ = rows.Close()
-			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union active generations scan: %w", err)
-		}
-		actives = append(actives, gen)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union active generations: %w", err)
-	}
-	_ = rows.Close()
 	if len(actives) == 0 {
 		return snapshot, nil
 	}
@@ -170,10 +239,14 @@ func (s FactStore) ReadDeltaUnionActive(
 		}
 		_ = baseRows.Close()
 	}
-	factRows, err := s.database.QueryContext(ctx, deltaUnionActiveFactsQuery, wantedScopes, wantedGens)
+	factRows, err := s.database.QueryContext(ctx, deltaUnionActiveFactsQuery,
+		wantedScopes, wantedGens, maxDeltaUnionActiveFactRows+1)
 	if err != nil {
 		return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union facts: %w", err)
 	}
+	// Count every returned row, including the empty-repo rows dropped below:
+	// each was read into process memory, so each is part of the #11734 bound.
+	scanned := 0
 	for factRows.Next() {
 		var (
 			row    goldengate.DeltaUnionActiveRow
@@ -183,6 +256,16 @@ func (s FactStore) ReadDeltaUnionActive(
 			&row.IsDelta, &row.Kind, &row.StableKey, &row.Path, &row.Tombstone, &row.Entity); err != nil {
 			_ = factRows.Close()
 			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union facts scan: %w", err)
+		}
+		scanned++
+		if scanned > maxDeltaUnionActiveFactRows {
+			_ = factRows.Close()
+			return DeltaUnionActiveSnapshot{}, &apilibadmin.DeltaUnionCapError{
+				Count:   maxDeltaUnionActiveFactRows + 1,
+				Limit:   maxDeltaUnionActiveFactRows,
+				Unit:    "fact rows",
+				AtLeast: true,
+			}
 		}
 		if repoID == nil || strings.TrimSpace(*repoID) == "" {
 			continue

@@ -55,13 +55,17 @@ const authG5aIdentityLoginRole = "eshu_api_authlib_identity_login"
 //
 // Since coreserve v0.9.22 (core #12776) the first-login consume
 // statement (core consumeBootstrapCredentialQuery) also seals
-// setup_completed_at = COALESCE(setup_completed_at, $4) and adds a
-// non-empty sealed_credential predicate. PostgreSQL checks SELECT on every
-// column an UPDATE reads, WHERE clause and SET expressions included, so
-// the role needs UPDATE and SELECT on setup_completed_at and SELECT on
-// sealed_credential, or every login fails 42501. The sealed_credential
-// read is forced by that upstream predicate and is recorded in
-// docs/decisions/auth-g5a-census.md as a narrowed boundary.
+// setup_completed_at = COALESCE(setup_completed_at, $4). PostgreSQL checks
+// SELECT on every column an UPDATE reads, WHERE clause and SET expressions
+// included, so the role needs UPDATE and SELECT on setup_completed_at. At
+// coreserve v0.9.24 (migration 533, core #12822/#13048) the consume
+// predicate reads envelope_present — the STORED generated projection of
+// sealed_credential <> ” — instead of the ciphertext column, so the role
+// holds SELECT (envelope_present) and NO SELECT on sealed_credential: the
+// login role can blank the envelope (UPDATE still names sealed_credential
+// in its SET list) but can never read it. The narrowing is recorded in
+// docs/decisions/auth-g5a-census.md and proven by the 42501 negative
+// control in auth_g5a_fixture_grants_test.go.
 const authG5aIdentityLoginGrants = `
 GRANT INSERT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
   policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
@@ -91,7 +95,7 @@ GRANT SELECT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id
   external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
   external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
   absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
-GRANT SELECT (tenant_id, workspace_id, subject_id_hash, consumed_at, sealed_credential,
+GRANT SELECT (tenant_id, workspace_id, subject_id_hash, consumed_at, envelope_present,
   setup_completed_at) ON identity_bootstrap_credentials TO %[1]s;
 GRANT SELECT (break_glass_code_hash, expires_at, enabled_at, status, disabled_at, used_at, tenant_id,
   workspace_id, subject_id_hash, policy_revision_hash) ON identity_break_glass_windows TO %[1]s;

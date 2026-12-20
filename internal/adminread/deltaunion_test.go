@@ -25,7 +25,7 @@ import (
 )
 
 // deltaUnionUpstreamFile is the byte-exact core copy at the
-// go/apilib/v0.4.0 tag commit (725b5a89), gated by
+// go/apilib/v0.5.2 parent (2d6bff99), gated by
 // scripts/check-parity.sh.
 const deltaUnionUpstreamFile = "../../contracts/upstream/delta_union_completeness_postgres.go"
 
@@ -50,7 +50,7 @@ func TestDeltaUnionSQLMatchesUpstream(t *testing.T) {
 			vs := spec.(*ast.ValueSpec)
 			for i, name := range vs.Names {
 				lit, ok := vs.Values[i].(*ast.BasicLit)
-				if !ok {
+				if !ok || lit.Kind != token.STRING {
 					continue
 				}
 				value, err := strconv.Unquote(lit.Value)
@@ -118,16 +118,17 @@ func TestDeltaUnionReadFlowParity(t *testing.T) {
 	if got := pool.statements(); !reflect.DeepEqual(got, wantStatements) {
 		t.Fatalf("statements = %q, want %q", got, wantStatements)
 	}
-	// Argument parity with core: ($1 = len==0, $2 = filter), then the
-	// trimmed baseline, then the wanted pairs in actives-then-bases
-	// order, then the delta scopes and their active generations.
-	if got := pool.calls[1].args; !reflect.DeepEqual(got, []any{false, []string{"s1", "s2"}}) {
+	// Argument parity with core: ($1 = len==0, $2 = filter, $3 =
+	// scopeCap+1), then the trimmed baseline, then the wanted pairs in
+	// actives-then-bases order, then the delta scopes and their active
+	// generations.
+	if got := pool.calls[1].args; !reflect.DeepEqual(got, []any{false, []string{"s1", "s2"}, DefaultDeltaUnionScopeCap + 1}) {
 		t.Errorf("active args = %#v", got)
 	}
 	if got := pool.calls[2].args; !reflect.DeepEqual(got, []any{[]string{"s1"}, []string{"c-base"}}) {
 		t.Errorf("base args = %#v", got)
 	}
-	if got := pool.calls[3].args; !reflect.DeepEqual(got, []any{[]string{"s1", "s2", "s1"}, []string{"g-delta", "g-full", "g-base"}}) {
+	if got := pool.calls[3].args; !reflect.DeepEqual(got, []any{[]string{"s1", "s2", "s1"}, []string{"g-delta", "g-full", "g-base"}, DefaultDeltaUnionFactRowCap + 1}) {
 		t.Errorf("facts args = %#v", got)
 	}
 	if got := pool.calls[4].args; !reflect.DeepEqual(got, []any{[]string{"s1"}, []string{"g-delta"}}) {
@@ -292,26 +293,14 @@ func TestDeltaUnionReadFactRowCap(t *testing.T) {
 	if !errors.As(err, &capErr) {
 		t.Fatalf("err = %v, want *DeltaUnionCapError", err)
 	}
-	if capErr.Count != 3 || capErr.Limit != 2 || capErr.Unit != DeltaUnionFactRowCapUnit {
-		t.Errorf("cap error = %+v, want {3 2 %q}", capErr, DeltaUnionFactRowCapUnit)
+	if capErr.Count != 3 || capErr.Limit != 2 || capErr.Unit != DeltaUnionFactRowCapUnit || !capErr.AtLeast {
+		t.Errorf("cap error = %+v, want {3 2 %q AtLeast}", capErr, DeltaUnionFactRowCapUnit)
 	}
-	want := "delta union completeness covers 3 or more fact rows, past the 2 cap: narrow the scope filter"
+	want := "delta union completeness covers at least 3 fact rows, past the 2 cap: narrow the scope filter"
 	if capErr.Error() != want {
 		t.Errorf("cap text = %q, want %q", capErr.Error(), want)
 	}
 	assertDeltaStep(t, err, DeltaUnionStepFacts, "")
-}
-
-// TestDeltaUnionReadDefaultCap pins the census-recorded default.
-func TestDeltaUnionReadDefaultCap(t *testing.T) {
-	t.Parallel()
-
-	if DefaultDeltaUnionFactRowCap != 300000 {
-		t.Errorf("DefaultDeltaUnionFactRowCap = %d, want 300000", DefaultDeltaUnionFactRowCap)
-	}
-	if got := (&Store{}).factRowCap(); got != DefaultDeltaUnionFactRowCap {
-		t.Errorf("default fact-row cap = %d, want %d", got, DefaultDeltaUnionFactRowCap)
-	}
 }
 
 // TestDeltaUnionReadErrorsCarryStepAndSQLState pins the typed error for

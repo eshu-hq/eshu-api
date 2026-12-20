@@ -328,6 +328,12 @@ func (s *Server) routes() *http.ServeMux {
 	// summaries behind ESHU_API_IMPACT_COMPUTE (impact lane, DB + graph).
 	// See api/coreserve_v0922_security_triage_routes.go.
 	s.registerV0922SecurityTriageRoutes(mux)
+	// go/coreserve v0.9.24 cloud read routes (eshu#13059/#13061/#13062):
+	// resource-types and per-resource relationships behind
+	// ESHU_API_CLOUD_RESOURCES_COMPUTE (dual-store cloud lane), and
+	// security-group rules behind ESHU_API_IMPACT_COMPUTE (graph-only,
+	// telemetry family "security"). See api/coreserve_v0924_routes.go.
+	s.registerV0924ReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the pre-auth documentation routes register
 	// explicitly OUTSIDE any gate, ahead of the /api/ fallback. Docs and

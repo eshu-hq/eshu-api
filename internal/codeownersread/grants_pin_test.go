@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 33 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc,
-// coreserve v0.9.23): the service-catalog correlation SQL
+// (github.com/eshu-hq/eshu/go v0.0.0-20261220140249-2d6bff996b37,
+// coreserve v0.9.24): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery and
 // ListServiceCatalogCorrelationsBatchQuery), the repository catalog SQL
 // (content_reader_repository_catalog.go), every non-test source of
@@ -53,9 +53,9 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/serve_ownership.go":                              "9835927a16628c6b1ce500e4ca418731ed87c45d6cea31394d2d6b8822721b3e",
 	"internal/query/serve_router.go":                                 "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
 	"internal/query/serve_adapters_core.go":                          "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/query/serve_adapters_data.go":                          "68333af93bf158dcdaa069cd8c828b9baf6488b43585ddc48d49f2eebfacaaad",
+	"internal/query/serve_adapters_data.go":                          "31151731c6fae5dd2aa3e2c58a33955f5833b45f1fc3d9692c9e7036d18feca6",
 	"internal/storage/postgres/cloud_inventory_evidence_sql.go":      "5b842426e886733eb54cf31fe97d2cb7df6c8223e6da166bb3558c123132a85b",
-	"internal/storage/postgres/tfstate/backend_canonical.go":         "e875fd226da1e4ba1216d9a477d81909e5351bceb0d46ef78be87ccdb1b344d1",
+	"internal/storage/postgres/tfstate/backend_canonical.go":         "9772814912b627344d46c8fe48a1d70c5677552d46f45e3faf8e29dc7890d03c",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -88,8 +88,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
-	pinnedCoreserveVersion = "v0.9.23"
+	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
+	pinnedCoreserveVersion = "v0.9.24"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

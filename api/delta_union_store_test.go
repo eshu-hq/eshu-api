@@ -123,7 +123,7 @@ func TestDeltaUnionClassifiesEveryResult(t *testing.T) {
 		{"pg", context.Background(), fakeStepErr{step: "facts", sqlstate: "42501", err: errors.New("x")}, deltaUnionResultFailed, deltaUnionStageActive, "facts", "42501", ""},
 		{"pg deadline", context.Background(), fakeStepErr{step: "facts", err: context.DeadlineExceeded}, deltaUnionResultFailed, deltaUnionStageActive, "facts_deadline", "", ""},
 		{"replica", context.Background(), fakeStepErr{step: "primary_check", err: fakeReplicaErr{}}, deltaUnionResultUnconfigured, deltaUnionStageActive, "replica", "", ""},
-		{"row cap", context.Background(), fakeStepErr{step: "facts", err: &apilibadmin.DeltaUnionCapError{Unit: "or more fact rows"}}, deltaUnionResultCap, deltaUnionStageActive, "fact_row_cap", "", ""},
+		{"row cap", context.Background(), fakeStepErr{step: "facts", err: &apilibadmin.DeltaUnionCapError{Unit: "fact rows", AtLeast: true}}, deltaUnionResultCap, deltaUnionStageActive, "fact_row_cap", "", ""},
 		{"repo cap", context.Background(), &apilibadmin.DeltaUnionCapError{Unit: "repositories"}, deltaUnionResultCap, deltaUnionStageValidate, "repo_cap", "", ""},
 		{"scope cap", context.Background(), &apilibadmin.DeltaUnionCapError{Unit: "scopes"}, deltaUnionResultCap, deltaUnionStageValidate, "scope_cap", "", ""},
 		{"client cancel", canceled, fakeStepErr{step: "facts", err: context.Canceled}, deltaUnionResultCanceled, deltaUnionStageActive, "facts", "", ""},
