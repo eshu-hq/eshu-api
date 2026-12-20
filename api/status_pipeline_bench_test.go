@@ -28,22 +28,3 @@ func BenchmarkStatusPipelineLocalRead(b *testing.B) {
 		handler.ServeHTTP(rec, authedRequest(http.MethodGet, "/api/v0/status/pipeline"))
 	}
 }
-
-// BenchmarkStatusPipelineRelayRead measures the flag-OFF forward:
-// the baseline the local lane replaces.
-func BenchmarkStatusPipelineRelayRead(b *testing.B) {
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	mux := http.NewServeMux()
-	mux.Handle("/", core.handler())
-	upstream := newLingerServer(b, mux)
-	b.Cleanup(upstream.Close)
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	if rec := serveScanner(handler, "/api/v0/status/pipeline", ""); rec.Code != http.StatusOK || core.hits != 1 {
-		b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-	}
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, authedRequest(http.MethodGet, "/api/v0/status/pipeline"))
-	}
-}

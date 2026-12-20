@@ -51,26 +51,3 @@ func BenchmarkImpactExposureLocalRead(b *testing.B) {
 		})
 	}
 }
-
-// BenchmarkImpactExposureRelayRead measures the flag-OFF
-// forward for the same bodies through the same chain: the
-// baseline the local lane replaces.
-func BenchmarkImpactExposureRelayRead(b *testing.B) {
-	for _, leg := range exposureBenchLegs {
-		b.Run(leg.route, func(b *testing.B) {
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			mux := http.NewServeMux()
-			mux.Handle("/", core.handler())
-			upstream := newLingerServer(b, mux)
-			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-			if rec := quartetBenchPost(b, handler, impactTraceExposurePathPath, leg.body); rec.Code != http.StatusOK || core.hits != 1 {
-				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-			}
-			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				quartetBenchPost(b, handler, impactTraceExposurePathPath, leg.body)
-			}
-		})
-	}
-}

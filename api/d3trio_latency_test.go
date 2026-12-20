@@ -39,6 +39,11 @@ func BenchmarkD3TrioTerminatedRead(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			req := authedRequest(http.MethodGet, tc.target)
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, req.Clone(req.Context()))
+			if warm.Code != http.StatusServiceUnavailable || core.hits != 0 {
+				b.Fatalf("warmup = %d coreHits=%d, want 503/0", warm.Code, core.hits)
+			}
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req.Clone(req.Context()))

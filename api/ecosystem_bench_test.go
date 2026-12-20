@@ -131,8 +131,9 @@ func benchmarkEcosystemMux(b *testing.B, fake *ecosystemBenchFake) http.Handler 
 	return mux
 }
 
-// BenchmarkEcosystemLocalVsRelay measures before (flag-OFF HTTP relay
-// to core) vs after (flag-ON local compute with zero core hops) across
+// BenchmarkEcosystemLocalVsRelay measures the flag-OFF unconfigured
+// path (post-P8: no relay remains, OFF terminates locally with 503)
+// vs flag-ON local compute with zero core hops across
 // #219 overview, #407 ecosystem graph-summary, #407 high-fanout repo
 // graph-summary, and #407 50,001-edge 422 overflow rejection.
 func BenchmarkEcosystemLocalVsRelay(b *testing.B) {
@@ -164,16 +165,15 @@ func BenchmarkEcosystemLocalVsRelay(b *testing.B) {
 			Handler(DefaultV0Sunset)
 
 		for _, mode := range []struct {
-			name string
-			h    http.Handler
+			name       string
+			h          http.Handler
+			wantStatus int
 		}{
-			{"before_off_relay", offHandler},
-			{"after_on_local", onHandler},
+			{"off", offHandler, http.StatusServiceUnavailable},
+			{"local", onHandler, tc.wantStatus},
 		} {
 			b.Run(tc.name+"/"+mode.name, func(b *testing.B) {
-				b.ReportAllocs()
-				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				mkReq := func() *http.Request {
 					var req *http.Request
 					if tc.body != "" {
 						req = httptest.NewRequest(tc.method, tc.target, strings.NewReader(tc.body))
@@ -182,10 +182,20 @@ func BenchmarkEcosystemLocalVsRelay(b *testing.B) {
 						req = httptest.NewRequest(tc.method, tc.target, nil)
 					}
 					req.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+					return req
+				}
+				warm := httptest.NewRecorder()
+				mode.h.ServeHTTP(warm, mkReq())
+				if warm.Code != mode.wantStatus {
+					b.Fatalf("warmup %s %s %s: status = %d, want %d", mode.name, tc.method, tc.target, warm.Code, mode.wantStatus)
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
 					rec := httptest.NewRecorder()
-					mode.h.ServeHTTP(rec, req)
-					if rec.Code != tc.wantStatus {
-						b.Fatalf("%s %s: status = %d, want %d", tc.method, tc.target, rec.Code, tc.wantStatus)
+					mode.h.ServeHTTP(rec, mkReq())
+					if rec.Code != mode.wantStatus {
+						b.Fatalf("%s %s: status = %d, want %d", tc.method, tc.target, rec.Code, mode.wantStatus)
 					}
 				}
 			})

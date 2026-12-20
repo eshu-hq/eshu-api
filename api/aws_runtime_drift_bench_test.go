@@ -31,20 +31,3 @@ func BenchmarkAWSRuntimeDriftLocalRead(b *testing.B) {
 		serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
 	}
 }
-
-// BenchmarkAWSRuntimeDriftRelayRead measures the flag-OFF W8a forward
-// for POST /api/v0/aws/runtime-drift/findings through the same chain.
-func BenchmarkAWSRuntimeDriftRelayRead(b *testing.B) {
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	upstream := newLingerServer(b, core.handler())
-	b.Cleanup(upstream.Close)
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	if rec := serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil); rec.Code != http.StatusOK || core.hits != 1 {
-		b.Fatalf("warmup relay = %d with %d core hits, want forwarded 200", rec.Code, core.hits)
-	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
-	}
-}

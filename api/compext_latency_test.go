@@ -69,41 +69,17 @@ func BenchmarkCompextTerminated(b *testing.B) {
 
 	for _, leg := range legs {
 		b.Run(leg.method+" "+leg.path, func(b *testing.B) {
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, compextBenchReq(leg.method, leg.path, leg.body))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, compextBenchReq(leg.method, leg.path, leg.body))
-				if rec.Code != http.StatusOK {
-					b.Fatalf("status = %d, want 200", rec.Code)
-				}
-			}
-		})
-	}
-}
-
-// BenchmarkCompextRelay measures the generic-relay path for the same
-// legs, so the terminated overhead stays bounded against the relay
-// baseline on the same upstream shape.
-func BenchmarkCompextRelay(b *testing.B) {
-	_, srv := compextBenchServer(b, `{"items":[]}`)
-
-	legs := []struct {
-		method string
-		path   string
-		body   string
-	}{
-		{http.MethodGet, "/api/v0/component-extensions", ""},
-		{http.MethodGet, "/api/v0/component-extensions/comp-1/diagnostics", ""},
-	}
-
-	for _, leg := range legs {
-		b.Run(leg.method+" "+leg.path, func(b *testing.B) {
-			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				rec := httptest.NewRecorder()
-				srv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(srv.dispatch))).ServeHTTP(rec, compextBenchReq(leg.method, leg.path, leg.body))
-				if rec.Code != http.StatusOK {
-					b.Fatalf("status = %d, want 200", rec.Code)
+				if rec.Code != http.StatusServiceUnavailable {
+					b.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 				}
 			}
 		})

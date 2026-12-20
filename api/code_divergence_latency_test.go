@@ -55,6 +55,11 @@ func BenchmarkCodeDivergenceTerminatedRead(b *testing.B) {
 
 	b.Run("findings-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeDivergenceBenchPost(codeDivergenceFindingsPath, codeDivergenceFindingsBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeDivergenceBenchPost(codeDivergenceFindingsPath, codeDivergenceFindingsBodies[0]))
@@ -62,6 +67,11 @@ func BenchmarkCodeDivergenceTerminatedRead(b *testing.B) {
 	})
 	b.Run("investigate-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeDivergenceBenchPost(codeDivergenceInvestigatePath, codeDivergenceInvestigateBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeDivergenceBenchPost(codeDivergenceInvestigatePath, codeDivergenceInvestigateBodies[0]))
@@ -69,6 +79,11 @@ func BenchmarkCodeDivergenceTerminatedRead(b *testing.B) {
 	})
 	b.Run("report-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeDivergenceBenchPost(codeDivergenceReportPath, codeDivergenceReportBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeDivergenceBenchPost(codeDivergenceReportPath, codeDivergenceReportBodies[0]))

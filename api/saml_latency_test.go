@@ -26,6 +26,11 @@ func BenchmarkSAMLTermMetadata(b *testing.B) {
 
 	b.Run("metadata", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, metadata.Clone(metadata.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, metadata.Clone(metadata.Context()))
@@ -45,6 +50,11 @@ func BenchmarkSAMLTermLogin(b *testing.B) {
 
 	b.Run("bare", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, bare.Clone(bare.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, bare.Clone(bare.Context()))
@@ -52,6 +62,11 @@ func BenchmarkSAMLTermLogin(b *testing.B) {
 	})
 	b.Run("query", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, full.Clone(full.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, full.Clone(full.Context()))
@@ -66,6 +81,13 @@ func BenchmarkSAMLTermACS(b *testing.B) {
 	handler := srv.Handler(DefaultV0Sunset)
 
 	b.Run("acs", func(b *testing.B) {
+		warmACS := httptest.NewRequest(http.MethodPost, "/api/v0/auth/saml/providers/acme-munich/acs", strings.NewReader(d9SAMLACSLargeForm))
+		warmACS.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, warmACS)
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		b.ReportAllocs()
 		b.SetBytes(int64(len(d9SAMLACSLargeForm)))
 		for i := 0; i < b.N; i++ {

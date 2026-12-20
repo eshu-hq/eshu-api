@@ -47,6 +47,11 @@ func BenchmarkSetupState(b *testing.B) {
 
 	b.Run("state", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, state.Clone(state.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, state.Clone(state.Context()))
@@ -67,6 +72,11 @@ func BenchmarkSetupWrite(b *testing.B) {
 
 	b.Run("claim", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, claim.Clone(claim.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, claim.Clone(claim.Context()))

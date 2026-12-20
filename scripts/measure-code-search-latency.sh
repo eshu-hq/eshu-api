@@ -1,24 +1,23 @@
 #!/usr/bin/env bash
 # W4 Code search termination latency gate (Refs eshu-hq/eshu#9669,
-# satellite eshu-hq/eshu-api#113, D13 tracker eshu-hq/eshu#10491).
 #
-# Owns the read-latency comparison the census assigns the satellite:
-# core keeps the contract-registry and static-contract gates; this repo
-# proves the terminated W4 Code search reads are not slower than the
-# relay they replace. Hermetic by design: both legs run against the same
-# in-process stub core, so the numbers isolate dest-side cost (wave
-# gate + family authorizer + telemetry), not core or network time. The
-# pinned-core-image leg against a real deployment rides flip prep
-# (D11); this gate runs on every PR and in CI.
+# Absolute terminated-read budget (hermetic stub) (#830): post-P8
+# there is no relay left to compare against, so this gate no
+# longer compares terminated legs against a relay. Each leg runs
+# against the hermetic in-process stub core through the full
+# production chain (-count=5, median ns/op) and must stay within
+# its per-leg pinned absolute budget. The numbers isolate
+# dest-side cost (wave gate + family authorizer + telemetry),
+# not core or network time.
 #
-# Method: go test benchmarks BenchmarkCodeSearchTerminatedPOST (one leg
-# per wave route) vs BenchmarkCodeSearchRelayPOST (change-surface-relay,
-# foreign-bearer explicit relay on the wave-mounted change-surface
-# route), -count=5, take the median ns/op. FAIL when terminated exceeds
-# relay by
-# more than 50% on any leg (generous: every leg does one server-side
-# fetch, so any real pathology — a double fetch, a retry, a body
-# re-read — exceeds it loudly while scheduling noise does not).
+# Budget method: budget = baseline_ns x 1.50 per leg. baseline_ns
+# is pinned in the check_leg calls below from the first green
+# run: local median measured on Apple Silicon (M-series) x 2.5
+# CI-runner factor for slower GitHub Actions ubuntu runners,
+# rounded up to the nearest 100 ns. The 1.50 headroom is kept
+# from the retired comparative ratio. FAIL on missing
+# samples (no median) or a median past its budget. Re-pin
+# baselines only from a green run.
 #
 # Usage: bash scripts/measure-code-search-latency.sh
 # Needs: go (version in go.mod).
@@ -32,30 +31,32 @@ bench() {
 }
 
 median() {
-  sort -n | awk '{a[NR]=$1} END {if (NR%2==1) print a[(NR+1)/2]; else print (a[NR/2]+a[NR/2+1])/2}'
+  sort -n | awk '{a[NR]=$1} END {if (NR==0) exit; if (NR%2==1) print a[(NR+1)/2]; else print (a[NR/2]+a[NR/2+1])/2}'
 }
 
 check_leg() {
-  local leg="$1" terminated="$2" relay="$3"
-  if [[ -z "$terminated" || -z "$relay" ]]; then
+  local leg="$1" terminated="$2" baseline_ns="$3"
+  if [[ -z "$terminated" ]]; then
     echo "FAIL: no benchmark samples for leg ${leg}" >&2
     exit 1
   fi
-  # shellcheck disable=SC2004
-  local ratio
-  ratio="$(awk -v t="$terminated" -v r="$relay" 'BEGIN {printf "%.2f", t/r}')"
+  # Absolute terminated-read budget (#830): budget = pinned baseline x 1.50.
+  # baseline_ns is pinned per leg in the check_leg calls below from the
+  # first green run (local median measured on Apple Silicon x 2.5
+  # CI-runner factor, rounded up to the nearest 100 ns; see header).
+  local budget_ns
+  budget_ns="$(awk -v b="$baseline_ns" 'BEGIN {printf "%d", b*1.5}')"
   local over
-  over="$(awk -v t="$terminated" -v r="$relay" 'BEGIN {print (t > r*1.5) ? 1 : 0}')"
-  echo "leg ${leg}: terminated=${terminated}ns relay=${relay}ns ratio=${ratio} (fail past 1.50)"
+  over="$(awk -v t="$terminated" -v b="$budget_ns" 'BEGIN {print (t > b) ? 1 : 0}')"
+  echo "leg ${leg}: terminated=${terminated}ns baseline=${baseline_ns}ns budget=${budget_ns}ns (absolute, hermetic stub)"
   if [[ "$over" == "1" ]]; then
-    echo "FAIL: terminated leg ${leg} regresses past 1.50x of relay" >&2
+    echo "FAIL: terminated leg ${leg} regresses past its absolute budget ${budget_ns}ns" >&2
     exit 1
   fi
 }
 
 term_code_search="$(bench 'BenchmarkCodeSearchTerminatedPOST/code-search' | median)"
 term_symbols_search="$(bench 'BenchmarkCodeSearchTerminatedPOST/symbols-search' | median)"
-relay_post="$(bench 'BenchmarkCodeSearchRelayPOST/change-surface-relay' | median)"
 
-check_leg code-search "$term_code_search" "$relay_post"
-check_leg symbols-search "$term_symbols_search" "$relay_post"
+check_leg code-search "$term_code_search" 8200
+check_leg symbols-search "$term_symbols_search" 8400

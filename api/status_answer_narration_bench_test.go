@@ -43,30 +43,3 @@ func BenchmarkStatusAnswerNarrationLocalRead(b *testing.B) {
 		}
 	}
 }
-
-// BenchmarkStatusAnswerNarrationRelayRead measures flag-OFF W8a core
-// forward for GET /api/v0/status/answer-narration over loopback to the
-// identical pinned coreserve library mux: the paired baseline the local
-// lane replaces.
-func BenchmarkStatusAnswerNarrationRelayRead(b *testing.B) {
-	library := statusAnswerNarrationLibraryMux(b, answerNarrationEnvArms[2].vars)
-	upstream := newLingerServer(b, library)
-	b.Cleanup(upstream.Close)
-
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	warmup := serveScannerIdentical(handler, "/api/v0/status/answer-narration", "")
-	if warmup.Code != http.StatusOK || !strings.Contains(warmup.Body.String(), `"state":"available"`) {
-		b.Fatalf("warmup relay = %d %q, want 200 available", warmup.Code, warmup.Body.String())
-	}
-	req := authedRequest(http.MethodGet, "/api/v0/status/answer-narration")
-
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req.Clone(req.Context()))
-		if rec.Code != http.StatusOK {
-			b.Fatalf("relay status = %d, want 200", rec.Code)
-		}
-	}
-}

@@ -49,6 +49,11 @@ func BenchmarkD7NativeWrite(b *testing.B) {
 
 	b.Run("dead-letter", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, deadLetterPost.Clone(deadLetterPost.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, deadLetterPost.Clone(deadLetterPost.Context()))
@@ -56,6 +61,11 @@ func BenchmarkD7NativeWrite(b *testing.B) {
 	})
 	b.Run("reindex", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, reindexPost.Clone(reindexPost.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, reindexPost.Clone(reindexPost.Context()))
@@ -63,6 +73,11 @@ func BenchmarkD7NativeWrite(b *testing.B) {
 	})
 	b.Run("backfill", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, backfillPost.Clone(backfillPost.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, backfillPost.Clone(backfillPost.Context()))
@@ -70,6 +85,11 @@ func BenchmarkD7NativeWrite(b *testing.B) {
 	})
 	b.Run("skip", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, skipPost.Clone(skipPost.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, skipPost.Clone(skipPost.Context()))

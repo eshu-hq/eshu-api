@@ -46,23 +46,3 @@ func BenchmarkCompareEnvironmentsLocalRead(b *testing.B) {
 		compareBenchPostReq(b, h.handler)
 	}
 }
-
-// BenchmarkCompareEnvironmentsRelayRead measures the flag-OFF loopback
-// forward baseline for POST /api/v0/compare/environments through the
-// same production chain.
-func BenchmarkCompareEnvironmentsRelayRead(b *testing.B) {
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	mux := http.NewServeMux()
-	mux.Handle("/", core.handler())
-	upstream := newLingerServer(b, mux)
-	b.Cleanup(upstream.Close)
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	if rec := compareBenchPostReq(b, handler); rec.Code != http.StatusOK || core.hits != 1 {
-		b.Fatalf("warmup relay = %d with %d core hits, want forwarded 200", rec.Code, core.hits)
-	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		compareBenchPostReq(b, handler)
-	}
-}

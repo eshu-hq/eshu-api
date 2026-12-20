@@ -46,6 +46,11 @@ func BenchmarkD8NativeWrite(b *testing.B) {
 
 	b.Run("browser-create", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, browserCreate.Clone(browserCreate.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, browserCreate.Clone(browserCreate.Context()))
@@ -53,6 +58,11 @@ func BenchmarkD8NativeWrite(b *testing.B) {
 	})
 	b.Run("token-create", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, tokenCreate.Clone(tokenCreate.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, tokenCreate.Clone(tokenCreate.Context()))
@@ -71,6 +81,11 @@ func BenchmarkD8PublicWrite(b *testing.B) {
 
 	b.Run("login", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, login.Clone(login.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, login.Clone(login.Context()))
@@ -90,6 +105,11 @@ func BenchmarkD8NativeRead(b *testing.B) {
 
 	b.Run("sessions", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, sessions.Clone(sessions.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, sessions.Clone(sessions.Context()))
@@ -97,6 +117,11 @@ func BenchmarkD8NativeRead(b *testing.B) {
 	})
 	b.Run("profile", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, profile.Clone(profile.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, profile.Clone(profile.Context()))

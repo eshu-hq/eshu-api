@@ -52,6 +52,11 @@ func BenchmarkAdminSignInPolicyTerminatedRead(b *testing.B) {
 	for name, get := range gets {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, get.Clone(get.Context()))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, get.Clone(get.Context()))
@@ -108,6 +113,13 @@ func BenchmarkAdminSignInPolicyWriteThrough(b *testing.B) {
 	}
 	for name, patch := range patches {
 		b.Run(name, func(b *testing.B) {
+			warmReq := patch.Clone(patch.Context())
+			warmReq.Body = io.NopCloser(strings.NewReader(payload))
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, warmReq)
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()

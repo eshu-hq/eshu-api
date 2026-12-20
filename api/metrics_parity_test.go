@@ -407,21 +407,4 @@ func BenchmarkMetricsTimeSeriesLocal(b *testing.B) {
 			}
 		}
 	})
-
-	b.Run("relay-configured", func(b *testing.B) {
-		prom, _ := newMetricsStubPrometheus(b)
-		refMux := metricsParityMux(b, metricsConfiguredSource(b, prom.URL))
-		upstream := newLingerServer(b, refMux)
-		b.Cleanup(upstream.Close)
-		handler := NewServer(skeletonTestKey).
-			WithMetricsCompute(false).Handler(DefaultV0Sunset)
-		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
-			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, authedRequest(http.MethodGet, path))
-			if rec.Code != http.StatusOK {
-				b.Fatalf("relay-configured status = %d, want 200", rec.Code)
-			}
-		}
-	})
 }

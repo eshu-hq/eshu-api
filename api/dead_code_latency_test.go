@@ -54,6 +54,11 @@ func BenchmarkDeadCodeTerminatedRead(b *testing.B) {
 
 	b.Run("scan-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, deadCodeBenchPost(deadCodeScanPath, deadCodeScanBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, deadCodeBenchPost(deadCodeScanPath, deadCodeScanBodies[0]))
@@ -61,6 +66,11 @@ func BenchmarkDeadCodeTerminatedRead(b *testing.B) {
 	})
 	b.Run("cross-repo-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, deadCodeBenchPost(deadCodeCrossRepoPath, deadCodeCrossRepoBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, deadCodeBenchPost(deadCodeCrossRepoPath, deadCodeCrossRepoBodies[0]))
@@ -68,6 +78,11 @@ func BenchmarkDeadCodeTerminatedRead(b *testing.B) {
 	})
 	b.Run("investigate-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, deadCodeBenchPost(deadCodeInvestigatePath, deadCodeInvestigateBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, deadCodeBenchPost(deadCodeInvestigatePath, deadCodeInvestigateBodies[0]))

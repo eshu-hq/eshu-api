@@ -45,22 +45,3 @@ func BenchmarkRepositoriesCatalogLocalRead(b *testing.B) {
 		repositoriesCatalogBenchGet(b, handler, path)
 	}
 }
-
-// BenchmarkRepositoriesCatalogRelayRead measures the flag-OFF forward
-// for GET /api/v0/catalog through the same chain.
-func BenchmarkRepositoriesCatalogRelayRead(b *testing.B) {
-	const path = "/api/v0/catalog"
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	mux := http.NewServeMux()
-	mux.Handle("/", core.handler())
-	upstream := newLingerServer(b, mux)
-	b.Cleanup(upstream.Close)
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	if rec := repositoriesCatalogBenchGet(b, handler, path); rec.Code != http.StatusOK || core.hits != 1 {
-		b.Fatalf("warmup relay = %d with %d core hits, want forwarded 200", rec.Code, core.hits)
-	}
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		repositoriesCatalogBenchGet(b, handler, path)
-	}
-}

@@ -32,6 +32,11 @@ func BenchmarkStoryTerminatedRead(b *testing.B) {
 
 	b.Run("story-get", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, authedRequest(http.MethodGet, storyConcretePath))
+		if warm.Code != http.StatusServiceUnavailable || core.hits != 0 {
+			b.Fatalf("warmup = %d coreHits=%d, want 503/0", warm.Code, core.hits)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, authedRequest(http.MethodGet, storyConcretePath))

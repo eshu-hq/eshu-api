@@ -67,6 +67,11 @@ func BenchmarkContentSearchTerminatedPOST(b *testing.B) {
 	for _, path := range legs {
 		b.Run(names[path], func(b *testing.B) {
 			b.ReportAllocs()
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, contentSearchBenchPost(path))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, contentSearchBenchPost(path))

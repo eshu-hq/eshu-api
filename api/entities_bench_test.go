@@ -168,9 +168,10 @@ func TestEntitiesBenchDrivesLocalVsRelay(t *testing.T) {
 	}
 }
 
-// BenchmarkEntitiesLocalVsRelay compares BEFORE (flag-OFF HTTP relay
-// through serveEntityTerminated) vs AFTER (flag-ON local compute
-// through serveEntitiesLocal) on identical #220 context and #408
+// BenchmarkEntitiesLocalVsRelay compares the flag-OFF unconfigured
+// path (post-P8: no relay remains, OFF terminates locally with 503
+// and zero core hits) vs flag-ON local compute through
+// serveEntitiesLocal on identical #220 context and #408
 // resolve request shapes. Measures in-process loopback-HTTP dispatch
 // overhead only; real PG + Neo4j scaled timings live in
 // cmd/eshu-api/entities_perf_live_test.go.
@@ -179,18 +180,19 @@ func BenchmarkEntitiesLocalVsRelay(b *testing.B) {
 
 	for _, tc := range entitiesBenchCases {
 		for _, mode := range []struct {
-			name      string
-			h         http.Handler
-			wantDelta int64
+			name       string
+			h          http.Handler
+			wantStatus int
+			wantDelta  int64
 		}{
-			{"before_off_relay", offHandler, 1},
-			{"after_on_local", onHandler, 0},
+			{"off", offHandler, http.StatusServiceUnavailable, 0},
+			{"local", onHandler, tc.wantStatus, 0},
 		} {
 			b.Run(tc.name+"/"+mode.name, func(b *testing.B) {
 				hitsBefore := coreHits.Load()
 				warm := doEntitiesBenchRequest(mode.h, tc)
-				if warm.Code != tc.wantStatus {
-					b.Fatalf("%s warmup status = %d, want %d", tc.name, warm.Code, tc.wantStatus)
+				if warm.Code != mode.wantStatus {
+					b.Fatalf("%s warmup status = %d, want %d", tc.name, warm.Code, mode.wantStatus)
 				}
 				if got := coreHits.Load() - hitsBefore; got != mode.wantDelta {
 					b.Fatalf("%s warmup core hits delta = %d, want %d", tc.name, got, mode.wantDelta)
@@ -199,8 +201,8 @@ func BenchmarkEntitiesLocalVsRelay(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					rec := doEntitiesBenchRequest(mode.h, tc)
-					if rec.Code != tc.wantStatus {
-						b.Fatalf("%s %s: status = %d, want %d", tc.method, tc.target, rec.Code, tc.wantStatus)
+					if rec.Code != mode.wantStatus {
+						b.Fatalf("%s %s: status = %d, want %d", tc.method, tc.target, rec.Code, mode.wantStatus)
 					}
 				}
 			})

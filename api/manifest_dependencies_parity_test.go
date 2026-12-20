@@ -26,7 +26,8 @@ const manifestDepsPath = "/api/v0/repository/manifest-dependencies"
 type manifestFakeDB struct{}
 
 func (d manifestFakeDB) Connect(context.Context) (driver.Conn, error) { return manifestFakeConn{}, nil }
-func (d manifestFakeDB) Driver() driver.Driver                        { return manifestFakeDriver{} }
+
+func (d manifestFakeDB) Driver() driver.Driver { return manifestFakeDriver{} }
 
 type manifestFakeDriver struct{}
 
@@ -260,7 +261,9 @@ func TestManifestDependenciesZeroCoreDefaultTransport(t *testing.T) {
 }
 
 // BenchmarkManifestDependenciesLocalVsRelay compares the dest-side cost
-// of the flag-ON local compute seam against the flag-OFF relay path.
+// of the flag-ON local compute seam against the flag-OFF unconfigured
+// path (post-P8: no relay remains, the OFF leg terminates locally with
+// 503 and zero core hits).
 func BenchmarkManifestDependenciesLocalVsRelay(b *testing.B) {
 	target := manifestDepsPath + "?repository_id=repo-alpha"
 
@@ -287,15 +290,15 @@ func BenchmarkManifestDependenciesLocalVsRelay(b *testing.B) {
 		}
 	})
 
-	b.Run("Relay", func(b *testing.B) {
+	b.Run("off", func(b *testing.B) {
 		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 		upstream := newLingerServer(b, core.handler())
 		b.Cleanup(upstream.Close)
 		handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusOK || core.hits != 1 {
-			b.Fatalf("warmup relay = %d coreHits=%d, want 200/1", rec.Code, core.hits)
+		if rec.Code != http.StatusServiceUnavailable || core.hits != 0 {
+			b.Fatalf("warmup off = %d coreHits=%d, want 503/0", rec.Code, core.hits)
 		}
 		b.ReportAllocs()
 		b.ResetTimer()

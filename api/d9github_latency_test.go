@@ -46,6 +46,11 @@ func BenchmarkD9GitHubPublicLogin(b *testing.B) {
 
 	b.Run("bare", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, bare.Clone(bare.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, bare.Clone(bare.Context()))
@@ -53,6 +58,11 @@ func BenchmarkD9GitHubPublicLogin(b *testing.B) {
 	})
 	b.Run("query", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, full.Clone(full.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, full.Clone(full.Context()))
@@ -71,6 +81,11 @@ func BenchmarkD9GitHubPublicCallback(b *testing.B) {
 
 	b.Run("callback", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, callback.Clone(callback.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, callback.Clone(callback.Context()))

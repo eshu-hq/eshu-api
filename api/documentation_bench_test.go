@@ -43,25 +43,3 @@ func BenchmarkDocumentationLocalRead(b *testing.B) {
 		})
 	}
 }
-
-// BenchmarkDocumentationRelayRead measures the flag-OFF forward for
-// the same routes through the same chain: the baseline the lane
-// replaces.
-func BenchmarkDocumentationRelayRead(b *testing.B) {
-	for _, target := range documentationRouteTargets {
-		b.Run(documentationBenchName(target), func(b *testing.B) {
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			upstream := newLingerServer(b, core.handler())
-			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-			if rec := secretsIAMBenchGet(b, handler, target); rec.Code != http.StatusOK || core.hits != 1 {
-				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				secretsIAMBenchGet(b, handler, target)
-			}
-		})
-	}
-}

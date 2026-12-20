@@ -44,28 +44,6 @@ func BenchmarkSecretsIAMLocalRead(b *testing.B) {
 	}
 }
 
-// BenchmarkSecretsIAMRelayRead measures the flag-OFF forward for the
-// same routes through the same chain: the baseline the lane replaces.
-func BenchmarkSecretsIAMRelayRead(b *testing.B) {
-	for _, p := range secretsIAMFlippedPaths {
-		b.Run(p[len("/api/v0/secrets-iam/"):], func(b *testing.B) {
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			upstream := newLingerServer(b, core.handler())
-			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-			target := p + "?scope_id=S&limit=10"
-			if rec := secretsIAMBenchGet(b, handler, target); rec.Code != http.StatusOK || core.hits != 1 {
-				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				secretsIAMBenchGet(b, handler, target)
-			}
-		})
-	}
-}
-
 // BenchmarkSecretsIAMSummaryLocalRead measures the flag-ON summary
 // (#271): five GROUP BY statements on the scripted database and five
 // grant statements through the real graphread QueryRunner (scanner,
@@ -76,23 +54,6 @@ func BenchmarkSecretsIAMSummaryLocalRead(b *testing.B) {
 	_, handler, core := secretsIAMServer(b, library, true)
 	if rec := secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget); rec.Code != http.StatusOK || core.hits != 0 {
 		b.Fatalf("warmup local = %d with %d core hits, want the local 200", rec.Code, core.hits)
-	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget)
-	}
-}
-
-// BenchmarkSecretsIAMSummaryRelayRead measures the flag-OFF summary
-// forward through the same chain.
-func BenchmarkSecretsIAMSummaryRelayRead(b *testing.B) {
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	upstream := newLingerServer(b, core.handler())
-	b.Cleanup(upstream.Close)
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	if rec := secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget); rec.Code != http.StatusOK || core.hits != 1 {
-		b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()

@@ -48,6 +48,11 @@ func BenchmarkIaCNativeRead(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
 			req := authedRequest(http.MethodPost, path)
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, req.Clone(req.Context()))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req.Clone(req.Context()))
@@ -97,6 +102,11 @@ func BenchmarkIaCDeadDerivedRead(b *testing.B) {
 	b.Run("dead-derived-10k", func(b *testing.B) {
 		b.ReportAllocs()
 		req := authedRequest(http.MethodPost, iacRoutePath(iacDeadRoute))
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, req.Clone(req.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req.Clone(req.Context()))
@@ -115,6 +125,11 @@ func BenchmarkIaCResourcesRead(b *testing.B) {
 	b.Run("resources", func(b *testing.B) {
 		b.ReportAllocs()
 		req := authedRequest(http.MethodGet, "/api/v0/iac/resources?limit=2")
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, req.Clone(req.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req.Clone(req.Context()))

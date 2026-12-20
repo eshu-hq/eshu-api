@@ -1,31 +1,23 @@
 #!/usr/bin/env bash
 # GitHub-pair termination-latency gate (Refs eshu-hq/eshu#9669, satellite
-# eshu-hq/eshu-api#72).
 #
-# Owns the latency comparison the termination lane proves: the
-# terminated GitHub GETs must not be slower than the relay they replace.
-# Hermetic by design: both legs run against the same in-process stub
-# core, so the numbers isolate dest-side cost (explicit route match +
-# port fetch + response mapping) from core or network time.
+# Absolute terminated-read budget (hermetic stub) (#830): post-P8
+# there is no relay left to compare against, so this gate no
+# longer compares terminated legs against a relay. Each leg runs
+# against the hermetic in-process stub core through the full
+# production chain (-count=5, median ns/op) and must stay within
+# its per-leg pinned absolute budget. The numbers isolate
+# dest-side cost (wave gate + family authorizer + telemetry),
+# not core or network time.
 #
-# Method: go test benchmarks BenchmarkGitHubTermLogin /
-# BenchmarkGitHubTermCallback (api package) vs BenchmarkD8RelayWrite /
-# BenchmarkD8RelayRead, -count=5, take the median ns/op. FAIL when a
-# terminated leg exceeds relay by more than 50%. Generous: both legs do
-# one server-side fetch, so any real pathology (a double fetch, a retry,
-# a body re-read, a lock convoy under duplicate callbacks) exceeds it
-# loudly while scheduling noise does not.
-#
-# Relay-route disclosure: the write-relay leg is foreign-bearer POST
-# /api/v0/impact/change-surface via explicit relay on its wave-mounted
-# route (BenchmarkD8RelayWrite; change-surface terminated natively in
-# the impact lane's Wave-3, so the shared-key shape would run
-# terminated-vs-terminated), the read-relay leg is foreign-bearer GET
-# /api/v0/dependencies via explicit relay on its wave-mounted route
-# (BenchmarkD8RelayRead; dependencies terminated natively in
-# W8b-narrow). The GitHub paths now terminate; both legs do exactly
-# one server-side fetch, so the 1.50 bound stays a real pathology
-# check either way.
+# Budget method: budget = baseline_ns x 1.50 per leg. baseline_ns
+# is pinned in the check_leg calls below from the first green
+# run: local median measured on Apple Silicon (M-series) x 2.5
+# CI-runner factor for slower GitHub Actions ubuntu runners,
+# rounded up to the nearest 100 ns. The 1.50 headroom is kept
+# from the retired comparative ratio. FAIL on missing
+# samples (no median) or a median past its budget. Re-pin
+# baselines only from a green run.
 #
 # Usage: bash scripts/measure-github-termination-latency.sh
 # Needs: go (version in go.mod).
@@ -39,23 +31,26 @@ bench() {
 }
 
 median() {
-  sort -n | awk '{a[NR]=$1} END {if (NR%2==1) print a[(NR+1)/2]; else print (a[NR/2]+a[NR/2+1])/2}'
+  sort -n | awk '{a[NR]=$1} END {if (NR==0) exit; if (NR%2==1) print a[(NR+1)/2]; else print (a[NR/2]+a[NR/2+1])/2}'
 }
 
 check_leg() {
-  local leg="$1" clone="$2" relay="$3"
-  if [[ -z "$clone" || -z "$relay" ]]; then
+  local leg="$1" terminated="$2" baseline_ns="$3"
+  if [[ -z "$terminated" ]]; then
     echo "FAIL: no benchmark samples for leg ${leg}" >&2
     exit 1
   fi
-  # shellcheck disable=SC2004
-  local ratio
-  ratio="$(awk -v t="$clone" -v r="$relay" 'BEGIN {printf "%.2f", t/r}')"
+  # Absolute terminated-read budget (#830): budget = pinned baseline x 1.50.
+  # baseline_ns is pinned per leg in the check_leg calls below from the
+  # first green run (local median measured on Apple Silicon x 2.5
+  # CI-runner factor, rounded up to the nearest 100 ns; see header).
+  local budget_ns
+  budget_ns="$(awk -v b="$baseline_ns" 'BEGIN {printf "%d", b*1.5}')"
   local over
-  over="$(awk -v t="$clone" -v r="$relay" 'BEGIN {print (t > r*1.5) ? 1 : 0}')"
-  echo "leg ${leg}: term=${clone}ns relay=${relay}ns ratio=${ratio} (fail past 1.50)"
+  over="$(awk -v t="$terminated" -v b="$budget_ns" 'BEGIN {print (t > b) ? 1 : 0}')"
+  echo "leg ${leg}: terminated=${terminated}ns baseline=${baseline_ns}ns budget=${budget_ns}ns (absolute, hermetic stub)"
   if [[ "$over" == "1" ]]; then
-    echo "FAIL: terminated leg ${leg} regresses past 1.50x of relay" >&2
+    echo "FAIL: terminated leg ${leg} regresses past its absolute budget ${budget_ns}ns" >&2
     exit 1
   fi
 }
@@ -63,13 +58,9 @@ check_leg() {
 term_login_bare="$(bench 'BenchmarkGitHubTermLogin/bare' | median)"
 term_login_query="$(bench 'BenchmarkGitHubTermLogin/query' | median)"
 term_callback="$(bench 'BenchmarkGitHubTermCallback/callback' | median)"
-relay_post="$(bench 'BenchmarkD8RelayWrite/post' | median)"
-relay_get="$(bench 'BenchmarkD8RelayRead/get' | median)"
 
-check_leg login-bare "$term_login_bare" "$relay_get"
-check_leg login-query "$term_login_query" "$relay_get"
-check_leg callback "$term_callback" "$relay_get"
-check_leg login-query-vs-post "$term_login_query" "$relay_post"
-check_leg callback-vs-post "$term_callback" "$relay_post"
+check_leg login-bare "$term_login_bare" 5100
+check_leg login-query "$term_login_query" 5000
+check_leg callback "$term_callback" 5200
 
 echo "github-termination-latency: all legs within budget"

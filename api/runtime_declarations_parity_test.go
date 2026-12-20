@@ -414,32 +414,47 @@ func TestRuntimeDeclarationsZeroCoreAndDefaultTransportTripwire(t *testing.T) {
 }
 
 // BenchmarkRuntimeDeclarationsLocalVsRelay compares local flag-ON compute
-// against flag-OFF loopback relay over the identical coreserve mux.
+// against the flag-OFF unconfigured path over the identical coreserve
+// mux (post-P8: no relay remains, the OFF leg terminates locally with
+// 503 and zero core hits).
 func BenchmarkRuntimeDeclarationsLocalVsRelay(b *testing.B) {
 	body := `{"runtime":"node","version_below":"20.10"}`
 	localMux := runtimeDeclMux(b, runtimeDeclSeededFake())
-	relayCore := httptest.NewServer(runtimeDeclMux(b, runtimeDeclSeededFake()))
-	b.Cleanup(relayCore.Close)
 
 	localHandler := NewServer(skeletonTestKey).
 		WithRuntimeDeclarationsCompute(true).
 		WithRuntimeDeclarationsHandler(localMux).
 		WithRuntimeDeclarationsReady(true).
 		Handler(DefaultV0Sunset)
-	relayHandler := NewServer(skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithRuntimeDeclarationsCompute(false).
 		Handler(DefaultV0Sunset)
 
-	for name, h := range map[string]http.Handler{"local": localHandler, "relay": relayHandler} {
-		b.Run(name, func(b *testing.B) {
-			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, runtimeDeclReq(runtimeDeclarationsPath, body, "Bearer "+skeletonTestKey, ""))
-				if rec.Code != http.StatusOK {
-					b.Fatalf("%s status = %d, want 200", name, rec.Code)
-				}
+	b.Run("local", func(b *testing.B) {
+		rec := httptest.NewRecorder()
+		localHandler.ServeHTTP(rec, runtimeDeclReq(runtimeDeclarationsPath, body, "Bearer "+skeletonTestKey, ""))
+		if rec.Code != http.StatusOK {
+			b.Fatalf("warmup local = %d, want 200", rec.Code)
+		}
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			rec := httptest.NewRecorder()
+			localHandler.ServeHTTP(rec, runtimeDeclReq(runtimeDeclarationsPath, body, "Bearer "+skeletonTestKey, ""))
+			if rec.Code != http.StatusOK {
+				b.Fatalf("local status = %d, want 200", rec.Code)
 			}
-		})
-	}
+		}
+	})
+	b.Run("off", func(b *testing.B) {
+		rec := httptest.NewRecorder()
+		offHandler.ServeHTTP(rec, runtimeDeclReq(runtimeDeclarationsPath, body, "Bearer "+skeletonTestKey, ""))
+		if rec.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup off = %d, want 503", rec.Code)
+		}
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			rec := httptest.NewRecorder()
+			offHandler.ServeHTTP(rec, runtimeDeclReq(runtimeDeclarationsPath, body, "Bearer "+skeletonTestKey, ""))
+		}
+	})
 }

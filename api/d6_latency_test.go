@@ -45,6 +45,11 @@ func BenchmarkD6TerminatedRead(b *testing.B) {
 
 	b.Run("status", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, statusGet.Clone(statusGet.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, statusGet.Clone(statusGet.Context()))
@@ -52,6 +57,11 @@ func BenchmarkD6TerminatedRead(b *testing.B) {
 	})
 	b.Run("supply", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, supplyGet.Clone(supplyGet.Context()))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, supplyGet.Clone(supplyGet.Context()))
@@ -76,6 +86,11 @@ func BenchmarkD6ExtraTerminatedRead(b *testing.B) {
 	for name, get := range gets {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, get.Clone(get.Context()))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, get.Clone(get.Context()))

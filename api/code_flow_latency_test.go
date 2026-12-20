@@ -52,6 +52,11 @@ func BenchmarkCodeFlowTerminatedPOST(b *testing.B) {
 	handler := srv.Handler(DefaultV0Sunset)
 
 	b.Run("cfg-summary", func(b *testing.B) {
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeFlowBenchPost("/api/v0/code/flow/cfg-summary"))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			post := codeFlowBenchPost("/api/v0/code/flow/cfg-summary")
@@ -61,6 +66,11 @@ func BenchmarkCodeFlowTerminatedPOST(b *testing.B) {
 	})
 
 	b.Run("taint-path", func(b *testing.B) {
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeFlowBenchPost("/api/v0/code/flow/taint-path"))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			post := codeFlowBenchPost("/api/v0/code/flow/taint-path")
@@ -70,6 +80,11 @@ func BenchmarkCodeFlowTerminatedPOST(b *testing.B) {
 	})
 
 	b.Run("pdg-summary", func(b *testing.B) {
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeFlowBenchPost("/api/v0/code/flow/pdg-summary"))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			post := codeFlowBenchPost("/api/v0/code/flow/pdg-summary")
@@ -79,6 +94,11 @@ func BenchmarkCodeFlowTerminatedPOST(b *testing.B) {
 	})
 
 	b.Run("reaching-def", func(b *testing.B) {
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeFlowBenchPost("/api/v0/code/flow/reaching-def"))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			post := codeFlowBenchPost("/api/v0/code/flow/reaching-def")

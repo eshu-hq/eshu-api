@@ -61,6 +61,11 @@ func BenchmarkW8aTerminatedRead(b *testing.B) {
 	for name, get := range gets {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, get.Clone(get.Context()))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, get.Clone(get.Context()))
@@ -75,6 +80,11 @@ func BenchmarkW8aTerminatedRead(b *testing.B) {
 	} {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, w8aBenchPost(path))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, w8aBenchPost(path))
