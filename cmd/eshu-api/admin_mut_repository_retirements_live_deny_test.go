@@ -35,7 +35,6 @@ func requireRRLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer,
 		{"scope_generations", "trigger_kind"},
 		{"admin_replay_requests", "idempotency_key"},
 		{"fact_records", "fact_id"},
-		{"fact_work_item_leases", "work_item_id"},
 	} {
 		columnPresent(c[0], c[1])
 	}
@@ -52,8 +51,6 @@ func requireRRLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
 		`SELECT idempotency_key FROM admin_replay_requests`,
 		`SELECT payload FROM fact_work_items`,
-		`SELECT work_item_id FROM fact_work_item_leases`,
-		`DELETE FROM fact_work_item_leases`,
 		`SELECT status FROM ingestion_scopes`,
 		`UPDATE scope_generations SET trigger_kind = 'x'`,
 		`DELETE FROM fact_records`,

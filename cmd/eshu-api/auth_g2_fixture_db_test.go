@@ -48,10 +48,10 @@ const authG2FixtureDSNEnv = "ESHU_API_AUTH_G2_PG_DSN"
 // authG2CoreMigrations are the core migrations that create every table
 // the G2 SQL touches, in core's apply order (001 is a foreign-key
 // dependency of 006c and 006g). Every auth wave fixture shares this list,
-// so it also carries the coreserve v0.9.22 identity columns: 499 adds
-// identity_provider_configs.display_label and brand_preset, 500 adds
-// identity_bootstrap_credentials.setup_completed_at, and 500b backfills
-// it from consumed_at.
+// so it also carries the coreserve v0.9.22-v0.9.24 identity columns: 499
+// adds identity_provider_configs.display_label and brand_preset, 500 adds
+// identity_bootstrap_credentials.setup_completed_at, 500b backfills it
+// from consumed_at, and 533 adds stored envelope_present (#12822/#13048).
 var authG2CoreMigrations = []string{
 	"001_ingestion_scopes", "006b_governance_audit_events", "006c_tenant_workspace_grants",
 	"006d_scoped_api_tokens", "006e_identity_subjects", "006f_browser_sessions",
@@ -60,6 +60,7 @@ var authG2CoreMigrations = []string{
 	"061_identity_token_metadata_display_label", "063_identity_github_login",
 	"499_identity_provider_configs_branding", "500_identity_bootstrap_setup_completed_at",
 	"500b_identity_bootstrap_setup_completed_at_backfill",
+	"533_identity_bootstrap_envelope_present",
 }
 
 // authG2SessionGrants is the session role's grant set, derived column by
