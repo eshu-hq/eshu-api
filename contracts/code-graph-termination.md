@@ -48,30 +48,19 @@ traversal.
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   the family authorizer (`authorizeCodeGraphSharedKey`) runs first,
-  then the call crosses the versioned port transport
-  (`forwardToCore` on the native lane) with method, path, query,
-  body, negotiation headers, and credential intact; core bytes come
-  back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeGraphTerminatedMatchesUnconfigured503` across the
-  fragment's documented outcomes (200 found and scoped-empty zero
-  page, 200 paths/empty/truncated-budget, 200
-  complete/partial/unsupported traces, 400
-  validation/selector/disambiguation, 403 grant-denied, 404 endpoint
-  and route not-found, 409 ambiguous selector, 422 scope-too-broad
-  with no partial rows, capability and read-model 501s,
-  fixed-message 500s, backend-unavailable 503, retryable 503 with
-  `Retry-After`, gateway 504) in both negotiated shapes, for all
-  four routes and every driven body shape (repo-scoped, entity-id,
-  cross_repo endpoint selectors, single-repo compare caps, metric
-  types with paging, repo and service caller scopes).
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  then post-P8 the unconfigured terminated lane answers local 503
+  with zero core contact. Agreement with the `/api/` dispatch
+  catch-all is pinned by `TestCodeGraphTerminatedMatchesUnconfigured503`
+  across both negotiated shapes, all four routes, and every driven
+  body shape.
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, 409, 422, or 500 for these classes
+    cookies)
   (`TestCodeGraphWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -88,12 +77,9 @@ traversal.
   code-graph-metrics-adjacent time-series GET or any other route is
   a NO-GO (arbiter Wave-7 ruling).
 - `TestCodeGraphWaveRegisteredNative` (+ slash spellings): shared-key
-  calls file their dispatch on the native lane ahead of the generic
-  proxy, with request bodies forwarded intact across repo-scoped,
-  entity-id, cross_repo, compare-cap, metric-page, and caller-scope
-  shapes. Removing the `registerCodeGraphWave` call returns the
-  routes to the generic relay, which this test pins as RED (relay
-  row, no native row).
+  calls file their dispatch on the native lane (`viaNative`,
+  `local_503` when unconfigured) ahead of the `/api/` dispatch
+  catch-all, with zero core contact.
 - `TestCodeGraphAuthorizerCountersPinned`: one allow judgment on the
   `code_graph` family per terminated call; the deny branch stays
   observable (`TestCodeGraphDenyBranchShapePinned` pins its 403
@@ -102,16 +88,9 @@ traversal.
   cancellation without retry, and a 16-caller parallel probe across
   the four legs (one forward per caller).
 - Latency: `BenchmarkCodeGraphTerminatedRead` (one leg per wave
-  route) vs `BenchmarkCodeGraphOffRead` (POST comparison leg);
-  every leg does one server-side fetch (see
-  `docs/code-graph-latency.md` for the measured run). The relay leg
-  rides `POST /api/v0/impact/change-surface` — the route the suite
-  moved to when the W6 scan lane terminated bundles natively
-  (code-scan wave); change-surface has since terminated natively in
-  the impact lane (Wave-3), so the comparison now runs
-  terminated-vs-terminated — no existing latency leg covers a
-  terminated route of this lane, so no further re-point is owed by
-  this lane.
+  route) vs `BenchmarkCodeGraphOffRead` (POST fail-closed off-path
+  comparison leg); post-P8 both legs answer locally with zero core
+  contact (see `docs/code-graph-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 209 -> 213,
   disclosed absences 35 -> 39.

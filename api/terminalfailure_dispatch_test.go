@@ -93,15 +93,9 @@ func TestTerminalFailureNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestTerminalFailureNative_UnconfiguredAnswersLocal503 pins the native
-// write-through: method, path, query, headers (including the original
-// Authorization header), and body forward to the same core route, and the
-// core's status, headers, and body come back untouched across the pinned
-// outcomes — 200 acknowledged, 200 duplicate, the 400 validation
-// rejections, the core 403, the 404 pair (unclaimed and post-claim with
-// key_consumed), the 409 pair (different-target and in-progress), the 422
-// refusal, and the core 503 (whose absent Retry-After stays absent,
-// proving dest never invents the retry signal).
+// TestTerminalFailureNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestTerminalFailureNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
@@ -159,11 +153,9 @@ func TestTerminalFailureNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	}
 }
 
-// TestTerminalFailureNative_D3ReadsUnconfigured503 pins that the D3 lane
-// moves these reads without changing the forwarding: both query POSTs
-// terminate natively since D3 (api/d3_wave.go, family terminal_failure)
-// with exactly one upstream hit, path intact, on the native lane. The
-// native acknowledge route above is unaffected.
+// TestTerminalFailureNative_D3ReadsUnconfigured503 pins post-P8 unconfigured
+// behavior for the D3 terminated reads: each answers fail-closed
+// local 503 with zero core hits and files native local_503 telemetry.
 func TestTerminalFailureNative_D3ReadsUnconfigured503(t *testing.T) {
 	t.Parallel()
 

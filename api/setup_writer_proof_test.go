@@ -95,13 +95,10 @@ func TestSetupWriter_NilCore503Filed(t *testing.T) {
 	}
 }
 
-// TestSetupWriter_TerminatesOnNativeLane pins that the trio is an
-// explicit family registration ahead of the generic proxy: every
-// trio spelling files its dispatch on the native lane (viaNative)
-// with exactly one upstream hit each. This test is the
-// swap-mutant detector for dispatch: if a family registration is
-// removed, the leg falls back to the relay and files relay instead
-// of native, and this test goes RED.
+// TestSetupWriter_TerminatesOnNativeLane pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestSetupWriter_TerminatesOnNativeLane(t *testing.T) {
 	t.Parallel()
 
@@ -141,15 +138,10 @@ func TestSetupWriter_TerminatesOnNativeLane(t *testing.T) {
 	}
 }
 
-// TestSetupWriter_MatchesUnconfigured503 pins that the writer trio
-// relays core bytes exactly like the generic proxy: same status,
-// same body, same relayed headers — across the pinned outcome matrix
-// in both negotiated shapes. The stub answers the pinned wire
-// strings where core owns the text, and opaque bytes where the relay
-// (not the text) is what this test pins. The caller credential is
-// the shared key on both legs: dest never injects it on this family
-// (see TestSetupNative_NoSharedKeyInjection), so both legs forward
-// it verbatim and the differential isolates the forward path.
+// TestSetupWriter_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestSetupWriter_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

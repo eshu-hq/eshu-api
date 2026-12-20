@@ -80,14 +80,14 @@ fetch.
 - Public-registration exactness: `TestOIDCTermGroup_PublicExactnessRED`
   (10 non-carved spellings keyless 401, zero hits),
   `TestOIDCTermGroup_KeyedExactIsNative` (keyed exact paths file
-  `via="native"`), `TestOIDCTermGroup_KeyedTwinUnconfigured503` (keyed twins
-  relay core bytes for the spelled path, never synthesized),
+  `via="native"`), `TestOIDCTermGroup_KeyedTwinUnconfigured503` (keyed
+  twins answer local unconfigured 503 with zero core hits, never
+  synthesized),
   `TestOIDCTermGroup_V1AliasTerminates` (both v1 spellings
   terminate).
-- Byte parity terminated-vs-relay for the full D9 outcome matrix
-  (start 302 incl. duplicate, callback 201/303 with cookies,
-  unconfigured 503, validation 400, callback 401, denied 403, core
-  500, core 503 retryable/permanent) in both negotiated shapes:
+- Agreement between the terminated lane and `/api/` dispatch catch-all
+  on the local unconfigured 503 across the D9 outcome matrix in both
+  negotiated shapes:
   `TestOIDCTerm_MatchesUnconfigured503` (status, body, Location,
   Retry-After, Content-Type, Set-Cookie per key in order).
 - Redirect proof: `TestOIDCTerm_RedirectUnfollowed` (302 relays its

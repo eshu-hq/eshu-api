@@ -97,15 +97,9 @@ func TestRetireUnclaimedNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestRetireUnclaimedNative_UnconfiguredAnswersLocal503 pins the native
-// write-through: method, path, query, headers (including the original
-// Authorization header), and body forward to the same core route, and
-// the core's status, headers, and body come back untouched across the
-// pinned outcomes — 200 with the count/items wire shape in work_item_id
-// order, the 400 validation rejection, the 404 unknown-instance and
-// 409 still-configured refusals naming the pair, the core 403, the 500
-// fixed failure message, and the core 503 (whose Retry-After relays,
-// proving dest never invents or strips the core's retry signal).
+// TestRetireUnclaimedNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestRetireUnclaimedNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

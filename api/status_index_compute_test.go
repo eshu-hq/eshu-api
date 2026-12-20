@@ -26,9 +26,10 @@ import (
 // indexTargets is both #288 spellings the D6 wave carries.
 var indexTargets = []string{"/api/v0/status/index", "/api/v0/index-status"}
 
-// TestStatusIndexOffRollbackAnswersLocal503 pins the OFF lane
-// (the untouched D6 forward) and the OFF rollback after ON, on
-// both spellings.
+// TestStatusIndexOffRollbackAnswersLocal503 pins the OFF lane and rollback:
+// flag OFF answers fail-closed local 503 with zero core hits and an
+// untouched local handler, ON answers locally with zero core hits,
+// and flipping OFF restores the same local 503.
 func TestStatusIndexOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

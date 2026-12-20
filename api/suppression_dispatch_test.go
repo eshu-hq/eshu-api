@@ -84,10 +84,9 @@ func TestSuppressionPilot_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestSuppressionPilot_UnconfiguredAnswersLocal503 pins the pilot
-// write-through: method, path, query, body, and the original
-// Authorization header cross to the core, and the core's status,
-// headers, and body come back untouched across 201/200/400/403/503.
+// TestSuppressionPilot_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestSuppressionPilot_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

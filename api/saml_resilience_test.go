@@ -192,12 +192,10 @@ func TestSAMLTerm_DisabledProviderDenyShape(t *testing.T) {
 	}
 }
 
-// TestSAMLTerm_UnknownProviderUnconfigured503 pins the wildcard
-// mux-collision contract for unknown provider IDs: the wildcard
-// segment matches any single segment — including one core never
-// configured — so dest forwards opaquely (upstream sees the unknown
-// ID untouched) and relays core's 404 verbatim instead of inventing
-// a dest-side refusal.
+// TestSAMLTerm_UnknownProviderUnconfigured503 pins the wildcard route
+// behavior for unknown provider IDs post-P8: matching single-segment
+// provider paths answer fail-closed local 503 (reason unconfigured)
+// with zero core hits when unconfigured.
 func TestSAMLTerm_UnknownProviderUnconfigured503(t *testing.T) {
 	t.Parallel()
 
@@ -243,11 +241,10 @@ func TestSAMLTerm_UnknownProviderUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestSAMLTerm_SiblingPathsFailClosed401 pins the other half of the
-// wildcard mux-collision contract: multi-segment provider spellings
-// and deeper subtrees under a carved path match no wildcard route, so
-// they fall through to the keyed generic relay and keep the standing
-// 401 for credential-less callers with zero core contact.
+// TestSAMLTerm_SiblingPathsFailClosed401 pins the wildcard boundary:
+// multi-segment provider spellings and deeper subtrees under a carved
+// path match no wildcard route, keeping the standing local 401 for
+// credential-less callers with zero core contact.
 func TestSAMLTerm_SiblingPathsFailClosed401(t *testing.T) {
 	t.Parallel()
 

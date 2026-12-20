@@ -110,15 +110,11 @@ func TestCodeCypherDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestCodeCypherWaveUnresolvableIdentitiesFailClosed401 pins the
-// gated forward-model never-invent rule for the wave — and the W6d
-// shared-key-only grant-class gate with it. Each W6d route carrying
-// a credential class dest cannot resolve (a scoped token, an OIDC
-// bearer, a browser session cookie) must relay explicitly to the
-// core — the core judges (a scoped or session caller on these
-// routes is refused there, before any handler runs), core bytes come
-// back untouched — and dest must never answer a dest-invented 401,
-// 403, 404, 409, 422, or 500.
+// TestCodeCypherWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
 func TestCodeCypherWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 

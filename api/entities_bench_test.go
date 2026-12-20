@@ -137,9 +137,9 @@ func doEntitiesBenchRequest(h http.Handler, tc entitiesBenchCase) *httptest.Resp
 }
 
 // TestEntitiesBenchDrivesLocalVsOff proves the benchmark harness's
-// flag-ON leg drives serveEntitiesLocal (0 core hits) and its flag-OFF
-// leg drives serveEntityTerminated (>0 core hits) with byte-identical
-// 200 JSON responses on every benchmarked #220 and #408 case.
+// flag-ON leg drives serveEntitiesLocal (200 JSON, 0 core hits) and
+// its flag-OFF leg drives serveEntityTerminated (local 503 unconfigured,
+// 0 core hits) on every benchmarked #220 and #408 case.
 func TestEntitiesBenchDrivesLocalVsOff(t *testing.T) {
 	t.Parallel()
 	offHandler, onHandler, coreHits := newEntitiesBenchPair(t)

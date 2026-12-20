@@ -90,10 +90,10 @@ func TestDocumentationProofPositiveControl(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 }
 
-// TestDocumentationFlagOnAuthMatrixFailClosed401 pins, per flipped route,
-// that flag ON does not move the gate: non-key Bearers and session
-// cookies relay, junk cookies and credential-less calls keep the
-// standing 401 with zero core contact, and the library is never asked.
+// TestDocumentationFlagOnAuthMatrixFailClosed401 pins the auth matrix under
+// flag ON: foreign credentials (non-key Bearers, session cookies),
+// junk cookies, and credential-less callers all answer local 401 with
+// zero core contact and zero library calls.
 func TestDocumentationFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 

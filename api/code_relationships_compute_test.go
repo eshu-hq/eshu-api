@@ -251,10 +251,10 @@ func TestCodeRelationshipsOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeRelationshipsOffRollbackAnswersLocal503 pins the OFF
-// lane and the exact rollback: flag off relays core bytes, ON
-// answers locally, off again restores the same bytes. The story
-// sibling relays in every flag position (it is #391's lane).
+// TestCodeRelationshipsOffRollbackAnswersLocal503 pins the OFF lane
+// and rollback: flag OFF answers local 503 with zero core hits, ON
+// answers locally, and flipping OFF restores local 503. The story
+// sibling stays local 503 in every flag position (#391's lane).
 func TestCodeRelationshipsOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

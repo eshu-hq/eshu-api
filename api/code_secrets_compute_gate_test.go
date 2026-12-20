@@ -182,9 +182,9 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 }
 
 // TestCodeSecretsForeignCredentialWithoutUnifiedAuthAnswers401 pins the
-// explicit-relay fail-closed leg: a foreign credential class with
-// no core origin configured answers the dest local 503 (never a
-// forward, never an invented core failure).
+// post-P8 fail-closed gate: a foreign credential class without unified
+// auth answers local 401 (reason authentication_required) with zero
+// core contact.
 func TestCodeSecretsForeignCredentialWithoutUnifiedAuthAnswers401(t *testing.T) {
 	t.Parallel()
 

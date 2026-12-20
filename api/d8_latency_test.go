@@ -168,12 +168,9 @@ func BenchmarkD8OffWrite(b *testing.B) {
 	})
 }
 
-// BenchmarkD8OffRead measures the explicit relay path for the read
-// shape: GET /api/v0/dependencies rides foreign-bearer explicit relay
-// on its wave-mounted route (dependencies has since terminated
-// natively in W8b-narrow, so the shared-key shape would run
-// terminated-vs-terminated). Both legs do exactly one server-side
-// fetch, so the 1.50 bound stays a real pathology check.
+// BenchmarkD8OffRead measures the post-P8 fail-closed local-401
+// off-path baseline (foreign bearer, zero core contact) used as the
+// latency reference for this lane.
 func BenchmarkD8OffRead(b *testing.B) {
 	_, srv := d8BenchServer(b, `{"dependencies":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)

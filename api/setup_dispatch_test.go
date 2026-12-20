@@ -195,13 +195,10 @@ func TestSetupNative_NoSharedKeyInjection(t *testing.T) {
 	}
 }
 
-// setupRelayCases covers the pinned core answers the carve-out must
-// relay byte-for-byte: the wizard results, the indistinguishable
-// 401, the sealed 410s, and the MFA answer that carries the session
-// cookie plus the one-time recovery codes. Header values the core
-// sets (including Set-Cookie) relay with the body. The setup-state
-// GET is covered separately: it terminates via the SetupNeeded port
-// (see setup_terminate_test.go).
+// TestSetupNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// behavior across the setup wizard POST cases in both negotiated
+// shapes: each answers fail-closed local 503 (reason unconfigured) with
+// zero core hits.
 func TestSetupNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

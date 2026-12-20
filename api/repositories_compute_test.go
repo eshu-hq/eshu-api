@@ -187,14 +187,11 @@ func TestRepositoriesComputeFlagParses(t *testing.T) {
 	}
 }
 
-// TestRepositoriesVehicleFlagOnServesFlippedAndOtherFamiliesLocal503 pins the
-// L5 seam state: with the flag ON, a ready library attached, and
-// both stores ready, the ten flipped routes answer the library
-// with zero core contact — exact spelling, trailing-slash twin,
-// and the d4SlashSkip twins riding the flipped list subtree —
-// while every other D4 row still forwards to core. The matrix is
-// the ON half of the OFF==ON routing guarantee for the rows no
-// leaf flipped.
+// TestRepositoriesVehicleFlagOnServesFlippedAndOtherFamiliesLocal503
+// pins the L5 seam state: with the flag ON, a ready library attached,
+// and both stores ready, the ten flipped routes serve locally with
+// zero core contact while unflipped D4 rows answer local 503 with
+// zero core hits.
 func TestRepositoriesVehicleFlagOnServesFlippedAndOtherFamiliesLocal503(t *testing.T) {
 	t.Parallel()
 

@@ -35,9 +35,10 @@ func statusGraphServer(t testing.TB, library http.Handler, storeReady bool, grap
 	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
-// TestStatusHostedReadinessOffRollbackAnswersLocal503 pins the
-// OFF lane (the untouched W8a forward) and the OFF rollback after
-// ON.
+// TestStatusHostedReadinessOffRollbackAnswersLocal503 pins the OFF lane and rollback:
+// flag OFF answers fail-closed local 503 with zero core hits and an
+// untouched local handler, ON answers locally with zero core hits,
+// and flipping OFF restores the same local 503.
 func TestStatusHostedReadinessOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

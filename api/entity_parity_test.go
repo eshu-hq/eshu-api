@@ -94,11 +94,9 @@ func TestEntityByteParity(t *testing.T) {
 	}
 }
 
-// TestEntityScopedEmptyGrantFailClosed401 pins the scoped-empty-grant leg of
-// the parity corpus: a scoped bearer outside the grant never
-// terminates — it relays explicitly on the relay lane and the core
-// refusal packet (scoped 404) crosses byte-identical, in both
-// negotiated shapes, for every wave leg.
+// TestEntityScopedEmptyGrantFailClosed401 pins the post-P8 fail-closed gate
+// for a scoped bearer across both negotiated shapes: every wave leg
+// answers local 401 with zero core hits and nil relay dispatches.
 func TestEntityScopedEmptyGrantFailClosed401(t *testing.T) {
 	t.Parallel()
 
@@ -160,11 +158,10 @@ func waveEntryFor(t *testing.T, key string) entityRoute {
 	return entityRoute{}
 }
 
-// TestEntityContextForeignBearerFailClosed401 pins the gated posture
-// for foreign credential classes (D4 story-leg precedent): a scoped
-// Foreign bearer on the entity context leg meets the gate, not the
-// key-gate 401: the leg is gated, so an unresolvable credential class
-// relays explicitly on the relay lane with core bytes untouched.
+// TestEntityContextForeignBearerFailClosed401 pins the post-P8 gate
+// posture for foreign credential classes on the entity context leg:
+// a non-key bearer answers fail-closed local 401 with zero core hits
+// and nil relay dispatches in both negotiated shapes.
 func TestEntityContextForeignBearerFailClosed401(t *testing.T) {
 	t.Parallel()
 

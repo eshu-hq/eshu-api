@@ -263,12 +263,10 @@ func TestRepositoriesL5ClientCancelParity(t *testing.T) {
 	}
 }
 
-// TestRepositoriesL5ForeignCredentialEquality pins the denial leg on
-// the flipped context route: a foreign-class caller relays in
-// both flag states, so ON and OFF answers are core's bytes
-// identically, and junk/credential-less callers take the
-// standing dest 401 in both states, with the library never
-// touched by the gate.
+// TestRepositoriesL5ForeignCredentialEquality pins that foreign credential
+// classes (non-key Bearers, session cookies) fail closed identically
+// with local 401 on both flag-ON and flag-OFF legs, with zero core
+// contact and zero library calls.
 func TestRepositoriesL5ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 

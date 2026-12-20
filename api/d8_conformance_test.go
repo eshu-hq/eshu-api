@@ -108,20 +108,10 @@ func TestD8GatedAndPublicSplit(t *testing.T) {
 	}
 }
 
-// TestD8Native_RegisteredOnNativeLane pins the registration this lane
-// exists for: the 22 D8 routes cross explicit native routes ahead of
-// the generic relay, so the dispatch signal files via="native" under
-// each route's family. A route that fell through to the generic proxy
-// would file via="relay" instead, and this test would fail:
-// byte-identity between the lanes is the point, so only the dispatch
-// signal can tell them apart.
-//
-// Family note: the invitations create POST and the invitations-accept
-// carve-out file under the pre-existing admin_identity telemetry
-// prefix (longest-prefix match on /auth/local/invitations); every other
-// LocalIdentity route files local_identity. The contract discloses the
-// split: telemetry family is the closed metrics label, not the
-// admission family.
+// TestD8Native_RegisteredOnNativeLane pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestD8Native_RegisteredOnNativeLane(t *testing.T) {
 	t.Parallel()
 
@@ -232,13 +222,10 @@ func d8ParityPayload(method, path string) string {
 	}
 }
 
-// TestD8Native_MatchesUnconfigured503 pins that the tier-C clone
-// relays core bytes exactly like the legacy generic proxy it replaces:
-// same status, same headers (modulo per-hop framing), same body —
-// across the pinned outcome matrix in both negotiated shapes. The
-// legacy lane is replayed by mounting the generic dispatch for the
-// same path in a test mux, so the comparison is native-vs-relay on the
-// same binary and stub core, not a copy of the implementation.
+// TestD8Native_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestD8Native_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

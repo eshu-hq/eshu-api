@@ -18,10 +18,11 @@ import (
 // dest-invented 401, 403, 404, or 500. Junk cookies stay dest-401 with
 // zero core contact.
 
-// TestD6WaveUnresolvableIdentitiesFailClosed401 pins the
-// never-invent rule for the whole wave: every D6 route carrying a
-// foreign credential class relays explicitly on the relay lane with
-// core bytes untouched.
+// TestD6WaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
 func TestD6WaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 

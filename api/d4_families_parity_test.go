@@ -49,13 +49,10 @@ var d4ParityRoutes = []struct {
 	{http.MethodPost, "/api/v0/query-playbooks/resolve", `{"playbook_id":"p1"}`},
 }
 
-// TestD4TerminatedMatchesUnconfigured503 pins that the terminated
-// reader relays core bytes exactly like the generic proxy: same
-// status, same headers (modulo per-hop framing), same body — across
-// the pinned outcome matrix in both negotiated shapes. The matrix runs
-// every gated wave family; the stub answers the pinned wire strings
-// where core owns the text, and opaque bytes where the relay (not the
-// text) is what this test pins.
+// TestD4TerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestD4TerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
@@ -133,10 +130,9 @@ func TestD4TerminatedMatchesUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestD4Terminated_UnconfiguredAnswersLocal503 pins the single-fetch rule: one
-// terminated call crosses to the core exactly once (no retry), with
-// the caller's method, path, query, body, negotiation headers, and
-// credential intact, and core bytes come back unmodified.
+// TestD4Terminated_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestD4Terminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

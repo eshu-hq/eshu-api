@@ -128,11 +128,10 @@ var d6ConcretePaths = map[string]string{
 	"GET /api/v0/supply-chain/vulnerability-scanner/contract":            "/api/v0/supply-chain/vulnerability-scanner/contract",
 }
 
-// TestD6WaveRoutesRegisteredNative pins that every wave route is an
-// explicit registration ahead of the generic proxy: a shared-key call
-// must file its dispatch on the native lane (viaNative), not the relay
-// lane. Until the lane lands, every call crosses the generic relay and
-// this test is RED.
+// TestD6WaveRoutesRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestD6WaveRoutesRegisteredNative(t *testing.T) {
 	t.Parallel()
 

@@ -72,11 +72,10 @@ func compareAuthedPost(accept string) *http.Request {
 	return req
 }
 
-// TestCompareWaveRegisteredNative pins that the wave route is an explicit
-// registration ahead of the generic proxy: a shared-key call must
-// file its dispatch on the native lane (viaNative), not the relay
-// lane. Until the lane lands, the call crosses the generic relay and
-// this test is RED.
+// TestCompareWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestCompareWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
@@ -140,18 +139,10 @@ func TestCompareSlashSpellingTerminatesNatively(t *testing.T) {
 	}
 }
 
-// TestCompareTerminatedMatchesUnconfigured503 pins that the
-// terminated Compare reader relays core bytes exactly like the
-// generic proxy: same status, same headers (modulo per-hop framing),
-// same body — across the pinned outcome matrix in both negotiated
-// shapes — and forwards method, path, query, and the request body
-// intact. This guards the dest-owned response mapping
-// (forwardToCore on the native lane) against future divergence from
-// the relay contract it mirrors. The matrix covers the fragment's
-// documented outcomes: the retryable 503 with Retry-After (this
-// route has no configuration 503, so every 503 carries it), the
-// 504 graph-deadline read, the fixed-message 500, and the standard
-// 400/403/404 denials.
+// TestCompareTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestCompareTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

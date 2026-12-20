@@ -33,13 +33,10 @@ var freshnessParityRoutes = []string{
 	"/api/v0/freshness/services/changed-since?service_id=svc_1&since_generation_id=gen_9&scope_id=scope_1&sample_limit=10",
 }
 
-// TestFreshnessTerminatedMatchesUnconfigured503 pins that the
-// terminated reader relays core bytes exactly like the generic proxy:
-// same status, same headers (modulo per-hop framing), same body —
-// across the pinned outcome matrix in both negotiated shapes. The
-// matrix runs every wave route; the stub answers the pinned wire
-// strings where core owns the text, and opaque bytes where the relay
-// (not the text) is what this test pins.
+// TestFreshnessTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestFreshnessTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
@@ -119,11 +116,9 @@ func TestFreshnessTerminatedMatchesUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestFreshnessFilterQueriesUnconfigured503 pins that the pin's filter
-// queries cross the native lane untouched: the scope/repository
-// selectors, the since references, and the sample_limit cap are
-// core-judged, never dest-parsed, so the native lane must forward
-// them byte-identical.
+// TestFreshnessFilterQueriesUnconfigured503 pins post-P8 unconfigured
+// behavior for the freshness routes carrying filter query parameters:
+// each request answers fail-closed local 503 with zero core contact.
 func TestFreshnessFilterQueriesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

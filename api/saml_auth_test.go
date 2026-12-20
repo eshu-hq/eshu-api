@@ -122,10 +122,10 @@ func TestSAMLTermGroup_KeyedExactIsNative(t *testing.T) {
 	}
 }
 
-// TestSAMLTermGroup_KeyedTwinUnconfigured503 pins that the trailing-slash
-// twins of the terminated paths stay relayed for keyed callers: the
-// twin answers core's bytes for the spelled path (never synthesized)
-// with the relay dispatch signal, exactly like before the lane.
+// TestSAMLTermGroup_KeyedTwinUnconfigured503 pins the trailing-slash twin
+// boundary post-P8: keyed trailing-slash twins are not synthesized
+// and answer fail-closed local 503 (reason unconfigured) with zero
+// core hits.
 func TestSAMLTermGroup_KeyedTwinUnconfigured503(t *testing.T) {
 	t.Parallel()
 

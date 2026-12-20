@@ -73,16 +73,18 @@ or DB handle — only prose mentions of core-side store outages).
   (admin GET/PATCH keyless 401, zero hits),
   `TestSigninpolicyGroup_PublicExactnessRED` (13 non-carved spellings
   keyless 401 with the bare Bearer challenge, zero hits),
-  `TestSigninpolicyGroup_TwinsFailClosed401`,
+  `TestSigninpolicyGroup_TwinsFailClosed401` (keyless twins keep local
+  401 with zero core hits),
   `TestProviders_KeyedTwinUnconfigured503NotSynthesizes`,
-  `TestSigninpolicyGroup_SignInPolicyKeyedTwinUnconfigured503` (keyed twins
-  relay core bytes/headers, never synthesis).
+  `TestSigninpolicyGroup_SignInPolicyKeyedTwinUnconfigured503` (keyed
+  twins answer local unconfigured 503 with zero core hits, never
+  synthesis).
 - Byte/shape parity plain+envelope vs core for enabled/disabled/
   no-provider states: `TestPublicSignInPolicy_SynthesizesRequireSSO`,
   `TestProviders_SynthesizesPosture` (both `Accept` shapes each),
   `TestSigninpolicyGroup_SynthesizedKeysAreExact` (exact key sets, no
   tenant echo, no credential leak).
-- D10 lessons: Accept forwarded on every fetch
+- Unconfigured fail-closed 503 with zero core hits
   (`TestPublicSignInPolicy_UnconfiguredAnswersLocal503`,
   `TestProviders_UnconfiguredAnswersLocal503`);
   no stale ServeShapes gap (no new benchmark legs added — the

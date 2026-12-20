@@ -80,11 +80,10 @@ func codeFlowAuthedPost(path, accept string) *http.Request {
 	return req
 }
 
-// TestCodeFlowWaveRegisteredNative pins that the wave routes are explicit
-// registrations ahead of the generic proxy: a shared-key call must
-// file its dispatch on the native lane (viaNative), not the relay
-// lane. Until the lane lands, the calls cross the generic relay and
-// this test is RED.
+// TestCodeFlowWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestCodeFlowWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
@@ -157,16 +156,10 @@ func TestCodeFlowSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestCodeFlowTerminatedMatchesUnconfigured503 pins byte parity
-// between the terminated wave lane and the generic relay for every
-// terminated route: status, headers, and body cross identically in
-// both negotiated shapes. The stub core answers each documented
-// Code-flow outcome (200 bounded evidence, 400 repo-required and
-// malformed, core 403 grant-denied, 501 unsupported profile, fixed
-// 500 store-read failure, 503 store unavailable, graph-deadline 504,
-// retryable 503 with Retry-After, unfollowed redirect), so the lane
-// proves parity on the error body/code/message surface the arbiter
-// bar names without inventing any handler behavior dest-side.
+// TestCodeFlowTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestCodeFlowTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

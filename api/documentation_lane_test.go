@@ -191,12 +191,11 @@ func TestServeD4TerminatedIgnoresDocumentationPatterns(t *testing.T) {
 	}
 }
 
-// TestDocumentationSwitchLeavesOtherD4FamiliesUnconfigured503 pins that the
-// documentation case of d4FamilyTerminal reaches no other D4 entry:
-// with the documentation flag ON and a ready library, a shared-key
-// call to every non-documentation D4 route — the repositories routes
-// whose flag-OFF branch is serveD4Terminated included — still forwards
-// to core exactly once and never touches the library.
+// TestDocumentationSwitchLeavesOtherD4FamiliesUnconfigured503 pins that
+// the documentation case of d4FamilyTerminal reaches no other D4 entry:
+// with the documentation flag ON and a ready library, shared-key calls
+// to non-documentation D4 routes stay on serveD4Terminated (local 503
+// with zero core hits) and never touch the documentation library.
 func TestDocumentationSwitchLeavesOtherD4FamiliesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
@@ -232,10 +231,10 @@ func TestDocumentationSwitchLeavesOtherD4FamiliesUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestDocumentationFlagOffAnswersLocal503 is the flag-OFF control:
-// a ready library attached and the documentation flag off (every other
-// findings flag on), every route's shared-key call forwards to core exactly once with its path
-// and query, and the library is never touched.
+// TestDocumentationFlagOffAnswersLocal503 is the flag-OFF control: with
+// a ready library attached and the documentation flag off, every
+// route's shared-key call answers fail-closed local 503 with zero core
+// hits and never touches the library.
 func TestDocumentationFlagOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

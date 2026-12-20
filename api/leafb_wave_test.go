@@ -90,9 +90,9 @@ func TestLeafBWaveTerminalDefaultsToTerminated(t *testing.T) {
 	}
 }
 
-// TestLeafBWaveTerminalAnswersLocal503 exercises the handler
-// returned by leafbWaveTerminal for every gated leafbWave entry,
-// verifying exact core-forward bytes, upstream hit, and native-lane
+// TestLeafBWaveTerminalAnswersLocal503 exercises the handler returned
+// by leafbWaveTerminal for every gated leafbWave entry, verifying
+// fail-closed local 503, zero core hits, and native-lane local_503
 // telemetry.
 func TestLeafBWaveTerminalAnswersLocal503(t *testing.T) {
 	t.Parallel()

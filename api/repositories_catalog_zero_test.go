@@ -320,10 +320,10 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 	})
 }
 
-// TestRepositoriesCatalogFlagOnAuthMatrixFailClosed401 pins foreign
-// credential relay (non-key Bearer, session cookie) and local 401
-// (unauth, junk cookie, empty Bearer, empty server key) with zero
-// library contact.
+// TestRepositoriesCatalogFlagOnAuthMatrixFailClosed401 pins the auth matrix under
+// flag ON: foreign credentials (non-key Bearers, session cookies),
+// junk cookies, and credential-less callers all answer local 401 with
+// zero core contact and zero library calls.
 func TestRepositoriesCatalogFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 

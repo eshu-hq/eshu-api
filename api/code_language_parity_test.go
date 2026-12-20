@@ -63,11 +63,10 @@ func codeLanguageOutcomes() []codeLanguageParityOutcome {
 	}
 }
 
-// TestCodeLanguageTerminatedMatchesUnconfigured503 pins byte parity
-// between the terminated wave lane and the generic relay for the
-// terminated route: status, headers, and body cross identically in
-// both negotiated shapes, for the route and every driven body shape
-// (graph-backed and content-only lookups).
+// TestCodeLanguageTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestCodeLanguageTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

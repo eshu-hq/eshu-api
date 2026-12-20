@@ -81,14 +81,10 @@ var g2ConcretePaths = map[string]string{
 	"GET /api/v0/repository/manifest-dependencies":        "/api/v0/repository/manifest-dependencies",
 }
 
-// TestG2WaveRoutesRegisteredNative pins that every wave route is an
-// explicit registration ahead of the generic proxy: a shared-key
-// call must file its dispatch on the native lane (viaNative), not
-// the relay lane. This test is the swap-mutant detector for
-// dispatch: if the registration (or the terminated handler behind
-// it) is swapped back to the generic dispatch, every leg files
-// relay and this test goes RED. Until the lane lands, every call
-// crosses the generic byte-relay and this test is RED.
+// TestG2WaveRoutesRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestG2WaveRoutesRegisteredNative(t *testing.T) {
 	t.Parallel()
 

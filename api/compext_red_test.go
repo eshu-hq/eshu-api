@@ -37,9 +37,10 @@ func compextAuthedReq(method, path, body string) *http.Request {
 	return req
 }
 
-// TestCompextWaveRegisteredNative pins native termination for both
-// Wave-1b legs: a shared-key call reaches the stub core on the
-// native lane with the wave path intact.
+// TestCompextWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestCompextWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 

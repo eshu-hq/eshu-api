@@ -39,13 +39,10 @@ import (
 // IaC scope.
 const iacDeadPayload = `{"repo_ids":["repository:r1"],"limit":100}`
 
-// TestIaCDead_RegisteredNative pins that the dead leg is an explicit
-// registration ahead of the generic proxy: a shared-key POST must file
-// its dispatch on the native lane (viaNative), not the relay lane,
-// with method, path, credential, correlation, and body forwarded
-// intact. This test is the swap-mutant detector for dispatch: if the
-// registration is removed, the call crosses the generic byte-relay and
-// files relay, and this test goes RED.
+// TestIaCDead_RegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestIaCDead_RegisteredNative(t *testing.T) {
 	t.Parallel()
 
@@ -152,16 +149,9 @@ func TestIaCDead_UnconfiguredOriginFailsClosed(t *testing.T) {
 	}
 }
 
-// TestIaCDead_UnconfiguredAnswersLocal503 pins the termination parity: the
-// core's status, headers, and body cross the native dead route
-// unmodified — the materialized truth page with repo_name enriched,
-// the same page with repo_name silently absent (the ListRepositories
-// enrichment read errored core-side), the derived content_scope page,
-// the 400 missing-scope body, the 400 selector not-found and ambiguous
-// bodies, the scoped-grant 403 (dest adds no gate; the core judges),
-// each route-fixed 500 message in its exact core bytes, and the
-// retryable 503 keeping the core's Retry-After — with exactly one
-// forward attempt per caller.
+// TestIaCDead_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestIaCDead_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

@@ -95,12 +95,10 @@ func relationshipStoryOutcomes() []relationshipParityOutcome {
 	}
 }
 
-// TestRelationshipTerminatedMatchesUnconfigured503 pins byte parity
-// between the terminated wave lane and the generic relay for both
-// terminated routes: status, headers, and body cross identically in
-// both negotiated shapes, for every route and every driven body shape
-// (direct, name-fallback, transitive CALLS, scoped grant reads,
-// class_hierarchy, overrides, repo-scoped overrides).
+// TestRelationshipTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestRelationshipTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

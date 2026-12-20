@@ -110,10 +110,9 @@ func TestContentSearchReadGate_EmptyKey401(t *testing.T) {
 	}
 }
 
-// TestContentSearchForeignCredential_Local401 pins that the explicit
-// relay leg fails closed too: a foreign-class caller with no core
-// origin configured answers the permanent local 503, never a
-// dest-invented credential error.
+// TestContentSearchForeignCredential_Local401 pins the post-P8 fail-closed gate:
+// an unresolvable foreign credential class answers local 401 with no
+// Retry-After header and zero core contact.
 func TestContentSearchForeignCredential_Local401(t *testing.T) {
 	t.Parallel()
 

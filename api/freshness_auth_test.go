@@ -114,10 +114,11 @@ func TestFreshnessDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestFreshnessWaveUnresolvableIdentitiesFailClosed401 pins the
-// never-invent rule for the whole wave: every Wave-1 route carrying a
-// foreign credential class relays explicitly on the relay lane with
-// core bytes untouched.
+// TestFreshnessWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
 func TestFreshnessWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 

@@ -146,9 +146,10 @@ func TestSecretsIAMSummaryFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMSummaryFlagOffAnswersLocal503 is the flag-OFF control: both
-// stores ready and the flag off, the summary forwards exactly once with
-// the caller's path and query, and the library is never touched.
+// TestSecretsIAMSummaryFlagOffAnswersLocal503 is the flag-OFF control:
+// with both stores ready and the flag off, the summary answers
+// fail-closed local 503 with zero core hits and never touches the
+// library.
 func TestSecretsIAMSummaryFlagOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

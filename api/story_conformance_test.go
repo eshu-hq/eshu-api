@@ -50,12 +50,10 @@ func TestStoryWaveFrozen(t *testing.T) {
 // drive (wildcard resolved to a fixed test value).
 const storyConcretePath = "/api/v0/repositories/repo_1/story"
 
-// TestStoryWaveRegisteredNative pins that the story leg is an explicit
-// registration ahead of the generic proxy: a shared-key call must
-// file its dispatch on the native lane (viaNative), not the relay
-// lane — superseding the carried D4 relay leg
-// (TestD4StoryRelayLegOnGenericProxy, retired with this lane). Until
-// the lane lands, the call relays and this test is RED.
+// TestStoryWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestStoryWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 

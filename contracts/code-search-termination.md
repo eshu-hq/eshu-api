@@ -31,26 +31,19 @@ core judges them on the forwarded call.
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   the family authorizer (`authorizeCodeSearchSharedKey`) runs first,
-  then the call crosses the versioned port transport
-  (`forwardToCore` on the native lane) with method, path, query,
-  body, negotiation headers, and credential intact; core bytes come
-  back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeSearchTerminatedMatchesUnconfigured503` across the
-  fragment's documented outcomes (200 found and empty, 400
-  validation/malformed, 403 grant-denied, fixed-message 500,
-  store-unavailable 503, graph-deadline 504, retryable 503 with
-  `Retry-After`, unfollowed redirect) in both negotiated shapes, for
-  both routes and every driven body shape (graph, global-index,
-  language/exact candidate, and fallback shapes; symbol-aware and
-  plain-name fallback shapes).
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  then post-P8 the unconfigured terminated lane answers local 503
+  with zero core contact. Agreement with the `/api/` dispatch
+  catch-all is pinned by
+  `TestCodeSearchTerminatedMatchesUnconfigured503` across both
+  negotiated shapes, both routes, and every driven body shape.
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, or 500 for these classes
+    cookies)
   (`TestCodeSearchWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -66,11 +59,9 @@ core judges them on the forwarded call.
   flow reads only. Consuming this pin for content routes or any other
   `/code/*` route is a NO-GO (arbiter W4 ruling).
 - `TestCodeSearchWaveRegisteredNative` (+ slash spellings): shared-key
-  calls file their dispatch on the native lane ahead of the generic
-  proxy, with request bodies forwarded intact across graph,
-  global-index, candidate, fallback, and symbol shapes. Removing the
-  `registerCodeSearchWave` call returns the routes to the generic
-  relay, which this test pins as RED (relay row, no native row).
+  calls file their dispatch on the native lane (`viaNative`,
+  `local_503` when unconfigured) ahead of the `/api/` dispatch
+  catch-all, with zero core contact.
 - `TestCodeSearchAuthorizerCountersPinned`: one allow judgment on
   the `code_search` family per terminated call; the deny branch stays
   observable (`TestCodeSearchDenyBranchShapePinned` pins its 403
@@ -79,16 +70,9 @@ core judges them on the forwarded call.
   cancellation without retry, and a 16-caller parallel probe (one
   forward per caller).
 - Latency: `BenchmarkCodeSearchTerminatedPOST` vs
-  `BenchmarkCodeSearchOffPOST` bound the gate + authorizer
-  overhead; both legs do one server-side fetch (see
-  `docs/code-search-latency.md` for the measured run). The relay
-  comparison leg rides `POST /api/v0/impact/change-surface` — the
-  route the suite moved to when the W6 scan lane terminated bundles
-  natively (code-scan wave); change-surface has since terminated
-  natively in the impact lane (Wave-3), so the comparison now runs
-  terminated-vs-terminated — no existing latency leg uses either
-  terminated route of this lane as a relay leg, so no further re-point
-  is owed by this lane.
+  `BenchmarkCodeSearchOffPOST` bound the gate + authorizer overhead;
+  post-P8 both legs answer locally with zero core contact (see
+  `docs/code-search-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 201 -> 203,
   disclosed absences 31 -> 33.

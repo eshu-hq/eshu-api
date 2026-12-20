@@ -141,10 +141,10 @@ func TestSupplyChainScannerParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestSupplyChainScannerParityVsStandaloneMux proves the flag flip is
-// byte-neutral against today's behavior: a core origin running the
-// same library mux answers the flag-OFF forward, and the flag-ON
-// local lane must match it byte for byte on every input.
+// TestSupplyChainScannerParityVsStandaloneMux pins post-P8 parity: flag OFF
+// answers fail-closed local 503 (reason unconfigured), and flag-ON
+// local compute matches the standalone coreserve library mux byte
+// for byte across every matrix input.
 func TestSupplyChainScannerParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 

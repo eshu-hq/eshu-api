@@ -74,11 +74,10 @@ var entityConcretePaths = map[string]string{
 	"GET /api/v0/investigations/services/{service_name}":        "/api/v0/investigations/services/payments",
 }
 
-// TestEntityWaveRegisteredNative pins that the wave proceed legs are
-// explicit registrations ahead of the generic proxy: a shared-key
-// call must file its dispatch on the native lane (viaNative), not
-// the relay lane, for every wave row. Until the lane lands, the
-// proceed calls cross the generic relay and this test is RED.
+// TestEntityWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestEntityWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 

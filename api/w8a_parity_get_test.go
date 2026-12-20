@@ -61,11 +61,10 @@ var w8aParityOutcomes = []struct {
 	{"redirect unfollowed", http.StatusTemporaryRedirect, http.Header{"Location": []string{"/api/v0/auth/oidc/login"}}, ""},
 }
 
-// TestW8aGetTerminatedMatchesUnconfigured503 pins that the
-// terminated GET reader relays core bytes exactly like the generic
-// proxy: same status, same headers (modulo per-hop framing), same
-// body — across the pinned outcome matrix in both negotiated
-// shapes.
+// TestW8aGetTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestW8aGetTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
@@ -131,10 +130,9 @@ func TestW8aGetTerminatedMatchesUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestW8aFilterQueriesUnconfigured503 pins that the scoped filter queries
-// reach the core untouched through the native lane: the secrets
-// scope reads, the selectors allowed-scope inventory, and the
-// metrics range selection.
+// TestW8aFilterQueriesUnconfigured503 pins post-P8 unconfigured
+// behavior for W8a routes carrying scoped filter queries: each answers
+// fail-closed local 503 with zero core contact.
 func TestW8aFilterQueriesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

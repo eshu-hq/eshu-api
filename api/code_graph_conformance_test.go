@@ -111,11 +111,10 @@ func codeGraphAuthedPost(path, body, accept string) *http.Request {
 	return req
 }
 
-// TestCodeGraphWaveRegisteredNative pins that the wave routes are explicit
-// registrations ahead of the generic proxy: a shared-key call must
-// file its dispatch on the native lane (viaNative), not the relay
-// lane — every leg on the code_graph family. Until the lane lands,
-// the calls cross the generic relay and this test is RED.
+// TestCodeGraphWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestCodeGraphWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
@@ -207,11 +206,9 @@ func TestCodeGraphSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestCodeGraphTerminated_UnconfiguredAnswersLocal503 pins that the terminated
-// reader forwards the caller's method, path, query, negotiation
-// headers, credential, and body to the same core route: exactly one
-// upstream hit, one family authorizer allow, no dest retry, no
-// credential widening — for the call-chain and routes/callers legs.
+// TestCodeGraphTerminated_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestCodeGraphTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

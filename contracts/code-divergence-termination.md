@@ -43,29 +43,19 @@ findings page keeps the loud deadline.
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   the family authorizer (`authorizeCodeDivergenceSharedKey`) runs
-  first, then the call crosses the versioned port transport
-  (`forwardToCore` on the native lane) with method, path, query,
-  body, negotiation headers, and credential intact; core bytes come
-  back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeDivergenceTerminatedMatchesUnconfigured503` across the
-  documented outcomes (200 found pages and scoped-empty zero pages,
-  200 addressed findings with bounded next steps, 200 rollups with
-  counts and top slices, 400
-  validation/selector denials, 403 grant-denied, 404 unknown
-  fingerprint, capability 501s, fixed-message 500s,
-  configuration-state 503, retryable 503 with `Retry-After`, gateway
-  504) in both negotiated shapes, for all three routes and every
-  driven body shape (kind-selected and paged findings pages,
-  exact/drifted/qualified point lookups, default and top-bounded
-  rollups).
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  first, then post-P8 the unconfigured terminated lane answers local
+  503 with zero core contact. Agreement with the `/api/` dispatch
+  catch-all is pinned by
+  `TestCodeDivergenceTerminatedMatchesUnconfigured503` across both
+  negotiated shapes, all three routes, and every driven body shape.
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer eshu_sc_...`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, 409, 422, or 500 for these classes
+    cookies)
   (`TestCodeDivergenceWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -81,12 +71,9 @@ findings page keeps the loud deadline.
   graph pin covers its own 4 rows only. Consuming this pin for any
   other route is a NO-GO (arbiter supplemental ruling).
 - `TestCodeDivergenceWaveRegisteredNative` (+ slash spellings):
-  shared-key calls file their dispatch on the native lane ahead of
-  the generic proxy, with request bodies forwarded intact across
-  kind-selected, paged, point-lookup, and rollup shapes. Removing
-  the `registerCodeDivergenceWave` call returns the routes to the
-  generic relay, which this test pins as RED (relay row, no native
-  row).
+  shared-key calls file their dispatch on the native lane
+  (`viaNative`, `local_503` when unconfigured) ahead of the `/api/`
+  dispatch catch-all, with zero core contact.
 - `TestCodeDivergenceAuthorizerCountersPinned`: one allow judgment
   on the `code_divergence` family per terminated call; the deny
   branch stays observable
@@ -96,16 +83,10 @@ findings page keeps the loud deadline.
   mid-flight cancellation without retry, and a 12-caller parallel
   probe across the three legs (one forward per caller).
 - Latency: `BenchmarkCodeDivergenceTerminatedRead` (one leg per
-  wave route) vs `BenchmarkCodeDivergenceOffRead` (POST comparison
-  leg); every leg does one server-side fetch (see
-  `docs/code-divergence-latency.md` for the measured run). The relay
-  leg rides `POST /api/v0/impact/change-surface` — the route the suite
-  moved to when the W6 scan lane terminated bundles natively
-  (code-scan wave); change-surface has since terminated natively in
-  the impact lane (Wave-3), so the comparison now runs
-  terminated-vs-terminated — no existing latency leg covers a
-  terminated route of this lane, so no further re-point is owed by
-  this lane.
+  wave route) vs `BenchmarkCodeDivergenceOffRead` (POST fail-closed
+  off-path comparison leg); post-P8 both legs answer locally with
+  zero core contact (see `docs/code-divergence-latency.md` for the
+  measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 213 -> 216,
   disclosed absences 39 -> 42.

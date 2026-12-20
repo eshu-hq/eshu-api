@@ -67,11 +67,9 @@ func TestD8Native_BootstrapKeepsSharedOperatorGate(t *testing.T) {
 }
 
 // TestD8Public_SlashSpellingUnconfigured pins the exact-path carve-out
-// boundary: the slash spellings of the public routes are NOT carved
-// out (a slash twin would be a subtree swallowing /login/* past the
-// bypass). Keyless callers keep the standing 401 with zero core
-// contact; keyed callers ride the generic relay and get core's answer
-// for the spelled path.
+// boundary: slash spellings are not carved out, so keyless callers
+// keep local 401 and keyed callers answer local 503 with zero core
+// hits.
 func TestD8Public_SlashSpellingUnconfigured(t *testing.T) {
 	t.Parallel()
 
@@ -137,12 +135,10 @@ func TestD8Public_SlashSpellingUnconfigured(t *testing.T) {
 	}
 }
 
-// TestD8Gate_ForeignCredentialFailClosed401 pins the gate's middle
-// branch: a scoped/OIDC-shaped Bearer (anything but the shared key)
-// and a session-cookie-shaped request relay explicitly to the same
-// core route on the relay lane, so core judges the class dest cannot
-// resolve. Junk cookies and credential-less callers keep the standing
-// 401 with zero core contact.
+// TestD8Gate_ForeignCredentialFailClosed401 pins the post-P8 fail-closed gate
+// for foreign credential classes (scoped/OIDC bearer, browser session
+// cookie): each answers local 401 with zero core hits and nil relay
+// dispatches.
 func TestD8Gate_ForeignCredentialFailClosed401(t *testing.T) {
 	t.Parallel()
 

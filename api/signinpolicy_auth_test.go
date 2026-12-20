@@ -158,10 +158,10 @@ func TestSigninpolicyGroup_KeyedExactIsNative(t *testing.T) {
 	}
 }
 
-// TestSigninpolicyGroup_SignInPolicyKeyedTwinUnconfigured503 pins the
-// sign-in-policy twin boundary from the relay side: a keyed
-// trailing-slash twin does NOT hit the synthesis — it crosses the
-// generic relay with the core bytes and headers intact.
+// TestSigninpolicyGroup_SignInPolicyKeyedTwinUnconfigured503 pins the trailing-slash twin
+// boundary post-P8: keyed trailing-slash twins are not synthesized
+// and answer fail-closed local 503 (reason unconfigured) with zero
+// core hits.
 func TestSigninpolicyGroup_SignInPolicyKeyedTwinUnconfigured503(t *testing.T) {
 	t.Parallel()
 

@@ -65,14 +65,10 @@ func TestOIDCTermPathsMirrorD9Routes(t *testing.T) {
 	}
 }
 
-// TestOIDCTerm_MatchesUnconfigured503 pins that the terminated GETs
-// answer exactly like the legacy generic relay they replace: same
-// status, same headers (Location, Retry-After, Content-Type,
-// Set-Cookie per key in order), same body — across the pinned outcome
-// matrix in both negotiated shapes. The legacy lane is replayed by
-// mounting the generic dispatch for the same path in a test mux, so
-// the comparison is terminated-vs-relay on the same binary and stub
-// core, not a copy of the implementation.
+// TestOIDCTerm_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestOIDCTerm_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

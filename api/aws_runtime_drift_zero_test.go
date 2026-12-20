@@ -188,11 +188,10 @@ func TestAWSRuntimeDriftProofPositiveControl(t *testing.T) {
 	}
 }
 
-// TestAWSRuntimeDriftFlagOnAuthMatrixFailClosed401 pins that flag ON keeps
-// w8aReadGate intact: foreign credentials (non-key Bearers, session
-// cookies) relay explicitly on viaRelay; credential-less callers, junk
-// cookies, and empty-configured-key servers answer local 401 with zero
-// core contact and zero library calls.
+// TestAWSRuntimeDriftFlagOnAuthMatrixFailClosed401 pins the auth matrix under
+// flag ON: foreign credentials (non-key Bearers, session cookies),
+// junk cookies, and credential-less callers all answer local 401 with
+// zero core contact and zero library calls.
 func TestAWSRuntimeDriftFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 

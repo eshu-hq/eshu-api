@@ -69,11 +69,10 @@ func TestProviders_DeadCoreSingleAttempt(t *testing.T) {
 	}
 }
 
-// TestProviders_KeyedTwinUnconfigured503NotSynthesizes pins the twin boundary
-// from the other side: a keyed trailing-slash twin does NOT hit the
-// synthesis — it crosses the generic relay with the core bytes (and
-// the core headers) intact. The stub Cache-Control differs from both
-// synthesized postures so a synthesis would fail this test.
+// TestProviders_KeyedTwinUnconfigured503NotSynthesizes pins the trailing-slash twin
+// boundary post-P8: keyed trailing-slash twins are not synthesized
+// and answer fail-closed local 503 (reason unconfigured) with zero
+// core hits.
 func TestProviders_KeyedTwinUnconfigured503NotSynthesizes(t *testing.T) {
 	t.Parallel()
 

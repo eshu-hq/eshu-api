@@ -38,13 +38,10 @@ var contentParityBodies = []struct {
 	{"/api/v0/content/entities/read", `{"entity_id":"entity-1"}`},
 }
 
-// TestContentPointReadsTerminatedMatchesUnconfigured503 pins that the
-// terminated reader relays core bytes exactly like the generic proxy:
-// same status, same headers (modulo per-hop framing), same body —
-// across the pinned outcome matrix in both negotiated shapes. The
-// matrix runs every wave route and slicing-edge body; the stub answers
-// the pinned wire strings where core owns the text, and opaque bytes
-// where the relay (not the text) is what this test pins.
+// TestContentPointReadsTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestContentPointReadsTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
@@ -122,10 +119,9 @@ func TestContentPointReadsTerminatedMatchesUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestContentPointReadsUnconfiguredAnswersLocal503 pins that the pin's request
-// bodies cross the native lane untouched: the repository and entity
-// selectors plus the line-range edges are core-judged, never
-// dest-parsed, so the native lane must forward them byte-identical.
+// TestContentPointReadsUnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestContentPointReadsUnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

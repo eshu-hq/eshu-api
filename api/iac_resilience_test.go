@@ -27,8 +27,8 @@ func iacSpellings() []string {
 }
 
 // TestIaCNative_BothSpellingsUnconfigured503 pins that every native
-// spelling of every cleared leg stays on the native route: method and
-// path (as spelled) forward to the same core route.
+// spelling of every cleared IaC leg answers fail-closed local 503
+// when unconfigured, with zero core hits.
 func TestIaCNative_BothSpellingsUnconfigured503(t *testing.T) {
 	t.Parallel()
 

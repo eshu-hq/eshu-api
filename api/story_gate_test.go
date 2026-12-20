@@ -49,12 +49,11 @@ func TestStoryDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestStoryWaveUnresolvableIdentitiesFailClosed401 pins the gated
-// forward-model never-invent rule: the story GET carrying a credential
-// class dest cannot resolve (a scoped token, an OIDC bearer, a browser
-// session cookie) must relay explicitly to the core — the core judges,
-// core bytes come back untouched — and must never answer a
-// dest-invented 401, 403, 404, or 500.
+// TestStoryWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
 func TestStoryWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 

@@ -64,9 +64,9 @@ forwarded call as backstop. A valid shared key terminates natively
 with the AllScopes family authorizer
 (`TestSignInPolicyNative_AuthorizerRejectsNonAllScopes` pins the
 helper, `TestSignInPolicyWriter_TerminatesOnNativeLane` pins the
-native-lane filing); a non-key Bearer or session-cookie-shaped
-Cookie relays explicitly on the relay lane so core judges the class
-dest cannot resolve (`TestSignInPolicyWriterGate_ForeignCredentialFailClosed401`);
+native-lane filing); post-P8 a non-key Bearer or session-cookie-shaped
+Cookie fails closed locally with 401 and zero core contact
+(`TestSignInPolicyWriterGate_ForeignCredentialFailClosed401`);
 a credential-less or junk-cookie caller keeps the standing dest 401
 with zero core contact. Every dest-local answer files its outcome on
 the native lane (`local_503` on unconfigured origin, `denied` on the
@@ -88,8 +88,8 @@ backstop. Core is the sole writer. The deny-shape test pins the
 contract for the resolver-landing day, not a live path. Exactly-once
 needs no dest machinery here: the PATCH is the core's atomic
 row-locked upsert, so a retried PATCH lands exactly as it would
-against the core directly — dest forwards twice and relays both
-core answers (`TestSignInPolicyNative_UnconfiguredAnswersLocal503`,
+post-P8 when unconfigured the native route answers local 503 with zero
+core contact (`TestSignInPolicyNative_UnconfiguredAnswersLocal503`,
 `TestSignInPolicyNative_ParallelProbe`).
 
 Audit parity: governance audit stays core-side on forwarded requests.

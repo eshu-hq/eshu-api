@@ -63,21 +63,19 @@ only from the findings leg.
   status, headers and body through a recorder, which is framing-neutral
   by design; the shared wire mechanism is pinned over real HTTP/1.1 by
   `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
-  Byte parity with the generic relay on the forward transport is pinned by
-  `TestDriftTerminatedMatchesUnconfigured503` across the
-  fragment's documented outcomes (200 found and scoped-empty zero
-  page, 200 built and refusal packets, 400 validation/malformed,
-  capability and read-model 501s, fixed-message 500s, retryable 503
-  with `Retry-After`, gateway 504) in both negotiated shapes, for
-  both routes and every driven body/query shape.
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  Agreement with the `/api/` dispatch catch-all on the unconfigured
+  local 503 is pinned by `TestDriftTerminatedMatchesUnconfigured503`
+  across the fragment's matrix in both negotiated shapes, for both
+  routes and every driven body/query shape (post-P8: both lanes answer
+  the local 503 with zero core contact).
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, or 500 for these classes
+    cookies)
   (`TestDriftWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -93,11 +91,9 @@ only from the findings leg.
   own 16 rows only. Consuming this pin for any other route is a
   NO-GO (arbiter W8b ruling).
 - `TestDriftWaveRegisteredNative` (+ slash spellings): shared-key calls
-  file their dispatch on the native lane ahead of the generic
-  proxy, with request bodies and packet queries forwarded intact
-  across the driven shapes. Removing the `registerDriftWave` call
-  returns the routes to the generic relay, which this test pins as
-  RED (relay row, no native row).
+  file their dispatch on the native lane (`viaNative`, `local_503`
+  when unconfigured) ahead of the `/api/` dispatch catch-all, with
+  zero core contact.
 - `TestDriftAuthorizerCountersPinned`: one allow judgment per
   terminated call on its route family (`iac` for the findings POST,
   `evidence` for the packet GET); the deny branch stays observable
@@ -107,15 +103,9 @@ only from the findings leg.
   cancellation without retry, and a 16-caller parallel probe across
   both legs (one forward per caller).
 - Latency: `BenchmarkDriftTerminatedRead` (one leg per wave route)
-  vs `BenchmarkDriftOffRead` (GET + POST comparison legs); both
-  legs do one server-side fetch (see `docs/drift-latency.md` for the
-  measured run). The relay legs ride `GET /api/v0/dependencies` and
-  `POST /api/v0/impact/change-surface` — the POST is the route the
-  suite moved to when the W6 scan lane terminated bundles natively;
-  both legs have since terminated natively themselves (dependencies
-  in W8b-narrow, change-surface in the impact lane's Wave-3), so the
-  comparison now runs terminated-vs-terminated and no further re-point
-  is owed by this lane.
+  vs `BenchmarkDriftOffRead` (GET + POST fail-closed off-path
+  comparison legs); post-P8 both legs answer locally with zero core
+  contact (see `docs/drift-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 207 -> 209,
   disclosed absences 33 -> 35.

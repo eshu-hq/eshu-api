@@ -228,10 +228,10 @@ func TestSecretsIAMParityEmptyAndFailure(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMParityForeignCredentialClasses pins the relay classes: a non-key
-// Bearer and a session cookie relay on both legs (the library behind
-// the core origin judges them), so ON-relay bytes equal OFF-relay
-// bytes and the local lane is never asked.
+// TestSecretsIAMParityForeignCredentialClasses pins that foreign credential
+// classes (non-key Bearers, session cookies) fail closed identically
+// with local 401 on both flag-ON and flag-OFF legs, with zero core
+// contact and zero library calls.
 func TestSecretsIAMParityForeignCredentialClasses(t *testing.T) {
 	t.Parallel()
 

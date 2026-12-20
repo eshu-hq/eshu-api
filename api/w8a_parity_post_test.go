@@ -17,11 +17,10 @@ import (
 // client-visible bytes must equal the generic byte-relay's, with the
 // caller body forwarded intact (POST bodies cross as opaque bytes).
 
-// TestW8aPostTerminatedMatchesUnconfigured503 pins that the
-// terminated POST reader relays core bytes exactly like the generic
-// proxy: same status, same headers (modulo per-hop framing), same
-// body — across the pinned outcome matrix in both negotiated
-// shapes — with the wave body arriving intact.
+// TestW8aPostTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestW8aPostTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 

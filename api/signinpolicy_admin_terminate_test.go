@@ -54,13 +54,10 @@ func TestAdminSignInPolicyReadWaveFrozen(t *testing.T) {
 	}
 }
 
-// TestAdminSignInPolicyReadTerminatesOnNativeLane pins that the admin
-// GET is an explicit family registration ahead of the generic proxy:
-// a shared-key call must file its dispatch on the native lane
-// (viaNative) with one family-authorizer allow judgment. This test
-// is the swap-mutant detector for dispatch: if the family
-// registration is swapped back to the generic dispatch, the leg
-// files relay and this test goes RED.
+// TestAdminSignInPolicyReadTerminatesOnNativeLane pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestAdminSignInPolicyReadTerminatesOnNativeLane(t *testing.T) {
 	t.Parallel()
 

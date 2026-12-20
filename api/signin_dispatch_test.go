@@ -88,13 +88,9 @@ func TestSignInPolicyNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestSignInPolicyNative_UnconfiguredAnswersLocal503 pins the native
-// write-through: method, path, headers (including the original
-// Authorization header), and body forward to the same core route, and
-// the core's status, headers, and body come back untouched across the
-// pinned outcomes — 200 policy detail, the 400 require_sso guardrail
-// rejection, the core 403, and the core 503 (whose Retry-After relays,
-// proving dest never invents or strips the core's retry signal).
+// TestSignInPolicyNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestSignInPolicyNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

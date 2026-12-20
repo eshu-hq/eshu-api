@@ -358,15 +358,10 @@ func TestD9SAMLNative_DuplicateIsNoWorseThanCore(t *testing.T) {
 	}
 }
 
-// TestD9SAMLNative_UnconfiguredProviderAnswersLocal503 pins the
-// conditional mount: core mounts the SAML routes only when the
-// provider runtime is configured (`if a.SAML != nil` in
-// `APIRouter.Mount`, nil when the store is unset), so a disabled
-// provider leaves the paths unmounted and the mux answers 404. Dest
-// relays core's real unmounted answer — the stub below 404s every path
-// exactly like an unmounted core mux — with exactly one upstream hit
-// per carved request, keyless, synthesizing nothing: no dest 401 (the
-// carve-out serves keyless callers), no invented body, no retry.
+// TestD9SAMLNative_UnconfiguredProviderAnswersLocal503 pins post-P8 unconfigured
+// provider behavior on the public carve-out paths: keyless callers
+// receive fail-closed local 503 (reason unconfigured) with zero core
+// hits in both negotiated shapes.
 func TestD9SAMLNative_UnconfiguredProviderAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

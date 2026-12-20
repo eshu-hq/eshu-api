@@ -26,13 +26,10 @@ import (
 // forward, same bytes) — the lane changes ownership and proof, not
 // behavior for the live class.
 
-// TestSignInPolicyWriter_TerminatesOnNativeLane pins that the admin
-// PATCH is an explicit family registration ahead of the generic proxy:
-// a shared-key call files its dispatch on the native lane (viaNative)
-// with one family-authorizer allow judgment per spelling. This test
-// is the swap-mutant detector for dispatch: if the family
-// registration is removed, the leg falls back to the relay and files
-// relay instead of native, and this test goes RED.
+// TestSignInPolicyWriter_TerminatesOnNativeLane pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
 func TestSignInPolicyWriter_TerminatesOnNativeLane(t *testing.T) {
 	t.Parallel()
 
@@ -77,12 +74,10 @@ func TestSignInPolicyWriter_TerminatesOnNativeLane(t *testing.T) {
 	}
 }
 
-// TestSignInPolicyWriter_MatchesUnconfigured503 pins that the family
-// writer relays core bytes exactly like the generic proxy: same
-// status, same body, same relayed headers — across the pinned outcome
-// matrix in both negotiated shapes. The stub answers the pinned wire
-// strings where core owns the text, and opaque bytes where the relay
-// (not the text) is what this test pins.
+// TestSignInPolicyWriter_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
 func TestSignInPolicyWriter_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
@@ -168,11 +163,10 @@ func TestSignInPolicyWriter_MatchesUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestSignInPolicyWriterGate_ForeignCredentialFailClosed401 pins the
-// scope-honesty label for the writer lane: credential classes dest
-// cannot resolve (scoped tokens, OIDC bearers, browser sessions)
-// relay explicitly on the relay lane — core judges, core bytes come
-// back untouched, dest invents no 401/403/404/500 for them.
+// TestSignInPolicyWriterGate_ForeignCredentialFailClosed401 pins the post-P8 fail-closed gate
+// for foreign credential classes (scoped/OIDC bearer, browser session
+// cookie): each answers local 401 with zero core hits and nil relay
+// dispatches.
 func TestSignInPolicyWriterGate_ForeignCredentialFailClosed401(t *testing.T) {
 	t.Parallel()
 

@@ -51,8 +51,10 @@ func TestStatusPipelineParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusPipelineParityVsStandaloneMux proves the flag flip is
-// byte-neutral against today's core-served behavior.
+// TestStatusPipelineParityVsStandaloneMux pins post-P8 parity: flag OFF
+// answers fail-closed local 503 (reason unconfigured), and flag-ON
+// local compute matches the standalone coreserve library mux byte
+// for byte across every matrix input.
 func TestStatusPipelineParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 

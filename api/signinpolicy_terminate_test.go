@@ -55,13 +55,10 @@ func TestPublicSignInPolicy_SynthesizesRequireSSO(t *testing.T) {
 	}
 }
 
-// TestSigninpolicyGroup_TwinsFailClosed401 is the TDD RED proof for the
-// termination lane: only the two exact GET paths leave RequireAuth.
-// Trailing-slash twins, deeper subtrees, and non-GET spellings keep
-// the standing 401 for keyless callers with zero core contact. Today
-// the leafb wave registers the slash twins on the native public lane,
-// so the keyless slash currently answers 200: this test fails until
-// the lane lands.
+// TestSigninpolicyGroup_TwinsFailClosed401 pins the public carve-out
+// boundary: only the two exact GET paths leave RequireAuth, while
+// trailing-slash twins, deeper subtrees, and non-GET spellings keep
+// the standing local 401 for keyless callers with zero core contact.
 func TestSigninpolicyGroup_TwinsFailClosed401(t *testing.T) {
 	t.Parallel()
 
@@ -252,11 +249,9 @@ func TestPublicSignInPolicy_RedirectStripped(t *testing.T) {
 	}
 }
 
-// TestPublicSignInPolicy_UnconfiguredAnswersLocal503 pins
-// the D10 lesson: the anonymous port fetch forwards the caller's
-// query string, Accept negotiation, correlation ID, and W3C trace
-// context — and never an Authorization header. The twin spelling
-// never crosses: the core always sees the canonical path.
+// TestPublicSignInPolicy_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
 func TestPublicSignInPolicy_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

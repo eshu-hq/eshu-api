@@ -236,8 +236,10 @@ func TestCodeCallChainCompareOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeCallChainCompareOffRollbackAnswersLocal503 pins the OFF
-// lane and the exact rollback: off relays, ON serves locally, off restores.
+// TestCodeCallChainCompareOffRollbackAnswersLocal503 pins the OFF lane and rollback:
+// flag OFF answers fail-closed local 503 with zero core hits and an
+// untouched local handler, ON answers locally with zero core hits,
+// and flipping OFF restores the same local 503.
 func TestCodeCallChainCompareOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 

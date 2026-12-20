@@ -65,15 +65,9 @@ func BenchmarkAdminSignInPolicyTerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkAdminSignInPolicyOffRead measures the explicit relay
-// path for the same stub shape: the before leg the lane must not
-// regress. The legs compare different routes by necessity (the admin
-// path now terminates); the relay leg rides GET
-// /api/v0/dependencies via foreign-bearer explicit relay on its
-// wave-mounted route (dependencies has since terminated natively in
-// W8b-narrow, so the shared-key shape would run
-// terminated-vs-terminated); both do exactly one server-side fetch,
-// so the 1.50 bound stays a real pathology check.
+// BenchmarkAdminSignInPolicyOffRead measures the post-P8 fail-closed local-401
+// off-path baseline (foreign bearer, zero core contact) used as the
+// latency reference for this lane.
 func BenchmarkAdminSignInPolicyOffRead(b *testing.B) {
 	_, srv := adminSignInPolicyBenchServer(b, `{"tenant_id":"tenant_a","require_sso":false}`)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -129,12 +123,9 @@ func BenchmarkAdminSignInPolicyWriteThrough(b *testing.B) {
 	}
 }
 
-// BenchmarkAdminSignInPolicyOffWrite measures the generic relay
-// path for the same writer shape: PATCH /api/v0/code/bundles, which
-// stays on the generic relay. The legs compare different routes by
-// necessity (the admin PATCH now terminates on the family lane);
-// both do exactly one server-side fetch, so the 1.50 bound stays a
-// real pathology check.
+// BenchmarkAdminSignInPolicyOffWrite measures the post-P8 fail-closed
+// local-503 off-path baseline for PATCH /api/v0/code/bundles (zero core
+// contact) for comparison against the terminated admin PATCH.
 func BenchmarkAdminSignInPolicyOffWrite(b *testing.B) {
 	_, srv := adminSignInPolicyBenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)

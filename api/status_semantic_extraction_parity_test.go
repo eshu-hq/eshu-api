@@ -51,9 +51,10 @@ func TestStatusSemanticExtractionParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusSemanticExtractionParityVsStandaloneMux proves the
-// flag flip is byte-neutral against today's core-served
-// behavior.
+// TestStatusSemanticExtractionParityVsStandaloneMux pins post-P8 parity: flag OFF
+// answers fail-closed local 503 (reason unconfigured), and flag-ON
+// local compute matches the standalone coreserve library mux byte
+// for byte across every matrix input.
 func TestStatusSemanticExtractionParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 

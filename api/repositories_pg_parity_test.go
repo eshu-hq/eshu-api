@@ -325,10 +325,10 @@ func (m *repositoriesCountingMux) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	m.Handler.ServeHTTP(w, r)
 }
 
-// TestRepositoriesL1ForeignCredentialEquality pins the denial leg: a
-// foreign-class caller relays in both flag states, so ON and OFF
-// answers are core's bytes identically, and the library is never
-// touched by the gate.
+// TestRepositoriesL1ForeignCredentialEquality pins that foreign credential
+// classes (non-key Bearers, session cookies) fail closed identically
+// with local 401 on both flag-ON and flag-OFF legs, with zero core
+// contact and zero library calls.
 func TestRepositoriesL1ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 
