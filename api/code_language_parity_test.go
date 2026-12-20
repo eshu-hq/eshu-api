@@ -63,12 +63,12 @@ func codeLanguageOutcomes() []codeLanguageParityOutcome {
 	}
 }
 
-// TestCodeLanguageTerminatedMatchesRelayByteForByte pins byte parity
+// TestCodeLanguageTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for the
 // terminated route: status, headers, and body cross identically in
 // both negotiated shapes, for the route and every driven body shape
 // (graph-backed and content-only lookups).
-func TestCodeLanguageTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCodeLanguageTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {

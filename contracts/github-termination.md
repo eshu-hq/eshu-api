@@ -91,7 +91,7 @@ the core callback handler that still serves every fetch.
   (10 non-carved spellings keyless 401, zero hits),
   `TestGitHubTermGroup_KeyedExactIsNative` (keyed exact paths ride
   the terminated lane: 302 + byte-verbatim Location + one fetch of the
-  canonical core route per leg), `TestGitHubTermGroup_KeyedTwinRelays` (keyed twins
+  canonical core route per leg), `TestGitHubTermGroup_KeyedTwinUnconfigured503` (keyed twins
   relay core bytes for the spelled path, never synthesized),
   `TestGitHubTermGroup_V1AliasTerminates` (both v1 spellings
   terminate).
@@ -99,7 +99,7 @@ the core callback handler that still serves every fetch.
   (start 302 incl. duplicate, callback 201/303 with cookies,
   unconfigured 503, validation 400, callback 401, denied 403, core
   500, core 503 retryable/permanent) in both negotiated shapes:
-  `TestGitHubTerm_MatchesRelayByteForByte` (status, body, Location,
+  `TestGitHubTerm_MatchesUnconfigured503` (status, body, Location,
   Retry-After, Content-Type, Set-Cookie per key in order).
 - Redirect proof: `TestGitHubTerm_RedirectUnfollowed` (302 relays its
   Location, exactly one upstream hit),

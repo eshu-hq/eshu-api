@@ -23,7 +23,7 @@ import (
 // range, sub-range, start clamp, end-zero, end clamp, start-past-end):
 // parity must exercise the slicing edges or the split is unproven, so
 // the matrix drives those bodies through the native lane and
-// TestContentPointReadsBodiesForwarded pins they arrive intact.
+// TestContentPointReadsUnconfiguredAnswersLocal503 pins they arrive intact.
 var contentParityBodies = []struct {
 	path string
 	body string
@@ -38,14 +38,14 @@ var contentParityBodies = []struct {
 	{"/api/v0/content/entities/read", `{"entity_id":"entity-1"}`},
 }
 
-// TestContentPointReadsTerminatedMatchesRelayByteForByte pins that the
+// TestContentPointReadsTerminatedMatchesUnconfigured503 pins that the
 // terminated reader relays core bytes exactly like the generic proxy:
 // same status, same headers (modulo per-hop framing), same body —
 // across the pinned outcome matrix in both negotiated shapes. The
 // matrix runs every wave route and slicing-edge body; the stub answers
 // the pinned wire strings where core owns the text, and opaque bytes
 // where the relay (not the text) is what this test pins.
-func TestContentPointReadsTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestContentPointReadsTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -122,11 +122,11 @@ func TestContentPointReadsTerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestContentPointReadsBodiesForwarded pins that the pin's request
+// TestContentPointReadsUnconfiguredAnswersLocal503 pins that the pin's request
 // bodies cross the native lane untouched: the repository and entity
 // selectors plus the line-range edges are core-judged, never
 // dest-parsed, so the native lane must forward them byte-identical.
-func TestContentPointReadsBodiesForwarded(t *testing.T) {
+func TestContentPointReadsUnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range contentParityBodies {

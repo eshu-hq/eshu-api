@@ -150,18 +150,18 @@ Proofs, in `api/`:
 `TestDocumentationSelectorClaimsExactlyTheSixRoutes`,
 `TestDocumentationPatternsPinTheirTerminals`,
 `TestServeD4TerminatedIgnoresDocumentationPatterns`,
-`TestDocumentationSwitchLeavesOtherD4FamiliesForwarding` (pre-P8 name),
-`TestDocumentationFlagOffForwardsByteForByte` (pre-P8 name),
+`TestDocumentationSwitchLeavesOtherD4FamiliesUnconfigured503`,
+`TestDocumentationFlagOffAnswersLocal503`,
 `TestFindingsOnOriginFreeLocal200`,
-`TestDocumentationNotReadyNeverRelays`,
+`TestDocumentationNotReadyAnswersLocal503`,
 `TestDocumentationDispatchOutcomes`,
 `TestZeroCore_DocumentationClaims`, `TestDocumentationProofRead`,
-`TestDocumentationFlagOnRelayPreservation` (pre-P8 name),
+`TestDocumentationFlagOnAuthMatrixFailClosed401`,
 `TestDocumentationEmptyAPIKeyFailsClosed`,
 `TestDocumentationOnUsesNoDefaultClient`, `TestDocumentationParity`,
 `TestDocumentationParityStatusClasses`,
 `TestDocumentationParityStoreFailure`,
-`TestDocumentationParityRelayClasses` (pre-P8 name),
+`TestDocumentationParityForeignCredentialClasses`,
 `TestDocumentationParityHead`, and
 `TestDocumentationBudgetExpiresInPostgresLeg`. The live PostgreSQL
 proof is `TestDocumentationReaderLive` (`cmd/eshu-api/`). The parity
@@ -286,11 +286,11 @@ Known divergences (disclosed, not hidden):
   comparison now runs terminated-vs-terminated. The story GET
   `/api/v0/repositories/{repo_id}/story` likewise terminated natively
   in the W5 story lane (`storyWave`, pinned by
-  `TestStoryWaveAheadOfRelay` (pre-P8 name)); `d4RelayLegs` in `api/d4_wave.go` is
+  `TestStoryWaveRegisteredNative`); `d4RelayLegs` in `api/d4_wave.go` is
   retired (the symbol is absent from the file entirely) and
   `TestD4StoryRelayLegOnGenericProxy` (pre-P8 name) is retired
   with it. The D3 relay-leg benchmarks ride the same now-native routes
-  (`BenchmarkD3RelayRead` is a pre-P8 name; both sides answer locally),
+  (`BenchmarkD3OffRead`; both sides answer locally),
   so every lane gates terminated-vs-terminated.
   Foreign credential classes (scoped/OIDC bearer, session/junk cookie)
   on wave-mounted paths answer the local 401 at the wave gate with

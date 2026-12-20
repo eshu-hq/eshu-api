@@ -137,7 +137,7 @@ func BenchmarkIaCResourcesRead(b *testing.B) {
 	})
 }
 
-// BenchmarkIaCRelayRead measures the explicit relay legs through the
+// BenchmarkIaCOffRead measures the explicit relay legs through the
 // full production chain: POST /api/v0/impact/change-surface rides
 // foreign-bearer explicit relay on its wave-mounted route
 // (change-surface has since terminated natively in the impact
@@ -160,7 +160,7 @@ func iacRelayPost(bearer string) *http.Request {
 	return req
 }
 
-func BenchmarkIaCRelayRead(b *testing.B) {
+func BenchmarkIaCOffRead(b *testing.B) {
 	b.Run("post-relay", func(b *testing.B) {
 		_, srv := iacBenchServer(b, `{"data":{"total":0},"error":null}`)
 		handler := srv.Handler(DefaultV0Sunset)

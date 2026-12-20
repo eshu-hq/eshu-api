@@ -232,10 +232,10 @@ func TestCodeRouteCallersOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeRouteCallersOffRollbackRelaysByteForByte pins the OFF
+// TestCodeRouteCallersOffRollbackAnswersLocal503 pins the OFF
 // lane and the exact rollback: flag off relays core bytes, ON
 // answers locally, off again restores the same bytes.
-func TestCodeRouteCallersOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeRouteCallersOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersGraph{}

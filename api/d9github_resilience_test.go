@@ -285,7 +285,7 @@ func TestD9GitHubNative_DuplicateIsNoWorseThanCore(t *testing.T) {
 	}
 }
 
-// TestD9GitHubNative_DisabledProviderRelaysCoreAnswer pins the
+// TestD9GitHubNative_UnconfiguredProviderAnswersLocal503 pins the
 // conditional mount: core mounts the GitHub routes only when the
 // provider runtime is configured (`if a.GitHubLogin != nil` in
 // `APIRouter.Mount`, nil when GitHub is unset per
@@ -295,7 +295,7 @@ func TestD9GitHubNative_DuplicateIsNoWorseThanCore(t *testing.T) {
 // like an unmounted core mux — with exactly one upstream hit, keyless,
 // synthesizing nothing: no dest 401 (the carve-out serves keyless
 // callers), no invented body, no retry.
-func TestD9GitHubNative_DisabledProviderRelaysCoreAnswer(t *testing.T) {
+func TestD9GitHubNative_UnconfiguredProviderAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32

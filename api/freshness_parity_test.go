@@ -23,7 +23,7 @@ import (
 // (scope/repository selectors, since references, sample_limit):
 // parity must exercise filter queries or the split is unproven, so
 // the matrix drives those queries through the native lane and
-// TestFreshnessFilterQueriesForwarded pins they arrive intact.
+// TestFreshnessFilterQueriesUnconfigured503 pins they arrive intact.
 var freshnessParityRoutes = []string{
 	"/api/v0/freshness/changed-since?scope_id=scope_1&since_generation_id=gen_9",
 	"/api/v0/freshness/changed-since?repository=repo_1&since_observed_at=2026-11-01T00:00:00Z&sample_limit=10",
@@ -33,14 +33,14 @@ var freshnessParityRoutes = []string{
 	"/api/v0/freshness/services/changed-since?service_id=svc_1&since_generation_id=gen_9&scope_id=scope_1&sample_limit=10",
 }
 
-// TestFreshnessTerminatedMatchesRelayByteForByte pins that the
+// TestFreshnessTerminatedMatchesUnconfigured503 pins that the
 // terminated reader relays core bytes exactly like the generic proxy:
 // same status, same headers (modulo per-hop framing), same body —
 // across the pinned outcome matrix in both negotiated shapes. The
 // matrix runs every wave route; the stub answers the pinned wire
 // strings where core owns the text, and opaque bytes where the relay
 // (not the text) is what this test pins.
-func TestFreshnessTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestFreshnessTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -119,12 +119,12 @@ func TestFreshnessTerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestFreshnessFilterQueriesForwarded pins that the pin's filter
+// TestFreshnessFilterQueriesUnconfigured503 pins that the pin's filter
 // queries cross the native lane untouched: the scope/repository
 // selectors, the since references, and the sample_limit cap are
 // core-judged, never dest-parsed, so the native lane must forward
 // them byte-identical.
-func TestFreshnessFilterQueriesForwarded(t *testing.T) {
+func TestFreshnessFilterQueriesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	filters := []string{

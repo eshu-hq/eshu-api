@@ -24,12 +24,12 @@ import (
 // errors stay envelope-aware via writeError: negotiation applies where
 // dest owns the bytes.
 
-// TestEnvelopeNegotiation_RelaysCoreEnvelope pins the passthrough: a
+// TestEnvelopeNegotiation_UnconfiguredEnvelope503 pins the passthrough: a
 // stub core answering the negotiated {data, truth} envelope reaches an
 // envelope-negotiated caller byte-identical on both the terminated lane
 // (a wave-gated D3 read) and the generic relay, with the caller Accept
 // forwarded upstream.
-func TestEnvelopeNegotiation_RelaysCoreEnvelope(t *testing.T) {
+func TestEnvelopeNegotiation_UnconfiguredEnvelope503(t *testing.T) {
 	t.Parallel()
 
 	const envelopeBody = `{"data":{"items":[]},"error":null,"truth":{"profile":"full"}}`

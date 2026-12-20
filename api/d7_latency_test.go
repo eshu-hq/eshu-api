@@ -97,7 +97,7 @@ func BenchmarkD7NativeWrite(b *testing.B) {
 	})
 }
 
-// BenchmarkD7RelayWrite measures the explicit relay path for the
+// BenchmarkD7OffWrite measures the explicit relay path for the
 // same stub shape: the before leg the lane must not regress. The
 // legs compare different routes by necessity (the D7 paths now
 // clone); the relay leg rides POST /api/v0/impact/change-surface
@@ -116,7 +116,7 @@ func d7RelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkD7RelayWrite(b *testing.B) {
+func BenchmarkD7OffWrite(b *testing.B) {
 	_, srv := d7BenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

@@ -26,10 +26,10 @@ import (
 // indexTargets is both #288 spellings the D6 wave carries.
 var indexTargets = []string{"/api/v0/status/index", "/api/v0/index-status"}
 
-// TestStatusIndexOffRollbackRelaysByteForByte pins the OFF lane
+// TestStatusIndexOffRollbackAnswersLocal503 pins the OFF lane
 // (the untouched D6 forward) and the OFF rollback after ON, on
 // both spellings.
-func TestStatusIndexOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusIndexOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

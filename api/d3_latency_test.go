@@ -76,7 +76,7 @@ func BenchmarkD3TerminatedRead(b *testing.B) {
 	})
 }
 
-// BenchmarkD3RelayRead measures the explicit relay path for the
+// BenchmarkD3OffRead measures the explicit relay path for the
 // same stub shape: the before leg the lane must not regress. The
 // GET relay leg rides /api/v0/dependencies and the POST relay leg
 // rides /api/v0/impact/change-surface, both via foreign-bearer
@@ -102,7 +102,7 @@ func d3RelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkD3RelayRead(b *testing.B) {
+func BenchmarkD3OffRead(b *testing.B) {
 	_, srv := d3BenchServer(b, `{"data":[],"error":null,"truth":null}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

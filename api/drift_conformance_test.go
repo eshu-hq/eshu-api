@@ -102,13 +102,13 @@ func driftAuthedGet(target, accept string) *http.Request {
 	return req
 }
 
-// TestDriftWaveAheadOfRelay pins that the wave routes are explicit
+// TestDriftWaveRegisteredNative pins that the wave routes are explicit
 // registrations ahead of the generic proxy: a shared-key call must
 // file its dispatch on the native lane (viaNative), not the relay
 // lane — the findings leg on the iac family, the packet leg on the
 // evidence family. Until the lane lands, the calls cross the generic
 // relay and this test is RED.
-func TestDriftWaveAheadOfRelay(t *testing.T) {
+func TestDriftWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range driftFindingsBodies {
@@ -220,12 +220,12 @@ func TestDriftSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestDriftTerminated_ForwardsCallerBytes pins that the terminated
+// TestDriftTerminated_UnconfiguredAnswersLocal503 pins that the terminated
 // reader forwards the caller's method, path, query, negotiation
 // headers, credential, and body to the same core route: exactly one
 // upstream hit, one family authorizer allow, no dest retry, no
 // credential widening — for the findings POST and the packet GET.
-func TestDriftTerminated_ForwardsCallerBytes(t *testing.T) {
+func TestDriftTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"drift_findings":[],"findings_count":0}`}
@@ -280,7 +280,7 @@ var driftParityTargets = []string{
 	"/api/v0/investigations/drift/packet?project_id=cloud-scope:gcp:project-synthetic&provider=gcp",
 }
 
-// TestDriftTerminatedMatchesRelayByteForByte pins byte parity between
+// TestDriftTerminatedMatchesUnconfigured503 pins byte parity between
 // the terminated wave lane and the generic relay for both terminated
 // routes: status, headers, and body cross identically in both
 // negotiated shapes. The stub core answers every documented drift
@@ -290,7 +290,7 @@ var driftParityTargets = []string{
 // Retry-After, gateway 504), so the lane proves parity on the full
 // outcome set the arbiter bar names without inventing any handler
 // behavior dest-side.
-func TestDriftTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestDriftTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	postOutcomes := []struct {

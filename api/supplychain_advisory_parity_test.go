@@ -89,11 +89,11 @@ func TestSupplyChainAdvisoryParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestSupplyChainAdvisoryParityVsCoreForward proves the flag flip
+// TestSupplyChainAdvisoryParityVsStandaloneMux proves the flag flip
 // is byte-neutral against today's behavior: a core origin running
 // the same library mux answers the flag-OFF forward, and the
 // flag-ON local lane must match it byte for byte on every input.
-func TestSupplyChainAdvisoryParityVsCoreForward(t *testing.T) {
+func TestSupplyChainAdvisoryParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)

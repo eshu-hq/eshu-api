@@ -65,11 +65,11 @@ func TestCodeSecretsComputeFlagParses(t *testing.T) {
 	}
 }
 
-// TestCodeSecretsOffRollbackRelaysByteForByte pins the OFF lane:
+// TestCodeSecretsOffRollbackAnswersLocal503 pins the OFF lane:
 // with the flag off a shared-key call forwards to core and
 // relays core bytes, with a handler wired and zero statements;
 // ON answers locally; off again restores the same bytes.
-func TestCodeSecretsOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeSecretsOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)

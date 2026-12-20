@@ -232,12 +232,12 @@ func TestAdminReindexProgressDenial401ZeroCore(t *testing.T) {
 	}
 }
 
-// TestAdminReindexProgressForeignRelayExplicit pins the never-invent
+// TestAdminReindexProgressForeignCredentialFailClosed401 pins the never-invent
 // rule for the promoted route: a call carrying a credential class
 // dest cannot resolve relays explicitly to the core on the relay
 // lane — core judges, core bytes come back untouched — and never
 // answers a dest-invented failure.
-func TestAdminReindexProgressForeignRelayExplicit(t *testing.T) {
+func TestAdminReindexProgressForeignCredentialFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

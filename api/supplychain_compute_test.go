@@ -123,11 +123,11 @@ func TestSupplyChainComputeFlagParsesLikeDeltaUnion(t *testing.T) {
 	}
 }
 
-// TestSupplyChainScannerOffRollbackRelaysByteForByte pins the OFF
+// TestSupplyChainScannerOffRollbackAnswersLocal503 pins the OFF
 // lane: with the flag off (the default) a shared-key call forwards to
 // core and relays core bytes, even with a library wired; flipping the
 // flag off again after ON restores the same bytes.
-func TestSupplyChainScannerOffRollbackRelaysByteForByte(t *testing.T) {
+func TestSupplyChainScannerOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

@@ -130,12 +130,12 @@ func TestSupplyChainSuppressionParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestSupplyChainSuppressionParityVsCoreForward proves the flag
+// TestSupplyChainSuppressionParityVsStandaloneMux proves the flag
 // flip is byte-neutral against today's behavior: a core origin
 // running the same library mux answers the flag-OFF write-through,
 // and the flag-ON local lane must match it byte for byte on every
 // input.
-func TestSupplyChainSuppressionParityVsCoreForward(t *testing.T) {
+func TestSupplyChainSuppressionParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := suppressionStoreMux(t)

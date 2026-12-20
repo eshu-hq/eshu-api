@@ -50,10 +50,10 @@ func TestStatusOperatorControlPlaneParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusOperatorControlPlaneParityVsCoreForward proves the
+// TestStatusOperatorControlPlaneParityVsStandaloneMux proves the
 // flag flip is byte-neutral against today's core-served
 // behavior.
-func TestStatusOperatorControlPlaneParityVsCoreForward(t *testing.T) {
+func TestStatusOperatorControlPlaneParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)

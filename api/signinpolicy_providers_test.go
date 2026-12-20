@@ -249,11 +249,11 @@ func TestProviders_RedirectStripped(t *testing.T) {
 	}
 }
 
-// TestProviders_FetchesForwardNegotiationWithoutCredential pins that
+// TestProviders_UnconfiguredAnswersLocal503 pins that
 // both anonymous fetches forward the caller's query, Accept,
 // correlation ID, and trace context — and never an Authorization
 // header — against the canonical paths.
-func TestProviders_FetchesForwardNegotiationWithoutCredential(t *testing.T) {
+func TestProviders_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	type seen struct {

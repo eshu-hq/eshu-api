@@ -187,7 +187,7 @@ func TestImpactL4ContractsParity(t *testing.T) {
 	}
 }
 
-func TestImpactL4ScopedRelayEquality(t *testing.T) {
+func TestImpactL4ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	// #421: relay equality only — scoped support is NOT claimed.
 	runL4ScopedRelayEquality(t, l4EntityMapCase)

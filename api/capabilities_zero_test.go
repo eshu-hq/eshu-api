@@ -89,11 +89,11 @@ func TestCapabilitiesPositiveControl(t *testing.T) {
 	}
 }
 
-// TestCapabilitiesFlagOnRelayPreservation pins the auth matrix under
+// TestCapabilitiesFlagOnAuthMatrixFailClosed401 pins the auth matrix under
 // flag ON: non-key Bearers, session cookies, credential-less, junk
 // cookie, CSRF-only cookie, and empty session cookie callers get the
 // standing local 401 with zero core or library contact.
-func TestCapabilitiesFlagOnRelayPreservation(t *testing.T) {
+func TestCapabilitiesFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, target := range []string{"/api/v0/capabilities", "/api/v0/capabilities/"} {

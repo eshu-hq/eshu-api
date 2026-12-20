@@ -301,11 +301,11 @@ func TestFindingsDispatchOutcomes(t *testing.T) {
 	}
 }
 
-// TestFindingsFlagOffForwardsByteForByte (pre-P8 name) is the flag-OFF
+// TestFindingsFlagOffAnswersLocal503 is the flag-OFF
 // control: a ready library attached and every findings flag off, the
 // shared-key call answers the terminated local 503 (reason
 // unconfigured, zero core hits) and the library is never touched.
-func TestFindingsFlagOffForwardsByteForByte(t *testing.T) {
+func TestFindingsFlagOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	for _, p := range secretsIAMFlippedPaths {

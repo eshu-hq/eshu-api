@@ -26,10 +26,10 @@ func iacSpellings() []string {
 	return out
 }
 
-// TestIaCNative_BothSpellingsForwardAsSpelled pins that every native
+// TestIaCNative_BothSpellingsUnconfigured503 pins that every native
 // spelling of every cleared leg stays on the native route: method and
 // path (as spelled) forward to the same core route.
-func TestIaCNative_BothSpellingsForwardAsSpelled(t *testing.T) {
+func TestIaCNative_BothSpellingsUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, spelling := range iacSpellings() {

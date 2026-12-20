@@ -271,10 +271,10 @@ func TestCodeCypherOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeCypherOffRollbackRelaysByteForByte pins the OFF lane and
+// TestCodeCypherOffRollbackAnswersLocal503 pins the OFF lane and
 // the exact rollback: flag off relays core bytes, ON answers
 // locally, off again restores the same bytes.
-func TestCodeCypherOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeCypherOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	success := func(context.Context, string, map[string]any) ([]map[string]any, error) {

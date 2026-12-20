@@ -25,9 +25,9 @@ var containerTargets = []string{
 	"/api/v0/supply-chain/container-images/identities/inventory",
 }
 
-// TestSupplyChainContainerOffRollbackRelaysByteForByte pins the OFF
+// TestSupplyChainContainerOffRollbackAnswersLocal503 pins the OFF
 // lane per route and the OFF rollback after ON.
-func TestSupplyChainContainerOffRollbackRelaysByteForByte(t *testing.T) {
+func TestSupplyChainContainerOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

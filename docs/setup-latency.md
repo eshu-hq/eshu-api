@@ -1,5 +1,10 @@
 # Setup latency evidence
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 D10 latency record for the setup lane (Refs `eshu-hq/eshu#9669`,
 part of `eshu-hq/eshu#6707`). The census assigns the satellite this
 gate: core keeps the contract-registry and static-contract gates;

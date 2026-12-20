@@ -26,9 +26,9 @@ import (
 // operationsTargets is the single #291 route spelling.
 var operationsTargets = []string{"/api/v0/status/operations"}
 
-// TestStatusOperationsOffRollbackRelaysByteForByte pins
+// TestStatusOperationsOffRollbackAnswersLocal503 pins
 // the OFF lane and the OFF rollback after ON.
-func TestStatusOperationsOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusOperationsOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

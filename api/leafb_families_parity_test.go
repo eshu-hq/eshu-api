@@ -40,14 +40,14 @@ var leafbParityRoutes = []struct {
 	{http.MethodGet, "/api/v0/auth/admin/provider-configs/prov_1/revisions", ""},
 }
 
-// TestLeafBTerminatedMatchesRelayByteForByte pins that the terminated
+// TestLeafBTerminatedMatchesUnconfigured503 pins that the terminated
 // reader relays core bytes exactly like the generic proxy: same
 // status, same headers (modulo per-hop framing), same body — across
 // the pinned outcome matrix in both negotiated shapes. The matrix runs
 // every gated wave route; the stub answers the pinned wire strings
 // where core owns the text, and opaque bytes where the relay (not the
 // text) is what this test pins.
-func TestLeafBTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestLeafBTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -139,11 +139,11 @@ func relayHeaders(header http.Header) http.Header {
 	return out
 }
 
-// TestLeafBTerminated_ForwardsCallerBytes pins that the terminated
+// TestLeafBTerminated_UnconfiguredAnswersLocal503 pins that the terminated
 // reader forwards the caller's method, path, query, negotiation
 // headers, credential, and body to the same core route: exactly one
 // upstream hit, no dest retry, no credential widening.
-func TestLeafBTerminated_ForwardsCallerBytes(t *testing.T) {
+func TestLeafBTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}

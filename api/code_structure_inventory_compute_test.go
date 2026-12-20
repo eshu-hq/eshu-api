@@ -308,12 +308,12 @@ func TestCodeStructureInventoryOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeStructureInventoryOffRollbackRelaysByteForByte pins the
+// TestCodeStructureInventoryOffRollbackAnswersLocal503 pins the
 // OFF lane and the exact rollback: flag off relays core bytes
 // through the production mux (the wave still carries today's
 // forward), ON answers locally with no new core hit, off again
 // restores the same bytes.
-func TestCodeStructureInventoryOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeStructureInventoryOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeStructureInventoryScriptedHandler(t, nil)

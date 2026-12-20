@@ -186,11 +186,11 @@ func drainRows(t *testing.T, rows *sql.Rows) {
 	}
 }
 
-// TestConnectorForwardsPingBeginTxAndExec proves the non-query
+// TestConnectorDelegatesPingBeginTxAndExec proves the non-query
 // driver surface the production boot probe exercises (ping,
 // repeatable-read transaction, exec) reaches the inner connection
 // through the wrapper, and that an exec emits no read span.
-func TestConnectorForwardsPingBeginTxAndExec(t *testing.T) {
+func TestConnectorDelegatesPingBeginTxAndExec(t *testing.T) {
 	t.Parallel()
 
 	d := &fullDB{}

@@ -1,5 +1,10 @@
 # Wave-2 Content point-read latency evidence
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 Wave-2 Content point reads termination lane latency record (Refs
 `eshu-hq/eshu#9669`, D13 tracker `eshu-hq/eshu#10491`, satellite
 `eshu-hq/eshu-api#72`). The census assigns the satellite this gate:

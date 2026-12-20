@@ -95,13 +95,13 @@ func relationshipAuthedPost(path, body, accept string) *http.Request {
 	return req
 }
 
-// TestRelationshipWaveAheadOfRelay pins that the wave routes are
+// TestRelationshipWaveRegisteredNative pins that the wave routes are
 // explicit registrations ahead of the generic proxy: a shared-key
 // call must file its dispatch on the native lane (viaNative), not
 // the relay lane — every leg on the code_relationships family. Until
 // the lane lands, the calls cross the generic relay and this test is
 // RED.
-func TestRelationshipWaveAheadOfRelay(t *testing.T) {
+func TestRelationshipWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {
@@ -188,12 +188,12 @@ func TestRelationshipSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestRelationshipTerminated_ForwardsCallerBytes pins that the
+// TestRelationshipTerminated_UnconfiguredAnswersLocal503 pins that the
 // terminated reader forwards the caller's method, path, query,
 // negotiation headers, credential, and body to the same core route:
 // exactly one upstream hit, one family authorizer allow, no dest
 // retry, no credential widening — for both G-b legs.
-func TestRelationshipTerminated_ForwardsCallerBytes(t *testing.T) {
+func TestRelationshipTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"entity_id":"e1"}`}

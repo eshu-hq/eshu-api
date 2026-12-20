@@ -60,12 +60,12 @@ func codeSecretsOutcomes() []codeSecretsParityOutcome {
 	}
 }
 
-// TestCodeSecretsTerminatedMatchesRelayByteForByte pins byte parity
+// TestCodeSecretsTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for the
 // terminated route: status, headers, and body cross identically in
 // both negotiated shapes, for the route and every driven body shape
 // (kind-scoped and unscoped investigations).
-func TestCodeSecretsTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCodeSecretsTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {

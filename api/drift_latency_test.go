@@ -85,7 +85,7 @@ func BenchmarkDriftTerminatedRead(b *testing.B) {
 	})
 }
 
-// BenchmarkDriftRelayRead measures the explicit relay path for the
+// BenchmarkDriftOffRead measures the explicit relay path for the
 // same stub shape: the GET relay leg rides /api/v0/dependencies
 // and the POST relay leg rides /api/v0/impact/change-surface, both
 // via foreign-bearer explicit relay on their wave-mounted routes
@@ -94,7 +94,7 @@ func BenchmarkDriftTerminatedRead(b *testing.B) {
 // Wave-3 — so the shared-key shape would run
 // terminated-vs-terminated); both do exactly one server-side fetch,
 // so the 1.50 bound stays a real pathology check.
-func BenchmarkDriftRelayRead(b *testing.B) {
+func BenchmarkDriftOffRead(b *testing.B) {
 	_, srv := driftBenchServer(b, `{"drift_findings":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

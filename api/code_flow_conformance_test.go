@@ -80,12 +80,12 @@ func codeFlowAuthedPost(path, accept string) *http.Request {
 	return req
 }
 
-// TestCodeFlowWaveAheadOfRelay pins that the wave routes are explicit
+// TestCodeFlowWaveRegisteredNative pins that the wave routes are explicit
 // registrations ahead of the generic proxy: a shared-key call must
 // file its dispatch on the native lane (viaNative), not the relay
 // lane. Until the lane lands, the calls cross the generic relay and
 // this test is RED.
-func TestCodeFlowWaveAheadOfRelay(t *testing.T) {
+func TestCodeFlowWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range codeFlowConcretePaths {
@@ -157,7 +157,7 @@ func TestCodeFlowSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestCodeFlowTerminatedMatchesRelayByteForByte pins byte parity
+// TestCodeFlowTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for every
 // terminated route: status, headers, and body cross identically in
 // both negotiated shapes. The stub core answers each documented
@@ -167,7 +167,7 @@ func TestCodeFlowSlashSpellingsTerminateNatively(t *testing.T) {
 // retryable 503 with Retry-After, unfollowed redirect), so the lane
 // proves parity on the error body/code/message surface the arbiter
 // bar names without inventing any handler behavior dest-side.
-func TestCodeFlowTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCodeFlowTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {

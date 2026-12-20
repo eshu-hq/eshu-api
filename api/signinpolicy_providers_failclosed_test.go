@@ -69,12 +69,12 @@ func TestProviders_DeadCoreSingleAttempt(t *testing.T) {
 	}
 }
 
-// TestProviders_KeyedTwinRelaysNotSynthesizes pins the twin boundary
+// TestProviders_KeyedTwinUnconfigured503NotSynthesizes pins the twin boundary
 // from the other side: a keyed trailing-slash twin does NOT hit the
 // synthesis — it crosses the generic relay with the core bytes (and
 // the core headers) intact. The stub Cache-Control differs from both
 // synthesized postures so a synthesis would fail this test.
-func TestProviders_KeyedTwinRelaysNotSynthesizes(t *testing.T) {
+func TestProviders_KeyedTwinUnconfigured503NotSynthesizes(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{

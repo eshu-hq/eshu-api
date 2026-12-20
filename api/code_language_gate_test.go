@@ -93,13 +93,13 @@ func TestCodeLanguageDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestCodeLanguageWaveRelayExplicitForUnresolvableIdentities pins the
+// TestCodeLanguageWaveUnresolvableIdentitiesFailClosed401 pins the
 // gated forward-model never-invent rule for the wave: the W6c route
 // carrying a credential class dest cannot resolve (a scoped token,
 // an OIDC bearer, a browser session cookie) must relay explicitly to
 // the core — the core judges, core bytes come back untouched — and
 // must never answer a dest-invented 401, 403, 404, 409, 422, or 500.
-func TestCodeLanguageWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestCodeLanguageWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

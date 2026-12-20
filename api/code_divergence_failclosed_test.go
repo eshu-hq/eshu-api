@@ -64,11 +64,11 @@ func TestCodeDivergenceTerminatedAs_NilCore503(t *testing.T) {
 	}
 }
 
-// TestCodeDivergenceRelayExplicit_NilCore503 pins the fail-closed
+// TestCodeDivergenceForeignCredential_Local401 pins the fail-closed
 // relay: an unresolvable credential class with no core origin
 // configured answers the permanent local 503 on the relay lane
 // (never Retry-After).
-func TestCodeDivergenceRelayExplicit_NilCore503(t *testing.T) {
+func TestCodeDivergenceForeignCredential_Local401(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)

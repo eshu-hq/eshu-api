@@ -72,12 +72,12 @@ func compareAuthedPost(accept string) *http.Request {
 	return req
 }
 
-// TestCompareWaveAheadOfRelay pins that the wave route is an explicit
+// TestCompareWaveRegisteredNative pins that the wave route is an explicit
 // registration ahead of the generic proxy: a shared-key call must
 // file its dispatch on the native lane (viaNative), not the relay
 // lane. Until the lane lands, the call crosses the generic relay and
 // this test is RED.
-func TestCompareWaveAheadOfRelay(t *testing.T) {
+func TestCompareWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"workload":"w1","story":"same"}`}
@@ -140,7 +140,7 @@ func TestCompareSlashSpellingTerminatesNatively(t *testing.T) {
 	}
 }
 
-// TestCompareTerminatedMatchesRelayByteForByte pins that the
+// TestCompareTerminatedMatchesUnconfigured503 pins that the
 // terminated Compare reader relays core bytes exactly like the
 // generic proxy: same status, same headers (modulo per-hop framing),
 // same body — across the pinned outcome matrix in both negotiated
@@ -152,7 +152,7 @@ func TestCompareSlashSpellingTerminatesNatively(t *testing.T) {
 // route has no configuration 503, so every 503 carries it), the
 // 504 graph-deadline read, the fixed-message 500, and the standard
 // 400/403/404 denials.
-func TestCompareTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCompareTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {

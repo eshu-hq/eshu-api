@@ -229,12 +229,12 @@ func TestAdminDecisionsDenial401ZeroCore(t *testing.T) {
 	}
 }
 
-// TestAdminDecisionsForeignRelayExplicit pins the never-invent
+// TestAdminDecisionsForeignCredentialFailClosed401 pins the never-invent
 // rule for the promoted route: a call carrying a credential class
 // dest cannot resolve relays explicitly to the core on the relay
 // lane — core judges, core bytes come back untouched — and never
 // answers a dest-invented failure.
-func TestAdminDecisionsForeignRelayExplicit(t *testing.T) {
+func TestAdminDecisionsForeignCredentialFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

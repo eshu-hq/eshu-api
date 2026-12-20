@@ -57,9 +57,9 @@ var repositoriesL6ZeroRoutes = []struct {
 	{"story", "/api/v0/repositories/repo-current/story"},
 }
 
-// TestRepositoriesL6FlagOnRelayPreservation pins, for the
+// TestRepositoriesL6FlagOnAuthMatrixFailClosed401 pins, for the
 // flipped route, that flag ON does not move the gate.
-func TestRepositoriesL6FlagOnRelayPreservation(t *testing.T) {
+func TestRepositoriesL6FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range repositoriesL6ZeroRoutes {
@@ -315,13 +315,13 @@ func TestRepositoriesL6ClientCancelParity(t *testing.T) {
 	}
 }
 
-// TestRepositoriesL6ScopedRelayEquality pins the denial leg on
+// TestRepositoriesL6ForeignCredentialEquality pins the denial leg on
 // the flipped route: a foreign-class caller relays in both
 // flag states, so ON and OFF answers are core's bytes
 // identically, and junk/credential-less callers take the
 // standing dest 401 in both states, with the library never
 // touched by the gate.
-func TestRepositoriesL6ScopedRelayEquality(t *testing.T) {
+func TestRepositoriesL6ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 
 	library := &repositoriesCountingMux{Handler: repositoriesStoryMux(t, repositoriesStorySeed())}

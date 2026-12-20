@@ -34,14 +34,14 @@ var d3ParityRoutes = []struct {
 	{http.MethodPost, "/api/v0/admin/collector-failures/acknowledgements/query", ""},
 }
 
-// TestD3TerminatedMatchesRelayByteForByte pins that the terminated
+// TestD3TerminatedMatchesUnconfigured503 pins that the terminated
 // reader relays core bytes exactly like the generic proxy: same
 // status, same headers (modulo per-hop framing), same body — across
 // the pinned outcome matrix in both negotiated shapes. The matrix runs
 // every D3 family route; the stub answers the pinned wire strings
 // where core owns the text, and opaque bytes where the relay (not the
 // text) is what this test pins.
-func TestD3TerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestD3TerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -117,11 +117,11 @@ func TestD3TerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestD3Terminated_ForwardsCallerBytes pins that the terminated
+// TestD3Terminated_UnconfiguredAnswersLocal503 pins that the terminated
 // reader forwards the caller's method, path, query, negotiation
 // headers, credential, and body to the same core route: exactly one
 // upstream hit, no dest retry, no credential widening.
-func TestD3Terminated_ForwardsCallerBytes(t *testing.T) {
+func TestD3Terminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}

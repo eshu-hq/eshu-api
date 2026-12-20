@@ -93,7 +93,7 @@ func TestTerminalFailureNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestTerminalFailureNative_WriteThroughRelaysCoreBytes pins the native
+// TestTerminalFailureNative_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, headers (including the original
 // Authorization header), and body forward to the same core route, and the
 // core's status, headers, and body come back untouched across the pinned
@@ -102,7 +102,7 @@ func TestTerminalFailureNative_DenyBranchShapePinned(t *testing.T) {
 // key_consumed), the 409 pair (different-target and in-progress), the 422
 // refusal, and the core 503 (whose absent Retry-After stays absent,
 // proving dest never invents the retry signal).
-func TestTerminalFailureNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestTerminalFailureNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -159,12 +159,12 @@ func TestTerminalFailureNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 	}
 }
 
-// TestTerminalFailureNative_D3ReadsForwardIntact pins that the D3 lane
+// TestTerminalFailureNative_D3ReadsUnconfigured503 pins that the D3 lane
 // moves these reads without changing the forwarding: both query POSTs
 // terminate natively since D3 (api/d3_wave.go, family terminal_failure)
 // with exactly one upstream hit, path intact, on the native lane. The
 // native acknowledge route above is unaffected.
-func TestTerminalFailureNative_D3ReadsForwardIntact(t *testing.T) {
+func TestTerminalFailureNative_D3ReadsUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{

@@ -110,11 +110,11 @@ func TestContentSearchReadGate_EmptyKey401(t *testing.T) {
 	}
 }
 
-// TestContentSearchRelayExplicit_NilCore503 pins that the explicit
+// TestContentSearchForeignCredential_Local401 pins that the explicit
 // relay leg fails closed too: a foreign-class caller with no core
 // origin configured answers the permanent local 503, never a
 // dest-invented credential error.
-func TestContentSearchRelayExplicit_NilCore503(t *testing.T) {
+func TestContentSearchForeignCredential_Local401(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)

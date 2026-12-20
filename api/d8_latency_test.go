@@ -129,7 +129,7 @@ func BenchmarkD8NativeRead(b *testing.B) {
 	})
 }
 
-// BenchmarkD8RelayWrite measures the explicit relay path for the
+// BenchmarkD8OffWrite measures the explicit relay path for the
 // same stub shape: POST /api/v0/impact/change-surface rides
 // foreign-bearer explicit relay on its wave-mounted route
 // (change-surface has since terminated natively in the impact
@@ -153,7 +153,7 @@ func d8RelayGet(bearer string) *http.Request {
 	return get
 }
 
-func BenchmarkD8RelayWrite(b *testing.B) {
+func BenchmarkD8OffWrite(b *testing.B) {
 	_, srv := d8BenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -168,13 +168,13 @@ func BenchmarkD8RelayWrite(b *testing.B) {
 	})
 }
 
-// BenchmarkD8RelayRead measures the explicit relay path for the read
+// BenchmarkD8OffRead measures the explicit relay path for the read
 // shape: GET /api/v0/dependencies rides foreign-bearer explicit relay
 // on its wave-mounted route (dependencies has since terminated
 // natively in W8b-narrow, so the shared-key shape would run
 // terminated-vs-terminated). Both legs do exactly one server-side
 // fetch, so the 1.50 bound stays a real pathology check.
-func BenchmarkD8RelayRead(b *testing.B) {
+func BenchmarkD8OffRead(b *testing.B) {
 	_, srv := d8BenchServer(b, `{"dependencies":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

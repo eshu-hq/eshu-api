@@ -329,10 +329,10 @@ func TestV0920WorkingContext_CoreserveParity(t *testing.T) {
 	}
 }
 
-// TestV0920WorkingContext_ScopedTokenForwarding proves scoped tokens forward
+// TestV0920WorkingContext_ScopedTokenPropagation proves scoped tokens forward
 // through unifiedAuth into coreserve working-context so granted repos return
 // only granted related repositories and ungranted/empty tokens answer 404.
-func TestV0920WorkingContext_ScopedTokenForwarding(t *testing.T) {
+func TestV0920WorkingContext_ScopedTokenPropagation(t *testing.T) {
 	t.Parallel()
 
 	const (

@@ -65,11 +65,11 @@ func TestCollectorFailuresComputeFlagParses(t *testing.T) {
 	}
 }
 
-// TestCollectorFailuresOffRollbackRelaysByteForByte pins the OFF lane:
+// TestCollectorFailuresOffRollbackAnswersLocal503 pins the OFF lane:
 // with the flag off a shared-key call forwards to core and relays core
 // bytes, with a store wired and zero store calls; ON answers locally;
 // off again restores the same bytes.
-func TestCollectorFailuresOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCollectorFailuresOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeCollectorFailureStore{page: collectorFailuresTestPage()}

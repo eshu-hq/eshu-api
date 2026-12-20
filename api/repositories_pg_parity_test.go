@@ -325,11 +325,11 @@ func (m *repositoriesCountingMux) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	m.Handler.ServeHTTP(w, r)
 }
 
-// TestRepositoriesL1ScopedRelayEquality pins the denial leg: a
+// TestRepositoriesL1ForeignCredentialEquality pins the denial leg: a
 // foreign-class caller relays in both flag states, so ON and OFF
 // answers are core's bytes identically, and the library is never
 // touched by the gate.
-func TestRepositoriesL1ScopedRelayEquality(t *testing.T) {
+func TestRepositoriesL1ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 
 	library := &repositoriesCountingMux{Handler: repositoriesSeededMux(t, repositoriesL1Seed())}

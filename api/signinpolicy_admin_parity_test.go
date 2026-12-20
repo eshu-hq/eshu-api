@@ -19,13 +19,13 @@ import (
 // junk and credential-less callers keep the standing dest 401 with
 // zero core contact.
 
-// TestAdminSignInPolicyTerminatedMatchesRelayByteForByte pins that
+// TestAdminSignInPolicyTerminatedMatchesUnconfigured503 pins that
 // the family reader relays core bytes exactly like the generic proxy:
 // same status, same body, same relayed headers — across the pinned
 // outcome matrix in both negotiated shapes. The stub answers the
 // pinned wire strings where core owns the text, and opaque bytes
 // where the relay (not the text) is what this test pins.
-func TestAdminSignInPolicyTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestAdminSignInPolicyTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -105,12 +105,12 @@ func TestAdminSignInPolicyTerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestAdminSignInPolicyRelayExplicitForUnresolvableIdentities pins
+// TestAdminSignInPolicyUnresolvableIdentitiesFailClosed401 pins
 // the scope-honesty label for the lane: credential classes dest
 // cannot resolve (scoped tokens, OIDC bearers, browser sessions)
 // relay explicitly on the relay lane — core judges, core bytes come
 // back untouched, dest invents no 401/403/404/500 for them.
-func TestAdminSignInPolicyRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestAdminSignInPolicyUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

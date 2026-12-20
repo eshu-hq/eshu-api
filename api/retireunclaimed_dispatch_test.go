@@ -97,7 +97,7 @@ func TestRetireUnclaimedNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestRetireUnclaimedNative_WriteThroughRelaysCoreBytes pins the native
+// TestRetireUnclaimedNative_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, headers (including the original
 // Authorization header), and body forward to the same core route, and
 // the core's status, headers, and body come back untouched across the
@@ -106,7 +106,7 @@ func TestRetireUnclaimedNative_DenyBranchShapePinned(t *testing.T) {
 // 409 still-configured refusals naming the pair, the core 403, the 500
 // fixed failure message, and the core 503 (whose Retry-After relays,
 // proving dest never invents or strips the core's retry signal).
-func TestRetireUnclaimedNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestRetireUnclaimedNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {

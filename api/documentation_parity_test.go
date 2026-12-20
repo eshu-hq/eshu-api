@@ -240,11 +240,11 @@ func TestDocumentationBudgetExpiresInPostgresLeg(t *testing.T) {
 	}
 }
 
-// TestDocumentationParityRelayClasses (pre-P8 name) pins the foreign
+// TestDocumentationParityForeignCredentialClasses pins the foreign
 // classes: a non-key Bearer and a session cookie fail closed with 401
 // on both legs (OFF and ON), so ON bytes equal OFF bytes and the local
 // lane is never asked.
-func TestDocumentationParityRelayClasses(t *testing.T) {
+func TestDocumentationParityForeignCredentialClasses(t *testing.T) {
 	t.Parallel()
 
 	var inputs []secretsIAMParityInput

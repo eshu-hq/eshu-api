@@ -99,13 +99,13 @@ func codeDivergenceAuthedPost(path, body, accept string) *http.Request {
 	return req
 }
 
-// TestCodeDivergenceWaveAheadOfRelay pins that the wave routes are
+// TestCodeDivergenceWaveRegisteredNative pins that the wave routes are
 // explicit registrations ahead of the generic proxy: a shared-key
 // call must file its dispatch on the native lane (viaNative), not
 // the relay lane — every leg on the code_divergence family. Until
 // the lane lands, the calls cross the generic relay and this test is
 // RED.
-func TestCodeDivergenceWaveAheadOfRelay(t *testing.T) {
+func TestCodeDivergenceWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {
@@ -194,12 +194,12 @@ func TestCodeDivergenceSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestCodeDivergenceTerminated_ForwardsCallerBytes pins that the
+// TestCodeDivergenceTerminated_UnconfiguredAnswersLocal503 pins that the
 // terminated reader forwards the caller's method, path, query,
 // negotiation headers, credential, and body to the same core route:
 // exactly one upstream hit, one family authorizer allow, no dest
 // retry, no credential widening — for the findings and report legs.
-func TestCodeDivergenceTerminated_ForwardsCallerBytes(t *testing.T) {
+func TestCodeDivergenceTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"findings":[]}`}

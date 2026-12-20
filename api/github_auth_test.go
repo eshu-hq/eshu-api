@@ -97,11 +97,11 @@ func TestGitHubTermGroup_KeyedExactIsNative(t *testing.T) {
 	}
 }
 
-// TestGitHubTermGroup_KeyedTwinRelays pins that the trailing-slash
+// TestGitHubTermGroup_KeyedTwinUnconfigured503 pins that the trailing-slash
 // twins of the terminated paths stay relayed for keyed callers: the
 // twin answers core's bytes for the spelled path (never synthesized)
 // with the relay dispatch signal, exactly like before the lane.
-func TestGitHubTermGroup_KeyedTwinRelays(t *testing.T) {
+func TestGitHubTermGroup_KeyedTwinUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusTeapot, body: `{"spelled":"twin"}`}

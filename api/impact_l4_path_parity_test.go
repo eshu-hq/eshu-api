@@ -66,7 +66,7 @@ func TestImpactL4TraceResourceToCodeParity(t *testing.T) {
 	}
 }
 
-func TestImpactL4PathScopedRelayEquality(t *testing.T) {
+func TestImpactL4PathForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l4ExplainCase)
 	runL4ScopedRelayEquality(t, l4TraceResourceCase)

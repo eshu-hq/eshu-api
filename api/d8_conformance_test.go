@@ -108,7 +108,7 @@ func TestD8GatedAndPublicSplit(t *testing.T) {
 	}
 }
 
-// TestD8Native_RegisteredAheadOfRelay pins the registration this lane
+// TestD8Native_RegisteredOnNativeLane pins the registration this lane
 // exists for: the 22 D8 routes cross explicit native routes ahead of
 // the generic relay, so the dispatch signal files via="native" under
 // each route's family. A route that fell through to the generic proxy
@@ -122,7 +122,7 @@ func TestD8GatedAndPublicSplit(t *testing.T) {
 // LocalIdentity route files local_identity. The contract discloses the
 // split: telemetry family is the closed metrics label, not the
 // admission family.
-func TestD8Native_RegisteredAheadOfRelay(t *testing.T) {
+func TestD8Native_RegisteredOnNativeLane(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(discardLogger())
@@ -232,14 +232,14 @@ func d8ParityPayload(method, path string) string {
 	}
 }
 
-// TestD8Native_MatchesRelayByteForByte pins that the tier-C clone
+// TestD8Native_MatchesUnconfigured503 pins that the tier-C clone
 // relays core bytes exactly like the legacy generic proxy it replaces:
 // same status, same headers (modulo per-hop framing), same body —
 // across the pinned outcome matrix in both negotiated shapes. The
 // legacy lane is replayed by mounting the generic dispatch for the
 // same path in a test mux, so the comparison is native-vs-relay on the
 // same binary and stub core, not a copy of the implementation.
-func TestD8Native_MatchesRelayByteForByte(t *testing.T) {
+func TestD8Native_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d8Routes {

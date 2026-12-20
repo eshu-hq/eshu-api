@@ -117,7 +117,7 @@ func TestSigninpolicyGroup_PublicExactnessRED(t *testing.T) {
 // the exact paths also terminate (synthesis ignores credentials —
 // there is no gate to judge — and no credential crosses to the
 // core). The keyed twins stay relay: see
-// TestProviders_KeyedTwinRelaysNotSynthesizes for the providers twin
+// TestProviders_KeyedTwinUnconfigured503NotSynthesizes for the providers twin
 // and the sign-in-policy twin below.
 func TestSigninpolicyGroup_KeyedExactIsNative(t *testing.T) {
 	t.Parallel()
@@ -158,11 +158,11 @@ func TestSigninpolicyGroup_KeyedExactIsNative(t *testing.T) {
 	}
 }
 
-// TestSigninpolicyGroup_SignInPolicyKeyedTwinRelays pins the
+// TestSigninpolicyGroup_SignInPolicyKeyedTwinUnconfigured503 pins the
 // sign-in-policy twin boundary from the relay side: a keyed
 // trailing-slash twin does NOT hit the synthesis — it crosses the
 // generic relay with the core bytes and headers intact.
-func TestSigninpolicyGroup_SignInPolicyKeyedTwinRelays(t *testing.T) {
+func TestSigninpolicyGroup_SignInPolicyKeyedTwinUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{

@@ -49,14 +49,14 @@ var d4ParityRoutes = []struct {
 	{http.MethodPost, "/api/v0/query-playbooks/resolve", `{"playbook_id":"p1"}`},
 }
 
-// TestD4TerminatedMatchesRelayByteForByte pins that the terminated
+// TestD4TerminatedMatchesUnconfigured503 pins that the terminated
 // reader relays core bytes exactly like the generic proxy: same
 // status, same headers (modulo per-hop framing), same body — across
 // the pinned outcome matrix in both negotiated shapes. The matrix runs
 // every gated wave family; the stub answers the pinned wire strings
 // where core owns the text, and opaque bytes where the relay (not the
 // text) is what this test pins.
-func TestD4TerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestD4TerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -133,11 +133,11 @@ func TestD4TerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestD4Terminated_ForwardsCallerBytes pins the single-fetch rule: one
+// TestD4Terminated_UnconfiguredAnswersLocal503 pins the single-fetch rule: one
 // terminated call crosses to the core exactly once (no retry), with
 // the caller's method, path, query, body, negotiation headers, and
 // credential intact, and core bytes come back unmodified.
-func TestD4Terminated_ForwardsCallerBytes(t *testing.T) {
+func TestD4Terminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}

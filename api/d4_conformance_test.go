@@ -156,12 +156,12 @@ var d4ConcretePaths = map[string]string{
 	"POST /api/v0/relationships/edges":                                 "/api/v0/relationships/edges",
 }
 
-// TestD4WaveRoutesAheadOfRelay pins that every wave route is an
+// TestD4WaveRoutesRegisteredNative pins that every wave route is an
 // explicit registration ahead of the generic proxy: a shared-key call
 // must file its dispatch on the native lane (viaNative), not the relay
 // lane. Today the wave registers nothing, so every call crosses the
 // generic relay and this test is RED.
-func TestD4WaveRoutesAheadOfRelay(t *testing.T) {
+func TestD4WaveRoutesRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range d4Wave {

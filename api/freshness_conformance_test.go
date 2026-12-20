@@ -69,7 +69,7 @@ var freshnessConcretePaths = map[string]string{
 	"GET /api/v0/freshness/services/changed-since": "/api/v0/freshness/services/changed-since",
 }
 
-// TestFreshnessWaveRoutesAheadOfRelay pins that every wave route is an
+// TestFreshnessWaveRoutesRegisteredNative pins that every wave route is an
 // explicit registration ahead of the generic proxy: a shared-key call
 // must file its dispatch on the native lane (viaNative), not the relay
 // lane. This test is the swap-mutant detector for dispatch: if the
@@ -77,7 +77,7 @@ var freshnessConcretePaths = map[string]string{
 // to the generic dispatch, every leg files relay and this test goes
 // RED. Until the lane lands, every call crosses the generic byte-relay
 // and this test is RED.
-func TestFreshnessWaveRoutesAheadOfRelay(t *testing.T) {
+func TestFreshnessWaveRoutesRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range freshnessWave {

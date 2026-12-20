@@ -151,13 +151,13 @@ func TestRepositoriesL4ClientCancelParity(t *testing.T) {
 	}
 }
 
-// TestRepositoriesL4ScopedRelayEquality pins the denial leg on
+// TestRepositoriesL4ForeignCredentialEquality pins the denial leg on
 // the flipped content-B routes: a foreign-class caller relays
 // in both flag states, so ON and OFF answers are core's bytes
 // identically, and junk/credential-less callers take the
 // standing dest 401 in both states, with the library never
 // touched by the gate.
-func TestRepositoriesL4ScopedRelayEquality(t *testing.T) {
+func TestRepositoriesL4ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 
 	library := &repositoriesCountingMux{Handler: repositoriesContentBMux(t, repositoriesContentBSeed())}

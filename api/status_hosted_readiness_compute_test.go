@@ -35,10 +35,10 @@ func statusGraphServer(t testing.TB, library http.Handler, storeReady bool, grap
 	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
-// TestStatusHostedReadinessOffRollbackRelaysByteForByte pins the
+// TestStatusHostedReadinessOffRollbackAnswersLocal503 pins the
 // OFF lane (the untouched W8a forward) and the OFF rollback after
 // ON.
-func TestStatusHostedReadinessOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusHostedReadinessOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

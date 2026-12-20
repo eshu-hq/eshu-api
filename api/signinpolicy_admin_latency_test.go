@@ -65,7 +65,7 @@ func BenchmarkAdminSignInPolicyTerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkAdminSignInPolicyRelayRead measures the explicit relay
+// BenchmarkAdminSignInPolicyOffRead measures the explicit relay
 // path for the same stub shape: the before leg the lane must not
 // regress. The legs compare different routes by necessity (the admin
 // path now terminates); the relay leg rides GET
@@ -74,7 +74,7 @@ func BenchmarkAdminSignInPolicyTerminatedRead(b *testing.B) {
 // W8b-narrow, so the shared-key shape would run
 // terminated-vs-terminated); both do exactly one server-side fetch,
 // so the 1.50 bound stays a real pathology check.
-func BenchmarkAdminSignInPolicyRelayRead(b *testing.B) {
+func BenchmarkAdminSignInPolicyOffRead(b *testing.B) {
 	_, srv := adminSignInPolicyBenchServer(b, `{"tenant_id":"tenant_a","require_sso":false}`)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -129,13 +129,13 @@ func BenchmarkAdminSignInPolicyWriteThrough(b *testing.B) {
 	}
 }
 
-// BenchmarkAdminSignInPolicyRelayWrite measures the generic relay
+// BenchmarkAdminSignInPolicyOffWrite measures the generic relay
 // path for the same writer shape: PATCH /api/v0/code/bundles, which
 // stays on the generic relay. The legs compare different routes by
 // necessity (the admin PATCH now terminates on the family lane);
 // both do exactly one server-side fetch, so the 1.50 bound stays a
 // real pathology check.
-func BenchmarkAdminSignInPolicyRelayWrite(b *testing.B) {
+func BenchmarkAdminSignInPolicyOffWrite(b *testing.B) {
 	_, srv := adminSignInPolicyBenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

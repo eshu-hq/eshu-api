@@ -73,7 +73,7 @@ func BenchmarkRecoveryNativeWrite(b *testing.B) {
 	}
 }
 
-// BenchmarkRecoveryRelayWrite measures the explicit relay path for the
+// BenchmarkRecoveryOffWrite measures the explicit relay path for the
 // same stub shape: the before leg the lane must not regress. The legs
 // compare different routes by necessity (the recovery paths now
 // clone); the relay leg rides POST /api/v0/impact/change-surface
@@ -95,7 +95,7 @@ func recoveryRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkRecoveryRelayWrite(b *testing.B) {
+func BenchmarkRecoveryOffWrite(b *testing.B) {
 	_, srv := recoveryBenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

@@ -392,7 +392,7 @@ func TestIncidentsOnUsesNoDefaultClient(t *testing.T) {
 	}
 }
 
-func BenchmarkIncidentContextLocalVsRelay(b *testing.B) {
+func BenchmarkIncidentContextLocalVsOff(b *testing.B) {
 	const path = "/api/v0/incidents/PRUN123/context"
 	b.Run("local", func(b *testing.B) {
 		library := incidentSeededMux(b)

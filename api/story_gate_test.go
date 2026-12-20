@@ -49,13 +49,13 @@ func TestStoryDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestStoryWaveRelayExplicitForUnresolvableIdentities pins the gated
+// TestStoryWaveUnresolvableIdentitiesFailClosed401 pins the gated
 // forward-model never-invent rule: the story GET carrying a credential
 // class dest cannot resolve (a scoped token, an OIDC bearer, a browser
 // session cookie) must relay explicitly to the core — the core judges,
 // core bytes come back untouched — and must never answer a
 // dest-invented 401, 403, 404, or 500.
-func TestStoryWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestStoryWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

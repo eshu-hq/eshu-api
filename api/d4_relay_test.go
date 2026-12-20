@@ -48,10 +48,10 @@ func TestD4SlashSkipPinned(t *testing.T) {
 	}
 }
 
-// TestD4WaveRelayExplicitForUnresolvableIdentities pins the never-invent
+// TestD4WaveUnresolvableIdentitiesFailClosed401 pins the never-invent
 // rule for the whole wave: every D4 route carrying a foreign credential
 // class relays explicitly on the relay lane with core bytes untouched.
-func TestD4WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestD4WaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range d4Wave {

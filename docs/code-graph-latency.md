@@ -1,5 +1,10 @@
 # Code-graph Wave-7 G-a latency
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 Refs `eshu-hq/eshu#9669`, satellite `eshu-hq/eshu-api#121`, Wave-7
 G-a. The terminated reader does the same single server-side fetch
 as the generic relay plus the wave gate and the family authorizer.

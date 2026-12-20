@@ -89,7 +89,7 @@ var recoveryParityOutcomes = []struct {
 	{"core 503 permanent", http.StatusServiceUnavailable, nil, `{"error":"Service Unavailable","detail":"the admin store is not configured"}`},
 }
 
-// TestRecoveryNative_MatchesRelayByteForByte pins that the tier C-c2
+// TestRecoveryNative_MatchesUnconfigured503 pins that the tier C-c2
 // clones relay core bytes exactly like the legacy generic proxy they
 // replace: same status, same headers (modulo per-hop framing), same
 // body — across the shared outcome matrix in both negotiated shapes.
@@ -98,7 +98,7 @@ var recoveryParityOutcomes = []struct {
 // same binary and stub core, not a copy of the implementation. Both
 // lanes must show exactly one upstream hit: dest never retries a
 // forwarded mutation.
-func TestRecoveryNative_MatchesRelayByteForByte(t *testing.T) {
+func TestRecoveryNative_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range recoveryRoutes {

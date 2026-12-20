@@ -108,12 +108,12 @@ func TestImpactL6ExposureClassifiedParity(t *testing.T) {
 	}
 }
 
-// TestImpactL6ExposureScopedRelayEquality pins the scoped
+// TestImpactL6ExposureForeignCredentialEquality pins the scoped
 // denial leg for both valid body forms: a scoped-class caller
 // relays in both flag states, so the core-judged source-grant
 // verdict (a source outside the grant renders exactly like a
 // missing one) is byte-identical ON vs OFF.
-func TestImpactL6ExposureScopedRelayEquality(t *testing.T) {
+func TestImpactL6ExposureForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l6ExposureByIDCase)
 	runL4ScopedRelayEquality(t, l4RouteCase{

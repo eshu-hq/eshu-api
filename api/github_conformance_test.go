@@ -66,7 +66,7 @@ func TestGitHubTermPathsMirrorD9GitHubRoutes(t *testing.T) {
 	}
 }
 
-// TestGitHubTerm_MatchesRelayByteForByte pins that the terminated
+// TestGitHubTerm_MatchesUnconfigured503 pins that the terminated
 // GETs answer exactly like the legacy generic relay they replace:
 // same status, same headers (Location, Retry-After, Content-Type,
 // Set-Cookie per key in order), same body — across the pinned outcome
@@ -74,7 +74,7 @@ func TestGitHubTermPathsMirrorD9GitHubRoutes(t *testing.T) {
 // mounting the generic dispatch for the same path in a test mux, so
 // the comparison is terminated-vs-relay on the same binary and stub
 // core, not a copy of the implementation.
-func TestGitHubTerm_MatchesRelayByteForByte(t *testing.T) {
+func TestGitHubTerm_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d9GitHubRoutes {

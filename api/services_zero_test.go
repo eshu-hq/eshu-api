@@ -286,11 +286,11 @@ func TestServicesAuthMatrixAndSiblingIsolation(t *testing.T) {
 	}
 }
 
-// TestServicesOnUsesNoCoreAndFlagOffForwards is the runtime zero-core
+// TestServicesOnUsesNoCoreAndFlagOffAnswersLocal503 is the runtime zero-core
 // proof: http.DefaultTransport tripwire stays 0, stub core hits = 0 on
 // flag ON across v0, v1, and trailing-slash spellings, and flag OFF
 // forwards to core. Not parallel: swaps http.DefaultTransport.
-func TestServicesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
+func TestServicesOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	tripwire := &defaultTransportTripwire{}
 	original := http.DefaultTransport
 	http.DefaultTransport = tripwire

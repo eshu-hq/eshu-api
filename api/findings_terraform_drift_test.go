@@ -91,7 +91,7 @@ func TestTerraformDriftOnUsesNoDefaultClient(t *testing.T) {
 	}
 }
 
-func TestTerraformDriftFlagOffForwardsUnchanged(t *testing.T) {
+func TestTerraformDriftFlagOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"findings":[],"total_count":0}`}
@@ -124,7 +124,7 @@ func TestTerraformDriftFlagOffForwardsUnchanged(t *testing.T) {
 	}
 }
 
-func TestTerraformDriftFlagOnZeroCoreAndRelayPreservation(t *testing.T) {
+func TestTerraformDriftFlagOnZeroCoreAndAuthMatrix(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
@@ -184,7 +184,7 @@ func TestTerraformDriftFlagOnZeroCoreAndRelayPreservation(t *testing.T) {
 	}
 }
 
-func TestTerraformDriftNotReadyAndNilCoreNeverForwardOrPanic(t *testing.T) {
+func TestTerraformDriftNotReadyAndNilCoreLocal503NoPanic(t *testing.T) {
 	t.Parallel()
 
 	if EnvelopeMIME != "application/eshu.envelope+json" {

@@ -104,7 +104,7 @@ func TestProviderConfigNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestProviderConfigNative_WriteThroughRelaysCoreBytes pins the native
+// TestProviderConfigNative_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, headers (including the original
 // Authorization header), and body forward to the same core route, and
 // the core's status, headers, and body come back untouched across the
@@ -120,7 +120,7 @@ func TestProviderConfigNative_DenyBranchShapePinned(t *testing.T) {
 // text (WriteError refusals from the in-tree handlers at the provenance
 // pin); the permission-catalog denial is opaque core bytes whose relay
 // — not whose text — this test pins.
-func TestProviderConfigNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestProviderConfigNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	createPayload := `{"provider_kind":"oidc","display_name":"Corp IdP"}`

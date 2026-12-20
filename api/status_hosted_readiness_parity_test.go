@@ -150,9 +150,9 @@ func TestStatusHostedReadinessParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusHostedReadinessParityVsCoreForward proves the flag
+// TestStatusHostedReadinessParityVsStandaloneMux proves the flag
 // flip is byte-neutral against today's core-served behavior.
-func TestStatusHostedReadinessParityVsCoreForward(t *testing.T) {
+func TestStatusHostedReadinessParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := statusGraphLibraryMux(t, newStatusFakeGraph())

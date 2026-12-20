@@ -22,7 +22,7 @@ import (
 // filter legs the pins admit: the secrets scoped reads, the
 // selectors allowed-scope inventory, and the metrics range — parity
 // must exercise those queries through the native lane, so the matrix
-// drives them here and TestW8aFilterQueriesForwarded pins they
+// drives them here and TestW8aFilterQueriesUnconfigured503 pins they
 // arrive intact.
 var w8aParityGetRoutes = []string{
 	"/api/v0/secrets-iam/identity-trust-chains?scope_id=scope_1",
@@ -61,12 +61,12 @@ var w8aParityOutcomes = []struct {
 	{"redirect unfollowed", http.StatusTemporaryRedirect, http.Header{"Location": []string{"/api/v0/auth/oidc/login"}}, ""},
 }
 
-// TestW8aGetTerminatedMatchesRelayByteForByte pins that the
+// TestW8aGetTerminatedMatchesUnconfigured503 pins that the
 // terminated GET reader relays core bytes exactly like the generic
 // proxy: same status, same headers (modulo per-hop framing), same
 // body — across the pinned outcome matrix in both negotiated
 // shapes.
-func TestW8aGetTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestW8aGetTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range w8aParityGetRoutes {
@@ -131,11 +131,11 @@ func TestW8aGetTerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestW8aFilterQueriesForwarded pins that the scoped filter queries
+// TestW8aFilterQueriesUnconfigured503 pins that the scoped filter queries
 // reach the core untouched through the native lane: the secrets
 // scope reads, the selectors allowed-scope inventory, and the
 // metrics range selection.
-func TestW8aFilterQueriesForwarded(t *testing.T) {
+func TestW8aFilterQueriesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	filters := []string{

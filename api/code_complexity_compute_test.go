@@ -259,10 +259,10 @@ func TestCodeScanComplexityOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeScanComplexityOffRollbackRelaysByteForByte pins the OFF
+// TestCodeScanComplexityOffRollbackAnswersLocal503 pins the OFF
 // lane and the exact rollback: flag off relays core bytes, ON
 // answers locally, off again restores the same bytes.
-func TestCodeScanComplexityOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeScanComplexityOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	graph := &complexityGraphFake{rows: complexityListRows}

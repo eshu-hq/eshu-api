@@ -202,7 +202,7 @@ func TestSetupNative_NoSharedKeyInjection(t *testing.T) {
 // sets (including Set-Cookie) relay with the body. The setup-state
 // GET is covered separately: it terminates via the SetupNeeded port
 // (see setup_terminate_test.go).
-func TestSetupNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestSetupNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	const sealedBody = `{"error_code":"gone","message":"first-run setup is no longer available; this instance already has an identity","correlation_id":"seal-1"}`

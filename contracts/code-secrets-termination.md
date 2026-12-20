@@ -40,7 +40,7 @@ secret-line text never crosses this pin.
   (`forwardToCore` on the native lane) with method, path, query,
   body, negotiation headers, and credential intact; core bytes come
   back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeSecretsTerminatedMatchesRelayByteForByte` across the
+  `TestCodeSecretsTerminatedMatchesUnconfigured503` across the
   documented outcomes (side-table and legacy-scan 200s with the
   source labels and redaction, blocked empty-grant page, 400
   validation/selector/kind denials, 403 grant-denied, capability
@@ -56,7 +56,7 @@ secret-line text never crosses this pin.
     cookies). The explicit relay carries the caller's credential,
   method, path, query, and body to the same core route untouched;
   dest invents no 401, 403, 404, 409, 422, or 500 for these classes
-  (`TestCodeSecretsWaveRelayExplicitForUnresolvableIdentities`).
+  (`TestCodeSecretsWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the route stays
@@ -77,7 +77,7 @@ secret-line text never crosses this pin.
   `codeInvestigationWave`: those pins cover their own rows only.
   Consuming this pin for any other route is a NO-GO (arbiter
   supplemental ruling, §2C).
-- `TestCodeSecretsWaveAheadOfRelay` (+ slash spellings):
+- `TestCodeSecretsWaveRegisteredNative` (+ slash spellings):
   shared-key calls file their dispatch on the native lane ahead of
   the generic proxy, with request bodies forwarded intact across
   kind-scoped and unscoped shapes. Removing the

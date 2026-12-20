@@ -24,10 +24,10 @@ import (
 
 var answerNarrationTargets = []string{"/api/v0/status/answer-narration", "/api/v1/status/answer-narration"}
 
-// TestStatusAnswerNarrationOffRollbackRelaysByteForByte (pre-P8 name)
+// TestStatusAnswerNarrationOffRollbackAnswersLocal503
 // pins the OFF lane (the terminated local 503 with zero core contact)
 // and OFF rollback after ON.
-func TestStatusAnswerNarrationOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusAnswerNarrationOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

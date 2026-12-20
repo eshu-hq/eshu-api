@@ -128,14 +128,14 @@ func codeGraphCallersOutcomes() []codeGraphParityOutcome {
 	}
 }
 
-// TestCodeGraphTerminatedMatchesRelayByteForByte pins byte parity
+// TestCodeGraphTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for all four
 // terminated routes: status, headers, and body cross identically in
 // both negotiated shapes, for every route and every driven body
 // shape (repo-scoped, entity-id, cross_repo endpoint selectors,
 // single-repo compare caps, metric types with paging, repo and
 // service caller scopes).
-func TestCodeGraphTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCodeGraphTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

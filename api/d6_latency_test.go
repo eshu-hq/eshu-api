@@ -99,7 +99,7 @@ func BenchmarkD6ExtraTerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkD6RelayRead measures the explicit relay path for the
+// BenchmarkD6OffRead measures the explicit relay path for the
 // same stub shape: the before leg the lane must not regress. The
 // legs compare different routes by necessity (the D6 paths now
 // terminate); the relay leg rides GET /api/v0/dependencies via
@@ -108,7 +108,7 @@ func BenchmarkD6ExtraTerminatedRead(b *testing.B) {
 // shared-key shape would run terminated-vs-terminated); both do
 // exactly one server-side fetch, so the 1.50 bound stays a real
 // pathology check.
-func BenchmarkD6RelayRead(b *testing.B) {
+func BenchmarkD6OffRead(b *testing.B) {
 	_, srv := d6BenchServer(b, `{"data":[],"error":null,"truth":null}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

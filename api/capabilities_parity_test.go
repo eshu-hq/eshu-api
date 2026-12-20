@@ -189,11 +189,11 @@ func TestCapabilitiesParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestCapabilitiesParityVsCoreForward proves the flag flip is
+// TestCapabilitiesParityVsStandaloneMux proves the flag flip is
 // byte-neutral against today's core forward: a core origin running the
 // same library mux answers the flag-OFF forward, and flag-ON local
 // compute matches it byte for byte on every matrix input.
-func TestCapabilitiesParityVsCoreForward(t *testing.T) {
+func TestCapabilitiesParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := capabilitiesLibraryMux(t)

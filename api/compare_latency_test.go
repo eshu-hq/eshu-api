@@ -67,7 +67,7 @@ func BenchmarkCompareTerminatedPOST(b *testing.B) {
 	})
 }
 
-// BenchmarkCompareRelayPOST measures the explicit relay path for the
+// BenchmarkCompareOffPOST measures the explicit relay path for the
 // same stub shape: POST /api/v0/impact/change-surface rides
 // foreign-bearer explicit relay on its wave-mounted route
 // (change-surface has since terminated natively in the impact
@@ -87,7 +87,7 @@ func compareRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkCompareRelayPOST(b *testing.B) {
+func BenchmarkCompareOffPOST(b *testing.B) {
 	_, srv := compareBenchServer(b, `{"workload":"w1","story":"same"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

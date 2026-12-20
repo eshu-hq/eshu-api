@@ -70,12 +70,12 @@ func TestImpactByteParity(t *testing.T) {
 	}
 }
 
-// TestImpactScopedEmptyGrantRelay pins the scoped-empty-grant leg of
+// TestImpactScopedEmptyGrantFailClosed401 pins the scoped-empty-grant leg of
 // the parity corpus: a scoped bearer outside the grant never
 // terminates — it relays explicitly on the relay lane and the core
 // refusal packet (scoped 403) crosses byte-identical, in both
 // negotiated shapes.
-func TestImpactScopedEmptyGrantRelay(t *testing.T) {
+func TestImpactScopedEmptyGrantFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	refusal := `{"error":"forbidden","error_detail":"grant does not cover this service","truth":null}`

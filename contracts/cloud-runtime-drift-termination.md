@@ -64,7 +64,7 @@ only from the findings leg.
   by design; the shared wire mechanism is pinned over real HTTP/1.1 by
   `TestDispatchFallbackFramingIsContentLength`, `TestDispatchFallbackFramingFollowsSizeRule`, `TestContentLargeAnswerFramingChunked`, and `TestContentBoundaryAnswerFramingCutover`.
   Byte parity with the generic relay on the forward transport is pinned by
-  `TestDriftTerminatedMatchesRelayByteForByte` across the
+  `TestDriftTerminatedMatchesUnconfigured503` across the
   fragment's documented outcomes (200 found and scoped-empty zero
   page, 200 built and refusal packets, 400 validation/malformed,
   capability and read-model 501s, fixed-message 500s, retryable 503
@@ -78,7 +78,7 @@ only from the findings leg.
     cookies). The explicit relay carries the caller's credential,
   method, path, query, and body to the same core route untouched;
   dest invents no 401, 403, 404, or 500 for these classes
-  (`TestDriftWaveRelayExplicitForUnresolvableIdentities`).
+  (`TestDriftWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -92,7 +92,7 @@ only from the findings leg.
   wave, never an extension of `w8aWave`: the W8a pins cover their
   own 16 rows only. Consuming this pin for any other route is a
   NO-GO (arbiter W8b ruling).
-- `TestDriftWaveAheadOfRelay` (+ slash spellings): shared-key calls
+- `TestDriftWaveRegisteredNative` (+ slash spellings): shared-key calls
   file their dispatch on the native lane ahead of the generic
   proxy, with request bodies and packet queries forwarded intact
   across the driven shapes. Removing the `registerDriftWave` call
@@ -107,7 +107,7 @@ only from the findings leg.
   cancellation without retry, and a 16-caller parallel probe across
   both legs (one forward per caller).
 - Latency: `BenchmarkDriftTerminatedRead` (one leg per wave route)
-  vs `BenchmarkDriftRelayRead` (GET + POST comparison legs); both
+  vs `BenchmarkDriftOffRead` (GET + POST comparison legs); both
   legs do one server-side fetch (see `docs/drift-latency.md` for the
   measured run). The relay legs ride `GET /api/v0/dependencies` and
   `POST /api/v0/impact/change-surface` — the POST is the route the

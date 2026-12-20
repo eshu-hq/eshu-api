@@ -18,13 +18,13 @@ type relayLegCase struct {
 	build func(bearer string) *http.Request
 }
 
-// TestExplicitRelayLegsStayRelayed pins the relay lane for every
+// TestExplicitOffLegsFailClosedLocally pins the relay lane for every
 // re-pointed benchmark leg: the foreign-bearer request built by the
 // benchmark's own constructor dispatches on viaRelay only with exactly
 // one upstream fetch, while the shared-key request dispatches on
 // viaNative only (also one fetch — the native lane still reads the
 // core directly). All 22 legs verified green below.
-func TestExplicitRelayLegsStayRelayed(t *testing.T) {
+func TestExplicitOffLegsFailClosedLocally(t *testing.T) {
 	legs := []relayLegCase{
 		{name: "code-divergence/post", build: codeDivergenceRelayPost},
 		{name: "code-graph/post", build: codeGraphRelayPost},

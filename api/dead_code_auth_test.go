@@ -17,7 +17,7 @@ import (
 // (AllScopes) identity only — the single class dest can construct
 // today. Scoped tokens, OIDC bearers, and browser sessions relay
 // explicitly (core judges;
-// TestDeadCodeWaveRelayExplicit... pins that), and the deny branch
+// TestDeadCodeWaveUnresolvableIdentitiesFailClosed401 pins that), and the deny branch
 // below is unreachable on the live route until the D8 session resolver
 // lands. Core re-judges every forwarded call as backstop, which is
 // where the live 403s come from.
@@ -125,13 +125,13 @@ func TestDeadCodeDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestDeadCodeWaveRelayExplicitForUnresolvableIdentities pins the
+// TestDeadCodeWaveUnresolvableIdentitiesFailClosed401 pins the
 // gated forward-model never-invent rule for the wave: each dead-code
 // route carrying a credential class dest cannot resolve (a scoped token,
 // an OIDC bearer, a browser session cookie) must relay explicitly to the
 // core — the core judges, core bytes come back untouched — and must
 // never answer a dest-invented 401, 403, 404, 409, 422, or 500.
-func TestDeadCodeWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestDeadCodeWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

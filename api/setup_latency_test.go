@@ -101,7 +101,7 @@ func setupRelayGet(bearer string) *http.Request {
 	return get
 }
 
-// BenchmarkSetupRelayWrite measures the explicit relay path for the
+// BenchmarkSetupOffWrite measures the explicit relay path for the
 // same stub shape: POST /api/v0/impact/change-surface rides
 // foreign-bearer explicit relay on its wave-mounted route
 // (change-surface has since terminated natively in the impact
@@ -109,7 +109,7 @@ func setupRelayGet(bearer string) *http.Request {
 // terminated-vs-terminated). The legs compare different routes by
 // necessity (the setup paths left the relay); both do exactly one
 // server-side fetch, so the 1.50 bound stays a real pathology check.
-func BenchmarkSetupRelayWrite(b *testing.B) {
+func BenchmarkSetupOffWrite(b *testing.B) {
 	_, srv := setupBenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -124,13 +124,13 @@ func BenchmarkSetupRelayWrite(b *testing.B) {
 	})
 }
 
-// BenchmarkSetupRelayRead measures the explicit relay path for the
+// BenchmarkSetupOffRead measures the explicit relay path for the
 // read shape: GET /api/v0/dependencies rides foreign-bearer explicit
 // relay on its wave-mounted route (dependencies has since terminated
 // natively in W8b-narrow, so the shared-key shape would run
 // terminated-vs-terminated). Both legs do exactly one server-side
 // fetch, so the 1.50 bound stays a real pathology check.
-func BenchmarkSetupRelayRead(b *testing.B) {
+func BenchmarkSetupOffRead(b *testing.B) {
 	_, srv := setupBenchServer(b, `{"dependencies":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

@@ -230,10 +230,10 @@ func TestCodeCallGraphMetricsOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeCallGraphMetricsOffRollbackRelaysByteForByte pins the OFF
+// TestCodeCallGraphMetricsOffRollbackAnswersLocal503 pins the OFF
 // lane and the exact rollback: flag off relays core bytes, ON
 // answers locally, off again restores the same bytes.
-func TestCodeCallGraphMetricsOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeCallGraphMetricsOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	graph := callGraphMetricsEmptyGraph()

@@ -91,7 +91,7 @@ func BenchmarkCodeDivergenceTerminatedRead(b *testing.B) {
 	})
 }
 
-// BenchmarkCodeDivergenceRelayRead measures the explicit relay path
+// BenchmarkCodeDivergenceOffRead measures the explicit relay path
 // for the same stub shape: the relay leg rides POST
 // /api/v0/impact/change-surface via foreign-bearer explicit relay on
 // its wave-mounted route (change-surface has since terminated
@@ -111,7 +111,7 @@ func codeDivergenceRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkCodeDivergenceRelayRead(b *testing.B) {
+func BenchmarkCodeDivergenceOffRead(b *testing.B) {
 	_, srv := codeDivergenceBenchServer(b, `{"findings":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

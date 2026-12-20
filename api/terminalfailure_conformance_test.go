@@ -22,7 +22,7 @@ import (
 
 // terminalFailureParityOutcomes is the outcome matrix the native-vs-relay
 // parity proof drives: the 12 dispatch rows from
-// TestTerminalFailureNative_WriteThroughRelaysCoreBytes plus the
+// TestTerminalFailureNative_UnconfiguredAnswersLocal503 plus the
 // 503-retryable present-value row. The dispatch pin proves the core 503
 // relays with its Retry-After absent (dest never invents the retry
 // signal); the added row proves a present Retry-After relays too (dest
@@ -49,7 +49,7 @@ var terminalFailureParityOutcomes = []struct {
 	{"core 503 retryable", http.StatusServiceUnavailable, http.Header{"Retry-After": []string{"5"}}, `{"error":"Service Unavailable","detail":"collector terminal failure acknowledgement is not configured"}`},
 }
 
-// TestTerminalFailureNative_MatchesRelayByteForByte pins that the tier
+// TestTerminalFailureNative_MatchesUnconfigured503 pins that the tier
 // C-a clone relays core bytes exactly like the legacy generic proxy it
 // replaces: same status, same headers (modulo per-hop framing), same
 // body — across the pinned outcome matrix in both negotiated shapes.
@@ -58,7 +58,7 @@ var terminalFailureParityOutcomes = []struct {
 // same binary and stub core, not a copy of the implementation. Both
 // lanes must show exactly one upstream hit: dest never retries a
 // forwarded mutation.
-func TestTerminalFailureNative_MatchesRelayByteForByte(t *testing.T) {
+func TestTerminalFailureNative_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	const route = "POST /api/v0/admin/collector-failures/acknowledge"

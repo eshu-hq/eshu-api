@@ -60,11 +60,11 @@ func TestCodeFlowCfgSummaryComputeFlagParses(t *testing.T) {
 	}
 }
 
-// TestCodeFlowCfgSummaryOffRollbackRelaysByteForByte pins the OFF
+// TestCodeFlowCfgSummaryOffRollbackAnswersLocal503 pins the OFF
 // lane: with the flag off a shared-key call forwards to core and
 // relays core bytes, with a handler wired and zero statements; ON
 // answers locally; off again restores the same bytes.
-func TestCodeFlowCfgSummaryOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeFlowCfgSummaryOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)

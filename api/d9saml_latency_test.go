@@ -126,7 +126,7 @@ func BenchmarkD9SAMLPublicACS(b *testing.B) {
 	})
 }
 
-// BenchmarkD9SAMLRelayLargePost measures the explicit relay path for
+// BenchmarkD9SAMLOffLargePost measures the explicit relay path for
 // a foreign-bearer POST carrying the same representative large form
 // body the ACS leg moves, so the ACS clone leg compares against the
 // same bytes — not against an empty-body GET. POST
@@ -148,7 +148,7 @@ func d9SAMLRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkD9SAMLRelayLargePost(b *testing.B) {
+func BenchmarkD9SAMLOffLargePost(b *testing.B) {
 	_, srv := d9SAMLBenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

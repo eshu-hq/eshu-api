@@ -136,7 +136,7 @@ func TestPackageRegistryVehicleFlagOffIsByteIdentical(t *testing.T) {
 	}
 }
 
-// TestPackageRegistryVehicleFlagOnForwardsUnflippedRows pins the seam
+// TestPackageRegistryVehicleFlagOnAllRowsFlipped pins the seam
 // state: flag ON, library attached, both stores ready, and every row
 // no leaf has flipped still forwards to core with zero library
 // contact. Flipped rows are skipped here and pinned by their own
@@ -146,9 +146,9 @@ func TestPackageRegistryVehicleFlagOffIsByteIdentical(t *testing.T) {
 // flags are on" case. The test therefore also asserts the skip set
 // is exactly the whole wave table, so it cannot pass vacuously on an
 // empty set if a row is ever added to the wave without a flip.
-// TestPackageRegistryFlagOnLeavesOtherFamiliesForwarding keeps the
+// TestPackageRegistryFlagOnLeavesOtherFamiliesUnconfigured503 keeps the
 // forward case alive for the family picker's default arm.
-func TestPackageRegistryVehicleFlagOnForwardsUnflippedRows(t *testing.T) {
+func TestPackageRegistryVehicleFlagOnAllRowsFlipped(t *testing.T) {
 	t.Parallel()
 	handler, core, library := packageRegistryForwardHarness(t, true)
 	forwarded, skipped := checkPackageRegistryStillForwards(t, handler, core, library, true)
@@ -160,13 +160,13 @@ func TestPackageRegistryVehicleFlagOnForwardsUnflippedRows(t *testing.T) {
 	}
 }
 
-// TestPackageRegistryFlagOnLeavesOtherFamiliesForwarding pins the
+// TestPackageRegistryFlagOnLeavesOtherFamiliesUnconfigured503 pins the
 // family picker's default arm: with the package-registry flag ON and
 // both stores ready, a D4 row of another family (documentation,
 // cicd) is untouched by the package-registry lane. It still reaches
 // serveD4Terminated, the core forward, exactly once per spelling and
 // never reaches the package-registry library.
-func TestPackageRegistryFlagOnLeavesOtherFamiliesForwarding(t *testing.T) {
+func TestPackageRegistryFlagOnLeavesOtherFamiliesUnconfigured503(t *testing.T) {
 	t.Parallel()
 	handler, core, library := packageRegistryForwardHarness(t, true)
 	targets := []string{

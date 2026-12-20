@@ -199,10 +199,10 @@ func TestCodeBundlesOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeBundlesOffRollbackRelaysByteForByte pins the OFF lane and
+// TestCodeBundlesOffRollbackAnswersLocal503 pins the OFF lane and
 // the exact rollback: flag off relays core bytes, ON answers
 // locally, off again restores the same bytes.
-func TestCodeBundlesOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeBundlesOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	deps, fake := codeBundlesDeps(nil)

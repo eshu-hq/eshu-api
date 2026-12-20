@@ -94,11 +94,11 @@ func TestOIDCTermGroup_KeyedExactIsNative(t *testing.T) {
 	}
 }
 
-// TestOIDCTermGroup_KeyedTwinRelays pins that the trailing-slash
+// TestOIDCTermGroup_KeyedTwinUnconfigured503 pins that the trailing-slash
 // twins of the terminated paths stay relayed for keyed callers: the
 // twin answers core's bytes for the spelled path (never synthesized)
 // with the relay dispatch signal, exactly like before the lane.
-func TestOIDCTermGroup_KeyedTwinRelays(t *testing.T) {
+func TestOIDCTermGroup_KeyedTwinUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusTeapot, body: `{"spelled":"twin"}`}

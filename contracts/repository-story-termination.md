@@ -60,10 +60,10 @@ over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatc
 ## Proofs
 
 - Frozen wave: TestStoryWaveFrozen (story_conformance_test.go).
-- Ahead of relay: TestStoryWaveAheadOfRelay (native lane filed;
+- Ahead of relay: TestStoryWaveRegisteredNative (native lane filed;
   upstream path intact) — this is the green side of the retired relay
   test's RED.
-- Byte parity: TestStoryByteParity, TestStoryScopedEmptyGrantRelay
+- Byte parity: TestStoryByteParity, TestStoryScopedEmptyGrantFailClosed401
   (core 404 refusal untouched; relay lane filed).
 - Authorizer + deny shape: TestStoryDenyBranchShapePinned, relay-
   explicit and junk-cookie suites, empty-key fail-closed, nil-core 503.

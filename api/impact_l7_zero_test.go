@@ -37,9 +37,9 @@ var l7PairRoutes = []struct {
 	{"deployment-config-influence", impactDeploymentConfigInfluencePath, `{"service_name":"payments"}`},
 }
 
-// TestImpactL7FlagOnRelayPreservation pins, per flipped
+// TestImpactL7FlagOnAuthMatrixFailClosed401 pins, per flipped
 // route, that flag ON does not move the gate.
-func TestImpactL7FlagOnRelayPreservation(t *testing.T) {
+func TestImpactL7FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range l7PairRoutes {

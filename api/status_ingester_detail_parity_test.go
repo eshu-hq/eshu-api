@@ -57,9 +57,9 @@ func TestStatusIngesterDetailParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusIngesterDetailParityVsCoreForward proves the flag
+// TestStatusIngesterDetailParityVsStandaloneMux proves the flag
 // flip is byte-neutral against today's core-served behavior.
-func TestStatusIngesterDetailParityVsCoreForward(t *testing.T) {
+func TestStatusIngesterDetailParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)

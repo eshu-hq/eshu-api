@@ -79,7 +79,7 @@ is pinned over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `T
 ## Proofs
 
 - Frozen wave: TestPacketWaveFrozen (packet_conformance_test.go).
-- Ahead of relay: TestPacketWaveAheadOfRelay (method/path/query
+- Ahead of relay: TestPacketWaveRegisteredNative (method/path/query
   intact; native lane filed).
 - Byte parity: TestPacketDecision2Corpus + TestPacketByteParity
   (query/Accept/credential/correlation forwarded intact).

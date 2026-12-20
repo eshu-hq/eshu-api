@@ -95,12 +95,12 @@ func codeSearchAuthedPost(path, body, accept string) *http.Request {
 	return req
 }
 
-// TestCodeSearchWaveAheadOfRelay pins that the wave routes are
+// TestCodeSearchWaveRegisteredNative pins that the wave routes are
 // explicit registrations ahead of the generic proxy: a shared-key call
 // must file its dispatch on the native lane (viaNative), not the relay
 // lane. Until the lane lands, the calls cross the generic relay and
 // this test is RED.
-func TestCodeSearchWaveAheadOfRelay(t *testing.T) {
+func TestCodeSearchWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range codeSearchConcretePaths {
@@ -174,7 +174,7 @@ func TestCodeSearchSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestCodeSearchTerminatedMatchesRelayByteForByte pins byte parity
+// TestCodeSearchTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for every
 // terminated route: status, headers, and body cross identically in
 // both negotiated shapes. The stub core answers each documented search
@@ -184,7 +184,7 @@ func TestCodeSearchSlashSpellingsTerminateNatively(t *testing.T) {
 // redirect), so the lane proves parity on the error body/code/message
 // surface the arbiter bar names without inventing any handler behavior
 // dest-side.
-func TestCodeSearchTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCodeSearchTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {

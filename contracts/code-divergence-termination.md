@@ -47,7 +47,7 @@ findings page keeps the loud deadline.
   (`forwardToCore` on the native lane) with method, path, query,
   body, negotiation headers, and credential intact; core bytes come
   back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeDivergenceTerminatedMatchesRelayByteForByte` across the
+  `TestCodeDivergenceTerminatedMatchesUnconfigured503` across the
   documented outcomes (200 found pages and scoped-empty zero pages,
   200 addressed findings with bounded next steps, 200 rollups with
   counts and top slices, 400
@@ -66,7 +66,7 @@ findings page keeps the loud deadline.
     cookies). The explicit relay carries the caller's credential,
   method, path, query, and body to the same core route untouched;
   dest invents no 401, 403, 404, 409, 422, or 500 for these classes
-  (`TestCodeDivergenceWaveRelayExplicitForUnresolvableIdentities`).
+  (`TestCodeDivergenceWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -80,7 +80,7 @@ findings page keeps the loud deadline.
   table is a NEW wave, never an extension of `codeGraphWave`: the
   graph pin covers its own 4 rows only. Consuming this pin for any
   other route is a NO-GO (arbiter supplemental ruling).
-- `TestCodeDivergenceWaveAheadOfRelay` (+ slash spellings):
+- `TestCodeDivergenceWaveRegisteredNative` (+ slash spellings):
   shared-key calls file their dispatch on the native lane ahead of
   the generic proxy, with request bodies forwarded intact across
   kind-selected, paged, point-lookup, and rollup shapes. Removing
@@ -96,7 +96,7 @@ findings page keeps the loud deadline.
   mid-flight cancellation without retry, and a 12-caller parallel
   probe across the three legs (one forward per caller).
 - Latency: `BenchmarkCodeDivergenceTerminatedRead` (one leg per
-  wave route) vs `BenchmarkCodeDivergenceRelayRead` (POST comparison
+  wave route) vs `BenchmarkCodeDivergenceOffRead` (POST comparison
   leg); every leg does one server-side fetch (see
   `docs/code-divergence-latency.md` for the measured run). The relay
   leg rides `POST /api/v0/impact/change-surface` — the route the suite

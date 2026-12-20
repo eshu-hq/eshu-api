@@ -127,13 +127,13 @@ func codeScanBundlesOutcomes() []codeScanParityOutcome {
 	}
 }
 
-// TestCodeScanTerminatedMatchesRelayByteForByte pins byte parity
+// TestCodeScanTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for all
 // four terminated routes: status, headers, and body cross
 // identically in both negotiated shapes, for every route and every
 // driven body shape (by-name, by-ID, ranked list, checks, file and
 // module scopes, query and ecosystem scopes).
-func TestCodeScanTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCodeScanTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

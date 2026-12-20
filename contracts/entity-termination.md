@@ -100,10 +100,10 @@ keep relaying explicitly and keyless/bad-key callers keep dest `401` (see
 `contracts/investigations-compute.md`).
 
 Pinning: TestEntityWaveFrozen (all 9 rows gated),
-TestEntityWaveAheadOfRelay (native lane filed explicitly),
+TestEntityWaveRegisteredNative (native lane filed explicitly),
 TestEntityContextTerminatedNatively and
 TestEntityInvestigationsTerminatedNatively (shared-key native,
-byte-identical), TestEntityContextForeignBearerRelaysExplicitly
+byte-identical), TestEntityContextForeignBearerFailClosed401
 (foreign classes relay explicitly, never the catch-all), and the
 nil-core 503 leg in TestEntityTerminatedAs_NilCore503.
 
@@ -119,17 +119,17 @@ route may cite this pin as coverage.
 ## Proofs
 
 - Frozen wave: TestEntityWaveFrozen (entity_conformance_test.go).
-- Ahead of relay: TestEntityWaveAheadOfRelay.
+- Ahead of relay: TestEntityWaveRegisteredNative.
 - Byte parity: TestEntityByteParity (method/path/query/body/Accept/
   credential/correlation forwarded; core bytes untouched; both
-  negotiated shapes), TestEntityScopedEmptyGrantRelay (scoped
+  negotiated shapes), TestEntityScopedEmptyGrantFailClosed401 (scoped
   bearer outside the grant relays explicitly; core 404 refusal
   untouched; relay lane filed).
 - Authorizer + deny shape: TestEntityDenyBranchShapePinned (documented
   family 403, both shapes, zero core contact), relay-explicit and
   junk-cookie suites, empty-key fail-closed, nil-core 503.
 - Latency: BenchmarkEntityTerminatedRead vs
-  BenchmarkImpactRelayRead (explicit-relay reference; the entity relay
+  BenchmarkImpactOffRead (explicit-relay reference; the entity relay
   bench retired with the last hold row), bounded by
   scripts/measure-w5-latency.sh (1.50 budget) and wired into
   .github/workflows/read-latency.yml; numbers in docs/w5-latency.md.

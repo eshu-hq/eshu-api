@@ -17,7 +17,7 @@ import (
 // (AllScopes) identity only — the single class dest can construct
 // today. Scoped tokens, OIDC bearers, and browser sessions relay
 // explicitly (core judges;
-// TestCompextWaveRelayExplicit... pins that), and the deny branch
+// TestCompextWaveUnresolvableIdentitiesFailClosed401 pins that), and the deny branch
 // below is unreachable on the live route until the D8 session
 // resolver lands. Core re-judges every forwarded call as backstop,
 // which is where the live 403s come from.

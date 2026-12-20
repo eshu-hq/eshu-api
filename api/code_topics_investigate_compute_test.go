@@ -364,12 +364,12 @@ func TestCodeTopicsInvestigateWaveTerminalSelector(t *testing.T) {
 	}
 }
 
-// TestCodeTopicsInvestigateOffRollbackRelaysByteForByte pins the
+// TestCodeTopicsInvestigateOffRollbackAnswersLocal503 pins the
 // OFF lane and the exact rollback: flag off relays core bytes
 // through the production mux (the wave still carries today's
 // forward), ON answers locally with no new core hit, off again
 // restores the same bytes.
-func TestCodeTopicsInvestigateOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeTopicsInvestigateOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeTopicsInvestigateScriptedHandler(t, nil)

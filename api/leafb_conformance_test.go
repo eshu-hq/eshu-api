@@ -95,12 +95,12 @@ var leafbConcretePaths = map[string]string{
 	"GET /api/v0/auth/admin/provider-configs/{provider_config_id}/revisions": "/api/v0/auth/admin/provider-configs/prov_1/revisions",
 }
 
-// TestLeafBWaveRoutesAheadOfRelay pins that every wave route is an
+// TestLeafBWaveRoutesRegisteredNative pins that every wave route is an
 // explicit registration ahead of the generic proxy: a shared-key call
 // must file its dispatch on the native lane (viaNative), not the relay
 // lane. Today the wave registers nothing, so every call crosses the
 // generic relay and this test is RED.
-func TestLeafBWaveRoutesAheadOfRelay(t *testing.T) {
+func TestLeafBWaveRoutesRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range leafbWave {
@@ -172,7 +172,7 @@ func TestLeafBWaveRoutesAheadOfRelay(t *testing.T) {
 	}
 }
 
-// TestLeafBWaveRelayExplicitForUnresolvableIdentities pins the D-wave
+// TestLeafBWaveUnresolvableIdentitiesFailClosed401 pins the D-wave
 // ruling's never-invent rule: a wave-gated route carrying a credential
 // class dest cannot resolve (a scoped token, an OIDC bearer, a browser
 // session cookie) must relay explicitly to the core — the core judges,
@@ -180,7 +180,7 @@ func TestLeafBWaveRoutesAheadOfRelay(t *testing.T) {
 // dest-invented 401, 403, 404, or 500. The lane files on viaRelay so a
 // reader can tell core-served from dest-terminated. Today the key gate
 // 401s these callers with zero core contact, so this test is RED.
-func TestLeafBWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestLeafBWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	gated := 0

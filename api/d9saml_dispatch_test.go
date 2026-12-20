@@ -72,7 +72,7 @@ func TestD9SAMLNative_RedirectUnfollowed(t *testing.T) {
 	}
 }
 
-// TestD9SAMLNative_WriteThroughRelaysCoreBytes pins the native
+// TestD9SAMLNative_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, headers, and body forward to the
 // same core route, and the core's status, headers, and body come back
 // untouched across the pinned outcomes — the metadata 200 with its
@@ -88,7 +88,7 @@ func TestD9SAMLNative_RedirectUnfollowed(t *testing.T) {
 //
 // Core bodies below are representative wire strings where core owns
 // the text; the relay — not the text — is what this test pins.
-func TestD9SAMLNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestD9SAMLNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	sessionCookies := http.Header{"Set-Cookie": []string{

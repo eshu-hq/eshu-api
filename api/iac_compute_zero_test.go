@@ -186,12 +186,12 @@ func TestIaCFlagOnKeepsTheAuthGate(t *testing.T) {
 	}
 }
 
-// TestIaCNotReadyNeverRelays pins flag ON with the lane not ready: an
+// TestIaCNotReadyAnswersLocal503 pins flag ON with the lane not ready: an
 // unprobed reader answers the local 503 on every flipped route and its
 // slash twin (a nil-DB library would panic on four of them); an
 // unopened graph answers the local 503 on resources alone while the
 // PG-only POSTs still serve; neither ever reaches core.
-func TestIaCNotReadyNeverRelays(t *testing.T) {
+func TestIaCNotReadyAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	for _, in := range iacValidRequests() {

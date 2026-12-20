@@ -67,12 +67,12 @@ func TestIaCDead_ParallelProbe(t *testing.T) {
 	}
 }
 
-// TestIaCDeadNative_MatchesGenericRelay is the revert-to-relay proof:
+// TestIaCDeadNative_MatchesUnconfigured503 is the revert-to-relay proof:
 // the identical stub-core answer crosses the dead native route and the
 // generic relay with byte-identical status and body. If the native
 // registration is removed, the native leg files relay and the
 // lane-filing assertions below fail.
-func TestIaCDeadNative_MatchesGenericRelay(t *testing.T) {
+func TestIaCDeadNative_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	const payload = `{"repo_ids":["repository:r1"],"limit":100}`

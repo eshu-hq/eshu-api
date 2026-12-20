@@ -231,9 +231,9 @@ func TestAWSRuntimeDriftParityEmptyAndFailure(t *testing.T) {
 	}
 }
 
-// TestAWSRuntimeDriftParityRelayClasses pins that foreign Bearers and
+// TestAWSRuntimeDriftParityForeignCredentialClasses pins that foreign Bearers and
 // session cookies relay identically on ON and OFF legs.
-func TestAWSRuntimeDriftParityRelayClasses(t *testing.T) {
+func TestAWSRuntimeDriftParityForeignCredentialClasses(t *testing.T) {
 	t.Parallel()
 
 	inputs := []awsRuntimeDriftInput{

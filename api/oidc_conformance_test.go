@@ -65,7 +65,7 @@ func TestOIDCTermPathsMirrorD9Routes(t *testing.T) {
 	}
 }
 
-// TestOIDCTerm_MatchesRelayByteForByte pins that the terminated GETs
+// TestOIDCTerm_MatchesUnconfigured503 pins that the terminated GETs
 // answer exactly like the legacy generic relay they replace: same
 // status, same headers (Location, Retry-After, Content-Type,
 // Set-Cookie per key in order), same body — across the pinned outcome
@@ -73,7 +73,7 @@ func TestOIDCTermPathsMirrorD9Routes(t *testing.T) {
 // mounting the generic dispatch for the same path in a test mux, so
 // the comparison is terminated-vs-relay on the same binary and stub
 // core, not a copy of the implementation.
-func TestOIDCTerm_MatchesRelayByteForByte(t *testing.T) {
+func TestOIDCTerm_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d9Routes {

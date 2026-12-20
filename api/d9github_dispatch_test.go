@@ -67,7 +67,7 @@ func TestD9GitHubNative_RedirectUnfollowed(t *testing.T) {
 	}
 }
 
-// TestD9GitHubNative_WriteThroughRelaysCoreBytes pins the native
+// TestD9GitHubNative_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, and headers forward to the same
 // core route, and the core's status, headers, and body come back
 // untouched across the pinned outcomes — the 302 start redirect, the
@@ -83,7 +83,7 @@ func TestD9GitHubNative_RedirectUnfollowed(t *testing.T) {
 //
 // Core bodies below are representative wire strings where core owns
 // the text; the relay — not the text — is what this test pins.
-func TestD9GitHubNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestD9GitHubNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	sessionCookies := http.Header{"Set-Cookie": []string{

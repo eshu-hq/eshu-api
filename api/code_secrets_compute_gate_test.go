@@ -181,11 +181,11 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 	}
 }
 
-// TestCodeSecretsForeignRelayWithoutCoreAnswersLocal503 pins the
+// TestCodeSecretsForeignCredentialWithoutUnifiedAuthAnswers401 pins the
 // explicit-relay fail-closed leg: a foreign credential class with
 // no core origin configured answers the dest local 503 (never a
 // forward, never an invented core failure).
-func TestCodeSecretsForeignRelayWithoutCoreAnswersLocal503(t *testing.T) {
+func TestCodeSecretsForeignCredentialWithoutUnifiedAuthAnswers401(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithCodeSecretsCompute(true)

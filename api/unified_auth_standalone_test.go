@@ -126,11 +126,11 @@ func (standaloneAuthProviderStore) SetupNeeded(context.Context) (bool, error) {
 	return false, nil
 }
 
-// TestUnifiedAuthStandaloneZeroRelay proves Stage-1 standalone mode
+// TestUnifiedAuthStandaloneLocalOnly proves Stage-1 standalone mode
 // (coreBaseURL == "", s.core == nil, unifiedAuth == true) routes every
 // credential class locally across representative routes from every wave
 // family without any core contact or nil-core 503s.
-func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
+func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 	t.Parallel()
 
 	const (

@@ -413,11 +413,11 @@ func TestRuntimeDeclarationsZeroCoreAndDefaultTransportTripwire(t *testing.T) {
 	}
 }
 
-// BenchmarkRuntimeDeclarationsLocalVsRelay compares local flag-ON compute
+// BenchmarkRuntimeDeclarationsLocalVsOff compares local flag-ON compute
 // against the flag-OFF unconfigured path over the identical coreserve
 // mux (post-P8: no relay remains, the OFF leg terminates locally with
 // 503 and zero core hits).
-func BenchmarkRuntimeDeclarationsLocalVsRelay(b *testing.B) {
+func BenchmarkRuntimeDeclarationsLocalVsOff(b *testing.B) {
 	body := `{"runtime":"node","version_below":"20.10"}`
 	localMux := runtimeDeclMux(b, runtimeDeclSeededFake())
 

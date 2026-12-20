@@ -101,7 +101,7 @@ func TestRecoveryNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestRecoveryNative_WriteThroughRelaysCoreBytes pins the native
+// TestRecoveryNative_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, headers (including the original
 // Authorization header), and body forward to the same core route, and
 // the core's status, headers, and body come back untouched across the
@@ -117,7 +117,7 @@ func TestRecoveryNative_DenyBranchShapePinned(t *testing.T) {
 // the text (fixed WriteError refusals and ledger-conflict answers from
 // the in-tree handlers at the provenance pin); the relay — not the
 // text — is what this test pins.
-func TestRecoveryNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestRecoveryNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	replayPayload := `{"scope_id":"s1","reason":"retry after the fix deployed","idempotency_key":"k1"}`
@@ -251,7 +251,7 @@ func TestRecoveryNative_DispatchViaIsNative(t *testing.T) {
 // (api/d7.go) with their own pins (eshu-hq/eshu#10312). Each POST
 // still forwards once with method, path, and body intact, but files
 // via="native" under the admin family instead of the relay lane.
-// See TestD7Native_RegisteredAheadOfRelay for the via proof; this
+// See TestD7Native_RegisteredOnNativeLane for the via proof; this
 // test pins that the recovery lane's own posture is unchanged by the
 // move.
 func TestRecoveryNative_AdminFourMovedToD7Lane(t *testing.T) {
@@ -288,7 +288,7 @@ func TestRecoveryNative_AdminFourMovedToD7Lane(t *testing.T) {
 	}
 }
 
-// TestRecoveryNative_D3ReadsForwardIntact pins that the D3 lane moves
+// TestRecoveryNative_D3ReadsUnconfigured503 pins that the D3 lane moves
 // this read without changing the forwarding: the collector-failures
 // query POST terminates natively since D3 (api/d3_wave.go, family
 // terminal_failure) with exactly one upstream hit, path, method, and
@@ -300,7 +300,7 @@ func TestRecoveryNative_AdminFourMovedToD7Lane(t *testing.T) {
 // lane.) The admin-four
 // (backfill, dead-letter, reindex, skip) moved to the D7 clone lane;
 // they are unaffected above.
-func TestRecoveryNative_D3ReadsForwardIntact(t *testing.T) {
+func TestRecoveryNative_D3ReadsUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{

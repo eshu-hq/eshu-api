@@ -56,7 +56,7 @@ The holds needed no new seam: the adapter seam (`FetchCodeSurface`) is
 core-side handler wiring, and the satellite never implements core
 seams — it forwards the call and core executes it. Pinning:
 TestImpactWaveFrozen (all 13 rows gated),
-TestImpactWaveAheadOfRelay (native lane filed explicitly), and
+TestImpactWaveRegisteredNative (native lane filed explicitly), and
 TestImpactAdapterTerminatedNatively (shared-key native byte-identical;
 foreign classes relay explicitly; nil-core 503 on the native lane).
 
@@ -72,14 +72,14 @@ lane.
 ## Proofs
 
 - Frozen wave: TestImpactWaveFrozen (impact_conformance_test.go).
-- Ahead of relay: TestImpactWaveAheadOfRelay (dual-pin trace bodies
+- Ahead of relay: TestImpactWaveRegisteredNative (dual-pin trace bodies
   included).
-- Byte parity: TestImpactByteParity, TestImpactScopedEmptyGrantRelay
+- Byte parity: TestImpactByteParity, TestImpactScopedEmptyGrantFailClosed401
   (core 403 refusal untouched; relay lane filed).
 - Authorizer + deny shape: TestImpactDenyBranchShapePinned, relay-
   explicit and junk-cookie suites, empty-key fail-closed, nil-core 503.
 - Latency: BenchmarkImpactTerminatedRead vs
-  BenchmarkImpactRelayRead, bounded by scripts/measure-w5-latency.sh;
+  BenchmarkImpactOffRead, bounded by scripts/measure-w5-latency.sh;
   numbers in docs/w5-latency.md.
 - Spec: the 13 POSTs mount explicitly and stay disclosed-absent until
   the follow-up spec-port lane (api/spec_scope_test.go,

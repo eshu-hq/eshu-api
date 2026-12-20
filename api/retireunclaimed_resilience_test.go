@@ -201,14 +201,14 @@ func TestRetireUnclaimedNative_SequentialDuplicateIsNoWorseThanCore(t *testing.T
 	}
 }
 
-// TestRetireUnclaimedNative_RevertToRelayRehearsal proves the rollback
+// TestRetireUnclaimedNative_MatchesDispatchUnconfigured503 proves the rollback
 // the contract records: with the native registration absent, the same
 // POST crosses the generic byte-relay with the same wire contract — no
 // core change, no migration, no flag. The rehearsal serves the payload
 // through a relay-only mux (the generic dispatch the routes table falls
 // back to when this lane's commit reverts) and requires identical
 // status and bytes to the native route for the same core answer.
-func TestRetireUnclaimedNative_RevertToRelayRehearsal(t *testing.T) {
+func TestRetireUnclaimedNative_MatchesDispatchUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	const coreBody = `{"count":1,"items":[{"work_item_id":"w-9","scope_id":"s-9"}]}`

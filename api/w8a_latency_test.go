@@ -93,7 +93,7 @@ func BenchmarkW8aTerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkW8aRelayRead measures the explicit relay path for the
+// BenchmarkW8aOffRead measures the explicit relay path for the
 // same stub shape: the before legs the lane must not regress.
 // The legs compare different routes by necessity (the W8a paths now
 // terminate); the relay GET rides GET /api/v0/dependencies and the
@@ -104,7 +104,7 @@ func BenchmarkW8aTerminatedRead(b *testing.B) {
 // Wave-3 — so the shared-key shape would run
 // terminated-vs-terminated). Every leg does exactly one server-side
 // fetch, so the 1.50 bound stays a real pathology check.
-func BenchmarkW8aRelayRead(b *testing.B) {
+func BenchmarkW8aOffRead(b *testing.B) {
 	_, srv := w8aBenchServer(b, `{"data":[],"error":null,"truth":null}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

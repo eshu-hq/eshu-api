@@ -37,10 +37,10 @@ func compextAuthedReq(method, path, body string) *http.Request {
 	return req
 }
 
-// TestCompextWaveAheadOfRelay pins native termination for both
+// TestCompextWaveRegisteredNative pins native termination for both
 // Wave-1b legs: a shared-key call reaches the stub core on the
 // native lane with the wave path intact.
-func TestCompextWaveAheadOfRelay(t *testing.T) {
+func TestCompextWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, leg := range compextRedLegs {

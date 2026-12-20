@@ -113,13 +113,13 @@ func TestD9Public_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	}
 }
 
-// TestD9Public_SlashSpellingStaysRelayed pins the exact-path carve-out
+// TestD9Public_SlashSpellingUnconfigured pins the exact-path carve-out
 // boundary: the slash spellings of the OIDC routes are NOT carved out
 // (a slash twin would be a subtree swallowing past the bypass).
 // Keyless callers keep the standing 401 with zero core contact; keyed
 // callers ride the generic relay and get core's answer for the spelled
 // path.
-func TestD9Public_SlashSpellingStaysRelayed(t *testing.T) {
+func TestD9Public_SlashSpellingUnconfigured(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}

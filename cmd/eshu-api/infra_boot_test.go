@@ -49,7 +49,7 @@ func TestInfraBootInitRegistersAllFourLanes(t *testing.T) {
 	}
 }
 
-func TestInfraBootAllOffOpensNothingAndForwards(t *testing.T) {
+func TestInfraBootAllOffOpensNothingAndAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: graphEnv(map[string]string{infraread.DSNEnv: infraBootTestDSN})}

@@ -16,7 +16,7 @@ import (
 // dest authorizer covers the shared-key (AllScopes) identity only —
 // the single class dest can construct today. Scoped tokens, OIDC
 // bearers, and browser sessions relay explicitly (core judges;
-// TestG2WaveRelayExplicit... pins that), and the deny branch below
+// TestG2WaveUnresolvableIdentitiesFailClosed401 pins that), and the deny branch below
 // is unreachable on live routes until the D8 session resolver lands.
 // Core re-judges every forwarded call as backstop (tenant scope,
 // permission catalog, governance mode), which is where the live
@@ -119,11 +119,11 @@ func TestG2DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestG2WaveRelayExplicitForUnresolvableIdentities pins the
+// TestG2WaveUnresolvableIdentitiesFailClosed401 pins the
 // never-invent rule for the whole wave: every G2 route carrying a
 // foreign credential class relays explicitly on the relay lane with
 // core bytes untouched.
-func TestG2WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestG2WaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range g2Wave {

@@ -80,11 +80,11 @@ func TestSecretsIAMSummaryProofRead(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMSummaryNotReadyNeverRelays pins the readiness gate:
+// TestSecretsIAMSummaryNotReadyAnswersLocal503 pins the readiness gate:
 // with either store unready the summary and its slash twin answer the
 // local not-configured 503 before the library is touched, with zero
 // core contact.
-func TestSecretsIAMSummaryNotReadyNeverRelays(t *testing.T) {
+func TestSecretsIAMSummaryNotReadyAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	for name, ready := range map[string][2]bool{
@@ -113,9 +113,9 @@ func TestSecretsIAMSummaryNotReadyNeverRelays(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMSummaryFlagOnRelayPreservation pins that flag ON does
+// TestSecretsIAMSummaryFlagOnAuthMatrixFailClosed401 pins that flag ON does
 // not move the gate for the summary.
-func TestSecretsIAMSummaryFlagOnRelayPreservation(t *testing.T) {
+func TestSecretsIAMSummaryFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
@@ -146,10 +146,10 @@ func TestSecretsIAMSummaryFlagOnRelayPreservation(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMSummaryFlagOffForwards is the flag-OFF control: both
+// TestSecretsIAMSummaryFlagOffAnswersLocal503 is the flag-OFF control: both
 // stores ready and the flag off, the summary forwards exactly once with
 // the caller's path and query, and the library is never touched.
-func TestSecretsIAMSummaryFlagOffForwards(t *testing.T) {
+func TestSecretsIAMSummaryFlagOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

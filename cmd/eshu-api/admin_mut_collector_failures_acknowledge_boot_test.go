@@ -145,11 +145,11 @@ func TestCollectorFailuresAcknowledgeLaneOnServesCoreHandlerLocally(t *testing.T
 	}
 }
 
-// TestCollectorFailuresAcknowledgeLaneOffForwardsByteForByte pins the dark
+// TestCollectorFailuresAcknowledgeLaneOffAnswersLocal503 pins the dark
 // default: with the flag off the registered wirer never runs, no pool
 // opens, and the route, its slash twin and the /api/v1 alias answer
 // exactly what a server with no lane host step answers.
-func TestCollectorFailuresAcknowledgeLaneOffForwardsByteForByte(t *testing.T) {
+func TestCollectorFailuresAcknowledgeLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))

@@ -45,7 +45,7 @@ its bounded partial rows alongside the marker error with
   native lane) with method, path, query, body, negotiation headers,
   and credential intact; core bytes come back unmodified. Byte
   parity with the generic relay is pinned by
-  `TestCodeInvestigationTerminatedMatchesRelayByteForByte` across
+  `TestCodeInvestigationTerminatedMatchesUnconfigured503` across
   the documented outcomes (inventory entity and
   function-count-by-file 200s with the allocated empty-grant
   blocked page, topic ranked 200 with the deadline-partial shape,
@@ -62,7 +62,7 @@ its bounded partial rows alongside the marker error with
     cookies). The explicit relay carries the caller's credential,
   method, path, query, and body to the same core route untouched;
   dest invents no 401, 403, 404, 409, 422, or 500 for these classes
-  (`TestCodeInvestigationWaveRelayExplicitForUnresolvableIdentities`).
+  (`TestCodeInvestigationWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -83,7 +83,7 @@ its bounded partial rows alongside the marker error with
   `codeScanWave`: those pins cover their own rows only. Consuming
   this pin for any other route is a NO-GO (arbiter supplemental
   ruling, §2B).
-- `TestCodeInvestigationWaveAheadOfRelay` (+ slash spellings):
+- `TestCodeInvestigationWaveRegisteredNative` (+ slash spellings):
   shared-key calls file their dispatch on the native lane ahead of
   the generic proxy, with request bodies forwarded intact across
   entity, file-count, plain-topic, and intent-scoped shapes.

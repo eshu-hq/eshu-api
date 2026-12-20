@@ -97,13 +97,13 @@ var contentSearchParityBodies = map[string][]string{
 	},
 }
 
-// TestContentSearchWaveAheadOfRelay pins that every wave route is an
+// TestContentSearchWaveRegisteredNative pins that every wave route is an
 // explicit registration ahead of the generic proxy: a shared-key call
 // must file its dispatch on the native lane (viaNative), not the relay
 // lane, with the request body forwarded intact through the real mux.
 // Until the lane lands, the calls cross the generic relay and this
 // test is RED.
-func TestContentSearchWaveAheadOfRelay(t *testing.T) {
+func TestContentSearchWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range contentSearchConcretePaths {
@@ -177,7 +177,7 @@ func TestContentSearchSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestContentSearchTerminatedMatchesRelayByteForByte pins byte parity
+// TestContentSearchTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for every
 // terminated route and every driven body shape: status, headers, and
 // body cross identically in both negotiated shapes. The stub core
@@ -187,7 +187,7 @@ func TestContentSearchSlashSpellingsTerminateNatively(t *testing.T) {
 // deadline, unfollowed redirect), so the lane proves parity on the
 // error body/code/message surface without inventing handler behavior
 // dest-side.
-func TestContentSearchTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestContentSearchTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {

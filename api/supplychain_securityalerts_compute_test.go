@@ -27,9 +27,9 @@ var securityAlertsTargets = []string{
 	"/api/v0/supply-chain/security-alerts/reconciliations/inventory",
 }
 
-// TestSupplyChainSecurityAlertsOffRollbackRelaysByteForByte pins
+// TestSupplyChainSecurityAlertsOffRollbackAnswersLocal503 pins
 // the OFF lane per route and the OFF rollback after ON.
-func TestSupplyChainSecurityAlertsOffRollbackRelaysByteForByte(t *testing.T) {
+func TestSupplyChainSecurityAlertsOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

@@ -87,13 +87,13 @@ func impactWaveEntryForBench(key string) impactRoute {
 	return impactRoute{}
 }
 
-// BenchmarkImpactRelayRead measures the relay path for the same caller
+// BenchmarkImpactOffRead measures the relay path for the same caller
 // shape on the explicit relay lane: every sub-bench carries a foreign
 // credential class (scoped bearer), so core judges it on the relay
 // lane even though the legs terminate natively for shared-key callers.
 // Each does exactly one server-side fetch, so the 1.50 bound stays a
 // real pathology check.
-func BenchmarkImpactRelayRead(b *testing.B) {
+func BenchmarkImpactOffRead(b *testing.B) {
 	_, srv := impactBenchServer(b, `{"data":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

@@ -208,9 +208,9 @@ func TestSupplyChainImpactParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestSupplyChainImpactParityVsCoreForward proves the flag flip is
+// TestSupplyChainImpactParityVsStandaloneMux proves the flag flip is
 // byte-neutral against today's core-served behavior.
-func TestSupplyChainImpactParityVsCoreForward(t *testing.T) {
+func TestSupplyChainImpactParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)

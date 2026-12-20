@@ -152,7 +152,7 @@ func TestGoal69WaveSeams_FlagsAndParsing(t *testing.T) {
 	}
 }
 
-func TestGoal69WaveSeams_FlagOffForwardsUnchanged(t *testing.T) {
+func TestGoal69WaveSeams_FlagOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 	for _, tc := range goal69WaveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {

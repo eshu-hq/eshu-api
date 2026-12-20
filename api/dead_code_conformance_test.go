@@ -97,12 +97,12 @@ func deadCodeAuthedPost(path, body, accept string) *http.Request {
 	return req
 }
 
-// TestDeadCodeWaveAheadOfRelay pins that the wave routes are explicit
+// TestDeadCodeWaveRegisteredNative pins that the wave routes are explicit
 // registrations ahead of the generic proxy: a shared-key call must
 // file its dispatch on the native lane (viaNative), not the relay
 // lane — every leg on the code_dead_code family. Until the lane lands,
 // the calls cross the generic relay and this test is RED.
-func TestDeadCodeWaveAheadOfRelay(t *testing.T) {
+func TestDeadCodeWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {
@@ -191,12 +191,12 @@ func TestDeadCodeSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestDeadCodeTerminated_ForwardsCallerBytes pins that the terminated
+// TestDeadCodeTerminated_UnconfiguredAnswersLocal503 pins that the terminated
 // reader forwards the caller's method, path, query, negotiation
 // headers, credential, and body to the same core route: exactly one
 // upstream hit, one family authorizer allow, no dest retry, no
 // credential widening — for the scan and cross-repo legs.
-func TestDeadCodeTerminated_ForwardsCallerBytes(t *testing.T) {
+func TestDeadCodeTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"candidates":[]}`}

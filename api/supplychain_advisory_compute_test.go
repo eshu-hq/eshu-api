@@ -49,11 +49,11 @@ func advisoryServer(t *testing.T, library http.Handler, storeReady bool, tel *Te
 	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
-// TestSupplyChainAdvisoryOffRollbackRelaysByteForByte pins the OFF
+// TestSupplyChainAdvisoryOffRollbackAnswersLocal503 pins the OFF
 // lane per route: with the flag off a shared-key call forwards to
 // core and relays core bytes, even with a store-ready library wired;
 // flipping off after ON restores the same bytes.
-func TestSupplyChainAdvisoryOffRollbackRelaysByteForByte(t *testing.T) {
+func TestSupplyChainAdvisoryOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

@@ -137,7 +137,7 @@ func TestD8Native_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestD8Native_WriteThroughRelaysCoreBytes pins the native
+// TestD8Native_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, headers (including the original
 // Authorization header), and body forward to the same core route, and
 // the core's status, headers, and body come back untouched across the
@@ -151,7 +151,7 @@ func TestD8Native_DenyBranchShapePinned(t *testing.T) {
 //
 // Core bodies below are representative wire strings where core owns
 // the text; the relay — not the text — is what this test pins.
-func TestD8Native_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestD8Native_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {

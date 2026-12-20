@@ -220,14 +220,14 @@ func TestAuthG3FlagOnMountsNoOtherRoute(t *testing.T) {
 	}
 }
 
-// TestAuthG3ProviderConfigReadsStayRelayed pins the sealed-column ruling:
+// TestAuthG3ProviderConfigReadsLocal503WithoutG6c pins the sealed-column ruling:
 // G3 never serves a provider-config read. Since the auth-G6c L1
 // (eshu-hq/eshu-api#600) the three GETs belong to the G6c class, so with
 // the flag on, both G2 and G3 muxes wired, and no G6c mux, every
 // credential class gets the G1 local 503, never core, and neither the G2
 // nor the G3 library serves one. The flag-off positive control proves the
 // core counter fires.
-func TestAuthG3ProviderConfigReadsStayRelayed(t *testing.T) {
+func TestAuthG3ProviderConfigReadsLocal503WithoutG6c(t *testing.T) {
 	core := newCountingCore(t)
 	g2, g3 := &recordingLibrary{}, &recordingLibrary{}
 	on := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(g2).WithAuthG3Library(g3)

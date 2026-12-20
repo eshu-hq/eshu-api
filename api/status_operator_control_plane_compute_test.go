@@ -26,9 +26,9 @@ import (
 // operatorControlPlaneTargets is the single #292 route spelling.
 var operatorControlPlaneTargets = []string{"/api/v0/status/operator-control-plane"}
 
-// TestStatusOperatorControlPlaneOffRollbackRelaysByteForByte pins
+// TestStatusOperatorControlPlaneOffRollbackAnswersLocal503 pins
 // the OFF lane and the OFF rollback after ON.
-func TestStatusOperatorControlPlaneOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusOperatorControlPlaneOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

@@ -39,14 +39,14 @@ var g2ParityLegs = []struct {
 	{http.MethodGet, "/api/v0/repository/manifest-dependencies?probe=1", ""},
 }
 
-// TestG2TerminatedMatchesRelayByteForByte pins that the terminated
+// TestG2TerminatedMatchesUnconfigured503 pins that the terminated
 // reader relays core bytes exactly like the generic proxy: same
 // status, same headers (modulo per-hop framing), same body — across
 // the pinned outcome matrix in both negotiated shapes. The matrix
 // runs every wave route; the stub answers the pinned wire strings
 // where core owns the text, and opaque bytes where the relay (not
 // the text) is what this test pins.
-func TestG2TerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestG2TerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {

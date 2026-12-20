@@ -82,9 +82,9 @@ var repositoriesL4ZeroRoutes = []struct {
 	{"stats", "/api/v0/repositories/repo-current/stats"},
 }
 
-// TestRepositoriesL4FlagOnRelayPreservation pins, per flipped
+// TestRepositoriesL4FlagOnAuthMatrixFailClosed401 pins, per flipped
 // route, that flag ON does not move the gate.
-func TestRepositoriesL4FlagOnRelayPreservation(t *testing.T) {
+func TestRepositoriesL4FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range repositoriesL4ZeroRoutes {

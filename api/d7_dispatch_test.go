@@ -109,7 +109,7 @@ func TestD7Native_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestD7Native_WriteThroughRelaysCoreBytes pins the native
+// TestD7Native_UnconfiguredAnswersLocal503 pins the native
 // write-through: method, path, query, headers (including the original
 // Authorization header), and body forward to the same core route, and
 // the core's status, headers, and body come back untouched across the
@@ -127,7 +127,7 @@ func TestD7Native_DenyBranchShapePinned(t *testing.T) {
 // messages, but core's field order differs; the relay — not the text —
 // is what this test pins. An idempotency_key field in a payload is
 // opaque caller bytes, not core's key carrier (that is the header).
-func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
+func TestD7Native_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	backfillPayload := `{"reason":"rebuild after restore","idempotency_key":"k-b1"}`
@@ -207,7 +207,7 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 	}
 }
 
-// TestD7Native_IdempotencyKeyForwardsUntouched pins the body half of
+// TestD7Native_IdempotencyKeyUnconfigured503 pins the body half of
 // the binding key rule for the clone lane: dest never mints, strips,
 // validates, or synthesizes an idempotency key. A payload carrying an
 // idempotency_key field (opaque caller bytes to dest) arrives core-side
@@ -215,7 +215,7 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 // field added. Core's key carrier is the optional Idempotency-Key
 // header, pinned by TestD7Native_IdempotencyKeyHeaderReachesCore. Key
 // validity and the admin_replay_requests ledger stay core's.
-func TestD7Native_IdempotencyKeyForwardsUntouched(t *testing.T) {
+func TestD7Native_IdempotencyKeyUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

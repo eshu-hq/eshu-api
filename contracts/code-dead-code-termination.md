@@ -59,7 +59,7 @@ construction.
   (`forwardToCore` on the native lane) with method, path, query,
   body, negotiation headers, and credential intact; core bytes come
   back unmodified. Byte parity with the generic relay is pinned by
-  `TestDeadCodeTerminatedMatchesRelayByteForByte` across the
+  `TestDeadCodeTerminatedMatchesUnconfigured503` across the
   fragment's documented outcomes (200 candidates/empty/truncated
   pages, 200 live_by_consumer/unknown/handles shapes, 200
   investigate packets, 400 validation/selector, 403 grant-denied,
@@ -76,7 +76,7 @@ construction.
     cookies). The explicit relay carries the caller's credential,
   method, path, query, and body to the same core route untouched;
   dest invents no 401, 403, 404, 409, 422, or 500 for these classes
-  (`TestDeadCodeWaveRelayExplicitForUnresolvableIdentities`).
+  (`TestDeadCodeWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -91,7 +91,7 @@ construction.
   own 16 rows only. Consuming this pin for the search, list,
   file-content, or graph-entity surfaces is a NO-GO (arbiter
   SUPPLEMENTAL-PIN-OWED ruling).
-- `TestDeadCodeWaveAheadOfRelay` (+ slash spellings): shared-key
+- `TestDeadCodeWaveRegisteredNative` (+ slash spellings): shared-key
   calls file their dispatch on the native lane ahead of the generic
   proxy, with request bodies forwarded intact across corpus-wide,
   repo-scoped, candidate-kind, consumer-scoped, and handles shapes.
@@ -106,7 +106,7 @@ construction.
   cancellation without retry, and a 16-caller parallel probe across
   the three legs (one forward per caller).
 - Latency: `BenchmarkDeadCodeTerminatedRead` (one leg per wave
-  route) vs `BenchmarkDeadCodeRelayRead` (POST comparison leg);
+  route) vs `BenchmarkDeadCodeOffRead` (POST comparison leg);
   every leg does one server-side fetch (see
   `docs/dead-code-latency.md` for the measured run). The relay leg
   rides `POST /api/v0/impact/change-surface` — the route the suite

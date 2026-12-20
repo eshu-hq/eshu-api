@@ -18,11 +18,11 @@ import (
 // dest-invented 401, 403, 404, or 500. Junk cookies stay dest-401 with
 // zero core contact.
 
-// TestD6WaveRelayExplicitForUnresolvableIdentities pins the
+// TestD6WaveUnresolvableIdentitiesFailClosed401 pins the
 // never-invent rule for the whole wave: every D6 route carrying a
 // foreign credential class relays explicitly on the relay lane with
 // core bytes untouched.
-func TestD6WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestD6WaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range d6Wave {
@@ -142,7 +142,7 @@ func TestD6WaveCredentiallessStays401(t *testing.T) {
 	}
 }
 
-// TestD6RelayedRoutesCarryRelayLane pins that the disclosed relay-only
+// TestD6UnpromotedRoutesTableEmpty pins that the disclosed relay-only
 // set is intentionally empty: the governance, answer-narration, and
 // hosted-readiness aspects left when the W8a lane terminated them natively
 // (see api/w8a_conformance_test.go); the impact packet left when the W5
@@ -150,7 +150,7 @@ func TestD6WaveCredentiallessStays401(t *testing.T) {
 // TestPacketByteParity). A rejoining relay-only route must add a real
 // subtest here, not just a list entry: an empty table executes zero
 // subtests and cannot fail.
-func TestD6RelayedRoutesCarryRelayLane(t *testing.T) {
+func TestD6UnpromotedRoutesTableEmpty(t *testing.T) {
 	t.Parallel()
 
 	var relayed []string

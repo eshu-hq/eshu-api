@@ -16,7 +16,7 @@ import (
 // authorizer covers the shared-key (AllScopes) identity only — the
 // single class dest can construct today. Scoped tokens, OIDC bearers,
 // and browser sessions relay explicitly (core judges;
-// TestD3TrioWaveRelayExplicitForUnresolvableIdentities pins that, and
+// TestD3TrioWaveUnresolvableIdentitiesFailClosed401 pins that, and
 // TestD3TrioWaveJunkCookieStays401 pins that junk cookies never
 // relay), and the deny branch below is unreachable on live routes
 // until the D8 session resolver lands. Core re-judges every

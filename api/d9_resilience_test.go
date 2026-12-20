@@ -285,7 +285,7 @@ func TestD9Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 	}
 }
 
-// TestD9Native_DisabledProviderRelaysCoreAnswer pins the conditional
+// TestD9Native_UnconfiguredProviderAnswersLocal503 pins the conditional
 // mount: core mounts the OIDC routes only when the provider runtime is
 // configured (`if a.OIDCLogin != nil` in `APIRouter.Mount`, nil when
 // OIDC is unset per `TestNewOIDCLoginHandlerDisabledByDefault`), so a
@@ -294,7 +294,7 @@ func TestD9Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 // every path exactly like an unmounted core mux — with exactly one
 // upstream hit, keyless, synthesizing nothing: no dest 401 (the
 // carve-out serves keyless callers), no invented body, no retry.
-func TestD9Native_DisabledProviderRelaysCoreAnswer(t *testing.T) {
+func TestD9Native_UnconfiguredProviderAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32

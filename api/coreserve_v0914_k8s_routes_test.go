@@ -150,11 +150,11 @@ func TestV0914KubernetesTopology_EscapedObjectIDPreserved(t *testing.T) {
 	}
 }
 
-// TestV0914KubernetesResources_QueryForwarding proves the list and
+// TestV0914KubernetesResources_QueryParamBinding proves the list and
 // summary routes forward caller filters verbatim into the library's
 // bound SQL parameters, that an omitted label adds no label predicate,
 // and that /api/v1 answers byte-identically to standalone coreserve.
-func TestV0914KubernetesResources_QueryForwarding(t *testing.T) {
+func TestV0914KubernetesResources_QueryParamBinding(t *testing.T) {
 	t.Parallel()
 
 	world := &k8sLiveWorld{}

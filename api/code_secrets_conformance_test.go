@@ -76,12 +76,12 @@ func codeSecretsAuthedPost(path, body, accept string) *http.Request {
 	return req
 }
 
-// TestCodeSecretsWaveAheadOfRelay pins that the wave route is an
+// TestCodeSecretsWaveRegisteredNative pins that the wave route is an
 // explicit registration ahead of the generic proxy: a shared-key call
 // must file its dispatch on the native lane (viaNative), not the
 // relay lane — the leg on the code_secrets family. Until the lane
 // lands, the call crosses the generic relay and this test is RED.
-func TestCodeSecretsWaveAheadOfRelay(t *testing.T) {
+func TestCodeSecretsWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range codeSecretsBodies {
@@ -155,12 +155,12 @@ func TestCodeSecretsSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestCodeSecretsTerminated_ForwardsCallerBytes pins that the
+// TestCodeSecretsTerminated_UnconfiguredAnswersLocal503 pins that the
 // terminated reader forwards the caller's method, path, query,
 // negotiation headers, credential, and body to the same core route:
 // exactly one upstream hit, one family authorizer allow, no dest
 // retry, no credential widening — for the W6c leg.
-func TestCodeSecretsTerminated_ForwardsCallerBytes(t *testing.T) {
+func TestCodeSecretsTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"findings":[]}`}

@@ -75,7 +75,7 @@ func BenchmarkLeafBTerminatedRead(b *testing.B) {
 	})
 }
 
-// BenchmarkLeafBRelayRead measures the explicit relay path for the
+// BenchmarkLeafBOffRead measures the explicit relay path for the
 // same stub shape: the before leg the lane must not regress. The
 // GET relay leg rides /api/v0/dependencies and the POST relay leg
 // rides /api/v0/impact/change-surface, both via foreign-bearer
@@ -100,7 +100,7 @@ func leafbRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkLeafBRelayRead(b *testing.B) {
+func BenchmarkLeafBOffRead(b *testing.B) {
 	_, srv := leafbBenchServer(b, `{"data":[],"error":null,"truth":null}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

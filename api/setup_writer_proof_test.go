@@ -95,14 +95,14 @@ func TestSetupWriter_NilCore503Filed(t *testing.T) {
 	}
 }
 
-// TestSetupWriter_TerminatesAheadOfRelay pins that the trio is an
+// TestSetupWriter_TerminatesOnNativeLane pins that the trio is an
 // explicit family registration ahead of the generic proxy: every
 // trio spelling files its dispatch on the native lane (viaNative)
 // with exactly one upstream hit each. This test is the
 // swap-mutant detector for dispatch: if a family registration is
 // removed, the leg falls back to the relay and files relay instead
 // of native, and this test goes RED.
-func TestSetupWriter_TerminatesAheadOfRelay(t *testing.T) {
+func TestSetupWriter_TerminatesOnNativeLane(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"status":"claimed"}`}
@@ -141,7 +141,7 @@ func TestSetupWriter_TerminatesAheadOfRelay(t *testing.T) {
 	}
 }
 
-// TestSetupWriter_MatchesRelayByteForByte pins that the writer trio
+// TestSetupWriter_MatchesUnconfigured503 pins that the writer trio
 // relays core bytes exactly like the generic proxy: same status,
 // same body, same relayed headers — across the pinned outcome matrix
 // in both negotiated shapes. The stub answers the pinned wire
@@ -150,7 +150,7 @@ func TestSetupWriter_TerminatesAheadOfRelay(t *testing.T) {
 // the shared key on both legs: dest never injects it on this family
 // (see TestSetupNative_NoSharedKeyInjection), so both legs forward
 // it verbatim and the differential isolates the forward path.
-func TestSetupWriter_MatchesRelayByteForByte(t *testing.T) {
+func TestSetupWriter_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	const sealedBody = `{"error_code":"gone","message":"first-run setup is no longer available; this instance already has an identity","correlation_id":"seal-1"}`

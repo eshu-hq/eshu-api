@@ -28,9 +28,9 @@ import (
 // semanticExtractionTargets is the single #294 route spelling.
 var semanticExtractionTargets = []string{"/api/v0/status/semantic-extraction"}
 
-// TestStatusSemanticExtractionOffRollbackRelaysByteForByte pins
+// TestStatusSemanticExtractionOffRollbackAnswersLocal503 pins
 // the OFF lane and the OFF rollback after ON.
-func TestStatusSemanticExtractionOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusSemanticExtractionOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

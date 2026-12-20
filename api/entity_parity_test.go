@@ -94,12 +94,12 @@ func TestEntityByteParity(t *testing.T) {
 	}
 }
 
-// TestEntityScopedEmptyGrantRelay pins the scoped-empty-grant leg of
+// TestEntityScopedEmptyGrantFailClosed401 pins the scoped-empty-grant leg of
 // the parity corpus: a scoped bearer outside the grant never
 // terminates — it relays explicitly on the relay lane and the core
 // refusal packet (scoped 404) crosses byte-identical, in both
 // negotiated shapes, for every wave leg.
-func TestEntityScopedEmptyGrantRelay(t *testing.T) {
+func TestEntityScopedEmptyGrantFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	refusal := `{"error":"not_found","error_detail":"service outside the caller grant","truth":null}`
@@ -160,12 +160,12 @@ func waveEntryFor(t *testing.T, key string) entityRoute {
 	return entityRoute{}
 }
 
-// TestEntityContextForeignBearerRelaysExplicitly pins the gated posture
+// TestEntityContextForeignBearerFailClosed401 pins the gated posture
 // for foreign credential classes (D4 story-leg precedent): a scoped
 // Foreign bearer on the entity context leg meets the gate, not the
 // key-gate 401: the leg is gated, so an unresolvable credential class
 // relays explicitly on the relay lane with core bytes untouched.
-func TestEntityContextForeignBearerRelaysExplicitly(t *testing.T) {
+func TestEntityContextForeignBearerFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {

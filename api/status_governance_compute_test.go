@@ -28,10 +28,10 @@ import (
 // governanceTargets is the single #286 route spelling.
 var governanceTargets = []string{"/api/v0/status/governance"}
 
-// TestStatusGovernanceOffRollbackRelaysByteForByte pins the
+// TestStatusGovernanceOffRollbackAnswersLocal503 pins the
 // OFF lane (the untouched W8a forward) and the OFF rollback
 // after ON.
-func TestStatusGovernanceOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusGovernanceOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
@@ -271,12 +271,12 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 	}
 }
 
-// TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded
+// TestStatusGovernanceOnLeavesOtherW8aSiblingsUnconfigured503
 // pins the held-out scope: with ESHU_API_STATUS_COMPUTE ON (all three
 // W8a status leaves — #286 governance, #287 hosted-readiness, and #282
 // answer-narration — now flipped), non-status W8a siblings keep their
 // core forward byte for byte and file core_ok, never local_ok.
-func TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded(t *testing.T) {
+func TestStatusGovernanceOnLeavesOtherW8aSiblingsUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)

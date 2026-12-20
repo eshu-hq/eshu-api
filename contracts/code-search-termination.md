@@ -35,7 +35,7 @@ core judges them on the forwarded call.
   (`forwardToCore` on the native lane) with method, path, query,
   body, negotiation headers, and credential intact; core bytes come
   back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeSearchTerminatedMatchesRelayByteForByte` across the
+  `TestCodeSearchTerminatedMatchesUnconfigured503` across the
   fragment's documented outcomes (200 found and empty, 400
   validation/malformed, 403 grant-denied, fixed-message 500,
   store-unavailable 503, graph-deadline 504, retryable 503 with
@@ -51,7 +51,7 @@ core judges them on the forwarded call.
     cookies). The explicit relay carries the caller's credential,
   method, path, query, and body to the same core route untouched;
   dest invents no 401, 403, 404, or 500 for these classes
-  (`TestCodeSearchWaveRelayExplicitForUnresolvableIdentities`).
+  (`TestCodeSearchWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -65,7 +65,7 @@ core judges them on the forwarded call.
   wave, never an extension of `codeFlowWave`: the W6a flow pin covers
   flow reads only. Consuming this pin for content routes or any other
   `/code/*` route is a NO-GO (arbiter W4 ruling).
-- `TestCodeSearchWaveAheadOfRelay` (+ slash spellings): shared-key
+- `TestCodeSearchWaveRegisteredNative` (+ slash spellings): shared-key
   calls file their dispatch on the native lane ahead of the generic
   proxy, with request bodies forwarded intact across graph,
   global-index, candidate, fallback, and symbol shapes. Removing the
@@ -79,7 +79,7 @@ core judges them on the forwarded call.
   cancellation without retry, and a 16-caller parallel probe (one
   forward per caller).
 - Latency: `BenchmarkCodeSearchTerminatedPOST` vs
-  `BenchmarkCodeSearchRelayPOST` bound the gate + authorizer
+  `BenchmarkCodeSearchOffPOST` bound the gate + authorizer
   overhead; both legs do one server-side fetch (see
   `docs/code-search-latency.md` for the measured run). The relay
   comparison leg rides `POST /api/v0/impact/change-surface` — the

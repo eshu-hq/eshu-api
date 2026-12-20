@@ -309,7 +309,7 @@ func TestFactSchemaVersionsZeroEgressTripwire(t *testing.T) {
 	}
 }
 
-func TestFactSchemaVersionsAuthMatrixAndRelay(t *testing.T) {
+func TestFactSchemaVersionsAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)

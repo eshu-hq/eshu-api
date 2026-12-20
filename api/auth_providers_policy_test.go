@@ -137,11 +137,11 @@ func TestProvidersCompute_PolicyFailureFailsClosed(t *testing.T) {
 	}
 }
 
-// TestProvidersCompute_PageParamValidationRelays pins the library's
+// TestProvidersCompute_PageParamValidation pins the library's
 // pagination validation (coreserve v0.9.22): a bad limit or offset
 // relays the library 400 with zero store and policy reads, while an
 // in-range page answers 200.
-func TestProvidersCompute_PageParamValidationRelays(t *testing.T) {
+func TestProvidersCompute_PageParamValidation(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {

@@ -48,11 +48,11 @@ func TestConnectorLegacyDriverPair(t *testing.T) {
 	}
 }
 
-// TestConnectorSessionAndValidityForward calls the session
+// TestConnectorSessionAndValidityDelegate calls the session
 // interfaces database/sql itself drives on pooled connections, so
 // a wrapper that dropped them would fail here instead of silently
 // narrowing the pool at production reuse.
-func TestConnectorSessionAndValidityForward(t *testing.T) {
+func TestConnectorSessionAndValidityDelegate(t *testing.T) {
 	t.Parallel()
 
 	d := &fullDB{}

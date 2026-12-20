@@ -127,11 +127,11 @@ func TestAdminMutationComputeFlagParses(t *testing.T) {
 	}
 }
 
-// TestAdminMutationOffRollbackRelaysForEveryOp pins OFF for all eleven
+// TestAdminMutationOffRollbackAnswersLocal503ForEveryOp pins OFF for all eleven
 // ops on every spelling: the relayed core bytes with a wired handler
 // never called; ON answers locally with zero new core hits; OFF again
 // returns the first answer.
-func TestAdminMutationOffRollbackRelaysForEveryOp(t *testing.T) {
+func TestAdminMutationOffRollbackAnswersLocal503ForEveryOp(t *testing.T) {
 	t.Parallel()
 
 	for _, op := range AdminMutationOps() {

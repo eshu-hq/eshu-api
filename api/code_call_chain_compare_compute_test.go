@@ -236,9 +236,9 @@ func TestCodeCallChainCompareOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeCallChainCompareOffRollbackRelaysByteForByte pins the OFF
+// TestCodeCallChainCompareOffRollbackAnswersLocal503 pins the OFF
 // lane and the exact rollback: off relays, ON serves locally, off restores.
-func TestCodeCallChainCompareOffRollbackRelaysByteForByte(t *testing.T) {
+func TestCodeCallChainCompareOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainCompareSingleHop()

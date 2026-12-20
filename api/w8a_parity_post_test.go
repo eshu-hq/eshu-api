@@ -17,12 +17,12 @@ import (
 // client-visible bytes must equal the generic byte-relay's, with the
 // caller body forwarded intact (POST bodies cross as opaque bytes).
 
-// TestW8aPostTerminatedMatchesRelayByteForByte pins that the
+// TestW8aPostTerminatedMatchesUnconfigured503 pins that the
 // terminated POST reader relays core bytes exactly like the generic
 // proxy: same status, same headers (modulo per-hop framing), same
 // body — across the pinned outcome matrix in both negotiated
 // shapes — with the wave body arriving intact.
-func TestW8aPostTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestW8aPostTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for path, body := range w8aPostBodies {

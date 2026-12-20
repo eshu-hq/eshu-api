@@ -55,7 +55,7 @@ func TestD9GitHubRoutesFrozen(t *testing.T) {
 	}
 }
 
-// TestD9GitHubNative_RegisteredAheadOfRelay pins the registration this
+// TestD9GitHubNative_RegisteredOnNativeLane pins the registration this
 // lane exists for: the 2 GitHub GETs cross explicit native routes ahead
 // of the generic relay, so the dispatch signal files via="native" under
 // the github_login family even for keyless callers (the carve-out serves
@@ -63,7 +63,7 @@ func TestD9GitHubRoutesFrozen(t *testing.T) {
 // would file via="relay" instead, and this test would fail:
 // byte-identity between the lanes is the point, so only the dispatch
 // signal can tell them apart.
-func TestD9GitHubNative_RegisteredAheadOfRelay(t *testing.T) {
+func TestD9GitHubNative_RegisteredOnNativeLane(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(discardLogger())
@@ -137,7 +137,7 @@ func d9GitHubParityQuery(path string) string {
 	return "provider_config_id=github-dev&tenant_id=tenant_a&workspace_id=workspace_a&return_to=%2Fconsole"
 }
 
-// TestD9GitHubNative_MatchesRelayByteForByte pins that the tier-C clone
+// TestD9GitHubNative_MatchesUnconfigured503 pins that the tier-C clone
 // relays core bytes exactly like the legacy generic proxy it replaces:
 // same status, same headers (modulo per-hop framing), same body —
 // across the pinned outcome matrix in both negotiated shapes,
@@ -147,7 +147,7 @@ func d9GitHubParityQuery(path string) string {
 // lane is replayed by mounting the generic dispatch for the same path
 // in a test mux, so the comparison is native-vs-relay on the same
 // binary and stub core, not a copy of the implementation.
-func TestD9GitHubNative_MatchesRelayByteForByte(t *testing.T) {
+func TestD9GitHubNative_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d9GitHubRoutes {

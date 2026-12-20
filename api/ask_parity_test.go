@@ -122,11 +122,11 @@ func assertAskParity(t *testing.T, name string, got, want *httptest.ResponseReco
 	}
 }
 
-// TestAskDefaultOffParityVsCoreForward pins default-off parity when
+// TestAskDefaultOffParityVsStandaloneMux pins default-off parity when
 // ESHU_API_ASK_COMPUTE=1 and ESHU_ASK_ENABLED is unset: the local lane
 // returns core's exact 503 unavailable JSON byte-identically with zero
 // core contact (including SSE Accept, trailing slash 404, and v1 alias).
-func TestAskDefaultOffParityVsCoreForward(t *testing.T) {
+func TestAskDefaultOffParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	askH := askDefaultOffHandler()

@@ -42,11 +42,11 @@ func compextOutcomes() []compextParityOutcome {
 	}
 }
 
-// TestCompextTerminatedMatchesRelayByteForByte pins byte parity
+// TestCompextTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for both
 // routes: status, headers, and body cross identically in both
 // negotiated shapes.
-func TestCompextTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestCompextTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, leg := range compextRedLegs {

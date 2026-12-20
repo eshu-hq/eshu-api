@@ -86,9 +86,9 @@ func TestStatusComputeFlagParsesLikeSiblings(t *testing.T) {
 	}
 }
 
-// TestStatusIngestersOffRollbackRelaysByteForByte pins the OFF lane
+// TestStatusIngestersOffRollbackAnswersLocal503 pins the OFF lane
 // per spelling and the OFF rollback after ON.
-func TestStatusIngestersOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusIngestersOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

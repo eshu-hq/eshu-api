@@ -219,7 +219,7 @@ func samlTermParityPath(t *testing.T, route string) string {
 	return path
 }
 
-// TestSAMLTerm_MatchesRelayByteForByte pins that the terminated triple
+// TestSAMLTerm_MatchesUnconfigured503 pins that the terminated triple
 // answers exactly like the legacy generic relay it replaces: same
 // status, same headers (Location, Retry-After, Content-Type,
 // Set-Cookie per key in order), same body — across the pinned outcome
@@ -227,7 +227,7 @@ func samlTermParityPath(t *testing.T, route string) string {
 // mounting the generic dispatch for the same path in a test mux, so
 // the comparison is terminated-vs-relay on the same binary and stub
 // core, not a copy of the implementation.
-func TestSAMLTerm_MatchesRelayByteForByte(t *testing.T) {
+func TestSAMLTerm_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d9SAMLRoutes {

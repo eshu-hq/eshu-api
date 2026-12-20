@@ -65,7 +65,7 @@ func BenchmarkRetirementNativeWrite(b *testing.B) {
 	})
 }
 
-// BenchmarkRetirementRelayWrite measures the explicit relay path for
+// BenchmarkRetirementOffWrite measures the explicit relay path for
 // the same stub shape: the before leg the lane must not regress. The
 // legs compare different routes by necessity (the retirement path now
 // clones); the relay leg rides POST /api/v0/impact/change-surface
@@ -87,7 +87,7 @@ func retirementRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkRetirementRelayWrite(b *testing.B) {
+func BenchmarkRetirementOffWrite(b *testing.B) {
 	_, srv := retirementBenchServer(b, `{"status":"accepted"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

@@ -95,9 +95,9 @@ func TestSupplyChainSecurityAlertsParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestSupplyChainSecurityAlertsParityVsCoreForward proves the flag
+// TestSupplyChainSecurityAlertsParityVsStandaloneMux proves the flag
 // flip is byte-neutral against today's core-served behavior.
-func TestSupplyChainSecurityAlertsParityVsCoreForward(t *testing.T) {
+func TestSupplyChainSecurityAlertsParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)

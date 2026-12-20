@@ -59,11 +59,11 @@ func TestDeltaUnionComputeFlagParsesLikeAuthCompute(t *testing.T) {
 	}
 }
 
-// TestDeltaUnionOffRollbackRelaysByteForByte pins the OFF lane: with
+// TestDeltaUnionOffRollbackAnswersLocal503 pins the OFF lane: with
 // the flag off (the default) a shared-key call forwards to core and
 // relays core bytes, even with a store wired; flipping the flag off
 // again after ON restores the same bytes.
-func TestDeltaUnionOffRollbackRelaysByteForByte(t *testing.T) {
+func TestDeltaUnionOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}

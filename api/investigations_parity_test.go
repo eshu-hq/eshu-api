@@ -280,7 +280,7 @@ func TestInvestigationsLocalTelemetryAndLogLine(t *testing.T) {
 	}
 }
 
-func BenchmarkInvestigationsLocalVsRelay(b *testing.B) {
+func BenchmarkInvestigationsLocalVsOff(b *testing.B) {
 	routes := []struct {
 		name string
 		path string

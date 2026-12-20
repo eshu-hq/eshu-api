@@ -90,11 +90,11 @@ func TestDocumentationProofPositiveControl(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 }
 
-// TestDocumentationFlagOnRelayPreservation pins, per flipped route,
+// TestDocumentationFlagOnAuthMatrixFailClosed401 pins, per flipped route,
 // that flag ON does not move the gate: non-key Bearers and session
 // cookies relay, junk cookies and credential-less calls keep the
 // standing 401 with zero core contact, and the library is never asked.
-func TestDocumentationFlagOnRelayPreservation(t *testing.T) {
+func TestDocumentationFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, target := range documentationRouteTargets {

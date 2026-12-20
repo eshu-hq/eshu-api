@@ -66,7 +66,7 @@ func BenchmarkG2TerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkG2RelayRead measures the explicit relay path for the
+// BenchmarkG2OffRead measures the explicit relay path for the
 // same stub shape: the before leg the lane must not regress. The
 // legs compare different routes by necessity (the G2 paths now
 // terminate); the relay leg rides GET /api/v0/dependencies via
@@ -75,7 +75,7 @@ func BenchmarkG2TerminatedRead(b *testing.B) {
 // shared-key shape would run terminated-vs-terminated); both do
 // exactly one server-side fetch, so the 1.50 bound stays a real
 // pathology check.
-func BenchmarkG2RelayRead(b *testing.B) {
+func BenchmarkG2OffRead(b *testing.B) {
 	_, srv := g2BenchServer(b, `{"data":[],"error":null,"truth":null}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

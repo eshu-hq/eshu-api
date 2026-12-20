@@ -185,10 +185,10 @@ func TestStatusAnswerNarrationParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusAnswerNarrationParityVsCoreForward proves the flag flip is
+// TestStatusAnswerNarrationParityVsStandaloneMux proves the flag flip is
 // byte-neutral against today's core-served behavior across all env arms,
 // without needing DB or Graph handles.
-func TestStatusAnswerNarrationParityVsCoreForward(t *testing.T) {
+func TestStatusAnswerNarrationParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	for _, arm := range answerNarrationEnvArms {

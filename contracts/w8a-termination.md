@@ -116,20 +116,20 @@ off, which since ADR-0002 Phase P8 (`#818`) fail closed with the locally
 written 503 (no forward model remains).
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
-`TestFindingsFlagOffForwardsByteForByte` (pre-P8 name),
+`TestFindingsFlagOffAnswersLocal503`,
 `TestFindingsOnOriginFreeLocal200`, `TestFindingsGraphGate`;
 for the four list reads `TestZeroCore_SecretsIAMClaims`,
 `TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
-`TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
+`TestSecretsIAMNotReadyAnswersLocal503`, `TestSecretsIAMParityShaped`,
 `TestSecretsIAMParityHead`, and
-`TestSecretsIAMParityRelayClasses` (pre-P8 name); for `posture-summary`
+`TestSecretsIAMParityForeignCredentialClasses`; for `posture-summary`
 `TestZeroCore_SecretsIAMPostureSummaryClaim`,
 `TestSecretsIAMSummaryProofRead`,
-`TestSecretsIAMSummaryNotReadyNeverRelays`,
-`TestSecretsIAMSummaryFlagOffForwards` (pre-P8 name),
+`TestSecretsIAMSummaryNotReadyAnswersLocal503`,
+`TestSecretsIAMSummaryFlagOffAnswersLocal503`,
 `TestSecretsIAMSummaryParityShaped`,
 `TestSecretsIAMSummaryStatusClasses`,
-`TestSecretsIAMSummaryParityRelayClasses` (pre-P8 name),
+`TestSecretsIAMSummaryParityForeignCredentialClasses`,
 `TestSecretsIAMSummaryParityHead`,
 `TestSecretsIAMSummaryBudgetExpiresInGraphLeg`, and
 `TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg`. The dual-store
@@ -173,13 +173,13 @@ the RequireAuth IaC routes).
   `TestAWSRuntimeDriftSelectorAndFlagIndependence`,
   `TestAWSRuntimeDriftProofRead`,
   `TestAWSRuntimeDriftProofPositiveControl`,
-  `TestAWSRuntimeDriftFlagOnRelayPreservation` (pre-P8 name),
+  `TestAWSRuntimeDriftFlagOnAuthMatrixFailClosed401`,
   `TestAWSRuntimeDriftFailClosedAndGraphIndependence`,
   `TestAWSRuntimeDriftOnUsesNoDefaultClient`,
   `TestAWSRuntimeDriftParityShaped`,
   `TestAWSRuntimeDriftParityStatusClasses`,
   `TestAWSRuntimeDriftParityEmptyAndFailure`,
-  `TestAWSRuntimeDriftParityRelayClasses` (pre-P8 name),
+  `TestAWSRuntimeDriftParityForeignCredentialClasses`,
   `TestAWSRuntimeDriftBudgetExpiryAndOps`,
   `BenchmarkAWSRuntimeDriftLocalRead` /
   `BenchmarkAWSRuntimeDriftRelayRead` (pre-P8 name; relay leg removed in
@@ -224,8 +224,7 @@ behind the untouched `w8aReadGate`:
 - Fail-closed local 503 (no `Retry-After`) when the
   status library mux is nil; 30 s request budget (`Retry-After: 1` on
   silent expiry).
-- Proofs: in `api/` (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`
-  (pre-P8 name),
+- Proofs: in `api/` (`TestStatusAnswerNarrationOffRollbackAnswersLocal503`,
   `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
   `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
   `TestStatusAnswerNarrationOriginFreeLocal200`,
@@ -234,7 +233,7 @@ behind the untouched `w8aReadGate`:
   `TestStatusAnswerNarrationOnDenyBranchShapePinned`,
   `TestZeroCore_StatusAnswerNarrationClaim`,
   `TestStatusAnswerNarrationParityVsLibraryStandalone`,
-  `TestStatusAnswerNarrationParityVsCoreForward` (pre-P8 name),
+  `TestStatusAnswerNarrationParityVsStandaloneMux`,
   `TestStatusAnswerNarrationOnUsesNoDefaultClient`); in `cmd/eshu-api/`
   (`TestBootStatusAnswerNarrationAndAskMatrix`,
   `TestBootStatusAnswerNarrationCollisionGuardFailsClosed`). Rollback is
@@ -340,8 +339,8 @@ outside W8a are the six documentation GETs behind
   path, query, body, negotiation headers, and credential crossing
   intact with unmodified core bytes back) is pre-P8 history, not
   this leg: nothing crosses to core. The byte-parity tests
-  (`TestW8aGetTerminatedMatchesRelayByteForByte`,
-  `TestW8aPostTerminatedMatchesRelayByteForByte`, both pre-P8 names) compare the
+  (`TestW8aGetTerminatedMatchesUnconfigured503`,
+  `TestW8aPostTerminatedMatchesUnconfigured503`) compare the
   terminated local 503 against the catch-all dispatch local 503
   across the fragment-documented outcomes (200, 400, 403, 404,
   fixed-message 500, core 503 permanent, retryable 503 with
@@ -358,9 +357,8 @@ outside W8a are the six documentation GETs behind
   any non-key bearer), OIDC bearers (`Bearer eyJ...` carrying an OIDC
   `iss`), browser sessions (`eshu_session` / `__Host-eshu_session`
   cookies) — answer the local 401 at the gate with zero core contact
-  (post-P8 there is no relay leg; `TestW8aWaveRelayExplicitForUnresolvableIdentities`
-  pins 401 with upstream hits = 0 on every W8a route, despite its
-  pre-P8 name). Under `ESHU_API_UNIFIED_AUTH=1` with resolvers wired,
+  (post-P8 there is no relay leg; `TestW8aWaveUnresolvableIdentitiesFailClosed401`
+  pins 401 with upstream hits = 0 on every W8a route). Under `ESHU_API_UNIFIED_AUTH=1` with resolvers wired,
   `serveUnifiedGate` resolves them in-process via
   `coreserve.WrapCoreAuth` — still zero core contact, never a relay.
 - Credential-less callers — and junk-cookie carriers, per the D2
@@ -379,18 +377,17 @@ outside W8a are the six documentation GETs behind
 
 - `TestW8aWaveFrozen`: the wave is exactly the 16 pinned W8a
   reads; nothing else may enter it silently.
-- `TestW8aWaveAheadOfRelay` (pre-P8 name) (+ slash spellings): shared-key calls
+- `TestW8aWaveRegisteredNative` (+ slash spellings): shared-key calls
   file their dispatch on the native lane ahead of the catch-all
   dispatch (post-P8 there is no generic proxy) with the local 503
   and `outcomeLocal503` filing — nothing is forwarded.
-- `TestW8aTerminated_ForwardsCallerBytes` (pre-P8 name; the body is
-  the truth): the test pins the local 503 and the caller
+- `TestW8aTerminated_UnconfiguredAnswersLocal503`: the test pins the local 503 and the caller
   correlation ID echoed on the answer — no method, path, query,
   credential, or body crosses anywhere.
 - `TestW8aAuthorizerCountersPinned`: one allow judgment on the
   called family per terminated call, none on neighbors.
 - Latency: `BenchmarkW8aTerminatedRead` per wave family vs
-  `BenchmarkW8aRelayRead` (pre-P8 name; both sides answer locally), gated by
+  `BenchmarkW8aOffRead` (both sides answer locally), gated by
   `scripts/measure-w8a-latency.sh` (fail past 1.50x).
 - Spec scope as the lane shipped: 16 newly mounted operations and 16
   disclosed absences (mounted 180 -> 196, absent 11 -> 27). The

@@ -95,13 +95,13 @@ func relationshipStoryOutcomes() []relationshipParityOutcome {
 	}
 }
 
-// TestRelationshipTerminatedMatchesRelayByteForByte pins byte parity
+// TestRelationshipTerminatedMatchesUnconfigured503 pins byte parity
 // between the terminated wave lane and the generic relay for both
 // terminated routes: status, headers, and body cross identically in
 // both negotiated shapes, for every route and every driven body shape
 // (direct, name-fallback, transitive CALLS, scoped grant reads,
 // class_hierarchy, overrides, repo-scoped overrides).
-func TestRelationshipTerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestRelationshipTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

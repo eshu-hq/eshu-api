@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// TestLeafBWaveTerminalDefaultsToCoreForward pins the Leaf B terminal
+// TestLeafBWaveTerminalDefaultsToTerminated pins the Leaf B terminal
 // seam: /api/v0/capabilities returns serveCapabilitiesRouted,
 // /api/v0/service/report/compose returns serveServiceReportComposeRouted,
 // and /api/v0/ask returns serveAskRouted (all whose default-OFF paths
@@ -23,7 +23,7 @@ import (
 // serveLeafBTerminated), and every other leafbWave entry and any
 // unlisted path return serveLeafBTerminated until a family leaf claims
 // its route.
-func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
+func TestLeafBWaveTerminalDefaultsToTerminated(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
@@ -90,11 +90,11 @@ func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
 	}
 }
 
-// TestLeafBWaveTerminalPreservesCoreForward exercises the handler
+// TestLeafBWaveTerminalAnswersLocal503 exercises the handler
 // returned by leafbWaveTerminal for every gated leafbWave entry,
 // verifying exact core-forward bytes, upstream hit, and native-lane
 // telemetry.
-func TestLeafBWaveTerminalPreservesCoreForward(t *testing.T) {
+func TestLeafBWaveTerminalAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	const body = `{"data":{"ok":true},"error":null,"truth":null}`

@@ -193,10 +193,10 @@ func TestImpactBlastParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestImpactBlastParityVsCoreForward is dual differential leg
+// TestImpactBlastParityVsStandaloneMux is dual differential leg
 // two: flag ON local vs flag OFF forwarded to a core origin
 // running the same library mux (today's behavior).
-func TestImpactBlastParityVsCoreForward(t *testing.T) {
+func TestImpactBlastParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
@@ -292,11 +292,11 @@ func TestImpactBlastNilDBSettlement(t *testing.T) {
 	}
 }
 
-// TestImpactBlastFlagOnRelayPreservation pins that flag ON does
+// TestImpactBlastFlagOnAuthMatrixFailClosed401 pins that flag ON does
 // not move the gate: foreign credential classes still relay
 // explicitly, junk cookies and credential-less callers still
 // get the standing 401 with zero core contact.
-func TestImpactBlastFlagOnRelayPreservation(t *testing.T) {
+func TestImpactBlastFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

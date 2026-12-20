@@ -59,9 +59,9 @@ var repositoriesL3ZeroRoutes = []struct {
 	{"tree", "/api/v0/repositories/repo-current/tree"},
 }
 
-// TestRepositoriesL3FlagOnRelayPreservation pins, per flipped
+// TestRepositoriesL3FlagOnAuthMatrixFailClosed401 pins, per flipped
 // route, that flag ON does not move the gate.
-func TestRepositoriesL3FlagOnRelayPreservation(t *testing.T) {
+func TestRepositoriesL3FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range repositoriesL3ZeroRoutes {
@@ -323,13 +323,13 @@ func TestRepositoriesL3FailureAttribution(t *testing.T) {
 	}
 }
 
-// TestRepositoriesL3ScopedRelayEquality pins the denial leg on
+// TestRepositoriesL3ForeignCredentialEquality pins the denial leg on
 // the flipped content-A routes: a foreign-class caller relays
 // in both flag states, so ON and OFF answers are core's bytes
 // identically, and junk/credential-less callers take the
 // standing dest 401 in both states, with the library never
 // touched by the gate.
-func TestRepositoriesL3ScopedRelayEquality(t *testing.T) {
+func TestRepositoriesL3ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 
 	library := &repositoriesCountingMux{Handler: repositoriesContentMux(t, repositoriesContentSeed())}
