@@ -111,12 +111,12 @@ func scopeRetirementsServeStatus(h http.Handler, path string) *httptest.Response
 	return rec
 }
 
-// TestScopeRetirementsLaneOffForwardsByteForByte pins the dark
-// default: with the flag off and both DSNs set, the registered wirer
-// never runs, no pool opens, and the POST, its slash twin, the v1
-// alias, and the status GET answer exactly what a server with no lane
-// host step answers.
-func TestScopeRetirementsLaneOffForwardsByteForByte(t *testing.T) {
+// TestScopeRetirementsLaneOffAnswersLocal503 pins the dark default:
+// with the flag off and both DSNs set, the registered wirer never
+// runs, no pool opens, and the POST, its slash twin, the v1 alias,
+// and the status GET answer local 503 matching a server with no lane
+// host step.
+func TestScopeRetirementsLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
