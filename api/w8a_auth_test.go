@@ -20,12 +20,11 @@ import (
 // Junk cookies stay dest-401 with zero core
 // contact.
 
-// TestW8aWaveRelayExplicitForUnresolvableIdentities (pre-P8 name;
-// the body is the truth) pins the
+// TestW8aWaveUnresolvableIdentitiesFailClosed401 pins the
 // post-P8 rule for the whole wave: every W8a route carrying a
 // foreign credential class answers the local 401 with upstream
 // hits = 0 and no relay dispatches.
-func TestW8aWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+func TestW8aWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range w8aWave {

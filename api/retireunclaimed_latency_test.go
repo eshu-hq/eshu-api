@@ -65,7 +65,7 @@ func BenchmarkRetireUnclaimedNativeWrite(b *testing.B) {
 	})
 }
 
-// BenchmarkRetireUnclaimedRelayWrite measures the explicit relay path
+// BenchmarkRetireUnclaimedOffWrite measures the explicit relay path
 // for the same stub shape: the before leg the lane must not regress.
 // The legs compare different routes by necessity (the retire-unclaimed
 // path now clones); the relay leg rides POST
@@ -87,7 +87,7 @@ func retireUnclaimedRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkRetireUnclaimedRelayWrite(b *testing.B) {
+func BenchmarkRetireUnclaimedOffWrite(b *testing.B) {
 	_, srv := retireUnclaimedBenchServer(b, `{"count":0,"items":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

@@ -334,11 +334,12 @@ func TestReplatformingAuthMatrixAndSiblingIsolation(t *testing.T) {
 	}
 }
 
-// TestReplatformingOnUsesNoCoreAndFlagOffForwards is the runtime
+// TestReplatformingOnUsesNoCoreAndFlagOffAnswersLocal503 is the runtime
 // zero-core proof: http.DefaultTransport tripwire stays 0, stub core
 // hits = 0 on flag ON across v0, v1, and trailing-slash spellings, and
-// flag OFF forwards to core. Not parallel: swaps http.DefaultTransport.
-func TestReplatformingOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
+// flag OFF answers fail-closed local 503 with zero core contact. Not
+// parallel: swaps http.DefaultTransport.
+func TestReplatformingOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	tripwire := &defaultTransportTripwire{}
 	original := http.DefaultTransport
 	http.DefaultTransport = tripwire

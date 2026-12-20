@@ -75,7 +75,7 @@ func BenchmarkD4TerminatedRead(b *testing.B) {
 	})
 }
 
-// BenchmarkD4RelayRead measures the explicit relay path for the
+// BenchmarkD4OffRead measures the explicit relay path for the
 // same stub shape: the before leg the lane must not regress. The
 // legs compare different routes by necessity (the D4 paths now
 // terminate); the GET relay leg rides /api/v0/dependencies and the
@@ -104,7 +104,7 @@ func d4RelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkD4RelayRead(b *testing.B) {
+func BenchmarkD4OffRead(b *testing.B) {
 	_, srv := d4BenchServer(b, `{"data":[],"error":null,"truth":null}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

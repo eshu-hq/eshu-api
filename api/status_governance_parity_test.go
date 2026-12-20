@@ -102,10 +102,11 @@ func TestStatusGovernanceParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusGovernanceParityVsCoreForward proves the flag
-// flip is byte-neutral against today's core-served behavior,
-// in both governance env arms.
-func TestStatusGovernanceParityVsCoreForward(t *testing.T) {
+// TestStatusGovernanceParityVsStandaloneMux pins post-P8 parity: flag OFF
+// answers fail-closed local 503 (reason unconfigured), and flag-ON
+// local compute matches the standalone coreserve library mux byte
+// for byte across every matrix input.
+func TestStatusGovernanceParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	for _, arm := range governanceEnvArms {

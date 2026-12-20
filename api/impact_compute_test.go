@@ -72,12 +72,10 @@ func TestImpactComputeFlagParses(t *testing.T) {
 	}
 }
 
-// TestImpactVehicleFlagOnStillForwardsUnflipped pins the vehicle
-// state: with the flag ON, a ready library attached, and the
-// graph ready, every route the selector has not flipped still
-// forwards to core and never touches the library. The pilot
-// commit narrows this to the twelve unflipped routes.
-func TestImpactVehicleFlagOnStillForwardsUnflipped(t *testing.T) {
+// TestImpactVehicleFlagOnAllRoutesFlipped pins that every impactWave
+// entry is in the flipped local-compute set (zero unflipped routes
+// remain to hit the loop, and zero unflipped calls reach the library).
+func TestImpactVehicleFlagOnAllRoutesFlipped(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}

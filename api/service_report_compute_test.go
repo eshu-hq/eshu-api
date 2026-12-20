@@ -124,7 +124,7 @@ func TestServiceReportFlagOffByteIdenticalAndNeverCallsLibrary(t *testing.T) {
 	}
 }
 
-func TestServiceReportFlagOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
+func TestServiceReportFlagOnSharedKeyZeroCoreAndForeignDeny(t *testing.T) {
 	t.Parallel()
 
 	core := newCountingCore(t)

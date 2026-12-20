@@ -35,26 +35,19 @@ behavior, not port shape — core judges them on the forwarded call.
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   the family authorizer (`authorizeContentSearchSharedKey`) runs first,
-  then the call crosses the versioned port transport
-  (`forwardToCore` on the native lane) with method, path, query,
-  body, negotiation headers, and credential intact; core bytes come
-  back unmodified. Byte parity with the generic relay is pinned by
-  `TestContentSearchTerminatedMatchesRelayByteForByte` across the
-  fragment's documented outcomes (200 found and empty, 400
-  malformed/validation, 403 grant-denied, 404, fixed-message 500,
-  store-unavailable 503, retryable 503 with `Retry-After`, 504
-  deadline, unfollowed redirect) in both negotiated shapes, for all
-  four routes and every driven body shape (scoped, multi-repo, and
-  unscoped file/entity shapes; package and directive/mode shapes).
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  then post-P8 the unconfigured terminated lane answers local 503 with
+  zero core contact. Agreement with the `/api/` dispatch catch-all is
+  pinned by `TestContentSearchTerminatedMatchesUnconfigured503` across
+  both negotiated shapes, all four routes, and every driven body shape.
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, or 500 for these classes
-  (`TestContentSearchWaveRelayExplicitForUnresolvableIdentities`).
+    cookies)
+  (`TestContentSearchWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -90,10 +83,10 @@ the exact cutover by `TestContentBoundaryAnswerFramingCutover`.
   wave, never an extension of Wave-2 `contentWave`: the point-read pin
   covers point reads only, and the Wave-2 parity hygiene ban keeps
   search symbols out of the point-read files.
-- `TestContentSearchWaveAheadOfRelay` (+ slash spellings): shared-key
-  calls file their dispatch on the native lane ahead of the generic
-  proxy, with request bodies forwarded intact across scoped,
-  multi-repo, unscoped, and selector shapes.
+- `TestContentSearchWaveRegisteredNative` (+ slash spellings): shared-key
+  calls file their dispatch on the native lane (`viaNative`,
+  `local_503` when unconfigured) ahead of the `/api/` dispatch
+  catch-all, with zero core contact.
 - `TestContentSearchAuthorizerCountersPinned`: one allow judgment on
   the `content` family per terminated call; the deny branch stays
   observable (`TestContentSearchDenyBranchShapePinned` pins its 403
@@ -102,9 +95,9 @@ the exact cutover by `TestContentBoundaryAnswerFramingCutover`.
   cancellation without retry, and a 16-caller parallel probe (one
   forward per caller).
 - Latency: `BenchmarkContentSearchTerminatedPOST` vs
-  `BenchmarkContentSearchRelayPOST` bound the gate + authorizer
-  overhead; both legs do one server-side fetch (see
-  `docs/content-search-latency.md` for the measured run).
+  `BenchmarkContentSearchOffPOST` bound the gate + authorizer
+  overhead; post-P8 both legs answer locally with zero core contact
+  (see `docs/content-search-latency.md` for the measured run).
 - Spec scope: the routes mount natively and serve natively; mounted
   201 -> 205, served +4, disclosed absences unchanged at 31.
 

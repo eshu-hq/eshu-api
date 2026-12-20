@@ -16,7 +16,7 @@ import (
 // Scope-honesty label: the dest authorizer covers the shared-key
 // (AllScopes) identity only — the single class dest can construct
 // today. Scoped tokens, OIDC bearers, and browser sessions relay
-// explicitly (core judges; TestCompareWaveRelayExplicit... pins
+// explicitly (core judges; TestCompareWaveUnresolvableIdentitiesFailClosed401 pins
 // that), and the deny branch below is unreachable on the live route
 // until the D8 session resolver lands. Core re-judges every
 // forwarded call as backstop (tenant scope, permission catalog,
@@ -102,13 +102,12 @@ func TestCompareDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestCompareWaveRelayExplicitForUnresolvableIdentities pins the
-// D-wave ruling's never-invent rule for the wave: the Compare POST
-// carrying a credential class dest cannot resolve (a scoped token,
-// an OIDC bearer, a browser session cookie) must relay explicitly to
-// the core — the core judges, core bytes come back untouched — and
-// must never answer a dest-invented 401, 403, 404, or 500.
-func TestCompareWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+// TestCompareWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
+func TestCompareWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

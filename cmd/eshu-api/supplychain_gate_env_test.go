@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 )
 
-// TestSupplyChainGateGetenvForwardsOnlyTheTwoGates pins arbiter A1:
+// TestSupplyChainGateGetenvPassesOnlyTheTwoGates pins arbiter A1:
 // the mux getenv forwards exactly the operator's catalog-rollup and
 // impact-winners gates, and nothing else, so dest mirrors core as
 // configured on those two read models without inheriting any other
@@ -20,7 +20,7 @@ import (
 // and at a non-canonical spelling, forwarded verbatim: the filter
 // must not normalize, invert, or pin either gate, so the library
 // parses the operator's own value exactly as core parses it.
-func TestSupplyChainGateGetenvForwardsOnlyTheTwoGates(t *testing.T) {
+func TestSupplyChainGateGetenvPassesOnlyTheTwoGates(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

@@ -65,7 +65,7 @@ func BenchmarkContentTerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkContentRelayRead (pre-P8 name) measures the former relay
+// BenchmarkContentOffRead measures the former relay
 // leg, now the fail-closed local path, for the same caller and stub
 // shape: the before leg the lane must not regress. The legs compare
 // different routes by necessity (the wave paths now terminate; the W6
@@ -73,7 +73,7 @@ func BenchmarkContentTerminatedRead(b *testing.B) {
 // wave-mounted impact change-surface POST via a foreign bearer, which
 // fails closed locally with 401 and zero core contact); the bound
 // stays a real pathology check on that local deny path.
-func BenchmarkContentRelayRead(b *testing.B) {
+func BenchmarkContentOffRead(b *testing.B) {
 	_, srv := contentBenchServer(b, `{"results":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -88,13 +88,13 @@ func BenchmarkContentRelayRead(b *testing.B) {
 	})
 }
 
-// TestContentRelayLegStaysRelayed (pre-P8 name) proves the no-relay
+// TestContentOffLegFailsClosedLocally proves the no-relay
 // premise the benchmarks above rest on: a foreign bearer on the
 // wave-mounted POST /api/v0/impact/change-surface fails closed
 // locally with 401, an unconfigured shared-key call answers the local
 // 503, and both record zero core hits and no relay-lane dispatches —
 // the terminated-vs-dispatch comparison stays honest.
-func TestContentRelayLegStaysRelayed(t *testing.T) {
+func TestContentOffLegFailsClosedLocally(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}

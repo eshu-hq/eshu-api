@@ -88,12 +88,11 @@ var impactParityLegs = []struct {
 	{"POST /api/v0/impact/explain-dependency-path", "/api/v0/impact/explain-dependency-path", `{"from_repo":"repo_1","to_repo":"repo_2"}`},
 }
 
-// TestImpactWaveAheadOfRelay pins that the wave proceed legs are
-// explicit registrations ahead of the generic proxy: a shared-key
-// call must file its dispatch on the native lane (viaNative) for every
-// wave row. Until the lane lands, the proceed calls cross the generic
-// relay and this test is RED.
-func TestImpactWaveAheadOfRelay(t *testing.T) {
+// TestImpactWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestImpactWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, leg := range impactParityLegs {

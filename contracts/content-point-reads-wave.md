@@ -53,10 +53,9 @@ check, extended `viaNative`/`viaRelay` telemetry, the satellite latency
 evidence (terminated-vs-terminated ratios — no same-shape relay baseline
 survives: the baseline was the file-search proxy route until the W4 lane
 terminated it, then the wave-mounted impact change-surface POST via
-foreign-bearer explicit relay (`BenchmarkContentRelayRead` (pre-P8 name),
-pinned by `TestContentRelayLegStaysRelayed` (pre-P8 name) — change-surface has since
-terminated natively in the impact lane's Wave-3, so the shared-key
-shape runs terminated-vs-terminated —
+foreign-bearer fail-closed local 401 (`BenchmarkContentOffRead`,
+pinned by `TestContentOffLegFailsClosedLocally` — zero core hits and no
+relay-lane dispatches; post-P8 both legs answer locally —
 `docs/content-latency.md`), and this
 contract section with rollback.
 

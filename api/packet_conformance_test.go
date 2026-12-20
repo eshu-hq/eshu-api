@@ -52,12 +52,11 @@ func TestPacketWaveFrozen(t *testing.T) {
 // tests drive.
 const packetConcreteTarget = "/api/v0/investigations/supply-chain/impact/packet?scope_id=scope_1"
 
-// TestPacketWaveAheadOfRelay pins that the packet leg is an explicit
-// registration ahead of the generic proxy: a shared-key call must
-// file its dispatch on the native lane (viaNative), not the relay
-// lane. Until the lane lands, the call crosses the generic relay and
-// this test is RED.
-func TestPacketWaveAheadOfRelay(t *testing.T) {
+// TestPacketWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestPacketWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"packet":{},"truth":null}`}

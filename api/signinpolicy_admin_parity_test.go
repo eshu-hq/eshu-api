@@ -19,13 +19,11 @@ import (
 // junk and credential-less callers keep the standing dest 401 with
 // zero core contact.
 
-// TestAdminSignInPolicyTerminatedMatchesRelayByteForByte pins that
-// the family reader relays core bytes exactly like the generic proxy:
-// same status, same body, same relayed headers — across the pinned
-// outcome matrix in both negotiated shapes. The stub answers the
-// pinned wire strings where core owns the text, and opaque bytes
-// where the relay (not the text) is what this test pins.
-func TestAdminSignInPolicyTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestAdminSignInPolicyTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestAdminSignInPolicyTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -105,12 +103,12 @@ func TestAdminSignInPolicyTerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestAdminSignInPolicyRelayExplicitForUnresolvableIdentities pins
-// the scope-honesty label for the lane: credential classes dest
-// cannot resolve (scoped tokens, OIDC bearers, browser sessions)
-// relay explicitly on the relay lane — core judges, core bytes come
-// back untouched, dest invents no 401/403/404/500 for them.
-func TestAdminSignInPolicyRelayExplicitForUnresolvableIdentities(t *testing.T) {
+// TestAdminSignInPolicyUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
+func TestAdminSignInPolicyUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

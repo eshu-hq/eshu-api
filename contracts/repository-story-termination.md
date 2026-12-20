@@ -60,13 +60,15 @@ over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatc
 ## Proofs
 
 - Frozen wave: TestStoryWaveFrozen (story_conformance_test.go).
-- Ahead of relay: TestStoryWaveAheadOfRelay (native lane filed;
-  upstream path intact) — this is the green side of the retired relay
-  test's RED.
-- Byte parity: TestStoryByteParity, TestStoryScopedEmptyGrantRelay
-  (core 404 refusal untouched; relay lane filed).
-- Authorizer + deny shape: TestStoryDenyBranchShapePinned, relay-
-  explicit and junk-cookie suites, empty-key fail-closed, nil-core 503.
+- Native registration: TestStoryWaveRegisteredNative (native lane
+  filed with local 503 when unconfigured, zero core contact) — this is
+  the green side of the retired relay test's RED.
+- Parity & fail-closed: TestStoryByteParity,
+  TestStoryScopedEmptyGrantFailClosed401 (scoped bearer fails closed
+  with local 401, zero core contact, and nil relay dispatches).
+- Authorizer + deny shape: TestStoryDenyBranchShapePinned,
+  foreign-credential fail-closed and junk-cookie suites, empty-key
+  fail-closed, nil-core 503.
 - Latency: BenchmarkStoryTerminatedRead, bounded by
   scripts/measure-w5-latency.sh; numbers in docs/w5-latency.md.
 - Spec bijection: the mounted story route has its served entry

@@ -39,30 +39,21 @@ its bounded partial rows alongside the marker error with
 ## Serving
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
-  the family authorizer
-  (`authorizeCodeInvestigationSharedKey`) runs first, then the call
-  crosses the versioned port transport (`forwardToCore` on the
-  native lane) with method, path, query, body, negotiation headers,
-  and credential intact; core bytes come back unmodified. Byte
-  parity with the generic relay is pinned by
-  `TestCodeInvestigationTerminatedMatchesRelayByteForByte` across
-  the documented outcomes (inventory entity and
-  function-count-by-file 200s with the allocated empty-grant
-  blocked page, topic ranked 200 with the deadline-partial shape,
-  400 validation/selector denials, 403 grant-denied, capability
-  501s, fixed-message 500s, configuration-state and retryable 503s
-  with `Retry-After`, gateway 504) in both negotiated shapes, for
-  both routes and every driven body shape (entity and file-count
-  inventories, plain and intent-scoped topics).
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  the family authorizer (`authorizeCodeInvestigationSharedKey`) runs
+  first, then post-P8 the unconfigured terminated lane answers local
+  503 with zero core contact. Agreement with the `/api/` dispatch
+  catch-all is pinned by
+  `TestCodeInvestigationTerminatedMatchesUnconfigured503` across both
+  negotiated shapes, both routes, and every driven body shape.
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, 409, 422, or 500 for these classes
-  (`TestCodeInvestigationWaveRelayExplicitForUnresolvableIdentities`).
+    cookies)
+  (`TestCodeInvestigationWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -83,13 +74,10 @@ its bounded partial rows alongside the marker error with
   `codeScanWave`: those pins cover their own rows only. Consuming
   this pin for any other route is a NO-GO (arbiter supplemental
   ruling, §2B).
-- `TestCodeInvestigationWaveAheadOfRelay` (+ slash spellings):
-  shared-key calls file their dispatch on the native lane ahead of
-  the generic proxy, with request bodies forwarded intact across
-  entity, file-count, plain-topic, and intent-scoped shapes.
-  Removing the `registerCodeInvestigationWave` call returns the
-  routes to the generic relay, which this test pins as RED (relay
-  row, no native row).
+- `TestCodeInvestigationWaveRegisteredNative` (+ slash spellings):
+  shared-key calls file their dispatch on the native lane
+  (`viaNative`, `local_503` when unconfigured) ahead of the `/api/`
+  dispatch catch-all, with zero core contact.
 - `TestCodeInvestigationAuthorizerCountersPinned`: one allow
   judgment on the `code_investigation` family per terminated call;
   the deny branch stays observable

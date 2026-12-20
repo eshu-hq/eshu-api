@@ -100,11 +100,11 @@ func repositoryRetirementsWantUnconfigured(t *testing.T, rec *httptest.ResponseR
 	}
 }
 
-// TestRepositoryRetirementsLaneOffForwardsByteForByte pins the dark
+// TestRepositoryRetirementsLaneOffAnswersLocal503 pins the dark
 // default: with the flag off and both DSNs set, the registered wirer
 // never runs, no pool opens, and the route, its slash twin, and the v1
 // alias answer exactly what a server with no lane host step answers.
-func TestRepositoryRetirementsLaneOffForwardsByteForByte(t *testing.T) {
+func TestRepositoryRetirementsLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))

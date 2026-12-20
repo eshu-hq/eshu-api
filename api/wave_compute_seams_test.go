@@ -219,7 +219,7 @@ func TestWaveComputeFlagsAndEnvVars(t *testing.T) {
 	}
 }
 
-func TestWaveComputeSeam_FlagOffForwardsUnchanged(t *testing.T) {
+func TestWaveComputeSeam_FlagOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 	for _, tc := range waveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {

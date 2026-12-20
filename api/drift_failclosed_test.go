@@ -61,10 +61,10 @@ func TestDriftTerminatedAs_NilCore503(t *testing.T) {
 	}
 }
 
-// TestDriftRelayExplicit_NilCore503 pins the fail-closed relay: an
-// unresolvable credential class with no core origin configured answers
-// the permanent local 503 on the relay lane (never Retry-After).
-func TestDriftRelayExplicit_NilCore503(t *testing.T) {
+// TestDriftForeignCredential_Local401 pins the post-P8 fail-closed gate:
+// an unresolvable foreign credential class answers local 401 with no
+// Retry-After header and zero core contact.
+func TestDriftForeignCredential_Local401(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)

@@ -28,9 +28,9 @@ import (
 
 const l6ExposureBody = `{"source_entity_id":"corpus-exposure-handler"}`
 
-// TestImpactL6FlagOnRelayPreservation pins that flag ON does
+// TestImpactL6FlagOnAuthMatrixFailClosed401 pins that flag ON does
 // not move the gate for trace-exposure-path.
-func TestImpactL6FlagOnRelayPreservation(t *testing.T) {
+func TestImpactL6FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

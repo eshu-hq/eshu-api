@@ -59,7 +59,7 @@ func entityBenchRequest(leg struct {
 // BenchmarkEntityTerminatedRead measures the terminated path for
 // shared-key entity calls through the full production chain: one leg
 // per wave row through the same wave gate and family authorizer (the
-// relay comparators live in BenchmarkImpactRelayRead, which rides the
+// relay comparators live in BenchmarkImpactOffRead, which rides the
 // explicit relay lane via foreign-bearer callers on the same
 // single-fetch shape).
 func BenchmarkEntityTerminatedRead(b *testing.B) {

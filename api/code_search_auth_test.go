@@ -17,7 +17,7 @@ import (
 // (AllScopes) identity only — the single class dest can construct
 // today. Scoped tokens, OIDC bearers, and browser sessions relay
 // explicitly (core judges;
-// TestCodeSearchWaveRelayExplicit... pins that), and the deny branch
+// TestCodeSearchWaveUnresolvableIdentitiesFailClosed401 pins that), and the deny branch
 // below is unreachable on the live route until the D8 session resolver
 // lands. Core re-judges every forwarded call as backstop, which is
 // where the live 403s come from.
@@ -109,13 +109,12 @@ func TestCodeSearchDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestCodeSearchWaveRelayExplicitForUnresolvableIdentities pins the
-// W4 ruling's never-invent rule for the wave: each code search POST
-// carrying a credential class dest cannot resolve (a scoped token, an
-// OIDC bearer, a browser session cookie) must relay explicitly to the
-// core — the core judges, core bytes come back untouched — and must
-// never answer a dest-invented 401, 403, 404, or 500.
-func TestCodeSearchWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+// TestCodeSearchWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
+func TestCodeSearchWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range codeSearchConcretePaths {

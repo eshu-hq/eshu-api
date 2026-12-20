@@ -34,14 +34,11 @@ var d3TrioParityRoutes = []struct {
 	{http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=s1", `{"data":[],"error":null,"truth":null}`},
 }
 
-// TestD3TrioTerminatedMatchesRelayByteForByte pins that the
-// terminated wave reader relays core bytes exactly like the generic
-// proxy: same status, same headers (modulo per-hop framing), same
-// body — across the pinned outcome matrix in both negotiated shapes.
-// The matrix runs every remaining wave route; the stub answers the
-// pinned wire strings where core owns the text, and opaque bytes
-// where the relay (not the text) is what this test pins.
-func TestD3TrioTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestD3TrioTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestD3TrioTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -126,11 +123,10 @@ func TestD3TrioTerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestD3TrioTerminated_ForwardsCallerBytes pins that the terminated
-// trio reader forwards the caller's method, path, query, negotiation
-// headers, credential, and body to the same core route: exactly one
-// upstream hit, no dest retry, no credential widening.
-func TestD3TrioTerminated_ForwardsCallerBytes(t *testing.T) {
+// TestD3TrioTerminated_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestD3TrioTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}

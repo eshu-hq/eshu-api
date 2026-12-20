@@ -66,15 +66,11 @@ func TestGitHubTermPathsMirrorD9GitHubRoutes(t *testing.T) {
 	}
 }
 
-// TestGitHubTerm_MatchesRelayByteForByte pins that the terminated
-// GETs answer exactly like the legacy generic relay they replace:
-// same status, same headers (Location, Retry-After, Content-Type,
-// Set-Cookie per key in order), same body — across the pinned outcome
-// matrix in both negotiated shapes. The legacy lane is replayed by
-// mounting the generic dispatch for the same path in a test mux, so
-// the comparison is terminated-vs-relay on the same binary and stub
-// core, not a copy of the implementation.
-func TestGitHubTerm_MatchesRelayByteForByte(t *testing.T) {
+// TestGitHubTerm_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestGitHubTerm_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d9GitHubRoutes {

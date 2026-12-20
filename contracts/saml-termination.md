@@ -137,16 +137,15 @@ every fetch.
 - Public-registration exactness: `TestSAMLTermGroup_PublicExactnessRED`
   (13 non-carved spellings keyless 401, zero hits),
   `TestSAMLTermGroup_KeyedExactIsNative` (keyed exact paths file
-  `via="native"`), `TestSAMLTermGroup_KeyedTwinRelays` (keyed twins
-  relay core bytes for the spelled path, never synthesized),
+  `via="native"`), `TestSAMLTermGroup_KeyedTwinUnconfigured503` (keyed
+  twins answer local unconfigured 503 with zero core hits, never
+  synthesized),
   `TestSAMLTermGroup_V1AliasTerminates` (all three v1 spellings
   terminate).
-- Byte parity terminated-vs-relay for the full SAML outcome matrix
-  (metadata 200 incl. unknown-provider 404, login 302 incl.
-  SigAlg/Signature verbatim, duplicate 302, refused 404, ACS 201/303
-  with cookies, duplicate/spent 401, refused 400, core 500, core 503
-  retryable/permanent) in both negotiated shapes:
-  `TestSAMLTerm_MatchesRelayByteForByte` (status, body, Location,
+- Agreement between the terminated lane and `/api/` dispatch catch-all
+  on the local unconfigured 503 across the SAML outcome matrix in both
+  negotiated shapes:
+  `TestSAMLTerm_MatchesUnconfigured503` (status, body, Location,
   Retry-After, Content-Type, Set-Cookie per key in order).
 - Redirect proof: `TestSAMLTerm_RedirectUnfollowed` (302 relays its
   Location, exactly one upstream hit),
@@ -165,10 +164,10 @@ every fetch.
   caller path — the carried bytes cannot differ), so that permutation
   is the equivalent mutant: the distinction is the named port method,
   pinned frozen and reviewed.
-- Wildcard mux-collision proof: `TestSAMLTerm_UnknownProviderForwards`
-  (unknown IDs forward opaquely, core 404 verbatim, upstream path
-  carries the unknown ID),
-  `TestSAMLTerm_SiblingPathsStayRelayed` (multi-segment and deeper
+- Wildcard mux-collision proof: `TestSAMLTerm_UnknownProviderUnconfigured503`
+  (unknown provider IDs answer local unconfigured 503 with zero core
+  hits when unconfigured),
+  `TestSAMLTerm_SiblingPathsFailClosed401` (multi-segment and deeper
   subtrees keep the standing 401, zero hits) —
   plus the unchanged dispatch proofs for empty-provider cleaning,
   escaped-slash agreement, and HEAD-on-GET.

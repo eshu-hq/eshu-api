@@ -77,7 +77,7 @@ func BenchmarkCodeSearchTerminatedPOST(b *testing.B) {
 	}
 }
 
-// BenchmarkCodeSearchRelayPOST measures the explicit relay path for
+// BenchmarkCodeSearchOffPOST measures the explicit relay path for
 // the same stub shape: the relay leg rides POST
 // /api/v0/impact/change-surface via foreign-bearer explicit relay on
 // its wave-mounted route (change-surface has since terminated
@@ -97,7 +97,7 @@ func codeSearchRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkCodeSearchRelayPOST(b *testing.B) {
+func BenchmarkCodeSearchOffPOST(b *testing.B) {
 	_, srv := codeSearchBenchServer(b, `{"results":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

@@ -116,7 +116,7 @@ func TestImpactL5ChangeSurfaceParity(t *testing.T) {
 	}
 }
 
-func TestImpactL5ChangeSurfaceScopedRelayEquality(t *testing.T) {
+func TestImpactL5ChangeSurfaceForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l5ChangeSurfaceCase)
 }
@@ -171,7 +171,7 @@ func TestImpactL5InvestigateParity(t *testing.T) {
 	}
 }
 
-func TestImpactL5InvestigateScopedRelayEquality(t *testing.T) {
+func TestImpactL5InvestigateForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l5InvestigateCase)
 }
@@ -230,7 +230,7 @@ func TestImpactL5PreChangeParity(t *testing.T) {
 	}
 }
 
-func TestImpactL5PreChangeScopedRelayEquality(t *testing.T) {
+func TestImpactL5PreChangeForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l5PreChangeCase)
 }
@@ -289,7 +289,7 @@ func TestImpactL5DeveloperChangePlanParity(t *testing.T) {
 	}
 }
 
-func TestImpactL5DeveloperChangePlanScopedRelayEquality(t *testing.T) {
+func TestImpactL5DeveloperChangePlanForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l5DeveloperChangePlanCase)
 }

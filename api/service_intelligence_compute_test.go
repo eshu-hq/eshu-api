@@ -366,10 +366,12 @@ func TestServiceIntelligenceReportAuthMatrixTrailingSlashAndSiblingIsolation(t *
 	}
 }
 
-// TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffForwards pins the runtime
-// zero-core proof via DefaultTransport tripwire and verifies flag-OFF byte-identical
-// core relay (even when ESHU_API_SERVICES_COMPUTE is ON). Not parallel: swaps DefaultTransport.
-func TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
+// TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffAnswersLocal503
+// pins the runtime zero-core proof via DefaultTransport tripwire and
+// verifies flag-OFF answers fail-closed local 503 with zero core hits
+// (even when ESHU_API_SERVICES_COMPUTE is ON). Not parallel: swaps
+// DefaultTransport.
+func TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	tripwire := &defaultTransportTripwire{}
 	original := http.DefaultTransport
 	http.DefaultTransport = tripwire

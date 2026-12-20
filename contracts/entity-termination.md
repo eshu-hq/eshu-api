@@ -44,7 +44,9 @@ re-signed rejection, and production-store mirror.
 The wave gate (api/entity_wave.go, served by api/entity_terminate.go)
 answers every credential shape: a valid shared key terminates on the
 native lane; a foreign credential class (scoped token, OIDC bearer,
-session cookie) relays explicitly on the relay lane so core judges it;
+session cookie) fails closed with local 401 and zero core contact
+(post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1` it
+resolves locally);
 credential-less callers — and junk-cookie carriers — get the standing
 401 with zero core contact. The family authorizer
 (authorizeEntitySharedKey) allows only the shared-key (AllScopes)
@@ -86,8 +88,8 @@ fail closed with the locally written 503 (`serveEntityTerminated`, zero
 core calls — post-P8 there is no forward transport); when ON, shared-key
 callers serve locally through pinned `coreserve.NewCoreServeMux`
 (`internal/entityread` + shared `internal/graphread`, zero core calls),
-while foreign credential classes keep relaying explicitly and
-keyless/bad-key callers keep dest `401` (see
+while foreign credential classes fail closed with local 401 (zero core
+contact) and keyless/bad-key callers keep dest `401` (see
 `contracts/entities-compute.md`).
 
 When `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`, dark by default)
@@ -96,15 +98,17 @@ with the locally written 503 (zero core calls — post-P8 there is no
 forward transport); when ON, shared-key callers serve locally through
 pinned `coreserve.NewCoreServeMux` (`internal/impactread` +
 `internal/graphread`, zero core calls), while foreign credential classes
-keep relaying explicitly and keyless/bad-key callers keep dest `401` (see
+fail closed with local 401 (zero core contact) and keyless/bad-key
+callers keep dest `401` (see
 `contracts/investigations-compute.md`).
 
 Pinning: TestEntityWaveFrozen (all 9 rows gated),
-TestEntityWaveAheadOfRelay (native lane filed explicitly),
+TestEntityWaveRegisteredNative (native lane filed explicitly),
 TestEntityContextTerminatedNatively and
 TestEntityInvestigationsTerminatedNatively (shared-key native,
-byte-identical), TestEntityContextForeignBearerRelaysExplicitly
-(foreign classes relay explicitly, never the catch-all), and the
+local 503 when compute is OFF), TestEntityContextForeignBearerFailClosed401
+(foreign classes get local 401 with zero core contact and nil relay
+dispatches, never the catch-all), and the
 nil-core 503 leg in TestEntityTerminatedAs_NilCore503.
 
 ## Dual-pin cite
@@ -119,18 +123,18 @@ route may cite this pin as coverage.
 ## Proofs
 
 - Frozen wave: TestEntityWaveFrozen (entity_conformance_test.go).
-- Ahead of relay: TestEntityWaveAheadOfRelay.
-- Byte parity: TestEntityByteParity (method/path/query/body/Accept/
-  credential/correlation forwarded; core bytes untouched; both
-  negotiated shapes), TestEntityScopedEmptyGrantRelay (scoped
-  bearer outside the grant relays explicitly; core 404 refusal
-  untouched; relay lane filed).
+- Native registration: TestEntityWaveRegisteredNative.
+- Parity & fail-closed: TestEntityByteParity (post-P8 local 503 on
+  both negotiated shapes, zero core contact),
+  TestEntityScopedEmptyGrantFailClosed401 (scoped bearer fails closed
+  with local 401, zero core contact, and nil relay dispatches).
 - Authorizer + deny shape: TestEntityDenyBranchShapePinned (documented
-  family 403, both shapes, zero core contact), relay-explicit and
-  junk-cookie suites, empty-key fail-closed, nil-core 503.
+  family 403, both shapes, zero core contact), foreign-credential
+  fail-closed and junk-cookie suites, empty-key fail-closed, nil-core
+  503.
 - Latency: BenchmarkEntityTerminatedRead vs
-  BenchmarkImpactRelayRead (explicit-relay reference; the entity relay
-  bench retired with the last hold row), bounded by
+  BenchmarkImpactOffRead (fail-closed local-401 off-path reference;
+  the entity relay bench retired with the last hold row), bounded by
   scripts/measure-w5-latency.sh (1.50 budget) and wired into
   .github/workflows/read-latency.yml; numbers in docs/w5-latency.md.
 - Spec: the 9 routes mount explicitly (all 9 native) and

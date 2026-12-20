@@ -26,9 +26,9 @@ import (
 // pipelineTargets is the single #293 route spelling.
 var pipelineTargets = []string{"/api/v0/status/pipeline"}
 
-// TestStatusPipelineOffRollbackRelaysByteForByte pins the OFF
+// TestStatusPipelineOffRollbackAnswersLocal503 pins the OFF
 // lane and the OFF rollback after ON.
-func TestStatusPipelineOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusPipelineOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

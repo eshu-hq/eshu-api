@@ -91,11 +91,11 @@ func TestAskPositiveControl(t *testing.T) {
 	}
 }
 
-// TestAskFlagOnRelayPreservation pins the auth matrix under flag ON:
+// TestAskFlagOnAuthMatrixFailClosed401 pins the auth matrix under flag ON:
 // non-key Bearers, session cookies, credential-less, junk cookie,
 // CSRF-only cookie, and empty session cookie callers all get the standing
 // local 401 with zero core or library contact when unified auth is absent.
-func TestAskFlagOnRelayPreservation(t *testing.T) {
+func TestAskFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, target := range []string{"/api/v0/ask", "/api/v0/ask/"} {

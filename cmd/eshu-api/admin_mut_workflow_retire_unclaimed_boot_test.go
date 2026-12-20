@@ -67,10 +67,10 @@ func withFlag(getenv func(string) string, on string) func(string) string {
 	}
 }
 
-// TestRetireUnclaimedLaneOffForwardsByteForByte pins the dark default: with
+// TestRetireUnclaimedLaneOffAnswersLocal503 pins the dark default: with
 // the flag off the registered wirer never runs, no pool opens, and the
 // route answers exactly what a server with no lane host step answers.
-func TestRetireUnclaimedLaneOffForwardsByteForByte(t *testing.T) {
+func TestRetireUnclaimedLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))

@@ -67,22 +67,10 @@ func TestD9Native_RedirectUnfollowed(t *testing.T) {
 	}
 }
 
-// TestD9Native_WriteThroughRelaysCoreBytes pins the native
-// write-through: method, path, query, and headers forward to the same
-// core route, and the core's status, headers, and body come back
-// untouched across the pinned outcomes — the 302 start redirect, the
-// 201 callback with both session cookies, the 303 callback with
-// cookies plus Location, duplicate deliveries, the 503 unconfigured
-// refusal, the 400/401/403 refusals, the core 500, and the two 503
-// shapes (whose Retry-After relays exactly as the core sent it,
-// proving dest never invents or strips the core's retry signal). The
-// credential query values cross opaque and byte-identical: dest
-// parses, logs, and telemeters nothing. Every case runs in both
-// negotiated shapes.
-//
-// Core bodies below are representative wire strings where core owns
-// the text; the relay — not the text — is what this test pins.
-func TestD9Native_WriteThroughRelaysCoreBytes(t *testing.T) {
+// TestD9Native_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestD9Native_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	sessionCookies := http.Header{"Set-Cookie": []string{

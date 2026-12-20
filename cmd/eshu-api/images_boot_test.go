@@ -51,7 +51,7 @@ func TestImagesInitRegistersWaveLaneWirers(t *testing.T) {
 	}
 }
 
-func TestImagesBootOffOpensNothingAndForwardsUnchanged(t *testing.T) {
+func TestImagesBootOffOpensNothingAndAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	vars := imagesAllOnEnv(map[string]string{"ESHU_API_ADMIN_READ_DSN": "postgres://u:secret@h/db"})

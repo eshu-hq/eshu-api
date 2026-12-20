@@ -193,10 +193,11 @@ func TestImpactBlastParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestImpactBlastParityVsCoreForward is dual differential leg
-// two: flag ON local vs flag OFF forwarded to a core origin
-// running the same library mux (today's behavior).
-func TestImpactBlastParityVsCoreForward(t *testing.T) {
+// TestImpactBlastParityVsStandaloneMux pins post-P8 parity: flag OFF
+// answers fail-closed local 503 (reason unconfigured), and flag-ON
+// local compute matches the standalone coreserve library mux byte
+// for byte across every matrix input.
+func TestImpactBlastParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
@@ -292,11 +293,11 @@ func TestImpactBlastNilDBSettlement(t *testing.T) {
 	}
 }
 
-// TestImpactBlastFlagOnRelayPreservation pins that flag ON does
-// not move the gate: foreign credential classes still relay
-// explicitly, junk cookies and credential-less callers still
-// get the standing 401 with zero core contact.
-func TestImpactBlastFlagOnRelayPreservation(t *testing.T) {
+// TestImpactBlastFlagOnAuthMatrixFailClosed401 pins the auth matrix under
+// flag ON: foreign credentials (non-key Bearers, session cookies),
+// junk cookies, and credential-less callers all answer local 401 with
+// zero core contact and zero library calls.
+func TestImpactBlastFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

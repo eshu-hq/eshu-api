@@ -170,12 +170,10 @@ func TestD9SAMLPublic_EscapedSlashAgreesWithCore(t *testing.T) {
 	}
 }
 
-// TestD9SAMLPublic_HeadOnGetForwardsOnce pins the HEAD-on-GET rows:
-// Go routes HEAD to the GET pattern, so the native lane forwards once
-// and relays core's answer with core re-judging — dest adds no
-// HEAD-specific branch, and a retried or refused HEAD still costs
-// exactly one upstream attempt.
-func TestD9SAMLPublic_HeadOnGetForwardsOnce(t *testing.T) {
+// TestD9SAMLPublic_HeadOnGetUnconfigured503 pins the HEAD-on-GET rows
+// post-P8: Go routes HEAD to the GET pattern, and when unconfigured
+// both SAML GET paths answer fail-closed local 503 with zero core hits.
+func TestD9SAMLPublic_HeadOnGetUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
@@ -241,13 +239,11 @@ func TestD9SAMLPublic_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	}
 }
 
-// TestD9SAMLPublic_SlashSpellingStaysRelayed pins the exact-path
-// carve-out boundary: the slash spellings of the SAML routes are NOT
-// carved out (a slash twin would be a subtree swallowing past the
-// bypass). Keyless callers keep the standing 401 with zero core
-// contact; keyed callers ride the generic relay and get core's answer
-// for the spelled path.
-func TestD9SAMLPublic_SlashSpellingStaysRelayed(t *testing.T) {
+// TestD9SAMLPublic_SlashSpellingUnconfigured pins the exact-path carve-out
+// boundary: slash spellings are not carved out, so keyless callers
+// keep local 401 and keyed callers answer local 503 with zero core
+// hits.
+func TestD9SAMLPublic_SlashSpellingUnconfigured(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}

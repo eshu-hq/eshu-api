@@ -1,5 +1,10 @@
 # Compare relay-leg latency evidence
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 Compare latency record for the gap-04 relay-leg termination lane
 (Refs `eshu-hq/eshu#9669`, satellite `eshu-hq/eshu-api#72`). The
 census assigns the satellite this gate: core keeps the

@@ -80,15 +80,10 @@ func BenchmarkContentSearchTerminatedPOST(b *testing.B) {
 	}
 }
 
-// BenchmarkContentSearchRelayPOST measures the explicit relay path
-// for the same stub shape: the search legs now terminate, so the
-// relay leg rides POST /api/v0/impact/change-surface via
-// foreign-bearer explicit relay on its wave-mounted route
-// (change-surface has since terminated natively in the impact lane's
-// Wave-3, so the shared-key shape would run
-// terminated-vs-terminated); both do exactly one server-side fetch,
-// so the 1.50 bound stays a real pathology check.
-func BenchmarkContentSearchRelayPOST(b *testing.B) {
+// BenchmarkContentSearchOffPOST measures the post-P8 fail-closed local-401
+// off-path baseline (foreign bearer, zero core contact) used as the
+// latency reference for this lane.
+func BenchmarkContentSearchOffPOST(b *testing.B) {
 	_, srv := contentSearchBenchServer(b, `{"results":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

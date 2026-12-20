@@ -17,7 +17,7 @@ import (
 // covers the shared-key (AllScopes) identity only — the single class
 // dest can construct today. Scoped tokens, OIDC bearers, and browser
 // sessions relay explicitly (core judges;
-// TestFreshnessWaveRelayExplicit... pins that), and the deny branch
+// TestFreshnessWaveUnresolvableIdentitiesFailClosed401 pins that), and the deny branch
 // below is unreachable on live routes until the D8 session resolver
 // lands. Core re-judges every forwarded call as backstop (tenant
 // scope, permission catalog, governance mode), which is where the live
@@ -114,11 +114,12 @@ func TestFreshnessDenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestFreshnessWaveRelayExplicitForUnresolvableIdentities pins the
-// never-invent rule for the whole wave: every Wave-1 route carrying a
-// foreign credential class relays explicitly on the relay lane with
-// core bytes untouched.
-func TestFreshnessWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+// TestFreshnessWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
+func TestFreshnessWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range freshnessWave {

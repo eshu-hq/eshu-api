@@ -74,11 +74,11 @@ func refinalizeWantUnconfigured(t *testing.T, rec *httptest.ResponseRecorder) {
 	}
 }
 
-// TestRefinalizeLaneOffForwardsByteForByte pins the dark default: with the
+// TestRefinalizeLaneOffAnswersLocal503 pins the dark default: with the
 // flag off and the writer DSN set, the registered wirer never runs, no
 // pool opens, and the route, its slash twin, and the v1 alias answer
 // exactly what a server with no lane host step answers.
-func TestRefinalizeLaneOffForwardsByteForByte(t *testing.T) {
+func TestRefinalizeLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))

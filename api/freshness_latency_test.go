@@ -62,16 +62,10 @@ func BenchmarkFreshnessTerminatedRead(b *testing.B) {
 	}
 }
 
-// BenchmarkFreshnessRelayRead measures the explicit relay path for
-// the same stub shape: the before leg the lane must not regress.
-// The legs compare different routes by necessity (the Wave-1 paths
-// now terminate); the relay leg rides GET /api/v0/dependencies via
-// foreign-bearer explicit relay on its wave-mounted route
-// (dependencies has since terminated natively in W8b-narrow, so the
-// shared-key shape would run terminated-vs-terminated); both do
-// exactly one server-side fetch, so the 1.50 bound stays a real
-// pathology check.
-func BenchmarkFreshnessRelayRead(b *testing.B) {
+// BenchmarkFreshnessOffRead measures the post-P8 fail-closed local-401
+// off-path baseline (foreign bearer, zero core contact) used as the
+// latency reference for this lane.
+func BenchmarkFreshnessOffRead(b *testing.B) {
 	_, srv := freshnessBenchServer(b, `{"data":[],"error":null,"truth":null}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

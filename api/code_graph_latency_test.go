@@ -102,7 +102,7 @@ func BenchmarkCodeGraphTerminatedRead(b *testing.B) {
 	})
 }
 
-// BenchmarkCodeGraphRelayRead measures the explicit relay path for
+// BenchmarkCodeGraphOffRead measures the explicit relay path for
 // the same stub shape: the relay leg rides POST
 // /api/v0/impact/change-surface via foreign-bearer explicit relay on
 // its wave-mounted route (change-surface has since terminated
@@ -122,7 +122,7 @@ func codeGraphRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkCodeGraphRelayRead(b *testing.B) {
+func BenchmarkCodeGraphOffRead(b *testing.B) {
 	_, srv := codeGraphBenchServer(b, `{"chains":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

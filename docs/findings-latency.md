@@ -1,5 +1,10 @@
 # Findings lane latency (secrets/IAM, documentation)
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 Findings drive (epic `eshu-hq/eshu-api#69`, issues #213–#218 and
 #269–#273; censuses `docs/decisions/documentation-census.md` and
 `docs/decisions/secrets-iam-census.md`). This records the dest-side

@@ -23,25 +23,19 @@ shape — core judges them on the forwarded call.
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   the family authorizer (`authorizeCodeFlowSharedKey`) runs first,
-  then the call crosses the versioned port transport
-  (`forwardToCore` on the native lane) with method, path, query,
-  body, negotiation headers, and credential intact; core bytes come
-  back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeFlowTerminatedMatchesRelayByteForByte` across the
-  fragment's documented outcomes (200 bounded evidence, 400
-  repo-required and malformed, 403 grant-denied, 501 unsupported
-  profile, fixed-message 500, store-unavailable 503, graph-deadline
-  504, retryable 503 with `Retry-After`, unfollowed redirect) in both
-  negotiated shapes, for all four routes.
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  then post-P8 the unconfigured terminated lane answers local 503
+  with zero core contact. Agreement with the `/api/` dispatch
+  catch-all is pinned by `TestCodeFlowTerminatedMatchesUnconfigured503`
+  across both negotiated shapes for all four routes.
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, or 500 for these classes
-  (`TestCodeFlowWaveRelayExplicitForUnresolvableIdentities`).
+    cookies)
+  (`TestCodeFlowWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the routes stay
@@ -52,17 +46,18 @@ shape — core judges them on the forwarded call.
 
 - `TestCodeFlowWaveFrozen`: the wave is exactly the four pinned
   Code-flow POSTs; nothing else may enter it silently.
-- `TestCodeFlowWaveAheadOfRelay` (+ slash spellings): shared-key
-  calls file their dispatch on the native lane ahead of the generic
-  proxy, with request bodies forwarded intact.
+- `TestCodeFlowWaveRegisteredNative` (+ slash spellings): shared-key
+  calls file their dispatch on the native lane (`viaNative`,
+  `local_503` when unconfigured) ahead of the `/api/` dispatch
+  catch-all, with zero core contact.
 - `TestCodeFlowAuthorizerCountersPinned`: one allow judgment on the
   `code_flow` family per terminated call; the deny branch stays
   observable (`TestCodeFlowDenyBranchShapePinned` pins its 403
   shape with zero core contact).
 - Latency: `BenchmarkCodeFlowTerminatedPOST` vs
-  `BenchmarkCodeFlowRelayPOST` bound the gate + authorizer overhead;
-  both legs do one server-side fetch (see `docs/code-flow-latency.md`
-  for the measured run).
+  `BenchmarkCodeFlowOffPOST` bound the gate + authorizer overhead;
+  post-P8 both legs answer locally with zero core contact (see
+  `docs/code-flow-latency.md` for the measured run).
 - Spec scope: the routes are mounted native operations; mounted
   180 -> 184, disclosed absences 11 -> 15.
 

@@ -146,7 +146,7 @@ func TestQueryPlaybooksZeroCoreTripwireAndPositiveControl(t *testing.T) {
 	}
 }
 
-func TestQueryPlaybooksAuthMatrixAndRelayPreservation(t *testing.T) {
+func TestQueryPlaybooksAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)

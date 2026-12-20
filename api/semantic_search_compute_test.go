@@ -55,7 +55,7 @@ func TestZeroCore_SemanticSearchClaim(t *testing.T) {
 	})
 }
 
-func TestSemanticSearchComputeFlagOFFForwards(t *testing.T) {
+func TestSemanticSearchComputeFlagOFFAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	var coreHits, libHits atomic.Int64
@@ -189,7 +189,7 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 	})
 }
 
-func TestSemanticSearchComputeNonPostRelaysToCore(t *testing.T) {
+func TestSemanticSearchComputeNonPostUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	var coreHits, libHits atomic.Int64

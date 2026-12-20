@@ -80,7 +80,7 @@ func runLoopbackBench(b *testing.B, targetURL, method, payload string, wantStatu
 	}
 }
 
-func BenchmarkSurfaceInventoryLocalVsRelay(b *testing.B) {
+func BenchmarkSurfaceInventoryLocalVsOff(b *testing.B) {
 	localEdge, offEdge, coreHits := g2PureLoopbackPair(b, `{"version":"v0","surfaces":[]}`)
 
 	b.Run("local", func(b *testing.B) {
@@ -99,7 +99,7 @@ func BenchmarkSurfaceInventoryLocalVsRelay(b *testing.B) {
 	})
 }
 
-func BenchmarkVisualizationsLocalVsRelay(b *testing.B) {
+func BenchmarkVisualizationsLocalVsOff(b *testing.B) {
 	const reqBody = `{"view":"service_story","source_response":{"service":"payments"}}`
 	localEdge, offEdge, coreHits := g2PureLoopbackPair(b, `{"view":"service_story","packet":{}}`)
 

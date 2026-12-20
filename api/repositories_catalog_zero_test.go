@@ -320,11 +320,11 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 	})
 }
 
-// TestRepositoriesCatalogFlagOnRelayPreservation pins foreign
-// credential relay (non-key Bearer, session cookie) and local 401
-// (unauth, junk cookie, empty Bearer, empty server key) with zero
-// library contact.
-func TestRepositoriesCatalogFlagOnRelayPreservation(t *testing.T) {
+// TestRepositoriesCatalogFlagOnAuthMatrixFailClosed401 pins the auth matrix under
+// flag ON: foreign credentials (non-key Bearers, session cookies),
+// junk cookies, and credential-less callers all answer local 401 with
+// zero core contact and zero library calls.
+func TestRepositoriesCatalogFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	pg, graph := catalogPopulatedWorld()
@@ -382,9 +382,9 @@ func TestRepositoriesCatalogFlagOnRelayPreservation(t *testing.T) {
 	}
 }
 
-// TestRepositoriesCatalogScopedRelayEquality proves foreign classes
+// TestRepositoriesCatalogForeignCredentialEquality proves foreign classes
 // and unauth/junk denials produce identical bytes with flag OFF vs ON.
-func TestRepositoriesCatalogScopedRelayEquality(t *testing.T) {
+func TestRepositoriesCatalogForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 
 	pg, graph := catalogPopulatedWorld()

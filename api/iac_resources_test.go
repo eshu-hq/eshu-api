@@ -26,16 +26,11 @@ import (
 // exercises, including the keyset query the route must forward intact.
 const iacResourcesTarget = "/api/v0/iac/resources?limit=2"
 
-// TestIaCResources_AheadOfRelay pins that the resources leg is an
-// explicit registration ahead of the generic proxy: a shared-key GET
-// must file its dispatch on the native lane (viaNative), not the relay
-// lane, with method, path, query, credential, and correlation
-// forwarded intact. This test is the swap-mutant detector for
-// dispatch: if the registration is swapped back to the generic
-// dispatch, the call files relay and this test goes RED. Until the
-// lane lands, the call crosses the generic byte-relay and this test
-// is RED.
-func TestIaCResources_AheadOfRelay(t *testing.T) {
+// TestIaCResources_RegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestIaCResources_RegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"data":{"total":0},"error":null}`}
@@ -136,13 +131,10 @@ func TestIaCResources_UnconfiguredOriginFailsClosed(t *testing.T) {
 	}
 }
 
-// TestIaCResources_RelaysByteForByte pins the termination parity: the
-// core's status, headers, and body cross the native resources route
-// unmodified — the 200 candidate page, the scoped-grant 403 (dest adds
-// no gate; the core judges), the fixed 500 message in its exact core
-// bytes, the retryable 503 keeping the core's Retry-After, and the
-// keyset paging edge — with exactly one forward attempt per caller.
-func TestIaCResources_RelaysByteForByte(t *testing.T) {
+// TestIaCResources_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestIaCResources_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {

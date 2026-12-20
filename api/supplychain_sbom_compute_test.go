@@ -25,9 +25,9 @@ var sbomTargets = []string{
 	"/api/v0/supply-chain/sbom-attestations/attachments/inventory",
 }
 
-// TestSupplyChainSBOMOffRollbackRelaysByteForByte pins the OFF
+// TestSupplyChainSBOMOffRollbackAnswersLocal503 pins the OFF
 // lane per route and the OFF rollback after ON.
-func TestSupplyChainSBOMOffRollbackRelaysByteForByte(t *testing.T) {
+func TestSupplyChainSBOMOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

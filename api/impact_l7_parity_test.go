@@ -51,7 +51,7 @@ func TestImpactL7TraceDeploymentChainParity(t *testing.T) {
 	runQuartetDualDifferential(t, l7TraceDeploymentChainCase, true)
 }
 
-func TestImpactL7TraceDeploymentChainScopedRelayEquality(t *testing.T) {
+func TestImpactL7TraceDeploymentChainForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l7TraceDeploymentChainCase)
 }
@@ -86,7 +86,7 @@ func TestImpactL7DeploymentConfigInfluenceParity(t *testing.T) {
 	runQuartetDualDifferential(t, l7DeploymentConfigInfluenceCase, true)
 }
 
-func TestImpactL7DeploymentConfigInfluenceScopedRelayEquality(t *testing.T) {
+func TestImpactL7DeploymentConfigInfluenceForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l7DeploymentConfigInfluenceCase)
 }

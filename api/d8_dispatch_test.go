@@ -137,21 +137,10 @@ func TestD8Native_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestD8Native_WriteThroughRelaysCoreBytes pins the native
-// write-through: method, path, query, headers (including the original
-// Authorization header), and body forward to the same core route, and
-// the core's status, headers, and body come back untouched across the
-// pinned outcomes — 200/201/202/204 results, duplicate deliveries, the
-// 400 validation refusals, the 401 authentication refusals, the core
-// 403s and 404s, the core 500, and the two 503 shapes (whose
-// Retry-After relays exactly as the core sent it, proving dest never
-// invents or strips the core's retry signal). Credential-bearing POST
-// bodies cross opaque and byte-identical: dest parses, logs, and
-// telemeters nothing. Every case runs in both negotiated shapes.
-//
-// Core bodies below are representative wire strings where core owns
-// the text; the relay — not the text — is what this test pins.
-func TestD8Native_WriteThroughRelaysCoreBytes(t *testing.T) {
+// TestD8Native_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestD8Native_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {

@@ -163,10 +163,11 @@ func (stubSymbolRanker) Rerank(_ context.Context, _, _ string, _ []map[string]an
 	panic("symbol route consulted the hybrid ranker")
 }
 
-// TestCodeSymbolSearchOffRollbackRelaysByteForByte pins the OFF
-// lane and the exact rollback: flag off relays core bytes, ON
-// answers locally, off again restores the same bytes.
-func TestCodeSymbolSearchOffRollbackRelaysByteForByte(t *testing.T) {
+// TestCodeSymbolSearchOffRollbackAnswersLocal503 pins the OFF lane and rollback:
+// flag OFF answers fail-closed local 503 with zero core hits and an
+// untouched local handler, ON answers locally with zero core hits,
+// and flipping OFF restores the same local 503.
+func TestCodeSymbolSearchOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSymbolSearchScriptedHandler(t, nil, nil)

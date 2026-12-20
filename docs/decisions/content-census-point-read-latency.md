@@ -1,5 +1,10 @@
 # Content census — point-read latency results (PR-2: #404, #403, #401)
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 Moved verbatim from the "Point reads proof (PR-2: #404, #403, #401)" list in
 [`content-census.md`](content-census.md), which keeps a pointer to this file.
 

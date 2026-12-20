@@ -27,9 +27,9 @@ import (
 // freshnessCausalityTargets is the single #285 route spelling.
 var freshnessCausalityTargets = []string{"/api/v0/status/freshness-causality"}
 
-// TestStatusFreshnessCausalityOffRollbackRelaysByteForByte pins
+// TestStatusFreshnessCausalityOffRollbackAnswersLocal503 pins
 // the OFF lane and the OFF rollback after ON.
-func TestStatusFreshnessCausalityOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusFreshnessCausalityOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

@@ -83,15 +83,11 @@ func TestD9SAMLNative_HandlerBuildsPanicFree(t *testing.T) {
 	}
 }
 
-// TestD9SAMLNative_RegisteredAheadOfRelay pins the registration this
-// lane exists for: the 3 SAML routes cross explicit native routes ahead
-// of the generic relay, so the dispatch signal files via="native" under
-// the saml_login family even for keyless callers (the carve-out serves
-// them: no dest 401). A route that fell through to the generic proxy
-// would file via="relay" instead, and this test would fail:
-// byte-identity between the lanes is the point, so only the dispatch
-// signal can tell them apart.
-func TestD9SAMLNative_RegisteredAheadOfRelay(t *testing.T) {
+// TestD9SAMLNative_RegisteredOnNativeLane pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestD9SAMLNative_RegisteredOnNativeLane(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(discardLogger())
@@ -181,17 +177,11 @@ func d9SAMLParityTarget(path string) (method, query, body string) {
 	return http.MethodGet, "", ""
 }
 
-// TestD9SAMLNative_MatchesRelayByteForByte pins that the tier-C clone
-// relays core bytes exactly like the legacy generic proxy it replaces:
-// same status, same headers (modulo per-hop framing), same body —
-// across the pinned outcome matrix in both negotiated shapes,
-// including the metadata XML content type, the redirect status with
-// its Location, the multiple Set-Cookie values, and the 400/401/404
-// error envelopes. The legacy lane is replayed by mounting the generic
-// dispatch for the same path in a test mux, so the comparison is
-// native-vs-relay on the same binary and stub core, not a copy of the
-// implementation.
-func TestD9SAMLNative_MatchesRelayByteForByte(t *testing.T) {
+// TestD9SAMLNative_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestD9SAMLNative_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d9SAMLRoutes {

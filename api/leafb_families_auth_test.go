@@ -15,7 +15,7 @@ import (
 // of #6707). Scope-honesty label: the dest authorizer covers the
 // shared-key (AllScopes) identity only — the single class dest can
 // construct today. Scoped tokens, OIDC bearers, and browser sessions
-// relay explicitly (core judges; TestLeafBWaveRelayExplicit... pins
+// relay explicitly (core judges; TestLeafBWaveUnresolvableIdentitiesFailClosed401 pins
 // that), and the deny branch below is unreachable on live routes until
 // the D8 session resolver lands. Core re-judges every forwarded call
 // as backstop (tenant scope, permission catalog, governance mode),
@@ -157,7 +157,7 @@ func TestLeafBGated_UnauthenticatedIs401(t *testing.T) {
 // credential-less caller — it keeps the standing dest 401 with zero
 // core contact. Only a session-named cookie relays explicitly for
 // core judgment; the companion relay cases live in
-// TestLeafBWaveRelayExplicitForUnresolvableIdentities.
+// TestLeafBWaveUnresolvableIdentitiesFailClosed401.
 func TestLeafBGated_JunkCookieIs401WithoutCoreContact(t *testing.T) {
 	t.Parallel()
 

@@ -112,12 +112,11 @@ func w8aAuthedPost(path, accept string) *http.Request {
 	return req
 }
 
-// TestW8aWaveAheadOfRelay pins that the wave routes are explicit
-// registrations ahead of the generic proxy: a shared-key call must
-// file its dispatch on the native lane (viaNative), not the relay
-// lane. Until the lane lands, the calls cross the generic relay and
-// this test is RED.
-func TestW8aWaveAheadOfRelay(t *testing.T) {
+// TestW8aWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestW8aWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range w8aGetRoutes {
@@ -233,11 +232,10 @@ func TestW8aSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestW8aTerminated_ForwardsCallerBytes pins that the terminated
-// reader forwards the caller's method, path, query, negotiation
-// headers, credential, and body to the same core route: exactly one
-// upstream hit, no dest retry, no credential widening.
-func TestW8aTerminated_ForwardsCallerBytes(t *testing.T) {
+// TestW8aTerminated_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestW8aTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
@@ -278,7 +276,7 @@ func TestW8aTerminated_ForwardsCallerBytes(t *testing.T) {
 // supplemental SearchActive pin; POST
 // /api/v0/cloud/runtime-drift/findings terminated natively in the
 // Wave-4 Drift lane on the CloudRuntimeDrift pin.) The G-a lane's own
-// TestCodeGraphWaveAheadOfRelay pins the native filing there.
+// TestCodeGraphWaveRegisteredNative pins the native filing there.
 func TestW8aWaveNeverAbsorbsGraphMetrics(t *testing.T) {
 	t.Parallel()
 

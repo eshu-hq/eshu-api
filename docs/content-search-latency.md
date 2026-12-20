@@ -1,5 +1,10 @@
 # W4 Content search latency evidence
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 W4 Content search termination lane latency record (Refs
 `eshu-hq/eshu#9669`, satellite `eshu-hq/eshu-api#111`). The census assigns
 the satellite this gate: core keeps the contract-registry and

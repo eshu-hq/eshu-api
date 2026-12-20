@@ -86,13 +86,12 @@ func backfillServe(h http.Handler, path string, keys []string, body string) *htt
 	return rec
 }
 
-// TestBackfillLaneOffForwardsByteForByte pins the dark default: with the
+// TestBackfillLaneOffAnswersLocal503 pins the dark default: with the
 // flag off and both DSNs set, the registered wirer never runs, no pool
-// opens, and the route, its slash twin, and the v1 alias answer exactly
-// what a server with no lane host step answers. The optional
-// Idempotency-Key header reaches core verbatim: absent, one value, blank,
-// and repeated all compare byte for byte.
-func TestBackfillLaneOffForwardsByteForByte(t *testing.T) {
+// opens, and the route, its slash twin, and the v1 alias match an
+// unwired server (local 503 unconfigured, zero core contact) across
+// all optional Idempotency-Key header shapes.
+func TestBackfillLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))

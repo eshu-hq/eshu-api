@@ -30,9 +30,9 @@ var collectorReadinessTargets = []string{
 	"/api/v0/collector-readiness",
 }
 
-// TestStatusCollectorReadinessOffRollbackRelaysByteForByte pins
+// TestStatusCollectorReadinessOffRollbackAnswersLocal503 pins
 // the OFF lane per spelling and the OFF rollback after ON.
-func TestStatusCollectorReadinessOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusCollectorReadinessOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

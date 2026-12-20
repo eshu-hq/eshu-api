@@ -65,7 +65,7 @@ func BenchmarkTerminalFailureNativeWrite(b *testing.B) {
 	})
 }
 
-// BenchmarkTerminalFailureRelayWrite measures the explicit relay path
+// BenchmarkTerminalFailureOffWrite measures the explicit relay path
 // for the same stub shape: the before leg the lane must not regress.
 // The legs compare different routes by necessity (the acknowledge path
 // now clones); the relay leg rides POST
@@ -87,7 +87,7 @@ func terminalFailureRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkTerminalFailureRelayWrite(b *testing.B) {
+func BenchmarkTerminalFailureOffWrite(b *testing.B) {
 	_, srv := terminalFailureBenchServer(b, `{"status":"acknowledged"}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

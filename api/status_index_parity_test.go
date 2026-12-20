@@ -62,9 +62,11 @@ func TestStatusIndexParityVsLibraryStandalone(t *testing.T) {
 	}
 }
 
-// TestStatusIndexParityVsCoreForward proves the flag flip is
-// byte-neutral against today's core-served behavior.
-func TestStatusIndexParityVsCoreForward(t *testing.T) {
+// TestStatusIndexParityVsStandaloneMux pins post-P8 parity: flag OFF
+// answers fail-closed local 503 (reason unconfigured), and flag-ON
+// local compute matches the standalone coreserve library mux byte
+// for byte across every matrix input.
+func TestStatusIndexParityVsStandaloneMux(t *testing.T) {
 	t.Parallel()
 
 	library := statusGraphLibraryMux(t, newStatusFakeGraph())

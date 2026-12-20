@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-// TestZeroCore_ServerHasNoCoreClientOrRelayFields verifies structurally at
+// TestZeroCore_ServerHasNoCoreClientOrTransportFields verifies structurally at
 // compile/type level that api.Server retains zero *http.Client,
 // *url.URL, or http.RoundTripper fields in P8 zero-relay mode.
-func TestZeroCore_ServerHasNoCoreClientOrRelayFields(t *testing.T) {
+func TestZeroCore_ServerHasNoCoreClientOrTransportFields(t *testing.T) {
 	t.Parallel()
 
 	forbidden := map[reflect.Type]string{

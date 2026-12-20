@@ -53,9 +53,9 @@ var repositoriesL5ZeroRoutes = []struct {
 	{"context", "/api/v0/repositories/repo-current/context"},
 }
 
-// TestRepositoriesL5FlagOnRelayPreservation pins, for the
+// TestRepositoriesL5FlagOnAuthMatrixFailClosed401 pins, for the
 // flipped route, that flag ON does not move the gate.
-func TestRepositoriesL5FlagOnRelayPreservation(t *testing.T) {
+func TestRepositoriesL5FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range repositoriesL5ZeroRoutes {
@@ -263,13 +263,11 @@ func TestRepositoriesL5ClientCancelParity(t *testing.T) {
 	}
 }
 
-// TestRepositoriesL5ScopedRelayEquality pins the denial leg on
-// the flipped context route: a foreign-class caller relays in
-// both flag states, so ON and OFF answers are core's bytes
-// identically, and junk/credential-less callers take the
-// standing dest 401 in both states, with the library never
-// touched by the gate.
-func TestRepositoriesL5ScopedRelayEquality(t *testing.T) {
+// TestRepositoriesL5ForeignCredentialEquality pins that foreign credential
+// classes (non-key Bearers, session cookies) fail closed identically
+// with local 401 on both flag-ON and flag-OFF legs, with zero core
+// contact and zero library calls.
+func TestRepositoriesL5ForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 
 	library := &repositoriesCountingMux{Handler: repositoriesContextMux(t, repositoriesContextSeed())}

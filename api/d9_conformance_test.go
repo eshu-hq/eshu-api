@@ -55,15 +55,11 @@ func TestD9RoutesFrozen(t *testing.T) {
 	}
 }
 
-// TestD9Native_RegisteredAheadOfRelay pins the registration this lane
-// exists for: the 2 OIDC GETs cross explicit native routes ahead of
-// the generic relay, so the dispatch signal files via="native" under
-// the oidc_login family even for keyless callers (the carve-out serves
-// them: no dest 401). A route that fell through to the generic proxy
-// would file via="relay" instead, and this test would fail:
-// byte-identity between the lanes is the point, so only the dispatch
-// signal can tell them apart.
-func TestD9Native_RegisteredAheadOfRelay(t *testing.T) {
+// TestD9Native_RegisteredOnNativeLane pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestD9Native_RegisteredOnNativeLane(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(discardLogger())
@@ -135,16 +131,11 @@ func d9ParityQuery(path string) string {
 	return "provider_config_id=okta-dev&tenant_id=tenant_a&workspace_id=workspace_a&return_to=%2Fconsole"
 }
 
-// TestD9Native_MatchesRelayByteForByte pins that the tier-C clone
-// relays core bytes exactly like the legacy generic proxy it replaces:
-// same status, same headers (modulo per-hop framing), same body —
-// across the pinned outcome matrix in both negotiated shapes,
-// including the redirect status with its Location, the multiple
-// Set-Cookie values, and the 503/400/403 error envelopes. The legacy
-// lane is replayed by mounting the generic dispatch for the same path
-// in a test mux, so the comparison is native-vs-relay on the same
-// binary and stub core, not a copy of the implementation.
-func TestD9Native_MatchesRelayByteForByte(t *testing.T) {
+// TestD9Native_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestD9Native_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range d9Routes {

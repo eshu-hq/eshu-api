@@ -128,12 +128,11 @@ var d6ConcretePaths = map[string]string{
 	"GET /api/v0/supply-chain/vulnerability-scanner/contract":            "/api/v0/supply-chain/vulnerability-scanner/contract",
 }
 
-// TestD6WaveRoutesAheadOfRelay pins that every wave route is an
-// explicit registration ahead of the generic proxy: a shared-key call
-// must file its dispatch on the native lane (viaNative), not the relay
-// lane. Until the lane lands, every call crosses the generic relay and
-// this test is RED.
-func TestD6WaveRoutesAheadOfRelay(t *testing.T) {
+// TestD6WaveRoutesRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestD6WaveRoutesRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range d6Wave {
@@ -196,7 +195,7 @@ func TestD6SuppressionsMutationNotInWave(t *testing.T) {
 	}
 }
 
-// TestD6RelayedRoutesStayRelay pins the scoping line: the D6 relay set
+// TestD6UnpromotedRoutesEmpty pins the scoping line: the D6 relay set
 // is intentionally empty. The suppressions mutation stays on its tier-C
 // write-through lane, Compare terminated in its gap-04 lane (see
 // api/compare_conformance_test.go), the governance, answer-narration,
@@ -206,7 +205,7 @@ func TestD6SuppressionsMutationNotInWave(t *testing.T) {
 // TestPacketByteParity). A rejoining relay-only route must add a real
 // subtest here, not just a list entry: an empty table executes zero
 // subtests and cannot fail.
-func TestD6RelayedRoutesStayRelay(t *testing.T) {
+func TestD6UnpromotedRoutesEmpty(t *testing.T) {
 	t.Parallel()
 
 	var relayed []struct {

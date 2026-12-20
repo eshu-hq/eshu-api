@@ -22,7 +22,7 @@ import (
 
 // retireUnclaimedParityOutcomes is the outcome matrix the
 // native-vs-relay parity proof drives: the 8 dispatch rows from
-// TestRetireUnclaimedNative_WriteThroughRelaysCoreBytes plus the
+// TestRetireUnclaimedNative_UnconfiguredAnswersLocal503 plus the
 // 503-permanent row (no Retry-After: dest never invents the retry
 // signal, and a permanent failure must stay permanent). Every row below
 // must show exactly one upstream hit on each lane.
@@ -43,16 +43,11 @@ var retireUnclaimedParityOutcomes = []struct {
 	{"core 503 permanent", http.StatusServiceUnavailable, nil, `{"error":"Service Unavailable","detail":"the admin store is not configured"}`},
 }
 
-// TestRetireUnclaimedNative_MatchesRelayByteForByte pins that the
-// retire-unclaimed clone relays core bytes exactly like the legacy
-// generic proxy it replaces: same status, same headers (modulo per-hop
-// framing), same body — across the pinned outcome matrix in both
-// negotiated shapes. The legacy lane is replayed by mounting the
-// generic dispatch for the same path in a test mux, so the comparison
-// is native-vs-relay on the same binary and stub core, not a copy of
-// the implementation. Both lanes must show exactly one upstream hit:
-// dest never retries a forwarded mutation.
-func TestRetireUnclaimedNative_MatchesRelayByteForByte(t *testing.T) {
+// TestRetireUnclaimedNative_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestRetireUnclaimedNative_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	const route = "POST /api/v0/admin/workflow-retire-unclaimed"

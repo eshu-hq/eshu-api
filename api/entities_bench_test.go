@@ -136,11 +136,11 @@ func doEntitiesBenchRequest(h http.Handler, tc entitiesBenchCase) *httptest.Resp
 	return rec
 }
 
-// TestEntitiesBenchDrivesLocalVsRelay proves the benchmark harness's
-// flag-ON leg drives serveEntitiesLocal (0 core hits) and its flag-OFF
-// leg drives serveEntityTerminated (>0 core hits) with byte-identical
-// 200 JSON responses on every benchmarked #220 and #408 case.
-func TestEntitiesBenchDrivesLocalVsRelay(t *testing.T) {
+// TestEntitiesBenchDrivesLocalVsOff proves the benchmark harness's
+// flag-ON leg drives serveEntitiesLocal (200 JSON, 0 core hits) and
+// its flag-OFF leg drives serveEntityTerminated (local 503 unconfigured,
+// 0 core hits) on every benchmarked #220 and #408 case.
+func TestEntitiesBenchDrivesLocalVsOff(t *testing.T) {
 	t.Parallel()
 	offHandler, onHandler, coreHits := newEntitiesBenchPair(t)
 
@@ -168,14 +168,14 @@ func TestEntitiesBenchDrivesLocalVsRelay(t *testing.T) {
 	}
 }
 
-// BenchmarkEntitiesLocalVsRelay compares the flag-OFF unconfigured
+// BenchmarkEntitiesLocalVsOff compares the flag-OFF unconfigured
 // path (post-P8: no relay remains, OFF terminates locally with 503
 // and zero core hits) vs flag-ON local compute through
 // serveEntitiesLocal on identical #220 context and #408
 // resolve request shapes. Measures in-process loopback-HTTP dispatch
 // overhead only; real PG + Neo4j scaled timings live in
 // cmd/eshu-api/entities_perf_live_test.go.
-func BenchmarkEntitiesLocalVsRelay(b *testing.B) {
+func BenchmarkEntitiesLocalVsOff(b *testing.B) {
 	offHandler, onHandler, coreHits := newEntitiesBenchPair(b)
 
 	for _, tc := range entitiesBenchCases {

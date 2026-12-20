@@ -1,5 +1,10 @@
 # Relay transport pool benchmark — eshu-hq/eshu-api#131
 
+> **Historical pre-P8 latency record:** Benchmark and test names recorded in
+> this file are `(pre-P8 name)` snapshots from before `eshu-hq/eshu-api#829`
+> and `eshu-hq/eshu-api#830`; historical keys and measurements below are
+> preserved verbatim and not regenerated.
+
 Measurement-first note for the 2-idle-connection theory. Stopping rule
 from the issue: no transport change lands unless this benchmark proves a
 material cost.

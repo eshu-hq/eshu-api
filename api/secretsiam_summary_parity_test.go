@@ -155,10 +155,11 @@ func TestSecretsIAMSummaryParityEmptyAndFailures(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMSummaryParityRelayClasses pins that a non-key Bearer
-// and a session cookie relay on both legs with equal bytes and the
-// local lane is never asked.
-func TestSecretsIAMSummaryParityRelayClasses(t *testing.T) {
+// TestSecretsIAMSummaryParityForeignCredentialClasses pins that foreign credential
+// classes (non-key Bearers, session cookies) fail closed identically
+// with local 401 on both flag-ON and flag-OFF legs, with zero core
+// contact and zero library calls.
+func TestSecretsIAMSummaryParityForeignCredentialClasses(t *testing.T) {
 	t.Parallel()
 
 	for name, headers := range map[string]map[string]string{

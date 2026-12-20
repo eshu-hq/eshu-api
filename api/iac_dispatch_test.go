@@ -96,12 +96,10 @@ func TestIaCNative_UnconfiguredOriginFailsClosed(t *testing.T) {
 	}
 }
 
-// TestIaCNative_RelaysByteForByte pins the termination parity: the core's
-// status, headers, and body cross the native route unmodified — the 200
-// truth page, the scoped-grant 403 (dest adds no gate; the core judges),
-// each route's fixed 500 message in its exact core bytes, the retryable
-// 503 keeping the core's Retry-After, and the keyset paging edge.
-func TestIaCNative_RelaysByteForByte(t *testing.T) {
+// TestIaCNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestIaCNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {

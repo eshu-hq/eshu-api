@@ -38,9 +38,9 @@ var l4FlippedRoutes = []struct {
 	{"resource-investigation", impactResourceInvestigationPath, `{"resource_id":"res_1"}`},
 }
 
-// TestImpactL4FlagOnRelayPreservation pins, per flipped route,
+// TestImpactL4FlagOnAuthMatrixFailClosed401 pins, per flipped route,
 // that flag ON does not move the gate.
-func TestImpactL4FlagOnRelayPreservation(t *testing.T) {
+func TestImpactL4FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range l4FlippedRoutes {

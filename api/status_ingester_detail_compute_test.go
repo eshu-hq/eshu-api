@@ -28,9 +28,9 @@ var ingesterDetailTargets = []string{
 	"/api/v0/ingesters/repository",
 }
 
-// TestStatusIngesterDetailOffRollbackRelaysByteForByte pins the
+// TestStatusIngesterDetailOffRollbackAnswersLocal503 pins the
 // OFF lane per spelling and the OFF rollback after ON.
-func TestStatusIngesterDetailOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusIngesterDetailOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

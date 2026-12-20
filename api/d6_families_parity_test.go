@@ -25,7 +25,7 @@ import (
 // include_suppressed, provider_state, reconciliation_status): parity
 // must exercise suppression-state filtering or the split is unproven,
 // so the matrix drives those queries through the native lane and
-// TestD6SuppressionFiltersForwarded pins they arrive intact. The two
+// TestD6SuppressionFiltersUnconfigured503 pins they arrive intact. The two
 // operations entries pin the phase-2 live-activity leg with and
 // without its limit query; the index entries pin the phase-2
 // retirements leg on both spellings.
@@ -65,7 +65,7 @@ var d6ParityRoutes = []string{
 	"/api/v0/supply-chain/vulnerability-scanner/contract",
 }
 
-// TestD6TerminatedMatchesRelayByteForByte (pre-P8 name) pins
+// TestD6TerminatedMatchesUnconfigured503 pins
 // terminated-vs-terminated agreement: the terminated reader and the
 // /api/ dispatch catch-all answer the same local 503 — same status,
 // same headers (modulo per-hop framing), same body — across the pinned
@@ -73,7 +73,7 @@ var d6ParityRoutes = []string{
 // gated wave family; the stub answers the pinned wire strings where
 // the terminated leg owns the text, and opaque bytes where leg
 // agreement (not the text) is what this test pins.
-func TestD6TerminatedMatchesRelayByteForByte(t *testing.T) {
+func TestD6TerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []struct {
@@ -147,7 +147,7 @@ func TestD6TerminatedMatchesRelayByteForByte(t *testing.T) {
 	}
 }
 
-// TestD6SuppressionFiltersForwarded is the Decision 2 proof
+// TestD6SuppressionFiltersUnconfigured503 is the Decision 2 proof
 // obligation: the finding reads consult suppression state only inside
 // reader-store SQL — FindingFilter SuppressionState/IncludeSuppressed
 // and the reconciliation provider-state/reconciliation-status filters
@@ -155,7 +155,7 @@ func TestD6TerminatedMatchesRelayByteForByte(t *testing.T) {
 // 503 with those filter queries carried intact on the request line and
 // zero core contact, so the split (reads local, suppressions row kept
 // out of the read path) is proven and not merely asserted.
-func TestD6SuppressionFiltersForwarded(t *testing.T) {
+func TestD6SuppressionFiltersUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	filters := []string{

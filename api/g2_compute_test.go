@@ -96,7 +96,7 @@ func TestG2PureFlagsOffByteIdenticalAndNeverCallLibrary(t *testing.T) {
 	}
 }
 
-func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
+func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignDeny(t *testing.T) {
 	t.Parallel()
 
 	core := newCountingCore(t)

@@ -94,12 +94,12 @@ func deadLetterServe(h http.Handler, path, body, key string) *httptest.ResponseR
 	return rec
 }
 
-// TestDeadLetterLaneOffForwardsByteForByte pins the dark default: with the
+// TestDeadLetterLaneOffAnswersLocal503 pins the dark default: with the
 // flag off and both DSNs set, the registered wirer never runs, no pool
-// opens, and the route, its slash twin, and the v1 alias answer exactly
-// what a server with no lane host step answers. An Idempotency-Key header
-// crosses untouched OFF (the header, not a body key).
-func TestDeadLetterLaneOffForwardsByteForByte(t *testing.T) {
+// opens, and the route, its slash twin, and the v1 alias match an
+// unwired server (local 503 unconfigured, zero core contact), with or
+// without an Idempotency-Key header.
+func TestDeadLetterLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))

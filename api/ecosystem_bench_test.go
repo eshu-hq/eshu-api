@@ -131,12 +131,12 @@ func benchmarkEcosystemMux(b *testing.B, fake *ecosystemBenchFake) http.Handler 
 	return mux
 }
 
-// BenchmarkEcosystemLocalVsRelay measures the flag-OFF unconfigured
+// BenchmarkEcosystemLocalVsOff measures the flag-OFF unconfigured
 // path (post-P8: no relay remains, OFF terminates locally with 503)
 // vs flag-ON local compute with zero core hops across
 // #219 overview, #407 ecosystem graph-summary, #407 high-fanout repo
 // graph-summary, and #407 50,001-edge 422 overflow rejection.
-func BenchmarkEcosystemLocalVsRelay(b *testing.B) {
+func BenchmarkEcosystemLocalVsOff(b *testing.B) {
 	cases := []struct {
 		name       string
 		method     string

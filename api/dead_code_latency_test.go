@@ -90,7 +90,7 @@ func BenchmarkDeadCodeTerminatedRead(b *testing.B) {
 	})
 }
 
-// BenchmarkDeadCodeRelayRead measures the explicit relay path for
+// BenchmarkDeadCodeOffRead measures the explicit relay path for
 // the same stub shape: the relay leg rides POST
 // /api/v0/impact/change-surface via foreign-bearer explicit relay on
 // its wave-mounted route (change-surface has since terminated
@@ -110,7 +110,7 @@ func deadCodeRelayPost(bearer string) *http.Request {
 	return post
 }
 
-func BenchmarkDeadCodeRelayRead(b *testing.B) {
+func BenchmarkDeadCodeOffRead(b *testing.B) {
 	_, srv := deadCodeBenchServer(b, `{"candidates":[]}`)
 	handler := srv.Handler(DefaultV0Sunset)
 

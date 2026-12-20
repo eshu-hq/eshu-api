@@ -99,17 +99,10 @@ func TestAdminIdentityNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestAdminIdentityNative_WriteThroughRelaysCoreBytes pins the native
-// write-through: method, path, query, headers (including the original
-// Authorization header), and body forward to the same core route, and
-// the core's status, headers, and body come back untouched across the
-// pinned outcomes — 200 results and idempotent-retry no-ops, the 400
-// validation refusals, the core 403s (all-scope, tenant scope,
-// workspace match), the invitation 404, the stale-ref 409 (whose single
-// upstream hit proves dest never retries a conflict), and the core 503
-// (whose Retry-After relays, proving dest never invents or strips the
-// core's retry signal). Every case runs in both negotiated shapes.
-func TestAdminIdentityNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+// TestAdminIdentityNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestAdminIdentityNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	grantPayload := `{"user_id":"u1","role_id":"developer"}`
@@ -181,11 +174,10 @@ func TestAdminIdentityNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 	}
 }
 
-// TestAdminIdentityNative_D3ReadsForwardIntact pins that the family
-// reads now terminate natively since D3 without changing the
-// forwarding: the list GETs forward once with path, method, and query
-// intact on the native lane (family admin_identity).
-func TestAdminIdentityNative_D3ReadsForwardIntact(t *testing.T) {
+// TestAdminIdentityNative_D3ReadsUnconfigured503 pins post-P8 unconfigured
+// behavior for the D3 terminated reads: each answers fail-closed
+// local 503 with zero core hits and files native local_503 telemetry.
+func TestAdminIdentityNative_D3ReadsUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{

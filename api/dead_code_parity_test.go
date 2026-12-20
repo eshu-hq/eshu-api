@@ -94,13 +94,11 @@ func deadCodeInvestigateOutcomes() []deadCodeParityOutcome {
 	}
 }
 
-// TestDeadCodeTerminatedMatchesRelayByteForByte pins byte parity
-// between the terminated wave lane and the generic relay for all three
-// terminated routes: status, headers, and body cross identically in
-// both negotiated shapes, for every route and every driven body
-// shape (corpus-wide, repo-scoped, candidate-kind, consumer-scoped,
-// handles detail).
-func TestDeadCodeTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestDeadCodeTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestDeadCodeTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

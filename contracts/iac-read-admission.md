@@ -160,7 +160,7 @@ Termination proof: byte-parity (`api/iac_dispatch_test.go`,
 `api/iac_resources_test.go`, and `api/iac_dead_test.go`, each
 including the native-vs-native equivalence, plus a catch-all-dispatch
 comparison leg for the dead route —
-`TestIaCDeadNative_MatchesGenericRelay` is the pre-P8 name and both
+`TestIaCDeadNative_MatchesUnconfigured503`, where both
 sides answer the local 503; together they double as the
 revert-to-dispatch proof),
 resilience (`api/iac_resilience_test.go` plus the resources and dead

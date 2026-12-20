@@ -121,7 +121,7 @@ Frozen sibling separation:
 | Guarantee | Test |
 |---|---|
 | `entityWave` & `leafbWave` frozen + lane file hygiene | `api.TestEntityWaveFrozen`, `api.TestLeafBWaveFrozen`, `api.TestW5LaneFileHygiene`, `api.TestServiceReport_LeafBLaneFileHygiene` |
-| AST & runtime zero-core boundary + flag-OFF control | `api.TestZeroCore_ServicesClaim`, `api.TestZeroCore_ServiceIntelligenceReportClaim`, `api.TestServicesOnUsesNoCoreAndFlagOffForwards` (pre-P8 name), `api.TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffForwards` (pre-P8 name) |
+| AST & runtime zero-core boundary + flag-OFF control | `api.TestZeroCore_ServicesClaim`, `api.TestZeroCore_ServiceIntelligenceReportClaim`, `api.TestServicesOnUsesNoCoreAndFlagOffAnswersLocal503`, `api.TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffAnswersLocal503` |
 | Auth matrix, readiness fail-closed (incl. 3-store `#280`), 30 s budget 503 + `Retry-After: 1`, sibling isolation | `api/services_zero_test.go`, `api/service_intelligence_compute_test.go` |
 | Differential parity across `#277,#278,#279,#281` and `#280` (200, 400, 404, 409, `/api/v1/`, trailing slash, plain + envelope) | `api.TestServicesDifferentialParity`, `api.TestServiceIntelligenceReportDifferentialParity` |
 | Upstream SHA-256 source/pin lock + grant/probe unit tests (`136` cols) | `internal/servicesread/grants_pin_test.go`, `grants_test.go`, `probe_test.go`, `config_test.go`, `pool_test.go` |

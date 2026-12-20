@@ -27,9 +27,9 @@ var collectorsTargets = []string{
 	"/api/v0/collectors",
 }
 
-// TestStatusCollectorsOffRollbackRelaysByteForByte pins the OFF
+// TestStatusCollectorsOffRollbackAnswersLocal503 pins the OFF
 // lane per spelling and the OFF rollback after ON.
-func TestStatusCollectorsOffRollbackRelaysByteForByte(t *testing.T) {
+func TestStatusCollectorsOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

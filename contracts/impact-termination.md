@@ -56,9 +56,10 @@ The holds needed no new seam: the adapter seam (`FetchCodeSurface`) is
 core-side handler wiring, and the satellite never implements core
 seams — it forwards the call and core executes it. Pinning:
 TestImpactWaveFrozen (all 13 rows gated),
-TestImpactWaveAheadOfRelay (native lane filed explicitly), and
-TestImpactAdapterTerminatedNatively (shared-key native byte-identical;
-foreign classes relay explicitly; nil-core 503 on the native lane).
+TestImpactWaveRegisteredNative (native lane filed explicitly), and
+TestImpactAdapterTerminatedNatively (shared-key native local 503 when
+unconfigured; foreign classes fail closed with local 401 and zero core
+contact; nil-core 503 on the native lane).
 
 ## Explicitly OUT
 
@@ -72,14 +73,17 @@ lane.
 ## Proofs
 
 - Frozen wave: TestImpactWaveFrozen (impact_conformance_test.go).
-- Ahead of relay: TestImpactWaveAheadOfRelay (dual-pin trace bodies
-  included).
-- Byte parity: TestImpactByteParity, TestImpactScopedEmptyGrantRelay
-  (core 403 refusal untouched; relay lane filed).
-- Authorizer + deny shape: TestImpactDenyBranchShapePinned, relay-
-  explicit and junk-cookie suites, empty-key fail-closed, nil-core 503.
+- Native registration: TestImpactWaveRegisteredNative (dual-pin trace
+  bodies included).
+- Parity & fail-closed: TestImpactByteParity,
+  TestImpactScopedEmptyGrantFailClosed401 (scoped bearer fails closed
+  with local 401, zero core contact, and nil relay dispatches).
+- Authorizer + deny shape: TestImpactDenyBranchShapePinned,
+  foreign-credential fail-closed and junk-cookie suites, empty-key
+  fail-closed, nil-core 503.
 - Latency: BenchmarkImpactTerminatedRead vs
-  BenchmarkImpactRelayRead, bounded by scripts/measure-w5-latency.sh;
+  BenchmarkImpactOffRead (post-P8 fail-closed off-path reference, zero
+  core contact), bounded by scripts/measure-w5-latency.sh;
   numbers in docs/w5-latency.md.
 - Spec: the 13 POSTs mount explicitly and stay disclosed-absent until
   the follow-up spec-port lane (api/spec_scope_test.go,

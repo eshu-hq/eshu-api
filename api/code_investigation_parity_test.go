@@ -87,13 +87,11 @@ func codeInvestigationTopicsOutcomes() []codeInvestigationParityOutcome {
 	}
 }
 
-// TestCodeInvestigationTerminatedMatchesRelayByteForByte pins byte
-// parity between the terminated wave lane and the generic relay for
-// both terminated routes: status, headers, and body cross identically
-// in both negotiated shapes, for every route and every driven body
-// shape (entity and file-count inventories, plain and intent-scoped
-// topics).
-func TestCodeInvestigationTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestCodeInvestigationTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestCodeInvestigationTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

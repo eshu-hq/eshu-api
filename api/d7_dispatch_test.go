@@ -109,25 +109,10 @@ func TestD7Native_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestD7Native_WriteThroughRelaysCoreBytes pins the native
-// write-through: method, path, query, headers (including the original
-// Authorization header), and body forward to the same core route, and
-// the core's status, headers, and body come back untouched across the
-// pinned outcomes — 200/202 results and recorded outcomes, duplicate
-// deliveries, the 400 validation refusals, the invalid-key 400 (dest
-// invents no key validation: it forwards and relays core's refusal),
-// the 409s (key-reuse and in-progress, whose single upstream hit proves
-// dest never retries a conflict), the core 403s, the core 500, and the
-// two 503 shapes (whose Retry-After relays exactly as the core sent it,
-// proving dest never invents or strips the core's retry signal). Every
-// case runs in both negotiated shapes.
-//
-// Core bodies below are representative, not byte-exact: the detail
-// text follows core's fixed refusal and Idempotency-Key conflict
-// messages, but core's field order differs; the relay — not the text —
-// is what this test pins. An idempotency_key field in a payload is
-// opaque caller bytes, not core's key carrier (that is the header).
-func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
+// TestD7Native_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestD7Native_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	backfillPayload := `{"reason":"rebuild after restore","idempotency_key":"k-b1"}`
@@ -207,15 +192,10 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 	}
 }
 
-// TestD7Native_IdempotencyKeyForwardsUntouched pins the body half of
-// the binding key rule for the clone lane: dest never mints, strips,
-// validates, or synthesizes an idempotency key. A payload carrying an
-// idempotency_key field (opaque caller bytes to dest) arrives core-side
-// byte-identical; a payload without one forwards exactly once with no
-// field added. Core's key carrier is the optional Idempotency-Key
-// header, pinned by TestD7Native_IdempotencyKeyHeaderReachesCore. Key
-// validity and the admin_replay_requests ledger stay core's.
-func TestD7Native_IdempotencyKeyForwardsUntouched(t *testing.T) {
+// TestD7Native_IdempotencyKeyUnconfigured503 pins post-P8 unconfigured
+// fail-closed behavior for payloads with and without an idempotency_key
+// field: both answer local 503 with zero core hits.
+func TestD7Native_IdempotencyKeyUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

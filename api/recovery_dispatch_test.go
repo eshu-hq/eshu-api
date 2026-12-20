@@ -101,23 +101,10 @@ func TestRecoveryNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestRecoveryNative_WriteThroughRelaysCoreBytes pins the native
-// write-through: method, path, query, headers (including the original
-// Authorization header), and body forward to the same core route, and
-// the core's status, headers, and body come back untouched across the
-// pinned outcomes — 200 results and idempotent-retry no-ops, the 400
-// validation refusals, the 422 pre-claim refusals (whose single
-// upstream hit proves dest never retries a refusal), the core 403s,
-// the ledger 409s (in-progress and fingerprint-mismatch, whose single
-// upstream hit proves dest never retries a conflict), and the core 503
-// (whose Retry-After relays, proving dest never invents or strips the
-// core's retry signal). Every case runs in both negotiated shapes.
-//
-// Core bodies below are representative wire strings where core owns
-// the text (fixed WriteError refusals and ledger-conflict answers from
-// the in-tree handlers at the provenance pin); the relay — not the
-// text — is what this test pins.
-func TestRecoveryNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+// TestRecoveryNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestRecoveryNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	replayPayload := `{"scope_id":"s1","reason":"retry after the fix deployed","idempotency_key":"k1"}`
@@ -251,7 +238,7 @@ func TestRecoveryNative_DispatchViaIsNative(t *testing.T) {
 // (api/d7.go) with their own pins (eshu-hq/eshu#10312). Each POST
 // still forwards once with method, path, and body intact, but files
 // via="native" under the admin family instead of the relay lane.
-// See TestD7Native_RegisteredAheadOfRelay for the via proof; this
+// See TestD7Native_RegisteredOnNativeLane for the via proof; this
 // test pins that the recovery lane's own posture is unchanged by the
 // move.
 func TestRecoveryNative_AdminFourMovedToD7Lane(t *testing.T) {
@@ -288,19 +275,10 @@ func TestRecoveryNative_AdminFourMovedToD7Lane(t *testing.T) {
 	}
 }
 
-// TestRecoveryNative_D3ReadsForwardIntact pins that the D3 lane moves
-// this read without changing the forwarding: the collector-failures
-// query POST terminates natively since D3 (api/d3_wave.go, family
-// terminal_failure) with exactly one upstream hit, path, method, and
-// body intact on the native lane. (The work-items query POST promoted
-// to its own local lane in eshu-hq/eshu-api#335, the dead-letters
-// query POST in eshu-hq/eshu-api#324, the poisoned-links query POST
-// in eshu-hq/eshu-api#319, and the replay-events query POST in
-// eshu-hq/eshu-api#332 — all ride their own anchors now, not this
-// lane.) The admin-four
-// (backfill, dead-letter, reindex, skip) moved to the D7 clone lane;
-// they are unaffected above.
-func TestRecoveryNative_D3ReadsForwardIntact(t *testing.T) {
+// TestRecoveryNative_D3ReadsUnconfigured503 pins post-P8 unconfigured
+// behavior for the D3 terminated reads: each answers fail-closed
+// local 503 with zero core hits and files native local_503 telemetry.
+func TestRecoveryNative_D3ReadsUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{

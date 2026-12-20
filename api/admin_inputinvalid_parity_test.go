@@ -230,12 +230,11 @@ func TestAdminInputInvalidFactsDenial401ZeroCore(t *testing.T) {
 	}
 }
 
-// TestAdminInputInvalidFactsForeignRelayExplicit pins the never-invent
-// rule for the promoted route: a call carrying a credential class
-// dest cannot resolve relays explicitly to the core on the relay
-// lane — core judges, core bytes come back untouched — and never
-// answers a dest-invented failure.
-func TestAdminInputInvalidFactsForeignRelayExplicit(t *testing.T) {
+// TestAdminInputInvalidFactsForeignCredentialFailClosed401 pins the post-P8 fail-closed gate
+// for foreign credential classes (scoped/OIDC bearer, browser session
+// cookie): each answers local 401 with zero core hits and nil relay
+// dispatches.
+func TestAdminInputInvalidFactsForeignCredentialFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

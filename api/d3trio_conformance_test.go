@@ -73,12 +73,11 @@ var d3TrioConcretePaths = map[string]string{
 	"GET /api/v0/admin/delta-union/completeness": "/api/v0/admin/delta-union/completeness?scope=s1",
 }
 
-// TestD3TrioWaveRoutesAheadOfRelay pins that every trio route is an
-// explicit registration ahead of the generic proxy: a shared-key call
-// must file its dispatch on the native lane (viaNative), not the relay
-// lane. Until the lane registers the routes, every call crosses the
-// generic relay and this test is RED.
-func TestD3TrioWaveRoutesAheadOfRelay(t *testing.T) {
+// TestD3TrioWaveRoutesRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestD3TrioWaveRoutesRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range d3TrioWave {
@@ -126,16 +125,12 @@ func TestD3TrioWaveRoutesAheadOfRelay(t *testing.T) {
 	}
 }
 
-// TestD3TrioWaveRelayExplicitForUnresolvableIdentities pins the
-// D-wave ruling's never-invent rule for the trio: a wave-gated route
-// carrying a credential class dest cannot resolve (a scoped token, an
-// OIDC bearer, a browser session cookie) must relay explicitly to the
-// core — the core judges, core bytes come back untouched — and must
-// never answer a dest-invented 401, 403, 404, or 500. The lane files
-// on viaRelay so a reader can tell core-served from dest-terminated.
-// Until the lane registers the routes, the key gate 401s these
-// callers with zero core contact, so this test is RED.
-func TestD3TrioWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+// TestD3TrioWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
+func TestD3TrioWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range d3TrioWave {

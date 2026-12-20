@@ -285,17 +285,11 @@ func TestD9GitHubNative_DuplicateIsNoWorseThanCore(t *testing.T) {
 	}
 }
 
-// TestD9GitHubNative_DisabledProviderRelaysCoreAnswer pins the
-// conditional mount: core mounts the GitHub routes only when the
-// provider runtime is configured (`if a.GitHubLogin != nil` in
-// `APIRouter.Mount`, nil when GitHub is unset per
-// `TestNewGitHubLoginHandlerDisabledByDefault`), so a disabled provider
-// leaves both paths unmounted and the mux answers 404. Dest relays
-// core's real unmounted answer — the stub below 404s every path exactly
-// like an unmounted core mux — with exactly one upstream hit, keyless,
-// synthesizing nothing: no dest 401 (the carve-out serves keyless
-// callers), no invented body, no retry.
-func TestD9GitHubNative_DisabledProviderRelaysCoreAnswer(t *testing.T) {
+// TestD9GitHubNative_UnconfiguredProviderAnswersLocal503 pins post-P8 unconfigured
+// provider behavior on the public carve-out paths: keyless callers
+// receive fail-closed local 503 (reason unconfigured) with zero core
+// hits in both negotiated shapes.
+func TestD9GitHubNative_UnconfiguredProviderAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32

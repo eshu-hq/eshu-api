@@ -21,7 +21,7 @@ import (
 // 501 capabilities, the fixed-message 500s, retryable 503s with
 // Retry-After, and gateway 504s, in both negotiated shapes. The
 // shared-key-only grant-class gate is ported by the wave gate and
-// proven by TestCodeCypherWaveRelayExplicitForUnresolvableIdentities:
+// proven by TestCodeCypherWaveUnresolvableIdentitiesFailClosed401:
 // a scoped or browser-session caller relays explicitly and core
 // judges it there. (The family-403 deny branch is unreachable pre-D8
 // and stays out of this matrix;
@@ -86,12 +86,11 @@ func codeCypherVisualizeOutcomes() []codeCypherParityOutcome {
 	}
 }
 
-// TestCodeCypherTerminatedMatchesRelayByteForByte pins byte parity
-// between the terminated wave lane and the generic relay for both
-// terminated routes: status, headers, and body cross identically in
-// both negotiated shapes, for every route and every driven body shape
-// (plain and limit-pinned queries).
-func TestCodeCypherTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestCodeCypherTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestCodeCypherTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

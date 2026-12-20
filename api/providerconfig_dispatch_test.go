@@ -104,23 +104,10 @@ func TestProviderConfigNative_DenyBranchShapePinned(t *testing.T) {
 	}
 }
 
-// TestProviderConfigNative_WriteThroughRelaysCoreBytes pins the native
-// write-through: method, path, query, headers (including the original
-// Authorization header), and body forward to the same core route, and
-// the core's status, headers, and body come back untouched across the
-// pinned outcomes — 200 results and idempotent-retry no-ops, the 400
-// validation refusals, the core 403s (all-scope, tenant scope,
-// permission catalog), the 404s, the duplicate-key and revision-changed
-// 409s (whose single upstream hit proves dest never retries a
-// conflict), and the core 503 (whose Retry-After relays, proving dest
-// never invents or strips the core's retry signal). Every case runs in
-// both negotiated shapes.
-//
-// Core bodies below are the pinned wire strings where core owns the
-// text (WriteError refusals from the in-tree handlers at the provenance
-// pin); the permission-catalog denial is opaque core bytes whose relay
-// — not whose text — this test pins.
-func TestProviderConfigNative_WriteThroughRelaysCoreBytes(t *testing.T) {
+// TestProviderConfigNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestProviderConfigNative_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	createPayload := `{"provider_kind":"oidc","display_name":"Corp IdP"}`

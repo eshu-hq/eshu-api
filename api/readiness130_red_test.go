@@ -151,11 +151,10 @@ func TestR130_LocalNative503CarriesDetails(t *testing.T) {
 	}
 }
 
-// TestR130_Relay503KeepsReasonControl pins the PR 138 contract the item
-// 2 fix must not regress: the relay-lane 503 already carries
-// details.reason, and non-relay relay bytes stay untouched. Reconciling
-// item 2 extends details to local errors without changing this shape.
-func TestR130_Relay503KeepsReasonControl(t *testing.T) {
+// TestR130_Unconfigured503KeepsReasonControl pins the PR 138 contract:
+// the unconfigured dispatch 503 carries details.reason "unconfigured"
+// without regressing local error details.
+func TestR130_Unconfigured503KeepsReasonControl(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)

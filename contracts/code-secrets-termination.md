@@ -36,27 +36,20 @@ secret-line text never crosses this pin.
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   the family authorizer (`authorizeCodeSecretsSharedKey`) runs
-  first, then the call crosses the versioned port transport
-  (`forwardToCore` on the native lane) with method, path, query,
-  body, negotiation headers, and credential intact; core bytes come
-  back unmodified. Byte parity with the generic relay is pinned by
-  `TestCodeSecretsTerminatedMatchesRelayByteForByte` across the
-  documented outcomes (side-table and legacy-scan 200s with the
-  source labels and redaction, blocked empty-grant page, 400
-  validation/selector/kind denials, 403 grant-denied, capability
-  501, fixed-message 500, configuration-state and retryable 503s
-  with `Retry-After`, gateway 504) in both negotiated shapes, for
-  the route and every driven body shape (kind-scoped and unscoped
-  investigations).
-- Credential classes dest cannot resolve relay explicitly until
-  D8-grade parity, and core judges them there:
+  first, then post-P8 the unconfigured terminated lane answers local
+  503 with zero core contact. Agreement with the `/api/` dispatch
+  catch-all is pinned by
+  `TestCodeSecretsTerminatedMatchesUnconfigured503` across both
+  negotiated shapes and every driven body shape.
+- Credential classes dest cannot resolve fail closed locally at the
+  wave gate with 401, zero core contact, and nil relay dispatches
+  (post-P8 there is no relay lane; under `ESHU_API_UNIFIED_AUTH=1`
+  they resolve locally):
   - scoped API tokens (`Bearer [REDACTED]`, any non-key bearer),
   - OIDC bearers (`Bearer eyJ...` carrying an OIDC `iss`),
   - browser sessions (`eshu_session` / `__Host-eshu_session`
-    cookies). The explicit relay carries the caller's credential,
-  method, path, query, and body to the same core route untouched;
-  dest invents no 401, 403, 404, 409, 422, or 500 for these classes
-  (`TestCodeSecretsWaveRelayExplicitForUnresolvableIdentities`).
+    cookies)
+  (`TestCodeSecretsWaveUnresolvableIdentitiesFailClosed401`).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
   contact. No public carve-out exists in this lane: the route stays
@@ -77,12 +70,10 @@ secret-line text never crosses this pin.
   `codeInvestigationWave`: those pins cover their own rows only.
   Consuming this pin for any other route is a NO-GO (arbiter
   supplemental ruling, §2C).
-- `TestCodeSecretsWaveAheadOfRelay` (+ slash spellings):
-  shared-key calls file their dispatch on the native lane ahead of
-  the generic proxy, with request bodies forwarded intact across
-  kind-scoped and unscoped shapes. Removing the
-  `registerCodeSecretsWave` call returns the route to the generic
-  relay, which this test pins as RED (relay row, no native row).
+- `TestCodeSecretsWaveRegisteredNative` (+ slash spellings):
+  shared-key calls file their dispatch on the native lane
+  (`viaNative`, `local_503` when unconfigured) ahead of the `/api/`
+  dispatch catch-all, with zero core contact.
 - `TestCodeSecretsAuthorizerCountersPinned`: one allow judgment
   on the `code_secrets` family per terminated call; the deny
   branch stays observable

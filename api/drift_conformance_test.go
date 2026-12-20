@@ -102,13 +102,11 @@ func driftAuthedGet(target, accept string) *http.Request {
 	return req
 }
 
-// TestDriftWaveAheadOfRelay pins that the wave routes are explicit
-// registrations ahead of the generic proxy: a shared-key call must
-// file its dispatch on the native lane (viaNative), not the relay
-// lane — the findings leg on the iac family, the packet leg on the
-// evidence family. Until the lane lands, the calls cross the generic
-// relay and this test is RED.
-func TestDriftWaveAheadOfRelay(t *testing.T) {
+// TestDriftWaveRegisteredNative pins explicit native route
+// registration ahead of the /api/ dispatch catch-all: calls file on
+// the native lane (viaNative, local_503 when unconfigured) with zero
+// core hits and no relay-lane dispatch.
+func TestDriftWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range driftFindingsBodies {
@@ -220,12 +218,10 @@ func TestDriftSlashSpellingsTerminateNatively(t *testing.T) {
 	}
 }
 
-// TestDriftTerminated_ForwardsCallerBytes pins that the terminated
-// reader forwards the caller's method, path, query, negotiation
-// headers, credential, and body to the same core route: exactly one
-// upstream hit, one family authorizer allow, no dest retry, no
-// credential widening — for the findings POST and the packet GET.
-func TestDriftTerminated_ForwardsCallerBytes(t *testing.T) {
+// TestDriftTerminated_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
+// fail-closed behavior on the native lane: requests answer local 503
+// (reason unconfigured) with zero core hits.
+func TestDriftTerminated_UnconfiguredAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"drift_findings":[],"findings_count":0}`}
@@ -280,17 +276,11 @@ var driftParityTargets = []string{
 	"/api/v0/investigations/drift/packet?project_id=cloud-scope:gcp:project-synthetic&provider=gcp",
 }
 
-// TestDriftTerminatedMatchesRelayByteForByte pins byte parity between
-// the terminated wave lane and the generic relay for both terminated
-// routes: status, headers, and body cross identically in both
-// negotiated shapes. The stub core answers every documented drift
-// outcome (200 found and scoped-empty zero page, 200 built and
-// refusal packets, 400 validation/malformed, capability and
-// read-model 501s, fixed-message 500s, retryable 503 with
-// Retry-After, gateway 504), so the lane proves parity on the full
-// outcome set the arbiter bar names without inventing any handler
-// behavior dest-side.
-func TestDriftTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestDriftTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestDriftTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	postOutcomes := []struct {

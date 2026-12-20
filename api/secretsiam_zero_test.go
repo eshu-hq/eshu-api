@@ -84,11 +84,11 @@ func TestSecretsIAMProofPositiveControl(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 }
 
-// TestSecretsIAMFlagOnRelayPreservation pins, per flipped list route, that
-// flag ON does not move the gate: non-key Bearers and session cookies
-// relay, junk cookies and credential-less calls keep the standing 401
-// with zero core contact, and the library is never asked.
-func TestSecretsIAMFlagOnRelayPreservation(t *testing.T) {
+// TestSecretsIAMFlagOnAuthMatrixFailClosed401 pins the auth matrix under
+// flag ON: foreign credentials (non-key Bearers, session cookies),
+// junk cookies, and credential-less callers all answer local 401 with
+// zero core contact and zero library calls.
+func TestSecretsIAMFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, p := range secretsIAMFlippedPaths {
@@ -134,10 +134,10 @@ func TestSecretsIAMFlagOnRelayPreservation(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMNotReadyNeverRelays pins flag ON with the lane not
+// TestSecretsIAMNotReadyAnswersLocal503 pins flag ON with the lane not
 // ready: every flipped list route and its slash twin answers the local 503
 // with zero core contact and an untouched library.
-func TestSecretsIAMNotReadyNeverRelays(t *testing.T) {
+func TestSecretsIAMNotReadyAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	for _, p := range secretsIAMFlippedPaths {

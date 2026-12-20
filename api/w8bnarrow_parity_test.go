@@ -41,11 +41,11 @@ func w8bNarrowOutcomes() []w8bNarrowParityOutcome {
 	}
 }
 
-// TestW8bNarrowTerminatedMatchesRelayByteForByte pins byte parity
-// between the terminated wave lane and the generic relay for all 15
-// routes: status, headers, and body cross identically in both
-// negotiated shapes.
-func TestW8bNarrowTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestW8bNarrowTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestW8bNarrowTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	for _, leg := range w8bNarrowRedLegs {

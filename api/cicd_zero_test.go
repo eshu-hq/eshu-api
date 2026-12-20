@@ -300,10 +300,11 @@ func TestCICDBudgetExpiryAnswersRetryable503(t *testing.T) {
 	}
 }
 
-// TestCICDOnUsesNoCoreAndFlagOffForwards is the runtime zero-core proof:
-// http.DefaultTransport tripwire stays 0, stub core hits = 0 on flag ON,
-// and flag OFF forwards all three CI/CD routes to core.
-func TestCICDOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
+// TestCICDOnUsesNoCoreAndFlagOffAnswersLocal503 is the runtime
+// zero-core proof: http.DefaultTransport tripwire stays 0, stub core
+// hits = 0 on flag ON, and flag OFF answers fail-closed local 503 for
+// all three CI/CD routes with zero core contact.
+func TestCICDOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	tripwire := &defaultTransportTripwire{}
 	original := http.DefaultTransport
 	http.DefaultTransport = tripwire

@@ -43,9 +43,9 @@ var l5QuartetRoutes = []struct {
 	{"developer-change-plan", impactDeveloperChangePlanPath, `{"target":"payments","target_type":"repository","developer_intent":"refactor auth"}`, true},
 }
 
-// TestImpactL5FlagOnRelayPreservation pins, per flipped
+// TestImpactL5FlagOnAuthMatrixFailClosed401 pins, per flipped
 // quartet route, that flag ON does not move the gate.
-func TestImpactL5FlagOnRelayPreservation(t *testing.T) {
+func TestImpactL5FlagOnAuthMatrixFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range l5QuartetRoutes {

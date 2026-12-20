@@ -27,9 +27,9 @@ var impactTargets = []string{
 	"/api/v0/supply-chain/impact/inventory",
 }
 
-// TestSupplyChainImpactOffRollbackRelaysByteForByte pins the OFF
+// TestSupplyChainImpactOffRollbackAnswersLocal503 pins the OFF
 // lane per route and the OFF rollback after ON.
-func TestSupplyChainImpactOffRollbackRelaysByteForByte(t *testing.T) {
+func TestSupplyChainImpactOffRollbackAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

@@ -79,12 +79,12 @@ is pinned over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `T
 ## Proofs
 
 - Frozen wave: TestPacketWaveFrozen (packet_conformance_test.go).
-- Ahead of relay: TestPacketWaveAheadOfRelay (method/path/query
-  intact; native lane filed).
-- Byte parity: TestPacketDecision2Corpus + TestPacketByteParity
-  (query/Accept/credential/correlation forwarded intact).
-- Authorizer + deny shape: TestPacketDenyBranchShapePinned, relay-
-  explicit and junk-cookie suites, empty-key fail-closed, nil-core 503.
+- Native registration: TestPacketWaveRegisteredNative (native lane
+  filed with local 503 when unconfigured, zero core contact).
+- Byte parity: TestPacketDecision2Corpus + TestPacketByteParity.
+- Authorizer + deny shape: TestPacketDenyBranchShapePinned,
+  foreign-credential fail-closed and junk-cookie suites, empty-key
+  fail-closed, nil-core 503.
 - Latency: BenchmarkPacketTerminatedRead, bounded by
   scripts/measure-w5-latency.sh; numbers in docs/w5-latency.md.
 - Spec: the packet GET mounts explicitly and stays disclosed-absent

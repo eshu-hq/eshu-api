@@ -260,11 +260,11 @@ func TestManifestDependenciesZeroCoreDefaultTransport(t *testing.T) {
 	}
 }
 
-// BenchmarkManifestDependenciesLocalVsRelay compares the dest-side cost
+// BenchmarkManifestDependenciesLocalVsOff compares the dest-side cost
 // of the flag-ON local compute seam against the flag-OFF unconfigured
 // path (post-P8: no relay remains, the OFF leg terminates locally with
 // 503 and zero core hits).
-func BenchmarkManifestDependenciesLocalVsRelay(b *testing.B) {
+func BenchmarkManifestDependenciesLocalVsOff(b *testing.B) {
 	target := manifestDepsPath + "?repository_id=repo-alpha"
 
 	b.Run("Local", func(b *testing.B) {

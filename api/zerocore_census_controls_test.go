@@ -10,10 +10,10 @@ import (
 	"testing"
 )
 
-// TestZeroCore_CensusRelayPathFailsWithChain is the census positive
+// TestZeroCore_CensusCorePathFailsWithChain is the census positive
 // control: a handler reaching forwardToCore in a synthetic package MUST
 // report a non-empty chain naming the route entry and forwardToCore.
-func TestZeroCore_CensusRelayPathFailsWithChain(t *testing.T) {
+func TestZeroCore_CensusCorePathFailsWithChain(t *testing.T) {
 	t.Parallel()
 
 	index := zeroCoreSyntheticIndex(t, `package api

@@ -72,14 +72,12 @@ func serveOf(key string) string {
 	return ""
 }
 
-// TestEntityWaveRelayExplicitForUnresolvableIdentities pins the gated
-// forward-model never-invent rule for the proceed legs: each entity
-// route carrying a credential class dest cannot resolve (a scoped
-// token, an OIDC bearer, a browser session cookie) must relay
-// explicitly to the core — the core judges, core bytes come back
-// untouched — and must never answer a dest-invented 401, 403, 404, or
-// 500.
-func TestEntityWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
+// TestEntityWaveUnresolvableIdentitiesFailClosed401 pins the post-P8 fail-closed
+// wave gate: routes carrying a credential class dest cannot resolve
+// without unified auth (scoped token, OIDC bearer, browser session
+// cookie) answer local 401 with zero core hits and nil relay
+// dispatches.
+func TestEntityWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, leg := range entityParityLegs {

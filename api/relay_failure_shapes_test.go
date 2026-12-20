@@ -16,11 +16,11 @@ import (
 	"testing"
 )
 
-// TestRelayFailureShapes_ClassifierPinsTimeout pins the socket-free
+// TestDispatchFailureShapes_ClassifierPinsTimeout pins the socket-free
 // classifier mapping used for local readiness failures and closed error
 // details: timeouts map to timeout, refused connections map apart, and
 // everything else is other.
-func TestRelayFailureShapes_ClassifierPinsTimeout(t *testing.T) {
+func TestDispatchFailureShapes_ClassifierPinsTimeout(t *testing.T) {
 	t.Parallel()
 
 	timeoutURL := &url.Error{Op: "Get", URL: "http://core.invalid/", Err: context.DeadlineExceeded}
@@ -46,10 +46,10 @@ func TestRelayFailureShapes_ClassifierPinsTimeout(t *testing.T) {
 	}
 }
 
-// TestRelayFailureShapes_UnconfiguredNamesReason pins local fail-closed
+// TestDispatchFailureShapes_UnconfiguredNamesReason pins local fail-closed
 // dispatch: answers the standing 503 with details.reason unconfigured
 // and no Retry-After.
-func TestRelayFailureShapes_UnconfiguredNamesReason(t *testing.T) {
+func TestDispatchFailureShapes_UnconfiguredNamesReason(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
@@ -68,9 +68,9 @@ func TestRelayFailureShapes_UnconfiguredNamesReason(t *testing.T) {
 	}
 }
 
-// TestRelayFailureShapes_EnvelopeAndLogField pins the envelope 503 and
+// TestDispatchFailureShapes_EnvelopeAndLogField pins the envelope 503 and
 // structured log line for unconfigured fallback routes under P8.
-func TestRelayFailureShapes_EnvelopeAndLogField(t *testing.T) {
+func TestDispatchFailureShapes_EnvelopeAndLogField(t *testing.T) {
 	t.Parallel()
 
 	var logs strings.Builder

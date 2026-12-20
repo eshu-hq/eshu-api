@@ -231,7 +231,7 @@ func TestImpactResourceInvestigationFuzzyPhase(t *testing.T) {
 	}
 }
 
-func TestImpactResourceInvestigationScopedRelayEquality(t *testing.T) {
+func TestImpactResourceInvestigationForeignCredentialEquality(t *testing.T) {
 	t.Parallel()
 	runL4ScopedRelayEquality(t, l4ResourceCase)
 }

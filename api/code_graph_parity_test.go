@@ -128,14 +128,11 @@ func codeGraphCallersOutcomes() []codeGraphParityOutcome {
 	}
 }
 
-// TestCodeGraphTerminatedMatchesRelayByteForByte pins byte parity
-// between the terminated wave lane and the generic relay for all four
-// terminated routes: status, headers, and body cross identically in
-// both negotiated shapes, for every route and every driven body
-// shape (repo-scoped, entity-id, cross_repo endpoint selectors,
-// single-repo compare caps, metric types with paging, repo and
-// service caller scopes).
-func TestCodeGraphTerminatedMatchesRelayByteForByte(t *testing.T) {
+// TestCodeGraphTerminatedMatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestCodeGraphTerminatedMatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	legs := []struct {

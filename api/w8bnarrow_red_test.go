@@ -50,7 +50,7 @@ func w8bNarrowAuthedReq(method, path, body string) *http.Request {
 	return req
 }
 
-func TestW8bNarrowWaveAheadOfRelay(t *testing.T) {
+func TestW8bNarrowWaveRegisteredNative(t *testing.T) {
 	t.Parallel()
 
 	for _, leg := range w8bNarrowRedLegs {

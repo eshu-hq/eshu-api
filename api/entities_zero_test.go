@@ -263,7 +263,7 @@ func TestEntitiesAuthDenialsAndUntouchedSiblings(t *testing.T) {
 	}
 }
 
-func TestEntitiesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
+func TestEntitiesOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	tripwire := &defaultTransportTripwire{}
 	original := http.DefaultTransport
 	http.DefaultTransport = tripwire

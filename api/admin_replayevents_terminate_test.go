@@ -370,12 +370,11 @@ func TestAdminReplayEventsDenial401ZeroCore(t *testing.T) {
 	}
 }
 
-// TestAdminReplayEventsForeignRelayExplicit pins the never-invent rule
-// for the promoted route: a call carrying a credential class dest
-// cannot resolve relays explicitly to the core on the relay lane —
-// core judges, core bytes come back untouched — and never answers a
-// dest-invented failure.
-func TestAdminReplayEventsForeignRelayExplicit(t *testing.T) {
+// TestAdminReplayEventsForeignCredentialFailClosed401 pins the post-P8 fail-closed gate
+// for foreign credential classes (scoped/OIDC bearer, browser session
+// cookie): each answers local 401 with zero core hits and nil relay
+// dispatches.
+func TestAdminReplayEventsForeignCredentialFailClosed401(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

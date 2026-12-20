@@ -26,7 +26,7 @@ no forwarded call exists post-P8.
   then the terminated local 503 (`serveCompareTerminatedAs`, post-P8:
   no core forward, zero core-origin HTTP calls). Byte agreement with
   the /api/ dispatch catch-all is pinned by
-  `TestCompareTerminatedMatchesRelayByteForByte` (pre-P8 name): both
+  `TestCompareTerminatedMatchesUnconfigured503`: both
   legs answer the local unconfigured 503 for every stubbed outcome in
   the fragment's matrix (200, 400, 403, 404, fixed-message 500,
   graph-deadline 504, retryable 503 with `Retry-After`, unfollowed
@@ -41,8 +41,8 @@ no forwarded call exists post-P8.
   (`unifiedAuth` ON judges the class locally through
   `coreserve.WrapCoreAuth`); dest invents no 403, 404, or 500 for
   these classes
-  (`TestCompareWaveRelayExplicitForUnresolvableIdentities` (pre-P8
-  name) pins the 401 with zero upstream hits and no relay-lane
+  (`TestCompareWaveUnresolvableIdentitiesFailClosed401`
+  pins the 401 with zero upstream hits and no relay-lane
   dispatches).
 - Credential-less callers — and junk-cookie carriers, per the D2
   follow-up lesson — get the standing dest 401 with zero core
@@ -54,7 +54,7 @@ no forwarded call exists post-P8.
 
 - `TestCompareWaveFrozen`: the wave is exactly the one pinned
   Compare POST; nothing else may enter it silently.
-- `TestCompareWaveAheadOfRelay` (pre-P8 name) (+ slash spelling): a
+- `TestCompareWaveRegisteredNative` (+ slash spelling): a
   shared-key call files its dispatch on the native lane (viaNative
   local 503) ahead of the /api/ dispatch catch-all — no forwarded
   body exists to keep intact.

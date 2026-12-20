@@ -67,12 +67,11 @@ func TestIaCDead_ParallelProbe(t *testing.T) {
 	}
 }
 
-// TestIaCDeadNative_MatchesGenericRelay is the revert-to-relay proof:
-// the identical stub-core answer crosses the dead native route and the
-// generic relay with byte-identical status and body. If the native
-// registration is removed, the native leg files relay and the
-// lane-filing assertions below fail.
-func TestIaCDeadNative_MatchesGenericRelay(t *testing.T) {
+// TestIaCDeadNative_MatchesUnconfigured503 pins post-P8 agreement between
+// the terminated native lane and the /api/ dispatch catch-all across
+// the pinned outcome matrix and negotiated shapes: both answer the
+// identical local 503 (reason unconfigured) with zero core hits.
+func TestIaCDeadNative_MatchesUnconfigured503(t *testing.T) {
 	t.Parallel()
 
 	const payload = `{"repo_ids":["repository:r1"],"limit":100}`
