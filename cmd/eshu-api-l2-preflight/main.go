@@ -63,7 +63,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	fail := func(err error) int {
-		fmt.Fprintf(stderr, "eshu-api-l2-preflight: %v\n", err)
+		// A failed diagnostic write to stderr has no other channel to report on.
+		_, _ = fmt.Fprintf(stderr, "eshu-api-l2-preflight: %v\n", err)
 		return exitUsage
 	}
 	if flags.NArg() > 0 {
@@ -85,7 +86,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			// that the open failed.
 			return fail(errors.New("cannot open the -f render file"))
 		}
-		defer f.Close()
+		// Read-only file: a close failure cannot lose data.
+		defer func() { _ = f.Close() }()
 		in = f
 	}
 	render, err := l2preflight.ParseRender(in)

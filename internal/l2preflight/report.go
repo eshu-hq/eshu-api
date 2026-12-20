@@ -104,16 +104,18 @@ func (r Report) Verdict() Result {
 // line.
 func (r Report) WriteText(w io.Writer) error {
 	// The table is laid out in memory (a bytes.Buffer never fails), so the
-	// one write to w carries the only error.
+	// one write to w carries the only error. The tabwriter and Fprint
+	// writes below target that in-memory buffer, so their errors are
+	// unreachable and discarded.
 	var buf bytes.Buffer
 	tw := tabwriter.NewWriter(&buf, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "CHECK\tVARIABLE\tSIDE\tSOURCE\tRESULT\tREASON")
+	_, _ = fmt.Fprintln(tw, "CHECK\tVARIABLE\tSIDE\tSOURCE\tRESULT\tREASON")
 	for _, row := range r.Rows {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
 			row.Check, row.Variable, row.Side, row.Source, row.Result, row.Reason)
 	}
-	tw.Flush()
-	fmt.Fprintf(&buf, "verdict: %s\n", r.Verdict())
+	_ = tw.Flush()
+	_, _ = fmt.Fprintf(&buf, "verdict: %s\n", r.Verdict())
 	_, err := w.Write(buf.Bytes())
 	return err
 }

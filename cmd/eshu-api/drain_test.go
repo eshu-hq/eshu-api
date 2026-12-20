@@ -215,7 +215,7 @@ func TestDrainInFlightRequestCompletes(t *testing.T) {
 			got <- result{err: err}
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		body, err := io.ReadAll(resp.Body)
 		got <- result{code: resp.StatusCode, body: string(body), err: err}
 	}()
@@ -272,7 +272,7 @@ func TestDrainReadinessFalseImmediately(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}

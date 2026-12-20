@@ -47,7 +47,7 @@ func newG7bMockIdP(t *testing.T) *g7bMockIdP {
 		idp.discovery.Add(1)
 		base := idp.URL
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"issuer":%q,"authorization_endpoint":%q,"token_endpoint":%q,"jwks_uri":%q,"userinfo_endpoint":%q,"response_types_supported":["code"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"],"scopes_supported":["openid"]}`,
+		_, _ = fmt.Fprintf(w, `{"issuer":%q,"authorization_endpoint":%q,"token_endpoint":%q,"jwks_uri":%q,"userinfo_endpoint":%q,"response_types_supported":["code"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"],"scopes_supported":["openid"]}`,
 			base, base+"/authorize", base+"/token", base+"/jwks", base+"/userinfo")
 	})
 	idp.Server = httptest.NewServer(mux)

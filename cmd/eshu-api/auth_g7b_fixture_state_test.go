@@ -89,7 +89,7 @@ func TestFixture_AuthG7bStateConsumedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("group resolution: %v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var roles []string
 	for rows.Next() {
 		var role, rev string
@@ -127,7 +127,7 @@ func TestFixture_AuthG7bStoreDown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open dead store: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if _, err := db.ExecContext(ctx, g7bConsumeOIDCState, "st-down", g7bNow(t)); err == nil {
