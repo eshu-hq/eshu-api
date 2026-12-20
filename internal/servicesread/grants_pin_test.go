@@ -14,9 +14,9 @@ import (
 )
 
 // pinnedCensusSources pins, by sha256, the 73 core files under
-// github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc
-// (parent of coreserve v0.9.23) that the Grants census rests on.
-// pinnedCoreserveSources pins coreserve v0.9.23's own wiring file. Any
+// github.com/eshu-hq/eshu/go v0.0.0-20261220140249-2d6bff996b37
+// (parent of coreserve v0.9.24) that the Grants census rests on.
+// pinnedCoreserveSources pins coreserve v0.9.24's own wiring file. Any
 // edit to a pinned file or any module bump fails this test until the
 // census is retaken.
 var pinnedCensusSources = map[string]string{
@@ -88,11 +88,12 @@ var pinnedCensusSources = map[string]string{
 	// types.go), the CVE impact readiness predicate it calls
 	// (SupplyChainImpactSupportsReady), plus the migrations defining the seven
 	// posture tables.
-	"internal/query/supply/readmodel/posture.go":                                                        "38547cc5946f4fcb4986b10ed18bdea422ef9c4ae2683ec71c0472f456ed6559",
-	"internal/query/supply/readmodel/posture_map.go":                                                    "34e541e5c727b365904cfd3536a10aca7485a1573715503e0893e49e197400a2",
-	"internal/query/supply/readmodel/posture_sql.go":                                                    "e74fa2332206399ee3d4c01eccb7e507f253a93540cf1612131465c4f1ac8d9f",
+	"internal/query/supply/readmodel/posture.go":                                                        "64cda76063e9ebcc84b8919996efbe19330dd110765fd0dbb8542c240281169d",
+	"internal/query/supply/readmodel/coverage_sql.go":                                                   "453a05e52a5f2170a706a77bcb06b2c0c8a0f2d60ef6cb94e4f8870f2479f3ab",
+	"internal/query/supply/readmodel/posture_map.go":                                                    "e71b1b8afef0b602d1af294529dbef33bde36ee379869773856e8bab3444240b",
+	"internal/query/supply/readmodel/posture_sql.go":                                                    "de7bd6ebb0d528971e251cb4b37fe6237f07320f9ab2d7016aa78ca0384f9003",
 	"internal/query/supply/readmodel/sql.go":                                                            "cebe7d927babf7d94c9c084c8d36fdf9a06abd106447fe7c6e14c423ab29382e",
-	"internal/query/supply/readmodel/types.go":                                                          "42e9664d981db7d5fbb19f834efedff1d8af6979827499375f62b1cead18460b",
+	"internal/query/supply/readmodel/types.go":                                                          "fe211a21b6adacb86c9bdc02e46118295114bb5424c9b48a7c05369996a9c96f",
 	"internal/storage/postgres/supply_chain_impact_supports_backfill.go":                                "e010c621db27e80a505187930679dc224fbae66d419329000c40d3d2cf3e2898",
 	"internal/storage/postgres/migrations/241a_scanner_typed_source_and_results.sql":                    "ffd95360d1dcb646c7ca502e8acfd0cd8326dcbd828a52a0d57ec69c8cc1826f",
 	"internal/storage/postgres/migrations/338_supply_chain_impact_finding_supports.sql":                 "9355b094248c1efc43b060e499f5931ae9bdd3932fcbba20fbac996faf79f5e6",
@@ -105,14 +106,14 @@ var pinnedCoreserveSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
-	pinnedCoreserveVersion = "v0.9.23"
+	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
+	pinnedCoreserveVersion = "v0.9.24"
 )
 
 func TestPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 73 {
-		t.Fatalf("pinnedCensusSources has %d files, want 73", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 74 {
+		t.Fatalf("pinnedCensusSources has %d files, want 74", len(pinnedCensusSources))
 	}
 	if len(pinnedCoreserveSources) != 1 {
 		t.Fatalf("pinnedCoreserveSources has %d files, want 1", len(pinnedCoreserveSources))

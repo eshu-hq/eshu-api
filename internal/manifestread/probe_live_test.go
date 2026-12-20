@@ -25,7 +25,7 @@ import (
 
 // TestManifestReadProbeLive verifies Open and Probe against a real
 // PostgreSQL 18.7 server: compatible with exactly Grants, full column-
-// necessity sweep (30 columns), schema USAGE withholding via pg_catalog
+// necessity sweep (31 columns), schema USAGE withholding via pg_catalog
 // OID joins, view rejection (relkind IN ('r','p')), fact_records.payload
 // pg_catalog.jsonb enforcement (including user domain public.jsonb),
 // absent table verdict, and superuser + read-only primary refusals.
@@ -209,6 +209,7 @@ CREATE TABLE public.fact_records (
 	scope_id TEXT NOT NULL,
 	generation_id TEXT NOT NULL,
 	fact_kind TEXT NOT NULL,
+	domain_family TEXT NOT NULL DEFAULT 'code',
 	stable_fact_key TEXT NOT NULL,
 	schema_version TEXT NOT NULL DEFAULT '0.0.0',
 	collector_kind TEXT NOT NULL DEFAULT 'unknown',

@@ -15,10 +15,10 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and infra route dispatch (#235, #236, #428, #429) rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261218181101-c31b0a1dedcc
-// (coreserve v0.9.23).
+// github.com/eshu-hq/eshu/go v0.0.0-20261220140249-2d6bff996b37
+// (coreserve v0.9.24).
 var pinnedCensusSources = map[string]string{
-	"internal/query/infra.go":                                              "64829096891969c3eb17008a8c3b16e6a66a89a2dcfe745bd615b54ae7b53a0d",
+	"internal/query/infra.go":                                              "a5a32166e883f8cfc140b63f5a771ced8c53b4df585d2eaba8ded3e7bd4d1b25",
 	"internal/query/infra_relationship_filter.go":                          "346023791cd98f64907678e84ed6c7cdc9194df1feddb021c9b87dbe40ceff7e",
 	"internal/query/infra_scope.go":                                        "e9c16a5013227d16495916fe544663189ec1897aaed5788572d270b2479e2850",
 	"internal/query/infra_scope_grant.go":                                  "bed32c0d9bb9f1d15634751ae1468583960d2d034edb6ec618522b49df7bd42e",
@@ -57,8 +57,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261218181101-c31b0a1dedcc"
-	pinnedCoreserveVersion = "v0.9.23"
+	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
+	pinnedCoreserveVersion = "v0.9.24"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

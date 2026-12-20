@@ -93,6 +93,15 @@ func (f *readModelFakeDB) QueryContext(_ context.Context, query string, args []d
 	allowed := readModelAllowsPrimary(args)
 	ts := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
 	switch {
+	case strings.Contains(query, "FROM security_scanning_alert_coverage_current"):
+		// The v0.9.24 bounded-coverage omission read (migration 534)
+		// embeds an EXISTS over security_scanning_alerts_current, so it
+		// must dispatch before the alert cases below. Zero rows = the
+		// latest generation collected completely, no omission.
+		return &v0914FakeRows{cols: []string{
+			"scope_id", "alert_kind", "provider", "generation_id",
+			"coverage_state", "truncated", "incomplete_reasons", "observed_at",
+		}}, nil
 	case strings.Contains(query, "FROM sbom_components_current"):
 		return readModelSBOMRows(allowed, ts), nil
 	case strings.Contains(query, "FROM security_scanning_alerts_current") && strings.Contains(query, "secret_type_display_name"):

@@ -132,6 +132,7 @@ const specPrefix = `{
 func familyPaths() string {
 	return strings.TrimSpace(auth.SignInPolicy) + "\n" +
 		strings.TrimSpace(status.RepositoryRetirement) + "\n" +
+		strings.TrimSpace(status.ScopeRetirement) + "\n" +
 		strings.TrimSpace(status.CollectorTerminalFailureAcknowledgement) + "\n" +
 		strings.TrimSpace(auth.AdminMutations) + "\n" +
 		strings.TrimSpace(auth.AdminReads) + "\n" +
@@ -272,6 +273,7 @@ func familyPaths() string {
 		strings.TrimSpace(search.SemanticEvidence) + "\n" +
 		strings.TrimSpace(search.Semantic) + "\n" +
 		strings.TrimSpace(security.Routes) + "\n" +
+		strings.TrimSpace(security.SGRulesRoutes) + "\n" +
 		strings.TrimSpace(security.Wave3Routes) + "\n" +
 		strings.TrimSpace(security.Wave2PostureRoutes) + "\n" +
 		strings.TrimSpace(security.Wave2TriageRoutes) + "\n" +

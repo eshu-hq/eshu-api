@@ -3,17 +3,19 @@
 
 package servicesread
 
-// liveSupplyChainPostureDDL seeds the seven tables the service-story
+// liveSupplyChainPostureDDL seeds the eight tables the service-story
 // supply-chain posture enrichment reads (eshu-hq/eshu#12259), with every
 // column their migrations define at the pinned parent, so the probe sees the
 // real shape and ungranted columns exist to be refused:
 //
 //   - sbom_components_current and security_scanning_alerts_current:
 //     497_supply_chain_read_models.sql.
+//   - security_scanning_alert_coverage_current:
+//     534_security_scanning_alert_coverage_current.sql.
 //   - supply_chain_impact_finding_supports, ..._backfill, and ..._dirty:
 //     338_supply_chain_impact_finding_supports.sql plus the columns 348
 //     (backfill verify cursor), 350 (stable_fact_key), 362 (key_presence),
-//     and 408 (owner_scope_id) add.
+//     408 (owner_scope_id), and 537 (known_exploited) add.
 //   - scanner_image_result_fact_associations and
 //     scanner_image_result_fact_classifications:
 //     241a_scanner_typed_source_and_results.sql.
@@ -58,6 +60,16 @@ CREATE TABLE public.security_scanning_alerts_current (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (scope_id, alert_kind, provider, repository_id, alert_key)
 );
+CREATE TABLE public.security_scanning_alert_coverage_current (
+    scope_id TEXT NOT NULL, alert_kind TEXT NOT NULL, provider TEXT NOT NULL DEFAULT '',
+    generation_id TEXT NOT NULL, fencing_token BIGINT NOT NULL DEFAULT 0,
+    coverage_state TEXT NOT NULL, truncated BOOLEAN NOT NULL DEFAULT FALSE,
+    pages_fetched BIGINT NULL, state_filter TEXT NOT NULL DEFAULT '',
+    incomplete_reasons TEXT[] NOT NULL DEFAULT '{}'::text[],
+    source_freshness TEXT NOT NULL DEFAULT '', observed_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (scope_id, alert_kind, provider)
+);
 CREATE TABLE public.supply_chain_impact_finding_supports (
     fact_id TEXT PRIMARY KEY, canonical_key TEXT NOT NULL, scope_id TEXT NOT NULL,
     generation_id TEXT NOT NULL, finding_id TEXT NOT NULL,
@@ -71,7 +83,8 @@ CREATE TABLE public.supply_chain_impact_finding_supports (
     detection_profile TEXT NOT NULL DEFAULT '', observed_version TEXT NOT NULL DEFAULT '',
     match_reason TEXT NOT NULL DEFAULT '', payload JSONB NOT NULL,
     stable_fact_key TEXT, key_presence SMALLINT NOT NULL DEFAULT 0,
-    owner_scope_id TEXT NOT NULL DEFAULT ''
+    owner_scope_id TEXT NOT NULL DEFAULT '',
+    known_exploited BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE public.supply_chain_impact_finding_supports_backfill (
     marker_name TEXT PRIMARY KEY, contract_version INTEGER NOT NULL,

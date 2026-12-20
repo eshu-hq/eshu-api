@@ -129,6 +129,8 @@ var familyPrefixes = []struct {
 	{"/auth/github/", "github_login"},
 	{"/auth/saml/", "saml_login"},
 	{"/auth/providers", "auth_providers"},
+	{"/cloud/security-groups", "security"},
+	{"/cloud/resource-types", "infra"},
 	{"/cloud/runtime-drift", "iac"},
 	{"/answer-quality/score", "cli_support"},
 	{"/investigation/packet/render", "cli_support"},

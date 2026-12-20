@@ -220,6 +220,10 @@ type Store struct {
 	// the delta-union ACTIVE read (deltaunion.go); zero keeps the
 	// default. In-package tests lower it.
 	deltaUnionFactRowCap int
+	// deltaUnionScopeCap overrides DefaultDeltaUnionScopeCap for the
+	// delta-union ACTIVE read (deltaunion.go); zero keeps the default.
+	// In-package tests lower it.
+	deltaUnionScopeCap int
 }
 
 // newStore binds an open pool. Production opens its pool through

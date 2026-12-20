@@ -56,12 +56,21 @@ var v0911ReadRoutes = []v0911ReadRoute{
 
 // registerV0911ReadRoutes mounts the epic #12229 read routes and #12308
 // deployment-config query route (with trailing-slash twins) ahead of the
-// /api/ catch-all fallback.
+// /api/ catch-all fallback. The resources/summary slash twin is the one
+// exception (the d4SlashSkip shape, api/d4_wave.go): at v0.9.24 the
+// wildcard sibling GET /api/v0/cloud/resources/{id}/relationships
+// (api/coreserve_v0924_routes.go) overlaps the summary slash subtree
+// without subsuming it, which panics ServeMux registration. The summary
+// slash spelling still terminates natively under the parent
+// /cloud/resources/ list-subtree registration on the same cloud lane.
 func (s *Server) registerV0911ReadRoutes(mux *http.ServeMux) {
 	for _, entry := range v0911ReadRoutes {
 		pattern := entry.Method + " " + entry.Path
 		gated := s.instrumented(viaNative, s.requireAuthGate(s.v0911ReadTerminal(entry)))
 		mux.Handle(pattern, gated)
+		if entry.Path == cloudResourcesSummaryPath {
+			continue
+		}
 		mux.Handle(pattern+"/", gated)
 	}
 }

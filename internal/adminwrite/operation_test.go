@@ -5,14 +5,14 @@ package adminwrite
 
 import "testing"
 
-// TestOperationsClosedSet pins the eleven mutation operations and their
-// stable order. A leaf PR that wants a twelfth operation edits this test in
-// review; no leaf edits a shared file.
+// TestOperationsClosedSet pins the twelve mutation operations and their
+// stable order. A leaf PR that wants a thirteenth operation edits this test
+// in review; no leaf edits a shared file.
 func TestOperationsClosedSet(t *testing.T) {
 	want := []Operation{
 		"workflow_retire_unclaimed", "collector_failures_acknowledge", "replay",
 		"reopen", "refinalize", "recover_generations", "backfill",
-		"dead_letter", "skip", "reindex", "repository_retirements",
+		"dead_letter", "skip", "reindex", "repository_retirements", "scope_retirements",
 	}
 	got := Operations()
 	if len(got) != len(want) {

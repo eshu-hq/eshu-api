@@ -101,10 +101,12 @@ WHERE x.grantee = $1 ORDER BY 1`, roleOID)
 		t.Errorf("the one table-level DELETE = %v, want allowed", err)
 	}
 	for _, stmt := range []string{
-		// The bootstrap envelope is blanked and its key never read. Since
-		// coreserve v0.9.22 the consume statement's non-empty
-		// sealed_credential predicate forces SELECT on sealed_credential (see authG5aIdentityLoginGrants);
-		// key_id, the hashes, and the rename columns stay out.
+		// The bootstrap envelope is blanked and never read. Since
+		// coreserve v0.9.24 (migration 533) the consume statement predicates
+		// on envelope_present, so the login role holds no SELECT on
+		// sealed_credential (see authG5aIdentityLoginGrants); the ciphertext,
+		// key_id, the hashes, and the rename columns all stay out.
+		"SELECT sealed_credential FROM identity_bootstrap_credentials",
 		"SELECT key_id FROM identity_bootstrap_credentials",
 		"SELECT username_hash FROM identity_bootstrap_credentials",
 		"SELECT * FROM identity_bootstrap_credentials",

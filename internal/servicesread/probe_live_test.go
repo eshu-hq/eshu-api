@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -166,7 +168,8 @@ func TestServicesReaderLive(t *testing.T) {
 	for _, q := range []string{
 		"SELECT COUNT(*) FROM sbom_components_current WHERE scope_id <> '' AND package_name <> ''",
 		"SELECT COUNT(*) FROM security_scanning_alerts_current WHERE alert_kind <> '' AND state <> ''",
-		"SELECT COUNT(*) FROM supply_chain_impact_finding_supports WHERE canonical_key <> '' AND owner_scope_id <> ''",
+		"SELECT COUNT(*) FROM security_scanning_alert_coverage_current WHERE scope_id <> '' AND alert_kind <> '' AND provider <> '' AND generation_id <> '' AND coverage_state <> '' AND truncated IS NOT NULL AND incomplete_reasons IS NOT NULL AND observed_at IS NOT NULL",
+		"SELECT COUNT(*) FROM supply_chain_impact_finding_supports WHERE canonical_key <> '' AND owner_scope_id <> '' AND known_exploited IS NOT NULL",
 		"SELECT COUNT(*) FROM scanner_image_result_fact_classifications WHERE lifecycle <> '' AND source_class <> ''",
 		"SELECT COUNT(*) FROM scanner_image_result_fact_associations WHERE finding_fact_id <> ''",
 	} {
@@ -177,13 +180,16 @@ func TestServicesReaderLive(t *testing.T) {
 	for _, q := range []string{
 		"SELECT component_id FROM sbom_components_current LIMIT 1",
 		"SELECT file_path FROM security_scanning_alerts_current LIMIT 1",
+		"SELECT fencing_token::text FROM security_scanning_alert_coverage_current LIMIT 1",
 		"SELECT cve_id FROM supply_chain_impact_finding_supports LIMIT 1",
 		"SELECT cursor_fact_id FROM supply_chain_impact_finding_supports_backfill LIMIT 1",
 		"SELECT marked_at::text FROM supply_chain_impact_finding_supports_dirty LIMIT 1",
 		"SELECT tenant_id FROM scanner_image_result_fact_associations LIMIT 1",
 	} {
-		if err := pool.QueryRowContext(ctx, q).Scan(&dummy); err == nil {
-			t.Errorf("%s succeeded, want permission refusal", q)
+		err := pool.QueryRowContext(ctx, q).Scan(&dummy)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+			t.Errorf("%s err = %v, want SQLSTATE 42501 permission refusal", q, err)
 		}
 	}
 	var ready bool

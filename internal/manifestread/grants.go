@@ -27,10 +27,13 @@ import (
 //     listActiveRepositoryManifestDependencyFactsQuery, rewritten by
 //     delta_overlay_query.go deriveDeltaOverlayBaseQuery; scanned by
 //     backfill/scan.go ScanFactEnvelopeWithPayloadSize):
-//     fact_records (16 columns: collector_kind, fact_id, fact_kind,
-//     fencing_token, generation_id, is_tombstone, observed_at, payload,
-//     schema_version, scope_id, source_confidence, source_fact_key,
-//     source_record_id, source_system, source_uri, stable_fact_key),
+//     fact_records (17 columns: collector_kind, domain_family, fact_id,
+//     fact_kind, fencing_token, generation_id, is_tombstone, observed_at,
+//     payload, schema_version, scope_id, source_confidence, source_fact_key,
+//     source_record_id, source_system, source_uri, stable_fact_key;
+//     domain_family joined at coreserve v0.9.24, where
+//     manifest_dependency_read_sql.go prunes every leg on
+//     fact.domain_family = 'code'),
 //     ingestion_scopes (active_generation_id, scope_id), and
 //     scope_generations (activated_at, delta_baseline_commit_sha,
 //     delta_union_base_commit_sha, generation_id, is_delta, scope_id,
@@ -52,7 +55,7 @@ import (
 //     deltaUnionBasePrunedQuery): generation_retention_events
 //     (generation_id_hash, scope_id_hash).
 //   - Delta-overlay inputs read (delta_overlay_query.go
-//     deltaOverlayInputsQuery): the same 16 fact_records columns.
+//     deltaOverlayInputsQuery): the same 17 fact_records columns.
 //
 // No custom Postgres function is called on this route, and
 // eshu_schema_migrations is never read.
@@ -61,10 +64,11 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{
-			"collector_kind", "fact_id", "fact_kind", "fencing_token",
-			"generation_id", "is_tombstone", "observed_at", "payload",
-			"schema_version", "scope_id", "source_confidence", "source_fact_key",
-			"source_record_id", "source_system", "source_uri", "stable_fact_key",
+			"collector_kind", "domain_family", "fact_id", "fact_kind",
+			"fencing_token", "generation_id", "is_tombstone", "observed_at",
+			"payload", "schema_version", "scope_id", "source_confidence",
+			"source_fact_key", "source_record_id", "source_system", "source_uri",
+			"stable_fact_key",
 		},
 	},
 	{

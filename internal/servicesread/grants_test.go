@@ -18,8 +18,8 @@ import (
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	t.Parallel()
 	got := Grants()
-	if len(got) != 25 {
-		t.Fatalf("Grants len = %d, want 25 (1 schema + 24 relations)", len(got))
+	if len(got) != 26 {
+		t.Fatalf("Grants len = %d, want 26 (1 schema + 25 relations)", len(got))
 	}
 	seenTables := map[string]bool{}
 	totalCols := 0
@@ -72,9 +72,14 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	// supply-chain posture enrichment (#12259), plus the 4 columns across
 	// supply_chain_impact_finding_supports_backfill (3) and
 	// supply_chain_impact_finding_supports_dirty (1) read by its CVE impact
-	// readiness predicate (SupplyChainImpactSupportsReady).
-	if totalCols != 259 {
-		t.Errorf("total column grants = %d, want 259", totalCols)
+	// readiness predicate (SupplyChainImpactSupportsReady), plus the 10
+	// columns coreserve v0.9.24 adds to the same posture legs:
+	// known_exploited on supply_chain_impact_finding_supports (migration
+	// 537, eshu#13063), provider on security_scanning_alerts_current, and
+	// security_scanning_alert_coverage_current (8) for the bounded-coverage
+	// posture read (migration 534, eshu#13052).
+	if totalCols != 269 {
+		t.Errorf("total column grants = %d, want 269", totalCols)
 	}
 	wantTables := []string{
 		"container_image_identity_current_supports",
@@ -96,6 +101,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		"scanner_image_result_fact_associations",
 		"scanner_image_result_fact_classifications",
 		"scope_generations",
+		"security_scanning_alert_coverage_current",
 		"security_scanning_alerts_current",
 		"supply_chain_impact_finding_supports",
 		"supply_chain_impact_finding_supports_backfill",

@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-// TestAdminMutationTableIsClosedBijection pins the table: eleven ops in
+// TestAdminMutationTableIsClosedBijection pins the table: twelve ops in
 // order, each id, route, and flag literal, and the route set equal to
 // the existing mutation registrations.
 func TestAdminMutationTableIsClosedBijection(t *testing.T) {
@@ -45,15 +45,15 @@ func TestAdminMutationTableIsClosedBijection(t *testing.T) {
 		}
 		got[route] = true
 	}
-	wantRoutes := map[string]bool{retireUnclaimedRoute: true, terminalFailureRoute: true, retirementRoute: true}
+	wantRoutes := map[string]bool{retireUnclaimedRoute: true, terminalFailureRoute: true, retirementRoute: true, scopeRetirementRoute: true}
 	for _, route := range d7Routes {
 		wantRoutes[route] = true
 	}
 	for _, route := range recoveryRoutes {
 		wantRoutes[route] = true
 	}
-	if len(wantRoutes) != 11 || len(got) != len(wantRoutes) {
-		t.Fatalf("route sets: table %d, registrations %d, want 11 each", len(got), len(wantRoutes))
+	if len(wantRoutes) != 12 || len(got) != len(wantRoutes) {
+		t.Fatalf("route sets: table %d, registrations %d, want 12 each", len(got), len(wantRoutes))
 	}
 	for route := range wantRoutes {
 		if !got[route] {
@@ -128,7 +128,7 @@ func TestAdminMutationComputeFlagParses(t *testing.T) {
 }
 
 // TestAdminMutationOffRollbackAnswersLocal503ForEveryOp pins OFF -> ON
-// -> OFF for all eleven ops on every spelling: flag OFF answers local
+// -> OFF for all twelve ops on every spelling: flag OFF answers local
 // 503 with the wired handler uncalled; ON answers locally; flipping OFF
 // restores the same local 503.
 func TestAdminMutationOffRollbackAnswersLocal503ForEveryOp(t *testing.T) {
@@ -188,7 +188,7 @@ func adminMutationUnconfiguredReason(t *testing.T, body []byte, envelopeShape bo
 }
 
 // TestAdminMutationOnUnconfiguredAnswersLocal503 pins ON with a missing
-// piece for all eleven ops, both causes, both shapes, every spelling:
+// piece for all twelve ops, both causes, both shapes, every spelling:
 // 503 backend_unavailable, reason unconfigured, no Retry-After, the
 // body unread, zero core hits, zero handler calls.
 func TestAdminMutationOnUnconfiguredAnswersLocal503(t *testing.T) {
@@ -387,7 +387,7 @@ func TestAdminMutationSettersPanicOnUnknownOp(t *testing.T) {
 
 // TestAdminMutationCensus is the static half of the zero-core claim:
 // the ON closure reaches no core sink for the shared-key class on any
-// of the eleven patterns. The registered handler value is opaque to
+// of the twelve patterns. The registered handler value is opaque to
 // the walk; each leaf adds its own claim rooted at its handler.
 func TestAdminMutationCensus(t *testing.T) {
 	t.Parallel()

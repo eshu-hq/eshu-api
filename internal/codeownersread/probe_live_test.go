@@ -62,6 +62,7 @@ func TestCodeownersReaderLive(t *testing.T) {
 CREATE TABLE public.ingestion_scopes (
     scope_id TEXT PRIMARY KEY,
     scope_kind TEXT NOT NULL DEFAULT 'repository',
+    collector_kind TEXT NOT NULL DEFAULT 'git',
     active_generation_id TEXT NULL,
     payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );

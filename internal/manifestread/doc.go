@@ -38,7 +38,7 @@
 //   - The grant manifest (Grants) and boot probe (Probe). coreserve
 //     v0.8.2 exports no manifest-read grant list, so the rows are
 //     dest-authored in core's grant vocabulary: USAGE on public plus
-//     column-level SELECT on fact_records (16 columns scanned by
+//     column-level SELECT on fact_records (17 columns scanned by
 //     backfill.ScanFactEnvelopeWithPayloadSize), ingestion_scopes
 //     (active_generation_id, scope_id), scope_generations (10 columns
 //     read by the active/base pages, delta-overlay targets, base

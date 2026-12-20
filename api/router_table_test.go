@@ -81,6 +81,8 @@ var routeTableInlineLiterals = []string{
 	suppressionRoute,
 	signInPolicyRoute,
 	retirementRoute,
+	scopeRetirementRoute,
+	scopeRetirementStatusRoute,
 	terminalFailureRoute,
 	retireUnclaimedRoute,
 	setupStateRoute,
@@ -117,6 +119,7 @@ func routeTableTables() []any {
 		v0922Goal5VaultRoutes, v0922Goal5DocumentationRoutes, v0922Goal5WorkItemRoutes,
 		v0922ReplatformingPostureRoutes, v0922SecurityPostureRoutes,
 		v0922SecurityTriageRoutes,
+		v0924ReadRoutes,
 	}
 }
 

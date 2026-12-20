@@ -59,7 +59,7 @@ func (e fakeGraphErr) GraphStatusCode() string { return e.code }
 func TestDeltaUnionVerdictMatrix(t *testing.T) {
 	t.Parallel()
 
-	rowCap := fakeStepErr{step: "facts", err: &apilibadmin.DeltaUnionCapError{Count: 300001, Limit: 300000, Unit: "or more fact rows"}}
+	rowCap := fakeStepErr{step: "facts", err: &apilibadmin.DeltaUnionCapError{Count: 300001, Limit: 300000, Unit: "fact rows", AtLeast: true}}
 	for _, tc := range []struct {
 		name       string
 		err        error
@@ -70,7 +70,7 @@ func TestDeltaUnionVerdictMatrix(t *testing.T) {
 	}{
 		{
 			"row cap", fmt.Errorf("read delta union active: %w", rowCap), http.StatusInternalServerError,
-			`{"detail":"delta union completeness covers 300001 or more fact rows, past the 300000 cap: narrow the scope filter","status":"error"}` + "\n", "", false,
+			`{"detail":"delta union completeness covers at least 300001 fact rows, past the 300000 cap: narrow the scope filter","status":"error"}` + "\n", "", false,
 		},
 		{
 			"repo cap", &apilibadmin.DeltaUnionCapError{Count: 501, Limit: 500, Unit: "repositories"}, http.StatusInternalServerError,

@@ -12,7 +12,7 @@ import (
 )
 
 // Admin mutation lane host (satellite eshu-hq/eshu-api#497, S3 of the
-// admin mutations plan, epic #69). The eleven existing admin mutation
+// admin mutations plan, epic #69). The twelve existing admin mutation
 // routes keep their registrations, their RequireAuth shared-key gate,
 // and their write-through handlers; only the terminal inside the gate
 // changes, through adminMutationTerminal, at the registration sites in
@@ -49,6 +49,7 @@ const (
 	AdminMutationSkip                         AdminMutationOp = "skip"
 	AdminMutationReindex                      AdminMutationOp = "reindex"
 	AdminMutationRepositoryRetirements        AdminMutationOp = "repository_retirements"
+	AdminMutationScopeRetirements             AdminMutationOp = "scope_retirements"
 )
 
 // adminMutationTable maps each operation to the route it hosts, in
@@ -68,6 +69,7 @@ var adminMutationTable = [...]struct {
 	{AdminMutationSkip, d7SkipRoute},
 	{AdminMutationReindex, d7ReindexRoute},
 	{AdminMutationRepositoryRetirements, retirementRoute},
+	{AdminMutationScopeRetirements, scopeRetirementRoute},
 }
 
 // AdminMutationOps returns the closed operation set in table order. The
@@ -228,6 +230,14 @@ func (s *Server) adminMutationTerminal(route string, legacy http.HandlerFunc) ht
 	if !ok {
 		return legacy
 	}
+	return s.adminMutationTerminalForOp(op, legacy)
+}
+
+// adminMutationTerminalForOp is adminMutationTerminal for a route the
+// table cannot name: the scope-retirements GET shares the POST lane's
+// flag, handler, and fail-closed legacy, but the table holds one route
+// per operation.
+func (s *Server) adminMutationTerminalForOp(op AdminMutationOp, legacy http.HandlerFunc) http.HandlerFunc {
 	i := mustAdminMutationIndex(op)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.adminMutation.lanes[i].on {

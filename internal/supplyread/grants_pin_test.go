@@ -19,7 +19,7 @@ import (
 // 25 L-SECALERT files, 7 v0.9.14 DevSecOps files, 14 v0.9.20 Wave 3
 // cloud posture/remediation/Trusted Advisor files, and 7 migration 497
 // read-model files under their comments below) at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261218181101-c31b0a1dedcc, coreserve v0.9.23): the store
+// v0.0.0-20261220140249-2d6bff996b37, coreserve v0.9.24): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -48,7 +48,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/evidence_handler.go":                    "7d02bf790612e213c724ed7d8007b326e73a8abcd93094e003ebac583f9eeb0b",
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "a02423c72e968fc753637c4c012e9126d8541cb1f512281a8b28e7693eb8e822",
 	"internal/query/serve_router.go":                                     "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
-	"internal/query/serve_adapters_data.go":                              "68333af93bf158dcdaa069cd8c828b9baf6488b43585ddc48d49f2eebfacaaad",
+	"internal/query/serve_adapters_data.go":                              "31151731c6fae5dd2aa3e2c58a33955f5833b45f1fc3d9692c9e7036d18feca6",
 	"internal/query/selector/selector.go":                                "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/advisory/rollup/cte.go":                   "d3029615b12254dec3c9b5f3e2bee084628a266e737a80f371b4e058b48f68c1",
 	"internal/storage/postgres/advisory/rollup/sql.go":                   "62d909da298ce54a9dd716933a4fef03d75aa8a8f755fb4bfa8eedae92a86619",
@@ -86,22 +86,22 @@ var pinnedCensusSources = map[string]string{
 	// impact/findings.go and the serve wiring are
 	// already pinned in the L-ADV block above.
 	"internal/query/supply/chain/impact/aggregates.go":                                                    "b216471c944c4a9a4ef813cb1e69d14a1327955c529b3f28e7ffee08bb897e76",
-	"internal/query/supply/chain/impact/aggregates_queries.go":                                            "cecbe5cd0e85e24398bb054f81009e729e13e27191438f4357a25521b9604678",
+	"internal/query/supply/chain/impact/aggregates_queries.go":                                            "50a6070e4938e1923b74a9809356d8b0dbc2df8fd373f5a33a77bfb8162c56d1",
 	"internal/query/supply/chain/impact/aggregates_supplement_queries.go":                                 "3aab7edc36fc856963ee465f26b8e302b7b4f54c48bf3916532f806136ca5995",
-	"internal/query/supply/chain/impact/aggregates_supports_queries.go":                                   "0a89e972b1f52fd41d95d1226bb3a3770da1e503c35b3966007d108c6861b4f2",
+	"internal/query/supply/chain/impact/aggregates_supports_queries.go":                                   "03cbbda5b7cf23da59db3965fc4bfeae5b8c5128cc3e93738a673424f8780ed5",
 	"internal/query/supply/chain/impact/aggregates_winners_guard.go":                                      "0856030bad2ed88fcbc6768118af3094f3ac42b19219fd8b3ab1f2a7be81f14c",
 	"internal/query/supply/chain/impact/aggregates_winners_queries.go":                                    "4037c01f5014aa3e8b8fea525e0095d80b96b9be8dad4d7d7125e300eead27bd",
 	"internal/query/supply/chain/impact/explain.go":                                                       "7ad427be508e16beeb876cc5e5bbdf2de8369ccf2e38f6ea0030c35fbf17fde9",
-	"internal/query/supply/chain/impact/explain_decide_first.go":                                          "ad0c3fb99847f8776009b0a4e76f2836751fd0f5272e5eec70caaa0698493cf9",
-	"internal/query/supply/chain/impact/explain_postgres.go":                                              "32c99ca0a9b01ca7a2f9ce67ded095d941aa260441e8582e95e9d59e9a9c832b",
-	"internal/query/supply/chain/impact/explain_supports.go":                                              "f53900f0dd647722cf5bb96475d149abf9a7178cb3568d5bf00b72f53828c1c5",
+	"internal/query/supply/chain/impact/explain_decide_first.go":                                          "d1eab8e04f295425a58c4451219885e1f317e8630345d427022d045f75115814",
+	"internal/query/supply/chain/impact/explain_postgres.go":                                              "35a61b0d9affdb3ad55dfecbe8c6517b7d34cc2e95ab3218f3649c5d17ff694c",
+	"internal/query/supply/chain/impact/explain_supports.go":                                              "4e18d48a2967136cfed282a1152121e47dfc69ee40d46ae2b85acdba01fb15f5",
 	"internal/query/supply/chain/impact/finding_advisory_vector_sql.go":                                   "dadc3fe35218dbd517911760590c35b1c9a949eead4c93fd719169f8d9550711",
 	"internal/query/supply/chain/impact/finding_authority_sql.go":                                         "b33a93ec99eb027d7214086a19855a5ce4c49f6a94f2ce7a348ff86d373d6bf4",
 	"internal/query/supply/chain/impact/finding_caller_authorization.go":                                  "b68c9b8d34f468cffb0e155318e0aec337ef7faee4b7ff13544ec8752bdb47f5",
 	"internal/query/supply/chain/impact/finding_source_vector_sql.go":                                     "ce0b25e07bf9bbfe1d22bea2ad0d85ab82c55d5ba6972bf4e1084e10d1cb6f78",
 	"internal/query/supply/chain/impact/finding_static_advisory_sql.go":                                   "2929867e0eda4b0a758b08cd12e70e74bb75b761bbe2a08b334fd34a666ac0c8",
 	"internal/query/supply/chain/impact/findings_queries.go":                                              "3c0f9a7266aa7746ca74aef43ae10b8e1c11975bc583baddfead913d9c5b56e4",
-	"internal/query/supply/chain/impact/findings_split_queries.go":                                        "7d60e9cdf9265bb999703c87c781a4a350abba890b0a691dcec27c85f3762cc7",
+	"internal/query/supply/chain/impact/findings_split_queries.go":                                        "4053511c75ec3398b377eedd1cf17494743877649d02e3713dcbac5cf9b0ab93",
 	"internal/query/supply/chain/impact/findings_supplement_queries.go":                                   "a4a3d2a6eaaba93b72c125fed1316df44f89a94fd04257eb14e39669e3354265",
 	"internal/query/supply/chain/impact/findings_supports_queries.go":                                     "bfc18e691989edc18c9bf585ba3d126819aa41edec8e597611179cd7a7760d82",
 	"internal/query/supply/chain/impact/findings_supports_route.go":                                       "b050fb2edc65655babb0bf7f9c858790db15534b60d67181a10f52fab1b648dd",
@@ -110,11 +110,11 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/impact/grouped_inventory_postgres.go":                                    "93abc35539a448f3acbff560e6077ab8d07334fc946bdb6cf7b4599f90fc8b9b",
 	"internal/query/supply/chain/impact/grouped_inventory_sql.go":                                         "d900ab5ca348cb2653df7d06316af2e631c2aa8b07102f91acd699678228925b",
 	"internal/query/supply/chain/impact/grouped_inventory_supplement.go":                                  "fe1defca2a0eab78da37c6e13efb87fb2214ae883800a5d0a15bcc1e9997cd4f",
-	"internal/query/supply/chain/impact/grouped_inventory_supports.go":                                    "7b08e6f522f44519517b56b60fa3fe8fad09665422094d426c4ffa480a1d40b2",
+	"internal/query/supply/chain/impact/grouped_inventory_supports.go":                                    "b379c9e93219c342db6f0fed5dd59a086aaf6a87ad17c662241161b2a01fd003",
 	"internal/query/supply/chain/impact/helpers.go":                                                       "1566ac6ea75f570a9bac77df70e8120d9c22f393ceb605720b54c77d6fa19ae7",
 	"internal/query/supply/chain/impact/image_read_queries.go":                                            "e0b35ba20e7c1c958366d01555757f8ce99f6ffd7c2b62d55cd76d16f58c37eb",
 	"internal/query/supply/chain/impact/jit_off.go":                                                       "7a20f4a93b9b5545ad5705cdc1fa5c7a316a704b30fe74f219c8600679eda67e",
-	"internal/query/supply/chain/impact/kev_reachability.go":                                              "74ec44d2671a3c4b749bb92c8ec9a6c4e52d5a44ad2f479fd54383920c3757ac",
+	"internal/query/supply/chain/impact/kev_reachability.go":                                              "086bba5fb2103cf161ce945f5e71b86b7434cfce9afd79ecd1a85118b3753b56",
 	"internal/query/supply/chain/impact/precise_filter_sql.go":                                            "98a7c5accaf5e2580bf8839a20cd04ffa4247a2b7928f1d44bfad62f3f18a6f8",
 	"internal/query/supply/chain/impact/priority_filter.go":                                               "dd1bded2966259ee6ffe97078f9d9b5ffc6212311c593269feb26b779f87fddb",
 	"internal/query/supply/chain/impact/read_route.go":                                                    "fb9289f80d088f15d9ba543c8d4066a006ae4d8ec8897f0043fc0087b759b5d5",
@@ -138,8 +138,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/impact/runtime_filter_sql.go":                                            "fe8cafe8cc38b0ae89e1bf012e1e91f610baad68e7a788230c2a6efd0b6f78d5",
 	"internal/query/supply/chain/impact/runtime_repository_sql.go":                                        "10390783710a2825e4507a52efc09361cfe5626b3c09415e49c40863fcca8f25",
 	"internal/query/supply/chain/impact/scanner_filters.go":                                               "6b59e19bb7cc13514b43b29663dd00d8fb9bece43566cf9690ae1a7e7442e4bf",
-	"internal/query/supply/chain/impact/supplement_sql.go":                                                "c0e00d80d28337f11671f757f1dfcaec94b5595c6b12721eced9e3f6d8945d0a",
-	"internal/query/supply/chain/impact/suppression_split_sql.go":                                         "c8e36952ebf675e6e78070c9c81f75ba9eab58ade3ac4a92bf935d093406c1f5",
+	"internal/query/supply/chain/impact/supplement_sql.go":                                                "73eee32b6e403c9bd50db06bb94c8ba50098394ba54eb384cd1cace6283b6169",
+	"internal/query/supply/chain/impact/suppression_split_sql.go":                                         "418eda09d06e4d3a12a0c9aca8d60e7021c7e459a5ba2f3c020dc0acadf696bf",
 	"internal/query/supply/chain/explain_handler.go":                                                      "51eb78749895f6bdd51b1bed2bb120395ae6a8a54e55a55fa53618c09c4aa2ca",
 	"internal/query/supply/chain/findings_aggregates_handler.go":                                          "9c16726385ca8feec9377206ff88b76d168f1705803932d43f7f741e2f37bda0",
 	"internal/query/supply/chain/findings_grouped_inventory_handler.go":                                   "bbccc6537cd982bb02f46c54ca6ac76617b715872d686e2c0b404b133f6ce564",
@@ -221,7 +221,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/status/collectors/readiness.go": "a8a2cc9bbf4a322cddcf0bd40ac118e1edf72e31ace2f42c1ccd4fa5ae9ca867",
 	"internal/query/content_reader_security_secrets.go":        "e6ee01422f35544a31c4233527acdb39f7ca10e4bc0438f7dac517ee31784b49",
 	"internal/storage/postgres/secret/lines/session.go":        "c3b1805aa02c3d32762f7a48ef7969f54df6865256195491d667d404c9282f4d",
-	"internal/query/security/handler.go":                       "9d07ad3958a01ce5eebb5d76e1d1c21e4e5d899f66fc9b5fb7961c862283d115",
+	"internal/query/security/handler.go":                       "abdfbfe9d7e4c838c8c7f35721d87f80b6981ead98e2f401135db787d2858d9a",
 	"internal/query/security/posture_fetch.go":                 "ae19a117415864c99e6b0055e403342ab217cacdb89eefb72cf401f65fabc9a8",
 	"internal/query/security/cve_correlation_fetch.go":         "ab50148467ba169b38c93f5d4a0bee1619c8aec60c65be63e489192bd0d41528",
 	"internal/query/security/remediation.go":                   "9b42a903c94b95db840db5e157a4ec0d1bdd2bd5f8feb2615d7443ebc54d4ad9",
@@ -247,10 +247,11 @@ var pinnedCensusSources = map[string]string{
 	// defining sbom_components_current and security_scanning_alerts_current.
 	"internal/query/supply/readmodel/capability.go":                         "a26a93dd5e31a584ca576b3d742ba49a3b74f875ff71de7c6a0afedfdaa86713",
 	"internal/query/supply/readmodel/cursor.go":                             "46a124e484da0103401a9b88f381ee4976e673a7387bee3e0c119964266055c6",
-	"internal/query/supply/readmodel/handler.go":                            "4b645c134d30125ee78effeb221e1311a188b78de89f1d759b2e3deb1bfa4496",
+	"internal/query/supply/readmodel/handler.go":                            "06facfeeeb9eae66b23f8dffebfd168618cf2b989c22727be24ac45628bf7735",
+	"internal/query/supply/readmodel/coverage_sql.go":                       "453a05e52a5f2170a706a77bcb06b2c0c8a0f2d60ef6cb94e4f8870f2479f3ab",
 	"internal/query/supply/readmodel/sql.go":                                "cebe7d927babf7d94c9c084c8d36fdf9a06abd106447fe7c6e14c423ab29382e",
-	"internal/query/supply/readmodel/store.go":                              "5a5f803a6b37a59875fd32dc733a03d4b7c6d150e49c6ccd7a1bd3880a8da913",
-	"internal/query/supply/readmodel/types.go":                              "42e9664d981db7d5fbb19f834efedff1d8af6979827499375f62b1cead18460b",
+	"internal/query/supply/readmodel/store.go":                              "9ef005ffc119b12d7fdc63ac44c3bd711bdf8037c834a782c7dd5143981bbd5d",
+	"internal/query/supply/readmodel/types.go":                              "fe211a21b6adacb86c9bdc02e46118295114bb5424c9b48a7c05369996a9c96f",
 	"internal/storage/postgres/migrations/497_supply_chain_read_models.sql": "2bafb9aa97a06dc282950b37974b8158b342fda488c9243967e730851d7dee5f",
 }
 

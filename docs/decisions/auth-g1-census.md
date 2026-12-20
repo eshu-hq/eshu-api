@@ -272,6 +272,14 @@ compute flag and the auth reader pool:
   `consumed_at` or `sealed_credential`; an existing role that holds
   them keeps working and can drop them. The 200 also carries core's
   `claim_mode` (`generated_credential`, `setup_token`, or `sealed`).
+- **Amended at coreserve v0.9.24 (migration 533, core #12822/#13048)**
+  — no grant delta. Core adds the STORED generated `envelope_present`
+  projection so the login consume and operator reopen statements stop
+  naming `sealed_credential`. This lane's seal predicate already moved
+  to `setup_completed_at IS NULL` at v0.9.22 and references neither
+  column, so `eshu_api_auth_read` gains nothing and `envelope_present`
+  stays ungranted here; the narrowing lands on the G5a identity_login
+  role (see auth-g5a-census.md).
 - **Amended at coreserve v0.9.22 (core #12774 provider branding,
   bounded pagination)** — core's pre-auth listing now projects the
   operator-chosen `display_label` and `brand_preset` (core migration

@@ -22,7 +22,7 @@ import (
 // eshu-hq/eshu-api#169, phase R2b). ReadDeltaUnionActive satisfies the
 // pinned apilib DeltaUnionActiveSource port behind the flag-gated
 // completeness lane. It reproduces core FactStore.ReadDeltaUnionActive
-// at eshu 725b5a89 (the go/apilib/v0.4.0 tag commit,
+// at eshu 2d6bff99 (the go/apilib/v0.5.2 parent,
 // go/internal/storage/postgres/delta_union_completeness.go): the four
 // statements below are byte-identical to the core constants
 // (TestDeltaUnionSQLMatchesUpstream parses the pinned copy in
@@ -49,7 +49,12 @@ import (
 //     DefaultDeltaUnionFactRowCap): one row past it aborts the scan
 //     with *apilibadmin.DeltaUnionCapError, which the route renders
 //     as the narrow-the-filter 500. Core has no such bound
-//     (eshu-hq/eshu#11734).
+//     (eshu-hq/eshu#11734). At apilib v0.5.2 the error carries
+//     AtLeast, and the active-generations list is likewise bounded
+//     by a scope cap (default DefaultDeltaUnionScopeCap, core
+//     #12300/#13051): the query asks for cap+1 rows and one row past
+//     the cap fails closed with a scopes AtLeast cap error and no
+//     snapshot, never a silently truncated scope list.
 //
 // Grant: the reader runs as the delta-union role, which holds the
 // column-level grants in deltaunionread.ReadGrants: SELECT on the
@@ -64,12 +69,13 @@ import (
 const deltaUnionPrimaryQuery = `SELECT pg_is_in_recovery()`
 
 // deltaUnionActiveGenerationsQuery lists the active generation of every
-// in-filter scope: the generation the graph must reflect. For a delta it
-// returns the commit its union base resolves at, the #8780 union-base
-// commit COALESCEd to the baseline for a legacy delta, the same rule the
-// union read applies. An empty filter covers every active generation; the
-// LIMIT only guards the unfiltered call against a fleet-wide accident
-// (delta-active scopes are few).
+// in-filter scope (both full-active and delta-active scopes): the generation
+// the graph must reflect. For a delta it returns the commit its union base
+// resolves at, the #8780 union-base commit COALESCEd to the baseline for a
+// legacy delta, the same rule the union read applies. An empty filter covers
+// every active scope in scope_generations; LIMIT $3 queries
+// maxDeltaUnionActiveScopes+1 rows so ReadDeltaUnionActive fails closed when
+// active scopes exceed the cap instead of silently truncating (#12300).
 const deltaUnionActiveGenerationsQuery = `
 SELECT scope_id, generation_id, is_delta,
        COALESCE(delta_union_base_commit_sha, delta_baseline_commit_sha, '')
@@ -77,7 +83,7 @@ FROM scope_generations
 WHERE status = 'active'
   AND ($1 OR scope_id = ANY($2))
 ORDER BY scope_id
-LIMIT 2000
+LIMIT $3
 `
 
 // deltaUnionActiveBaseQuery resolves, for each delta-active scope, the same
@@ -123,6 +129,7 @@ SELECT fr.scope_id,
 FROM (SELECT unnest($1::text[]) AS scope_id, unnest($2::text[]) AS generation_id) AS wanted
 JOIN scope_generations AS g USING (scope_id, generation_id)
 JOIN fact_records AS fr USING (scope_id, generation_id)
+LIMIT $3
 `
 
 // deltaUnionActiveDeltaRepoQuery reads the active deltas' repository facts,
@@ -152,19 +159,6 @@ const (
 	// DeltaUnionStepDeltaPaths is the delta repository-paths read.
 	DeltaUnionStepDeltaPaths = "delta_paths"
 )
-
-// DefaultDeltaUnionFactRowCap bounds one ACTIVE read to 300,000 fact
-// rows. Sizing (recorded in docs/decisions/admin-p0-census.md #169):
-// cap = floor(0.5 x pod memory limit / (admission x peak bytes per
-// row)) with a 2Gi limit, admission 2, and 1662 B/row, the worst
-// measured peak live heap (831 B/row, BenchmarkDeltaUnionFactRowBytes)
-// doubled for the GOGC=100 heap goal: floor(1073741824 / 3324) =
-// 323,026, rounded down.
-const DefaultDeltaUnionFactRowCap = 300000
-
-// DeltaUnionFactRowCapUnit is the unit text of the fact-row cap error:
-// "covers N or more fact rows, past the M cap".
-const DeltaUnionFactRowCapUnit = "or more fact rows"
 
 // DeltaUnionReadError is a failed ACTIVE-side read: the closed step
 // label, the SQLSTATE when the server sent one, and the cause. Unwrap
@@ -253,14 +247,6 @@ func (in interner) of(s string) string {
 	}
 	in[s] = s
 	return s
-}
-
-// factRowCap returns the configured cap, or the default.
-func (s *Store) factRowCap() int {
-	if s.deltaUnionFactRowCap > 0 {
-		return s.deltaUnionFactRowCap
-	}
-	return DefaultDeltaUnionFactRowCap
 }
 
 // ReadDeltaUnionActive reads the ACTIVE side for the completeness
@@ -354,15 +340,23 @@ func (s *Store) requirePrimary(ctx context.Context) error {
 
 // readActiveGenerations lists the in-filter active generations. The
 // filter is never empty here, so $1 is always false (core passes
-// len(scopeIDs) == 0).
+// len(scopeIDs) == 0). The query asks for scopeCap+1 rows; one row
+// past the cap fails closed with a scopes AtLeast cap error and no
+// snapshot (core #12300), never a silently truncated scope list.
 func (s *Store) readActiveGenerations(ctx context.Context, scopeIDs []string, in interner) ([]deltaUnionActiveGen, error) {
-	rows, err := s.pool.Query(ctx, deltaUnionActiveGenerationsQuery, len(scopeIDs) == 0, scopeIDs)
+	limit := s.scopeCap()
+	rows, err := s.pool.Query(ctx, deltaUnionActiveGenerationsQuery, len(scopeIDs) == 0, scopeIDs, limit+1)
 	if err != nil {
 		return nil, stepError(DeltaUnionStepActiveGenerations, err)
 	}
 	defer rows.Close()
 	var actives []deltaUnionActiveGen
 	for rows.Next() {
+		if len(actives) >= limit {
+			return nil, stepError(DeltaUnionStepActiveGenerations, &apilibadmin.DeltaUnionCapError{
+				Count: limit + 1, Limit: limit, Unit: DeltaUnionScopeCapUnit, AtLeast: true,
+			})
+		}
 		var gen deltaUnionActiveGen
 		if err := rows.Scan(&gen.scope, &gen.generation, &gen.isDelta, &gen.baseline); err != nil {
 			return nil, stepError(DeltaUnionStepActiveGenerations, err)
@@ -401,21 +395,23 @@ func (s *Store) readBaseGenerations(ctx context.Context, deltaScopes, deltaBasel
 }
 
 // readFacts reads every fact of the wanted generations, dropping rows
-// with no repo_id and aborting one row past the fact-row cap.
+// with no repo_id and aborting one row past the fact-row cap. The SQL
+// LIMIT binds cap+1 so the database stops at the sentinel row (core
+// #11734); the scan count past the cap raises the AtLeast cap error.
 func (s *Store) readFacts(ctx context.Context, wantedScopes, wantedGens []string, in interner) ([]apilibadmin.DeltaUnionActiveRow, error) {
-	rows, err := s.pool.Query(ctx, deltaUnionActiveFactsQuery, wantedScopes, wantedGens)
+	limit := s.factRowCap()
+	rows, err := s.pool.Query(ctx, deltaUnionActiveFactsQuery, wantedScopes, wantedGens, limit+1)
 	if err != nil {
 		return nil, stepError(DeltaUnionStepFacts, err)
 	}
 	defer rows.Close()
-	limit := s.factRowCap()
 	scanned := 0
 	var out []apilibadmin.DeltaUnionActiveRow
 	for rows.Next() {
 		scanned++
 		if scanned > limit {
 			return nil, stepError(DeltaUnionStepFacts, &apilibadmin.DeltaUnionCapError{
-				Count: scanned, Limit: limit, Unit: DeltaUnionFactRowCapUnit,
+				Count: scanned, Limit: limit, Unit: DeltaUnionFactRowCapUnit, AtLeast: true,
 			})
 		}
 		var (

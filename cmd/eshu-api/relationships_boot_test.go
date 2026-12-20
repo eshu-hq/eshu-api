@@ -347,8 +347,8 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 	catReq = catReq.WithContext(storespans.WithStoreSpanRecorder(catReq.Context(), spanRec))
 	catRec := httptest.NewRecorder()
 	h.ServeHTTP(catRec, catReq)
-	if catRec.Code != http.StatusOK || !strings.Contains(catRec.Body.String(), `"verb_count":23`) {
-		t.Fatalf("catalog ON = %d %q, want 200 with verb_count=23", catRec.Code, catRec.Body.String())
+	if catRec.Code != http.StatusOK || !strings.Contains(catRec.Body.String(), `"verb_count":33`) {
+		t.Fatalf("catalog ON = %d %q, want 200 with verb_count=33", catRec.Code, catRec.Body.String())
 	}
 	spans := spanRec.Snapshot()
 	if len(spans) < 25 {
@@ -377,7 +377,7 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 		wantCode   int
 		wantSub    string
 	}{
-		{relCatalogV1Path, `{}`, http.StatusOK, `"verb_count":23`},
+		{relCatalogV1Path, `{}`, http.StatusOK, `"verb_count":33`},
 		{relCatalogPath + "/", `{}`, http.StatusNotFound, ""},
 		{relEdgesPath, `{"verb":"DEPENDS_ON","source_tool":"terraform","limit":5}`, http.StatusOK, `"orders-api"`},
 		{relEdgesV1Path, `{"verb":"DEPENDS_ON"}`, http.StatusOK, `"orders-api"`},
@@ -421,7 +421,7 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 	v1Req.URL.RawPath = relCatalogV1Path
 	v1Rec := httptest.NewRecorder()
 	hCat.ServeHTTP(v1Rec, v1Req)
-	if v1Rec.Code != http.StatusOK || !strings.Contains(v1Rec.Body.String(), `"verb_count":23`) {
+	if v1Rec.Code != http.StatusOK || !strings.Contains(v1Rec.Body.String(), `"verb_count":33`) {
 		t.Fatalf("direct v1 rewrite = %d %q, want 200", v1Rec.Code, v1Rec.Body.String())
 	}
 

@@ -52,7 +52,7 @@ SRC_SHA_REPOSITORIESREADS="d4df251f8d33de15fa851c4aa54b7a6720b530ed"
 SRC_SHA_W6="dd4a32718aa47fbfb6fd435e4b3e5904580d0f6a"
 SRC_SHA_COMP_EXT="9bf29e5380e51e1c774122bfec22ab58898babd7"
 SRC_SHA_ROW7="901e44977c4ecdd8ce7203d8ac0e2ff299a91a80"
-SRC_SHA_DELTAUNION="725b5a8903da4888ef3926ef8a854af68d3b1702"
+SRC_SHA_DELTAUNION="2d6bff996b379bfe4794ffa00d09e4a991ba2338"
 SRC_SHA_V099="b0ace498de8c151045ab158a291a6fb1aaf901a6"
 SRC_SHA_V0910="9f4dc03f254bc5ebb96f37d06bbb9857d6ddebe5"
 SRC_SHA_V0911="fe7412f880edb59e513f3a8bef23fbc6e9d4479b"
@@ -64,6 +64,7 @@ SRC_SHA_V0922="40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb"
 SRC_SHA_V0922_GOAL5="dabf57564bb7e3415a5b1db1487d9668d99fd208"
 SRC_SHA_V0922_POSTURE="527a1f832f6835856a0ad645418cb14b0e2e48e5"
 SRC_SHA_V0922_SECURITY_TRIAGE="41a6b4128aeb7222e62223bbe164ec6a4df64cd9"
+SRC_SHA_V0924="2d6bff996b379bfe4794ffa00d09e4a991ba2338"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -72,17 +73,18 @@ trap 'rm -rf "$tmpdir"' EXIT
 # dispatches over HTTP write-through. Two exemptions, per the P1
 # shared-library GO (eshu-hq/eshu-api#456) and the G1 auth drive
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
-# the pinned github.com/eshu-hq/eshu/go/apilib v0.5.1 — versioned,
+# the pinned github.com/eshu-hq/eshu/go/apilib v0.5.2 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.23 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.22 on parent c31b0a1dedcc,
-# carrying CodeFlowReadGrants/CodeContentReadGrants fact_records.domain_family
-# (#12920/#11944/#13007), narrowed repository_retirements (108 -> 105 rows),
-# SecurityFindingsCoverageReadGrants, Wave 44–46 domain_family partition
-# pruning (#12996/#12997/#13001/#13002), live_evidence_store_declared.go
-# kubernetes_live_objects_current migration (#12998), CI/CD deployment coverage
-# (#12974), Terraform-state ARN ownership fallback (#12977), and non-container
-# incident CI/CD run window (#12978);
+# github.com/eshu-hq/eshu/go/coreserve v0.9.24 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.23/v0.5.1 on parent 2d6bff996b37,
+# carrying the twelfth admin mutation scope_retirements
+# (MountAdminScopeRetirements, #13057/#13073), cloud resource-types and
+# per-resource relationships reads (#13059/#13062), security-group rules
+# (#13061), the apilib DeltaUnionCapError AtLeast fail-closed scope cap
+# (#13051/#12300), sealed-credential envelope_present narrowing
+# (migration 533, #12822), the security scanning alert coverage read
+# model (migration 534, #13052), and the KEV known_exploited supports
+# column (migrations 537-539, #13063);
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -100,8 +102,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.23"
-  local closure_golden="scripts/coreserve-v0.9.23-closure.txt"
+  local coreserve_want="v0.9.24"
+  local closure_golden="scripts/coreserve-v0.9.24-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -112,8 +114,8 @@ check_no_core_import() {
     cat "${tmpdir}/apilib.err" >&2
     exit 1
   }
-  if [ "${apilib_pin}" != "v0.5.1 clean" ]; then
-    echo "FAIL: apilib exemption needs exactly v0.5.1 with no replace, got: ${apilib_pin}" >&2
+  if [ "${apilib_pin}" != "v0.5.2 clean" ]; then
+    echo "FAIL: apilib exemption needs exactly v0.5.2 with no replace, got: ${apilib_pin}" >&2
     exit 1
   fi
   if ! (cd "${root}" && go list -deps 'github.com/eshu-hq/eshu/go/apilib/...') >"${tmpdir}/apilib.deps" 2>"${tmpdir}/apilib.deps.err"; then
@@ -147,7 +149,7 @@ check_no_core_import() {
     cat "${tmpdir}/core.deps" >&2
     exit 1
   fi
-  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.5.1 and go/coreserve ${coreserve_want}"
+  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.5.2 and go/coreserve ${coreserve_want}"
   if [ ! -s "${root}/${closure_golden}" ]; then
     echo "FAIL: ${closure_golden} is missing or empty" >&2
     exit 1
@@ -992,7 +994,7 @@ check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths
   "AdminTuningReport"
 
 # Delta-union completeness local compute (satellite eshu-hq/eshu-api#169
-# R2b, core tag go/apilib/v0.4.0 = 725b5a89): the core ACTIVE-side PG
+# R2b, core go/apilib/v0.5.2 parent 2d6bff99): the core ACTIVE-side PG
 # reader (internal/adminread/deltaunion.go reproduces its four
 # statements byte for byte, TestDeltaUnionSQLMatchesUpstream) and the
 # core route (api/delta_union_verdict.go reproduces its non-verdict
@@ -1000,7 +1002,7 @@ check_fragment_subset_named_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths
 # neither copy is a build input.
 check_file_at "$SRC_SHA_DELTAUNION" "go/internal/storage/postgres/delta_union_completeness.go" \
   "contracts/upstream/delta_union_completeness_postgres.go" \
-  "b554ba0bcfb30fb23b57ccabc96515886165a8b3d72b95c62af1595354dfd3fb"
+  "23c314fe72476e0f834263a7e90cde01aa0457e750d9e1804267a47a1ff69fa7"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/admin/delta_union_completeness.go" \
   "contracts/upstream/delta_union_completeness_handler.go" \
@@ -1092,9 +1094,17 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/evidence/investi
   "openapi/paths/evidence/investigation_workflows.go" \
   "5c8444eacc8ebbe50bb34344efe5113381f78a8f0d0bdec6eb1da5ad4c25fc26"
 
-check_file_at "$SRC_SHA_V0922_GOAL5" "go/internal/query/openapi/paths/cloud/routes.go" \
+check_file_at "$SRC_SHA_V0924" "go/internal/query/openapi/paths/cloud/routes.go" \
   "openapi/paths/cloud/routes.go" \
-  "a720d62d0a4789f16680eda54fd86c15471ea973138dac755697fca167ada97a"
+  "3d9f43d4a4f393fb5fa2625712a38be5dc6983b2ce34a353853d93c4f0347128"
+
+check_file_at "$SRC_SHA_V0924" "go/internal/query/openapi/paths/security/sg_rules.go" \
+  "openapi/paths/security/sg_rules.go" \
+  "62300951af5aa0cf14aaea53302578f7cb74c9cfd715e2985deca7376af2a4fd"
+
+check_file_at "$SRC_SHA_V0924" "go/internal/query/openapi/paths/status/scope_retirement.go" \
+  "openapi/paths/status/scope_retirement.go" \
+  "191489544b30c3ae4f2789450000c651c4be56131baa9f53713e1e687ce478d8"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/dns_records.go" \
   "openapi/paths/cloud/dns_records.go" \

@@ -27,7 +27,12 @@ import (
 // Cloud boot (epic eshu-hq/eshu-api#69 Wave 2A: #202 GET /api/v0/cloud/inventory,
 // #203 GET /api/v0/cloud/resources, #204 GET /api/v0/cloud/ssm-host-inventory,
 // and #370 POST /api/v0/cloud/runtime-drift/findings; census
-// docs/decisions/cloud-census.md).
+// docs/decisions/cloud-census.md). At coreserve v0.9.24 the same
+// #203 dual-store lane also serves GET /api/v0/cloud/resource-types
+// (eshu#13059) and GET /api/v0/cloud/resources/{id}/relationships
+// (eshu#13062) with no new pool, flag, or grant table (the
+// resource-types Postgres leg reuses the censused graph_node_owner and
+// fact_records columns; see internal/cloudread).
 //
 // All four lanes share one per-*boot weak-memoized cloudread pool
 // (cloud_read_pool closer) so enabling any subset opens at most one primary-line
