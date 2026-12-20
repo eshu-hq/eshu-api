@@ -47,10 +47,12 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 //     scope_id), ingestion_scopes (active_generation_id, scope_id), and
 //     scope_generations (generation_id, scope_id, status) — all already in
 //     baseGrants (+0 columns).
-//   - At coreserve v0.9.24: buildCVEImpactPostureQuery ranks supports
-//     KEV-first (posture_sql.go ORDER BY ... known_exploited DESC) and its
-//     SELECT * support arms read every supports column, so migration 537's
-//     known_exploited joins the supports grant (eshu#13063); and
+//   - At coreserve v0.9.24: known_exploited joins the supports grant
+//     for migration 537 parity on supply_chain_impact_finding_supports
+//     (Wave 0 ruling, eshu#13063): buildCVEImpactPostureQuery ranks
+//     supports KEV-first (posture_sql.go ORDER BY ... known_exploited
+//     DESC) and the SELECT * support arms supplyread depends on read
+//     every supports column, so the column must be granted here too; and
 //     loadScanningCoverage (buildPostureCoverageQuery, coverage_sql.go,
 //     migration 534, eshu#13052/#12785) reads
 //     security_scanning_alert_coverage_current (scope_id, alert_kind,

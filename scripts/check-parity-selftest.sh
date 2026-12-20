@@ -499,6 +499,11 @@ if grep -q 'SRC_SHA_V0922_SECURITY_TRIAGE=' scripts/check-parity.sh; then
 else
 	bad "parity script missing SRC_SHA_V0922_SECURITY_TRIAGE pin"
 fi
+if grep -q 'SRC_SHA_V0924=' scripts/check-parity.sh; then
+	ok "parity script pins SRC_SHA_V0924 OpenAPI fragments"
+else
+	bad "parity script missing SRC_SHA_V0924 pin"
+fi
 echo "parity self-test: pass=$pass fail=$fail"
 if ! diff -u "$SNAPSHOT" <(git status --porcelain) >"$TMP/status-diff.txt" 2>&1; then
 	echo "FAIL: tree changed by the self-test run:"

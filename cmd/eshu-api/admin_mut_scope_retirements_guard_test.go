@@ -129,6 +129,9 @@ func TestScopeRetirementsLaneOperationNamesAgree(t *testing.T) {
 		t.Fatalf("scope retirements manifest has %d grants, want 17", len(manifest.Grants))
 	}
 	for _, g := range manifest.Grants {
+		if g.Privilege == coreserve.AdminMutationPrivilegeDelete {
+			t.Fatalf("manifest carries a DELETE grant on %q, want zero DELETE grants: Postgres purge runs in the reducer runner", g.Table)
+		}
 		for _, forbidden := range []string{"admin_replay_requests", "governance_audit_events"} {
 			if g.Table == forbidden {
 				t.Fatalf("manifest names forbidden table %q", forbidden)
