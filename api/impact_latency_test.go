@@ -54,6 +54,15 @@ func BenchmarkImpactTerminatedRead(b *testing.B) {
 		body := leg.body
 		target := leg.target
 		b.Run(strings.ReplaceAll(strings.TrimPrefix(target, "/api/v0/impact/"), "/", "-"), func(b *testing.B) {
+			warmPost := authedRequest(http.MethodPost, target)
+			warmPost.Body = io.NopCloser(strings.NewReader(body))
+			warmPost.ContentLength = int64(len(body))
+			warmPost.Header.Set("Content-Type", "application/json")
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, warmPost)
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				post := authedRequest(http.MethodPost, target)

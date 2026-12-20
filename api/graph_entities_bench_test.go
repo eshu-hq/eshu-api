@@ -41,24 +41,3 @@ func BenchmarkGraphEntitiesLocalRead(b *testing.B) {
 		})
 	}
 }
-
-// BenchmarkGraphEntitiesRelayRead measures the flag-OFF core forward
-// baseline for the same requests through the same chain.
-func BenchmarkGraphEntitiesRelayRead(b *testing.B) {
-	for _, tc := range graphEntitiesBenchCases {
-		b.Run(tc.name, func(b *testing.B) {
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			upstream := newLingerServer(b, core.handler())
-			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-			if rec := serveGraphEntities(handler, tc.target, "", nil); rec.Code != http.StatusOK || core.hits != 1 {
-				b.Fatalf("warmup relay = %d (core=%d), want forwarded 200", rec.Code, core.hits)
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				serveGraphEntities(handler, tc.target, "", nil)
-			}
-		})
-	}
-}

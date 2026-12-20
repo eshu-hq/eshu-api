@@ -53,6 +53,11 @@ func BenchmarkRetireUnclaimedNativeWrite(b *testing.B) {
 
 	b.Run("retire", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, retireUnclaimedBenchPost(retireUnclaimedPayload))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, retireUnclaimedBenchPost(retireUnclaimedPayload))

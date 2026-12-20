@@ -36,24 +36,3 @@ func BenchmarkIaCFindingsLocalRead(b *testing.B) {
 		})
 	}
 }
-
-// BenchmarkIaCFindingsRelayRead measures the flag-OFF forward for the same
-// routes through the same chain: the baseline the lane replaces.
-func BenchmarkIaCFindingsRelayRead(b *testing.B) {
-	for _, in := range iacValidRequests() {
-		b.Run(in.name, func(b *testing.B) {
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			upstream := newLingerServer(b, core.handler())
-			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-			if rec := serveIaC(handler, in, "", nil); rec.Code != http.StatusOK || core.hits != 1 {
-				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				serveIaC(handler, in, "", nil)
-			}
-		})
-	}
-}

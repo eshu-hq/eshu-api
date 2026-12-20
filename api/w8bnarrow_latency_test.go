@@ -81,42 +81,17 @@ func BenchmarkW8bNarrowTerminated(b *testing.B) {
 
 	for _, leg := range legs {
 		b.Run(leg.method+" "+leg.path, func(b *testing.B) {
+			warm := httptest.NewRecorder()
+			handler.ServeHTTP(warm, w8bNarrowBenchReq(leg.method, leg.path, leg.body))
+			if warm.Code != http.StatusServiceUnavailable {
+				b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+			}
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, w8bNarrowBenchReq(leg.method, leg.path, leg.body))
-				if rec.Code != http.StatusOK {
-					b.Fatalf("status = %d, want 200", rec.Code)
-				}
-			}
-		})
-	}
-}
-
-// BenchmarkW8bNarrowRelay measures the generic-relay path for the same
-// legs, so the terminated overhead stays bounded against the relay
-// baseline on the same upstream shape.
-func BenchmarkW8bNarrowRelay(b *testing.B) {
-	_, srv := w8bNarrowBenchServer(b, `{"items":[]}`)
-
-	legs := []struct {
-		method string
-		path   string
-		body   string
-	}{
-		{http.MethodGet, "/api/v0/kubernetes/correlations", ""},
-		{http.MethodGet, "/api/v0/dependencies", ""},
-		{http.MethodPost, "/api/v0/runtime-declarations/query", `{}`},
-	}
-
-	for _, leg := range legs {
-		b.Run(leg.method+" "+leg.path, func(b *testing.B) {
-			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				rec := httptest.NewRecorder()
-				srv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(srv.dispatch))).ServeHTTP(rec, w8bNarrowBenchReq(leg.method, leg.path, leg.body))
-				if rec.Code != http.StatusOK {
-					b.Fatalf("status = %d, want 200", rec.Code)
+				if rec.Code != http.StatusServiceUnavailable {
+					b.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 				}
 			}
 		})

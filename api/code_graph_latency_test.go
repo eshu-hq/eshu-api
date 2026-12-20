@@ -54,6 +54,11 @@ func BenchmarkCodeGraphTerminatedRead(b *testing.B) {
 
 	b.Run("call-chain-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeGraphBenchPost(codeGraphCallChainPath, codeGraphCallChainBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeGraphBenchPost(codeGraphCallChainPath, codeGraphCallChainBodies[0]))
@@ -61,6 +66,11 @@ func BenchmarkCodeGraphTerminatedRead(b *testing.B) {
 	})
 	b.Run("compare-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeGraphBenchPost(codeGraphComparePath, codeGraphCompareBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeGraphBenchPost(codeGraphComparePath, codeGraphCompareBodies[0]))
@@ -68,6 +78,11 @@ func BenchmarkCodeGraphTerminatedRead(b *testing.B) {
 	})
 	b.Run("metrics-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeGraphBenchPost(codeGraphMetricsPath, codeGraphMetricsBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeGraphBenchPost(codeGraphMetricsPath, codeGraphMetricsBodies[0]))
@@ -75,6 +90,11 @@ func BenchmarkCodeGraphTerminatedRead(b *testing.B) {
 	})
 	b.Run("callers-post", func(b *testing.B) {
 		b.ReportAllocs()
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, codeGraphBenchPost(codeGraphRouteCallers, codeGraphCallersBodies[0]))
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		for i := 0; i < b.N; i++ {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeGraphBenchPost(codeGraphRouteCallers, codeGraphCallersBodies[0]))

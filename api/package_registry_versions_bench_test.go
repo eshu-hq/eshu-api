@@ -46,22 +46,3 @@ func BenchmarkPackageRegistryVersionsLocalRead(b *testing.B) {
 		packageRegistryVersionsBenchGet(b, handler)
 	}
 }
-
-// BenchmarkPackageRegistryVersionsRelayRead measures the flag-OFF
-// forward for the same route through the same chain: the baseline the
-// local lane replaces.
-func BenchmarkPackageRegistryVersionsRelayRead(b *testing.B) {
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	mux := http.NewServeMux()
-	mux.Handle("/", core.handler())
-	upstream := newLingerServer(b, mux)
-	b.Cleanup(upstream.Close)
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	if rec := packageRegistryVersionsBenchGet(b, handler); rec.Code != http.StatusOK || core.hits != 1 {
-		b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-	}
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		packageRegistryVersionsBenchGet(b, handler)
-	}
-}

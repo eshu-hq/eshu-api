@@ -298,19 +298,14 @@ func TestInvestigationPacketRenderAuthMatrix(t *testing.T) {
 }
 
 // BenchmarkInvestigationPacketRenderLocal measures local flag-ON packet
-// rendering across json, markdown, and html alongside flag-OFF loopback relay.
+// rendering across json, markdown, and html.
 func BenchmarkInvestigationPacketRenderLocal(b *testing.B) {
 	localMux := investigationRenderMux(b)
-	relayCore := httptest.NewServer(investigationRenderMux(b))
-	b.Cleanup(relayCore.Close)
 
 	localHandler := NewServer(skeletonTestKey).
 		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(localMux).
 		WithInvestigationPacketRenderReady(true).
-		Handler(DefaultV0Sunset)
-	relayHandler := NewServer(skeletonTestKey).
-		WithInvestigationPacketRenderCompute(false).
 		Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -321,7 +316,6 @@ func BenchmarkInvestigationPacketRenderLocal(b *testing.B) {
 		{"local_json", "json", localHandler},
 		{"local_markdown", "markdown", localHandler},
 		{"local_html", "html", localHandler},
-		{"relay_json", "json", relayHandler},
 	} {
 		body := investigationRenderSampleBody(b, tc.format)
 		b.Run(tc.name, func(b *testing.B) {

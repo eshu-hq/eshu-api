@@ -37,26 +37,3 @@ func BenchmarkCapabilitiesLocalRead(b *testing.B) {
 		handler.ServeHTTP(rec, req.Clone(req.Context()))
 	}
 }
-
-// BenchmarkCapabilitiesRelayRead measures flag-OFF core forward for
-// GET /api/v0/capabilities over loopback to the identical pinned
-// coreserve library mux: the paired baseline the local lane replaces.
-func BenchmarkCapabilitiesRelayRead(b *testing.B) {
-	library := capabilitiesLibraryMux(b)
-	upstream := newLingerServer(b, library)
-	b.Cleanup(upstream.Close)
-
-	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-	warmup := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", "")
-	if warmup.Code != http.StatusOK {
-		b.Fatalf("warmup relay = %d, want 200", warmup.Code)
-	}
-	req := authedRequest(http.MethodGet, "/api/v0/capabilities")
-
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req.Clone(req.Context()))
-	}
-}

@@ -44,13 +44,13 @@ func g2PureLoopbackPair(b *testing.B, body string) (*httptest.Server, *httptest.
 		Handler(""))
 	b.Cleanup(localEdge.Close)
 
-	relayEdge := httptest.NewServer(NewServer(skeletonTestKey).Handler(""))
-	b.Cleanup(relayEdge.Close)
+	offEdge := httptest.NewServer(NewServer(skeletonTestKey).Handler(""))
+	b.Cleanup(offEdge.Close)
 
-	return localEdge, relayEdge, &coreHits
+	return localEdge, offEdge, &coreHits
 }
 
-func runLoopbackBench(b *testing.B, targetURL, method, payload string) {
+func runLoopbackBench(b *testing.B, targetURL, method, payload string, wantStatus int) {
 	b.Helper()
 	client := &http.Client{}
 	b.ReportAllocs()
@@ -74,47 +74,47 @@ func runLoopbackBench(b *testing.B, targetURL, method, payload string) {
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			b.Fatalf("status = %d, want 200", resp.StatusCode)
+		if resp.StatusCode != wantStatus {
+			b.Fatalf("status = %d, want %d", resp.StatusCode, wantStatus)
 		}
 	}
 }
 
 func BenchmarkSurfaceInventoryLocalVsRelay(b *testing.B) {
-	localEdge, relayEdge, coreHits := g2PureLoopbackPair(b, `{"version":"v0","surfaces":[]}`)
+	localEdge, offEdge, coreHits := g2PureLoopbackPair(b, `{"version":"v0","surfaces":[]}`)
 
 	b.Run("local", func(b *testing.B) {
 		before := coreHits.Load()
-		runLoopbackBench(b, localEdge.URL+g2SurfaceInventoryPath, http.MethodGet, "")
+		runLoopbackBench(b, localEdge.URL+g2SurfaceInventoryPath, http.MethodGet, "", http.StatusOK)
 		if got := coreHits.Load() - before; got != 0 {
 			b.Fatalf("local mode hit core %d times", got)
 		}
 	})
-	b.Run("relay", func(b *testing.B) {
+	b.Run("off", func(b *testing.B) {
 		before := coreHits.Load()
-		runLoopbackBench(b, relayEdge.URL+g2SurfaceInventoryPath, http.MethodGet, "")
-		if got := coreHits.Load() - before; got != int64(b.N) {
-			b.Fatalf("relay mode core hits = %d, want %d", got, b.N)
+		runLoopbackBench(b, offEdge.URL+g2SurfaceInventoryPath, http.MethodGet, "", http.StatusServiceUnavailable)
+		if got := coreHits.Load() - before; got != 0 {
+			b.Fatalf("off mode hit core %d times, want 0", got)
 		}
 	})
 }
 
 func BenchmarkVisualizationsLocalVsRelay(b *testing.B) {
 	const reqBody = `{"view":"service_story","source_response":{"service":"payments"}}`
-	localEdge, relayEdge, coreHits := g2PureLoopbackPair(b, `{"view":"service_story","packet":{}}`)
+	localEdge, offEdge, coreHits := g2PureLoopbackPair(b, `{"view":"service_story","packet":{}}`)
 
 	b.Run("local", func(b *testing.B) {
 		before := coreHits.Load()
-		runLoopbackBench(b, localEdge.URL+g2VisualizationsDerivePath, http.MethodPost, reqBody)
+		runLoopbackBench(b, localEdge.URL+g2VisualizationsDerivePath, http.MethodPost, reqBody, http.StatusOK)
 		if got := coreHits.Load() - before; got != 0 {
 			b.Fatalf("local mode hit core %d times", got)
 		}
 	})
-	b.Run("relay", func(b *testing.B) {
+	b.Run("off", func(b *testing.B) {
 		before := coreHits.Load()
-		runLoopbackBench(b, relayEdge.URL+g2VisualizationsDerivePath, http.MethodPost, reqBody)
-		if got := coreHits.Load() - before; got != int64(b.N) {
-			b.Fatalf("relay mode core hits = %d, want %d", got, b.N)
+		runLoopbackBench(b, offEdge.URL+g2VisualizationsDerivePath, http.MethodPost, reqBody, http.StatusServiceUnavailable)
+		if got := coreHits.Load() - before; got != 0 {
+			b.Fatalf("off mode hit core %d times, want 0", got)
 		}
 	})
 }

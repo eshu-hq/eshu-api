@@ -51,13 +51,6 @@ func resourceBenchLibrary(b *testing.B) http.Handler {
 	return mux
 }
 
-func resourceBenchRelayHandler(b *testing.B) http.Handler {
-	b.Helper()
-	coreServer := newLingerServer(b, resourceBenchLibrary(b))
-	b.Cleanup(coreServer.Close)
-	return NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-}
-
 // benchServed runs the sequential measured loop, failing the
 // bench unless every iteration is served work (200).
 func benchServed(b *testing.B, handler http.Handler, leg string) {
@@ -75,12 +68,6 @@ func benchServed(b *testing.B, handler http.Handler, leg string) {
 	if served != b.N {
 		b.Fatalf("%s served %d of %d: bench numbers must be served work, not refusals", leg, served, b.N)
 	}
-}
-
-// BenchmarkImpactResourceInvestigationRelayRead measures the
-// pre-flip forward (the relay bound).
-func BenchmarkImpactResourceInvestigationRelayRead(b *testing.B) {
-	benchServed(b, resourceBenchRelayHandler(b), "relay")
 }
 
 // BenchmarkImpactResourceInvestigationLocalStandalone measures
@@ -117,12 +104,6 @@ func benchConcurrent4(b *testing.B, handler http.Handler, leg string) {
 	if want := int64(4 * per); served.Load() != want {
 		b.Fatalf("%s served %d of %d: bench numbers must be served work, not refusals", leg, served.Load(), want)
 	}
-}
-
-// BenchmarkImpactResourceInvestigationRelayConcurrent4 is the
-// relay leg at the re-census concurrency.
-func BenchmarkImpactResourceInvestigationRelayConcurrent4(b *testing.B) {
-	benchConcurrent4(b, resourceBenchRelayHandler(b), "relay concurrent4")
 }
 
 // BenchmarkImpactResourceInvestigationLocalConcurrent4 is the

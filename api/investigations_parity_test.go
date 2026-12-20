@@ -311,7 +311,7 @@ func BenchmarkInvestigationsLocalVsRelay(b *testing.B) {
 				h.ServeHTTP(rec, authedRequest(http.MethodGet, rt.path))
 			}
 		})
-		b.Run(rt.name+"/relay", func(b *testing.B) {
+		b.Run(rt.name+"/off", func(b *testing.B) {
 			library := newInvestigationsParityMux(b, map[string]string{
 				"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ": "false",
 			})
@@ -324,8 +324,8 @@ func BenchmarkInvestigationsLocalVsRelay(b *testing.B) {
 			h := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, authedRequest(http.MethodGet, rt.path))
-			if rec.Code != http.StatusOK || hits.Load() != 1 {
-				b.Fatalf("warmup relay = %d core=%d, want 200/1", rec.Code, hits.Load())
+			if rec.Code != http.StatusServiceUnavailable || hits.Load() != 0 {
+				b.Fatalf("warmup off = %d core=%d, want 503/0", rec.Code, hits.Load())
 			}
 			b.ReportAllocs()
 			for range b.N {

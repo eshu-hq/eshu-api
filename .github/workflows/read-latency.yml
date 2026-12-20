@@ -1,8 +1,11 @@
 # eshu-api Leaf B read-latency gate (Refs eshu-hq/eshu#9669, part of
 # eshu-hq/eshu#6707).
 #
-# Owns the read-latency comparison the destination census assigns the
-# satellite: the terminated Native-now wave (D2), the terminated
+# Owns the absolute terminated-read budget (hermetic stub) the
+# destination census assigns the satellite (#830: post-P8 there is no
+# relay left, so each script gates its terminated legs on a per-leg
+# pinned absolute budget, with no relay comparison): the terminated
+# Native-now wave (D2), the terminated
 # admin/identity/recovery reads (D3), the terminated Native-next
 # reads (D4), the terminated D6 Status + SupplyChain reads, the
 # gap-04 terminated Compare POST, the D7
@@ -14,8 +17,8 @@
 # W4 Code search terminated reads, the W7-read terminated admin
 # sign-in-policy GET, the W7-writers terminated admin sign-in-policy
 # PATCH, the W3 IaC-6 terminated legs, and the dead-code 3 terminated legs
-# must not regress past 1.50x of the generic byte-relay on the
-# hermetic stub-core legs (scripts/measure-leafb-latency.sh,
+# must stay within their per-leg pinned absolute terminated-read
+# budgets on the hermetic stub-core legs (scripts/measure-leafb-latency.sh,
 # scripts/measure-d3-latency.sh, scripts/measure-d4-latency.sh,
 # scripts/measure-d6-latency.sh, scripts/measure-compare-latency.sh,
 # scripts/measure-d7-latency.sh,
@@ -112,7 +115,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Leaf B terminated-vs-relay latency
+      - name: Leaf B absolute terminated-read budget (hermetic stub)
         run: |
           bash scripts/measure-leafb-latency.sh 2>&1 | tee latency.log
           {
@@ -121,7 +124,7 @@ jobs:
             cat latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: D3 terminated-vs-relay latency
+      - name: D3 absolute terminated-read budget (hermetic stub)
         run: |
           bash scripts/measure-d3-latency.sh 2>&1 | tee d3-latency.log
           {
@@ -130,7 +133,7 @@ jobs:
             cat d3-latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: D4 terminated-vs-relay latency
+      - name: D4 absolute terminated-read budget (hermetic stub)
         run: |
           bash scripts/measure-d4-latency.sh 2>&1 | tee d4-latency.log
           {
@@ -139,7 +142,7 @@ jobs:
             cat d4-latency.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: D6 terminated-vs-relay latency
+      - name: D6 absolute terminated-read budget (hermetic stub)
         run: |
           bash scripts/measure-d6-latency.sh 2>&1 | tee d6-latency.log
           {

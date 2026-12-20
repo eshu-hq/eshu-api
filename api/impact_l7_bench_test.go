@@ -51,25 +51,3 @@ func BenchmarkImpactL7LocalRead(b *testing.B) {
 		})
 	}
 }
-
-// BenchmarkImpactL7RelayRead measures the flag-OFF forward
-// for the same routes: the baseline the local lane replaces.
-func BenchmarkImpactL7RelayRead(b *testing.B) {
-	for _, leg := range l7BenchLegs {
-		b.Run(leg.route, func(b *testing.B) {
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			mux := http.NewServeMux()
-			mux.Handle("/", core.handler())
-			upstream := newLingerServer(b, mux)
-			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-			if rec := quartetBenchPost(b, handler, leg.path, leg.body); rec.Code != http.StatusOK || core.hits != 1 {
-				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-			}
-			b.ReportAllocs()
-			for range b.N {
-				quartetBenchPost(b, handler, leg.path, leg.body)
-			}
-		})
-	}
-}

@@ -52,37 +52,6 @@ func BenchmarkAnswerQualityScoreLocalRead(b *testing.B) {
 	b.StopTimer()
 }
 
-// BenchmarkAnswerQualityScoreRelayRead measures flag-OFF core forward for
-// POST /api/v0/answer-quality/score over loopback to the identical pinned
-// coreserve.MountAnswerQualityScore mux: the paired baseline the local lane
-// replaces.
-func BenchmarkAnswerQualityScoreRelayRead(b *testing.B) {
-	library := answerQualityScoreMux(b)
-	upstream := newLingerServer(b, library)
-	b.Cleanup(upstream.Close)
-
-	handler := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneAnswerQualityScore, false).
-		Handler(DefaultV0Sunset)
-
-	payload := []byte(mustMarshalAnswerQuality(b, answerQualitySampleEvidenceMap()))
-	warmup := httptest.NewRecorder()
-	handler.ServeHTTP(warmup, answerQualityBenchReq(payload))
-	if warmup.Code != http.StatusOK {
-		b.Fatalf("warmup relay = %d, want 200; body=%q", warmup.Code, warmup.Body.String())
-	}
-
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, answerQualityBenchReq(payload))
-		if rec.Code != http.StatusOK {
-			b.Fatalf("relay status = %d, want 200", rec.Code)
-		}
-	}
-}
-
 func answerQualityBenchReq(payload []byte) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, answerQualityScoreTestPath, bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")

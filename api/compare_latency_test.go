@@ -53,6 +53,11 @@ func BenchmarkCompareTerminatedPOST(b *testing.B) {
 	handler := srv.Handler(DefaultV0Sunset)
 
 	b.Run("post", func(b *testing.B) {
+		warm := httptest.NewRecorder()
+		handler.ServeHTTP(warm, compareBenchPost())
+		if warm.Code != http.StatusServiceUnavailable {
+			b.Fatalf("warmup = %d, want %d", warm.Code, http.StatusServiceUnavailable)
+		}
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			post := compareBenchPost()

@@ -61,26 +61,3 @@ func BenchmarkRepositoriesL1LocalRead(b *testing.B) {
 		})
 	}
 }
-
-// BenchmarkRepositoriesL1RelayRead measures the flag-OFF
-// forward for the same routes through the same chain: the
-// baseline the local lane replaces.
-func BenchmarkRepositoriesL1RelayRead(b *testing.B) {
-	for _, leg := range repositoriesL1BenchLegs {
-		b.Run(leg.route, func(b *testing.B) {
-			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-			mux := http.NewServeMux()
-			mux.Handle("/", core.handler())
-			upstream := newLingerServer(b, mux)
-			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
-			if rec := repositoriesL1BenchGet(b, handler, leg.path); rec.Code != http.StatusOK || core.hits != 1 {
-				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
-			}
-			b.ReportAllocs()
-			for i := 0; i < b.N; i++ {
-				repositoriesL1BenchGet(b, handler, leg.path)
-			}
-		})
-	}
-}
