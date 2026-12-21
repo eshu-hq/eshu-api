@@ -85,13 +85,15 @@ dark-by-default behind `ESHU_API_ECOSYSTEM_COMPUTE` (census
     so `graphread/cypher_scan.go` never rejects
     `CALL db.index.fulltext.queryNodes`.
 
-## PostgreSQL census (`#235`, `#236` — 3 tables, 11 TEXT columns)
+## PostgreSQL census (`#235`, `#236` — 2 tables, 10 TEXT columns)
 
 Verified directly against `pin: storage/postgres/infra/inventory/reader.go`,
-`fence.go`, `backfill.go`, and `migrations/109_infra_resource_entities.sql`:
+`fence.go`, and `migrations/109_infra_resource_entities.sql`:
 
-- `ReadModelReady` (`fence.go:151-156`, `175`) executes
-  `SELECT EXISTS (SELECT 1 FROM infra_resource_entity_backfill_markers WHERE marker_name = $1) AND NOT EXISTS (SELECT 1 FROM infra_resource_entity_dirty_repos)`.
+- `ReadModelReady` (`fence.go`) executes
+  `SELECT NOT EXISTS (SELECT 1 FROM infra_resource_entity_dirty_repos)`.
+  The backfill-markers half retired in #12922 (migration 540); the
+  markers table is no longer read.
 - `CountBuckets` (`reader.go:76-102`) and `DimensionBuckets`
   (`reader.go:105-136`) read `infra_resource_entities` with
   `whereClause()` (`reader.go:160-201`; `repo_id` is test-only via
@@ -103,13 +105,12 @@ Verified directly against `pin: storage/postgres/infra/inventory/reader.go`,
 
 ### Grant manifest (`internal/infraread.Grants()`)
 
-`USAGE` on schema `public`, plus column-level `SELECT` on 11 columns across
-3 tables:
+`USAGE` on schema `public`, plus column-level `SELECT` on 10 columns across
+2 tables:
 
 | Relation | Kind | Cols | Columns |
 |---|---|---|---|
 | `public.infra_resource_entities` | table | 9 | `data_type, environment, kind, label, provider, resource_category, resource_service, resource_type, service_kind` |
-| `public.infra_resource_entity_backfill_markers` | table | 1 | `marker_name` |
 | `public.infra_resource_entity_dirty_repos` | table | 1 | `repo_id` |
 
 ## Neo4j Cypher census (read-only)

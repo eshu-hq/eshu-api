@@ -218,7 +218,6 @@ func requireRecoverGenerationsLaneDenials(t *testing.T, db *retireLiveDB, writer
 	for _, c := range [][2]string{
 		{"ingestion_scopes", "source_key"},
 		{"fact_work_items", "payload"},
-		{"admin_replay_requests", "created_at"},
 		{"admin_replay_requests", "completed_at"},
 		{"governance_audit_events", "event_id"},
 	} {

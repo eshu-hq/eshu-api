@@ -147,8 +147,6 @@ func (c iacFakeConn) QueryContext(ctx context.Context, query string, args []driv
 		return -1
 	}
 	switch {
-	case strings.Contains(query, "infra_resource_entity_backfill_markers"):
-		return &iacFakeRows{cols: []string{"exists"}, rows: [][]driver.Value{{d.ready}}}, nil
 	case strings.Contains(query, "infra_resource_entity_dirty_repos"):
 		// coreserve v0.9.25 readiness gate (migration 540 fence): readers
 		// are ready when no repository waits for a fence repair. The

@@ -155,11 +155,6 @@ func (infraParityPGConn) CheckNamedValue(*driver.NamedValue) error { return nil 
 
 func (infraParityPGConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	switch {
-	case strings.Contains(query, "infra_resource_entity_backfill_markers"):
-		return &infraParityRows{
-			cols: []string{"ready"},
-			rows: [][]driver.Value{{true}},
-		}, nil
 	case strings.Contains(query, "infra_resource_entity_dirty_repos"):
 		// coreserve v0.9.25 readiness gate (migration 540 fence): readers
 		// are ready when no repository waits for a fence repair. The

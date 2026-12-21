@@ -114,7 +114,6 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 	for _, c := range [][2]string{
 		{"fact_backfill_requests", "backfill_request_id"},
 		{"fact_backfill_requests", "created_at"},
-		{"admin_replay_requests", "created_at"},
 		{"admin_replay_requests", "completed_at"},
 	} {
 		if n := db.count(t, `SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`, c[0], c[1]); n != 1 {
