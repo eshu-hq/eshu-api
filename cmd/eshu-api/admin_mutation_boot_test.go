@@ -50,7 +50,7 @@ func replayOn(extra map[string]string) *recordingEnv {
 }
 
 // TestAdminMutationBootOffReadsOnlyFlags pins the dark default: with
-// every flag off the boot reads exactly the twelve flag variables, calls
+// every flag off the boot reads exactly the thirteen flag variables, calls
 // no wirer, and the unconfigured route fails closed with local 503.
 func TestAdminMutationBootOffReadsOnlyFlags(t *testing.T) {
 	t.Parallel()
@@ -75,7 +75,7 @@ func TestAdminMutationBootOffReadsOnlyFlags(t *testing.T) {
 	sort.Strings(got)
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("env reads = %v, want exactly the twelve flags %v", got, want)
+		t.Fatalf("env reads = %v, want exactly the thirteen flags %v", got, want)
 	}
 	if rec := bootMutationServe(srv); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 		t.Fatalf("OFF replay = %d %q, want local fail-closed 503", rec.Code, rec.Body.String())

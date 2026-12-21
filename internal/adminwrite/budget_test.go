@@ -10,13 +10,13 @@ import (
 )
 
 // TestDefaultAllOperationsTotal pins the worked example on the live
-// primary line: all 12 operations at the default is 24 x 2 + 692 + 60 =
-// 800 <= 1000.
+// primary line: all 13 operations at the default is 26 x 2 + 692 + 60 =
+// 804 <= 1000.
 func TestDefaultAllOperationsTotal(t *testing.T) {
 	perReplica := len(Operations()) * DefaultMaxConns
 	b := poolbudget.PrimaryLine(perReplica)
-	if got := b.Total(); got != 800 {
-		t.Fatalf("default-all total = %d, want 800", got)
+	if got := b.Total(); got != 804 {
+		t.Fatalf("default-all total = %d, want 804", got)
 	}
 	if err := b.Validate(); err != nil {
 		t.Fatalf("default-all must fit: %v", err)

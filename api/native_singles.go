@@ -68,4 +68,13 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	mux.Handle(scopeRetirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(scopeRetirementRoute, s.scopeRetirementWriteThrough))))
 	mux.Handle(scopeRetirementStatusRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, s.scopeRetirementWriteThrough))))
 	mux.Handle(scopeRetirementStatusRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, s.scopeRetirementWriteThrough))))
+	// Native dispatch, AdminNVDBaselineTripClose: the operator close
+	// route for an open NVD baseline trip latch registers explicitly
+	// with the AllScopes authorizer, ahead of the /api/ fallback,
+	// behind the AdminMutationNVDBaselineTripClose lane. The trailing
+	// slash stays on the native route for the same never-split reason;
+	// unconfigured lanes fail closed locally with 503
+	// backend_unavailable (zero outbound core HTTP relay).
+	mux.Handle(nvdBaselineTripCloseRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(nvdBaselineTripCloseRoute, s.nvdBaselineTripCloseWriteThrough))))
+	mux.Handle(nvdBaselineTripCloseRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(nvdBaselineTripCloseRoute, s.nvdBaselineTripCloseWriteThrough))))
 }

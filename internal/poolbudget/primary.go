@@ -19,10 +19,10 @@ package poolbudget
 // freshness, and entity reader pools) sizes against PrimaryLine, and
 // the boot validates their summed per-replica demand. At the sibling
 // defaults that sum is
-// 26 + 26 + 3 + 27*2 = 109
-// per replica (PrimaryDefaultDemand), counting all 12 adminwrite
-// operations plus the audit pool (12*2 + 2 = 26), fitting inside the
-// 124 share below with 15 connections per replica to spare (970 of
+// 26 + 28 + 3 + 27*2 = 111
+// per replica (PrimaryDefaultDemand), counting all 13 adminwrite
+// operations plus the audit pool (13*2 + 2 = 28), fitting inside the
+// 124 share below with 13 connections per replica to spare (974 of
 // 1000 server connections across 1 + 1 replicas).
 //
 // Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
@@ -132,9 +132,9 @@ const (
 // services reader, the cloud reader, the evidence reader, the infra
 // reader, the replatforming reader, the cicd reader, the freshness
 // reader, and the entity reader —
-// 26 + 26 + 3 + 27*2 = 109
+// 26 + 28 + 3 + 27*2 = 111
 // at their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults fits with 15 per replica to spare.
+// defaults fits with 13 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)
@@ -142,7 +142,7 @@ func PrimaryPerReplicaShare() int {
 
 // PrimaryDefaultDemand is the summed per-replica demand of the
 // thirty primary-line consumers at their defaults, in boot order:
-// authwrite 26, adminwrite 26 (all 12 operations at 2 + audit 2),
+// authwrite 26, adminwrite 28 (all 13 operations at 2 + audit 2),
 // delta-union reader 3, then 2 each for
 // the collector-failure reader, supply-chain reader, supply-chain
 // suppression writer, code-flow reader, code-content reader, status
@@ -162,7 +162,7 @@ func PrimaryPerReplicaShare() int {
 // defaults live in the consumer packages (which import this one), so
 // this is the census record, pinned by test, not a live sum.
 func PrimaryDefaultDemand() int {
-	return 26 + 26 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
+	return 26 + 28 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
 		ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns +
 		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns +
 		ServicesReadConns + CloudReadDefaultMaxConns +

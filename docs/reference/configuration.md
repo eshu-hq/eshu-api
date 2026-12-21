@@ -211,6 +211,8 @@ For a walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_SCOPE_RETIREMENTS_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `scope_retirements` lane (`eshu-hq/eshu-api#878`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's 17-row manifest for the operation plus the schema probe rows, on PostgreSQL 18 or newer (the wirer refuses older servers). Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_SCOPE_RETIREMENTS_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
+| `ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `nvd_baseline_trip_close` lane (core `eshu#11135`/`#13131`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's 3-row / 19-unit manifest for `vulnerability_nvd_baseline_trip_latches` plus the schema probe rows (zero `INSERT` or `DELETE` grants). Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_AUDIT_DSN` (env, secret) | Only with a mutation lane on | empty | Governance audit role DSN for the admin mutation lanes. Read only when a lane with a handler is on. A separate login from every writer role, holding only core's audit append manifest plus the schema probe rows. Unset leaves the lane on the local 503 (except the `refinalize` lane, which mounts with no audit appender) |
 | `ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS` (env) | No | `2` | Per-replica audit pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Go duration. After the first SIGTERM or SIGINT, `/readyz` answers `503` with reason `draining` and the process keeps serving every request for this long before it closes the listener, while the endpoint removal propagates. `0s` is allowed (use it when the chart sleeps in a native `preStop`). Ceiling `60s`; above the ceiling, negative, or unparsable refuses the boot and names the variable. Every SIGTERM or SIGINT waits this long, even with no request in flight |
@@ -349,13 +351,14 @@ no master flag, and one operation's flag never moves another route.
 | `reindex` | `POST /api/v0/admin/reindex` | `ESHU_API_ADMIN_MUTATION_REINDEX_COMPUTE` |
 | `repository_retirements` | `POST /api/v0/admin/repository-retirements` | `ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE` |
 | `scope_retirements` | `POST /api/v0/admin/scope-retirements` (plus `GET /api/v0/admin/scope-retirements/{id}`) | `ESHU_API_ADMIN_MUTATION_SCOPE_RETIREMENTS_COMPUTE` |
+| `nvd_baseline_trip_close` | `POST /api/v0/admin/nvd-baseline-trip/close` | `ESHU_API_ADMIN_MUTATION_NVD_BASELINE_TRIP_CLOSE_COMPUTE` |
 
 The slash twin and the `/api/v1` alias of each route follow the same
 flag. The shared-key gate does not change: with the flag on or off,
 only the shared key passes, and every other caller gets the same local
 `401` as today.
 
-- **Off (the default):** the boot reads only these twelve variables. The
+- **Off (the default):** the boot reads only these thirteen variables. The
   route fails closed locally (`503 backend_unavailable`, `reason:
   "unconfigured"`, no `Retry-After`).
 - **On and configured:** the operation handler runs in this process with
@@ -610,6 +613,23 @@ idempotency record: a confirmed request marks and fences tombstones
 in Postgres for the reducer lease runner to retract asynchronously,
 and the GET reads the ledger status for one retirement id. No graph
 handle opens on this lane.
+
+### `nvd_baseline_trip_close` lane
+
+With `ESHU_API_ADMIN_MUTATION_NVD_BASELINE_TRIP_CLOSE_COMPUTE` on, `POST
+/api/v0/admin/nvd-baseline-trip/close` runs core's own handler
+(`MountAdminNVDBaselineTripClose`, behind core's shared-principal guard)
+in this process over the writer pool
+(`ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_DSN`, pool label
+`admin_mutation_nvd_baseline_trip_close`), the shared audit pool, and a
+passing boot schema probe of both roles against core's 3-row / 19-unit
+manifest (zero `INSERT` or `DELETE` grants, no `admin_replay_requests`,
+and no graph handle); anything missing answers the local `503`. The body
+carries `baseline_run_id`, `reason`, and `actor` (unknown fields
+rejected); closing an eligible open latch answers `200` (`closed`), an
+ineligible open latch before six quiet hours answers `422` (`refused`),
+a shut or absent latch answers `200` (`nothing_to_close`), and a
+concurrent revision CAS change answers `409`.
 
 ### `backfill` lane
 

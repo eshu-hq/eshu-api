@@ -16,7 +16,7 @@
 //
 // # Per-operation login
 //
-// Each of the twelve operations (operation.go) has its own DSN and pool
+// Each of the thirteen operations (operation.go) has its own DSN and pool
 // ceiling, read from ESHU_API_ADMIN_WRITE_<NAME>_DSN and
 // ESHU_API_ADMIN_WRITE_<NAME>_MAX_CONNS. Two operations that resolve to the
 // same login identity (parsed user plus the role runtime parameter) are

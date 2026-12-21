@@ -341,14 +341,14 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 			t.Fatalf("api op %s has no adminwrite pool family", op)
 		}
 	}
-	// Pinned go/coreserve v0.9.24 (eshu-hq/eshu-api#878) lists the same
-	// twelve operations in the same order as the host and the writer
-	// families: the 11th row is repository_retirements, wired by
-	// eshu-hq/eshu-api#333, and the 12th is scope_retirements, wired by
-	// eshu-hq/eshu-api#878, not here.
+	// Pinned go/coreserve v0.9.26 (core eshu#11135/#13131) lists the same
+	// thirteen operations in the same order as the host and the writer
+	// families: the 11th row is repository_retirements (#333), the 12th is
+	// scope_retirements (#878), and the 13th is nvd_baseline_trip_close
+	// (#11135).
 	registry := coreserve.AdminMutationOperations()
-	if len(registry) != 12 {
-		t.Fatalf("coreserve registry has %d rows, want 12 (v0.9.24)", len(registry))
+	if len(registry) != 13 {
+		t.Fatalf("coreserve registry has %d rows, want 13 (v0.9.26)", len(registry))
 	}
 	hostOps := api.AdminMutationOps()
 	writerOps := adminwrite.Operations()

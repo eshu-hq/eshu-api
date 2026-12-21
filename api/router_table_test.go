@@ -83,6 +83,7 @@ var routeTableInlineLiterals = []string{
 	retirementRoute,
 	scopeRetirementRoute,
 	scopeRetirementStatusRoute,
+	nvdBaselineTripCloseRoute,
 	terminalFailureRoute,
 	retireUnclaimedRoute,
 	setupStateRoute,

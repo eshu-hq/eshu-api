@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // TestWave3SecurityAndSSMRoutesMountedInV0920 proves the pinned v0.9.20
@@ -84,6 +86,34 @@ func TestEcosystemDependencyGraphRouteMountedInV0920(t *testing.T) {
 	mux.ServeHTTP(badRec, badReq)
 	if badRec.Code != http.StatusBadRequest {
 		t.Fatalf("GET ecosystem/dependency-graph?verbs=NOT_A_VERB = %d %s, want 400", badRec.Code, badRec.Body.String())
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("outbound HTTP calls = %d, want 0", got)
+	}
+}
+
+// TestNVDBaselineTripCloseMountedInV0926 proves the pinned v0.9.26
+// coreserve package exports AdminMutationNVDBaselineTripClose as the
+// thirteenth admin mutation operation and mounts
+// POST /api/v0/admin/nvd-baseline-trip/close with zero outbound HTTP calls.
+func TestNVDBaselineTripCloseMountedInV0926(t *testing.T) {
+	var hits atomic.Int64
+	installHTTPGuard(t, &hits)
+
+	ops := coreserve.AdminMutationOperations()
+	if len(ops) != 13 || ops[12].ID != coreserve.AdminMutationNVDBaselineTripClose {
+		t.Fatalf("AdminMutationOperations = %d entries (last %v), want 13 ending in %q",
+			len(ops), ops[len(ops)-1].ID, coreserve.AdminMutationNVDBaselineTripClose)
+	}
+	mux := http.NewServeMux()
+	if err := coreserve.MountAdminNVDBaselineTripClose(mux, coreserve.AdminMutationDeps{}); err != nil {
+		t.Fatalf("MountAdminNVDBaselineTripClose: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/nvd-baseline-trip/close", strings.NewReader(`{}`))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code == http.StatusNotFound {
+		t.Fatalf("POST /api/v0/admin/nvd-baseline-trip/close = 404, want mounted v0.9.26 handler (body %s)", rec.Body.String())
 	}
 	if got := hits.Load(); got != 0 {
 		t.Fatalf("outbound HTTP calls = %d, want 0", got)
