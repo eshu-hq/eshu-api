@@ -105,7 +105,7 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 	t.Helper()
 	// The writer holds no SELECT on fact_backfill_requests (INSERT-only),
 	// so the positive control reads its granted ledger SELECT columns.
-	if got := db.sqlStateAs(t, writer, `SELECT idempotency_key, replayed_count, request_fingerprint, status, work_item_ids FROM admin_replay_requests LIMIT 1`); got != "" {
+	if got := db.sqlStateAs(t, writer, `SELECT idempotency_key, created_at, replayed_count, request_fingerprint, status, work_item_ids FROM admin_replay_requests LIMIT 1`); got != "" {
 		t.Fatalf("positive control: writer reading granted columns = SQLSTATE %q", got)
 	}
 	// Each SELECT below names a real column the manifest does not grant on
@@ -114,7 +114,6 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 	for _, c := range [][2]string{
 		{"fact_backfill_requests", "backfill_request_id"},
 		{"fact_backfill_requests", "created_at"},
-		{"admin_replay_requests", "created_at"},
 		{"admin_replay_requests", "completed_at"},
 	} {
 		if n := db.count(t, `SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`, c[0], c[1]); n != 1 {
@@ -126,7 +125,6 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 		`SELECT created_at FROM fact_backfill_requests`,
 		`UPDATE fact_backfill_requests SET operator_note = 'denied'`,
 		`DELETE FROM fact_backfill_requests`,
-		`SELECT created_at FROM admin_replay_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`DELETE FROM admin_replay_requests`,
 		`SELECT scope_id FROM ingestion_scopes`,

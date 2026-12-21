@@ -113,6 +113,9 @@ func requireReopenLaneDenials(t *testing.T, db *retireLiveDB, writer, audit live
 	if got := db.sqlStateAs(t, writer, `SELECT scope_id, source_key, active_generation_id FROM ingestion_scopes LIMIT 1`); got != "" {
 		t.Fatalf("positive control: writer reading granted columns = SQLSTATE %q", got)
 	}
+	if got := db.sqlStateAs(t, writer, `SELECT idempotency_key, created_at FROM admin_replay_requests LIMIT 1`); got != "" {
+		t.Fatalf("positive control: writer reading admin_replay_requests.created_at (#13087) = SQLSTATE %q", got)
+	}
 	if got := db.sqlStateAs(t, writer, `UPDATE ingestion_scopes SET ingested_at = '2000-01-01' WHERE scope_id = 'x'`); got != "" {
 		t.Fatalf("residual: writer UPDATE(ingested_at) = SQLSTATE %q, want allowed (the fence's one UPDATE column)", got)
 	}
@@ -124,7 +127,6 @@ func requireReopenLaneDenials(t *testing.T, db *retireLiveDB, writer, audit live
 		{"scope_generations", "payload"},
 		{"shared_projection_acceptance", "generation_id"},
 		{"shared_projection_acceptance", "accepted_at"},
-		{"admin_replay_requests", "created_at"},
 		{"admin_replay_requests", "completed_at"},
 	} {
 		if n := db.count(t, `SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`, c[0], c[1]); n != 1 {
@@ -136,7 +138,6 @@ func requireReopenLaneDenials(t *testing.T, db *retireLiveDB, writer, audit live
 		`SELECT payload FROM scope_generations`,
 		`SELECT generation_id FROM shared_projection_acceptance`,
 		`SELECT accepted_at FROM shared_projection_acceptance`,
-		`SELECT created_at FROM admin_replay_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`UPDATE ingestion_scopes SET active_generation_id = NULL`,
 		`UPDATE ingestion_scopes SET ingested_at = ingested_at`,

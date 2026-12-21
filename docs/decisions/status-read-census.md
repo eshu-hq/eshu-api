@@ -251,11 +251,11 @@ headline shapes:
   `actor_id_hash` (the ack-cover predicate reads kind, instance,
   scope, failure_at, failure_class, acknowledged_at only) — the
   failureread line holds.
-- Marker/EXISTS tables (`cross_scope_completion_upgrade_markers`,
-  `infra_resource_entity_backfill_markers`) grant their
-  `marker_name` key column: under column grants an EXISTS still
-  needs SELECT on at least one column (settled on PG18 by the
-  supply-chain sweep).
+- Marker/EXISTS tables (`cross_scope_completion_upgrade_markers`)
+  grant their `marker_name` key column: under column grants an
+  EXISTS still needs SELECT on at least one column (settled on
+  PG18 by the supply-chain sweep). The infra backfill-markers
+  marker retired with the fence gate in #12922 (migration 540).
 - The dest boot probe needs only schema USAGE (its presence reads
   ride `pg_catalog`); the fixture additionally grants
   `AdminMutationSchemaProbeGrants` as future-proofing, exactly as

@@ -113,12 +113,13 @@ INSERT INTO public.supply_chain_impact_finding_supports_backfill (marker_name, c
 VALUES ('live_proof_marker', 1, now());
 `
 
-// liveSupportsReadySQL is the readiness predicate of
-// storagepostgres.SupplyChainImpactSupportsReady
-// (supply_chain_impact_supports_backfill.go, pinned in grants_pin_test.go)
-// with the marker name and contract version bound to the seeded row.
-// PostureEnricher.loadCVEImpactSummary runs it on this pool before every CVE
-// impact posture read, so the reader role must be able to run it.
+// liveSupportsReadySQL is the retired readiness predicate of
+// storagepostgres.SupplyChainImpactSupportsReady (retired in #12921:
+// supports are unconditionally ready) with the marker name and
+// contract version bound to the seeded row. The marker and dirty
+// grants left the role with it, so the live proof asserts the
+// predicate now fails closed with SQLSTATE 42501 instead of
+// serving.
 const liveSupportsReadySQL = `
 SELECT EXISTS (
         SELECT 1 FROM supply_chain_impact_finding_supports_backfill

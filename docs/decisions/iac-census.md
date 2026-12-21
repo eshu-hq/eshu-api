@@ -123,7 +123,7 @@ filter, order, expression) is listed.
 
 | Statement (source) | Route | Table: columns |
 |---|---|---|
-| `readModelReadySQL` (`storage/postgres/infra/inventory/fence.go`) | resources | `infra_resource_entity_backfill_markers`: marker_name. `infra_resource_entity_dirty_repos`: no named column (`SELECT 1`) |
+| `readModelReadySQL` (`storage/postgres/infra/inventory/fence.go`) | resources | `infra_resource_entity_dirty_repos`: no named column (`SELECT NOT EXISTS (SELECT 1 ...)`; the backfill-markers half retired in #12922, migration 540) |
 | `iacSearchSQL` (`.../infra/inventory/list.go`) | resources, read model ready | `infra_resource_entities`: entity_id, entity_name, generation_id, label, relative_path, resource_type, data_type, provider, repo_id |
 | `iacSummarySQL` (same file) | resources facets, ready | `infra_resource_entities`: entity_id, entity_name, label, repo_id, resource_type, data_type, provider |
 | `inventorySearchSQL`, `inventorySummarySQL` over `currentInventoryCTE` (`query/iac/inventory_postgres.go`) | resources, not ready | `scope_generations`: scope_id, generation_id, status, ingested_at. `fact_records`: scope_id, generation_id, fact_kind, is_tombstone, payload, fact_id |
@@ -132,7 +132,7 @@ filter, order, expression) is listed.
 | `ListPathsStatement`, `GetFileBodiesStatement` (`content/artifacts/statements.go`, `query/content_reader_language.go`) | dead fallback | `content_files`: content, relative_path, repo_id (ONLY these 3 columns — never `artifact_type`, `commit_sha`, `content_hash`, `content_lower`, `language`, or `line_count`) |
 | `ListRepositories`, `MatchRepositories` (`query/content_reader_repository_catalog.go`) | dead | `ingestion_scopes`: payload, scope_id, scope_kind |
 
-### `grants_iac.go` union (SELECT only — 43 columns across 8 tables)
+### `grants_iac.go` union (SELECT only — 42 columns across 7 tables)
 
 | Table | Columns |
 |---|---|
@@ -140,7 +140,6 @@ filter, order, expression) is listed.
 | `fact_records` | fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system |
 | `iac_reachability_rows` | artifact_name, artifact_path, confidence, evidence, family, finding, generation_id, limitations, observed_at, reachability, repo_id, scope_id, updated_at |
 | `infra_resource_entities` | data_type, entity_id, entity_name, generation_id, label, provider, relative_path, repo_id, resource_type |
-| `infra_resource_entity_backfill_markers` | marker_name |
 | `infra_resource_entity_dirty_repos` | repo_id |
 | `ingestion_scopes` | active_generation_id, payload, scope_id, scope_kind |
 | `scope_generations` | generation_id, ingested_at, scope_id, status |

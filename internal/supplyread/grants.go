@@ -64,17 +64,11 @@ import (
 //     fact_id, payload, scope_id, generation_id, joining the probe
 //     on repository_id): fact_id, generation_id, payload,
 //     repository_id, scope_id.
-//   - supply_chain_impact_finding_supports_backfill (the readiness
-//     predicate SupplyChainImpactSupportsReady, supplyChainImpact-
-//     SupportsReadySQL in supply_chain_impact_supports_backfill.go:
-//     marker_name = $1, completed_at IS NOT NULL, contract_version
-//     = $2 and contract_version > $2): completed_at,
-//     contract_version, marker_name.
-//   - supply_chain_impact_finding_supports_dirty (the same readiness
-//     predicate's NOT EXISTS (SELECT 1 FROM ..._dirty), which names
-//     no column: under column grants the EXISTS still needs SELECT
-//     on at least one column — settled empirically on PG18 (denied
-//     with none, served with the primary key alone)): scope_id.
+//   - The supports readiness predicate retired in #12921 (supports are
+//     unconditionally ready, migration 545 dropped the dirty table):
+//     supply_chain_impact_finding_supports_backfill and
+//     supply_chain_impact_finding_supports_dirty left the grant set,
+//     and the backfill census file left grants_pin_test.go with them.
 //
 // Through L-ADV, supply_chain_impact_canonical_winners was never
 // granted: the evidence leg reads the per-support table and no
@@ -424,14 +418,6 @@ var baseGrants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem", "fact_id", "finding_id", "generation_id", "has_payload_finding_id", "image_ref", "impact_status", "key_presence", "known_exploited", "match_reason", "observed_version", "owner_scope_id", "package_id", "payload", "priority_bucket", "priority_score", "repository_id", "scope_id", "severity_bucket", "source_confidence", "stable_fact_key", "subject_digest", "suppression_state"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_backfill", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"completed_at", "contract_version", "marker_name"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_dirty", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_winners_materialization", Privilege: coreserve.AdminMutationPrivilegeSelect,

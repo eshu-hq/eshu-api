@@ -48,7 +48,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/container_image_identity_scope.go":                                              "6382875ea603088fccc51b9f46657d97a6b3ba4b7efbe3f2603c163bf702b2c1",
 	"internal/query/supply/chain/store_container_image.go":                                                       "6751cf4081f3fb2a67a0b1dcab1de0203ca62cdf5ba02b4c929b90d72f8fe4e2",
 	"internal/query/serve_router.go":                                                                             "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
-	"internal/query/serve_adapters_data.go":                                                                      "31151731c6fae5dd2aa3e2c58a33955f5833b45f1fc3d9692c9e7036d18feca6",
+	"internal/query/serve_adapters_data.go":                                                                      "6e421a79541863fad27e1eb780ad489354a88641b580a920816ab812acf9eaca",
 	"internal/query/incident_alias.go":                                                                           "56b1bb587cd29f40bbf38211497daa3e035778cccb66ca17d9c88882a30df923",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                                              "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                                             "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -95,8 +95,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
-	pinnedCoreserveVersion = "v0.9.24"
+	pinnedParentVersion    = "v0.0.0-20261221152705-cd94a04f39a6"
+	pinnedCoreserveVersion = "v0.9.25"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

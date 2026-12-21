@@ -68,24 +68,28 @@ func TestSupplyChainGateGetenvNilSource(t *testing.T) {
 }
 
 // TestApplySupplyChainComputeWinnersReadPosture pins the #12313
-// winners read posture under go/coreserve v0.9.20 (since v0.9.9): both explicit
+// winners read posture under go/coreserve v0.9.25 (since v0.9.9): both explicit
 // ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true and unset (default-ON)
-// forward into the library mux and take the winners/supports read path
-// (failing closed on emptyRowsDB because the supports readiness row is
-// absent), whereas explicit "false" selects legacy mode where the
-// supports readiness gate is bypassed.
+// forward into the library mux and take the winners read path, whereas
+// explicit "false" selects legacy mode. Supports are unconditionally ready
+// since #12921, so the supports readiness gate no longer fails first: on
+// the column-less emptyRowsDB the inventory leg fails closed on the absent
+// winners watermark (503 winners-not-fresh) and the findings leg fails
+// closed scanning the winners store read (500 read-failed), both proving
+// the winners path is taken instead of legacy.
 func TestApplySupplyChainComputeWinnersReadPosture(t *testing.T) {
 	t.Parallel()
 
 	for name, winners := range map[string]struct {
-		env      string
-		wantCode int
-		wantInv  string
-		wantFind string
+		env         string
+		wantInvCode int
+		wantInv     string
+		wantFind    int
+		wantFindMsg string
 	}{
-		"explicit true":  {"true", http.StatusServiceUnavailable, "supports read model is not ready", "supports read model is not ready"},
-		"unset default":  {"", http.StatusServiceUnavailable, "supports read model is not ready", "supports read model is not ready"},
-		"explicit false": {"false", http.StatusOK, `"group_by":"severity"`, `"findings":[]`},
+		"explicit true":  {"true", http.StatusServiceUnavailable, "winners read model is not fresh", http.StatusInternalServerError, "supply-chain impact findings read failed"},
+		"unset default":  {"", http.StatusServiceUnavailable, "winners read model is not fresh", http.StatusInternalServerError, "supply-chain impact findings read failed"},
+		"explicit false": {"false", http.StatusOK, `"group_by":"severity"`, http.StatusOK, `"findings":[]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -103,12 +107,12 @@ func TestApplySupplyChainComputeWinnersReadPosture(t *testing.T) {
 				t.Fatalf("applySupplyChainCompute: err = %v, want nil", err)
 			}
 			inv := bootServeSupply(srv, "key", "/api/v0/supply-chain/impact/inventory?group_by=severity")
-			if inv.Code != winners.wantCode || !strings.Contains(inv.Body.String(), winners.wantInv) {
-				t.Errorf("impact/inventory status = %d %q, want %d containing %q", inv.Code, inv.Body.String(), winners.wantCode, winners.wantInv)
+			if inv.Code != winners.wantInvCode || !strings.Contains(inv.Body.String(), winners.wantInv) {
+				t.Errorf("impact/inventory status = %d %q, want %d containing %q", inv.Code, inv.Body.String(), winners.wantInvCode, winners.wantInv)
 			}
 			findings := bootServeSupply(srv, "key", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001")
-			if findings.Code != winners.wantCode || !strings.Contains(findings.Body.String(), winners.wantFind) {
-				t.Errorf("impact/findings status = %d %q, want %d containing %q", findings.Code, findings.Body.String(), winners.wantCode, winners.wantFind)
+			if findings.Code != winners.wantFind || !strings.Contains(findings.Body.String(), winners.wantFindMsg) {
+				t.Errorf("impact/findings status = %d %q, want %d containing %q", findings.Code, findings.Body.String(), winners.wantFind, winners.wantFindMsg)
 			}
 		})
 	}

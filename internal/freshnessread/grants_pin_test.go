@@ -17,12 +17,12 @@ import (
 // the whole internal/query/freshness package) plus all 9 migrations that
 // the Grants census and Option A ledger-parity freshness route dispatch
 // rest on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261220140249-2d6bff996b37 (coreserve v0.9.24). Any edit to a
+// v0.0.0-20261221152705-cd94a04f39a6 (coreserve v0.9.25). Any edit to a
 // pinned file, any file added to internal/query/freshness/, or any module
 // bump fails this test until the census is retaken.
 var pinnedCensusSources = map[string]string{
 	"internal/query/serve_router.go":                                                                "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
-	"internal/query/serve_adapters_data.go":                                                         "31151731c6fae5dd2aa3e2c58a33955f5833b45f1fc3d9692c9e7036d18feca6",
+	"internal/query/serve_adapters_data.go":                                                         "6e421a79541863fad27e1eb780ad489354a88641b580a920816ab812acf9eaca",
 	"internal/query/handler.go":                                                                     "b91e6728acf1d87d80d232ad9dbbad34ec41925b7f99a4e8554a811cc2426890",
 	"internal/query/freshness/capabilities.go":                                                      "b7b24454b185e11adcf82e53a5be03fdffa1ce91e7b0d0289f36c55cf2b860b7",
 	"internal/query/freshness/causality.go":                                                         "5b5c711c930fcfa43d2ba11d7c31ecc038fb23befbd6d81e6ee0b8cf38f4fd79",
@@ -33,7 +33,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/freshness/handler_tracing.go":                                                   "b958c6274455625c4e6ad28f86c6136e5d524c10835f981c1318adf6d9ec9416",
 	"internal/query/freshness/read_admission.go":                                                    "1f8afff875be6d107b2ff8c64e26de3ba4843bccc08ab525c061a95d07847f79",
 	"internal/query/freshness/service_changed_since.go":                                             "eabb6fafcfddd50a94ba71cb535bc75569fd8e74da4ee7e4911fd4074df3242e",
-	"internal/storage/postgres/status.go":                                                           "e97dbc397a4b822c5f258170f7358af4785547164f0959c9344c7d7a4652c08b",
+	"internal/storage/postgres/status.go":                                                           "09b3f7bffe8626532fa900774251f6c78535d13fbe45cf83e75740109ee84ef2",
 	"internal/storage/postgres/changed_since.go":                                                    "dc17685cfde73e1f971ef4f9927e2a560aabb5d0c255fd0eae83526b6161c3da",
 	"internal/storage/postgres/changed_since_sql.go":                                                "41cdfd11644f63b1c528c9490f7bf3d550294ff7eb1501858b14e3dfac61abd4",
 	"internal/storage/postgres/changed_since_ledger_read.go":                                        "0423c675c871575388961d36bbdfa9892fc6569f573f52e690b240959320f008",
@@ -83,8 +83,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
-	pinnedCoreserveVersion = "v0.9.24"
+	pinnedParentVersion    = "v0.0.0-20261221152705-cd94a04f39a6"
+	pinnedCoreserveVersion = "v0.9.25"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

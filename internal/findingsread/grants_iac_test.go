@@ -12,7 +12,8 @@ import (
 
 // iacWant is the census rendering of the IaC family including
 // POST /api/v0/iac/dead (#410, docs/decisions/iac-census.md): USAGE on
-// public plus the column-level SELECT rows across 8 tables (43 columns)
+// public plus the column-level SELECT rows across 11 tables (83 columns;
+// the backfill-markers readiness row retired in #12922, migration 540)
 // read by resources, unmanaged, management-status, explain,
 // import-plan, and dead (iac_reachability_rows, bounded content_files
 // {content, relative_path, repo_id} via ListRepoFilePaths/GetFileBodies,
@@ -26,7 +27,6 @@ var iacWant = []string{
 	`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "status") ON TABLE "public"."relationship_generations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("details", "generation_id", "relationship_type", "resolved_id", "source_repo_id", "target_repo_id") ON TABLE "public"."resolved_relationships" TO "eshu_api_findings_read"`,
-	`GRANT SELECT ("marker_name") ON TABLE "public"."infra_resource_entity_backfill_markers" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("repo_id") ON TABLE "public"."infra_resource_entity_dirty_repos" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "line_number", "module_name", "normalized_source", "raw_version", "relative_path", "repo_id", "scope_id", "source", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch") ON TABLE "public"."terraform_module_declarations" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("constraints", "generation_id", "hash_count", "line_number", "provider_alias", "provider_name", "provider_source", "raw_version", "relative_path", "repo_id", "scope_id", "source_kind", "spec_kind", "updated_at", "version_major", "version_minor", "version_patch") ON TABLE "public"."terraform_provider_declarations" TO "eshu_api_findings_read"`,
@@ -78,8 +78,8 @@ func TestIaCGrantsRenderTheCensus(t *testing.T) {
 			t.Errorf("grant %+v: unknown kind %q", g, g.Kind)
 		}
 	}
-	if tableCount != 12 || colCount != 84 {
-		t.Errorf("IaCGrants counts = %d tables / %d columns, want 12 / 84", tableCount, colCount)
+	if tableCount != 11 || colCount != 83 {
+		t.Errorf("IaCGrants counts = %d tables / %d columns, want 11 / 83", tableCount, colCount)
 	}
 	for _, g := range Grants() {
 		if g.Kind == coreserve.AdminMutationObjectTable && g.Table == "content_files" {

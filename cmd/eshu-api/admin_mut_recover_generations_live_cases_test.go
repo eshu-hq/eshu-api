@@ -215,10 +215,12 @@ func requireRecoverGenerationsLaneDenials(t *testing.T, db *retireLiveDB, writer
 	if got := db.sqlStateAs(t, writer, `SELECT scope_id, active_generation_id, status FROM ingestion_scopes LIMIT 1`); got != "" {
 		t.Fatalf("positive control: writer reading granted columns = SQLSTATE %q", got)
 	}
+	if got := db.sqlStateAs(t, writer, `SELECT idempotency_key, created_at FROM admin_replay_requests LIMIT 1`); got != "" {
+		t.Fatalf("positive control: writer reading admin_replay_requests.created_at (#13087) = SQLSTATE %q", got)
+	}
 	for _, c := range [][2]string{
 		{"ingestion_scopes", "source_key"},
 		{"fact_work_items", "payload"},
-		{"admin_replay_requests", "created_at"},
 		{"admin_replay_requests", "completed_at"},
 		{"governance_audit_events", "event_id"},
 	} {
@@ -233,7 +235,6 @@ func requireRecoverGenerationsLaneDenials(t *testing.T, db *retireLiveDB, writer
 		`SELECT payload FROM fact_work_items LIMIT 1`,
 		`DELETE FROM shared_projection_intents`,
 		`UPDATE shared_projection_intents SET payload = '{}'::jsonb`,
-		`SELECT created_at FROM admin_replay_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,

@@ -18,8 +18,8 @@ import (
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	t.Parallel()
 	got := Grants()
-	if len(got) != 26 {
-		t.Fatalf("Grants len = %d, want 26 (1 schema + 25 relations)", len(got))
+	if len(got) != 24 {
+		t.Fatalf("Grants len = %d, want 24 (1 schema + 23 relations)", len(got))
 	}
 	seenTables := map[string]bool{}
 	totalCols := 0
@@ -69,17 +69,17 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	// (8), supply_chain_impact_finding_supports (12),
 	// scanner_image_result_fact_classifications (3), and
 	// scanner_image_result_fact_associations (1) read by the service-story
-	// supply-chain posture enrichment (#12259), plus the 4 columns across
+	// supply-chain posture enrichment (#12259); the 4 columns across
 	// supply_chain_impact_finding_supports_backfill (3) and
-	// supply_chain_impact_finding_supports_dirty (1) read by its CVE impact
-	// readiness predicate (SupplyChainImpactSupportsReady), plus the 10
+	// supply_chain_impact_finding_supports_dirty (1) left with the retired
+	// supports readiness predicate (#12921, migration 545); plus the 10
 	// columns coreserve v0.9.24 adds to the same posture legs:
 	// known_exploited on supply_chain_impact_finding_supports (migration
 	// 537, eshu#13063), provider on security_scanning_alerts_current, and
 	// security_scanning_alert_coverage_current (8) for the bounded-coverage
 	// posture read (migration 534, eshu#13052).
-	if totalCols != 269 {
-		t.Errorf("total column grants = %d, want 269", totalCols)
+	if totalCols != 265 {
+		t.Errorf("total column grants = %d, want 265", totalCols)
 	}
 	wantTables := []string{
 		"container_image_identity_current_supports",
@@ -104,8 +104,6 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		"security_scanning_alert_coverage_current",
 		"security_scanning_alerts_current",
 		"supply_chain_impact_finding_supports",
-		"supply_chain_impact_finding_supports_backfill",
-		"supply_chain_impact_finding_supports_dirty",
 		"workflow_work_items",
 	}
 	if len(seenTables) != len(wantTables) {

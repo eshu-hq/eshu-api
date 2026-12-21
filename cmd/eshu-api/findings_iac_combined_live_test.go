@@ -122,7 +122,6 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			`SELECT content, relative_path, repo_id FROM content_files`,
 			`SELECT artifact_name, artifact_path, confidence, evidence, family, finding, generation_id, limitations, observed_at, reachability, repo_id, scope_id, updated_at FROM iac_reachability_rows`,
 			`SELECT data_type, entity_id, entity_name, generation_id, label, provider, relative_path, repo_id, resource_type FROM infra_resource_entities`,
-			`SELECT marker_name FROM infra_resource_entity_backfill_markers`,
 			`SELECT 1 FROM infra_resource_entity_dirty_repos`,
 			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system FROM fact_records`,
 			`SELECT generation_id, ingested_at, scope_id, status FROM scope_generations`,
@@ -136,6 +135,7 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 		denied := []string{
 			`SELECT environment FROM infra_resource_entities`,
 			`SELECT scope_id FROM infra_resource_entities`,
+			`SELECT marker_name FROM infra_resource_entity_backfill_markers`,
 			`SELECT completed_at FROM infra_resource_entity_backfill_markers`,
 			`SELECT marked_at FROM infra_resource_entity_dirty_repos`,
 			`SELECT cursor FROM infra_resource_entity_reconcile_cursor`,

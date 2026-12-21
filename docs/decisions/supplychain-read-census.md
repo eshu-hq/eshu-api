@@ -205,8 +205,6 @@ through `coreserve.AdminMutationGrant.Statement` to the role:
 | `advisory_catalog_rollup_packages` | SELECT | advisory_key, token_lower |
 | `advisory_catalog_rollup_state` | SELECT | backfill_complete, contract_version, singleton |
 | `supply_chain_impact_finding_supports` | SELECT | fact_id, generation_id, payload, repository_id, scope_id |
-| `supply_chain_impact_finding_supports_backfill` | SELECT | completed_at, contract_version, marker_name |
-| `supply_chain_impact_finding_supports_dirty` | SELECT | scope_id |
 | `eshu_schema_migrations` | SELECT | checksum_sha256, path, variant (the schema probe's own rows, `coreserve.AdminMutationSchemaProbeGrants`; future-proofing only — nothing on this lane reads it) |
 
 coreserve v0.6.2 exports no advisory grants/probe surface: the

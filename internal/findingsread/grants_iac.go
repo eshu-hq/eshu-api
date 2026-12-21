@@ -19,11 +19,11 @@ import (
 // join, filter, order, expression):
 //
 //   - readModelReadySQL (storage/postgres/infra/inventory/fence.go):
-//     EXISTS over infra_resource_entity_backfill_markers.marker_name and
 //     NOT EXISTS (SELECT 1 FROM infra_resource_entity_dirty_repos). The
-//     second reads no named column, but PostgreSQL refuses SELECT 1 from
+//     probe reads no named column, but PostgreSQL refuses SELECT 1 from
 //     a table the role holds no column privilege on, so the role needs
-//     one column there: repo_id, its primary key. The live proof shows a
+//     one column there: repo_id, its primary key (the backfill-markers
+//     half retired in #12922, migration 540). The live proof shows a
 //     revoked repo_id turns resources into the fixed 500.
 //   - iacSearchSQL and iacSummarySQL (…/inventory/list.go, the read
 //     model once ready): infra_resource_entities entity_id, entity_name,
@@ -91,10 +91,6 @@ var iacGrants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entities", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"data_type", "entity_id", "entity_name", "generation_id", "label", "provider", "relative_path", "repo_id", "resource_type"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entity_backfill_markers", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"marker_name"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entity_dirty_repos", Privilege: coreserve.AdminMutationPrivilegeSelect,

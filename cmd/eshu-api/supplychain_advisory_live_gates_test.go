@@ -251,20 +251,18 @@ func requireSupplyGateInequalities(t *testing.T, db *retireLiveDB, reader liveRo
 	}
 }
 
-// requireSupplyWinnersNotReady pins the winners-on/not-ready shape:
-// with the dirty fence non-empty, anchored evidence answers the
-// library's 503 backend_unavailable envelope, byte-identical on
-// dest and the same-gates reference, while unanchored evidence and
-// the catalog keep serving.
+// requireSupplyWinnersNotReady pins the retired-supports-gate shape:
+// supports are unconditionally ready since #12921 (migration 545
+// dropped the dirty table), so with the winners gate on the
+// previously-refusing anchored evidence legs serve 200 from the
+// supports store, byte-identical on dest and the same-gates
+// reference, exactly as unanchored evidence and the catalog do.
 func requireSupplyWinnersNotReady(t *testing.T, db *retireLiveDB, reader liveRole, ownerDB *sql.DB) {
 	t.Helper()
 	gates := map[string]string{
 		supplyChainRollupGateEnv:  "false",
 		supplyChainWinnersGateEnv: "true",
 	}
-	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('sl-repo')
-ON CONFLICT (scope_id) DO NOTHING`)
-	defer db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = 'sl-repo'`)
 	reference := supplyReferenceMux(t, ownerDB, gates)
 	b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
@@ -273,8 +271,8 @@ ON CONFLICT (scope_id) DO NOTHING`)
 		target string
 		want   int
 	}{
-		{"anchored repository", "/api/v0/supply-chain/advisories/evidence?limit=10&repository_id=repo:acme/widgets", http.StatusServiceUnavailable},
-		{"anchored service", "/api/v0/supply-chain/advisories/evidence?limit=10&service_id=svc:web", http.StatusServiceUnavailable},
+		{"anchored repository", "/api/v0/supply-chain/advisories/evidence?limit=10&repository_id=repo:acme/widgets", http.StatusOK},
+		{"anchored service", "/api/v0/supply-chain/advisories/evidence?limit=10&service_id=svc:web", http.StatusOK},
 		{"unanchored cve", "/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001", http.StatusOK},
 		{"catalog", "/api/v0/supply-chain/advisories?limit=10", http.StatusOK},
 	} {

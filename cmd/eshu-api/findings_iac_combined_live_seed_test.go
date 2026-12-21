@@ -176,12 +176,18 @@ func seedIaCLive(t *testing.T, db *retireLiveDB) {
 }
 
 // iacLiveSetState puts the read model in one of the three states the
-// resources targets read under (as the superuser).
+// resources targets read under (as the superuser). Since coreserve
+// v0.9.25 the readiness gate is the dirty fence alone (migration 540;
+// the backfill-markers half retired in #12922), so both fallback
+// states seed a dirty row while the read-model state leaves the fence
+// empty. The marker insert stays as the legacy setup for the dirty
+// and read-model states but no longer gates anything.
 func iacLiveSetState(t *testing.T, db *retireLiveDB, state string) {
 	t.Helper()
 	db.exec(t, `DELETE FROM infra_resource_entity_backfill_markers`)
 	db.exec(t, `DELETE FROM infra_resource_entity_dirty_repos`)
 	if state == iacLiveCTE {
+		db.exec(t, `INSERT INTO infra_resource_entity_dirty_repos (repo_id, marked_at) VALUES ('repo-live', now())`)
 		return
 	}
 	db.exec(t, `INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at) VALUES ($1, now())`, iacLiveMarker)
@@ -298,8 +304,8 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 			}
 		}
 	}
-	if swept != 84 {
-		t.Fatalf("swept %d census columns, want the 84 of the IaC census", swept)
+	if swept != 83 {
+		t.Fatalf("swept %d census columns, want the 83 of the IaC census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d IaC census columns over %d targets", swept, len(targets))
 }
