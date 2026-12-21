@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and infra route dispatch (#235, #236, #428, #429) rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261220140249-2d6bff996b37
-// (coreserve v0.9.24).
+// github.com/eshu-hq/eshu/go v0.0.0-20261221152705-cd94a04f39a6
+// (coreserve v0.9.25).
 var pinnedCensusSources = map[string]string{
 	"internal/query/infra.go":                                              "a5a32166e883f8cfc140b63f5a771ced8c53b4df585d2eaba8ded3e7bd4d1b25",
 	"internal/query/infra_relationship_filter.go":                          "346023791cd98f64907678e84ed6c7cdc9194df1feddb021c9b87dbe40ceff7e",
@@ -32,10 +32,9 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/infra_resource_aggregates_scope.go":                    "76f47ed946e748a0a851abd8595b049cce695d50b121335a15d7c5b6b4aaf1f8",
 	"internal/query/infra/fulltext/start.go":                               "ee9ed4a3ca72e1c4f4a705a68b1bc56225ebb787817ed9768e9e629e2a65e167",
 	"internal/query/serve_router.go":                                       "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
-	"internal/query/serve_adapters_core.go":                                "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/storage/postgres/infra/inventory/reader.go":                  "ad0f16c4f453d14e2f0f8ca8846e73648d49a18347b50c41f3b50a5b96694b8e",
-	"internal/storage/postgres/infra/inventory/fence.go":                   "c4233ecb68a367334e18b4cf395cdef49ed6514d6f4ec92a3e8bc7ff23c243fd",
-	"internal/storage/postgres/infra/inventory/backfill.go":                "fda7f2637ba71e0819fd2b645af32d75c3eee4325ba34d334b5206b0afe1d0fa",
+	"internal/query/serve_adapters_core.go":                                "6620b4b41ae5a41e21855d6b2748aa5e27ca4dab069b892f3ba4625bfb09c2ba",
+	"internal/storage/postgres/infra/inventory/reader.go":                  "b4551277ed1ade759efb20a38267b12a76eafea663bc33af884ef1b4d1da0be7",
+	"internal/storage/postgres/infra/inventory/fence.go":                   "629e5b752f3a3a92572b6ba39f47fefd44267612ca13dbc53a95840200ec61cc",
 	"internal/storage/postgres/migrations/109_infra_resource_entities.sql": "c5c9d5f338eca77a594d38faabf9d9855069656931199421bd90d838212767e0",
 }
 
@@ -52,19 +51,18 @@ var legDispatchSources = []string{
 	"internal/query/serve_adapters_core.go",
 	"internal/storage/postgres/infra/inventory/reader.go",
 	"internal/storage/postgres/infra/inventory/fence.go",
-	"internal/storage/postgres/infra/inventory/backfill.go",
 	"internal/storage/postgres/migrations/109_infra_resource_entities.sql",
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
-	pinnedCoreserveVersion = "v0.9.24"
+	pinnedParentVersion    = "v0.0.0-20261221152705-cd94a04f39a6"
+	pinnedCoreserveVersion = "v0.9.25"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 19 {
-		t.Errorf("pinnedCensusSources has %d files, want 19", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 18 {
+		t.Errorf("pinnedCensusSources has %d files, want 18", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {

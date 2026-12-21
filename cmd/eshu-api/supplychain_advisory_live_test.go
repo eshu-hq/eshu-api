@@ -121,11 +121,11 @@ VALUES ($1, $2, $3, $4, $1, 'test', $1, $5, $5, $6::jsonb, fact_domain_family($4
 	// carrying the same payload, plus the support-only gadgets
 	// finding for adv C whose payload no legacy fact carries —
 	// the row that makes winners-off answers observably differ.
-	// The backfill marker is complete at contract version 1 and
-	// the old-writer fence is drained below (the fact inserts
-	// above mark sl-repo dirty through the fence trigger). The
+	// The backfill marker is complete at contract version 1. The
 	// seed runs as the fixture superuser, as a reducer backfill
-	// would leave it.
+	// would leave it. (The supports dirty fence retired in #12921:
+	// supports are unconditionally ready, and migration 545
+	// dropped the dirty table.)
 	support := func(id, scopeID, repo, cve, pkg, payload string) {
 		db.exec(t, `INSERT INTO supply_chain_impact_finding_supports (fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id, priority_score, source_confidence, suppression_state, repository_id, cve_id, package_id, payload)
 VALUES ($1, $2, $3, $4, $1, 0, 0, 'high', 'active', $5, $2, $6, $7::jsonb)`, id, cve, scopeID, scopeID+"-gen", repo, pkg, payload)
@@ -136,7 +136,6 @@ VALUES ($1, $2, $3, $4, $1, 0, 0, 'high', 'active', $5, $2, $6, $7::jsonb)`, id,
 		`{"cve_id":"CVE-2024-0002","repository_id":"repo:acme/widgets","package_id":"pypi:requests","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
 	support("sl-f11", "sl-repo2", "repo:acme/gadgets", "CVE-2024-0003", "npm:express",
 		`{"cve_id":"CVE-2024-0003","repository_id":"repo:acme/gadgets","package_id":"npm:express","service_ids":["svc:api"],"workload_ids":["deploy/api"]}`)
-	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty`)
 	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supply_chain_impact_finding_supports_v1', 1, now())`)
 }
 
@@ -274,7 +273,7 @@ func supplyAfterKey(body string) string {
 // combinations — with cross-gate inequality assertions over the
 // differentiating seed (a support-only anchor and a rollup-only
 // catalog row) so a gate stuck on or off fails the proof; the
-// winners-not-ready 503 shape, the role's denials, the
+// retired supports-gate shape, the role's denials, the
 // negative-grant, grant-revoked-after-boot and store-down boots,
 // the OFF rollback, and the shadow-jsonb-domain probe boot (in
 // its own scratch database) follow. It needs
@@ -332,7 +331,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 	t.Run("gates/cross-gate inequality", func(t *testing.T) {
 		requireSupplyGateInequalities(t, db, reader)
 	})
-	t.Run("winners not ready", func(t *testing.T) {
+	t.Run("supports gate retired", func(t *testing.T) {
 		requireSupplyWinnersNotReady(t, db, reader, ownerDB)
 	})
 	t.Run("least privilege", func(t *testing.T) {
@@ -425,11 +424,10 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT advisory_key, token_lower FROM advisory_catalog_rollup_packages`,
 		`SELECT backfill_complete, contract_version, singleton FROM advisory_catalog_rollup_state`,
 		`SELECT fact_id, generation_id, payload, repository_id, scope_id FROM supply_chain_impact_finding_supports`,
-		`SELECT completed_at, contract_version, marker_name FROM supply_chain_impact_finding_supports_backfill`,
-		`SELECT scope_id FROM supply_chain_impact_finding_supports_dirty`,
-		// The readiness predicate itself, verbatim shape: the
-		// dirty EXISTS must serve on the scope_id column grant.
-		`SELECT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = 'supply_chain_impact_finding_supports_v1' AND completed_at IS NOT NULL AND contract_version = 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE contract_version > 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_dirty)`,
+		// The supports readiness predicate retired in #12921
+		// (migration 545 dropped the dirty table): the backfill
+		// marker and dirty reads left the role with it, so the
+		// retired-table probes stay in denied instead.
 	}
 	denied := []string{
 		// fact_records holds all 18 columns (including domain_family)
@@ -446,7 +444,7 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT materialized_at FROM advisory_catalog_rollup`,
 		`SELECT count(*) FROM advisory_catalog_dirty_scopes`,
 		`SELECT cursor_scope_id FROM supply_chain_impact_finding_supports_backfill`,
-		`SELECT dirty_version FROM supply_chain_impact_finding_supports_dirty`,
+		`SELECT completed_at, contract_version, marker_name FROM supply_chain_impact_finding_supports_backfill`,
 		`SELECT source_count FROM supply_chain_impact_canonical_winners`,
 		// workflow_work_items joined the union census with
 		// L-SECALERT (the classifier reads it), so the denied

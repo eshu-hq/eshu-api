@@ -106,8 +106,8 @@ import (
 //     #12367 aws_warning LATERAL rollup alongside fact_records.is_tombstone),
 //     aws_freshness_triggers
 //     (not_before, received_at, status — #12488 migration 488),
-//     infra_resource_entity_backfill_markers (marker_name),
-//     infra_resource_entity_dirty_repos (marked_at),
+//     infra_resource_entity_dirty_repos (marked_at; the backfill-markers
+//     half of the gate retired in #12922, migration 540),
 //     vulnerability_source_states (its 15 projected columns), and
 //     semantic_extraction_jobs (acl_state, actor_class,
 //     budget_metadata, failure_class, guard_reason, guard_state,
@@ -246,10 +246,6 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "graph_projection_phase_state", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"acceptance_unit_id", "generation_id", "keyspace", "phase", "scope_id", "source_run_id"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entity_backfill_markers", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"marker_name"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entity_dirty_repos", Privilege: coreserve.AdminMutationPrivilegeSelect,

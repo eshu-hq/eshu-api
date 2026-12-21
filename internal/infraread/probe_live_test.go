@@ -42,10 +42,6 @@ CREATE TABLE public.infra_resource_entities (
 	service_kind      TEXT NOT NULL DEFAULT '',
 	updated_at        TIMESTAMPTZ NOT NULL
 );
-CREATE TABLE public.infra_resource_entity_backfill_markers (
-	marker_name  TEXT PRIMARY KEY,
-	completed_at TIMESTAMPTZ NOT NULL
-);
 CREATE TABLE public.infra_resource_entity_dirty_repos (
 	repo_id   TEXT PRIMARY KEY,
 	marked_at TIMESTAMPTZ NOT NULL
@@ -182,12 +178,10 @@ INSERT INTO public.infra_resource_entities (
 		}
 		var ready bool
 		if err := db.QueryRowContext(ctx, `
-SELECT EXISTS (
-	SELECT 1 FROM infra_resource_entity_backfill_markers WHERE marker_name = $1
-) AND NOT EXISTS (
+SELECT NOT EXISTS (
 	SELECT 1 FROM infra_resource_entity_dirty_repos
-)`, "infra_resource_entities_v2").Scan(&ready); err != nil || ready {
-			t.Fatalf("readModelReadySQL = (%v, %v), want (false, nil)", ready, err)
+)`).Scan(&ready); err != nil || !ready {
+			t.Fatalf("readModelReadySQL = (%v, %v), want (true, nil)", ready, err)
 		}
 		const aggSelectSQL = `
 SELECT label, kind, resource_type, data_type, service_kind,

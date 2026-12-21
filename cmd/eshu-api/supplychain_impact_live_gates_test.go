@@ -183,11 +183,13 @@ func requireImpactSuppressionOutcomes(t *testing.T, db *retireLiveDB, reader liv
 	}
 }
 
-// requireImpactNotReady pins the two read-model-down shapes: a
-// dirty supports fence refuses the supports routes with the
-// library 503 while the plain winners route keeps serving, and a
-// missing winners watermark refuses the aggregate guard with the
-// same 503 — both byte-identical to the same-gates reference.
+// requireImpactNotReady pins the read-model-down shapes: the supports
+// dirty fence retired in #12921 (supports are unconditionally ready,
+// migration 545 dropped the dirty table), so the fenced routes now
+// serve from the winners store, byte-identical to the same-gates
+// reference; a missing winners watermark still refuses the
+// aggregate guard with the library 503 — both phases byte-identical
+// to the same-gates reference.
 func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, ownerDB *sql.DB) {
 	t.Helper()
 	gates := map[string]string{supplyChainRollupGateEnv: "false", supplyChainWinnersGateEnv: "true"}
@@ -219,15 +221,13 @@ func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, owne
 		}
 	}
 
-	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('imp-repo') ON CONFLICT (scope_id) DO NOTHING`)
 	reference := supplyReferenceMux(t, ownerDB, gates)
 	b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	parityAll(b, reference, []parityCase{
-		{"dirty fence image list", "/api/v0/supply-chain/impact/findings?limit=10&image_ref=ghcr.io/acme/gadgets:1", http.StatusServiceUnavailable},
-		{"dirty fence explain", "/api/v0/supply-chain/impact/explain?finding_id=" + url.QueryEscape("finding:imp-f1"), http.StatusServiceUnavailable},
-		{"dirty fence winners list", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK},
+		{"retired fence image list", "/api/v0/supply-chain/impact/findings?limit=10&image_ref=ghcr.io/acme/gadgets:1", http.StatusOK},
+		{"retired fence explain", "/api/v0/supply-chain/impact/explain?finding_id=" + url.QueryEscape("finding:imp-f1"), http.StatusOK},
+		{"retired fence winners list", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK},
 	})
-	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = 'imp-repo'`)
 
 	db.exec(t, `DELETE FROM supply_chain_impact_winners_materialization`)
 	defer db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at) VALUES (1, 0, 1, now()) ON CONFLICT (singleton, shard_id) DO UPDATE SET materialized_at = now()`)

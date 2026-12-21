@@ -126,7 +126,6 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 		`SELECT created_at FROM fact_backfill_requests`,
 		`UPDATE fact_backfill_requests SET operator_note = 'denied'`,
 		`DELETE FROM fact_backfill_requests`,
-		`SELECT created_at FROM admin_replay_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`DELETE FROM admin_replay_requests`,
 		`SELECT scope_id FROM ingestion_scopes`,

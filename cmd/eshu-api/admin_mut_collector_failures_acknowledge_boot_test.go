@@ -389,10 +389,12 @@ func TestCollectorFailuresAcknowledgeLaneCoexistsWithRetire(t *testing.T) {
 
 // TestCollectorFailuresAcknowledgeManifestPin pins the registry row the
 // wirer probes against at the pinned coreserve: one operation name across
-// the host and core; the route; audits on; 9 rows and 59
-// column units; and no unit on the columns and tables the record keeps
-// outside the role. A coreserve bump that changes the manifest fails here,
-// so the design record and the live proof are read again.
+// the host and core; the route; audits on; 9 rows and 62
+// column units (v0.9.25 adds SELECT created_at plus UPDATE created_at and
+// reason_code on admin_replay_requests, #13087); and no unit on the
+// columns and tables the record keeps outside the role. A coreserve bump
+// that changes the manifest fails here, so the design record and the live
+// proof are read again.
 func TestCollectorFailuresAcknowledgeManifestPin(t *testing.T) {
 	t.Parallel()
 
@@ -427,7 +429,7 @@ func TestCollectorFailuresAcknowledgeManifestPin(t *testing.T) {
 			}
 		}
 	}
-	if len(m.Grants) != 9 || units != 59 {
-		t.Fatalf("manifest = %d rows, %d units; want 9 rows, 59 units", len(m.Grants), units)
+	if len(m.Grants) != 9 || units != 62 {
+		t.Fatalf("manifest = %d rows, %d units; want 9 rows, 62 units", len(m.Grants), units)
 	}
 }

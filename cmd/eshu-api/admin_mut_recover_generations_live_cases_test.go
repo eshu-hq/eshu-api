@@ -233,7 +233,6 @@ func requireRecoverGenerationsLaneDenials(t *testing.T, db *retireLiveDB, writer
 		`SELECT payload FROM fact_work_items LIMIT 1`,
 		`DELETE FROM shared_projection_intents`,
 		`UPDATE shared_projection_intents SET payload = '{}'::jsonb`,
-		`SELECT created_at FROM admin_replay_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,

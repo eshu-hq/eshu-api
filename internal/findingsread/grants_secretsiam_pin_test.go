@@ -60,8 +60,8 @@ const pinnedSecretsIAMDir = "internal/query/secrets"
 // the version assertions make every bump fail here by name, so
 // re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
-	pinnedCoreserveVersion = "v0.9.24"
+	pinnedParentVersion    = "v0.0.0-20261221152705-cd94a04f39a6"
+	pinnedCoreserveVersion = "v0.9.25"
 )
 
 // linkedCoreModule returns the linked core module directory after

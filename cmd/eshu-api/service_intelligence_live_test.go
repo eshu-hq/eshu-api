@@ -133,7 +133,6 @@ func seedServiceIntelLivePG(t *testing.T, db *retireLiveDB, s serviceIntelLiveSe
 			fmt.Sprintf("[%q]", s.catalogServiceID), fmt.Sprintf("[%q]", s.workloadID), now, row.pay)
 	}
 	db.exec(t, `ALTER TABLE fact_records ENABLE TRIGGER fact_records_reject_supply_chain_impact_finding`)
-	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty`)
 	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supply_chain_impact_finding_supports_v1', 1, now())`)
 	db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at) VALUES (1, 0, 1, now())`)
 }

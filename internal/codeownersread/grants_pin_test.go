@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 33 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261220140249-2d6bff996b37,
-// coreserve v0.9.24): the service-catalog correlation SQL
+// (github.com/eshu-hq/eshu/go v0.0.0-20261221152705-cd94a04f39a6,
+// coreserve v0.9.25): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery and
 // ListServiceCatalogCorrelationsBatchQuery), the repository catalog SQL
 // (content_reader_repository_catalog.go), every non-test source of
@@ -52,8 +52,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/ownership/types.go":                              "42e5fd30f14202ef3b8690ac3cdd3faf89e8a434520fd6554822d5fcb23d0396",
 	"internal/query/serve_ownership.go":                              "9835927a16628c6b1ce500e4ca418731ed87c45d6cea31394d2d6b8822721b3e",
 	"internal/query/serve_router.go":                                 "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
-	"internal/query/serve_adapters_core.go":                          "bc2764070340e6c1532785cf43952c66f345c27095edd08eccbbd42d0fdb7f65",
-	"internal/query/serve_adapters_data.go":                          "31151731c6fae5dd2aa3e2c58a33955f5833b45f1fc3d9692c9e7036d18feca6",
+	"internal/query/serve_adapters_core.go":                          "6620b4b41ae5a41e21855d6b2748aa5e27ca4dab069b892f3ba4625bfb09c2ba",
+	"internal/query/serve_adapters_data.go":                          "6e421a79541863fad27e1eb780ad489354a88641b580a920816ab812acf9eaca",
 	"internal/storage/postgres/cloud_inventory_evidence_sql.go":      "5b842426e886733eb54cf31fe97d2cb7df6c8223e6da166bb3558c123132a85b",
 	"internal/storage/postgres/tfstate/backend_canonical.go":         "9772814912b627344d46c8fe48a1d70c5677552d46f45e3faf8e29dc7890d03c",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -88,8 +88,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261220140249-2d6bff996b37"
-	pinnedCoreserveVersion = "v0.9.24"
+	pinnedParentVersion    = "v0.0.0-20261221152705-cd94a04f39a6"
+	pinnedCoreserveVersion = "v0.9.25"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

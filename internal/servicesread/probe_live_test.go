@@ -158,12 +158,16 @@ func TestServicesReaderLive(t *testing.T) {
 	if err := pool.QueryRowContext(ctx, "SELECT uid FROM kubernetes_live_objects_current LIMIT 1").Scan(&dummy); err == nil {
 		t.Error("SELECT kubernetes_live_objects_current.uid succeeded, want permission refusal")
 	}
-	// #12259 supply-chain posture: the CVE impact readiness predicate
-	// (SupplyChainImpactSupportsReady) serves on this role and reports the
-	// seeded marker ready, and the posture tables refuse ungranted columns.
+	// #12259 supply-chain posture: the retired CVE impact readiness
+	// predicate (SupplyChainImpactSupportsReady, retired in #12921)
+	// no longer serves on this role — the marker and dirty grants
+	// left with it — while the posture tables refuse ungranted
+	// columns as before.
 	var supportsReady bool
-	if err := pool.QueryRowContext(ctx, liveSupportsReadySQL, "live_proof_marker", 1).Scan(&supportsReady); err != nil || !supportsReady {
-		t.Fatalf("supports readiness predicate = (%v, %v), want (true, nil)", supportsReady, err)
+	readinessErr := pool.QueryRowContext(ctx, liveSupportsReadySQL, "live_proof_marker", 1).Scan(&supportsReady)
+	var pgErr *pgconn.PgError
+	if !errors.As(readinessErr, &pgErr) || pgErr.Code != "42501" {
+		t.Fatalf("retired supports readiness predicate err = %v, want SQLSTATE 42501 permission refusal", readinessErr)
 	}
 	for _, q := range []string{
 		"SELECT COUNT(*) FROM sbom_components_current WHERE scope_id <> '' AND package_name <> ''",

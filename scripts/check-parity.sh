@@ -75,16 +75,15 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.2 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.24 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.23/v0.5.1 on parent 2d6bff996b37,
-# carrying the twelfth admin mutation scope_retirements
-# (MountAdminScopeRetirements, #13057/#13073), cloud resource-types and
-# per-resource relationships reads (#13059/#13062), security-group rules
-# (#13061), the apilib DeltaUnionCapError AtLeast fail-closed scope cap
-# (#13051/#12300), sealed-credential envelope_present narrowing
-# (migration 533, #12822), the security scanning alert coverage read
-# model (migration 534, #13052), and the KEV known_exploited supports
-# column (migrations 537-539, #13063);
+# github.com/eshu-hq/eshu/go/coreserve v0.9.25 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.24 on parent cd94a04f39a6,
+# carrying the collector vulnerability-intelligence sync
+# (eshu-hq/eshu-collector-vulnerability-intelligence#33), widened
+# admin_replay_requests column grants (SELECT created_at; UPDATE
+# created_at, reason_code, #13087) and fact_work_items grants (UPDATE
+# replay_attempt_baseline, #13090; UPDATE cross_scope_replay_required,
+# #13112), migrations 540-545, and migration 545 dropping the retired
+# supply-chain impact audit/supports dirty tables;
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -102,8 +101,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.24"
-  local closure_golden="scripts/coreserve-v0.9.24-closure.txt"
+  local coreserve_want="v0.9.25"
+  local closure_golden="scripts/coreserve-v0.9.25-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2

@@ -32,16 +32,11 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 //     scanner_image_result_fact_classifications (finding_fact_id, lifecycle,
 //     source_class), and scanner_image_result_fact_associations
 //     (finding_fact_id), joined to ingestion_scopes and scope_generations.
-//   - loadCVEImpactSummary first calls
-//     storagepostgres.SupplyChainImpactSupportsReady
-//     (supply_chain_impact_supports_backfill.go,
-//     supplyChainImpactSupportsReadySQL) and refuses the CVE impact read
-//     while it is false: supply_chain_impact_finding_supports_backfill
-//     (completed_at, contract_version, marker_name) and
-//     supply_chain_impact_finding_supports_dirty (scope_id). The dirty read
-//     is NOT EXISTS (SELECT 1 ...), which names no column, but under column
-//     grants the EXISTS still needs SELECT on at least one column; scope_id
-//     is its primary key (the same grant supplyread carries).
+//   - loadCVEImpactSummary no longer gates on the supports readiness
+//     predicate (retired in #12921: supports are unconditionally ready,
+//     migration 545 dropped the dirty table), so
+//     supply_chain_impact_finding_supports_backfill and
+//     supply_chain_impact_finding_supports_dirty left the grant set.
 //   - buildDependabotPostureQuery: fact_records (fact_id, fact_kind,
 //     generation_id, ingested_at, is_tombstone, observed_at, payload,
 //     scope_id), ingestion_scopes (active_generation_id, scope_id), and
@@ -61,7 +56,7 @@ import coreserve "github.com/eshu-hq/eshu/go/coreserve"
 //     security_scanning_alerts_current that also names its provider
 //     column, widening that grant by provider.
 //
-// Total: +8 tables, +48 columns.
+// Total: +6 tables, +44 columns (the backfill/dirty pair retired in #12921).
 var supplyChainPostureGrants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "sbom_components_current", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -96,13 +91,5 @@ var supplyChainPostureGrants = []coreserve.AdminMutationGrant{
 			"known_exploited", "owner_scope_id", "payload", "priority_score", "repository_id",
 			"scope_id", "severity_bucket", "suppression_state",
 		},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_backfill", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"completed_at", "contract_version", "marker_name"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_dirty", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"scope_id"},
 	},
 }

@@ -114,7 +114,6 @@ func requireAckLaneDenied(t *testing.T, db *retireLiveDB, writer, audit liveRole
 		`DELETE FROM collector_terminal_failure_acknowledgements`,
 		`UPDATE collector_terminal_failure_acknowledgements SET scope_id = 'x'`,
 		`DELETE FROM admin_replay_requests`,
-		`SELECT created_at FROM admin_replay_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`UPDATE admin_replay_requests SET request_fingerprint = 'x'`,
 		`SELECT work_item_id FROM fact_work_items LIMIT 1`,

@@ -18,10 +18,10 @@ import (
 //     infra_resource_entities (9 TEXT cols: data_type, environment, kind,
 //     label, provider, resource_category, resource_service, resource_type,
 //     service_kind),
-//     infra_resource_entity_backfill_markers (1 TEXT col: marker_name),
 //     and infra_resource_entity_dirty_repos (1 TEXT col: repo_id, granting
-//     column-level SELECT so ReadModelReady's EXISTS (SELECT 1 ...) check
-//     succeeds without table-wide grants).
+//     column-level SELECT so ReadModelReady's NOT EXISTS (SELECT 1 ...)
+//     check succeeds without table-wide grants; the backfill-markers
+//     half of the gate retired in #12922, migration 540).
 //
 // POST /api/v0/infra/relationships (#428) and
 // POST /api/v0/infra/resources/search (#429) are Neo4j-only and never
@@ -36,10 +36,6 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entities", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"data_type", "environment", "kind", "label", "provider", "resource_category", "resource_service", "resource_type", "service_kind"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entity_backfill_markers", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"marker_name"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "infra_resource_entity_dirty_repos", Privilege: coreserve.AdminMutationPrivilegeSelect,

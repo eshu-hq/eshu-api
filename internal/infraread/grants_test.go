@@ -12,8 +12,8 @@ import (
 
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	gs := Grants()
-	if len(gs) != 4 {
-		t.Fatalf("Grants len = %d, want 4 (1 schema + 3 tables)", len(gs))
+	if len(gs) != 3 {
+		t.Fatalf("Grants len = %d, want 3 (1 schema + 2 tables)", len(gs))
 	}
 	var rendered []string
 	totalCols := 0
@@ -43,12 +43,11 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	if totalCols != 11 {
-		t.Fatalf("total census columns = %d, want 11", totalCols)
+	if totalCols != 10 {
+		t.Fatalf("total census columns = %d, want 10", totalCols)
 	}
 	want := []string{
 		`GRANT SELECT ("data_type", "environment", "kind", "label", "provider", "resource_category", "resource_service", "resource_type", "service_kind") ON TABLE "public"."infra_resource_entities" TO "eshu_api_infra_read"`,
-		`GRANT SELECT ("marker_name") ON TABLE "public"."infra_resource_entity_backfill_markers" TO "eshu_api_infra_read"`,
 		`GRANT SELECT ("repo_id") ON TABLE "public"."infra_resource_entity_dirty_repos" TO "eshu_api_infra_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_infra_read"`,
 	}
