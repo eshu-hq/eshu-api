@@ -65,6 +65,7 @@ SRC_SHA_V0922_GOAL5="dabf57564bb7e3415a5b1db1487d9668d99fd208"
 SRC_SHA_V0922_POSTURE="527a1f832f6835856a0ad645418cb14b0e2e48e5"
 SRC_SHA_V0922_SECURITY_TRIAGE="41a6b4128aeb7222e62223bbe164ec6a4df64cd9"
 SRC_SHA_V0924="2d6bff996b379bfe4794ffa00d09e4a991ba2338"
+SRC_SHA_V0926="6ab398003d53c1841fc50cec05c055b64c072641"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -75,15 +76,11 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.2 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.25 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.24 on parent cd94a04f39a6,
-# carrying the collector vulnerability-intelligence sync
-# (eshu-hq/eshu-collector-vulnerability-intelligence#33), widened
-# admin_replay_requests column grants (SELECT created_at; UPDATE
-# created_at, reason_code, #13087) and fact_work_items grants (UPDATE
-# replay_attempt_baseline, #13090; UPDATE cross_scope_replay_required,
-# #13112), migrations 540-545, and migration 545 dropping the retired
-# supply-chain impact audit/supports dirty tables;
+# github.com/eshu-hq/eshu/go/coreserve v0.9.26 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.25 on parent 6ab398003d53,
+# 582 migrations unchanged, carrying the thirteenth admin mutation
+# nvd_baseline_trip_close (MountAdminNVDBaselineTripClose, #11135/#13131/#13136)
+# and #13121/#13123-#13125/#13127 fact_records domain_family scan pruning;
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -101,8 +98,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.25"
-  local closure_golden="scripts/coreserve-v0.9.25-closure.txt"
+  local coreserve_want="v0.9.26"
+  local closure_golden="scripts/coreserve-v0.9.26-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
@@ -1104,6 +1101,10 @@ check_file_at "$SRC_SHA_V0924" "go/internal/query/openapi/paths/security/sg_rule
 check_file_at "$SRC_SHA_V0924" "go/internal/query/openapi/paths/status/scope_retirement.go" \
   "openapi/paths/status/scope_retirement.go" \
   "191489544b30c3ae4f2789450000c651c4be56131baa9f53713e1e687ce478d8"
+
+check_file_at "$SRC_SHA_V0926" "go/internal/query/openapi/paths/status/nvd_baseline_trip.go" \
+  "openapi/paths/status/nvd_baseline_trip_close.go" \
+  "cfa246859d9cd8557f881d4944c00e3e84eb50cee44238f558e0645d9e63f58c"
 
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cloud/dns_records.go" \
   "openapi/paths/cloud/dns_records.go" \

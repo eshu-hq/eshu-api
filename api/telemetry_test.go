@@ -197,6 +197,8 @@ func TestClassifyFamily_KnownRoutes(t *testing.T) {
 		{"/api/v0/code/visualize", "code_cypher"},
 		{"/api/v0/code/language-query", "code_language"},
 		{"/api/v0/some/future/route/with/param-123", "other"},
+		{"/api/v0/admin/nvd-baseline-trip/close", "admin"},
+		{"/api/v1/admin/nvd-baseline-trip/close", "admin"},
 		{"/api/v1/supply-chain/impact/suppressions", "suppression"},
 		{"/api/v0", "other"},
 		{"/api/v1", "other"},

@@ -79,6 +79,31 @@ func TestSpec_ServesRetirementFamily(t *testing.T) {
 	}
 }
 
+// TestSpec_ServesNVDBaselineTripClose pins the native-spec contract for
+// POST /api/v0/admin/nvd-baseline-trip/close (#11135, coreserve v0.9.26).
+func TestSpec_ServesNVDBaselineTripClose(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	item, ok := served["/api/v0/admin/nvd-baseline-trip/close"].(map[string]any)
+	if !ok {
+		t.Fatalf("paths lacks /api/v0/admin/nvd-baseline-trip/close")
+	}
+	post, ok := item["post"].(map[string]any)
+	if !ok {
+		t.Fatalf("nvd-baseline-trip/close lacks post: %v", item)
+	}
+	if got := post["summary"]; got != "Close an eligible NVD baseline trip latch" {
+		t.Errorf("post summary = %v, want pinned summary", got)
+	}
+	responses, _ := post["responses"].(map[string]any)
+	for _, code := range []string{"200", "400", "403", "409", "422", "500", "503"} {
+		if _, ok := responses[code]; !ok {
+			t.Errorf("nvd-baseline-trip/close responses lacks %s", code)
+		}
+	}
+}
+
 // TestSpec_ServesTerminalFailureFamily pins the native-spec contract for
 // the terminal-failure family (satellite-design Decision 5(c)): the
 // assembled document is valid JSON and carries all three family paths —

@@ -12,7 +12,7 @@ import (
 )
 
 // Admin mutation lane host (satellite eshu-hq/eshu-api#497, S3 of the
-// admin mutations plan, epic #69). The twelve existing admin mutation
+// admin mutations plan, epic #69). The thirteen existing admin mutation
 // routes keep their registrations, their RequireAuth shared-key gate,
 // and their write-through handlers; only the terminal inside the gate
 // changes, through adminMutationTerminal, at the registration sites in
@@ -50,6 +50,7 @@ const (
 	AdminMutationReindex                      AdminMutationOp = "reindex"
 	AdminMutationRepositoryRetirements        AdminMutationOp = "repository_retirements"
 	AdminMutationScopeRetirements             AdminMutationOp = "scope_retirements"
+	AdminMutationNVDBaselineTripClose         AdminMutationOp = "nvd_baseline_trip_close"
 )
 
 // adminMutationTable maps each operation to the route it hosts, in
@@ -70,6 +71,7 @@ var adminMutationTable = [...]struct {
 	{AdminMutationReindex, d7ReindexRoute},
 	{AdminMutationRepositoryRetirements, retirementRoute},
 	{AdminMutationScopeRetirements, scopeRetirementRoute},
+	{AdminMutationNVDBaselineTripClose, nvdBaselineTripCloseRoute},
 }
 
 // AdminMutationOps returns the closed operation set in table order. The

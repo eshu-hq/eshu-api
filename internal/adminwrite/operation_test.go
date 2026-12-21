@@ -5,14 +5,15 @@ package adminwrite
 
 import "testing"
 
-// TestOperationsClosedSet pins the twelve mutation operations and their
-// stable order. A leaf PR that wants a thirteenth operation edits this test
+// TestOperationsClosedSet pins the thirteen mutation operations and their
+// stable order. A leaf PR that wants a fourteenth operation edits this test
 // in review; no leaf edits a shared file.
 func TestOperationsClosedSet(t *testing.T) {
 	want := []Operation{
 		"workflow_retire_unclaimed", "collector_failures_acknowledge", "replay",
 		"reopen", "refinalize", "recover_generations", "backfill",
-		"dead_letter", "skip", "reindex", "repository_retirements", "scope_retirements",
+		"dead_letter", "skip", "reindex", "repository_retirements",
+		"scope_retirements", "nvd_baseline_trip_close",
 	}
 	got := Operations()
 	if len(got) != len(want) {
@@ -42,8 +43,9 @@ func TestOperationValid(t *testing.T) {
 
 func TestOperationEnvNames(t *testing.T) {
 	cases := map[Operation][2]string{
-		"replay":              {"ESHU_API_ADMIN_WRITE_REPLAY_DSN", "ESHU_API_ADMIN_WRITE_REPLAY_MAX_CONNS"},
-		"recover_generations": {"ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN", "ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_MAX_CONNS"},
+		"replay":                  {"ESHU_API_ADMIN_WRITE_REPLAY_DSN", "ESHU_API_ADMIN_WRITE_REPLAY_MAX_CONNS"},
+		"recover_generations":     {"ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN", "ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_MAX_CONNS"},
+		"nvd_baseline_trip_close": {"ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_DSN", "ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_MAX_CONNS"},
 	}
 	for op, want := range cases {
 		if got := op.DSNEnv(); got != want[0] {

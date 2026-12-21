@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and replatforming route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261221152705-cd94a04f39a6
-// (coreserve v0.9.25), including all 40 non-test .go files in
+// github.com/eshu-hq/eshu/go v0.0.0-20261221201838-6ab398003d53
+// (coreserve v0.9.26), including all 40 non-test .go files in
 // internal/query/iac/ guarded by the whole-package glob check below.
 var pinnedCensusSources = map[string]string{
 	"internal/query/iac/aws_runtime_drift.go":                        "b206c79f2ae1d84753b87e4fae6c974d6f4cee96137b2de71bbc01c153153edd",
@@ -84,8 +84,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261221152705-cd94a04f39a6"
-	pinnedCoreserveVersion = "v0.9.25"
+	pinnedParentVersion    = "v0.0.0-20261221201838-6ab398003d53"
+	pinnedCoreserveVersion = "v0.9.26"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

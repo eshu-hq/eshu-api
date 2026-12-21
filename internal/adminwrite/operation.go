@@ -9,8 +9,8 @@ import "strings"
 // frozen here so no leaf PR edits a shared file to add a name.
 type Operation string
 
-// The twelve mutation operations, with the satellite issue that owns each
-// route.
+// The thirteen mutation operations, with the satellite or core issue that
+// owns each route.
 const (
 	// WorkflowRetireUnclaimed is eshu-hq/eshu-api#336.
 	WorkflowRetireUnclaimed Operation = "workflow_retire_unclaimed"
@@ -36,12 +36,14 @@ const (
 	RepositoryRetirements Operation = "repository_retirements"
 	// ScopeRetirements is eshu-hq/eshu-api#878 (core eshu#12770/#13057).
 	ScopeRetirements Operation = "scope_retirements"
+	// NVDBaselineTripClose is core eshu#11135/#13131 (coreserve v0.9.26).
+	NVDBaselineTripClose Operation = "nvd_baseline_trip_close"
 )
 
 var operations = [...]Operation{
 	WorkflowRetireUnclaimed, CollectorFailuresAcknowledge, Replay, Reopen,
 	Refinalize, RecoverGenerations, Backfill, DeadLetter, Skip, Reindex,
-	RepositoryRetirements, ScopeRetirements,
+	RepositoryRetirements, ScopeRetirements, NVDBaselineTripClose,
 }
 
 // Operations returns the closed set in stable order. The slice is a copy.
@@ -49,7 +51,7 @@ func Operations() []Operation {
 	return append([]Operation(nil), operations[:]...)
 }
 
-// Valid reports whether o is one of the twelve operations.
+// Valid reports whether o is one of the thirteen operations.
 func (o Operation) Valid() bool {
 	for _, known := range operations {
 		if o == known {

@@ -107,6 +107,7 @@ var familyPrefixes = []struct {
 	{"/admin/reindex", "admin"},
 	{"/admin/skip", "admin"},
 	{"/admin/input-invalid-facts", "admin"},
+	{"/admin/nvd-baseline-trip", "admin"},
 	{"/admin/changed-since", "admin"},
 	{"/admin/replay-events", "admin"},
 	{"/admin/recover-generations", "recovery"},

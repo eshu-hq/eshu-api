@@ -80,6 +80,7 @@ func specScopeMounted() []string {
 	add(retirementRoute)
 	add(scopeRetirementRoute)
 	add(scopeRetirementStatusRoute)
+	add(nvdBaselineTripCloseRoute)
 	add(terminalFailureRoute)
 	add(retireUnclaimedRoute)
 	for _, route := range adminIdentityRoutes {
@@ -348,18 +349,19 @@ func specScopeServed(t *testing.T, origin string) map[string]bool {
 // coverage and CloudTrail activity + 3 v0.9.24 cloud read routes at
 // eshu/go 2d6bff996b37 (resource-types, resource relationships,
 // security-group rules) + 2 v0.9.24 scope-retirements routes (POST and
-// status GET)) = 339 mounted (339 native + 0 explicit relay holds);
+// status GET) + 1 v0.9.26 NVD baseline trip close route (POST)) = 340
+// mounted (340 native + 0 explicit relay holds);
 // the by-design exclusion count is 5 (the three mux-level non-API
 // mounts plus the two doc-UI shells), so the served operation count
-// reconciles at 334: the full CUTOVER + v0.9.11 + v0.9.12 + v0.9.13 +
+// reconciles at 335: the full CUTOVER + v0.9.11 + v0.9.12 + v0.9.13 +
 // v0.9.14 + v0.9.18 + v0.9.19 + v0.9.20 Wave 3 + Wave 2-B + Wave 2-D +
 // read-model + v0.9.22 + Goal 5 + posture + security triage +
-// v0.9.24 surface.
+// v0.9.24 + v0.9.26 surface.
 func TestSpecScope_Frozen(t *testing.T) {
 	t.Parallel()
 
-	if got := len(specScopeMounted()); got != 339 {
-		t.Fatalf("mounted operations = %d, want 339 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident + 1 v0.9.19 ownership resolve + 7 v0.9.20 Wave 3 + 1 v0.9.20 working-context + 1 v0.9.20 ecosystem dependency-graph + 5 v0.9.20 read-model routes + 2 v0.9.22 routes + 4 v0.9.22 Goal 5 routes + 4 v0.9.22 posture routes + 2 v0.9.22 security triage routes + 3 v0.9.24 cloud read routes + 2 v0.9.24 scope-retirements routes): move the scope with the owning lane", got)
+	if got := len(specScopeMounted()); got != 340 {
+		t.Fatalf("mounted operations = %d, want 340 (284 + 6 v0.9.11 + 2 v0.9.12 + 1 v0.9.13 + 4 v0.9.14 security + 3 v0.9.14 kubernetes + 7 v0.9.18 observability/incident + 1 v0.9.19 ownership resolve + 7 v0.9.20 Wave 3 + 1 v0.9.20 working-context + 1 v0.9.20 ecosystem dependency-graph + 5 v0.9.20 read-model routes + 2 v0.9.22 routes + 4 v0.9.22 Goal 5 routes + 4 v0.9.22 posture routes + 2 v0.9.22 security triage routes + 3 v0.9.24 cloud read routes + 2 v0.9.24 scope-retirements routes + 1 v0.9.26 nvd-baseline-trip-close route): move the scope with the owning lane", got)
 	}
 	if got := len(specScopeAbsent); got != 5 {
 		t.Fatalf("non-API exclusions = %d, want 5 (health, readyz, metrics, docs, redoc): each exclusion needs its by-design rationale", got)

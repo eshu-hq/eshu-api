@@ -214,6 +214,7 @@ func familyPaths() string {
 		strings.TrimSpace(auth.GitHubLogin) + "\n" +
 		strings.TrimSpace(auth.SAMLLogin) + "\n" +
 		strings.TrimSpace(status.WorkflowRetireUnclaimed) + "\n" +
+		strings.TrimSpace(status.NVDBaselineTrip) + "\n" +
 		strings.TrimSpace(auth.Setup) + "\n" +
 		strings.TrimSpace(catalog.ComponentExtensions) + "\n" +
 		strings.TrimSpace(catalog.SurfaceInventory) + "\n" +

@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-// TestAdminMutationTableIsClosedBijection pins the table: twelve ops in
+// TestAdminMutationTableIsClosedBijection pins the table: thirteen ops in
 // order, each id, route, and flag literal, and the route set equal to
 // the existing mutation registrations.
 func TestAdminMutationTableIsClosedBijection(t *testing.T) {
@@ -45,15 +45,21 @@ func TestAdminMutationTableIsClosedBijection(t *testing.T) {
 		}
 		got[route] = true
 	}
-	wantRoutes := map[string]bool{retireUnclaimedRoute: true, terminalFailureRoute: true, retirementRoute: true, scopeRetirementRoute: true}
+	wantRoutes := map[string]bool{
+		retireUnclaimedRoute:      true,
+		terminalFailureRoute:      true,
+		retirementRoute:           true,
+		scopeRetirementRoute:      true,
+		nvdBaselineTripCloseRoute: true,
+	}
 	for _, route := range d7Routes {
 		wantRoutes[route] = true
 	}
 	for _, route := range recoveryRoutes {
 		wantRoutes[route] = true
 	}
-	if len(wantRoutes) != 12 || len(got) != len(wantRoutes) {
-		t.Fatalf("route sets: table %d, registrations %d, want 12 each", len(got), len(wantRoutes))
+	if len(wantRoutes) != 13 || len(got) != len(wantRoutes) {
+		t.Fatalf("route sets: table %d, registrations %d, want 13 each", len(got), len(wantRoutes))
 	}
 	for route := range wantRoutes {
 		if !got[route] {
