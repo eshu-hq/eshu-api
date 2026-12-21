@@ -113,6 +113,9 @@ func requireReopenLaneDenials(t *testing.T, db *retireLiveDB, writer, audit live
 	if got := db.sqlStateAs(t, writer, `SELECT scope_id, source_key, active_generation_id FROM ingestion_scopes LIMIT 1`); got != "" {
 		t.Fatalf("positive control: writer reading granted columns = SQLSTATE %q", got)
 	}
+	if got := db.sqlStateAs(t, writer, `SELECT idempotency_key, created_at FROM admin_replay_requests LIMIT 1`); got != "" {
+		t.Fatalf("positive control: writer reading admin_replay_requests.created_at (#13087) = SQLSTATE %q", got)
+	}
 	if got := db.sqlStateAs(t, writer, `UPDATE ingestion_scopes SET ingested_at = '2000-01-01' WHERE scope_id = 'x'`); got != "" {
 		t.Fatalf("residual: writer UPDATE(ingested_at) = SQLSTATE %q, want allowed (the fence's one UPDATE column)", got)
 	}

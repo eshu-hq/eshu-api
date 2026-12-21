@@ -105,7 +105,7 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 	t.Helper()
 	// The writer holds no SELECT on fact_backfill_requests (INSERT-only),
 	// so the positive control reads its granted ledger SELECT columns.
-	if got := db.sqlStateAs(t, writer, `SELECT idempotency_key, replayed_count, request_fingerprint, status, work_item_ids FROM admin_replay_requests LIMIT 1`); got != "" {
+	if got := db.sqlStateAs(t, writer, `SELECT idempotency_key, created_at, replayed_count, request_fingerprint, status, work_item_ids FROM admin_replay_requests LIMIT 1`); got != "" {
 		t.Fatalf("positive control: writer reading granted columns = SQLSTATE %q", got)
 	}
 	// Each SELECT below names a real column the manifest does not grant on
