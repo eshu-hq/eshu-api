@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 33 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261221201838-6ab398003d53,
-// coreserve v0.9.26): the service-catalog correlation SQL
+// (github.com/eshu-hq/eshu/go v0.0.0-20261222012913-410c937a7830,
+// coreserve v0.9.27): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery and
 // ListServiceCatalogCorrelationsBatchQuery), the repository catalog SQL
 // (content_reader_repository_catalog.go), every non-test source of
@@ -54,7 +54,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/serve_router.go":                                 "35f56446b70861f9f02502dd76d579db4198bb60dc26493b8a8484a8966b8d31",
 	"internal/query/serve_adapters_core.go":                          "6620b4b41ae5a41e21855d6b2748aa5e27ca4dab069b892f3ba4625bfb09c2ba",
 	"internal/query/serve_adapters_data.go":                          "6e421a79541863fad27e1eb780ad489354a88641b580a920816ab812acf9eaca",
-	"internal/storage/postgres/cloud_inventory_evidence_sql.go":      "5b842426e886733eb54cf31fe97d2cb7df6c8223e6da166bb3558c123132a85b",
+	"internal/storage/postgres/cloud_inventory_evidence_sql.go":      "10bfaefbaeef5e3680a524dcf9c3bc722d9ed4d096ed5eb852d238eff7b598a4",
 	"internal/storage/postgres/tfstate/backend_canonical.go":         "9772814912b627344d46c8fe48a1d70c5677552d46f45e3faf8e29dc7890d03c",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -88,8 +88,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261221201838-6ab398003d53"
-	pinnedCoreserveVersion = "v0.9.26"
+	pinnedParentVersion    = "v0.0.0-20261222012913-410c937a7830"
+	pinnedCoreserveVersion = "v0.9.27"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
