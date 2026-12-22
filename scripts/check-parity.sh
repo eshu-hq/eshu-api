@@ -76,13 +76,14 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.2 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.27 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.26 on parent 410c937a7830,
-# 583 migrations (+1: 546_relationship_generations_active_idx.sql),
-# carrying #13150/#13144 readiness image-ref $14 advisory gate and
-# eshu.component.instance.v1 component_config unwrap over already-granted
-# collector_instances.configuration, plus #13147/#13151/#13141/#13140/
-# #13129/#13133;
+# github.com/eshu-hq/eshu/go/coreserve v0.9.28 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.27 on parent 569125d3186e,
+# 587 migrations (+4: 547-550 concurrent fact_work_items and
+# ingestion_scopes active-queue index migrations, zero table/column/grant
+# deltas), carrying #13145/#13167 pure image consumption-key fence
+# gating, #13146/#13172 supply-chain readiness transaction-local
+# setJITOff and both-anchor plan fixes, #13160/#13161 domain_family
+# pruning, and #13173 delta-active tfstate discovery overlay;
 # coreserve_want below
 # holds the pinned version).
 # Everything else under
@@ -100,8 +101,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.27"
-  local closure_golden="scripts/coreserve-v0.9.27-closure.txt"
+  local coreserve_want="v0.9.28"
+  local closure_golden="scripts/coreserve-v0.9.28-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
