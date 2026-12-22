@@ -14,9 +14,9 @@ import (
 )
 
 // pinnedCensusSources pins, by sha256, the 73 core files under
-// github.com/eshu-hq/eshu/go v0.0.0-20261221201838-6ab398003d53
-// (parent of coreserve v0.9.26) that the Grants census rests on.
-// pinnedCoreserveSources pins coreserve v0.9.26's own wiring file. Any
+// github.com/eshu-hq/eshu/go v0.0.0-20261222012913-410c937a7830
+// (parent of coreserve v0.9.27) that the Grants census rests on.
+// pinnedCoreserveSources pins coreserve v0.9.27's own wiring file. Any
 // edit to a pinned file or any module bump fails this test until the
 // census is retaken.
 var pinnedCensusSources = map[string]string{
@@ -53,7 +53,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader_language.go":                                                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
 	"internal/query/content_reader_names.go":                                                                     "1ea89539afa3139deb99d381b68304f20982b03f61fe796a8e0c087ff07b38cc",
 	"internal/query/content_reader_repository_catalog.go":                                                        "ff9a073c7275e287e7ddeebd0b70aa6e6e3ff42544e706df1f495a1f4300446e",
-	"internal/query/repository_read_model_summary.go":                                                            "7e3882692627fa0a5a7c1be6d3caacc40da615316fc4f052035775d932884585",
+	"internal/query/repository_read_model_summary.go":                                                            "78f46043d41e079c482dc504150be49a3dc3caa7df089644e2a0577147e146ff",
 	"internal/query/repository_deployment_evidence_read_model.go":                                                "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
 	"internal/query/impact/deployment/consumer_search.go":                                                        "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
 	"internal/content/artifacts/statements.go":                                                                   "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
@@ -105,8 +105,8 @@ var pinnedCoreserveSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261221201838-6ab398003d53"
-	pinnedCoreserveVersion = "v0.9.26"
+	pinnedParentVersion    = "v0.0.0-20261222012913-410c937a7830"
+	pinnedCoreserveVersion = "v0.9.27"
 )
 
 func TestPinnedCensusSource(t *testing.T) {

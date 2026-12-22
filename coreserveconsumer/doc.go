@@ -12,8 +12,8 @@
 // and pins DEK-less degraded startup plus the malformed-DEK refusal.
 //
 // Status: LANDED. This module requires exactly
-// github.com/eshu-hq/eshu/go/coreserve v0.9.26 (tag on eshu-hq/eshu
-// 514190d17df8662b9368f3ba1f060b00bc8faeb6, parent 6ab398003d53), and the proof command
+// github.com/eshu-hq/eshu/go/coreserve v0.9.27 (tag on eshu-hq/eshu
+// d80102aafa36b3f136ccd7d8cc80ffde04ba0e71, parent 410c937a7830), and the proof command
 // `cd coreserveconsumer && go vet ./... && go test -race ./... -count=1`
 // passes locally and in the coreserve-consumer CI job. No replace directive
 // is present in the committed go.mod. Production paths (cmd/eshu-api,

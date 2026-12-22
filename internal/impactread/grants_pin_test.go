@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 70 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261221201838-6ab398003d53, coreserve v0.9.26 — both
+// v0.0.0-20261222012913-410c937a7830, coreserve v0.9.27 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken from — the ContentReader impact legs with their
 // shared filter builders and the parallel topic reader — the serve
@@ -115,7 +115,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository/deployment_evidence_store.go":                                     "6aec4c7d57df82f2de10f0767152490565a82fc7b2081fcbed202bab53b729b5",
 	"internal/query/repository/infrastructure.go":                                                "7ee440201af5c5933451c56538bc8bf62a45b8cccff16e55c8bbf00c0532b882",
 	"internal/query/repository_deployment_evidence_read_model.go":                                "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
-	"internal/query/repository_read_model_summary.go":                                            "7e3882692627fa0a5a7c1be6d3caacc40da615316fc4f052035775d932884585",
+	"internal/query/repository_read_model_summary.go":                                            "78f46043d41e079c482dc504150be49a3dc3caa7df089644e2a0577147e146ff",
 	"internal/query/repositoryartifacts/repository_config_artifacts_stats.go":                    "f5208c3db88dc99656c14fc28d1cf8e9755490f7847cc5ef868803e43bc213a2",
 	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go":               "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
 	"internal/query/service/deployment_evidence.go":                                              "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
@@ -198,8 +198,8 @@ var factTableMigrations = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261221201838-6ab398003d53"
-	pinnedCoreserveVersion = "v0.9.26"
+	pinnedParentVersion    = "v0.0.0-20261222012913-410c937a7830"
+	pinnedCoreserveVersion = "v0.9.27"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch
