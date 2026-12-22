@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	pinnedCoreServeVersion = "v0.9.27"
-	pinnedParentVersion    = "v0.0.0-20261222012913-410c937a7830"
+	pinnedCoreServeVersion = "v0.9.28"
+	pinnedParentVersion    = "v0.0.0-20261222160311-569125d3186e"
 )
 
 var pinnedUpstreamDigests = map[string]string{
