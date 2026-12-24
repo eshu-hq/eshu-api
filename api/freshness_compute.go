@@ -7,39 +7,20 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// Freshness flag-gated local compute (Wave 2B Unit 2B-3: #226
-// changed-since, #227 generations, #228 services/changed-since; census
-// docs/decisions/freshness-census.md).
-//
-// Each entry keeps its frozen Wave-1 entry (api/freshness_wave.go) and
-// untouched freshnessReadGate (api/freshness_terminate.go).
-// freshnessWaveTerminal routes the three paths to serveFreshnessRouted.
-//
-// Flag OFF (default) is byte-for-byte today's behavior:
-// serveFreshnessRouted delegates straight to serveFreshnessTerminated and
-// the library is never touched. Flag ON serves the shared-key class locally
-// through the pinned coreserve library mux over the dedicated primary-pinned
-// freshnessread PostgreSQL pool (0 Neo4j handles, 0 core-origin HTTP calls).
-// ON never falls back to core: a missing library or !dbReady answers a
-// local 503 BEFORE reaching the coreserve mux (preventing upstream param
-// validation from turning an unready lane into 400). Foreign credential
-// classes keep their explicit relay; credential-less and junk-cookie
-// callers keep their local 401 with zero core contact.
-
-// FreshnessComputeEnvVar is the freshness compute flag read once at boot
-// by cmd/eshu-api. Unset or anything other than "1" or "true" (trimmed,
-// case-insensitive) keeps all three routes on the core forward. Rollback
-// is unsetting this flag, with zero data migration.
-const FreshnessComputeEnvVar = "ESHU_API_FRESHNESS_COMPUTE"
+// Freshness local compute (Wave 2B Unit 2B-3: #226 changed-since,
+// #227 generations, #228 services/changed-since; census
+// docs/decisions/freshness-census.md). Each entry keeps its frozen
+// Wave-1 entry (api/freshness_wave.go) behind freshnessReadGate and
+// answers locally through the pinned coreserve library mux over the
+// dedicated freshnessread PostgreSQL pool (0 Neo4j handles). A missing
+// library or !dbReady answers a local 503 before reaching coreserve.
 
 // FreshnessRequestBudget bounds one local freshness library call end to
-// end. It matches the outbound relay dispatchTimeout and stays well below
-// the 45s server write timeout.
+// end. It matches the dispatchTimeout and stays well below the 45s
+// server write timeout.
 const FreshnessRequestBudget = 30 * time.Second
 
 const (
@@ -49,24 +30,9 @@ const (
 )
 
 type freshnessLane struct {
-	compute bool
 	library http.Handler
 	dbReady bool
 	budget  time.Duration
-}
-
-// FreshnessComputeEnabled reports whether FreshnessComputeEnvVar is
-// enabled. Unset or any value other than "1" / "true" returns false.
-func FreshnessComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(FreshnessComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) freshnessRequestBudget() time.Duration {
@@ -74,13 +40,6 @@ func (s *Server) freshnessRequestBudget() time.Duration {
 		return s.freshness.budget
 	}
 	return FreshnessRequestBudget
-}
-
-// WithFreshnessCompute toggles flag-ON local execution for the three
-// freshness routes and returns s for chaining.
-func (s *Server) WithFreshnessCompute(on bool) *Server {
-	s.freshness.compute = on
-	return s
 }
 
 // WithFreshnessComputeLibrary attaches the coreserve library mux for the
@@ -92,7 +51,7 @@ func (s *Server) WithFreshnessComputeLibrary(h http.Handler) *Server {
 
 // WithFreshnessDBReady marks whether the freshness PostgreSQL pool passed
 // its schema/grant probe and backs the attached library mux. False keeps
-// flag-ON requests on a fail-closed local 503.
+// requests on a fail-closed local 503.
 func (s *Server) WithFreshnessDBReady(ready bool) *Server {
 	s.freshness.dbReady = ready
 	return s
@@ -105,16 +64,10 @@ func (s *Server) WithFreshnessBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveFreshnessRouted is the flag switch for the three freshness routes:
-// OFF serves the Wave-1 forward untouched; ON serves the local lane. The
-// two branches stay textually separate so the zero-core AST census can
-// certify serveFreshnessLocal core-free while OFF keeps its forward.
+// serveFreshnessRouted routes the three freshness paths directly to
+// local compute.
 func (s *Server) serveFreshnessRouted(w http.ResponseWriter, r *http.Request) {
-	if s.freshness.compute {
-		s.serveFreshnessLocal(w, r)
-		return
-	}
-	s.serveFreshnessTerminated(w, r)
+	s.serveFreshnessLocal(w, r)
 }
 
 func (s *Server) serveFreshnessLocal(w http.ResponseWriter, r *http.Request) {

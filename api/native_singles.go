@@ -25,10 +25,10 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// ONLY this route and its trailing-slash twin to the suppression-only
 	// writer library mux — no other registration resolves to that mux (guard
 	// test in api/supplychain_suppression_compute_test.go).
-	mux.Handle(suppressionRoute, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
+	mux.Handle(suppressionRoute, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSupplyChainSuppressionLocal))))
 	// Keep both spellings on the native route so the family is never split
 	// across dispatch paths.
-	mux.Handle(suppressionRoute+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
+	mux.Handle(suppressionRoute+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSupplyChainSuppressionLocal))))
 	// Native dispatch, SignInPolicyMutations (W7 writers): the admin
 	// sign-in policy PATCH registers behind signInPolicyWriterGate
 	// (requireAuthGate, which resolves configured credentials locally and
@@ -39,7 +39,7 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// same never-split reason. The auth-G6 seam (api/auth_g6_seam.go)
 	// returns the gated chain unchanged while the PATCH is outside the G6
 	// sets.
-	gated := s.instrumented(viaNative, s.authG6Seam(signInPolicyRoute, s.signInPolicyWriterGate(http.HandlerFunc(s.signInPolicyWriteThrough))))
+	gated := s.instrumented(viaNative, s.authG6Seam(signInPolicyRoute, s.signInPolicyWriterGate(http.NotFoundHandler())))
 	mux.Handle(signInPolicyRoute, gated)
 	mux.Handle(signInPolicyRoute+"/", gated)
 	// Native dispatch, AdminRetirement: the operator retirement trigger
@@ -47,16 +47,16 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// fallback. The trailing slash stays on the native route for the same
 	// never-split reason; unconfigured lanes fail closed locally with 503
 	// backend_unavailable (zero outbound core HTTP relay).
-	mux.Handle(retirementRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
-	mux.Handle(retirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
+	mux.Handle(retirementRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, nil))))
+	mux.Handle(retirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, nil))))
 	// Native dispatch, AdminTerminalFailure: the operator collector-failure
 	// acknowledgement POST registers explicitly with the AllScopes
 	// authorizer, ahead of the /api/ fallback. The trailing slash stays on
 	// the native route for the same never-split reason; unconfigured lanes
 	// fail closed locally with 503 backend_unavailable (zero outbound core
 	// HTTP relay).
-	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
-	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
+	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, nil))))
+	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, nil))))
 	// Native dispatch, AdminScopeRetirement: the scope-retirements POST
 	// and its status GET register together on the one
 	// AdminMutationScopeRetirements lane (the pinned mount registers the
@@ -64,10 +64,10 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// trailing slashes stay on the native routes for the same
 	// never-split reason; unconfigured lanes fail closed locally with
 	// 503 backend_unavailable (zero outbound core HTTP relay).
-	mux.Handle(scopeRetirementRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(scopeRetirementRoute, s.scopeRetirementWriteThrough))))
-	mux.Handle(scopeRetirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(scopeRetirementRoute, s.scopeRetirementWriteThrough))))
-	mux.Handle(scopeRetirementStatusRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, s.scopeRetirementWriteThrough))))
-	mux.Handle(scopeRetirementStatusRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, s.scopeRetirementWriteThrough))))
+	mux.Handle(scopeRetirementRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(scopeRetirementRoute, nil))))
+	mux.Handle(scopeRetirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(scopeRetirementRoute, nil))))
+	mux.Handle(scopeRetirementStatusRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, nil))))
+	mux.Handle(scopeRetirementStatusRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminalForOp(AdminMutationScopeRetirements, nil))))
 	// Native dispatch, AdminNVDBaselineTripClose: the operator close
 	// route for an open NVD baseline trip latch registers explicitly
 	// with the AllScopes authorizer, ahead of the /api/ fallback,
@@ -75,6 +75,6 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// slash stays on the native route for the same never-split reason;
 	// unconfigured lanes fail closed locally with 503
 	// backend_unavailable (zero outbound core HTTP relay).
-	mux.Handle(nvdBaselineTripCloseRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(nvdBaselineTripCloseRoute, s.nvdBaselineTripCloseWriteThrough))))
-	mux.Handle(nvdBaselineTripCloseRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(nvdBaselineTripCloseRoute, s.nvdBaselineTripCloseWriteThrough))))
+	mux.Handle(nvdBaselineTripCloseRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(nvdBaselineTripCloseRoute, nil))))
+	mux.Handle(nvdBaselineTripCloseRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(nvdBaselineTripCloseRoute, nil))))
 }

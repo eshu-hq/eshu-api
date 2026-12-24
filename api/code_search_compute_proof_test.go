@@ -38,7 +38,6 @@ func TestCodeSearchProofRead(t *testing.T) {
 	}
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeSearchCompute(true).
 		WithCodeSearchHandler(handler)
 	rec := &RecordingStoreSpans{}
 	proofHandler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

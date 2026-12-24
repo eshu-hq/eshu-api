@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -20,8 +18,8 @@ import (
 // documentation, secrets/IAM, IaC, Terraform config-vs-state drift,
 // and AWS runtime-drift findings (#369). Six flags, default OFF and
 // read once at boot, switch them: one per family (including
-// ESHU_API_TERRAFORM_DRIFT_COMPUTE for #444 and
-// ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE for #369), plus a separate flag
+// terraform-drift compute lane for #444 and
+// aws-runtime-drift compute lane for #369), plus a separate flag
 // for POST /api/v0/iac/dead.
 //
 // Each family owns its routes through its own selector in its own file
@@ -37,8 +35,8 @@ import (
 // asks the documentation selector for the six documentation GETs
 // through documentationWaveTerminal; and iacWriteThrough (api/iac.go),
 // inside RequireAuth, asks the IaC selector by r.Pattern for all six IaC
-// routes (five behind ESHU_API_IAC_COMPUTE plus POST /api/v0/iac/dead
-// behind ESHU_API_IAC_DEAD_COMPUTE). The wave gates and RequireAuth stay untouched: on the wave
+// routes (five behind iac compute lane plus POST /api/v0/iac/dead
+// behind iac-dead compute lane). The wave gates and RequireAuth stay untouched: on the wave
 // routes foreign credential classes still relay and credential-less
 // calls keep the standing 401 with zero core contact; on the IaC
 // routes every credential but the shared key keeps RequireAuth's 401.
@@ -56,68 +54,6 @@ import (
 // terminals in their own files; the state below and its setters are
 // shared, so they never touch api/server.go or cmd/eshu-api/boot.go.
 
-// The six findings compute flags. Each is read once at boot by
-// cmd/eshu-api; unset or any value other than "1" or "true" (trimmed,
-// any case) keeps that family on its core forwards. Rollback for a
-// family is its one boolean, with no data migration.
-const (
-	// DocumentationComputeEnvVar switches the documentation family.
-	DocumentationComputeEnvVar = "ESHU_API_DOCUMENTATION_COMPUTE"
-	// SecretsIAMComputeEnvVar switches the secrets/IAM family.
-	SecretsIAMComputeEnvVar = "ESHU_API_SECRETS_IAM_COMPUTE"
-	// IaCComputeEnvVar switches the IaC family, except POST
-	// /api/v0/iac/dead.
-	IaCComputeEnvVar = "ESHU_API_IAC_COMPUTE"
-	// IaCDeadComputeEnvVar switches POST /api/v0/iac/dead alone.
-	IaCDeadComputeEnvVar = "ESHU_API_IAC_DEAD_COMPUTE"
-	// TerraformDriftComputeEnvVar switches POST
-	// /api/v0/terraform/config-state-drift/findings alone.
-	TerraformDriftComputeEnvVar = "ESHU_API_TERRAFORM_DRIFT_COMPUTE"
-	// AWSRuntimeDriftComputeEnvVar switches POST
-	// /api/v0/aws/runtime-drift/findings alone (#369).
-	AWSRuntimeDriftComputeEnvVar = "ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE"
-)
-
-// FindingsFlags is the boot reading of the six findings flags.
-type FindingsFlags struct {
-	Documentation   bool
-	SecretsIAM      bool
-	IaC             bool
-	IaCDead         bool
-	TerraformDrift  bool
-	AWSRuntimeDrift bool
-}
-
-// Any reports whether at least one findings flag is on: the boot opens
-// the findings reader and builds the mux only then.
-func (f FindingsFlags) Any() bool {
-	return f.Documentation || f.SecretsIAM || f.IaC || f.IaCDead || f.TerraformDrift || f.AWSRuntimeDrift
-}
-
-// FindingsFlagsFromEnv reads the six flags. A nil getenv reads the
-// process environment. Default off: today's behavior.
-func FindingsFlagsFromEnv(getenv func(string) string) FindingsFlags {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	on := func(name string) bool {
-		switch strings.ToLower(strings.TrimSpace(getenv(name))) {
-		case "1", "true":
-			return true
-		default:
-			return false
-		}
-	}
-	return FindingsFlags{
-		Documentation:   on(DocumentationComputeEnvVar),
-		SecretsIAM:      on(SecretsIAMComputeEnvVar),
-		IaC:             on(IaCComputeEnvVar),
-		IaCDead:         on(IaCDeadComputeEnvVar),
-		TerraformDrift:  on(TerraformDriftComputeEnvVar),
-		AWSRuntimeDrift: on(AWSRuntimeDriftComputeEnvVar),
-	}
-}
-
 // FindingsRequestBudget bounds one local findings library call end to
 // end. It equals the relay dispatch timeout and stays under the server
 // write timeout (45 s), the sibling lanes' choice; the PG legs carry no
@@ -134,10 +70,8 @@ const findingsBudgetMessage = "eshu-api: the findings compute library did not an
 // findingsLanes is the findings compute state, embedded in Server. The
 // boot writes it once; serving only reads it.
 type findingsLanes struct {
-	// findingsFlags are the six family flags. Zero value: all off.
-	findingsFlags FindingsFlags
 	// findingsLibrary is the shared library mux. Nil is the
-	// unconfigured lane: flag-ON calls answer the local 503.
+	// unconfigured lane: calls answer the local 503.
 	findingsLibrary http.Handler
 	// findingsDBReady reports whether the library was built over a
 	// probed findings reader pool, so PG-legged routes may reach it.
@@ -149,13 +83,6 @@ type findingsLanes struct {
 	// findingsBudget bounds one library call. Zero is the
 	// FindingsRequestBudget default; tests shorten it.
 	findingsBudget time.Duration
-}
-
-// WithFindingsFlags sets the six findings flags and returns the server
-// for chaining. The zero value is all off: the core forwards.
-func (s *Server) WithFindingsFlags(flags FindingsFlags) *Server {
-	s.findingsFlags = flags
-	return s
 }
 
 // WithFindingsLibrary attaches h as the shared findings library mux and

@@ -44,9 +44,7 @@ import (
 //     topics-investigate mount on the shared content reader pool.
 func applyCodeTopicsInvestigateCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	const name = "code-topics investigate"
-	on := api.CodeTopicsInvestigateComputeEnabled(getenv)
-	srv.WithCodeTopicsInvestigateCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -54,19 +52,19 @@ func applyCodeTopicsInvestigateCompute(srv *api.Server, getenv func(string) stri
 	}
 	handler, missing, err := codeTopicsInvestigateLaneHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeTopicsInvestigateComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: %s compute: %w", name, err)
 	}
 	if handler != nil {
 		srv.WithCodeTopicsInvestigateHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error(name+" compute is on but the lane is unconfigured",
-			"flag", api.CodeTopicsInvestigateComputeEnvVar,
+		log.Error(name+" compute lane is unconfigured",
+			"lane", "code_topics_investigate",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info(name+" compute lane wired",
-		"flag", api.CodeTopicsInvestigateComputeEnvVar,
+		"lane", "code_topics_investigate",
 		"request_budget_ms", api.CodeTopicsInvestigateRequestBudget.Milliseconds())
 	return nil
 }

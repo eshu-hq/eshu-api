@@ -24,7 +24,6 @@ import (
 const (
 	reopenPath              = "/api/v0/admin/reopen"
 	reopenV1Path            = "/api/v1/admin/reopen"
-	reopenFlag              = "ESHU_API_ADMIN_MUTATION_REOPEN_COMPUTE"
 	reopenWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_REOPEN_DSN"
 	reopenWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_REOPEN_MAX_CONNS"
 	reopenBody              = `{"domain":"workload_materialization","scope_id":"s","reason":"proof","idempotency_key":"k1"}`
@@ -34,10 +33,14 @@ const (
 // flag set to flag. An empty extra value deletes the variable. Open never
 // dials, so the unreachable host is never contacted at boot.
 func reopenEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		reopenFlag:         flag,
-		reopenWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "reopen_role", 1),
-		retireAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			reopenWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "reopen_role", 1),
+			retireAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -230,7 +233,7 @@ func TestReopenLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			reopenWantUnconfigured(t, retireServe(h, reopenPath, reopenBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -249,7 +252,7 @@ func TestReopenLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := reopenBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminReopen)
-	want := "eshu-api: admin mutation reopen (" + reopenFlag + "): the pinned coreserve registry lists no reopen manifest"
+	want := "eshu-api: admin mutation reopen: the pinned coreserve registry lists no reopen manifest"
 	if err == nil || err.Error() != want {
 		t.Fatalf("registry miss = %v, want %q", err, want)
 	}
@@ -284,10 +287,6 @@ func TestReopenLaneRollback(t *testing.T) {
 // flag on and DSNs that point nowhere, the real probe cannot connect, the
 // lane stays on the local 503, and core sees nothing.
 func TestReopenLaneBinaryProbeFailsClosed(t *testing.T) {
-	for _, op := range api.AdminMutationOps() {
-		t.Setenv(api.AdminMutationComputeEnvVar(op), "")
-	}
-	t.Setenv(reopenFlag, "true")
 	t.Setenv(reopenWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "reopen_role", 1))
 	t.Setenv(retireAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

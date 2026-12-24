@@ -120,7 +120,7 @@ func codeCypherServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Serv
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeCypherCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeCypherHandler(handler)
 	}
@@ -161,48 +161,6 @@ func codeCypherReferenceAnswerAt(t *testing.T, target, body, accept string, run 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeCypherComputeFlagParses pins the flag forms and that no
-// sibling flag enables this lane.
-func TestCodeCypherComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeCypherComputeEnvVar != "ESHU_API_CODE_CYPHER_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeCypherComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeCypherComputeEnabled(func(key string) string {
-			if key == CodeCypherComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{
-		CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar,
-		CodeFlowTaintPathComputeEnvVar, CodeFlowReachingDefComputeEnvVar,
-		AuthComputeEnvVar, DeltaUnionComputeEnvVar,
-	} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeCypherComputeEnabled(only) {
-			t.Errorf("%s must not enable the cypher lane", sibling)
-		}
-	}
-	t.Setenv(CodeCypherComputeEnvVar, "")
-	if CodeCypherComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeCypherCensus is the static half of the zero-core claim
@@ -268,44 +226,6 @@ func TestCodeCypherOnServesLocally(t *testing.T) {
 	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
-	}
-}
-
-// TestCodeCypherOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeCypherOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	success := func(context.Context, string, map[string]any) ([]map[string]any, error) {
-		return codeCypherSuccessRows(), nil
-	}
-	handler, graph := codeCypherScriptedHandler(t, success)
-	srv, production, core := codeCypherServer(t, handler, nil)
-	srv.WithCodeCypherCompute(false)
-
-	off := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeCypherCompute(true)
-	if on := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeCypherCompute(false)
-	back := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, graph calls %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
-	}
-
-	// Visualize stays fail-closed local 503 when only Cypher is ON.
-	srv.WithCodeCypherCompute(true)
-	vis := serveCodeCypher(production, codeCypherVisualizePath, codeCypherVisualizeBodies[0], "")
-	if vis.Code != http.StatusServiceUnavailable || !strings.Contains(vis.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
-		t.Errorf("visualize ON = %d %q (core hits %d, graph calls %d), want fail-closed local 503", vis.Code, vis.Body.String(), core.hits, graph.calls.Load())
 	}
 }
 
@@ -384,7 +304,6 @@ func TestCodeCypherProofRead(t *testing.T) {
 	}
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeCypherCompute(true).
 		WithCodeCypherHandler(codeCypherBuild(t, runner))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

@@ -27,7 +27,6 @@ func TestDeploymentConfigQuery_AuthAndFlagMatrix(t *testing.T) {
 	stub := &deployConfigDBStub{seed: newDeployConfigSeed()}
 	counter := &repositoriesCountingMux{Handler: newDeployConfigCoreMux(t, stub, nil)}
 	armed := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(counter).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).
@@ -70,9 +69,9 @@ func TestDeploymentConfigQuery_AuthAndFlagMatrix(t *testing.T) {
 	}
 
 	unready := []*Server{
-		NewServer(skeletonTestKey).WithRepositoriesCompute(true).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true),
-		NewServer(skeletonTestKey).WithRepositoriesCompute(true).WithRepositoriesLibrary(counter).WithRepositoriesDBReady(true),
-		NewServer(skeletonTestKey).WithRepositoriesCompute(true).WithRepositoriesLibrary(counter).WithRepositoriesGraphReady(true),
+		NewServer(skeletonTestKey).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true),
+		NewServer(skeletonTestKey).WithRepositoriesLibrary(counter).WithRepositoriesDBReady(true),
+		NewServer(skeletonTestKey).WithRepositoriesLibrary(counter).WithRepositoriesGraphReady(true),
 	}
 	for i, srv := range unready {
 		rec := doDeployConfigPOST(srv.Handler(DefaultV0Sunset), "/api/v0/deployment-config/query", `{}`, skeletonTestKey, "")
@@ -86,7 +85,7 @@ func TestDeploymentConfigQuery_AuthAndFlagMatrix(t *testing.T) {
 	}
 
 	denyRec := httptest.NewRecorder()
-	armedSrv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).WithRepositoriesLibrary(counter).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
+	armedSrv := NewServer(skeletonTestKey).WithRepositoriesLibrary(counter).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	armedSrv.serveRepositoriesLocalAs(denyRec, httptest.NewRequest(http.MethodPost, "/api/v0/deployment-config/query", strings.NewReader(`{}`)), false, true)
 	if denyRec.Code != http.StatusForbidden || !strings.Contains(denyRec.Body.String(), d4FamilyDenyMessage) {
 		t.Fatalf("family deny = %d %q, want 403 %q", denyRec.Code, denyRec.Body.String(), d4FamilyDenyMessage)
@@ -106,7 +105,6 @@ func TestDeploymentConfigQuery_ParityAndValidation(t *testing.T) {
 	stub := &deployConfigDBStub{seed: newDeployConfigSeed()}
 	coreMux := newDeployConfigCoreMux(t, stub, nil)
 	srv := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(coreMux).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true)
@@ -281,7 +279,6 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 	handler := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(coreMux).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).
@@ -360,7 +357,6 @@ func TestDeploymentConfigQuery_GrantCensusCoverage(t *testing.T) {
 	stub := &deployConfigDBStub{seed: newDeployConfigSeed()}
 	coreMux := newDeployConfigCoreMux(t, stub, nil)
 	handler := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(coreMux).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).

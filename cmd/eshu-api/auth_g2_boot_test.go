@@ -63,7 +63,7 @@ func g2TestPools(t *testing.T, session, audit bool) *authwrite.Pools {
 // g2BootEnv is the flag-ON environment with a valid DEK.
 func g2BootEnv(t *testing.T, extra map[string]string) map[string]string {
 	t.Helper()
-	vars := map[string]string{api.AuthComputeEnvVar: "1", "ESHU_AUTH_SECRET_ENC_KEY": testDEK(t)}
+	vars := map[string]string{"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t)}
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -378,8 +378,8 @@ func TestAuthG2BootRefusesOIDCBearerAudience(t *testing.T) {
 	if err == nil || lib != nil {
 		t.Fatalf("applyAuthComputeWith() = (%v, %v), want a refusal", lib, err)
 	}
-	if !strings.Contains(err.Error(), oidcBearerAudienceEnv) || !strings.Contains(err.Error(), api.AuthComputeEnvVar) {
-		t.Fatalf("refusal %q must name %s and %s", err, oidcBearerAudienceEnv, api.AuthComputeEnvVar)
+	if !strings.Contains(err.Error(), oidcBearerAudienceEnv) {
+		t.Fatalf("refusal %q must name %s", err, oidcBearerAudienceEnv)
 	}
 	if strings.Contains(err.Error(), "eshu.example") {
 		t.Fatalf("refusal %q carries the variable's value", err)
@@ -413,15 +413,15 @@ func TestAuthG2BootRegistersPoolStats(t *testing.T) {
 	assertNoSecrets(t, "metrics", body)
 }
 
-// TestAuthG2BootFlagOffMountsNothing pins the dark default with pools
-// present: nothing is read or mounted and the unconfigured lane fails closed.
+// TestAuthG2BootFlagOffMountsNothing pins that without auth pools,
+// G2 is not mounted and the unconfigured lane fails closed.
 func TestAuthG2BootFlagOffMountsNothing(t *testing.T) {
-	srv, lib, logs, err := g2Apply(t, map[string]string{}, g2TestPools(t, true, true))
-	if err != nil || lib != nil || logs != "" {
-		t.Fatalf("flag off = (%v, %v, %q), want nothing", lib, err, logs)
+	srv, lib, _, err := g2Apply(t, map[string]string{}, nil)
+	if err != nil || lib == nil || lib.g2 != nil {
+		t.Fatalf("no pools = (%v, %v), want library built with nil g2", lib, err)
 	}
 	if rec := g2Get(srv, "/api/v0/auth/profile", "key"); rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag-off GET profile = %d, want local fail-closed 503", rec.Code)
+		t.Fatalf("unconfigured GET profile = %d, want local fail-closed 503", rec.Code)
 	}
 }
 

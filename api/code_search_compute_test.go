@@ -25,44 +25,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestCodeSearchComputeFlagParses pins the flag forms and that no
-// sibling flag enables this lane.
-func TestCodeSearchComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeSearchComputeEnvVar != "ESHU_API_CODE_SEARCH_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeSearchComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeSearchComputeEnabled(func(key string) string {
-			if key == CodeSearchComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowTaintPathComputeEnvVar, CodeFlowCfgSummaryComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeSearchComputeEnabled(only) {
-			t.Errorf("%s must not enable the search lane", sibling)
-		}
-	}
-	t.Setenv(CodeSearchComputeEnvVar, "")
-	if CodeSearchComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
 // TestCodeSearchCensus is the static half of the zero-core claim
 // for the search ON lane.
 func TestCodeSearchCensus(t *testing.T) {
@@ -148,34 +110,6 @@ func TestCodeSearchRankerNilServesLexicalOrder(t *testing.T) {
 	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
-	}
-}
-
-// TestCodeSearchOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeSearchOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeSearchScriptedHandler(t, nil, nil)
-	srv, production, core := codeSearchServer(t, handler, nil)
-	srv.WithCodeSearchCompute(false)
-
-	off := serveCodeSearchLane(production, codeSearchPath, codeSearchCanonicalBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeSearchCompute(true)
-	if on := serveCodeSearchLane(production, codeSearchPath, codeSearchCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeSearchCompute(false)
-	back := serveCodeSearchLane(production, codeSearchPath, codeSearchCanonicalBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 2 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
 

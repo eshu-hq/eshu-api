@@ -46,17 +46,14 @@ func bootServeDivergenceReport(srv *api.Server, body string) *httptest.ResponseR
 func TestApplyCodeDivergenceReportComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeDivergenceReportComputeEnvVar:   "",
-		api.CodeDivergenceFindingsComputeEnvVar: "true",
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	rt := divReportStubRuntime(http.NewServeMux(), &codeStores{}, nil, nil)
 	srv := api.NewServer("key")
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeDivergenceReportComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -80,7 +77,7 @@ func TestApplyCodeDivergenceReportComputeOnDegradedServesCore503(t *testing.T) {
 	}))
 	defer core.Close()
 	rt := divReportStubRuntime(http.NewServeMux(), &codeStores{}, nil, nil)
-	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	log, buf := bootLog()
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, log); err != nil {
@@ -104,7 +101,7 @@ func TestApplyCodeDivergenceReportComputeOnDegradedServesCore503(t *testing.T) {
 func TestApplyCodeDivergenceReportComputeNilRuntimeNamesMissing(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	log, buf := bootLog()
 	if err := applyCodeDivergenceReportCompute(srv, env.get, nil, log); err != nil {
@@ -122,10 +119,10 @@ func TestApplyCodeDivergenceReportComputeSourceErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	rt := divReportStubRuntime(nil, nil, nil, errors.New("stores seam refused"))
-	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	err := applyCodeDivergenceReportCompute(srv, env.get, rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.CodeDivergenceReportComputeEnvVar) {
+	if err == nil || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("ON error = %v, want a refusal naming the flag", err)
 	}
 }
@@ -163,7 +160,7 @@ func TestBuildCodeDivergenceReportHandlerMatchesApiBuilder(t *testing.T) {
 func TestApplyCodeDivergenceReportComputeNilLogDefaults(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	if err := applyCodeDivergenceReportCompute(srv, env.get, nil, nil); err != nil {
 		t.Fatalf("ON nil log = %v", err)
@@ -209,7 +206,7 @@ func TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry(t *testing.T) {
 	defer core.Close()
 	rt := divReportStubRuntime(http.NewServeMux(), &codeStores{}, nil, nil)
 	rt.tel = &telemetry{}
-	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	log, buf := bootLog()
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, log); err != nil {

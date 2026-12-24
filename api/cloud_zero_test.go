@@ -159,7 +159,7 @@ func TestCloudZeroCoreAndTelemetry(t *testing.T) {
 		t.Fatalf("foreign creds coreHits = %d, want 0", coreHits.Load())
 	}
 	afterForeign := tel.snapshot()
-	if got := afterForeign.dispatches["cloud_inventory"][viaRelay][outcomeCoreOK]; got != 0 {
+	if got := afterForeign.dispatches["cloud_inventory"][viaFallback]["core_ok"]; got != 0 {
 		t.Errorf("cloud_inventory relay core_ok = %d, want 0", got)
 	}
 }
@@ -173,7 +173,7 @@ func TestCloudBudgetExpiryAnswersRetryable503(t *testing.T) {
 	})
 	srv := NewServer(skeletonTestKey)
 	for _, rt := range cloudZeroRoutes {
-		srv.WithWaveCompute(rt.lane, true).
+		srv.
 			WithWaveComputeHandler(rt.lane, slow).
 			WithWaveComputeReady(rt.lane, true).
 			WithWaveComputeRequestBudget(rt.lane, 15*time.Millisecond)

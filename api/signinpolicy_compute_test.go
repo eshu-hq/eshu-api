@@ -115,7 +115,7 @@ func TestSignInPolicyCompute_ZeroCore(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		srv := NewServer(skeletonTestKey)
 		store := seededSignInPolicyStore(map[string]bool{"t1": want})
-		srv.WithAuthCompute(true).WithAuthProviderStore(store)
+		srv.WithAuthProviderStore(store)
 
 		rec := &RecordingStoreSpans{}
 		h := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -165,7 +165,7 @@ func TestSignInPolicyCompute_N4Proof(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": true}))
+	srv.WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": true}))
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -212,7 +212,7 @@ func TestSignInPolicyCompute_EmptyTenantZeroContact(t *testing.T) {
 		} {
 			srv := NewServer(skeletonTestKey)
 			store := seededSignInPolicyStore(map[string]bool{"t1": true})
-			srv.WithAuthCompute(true).WithAuthProviderStore(store)
+			srv.WithAuthProviderStore(store)
 
 			rec := &RecordingStoreSpans{}
 			handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -247,7 +247,7 @@ func TestSignInPolicyCompute_NilCoreFailsClosed(t *testing.T) {
 
 	srv := NewServer(skeletonTestKey)
 	store := seededSignInPolicyStore(map[string]bool{"t1": true})
-	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+	srv.WithAuthProviderStore(store)
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -276,12 +276,12 @@ func TestSignInPolicyCompute_LogLineFilesLocalLatency(t *testing.T) {
 	openStore := seededSignInPolicyStore(map[string]bool{"t1": false})
 	openSrv := NewServer(skeletonTestKey)
 	openSrv.WithTelemetry(NewTelemetry(logger))
-	openSrv.WithAuthCompute(true).WithAuthProviderStore(openStore)
+	openSrv.WithAuthProviderStore(openStore)
 	openHandler := openSrv.Handler(DefaultV0Sunset)
 
 	closedSrv := NewServer(skeletonTestKey)
 	closedSrv.WithTelemetry(NewTelemetry(logger))
-	closedSrv.WithAuthCompute(true).WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
+	closedSrv.WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
 	closedHandler := closedSrv.Handler(DefaultV0Sunset)
 
 	openRec := httptest.NewRecorder()

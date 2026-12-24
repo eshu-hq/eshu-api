@@ -28,32 +28,30 @@ import (
 // unconfigured (the dest local 503, never a forward), the same
 // nil-reader refusal api/codeImportsInvestigateHandler pins.
 func applyCodeImportsInvestigateCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeScanImportsInvestigateComputeEnabled(getenv)
-	srv.WithCodeImportsInvestigateCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "code-scan imports-investigate compute ("+api.CodeScanImportsInvestigateComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "code-scan imports-investigate compute"); err != nil {
 		return err
 	}
 	handler, missing, err := codeImportsInvestigateStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-scan imports-investigate compute (%s): %w", api.CodeScanImportsInvestigateComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-scan imports-investigate compute: %w", err)
 	}
 	if handler != nil {
 		srv.WithCodeImportsInvestigateHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code-scan imports-investigate compute is on but the lane is unconfigured",
-			"flag", api.CodeScanImportsInvestigateComputeEnvVar,
+		log.Error("code-scan imports-investigate compute lane is unconfigured",
+			"lane", "code_imports_investigate",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code-scan imports-investigate compute lane wired",
-		"flag", api.CodeScanImportsInvestigateComputeEnvVar,
+		"lane", "code_imports_investigate",
 		"request_budget_ms", api.CodeImportsInvestigateRequestBudget.Milliseconds())
 	return nil
 }

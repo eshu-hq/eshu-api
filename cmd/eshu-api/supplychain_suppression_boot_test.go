@@ -73,36 +73,28 @@ func bootServeSuppressionSrv(srv *api.Server, key string) *httptest.ResponseReco
 	return bootServeSuppression(srv.Handler(api.V0SunsetFromEnv(func(string) string { return "" })), key)
 }
 
-// TestApplySupplyChainSuppressionOffReadsOnlyFlag pins the dark
-// default: with the flag off only the flag variable is read (the
-// writer DSN and ceiling stay unread even when set), the source
-// is never asked, the shared chain never builds, and the route
-// keeps its core write-through.
-func TestApplySupplyChainSuppressionOffReadsOnlyFlag(t *testing.T) {
+// TestApplySupplyChainSuppressionAbsentDSNSkipsSource pins DERIVED-1:
+// with the writer DSN unset (even with stray MAX_CONNS), source is never
+// asked, the shared chain never builds, and calls answer local 503.
+func TestApplySupplyChainSuppressionAbsentDSNSkipsSource(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		api.SupplyChainSuppressionComputeEnvVar: "",
-		supplywrite.DSNEnv:                      suppressionWriterDSN,
-		supplywrite.MaxConnsEnv:                 "9",
+		supplywrite.DSNEnv:      "",
+		supplywrite.MaxConnsEnv: "9",
 	}}
 	src := &countingSuppressionSource{}
 	chains := &supplyChainChainSource{}
 	srv := api.NewServer("key")
 	if err := applySupplyChainSuppressionCompute(srv, env.get, "key", src.source, chains, discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v, want nil", err)
-	}
-	for _, key := range env.read {
-		if key != api.SupplyChainSuppressionComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
-		}
+		t.Fatalf("absent DSN: err = %v, want nil", err)
 	}
 	if src.calls.Load() != 0 || chains.built {
-		t.Fatalf("OFF asked the source %d times and built the chain %v, want neither", src.calls.Load(), chains.built)
+		t.Fatalf("absent DSN asked the source %d times and built the chain %v, want neither", src.calls.Load(), chains.built)
 	}
 	rec := bootServeSuppressionSrv(srv, "key")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Errorf("OFF serve = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "supply-chain compute is not configured") {
+		t.Errorf("absent DSN serve = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -114,12 +106,12 @@ func TestApplySupplyChainSuppressionOnAcceptsNilLog(t *testing.T) {
 
 	_, hits := countingCore(t)
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
 	if err := applySupplyChainSuppressionCompute(srv, env, "key", missingSuppressionSource(), nil, nil); err != nil {
-		t.Fatalf("ON nil log: err = %v, want nil", err)
+		t.Fatalf("nil log: err = %v, want nil", err)
 	}
 	if rec := bootServeSuppressionSrv(srv, "key"); rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("ON nil log serve = %d %q, want the local 503", rec.Code, rec.Body.String())
+		t.Fatalf("nil log serve = %d %q, want the local 503", rec.Code, rec.Body.String())
 	}
 	if hits.Load() != 0 {
 		t.Errorf("core hits = %d, want 0", hits.Load())
@@ -127,11 +119,8 @@ func TestApplySupplyChainSuppressionOnAcceptsNilLog(t *testing.T) {
 }
 
 // TestApplySupplyChainSuppressionOnWithoutEnforcementStaysUnmounted
-// pins the dev-mode guard, mirrored from the read lane: ON with
-// no shared key and no scoped-token file must not attach a writer
-// mux, one error line names the missing enforcement source, the
-// writer source is never asked (no pool opens), and callers get
-// the gate's standing 401.
+// pins the dev-mode guard: with no shared key and no scoped-token file,
+// no writer mux attaches, source is never asked, and callers get 401.
 func TestApplySupplyChainSuppressionOnWithoutEnforcementStaysUnmounted(t *testing.T) {
 	t.Parallel()
 
@@ -139,9 +128,9 @@ func TestApplySupplyChainSuppressionOnWithoutEnforcementStaysUnmounted(t *testin
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("")
 	src := &countingSuppressionSource{}
-	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "1"})
+	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
 	if err := applySupplyChainSuppressionCompute(srv, env, "", src.source, nil, log); err != nil {
-		t.Fatalf("ON unmounted: err = %v, want nil (the lane answers its 503)", err)
+		t.Fatalf("unmounted: err = %v, want nil (the lane answers its 503)", err)
 	}
 	if !strings.Contains(logBuf.String(), "unconfigured") || !strings.Contains(logBuf.String(), "enforcement") {
 		t.Errorf("log = %q, want one line naming the missing enforcement source", logBuf.String())
@@ -158,28 +147,23 @@ func TestApplySupplyChainSuppressionOnWithoutEnforcementStaysUnmounted(t *testin
 
 // TestApplySupplyChainSuppressionOnRefusesBrokenScopedRegistry
 // pins that a configured-but-broken scoped-token registry refuses
-// the apply naming the suppression flag and the scoped-token
-// chain, with the read flag nowhere on.
+// the apply naming the scoped-token chain.
 func TestApplySupplyChainSuppressionOnRefusesBrokenScopedRegistry(t *testing.T) {
 	t.Parallel()
 
 	srv := api.NewServer("key")
 	vars := map[string]string{
-		api.SupplyChainSuppressionComputeEnvVar: "1",
-		scopedTokensFileEnv:                     "/nonexistent/scoped-tokens.json",
+		supplywrite.DSNEnv:  suppressionWriterDSN,
+		scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 	}
 	err := applySupplyChainSuppressionCompute(srv, bootEnv(vars), "key", missingSuppressionSource(), nil, discardLog())
-	if err == nil || !strings.Contains(err.Error(), "scoped-token chain") || !strings.Contains(err.Error(), api.SupplyChainSuppressionComputeEnvVar) {
-		t.Fatalf("err = %v, want a refusal naming the suppression flag and the scoped-token chain", err)
+	if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
+		t.Fatalf("err = %v, want a refusal naming the scoped-token chain", err)
 	}
 }
 
 // TestApplySupplyChainSuppressionOnDegenerateSources pins the two
-// degenerate sources through the apply: a nil source and a source
-// that returns nothing both leave the upsert answering the dest
-// local 503 with zero core calls — never the library nil-store
-// answer, never a forward — and one error line names the missing
-// piece. No mux is built in either case.
+// degenerate sources through the apply.
 func TestApplySupplyChainSuppressionOnDegenerateSources(t *testing.T) {
 	t.Parallel()
 
@@ -197,14 +181,14 @@ func TestApplySupplyChainSuppressionOnDegenerateSources(t *testing.T) {
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 			srv := api.NewServer("key")
-			env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
+			env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
 			if err := applySupplyChainSuppressionCompute(srv, env, "key", tc.source, nil, log); err != nil {
-				t.Fatalf("ON degenerate source: err = %v, want nil (the lane answers its 503)", err)
+				t.Fatalf("degenerate source: err = %v, want nil (the lane answers its 503)", err)
 			}
 			if !strings.Contains(logBuf.String(), tc.want) {
 				t.Errorf("log = %q, want one line naming %q", logBuf.String(), tc.want)
 			}
-			if !strings.Contains(logBuf.String(), `"msg":"supply-chain suppression compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE","write_ready":false`) {
+			if !strings.Contains(logBuf.String(), `"msg":"supply-chain suppression compute lane wired","lane":"supply_chain_suppression","write_ready":false`) {
 				t.Errorf("log = %q, want the wired write_ready=false line", logBuf.String())
 			}
 			rec := bootServeSuppressionSrv(srv, "key")
@@ -219,24 +203,21 @@ func TestApplySupplyChainSuppressionOnDegenerateSources(t *testing.T) {
 }
 
 // TestApplySupplyChainSuppressionOnSourceErrorRefusesBoot pins
-// that a writer source refusal (invalid configuration, budget
-// overflow) refuses the boot naming the suppression flag.
+// that a writer source refusal refuses the boot.
 func TestApplySupplyChainSuppressionOnSourceErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	srv := api.NewServer("key")
 	src := &countingSuppressionSource{err: errSuppressionSourceBoom}
-	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
 	err := applySupplyChainSuppressionCompute(srv, env, "key", src.source, nil, discardLog())
-	if !errors.Is(err, errSuppressionSourceBoom) || !strings.Contains(err.Error(), api.SupplyChainSuppressionComputeEnvVar) {
-		t.Fatalf("err = %v, want the wrapped refusal naming the suppression flag", err)
+	if !errors.Is(err, errSuppressionSourceBoom) || !strings.Contains(err.Error(), "supply-chain suppression compute") {
+		t.Fatalf("err = %v, want the wrapped refusal", err)
 	}
 }
 
 // TestApplySupplyChainSuppressionOnReadyServesLocally pins the
-// wired lane end to end at boot over a dead writer DB: the real
-// library mux answers — its fixed store-error 500 on a valid
-// upsert, its 400 on an invalid one — with zero core-origin calls.
+// wired lane end to end at boot over a dead writer DB.
 func TestApplySupplyChainSuppressionOnReadyServesLocally(t *testing.T) {
 	t.Parallel()
 
@@ -250,16 +231,16 @@ func TestApplySupplyChainSuppressionOnReadyServesLocally(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.SupplyChainSuppressionComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
 	if err := applySupplyChainSuppressionCompute(srv, env, "key", src.source, nil, log); err != nil {
-		t.Fatalf("ON ready: err = %v, want nil", err)
+		t.Fatalf("ready: err = %v, want nil", err)
 	}
-	if !strings.Contains(logBuf.String(), `"msg":"supply-chain suppression compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE","write_ready":true`) {
+	if !strings.Contains(logBuf.String(), `"msg":"supply-chain suppression compute lane wired","lane":"supply_chain_suppression","write_ready":true`) {
 		t.Fatalf("log = %q, want the wired write_ready=true line", logBuf.String())
 	}
 	rec := bootServeSuppressionSrv(srv, "key")
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "persist vulnerability suppression") {
-		t.Fatalf("ON ready serve = %d %q, want the library fixed-body 500 over the dead writer", rec.Code, rec.Body.String())
+		t.Fatalf("ready serve = %d %q, want the library fixed-body 500 over the dead writer", rec.Code, rec.Body.String())
 	}
 	if hits.Load() != 0 {
 		t.Errorf("core hits = %d, want 0", hits.Load())
@@ -267,17 +248,13 @@ func TestApplySupplyChainSuppressionOnReadyServesLocally(t *testing.T) {
 }
 
 // TestSupplyChainChainSourceMemoizesOneBuild pins the shared
-// auth chain: the read apply builds the chain once through the
-// boot's source, and the suppression apply reuses that identical
-// result — proven by handing the second apply an environment
-// whose scoped-token registry is broken, which a rebuild would
-// refuse.
+// auth chain across read and suppression applies.
 func TestSupplyChainChainSourceMemoizesOneBuild(t *testing.T) {
 	t.Parallel()
 
 	chains := &supplyChainChainSource{}
 	srv := api.NewServer("key")
-	readEnv := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	readEnv := bootEnv(nil)
 	if err := applySupplyChainComputeChained(srv, readEnv, "key", missingSupplySource(t), chains, discardLog()); err != nil {
 		t.Fatalf("read chained apply: err = %v, want nil", err)
 	}
@@ -286,8 +263,8 @@ func TestSupplyChainChainSourceMemoizesOneBuild(t *testing.T) {
 	}
 	first := chains.scoped
 	brokenEnv := bootEnv(map[string]string{
-		api.SupplyChainSuppressionComputeEnvVar: "true",
-		scopedTokensFileEnv:                     "/nonexistent/scoped-tokens.json",
+		supplywrite.DSNEnv:  suppressionWriterDSN,
+		scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 	})
 	if err := applySupplyChainSuppressionCompute(srv, brokenEnv, "key", missingSuppressionSource(), chains, discardLog()); err != nil {
 		t.Fatalf("suppression chained apply rebuilt the chain: err = %v, want reuse of the first build", err)
@@ -427,43 +404,23 @@ func TestSupplyChainSuppressionWriterBootRefusals(t *testing.T) {
 	})
 }
 
-// TestSupplyChainFlagMatrixAtBoot pins all four read×suppression
-// flag combinations through the real build(): each lane's
-// terminal follows only its own flag. With every DSN blank, read
-// ON serves the static scanner contract locally, suppression ON
-// answers the local 503, and each OFF lane relays to core; no
-// pool opens in any combination.
-func TestSupplyChainFlagMatrixAtBoot(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		read          string
-		suppress      string
-		scannerStatus int
-		suppStatus    int
-	}{
-		{"read off suppression off", "", "", http.StatusServiceUnavailable, http.StatusServiceUnavailable},
-		{"read on suppression off", "true", "", http.StatusOK, http.StatusServiceUnavailable},
-		{"read off suppression on", "", "true", http.StatusServiceUnavailable, http.StatusServiceUnavailable},
-		{"read on suppression on", "true", "true", http.StatusOK, http.StatusServiceUnavailable},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env := supplyLiveEnv("", nil)
-			env[api.SupplyChainComputeEnvVar] = tc.read
-			env[api.SupplyChainSuppressionComputeEnvVar] = tc.suppress
-			env[supplywrite.DSNEnv] = ""
-			env[supplywrite.MaxConnsEnv] = ""
-			b, _ := bootRetireLane(t, env)
-			if b.supplyChainReader.db != nil || b.supplyChainSuppressionWriter.db != nil {
-				t.Fatal("a blank DSN must open no pool in any combination")
-			}
-			scanner := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/vulnerability-scanner/contract", "")
-			if scanner.Code != tc.scannerStatus {
-				t.Errorf("scanner: status = %d %q, want %d", scanner.Code, scanner.Body.String(), tc.scannerStatus)
-			}
-			supp := bootServeSuppression(b.handler, "key")
-			if supp.Code != tc.suppStatus {
-				t.Errorf("suppression: status = %d %q, want %d", supp.Code, supp.Body.String(), tc.suppStatus)
-			}
-		})
+// TestSupplyChainBlankDSNsOpenZeroPoolsAtBoot pins that with every DSN
+// blank, build() opens zero pools, the static scanner contract serves
+// locally, and the unconfigured suppression route answers local 503.
+func TestSupplyChainBlankDSNsOpenZeroPoolsAtBoot(t *testing.T) {
+	env := supplyLiveEnv("", nil)
+	env[supplywrite.DSNEnv] = ""
+	env[supplywrite.MaxConnsEnv] = ""
+	b, _ := bootRetireLane(t, env)
+	if b.supplyChainReader.db != nil || b.supplyChainSuppressionWriter.db != nil {
+		t.Fatal("a blank DSN must open no pool")
+	}
+	scanner := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/vulnerability-scanner/contract", "")
+	if scanner.Code != http.StatusOK {
+		t.Errorf("scanner: status = %d %q, want 200", scanner.Code, scanner.Body.String())
+	}
+	supp := bootServeSuppression(b.handler, "key")
+	if supp.Code != http.StatusServiceUnavailable {
+		t.Errorf("suppression: status = %d %q, want 503", supp.Code, supp.Body.String())
 	}
 }

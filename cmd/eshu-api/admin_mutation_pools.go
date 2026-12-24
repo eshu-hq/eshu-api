@@ -100,19 +100,48 @@ func (rt *adminMutationRuntime) deps() adminMutationBootDeps {
 	}
 }
 
-// prepare loads, budget-checks, and opens the writer pools of ops plus the
-// audit pool, then wires their telemetry. Invalid configuration refuses
-// the boot; a missing DSN does not (the wirer reports it). The pools never
-// dial here. Closers are recorded before any later step can fail, so the
-// boot unwind closes them; lane-owned telemetry closes before the pools.
+// adminMutationLongWriteConfigured reports whether any of the three
+// long-running admin mutation lanes (#327 recover-generations, #328
+// refinalize, #333 repository-retirements) has its writer DSN set in
+// getenv. Lives here because this file is the sole production importer
+// of internal/adminwrite.
+func adminMutationLongWriteConfigured(getenv func(string) string) bool {
+	return envPresent(getenv, adminwrite.RecoverGenerations.DSNEnv()) ||
+		envPresent(getenv, adminwrite.Refinalize.DSNEnv()) ||
+		envPresent(getenv, adminwrite.RepositoryRetirements.DSNEnv())
+}
+
+// prepare loads, budget-checks, and opens the writer pools of ops whose
+// writer DSN is present plus the audit pool, then wires their telemetry.
+// Invalid configuration refuses the boot; a missing DSN does not (the
+// wirer reports it, and stray MAX_CONNS without any writer DSN does not
+// refuse boot). The pools never dial here. Closers are recorded before
+// any later step can fail, so the boot unwind closes them; lane-owned
+// telemetry closes before the pools.
 func (rt *adminMutationRuntime) prepare(ops []api.AdminMutationOp) error {
 	enabled := make([]adminwrite.Operation, 0, len(ops))
+	var absent []adminwrite.Operation
 	for _, op := range ops {
 		w := adminwrite.Operation(op)
 		if !w.Valid() {
 			return fmt.Errorf("no writer pool family for operation %s", op)
 		}
-		enabled = append(enabled, w)
+		if envPresent(rt.getenv, w.DSNEnv()) {
+			enabled = append(enabled, w)
+		} else {
+			absent = append(absent, w)
+		}
+	}
+	if len(enabled) == 0 {
+		rt.log.Info("admin mutation pools configured",
+			"configured", []string{},
+			"missing", adminwriteNames(absent),
+			"audit", envPresent(rt.getenv, adminwrite.AuditDSNEnv),
+			"opens_pools", false,
+			"per_replica_conns", 0,
+			"primary_line_total", poolbudget.PrimaryLine(authPerReplicaConns(rt.b.authPools)).Total(),
+		)
+		return nil
 	}
 	cfg, err := adminwrite.LoadConfig(rt.getenv, enabled, adminwrite.WithAuditPool())
 	if err != nil {

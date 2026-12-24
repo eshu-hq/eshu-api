@@ -33,8 +33,7 @@ func BenchmarkPackageRegistryVersionsLocalRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	srv := NewServer(skeletonTestKey).
-		WithPackageRegistryCompute(true).WithPackageRegistryGraphReady(true).
+	srv := NewServer(skeletonTestKey).WithPackageRegistryGraphReady(true).
 		WithPackageRegistryDBReady(true).
 		WithPackageRegistryLibrary(&countingLibrary{body: `{"local":true}`})
 	handler := srv.Handler(DefaultV0Sunset)

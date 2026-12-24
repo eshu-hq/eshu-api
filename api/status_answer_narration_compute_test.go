@@ -24,38 +24,6 @@ import (
 
 var answerNarrationTargets = []string{"/api/v0/status/answer-narration", "/api/v1/status/answer-narration"}
 
-// TestStatusAnswerNarrationOffRollbackAnswersLocal503
-// pins the OFF lane (the terminated local 503 with zero core contact)
-// and OFF rollback after ON.
-func TestStatusAnswerNarrationOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core := statusServer(t, library, false, nil)
-	srv.WithStatusCompute(false)
-	for _, target := range answerNarrationTargets {
-		before := core.hits
-		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(true)
-	for _, target := range answerNarrationTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != before {
-			t.Errorf("ON %s = %d %q with core hits +%d, want a local 200 and no core hit", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(false)
-	for _, target := range answerNarrationTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-}
-
 // TestStatusAnswerNarrationOnRoutingAndZeroCore pins ON routing on every
 // spelling the wave gate carries with storeReady=false and
 // graphReady=false, zero core contact, and native-lane telemetry rows.
@@ -118,7 +86,7 @@ func TestStatusAnswerNarrationOriginFreeLocal200(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(skeletonTestKey).WithStatusCompute(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithStatusLibrary(library)
 	rec := serveScanner(srv.Handler(DefaultV0Sunset), "/api/v0/status/answer-narration", "")
 	if rec.Code != http.StatusOK || rec.Body.String() != library.body {
 		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
@@ -199,7 +167,7 @@ func TestStatusAnswerNarrationOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/status/answer-narration")
 		req.Header.Set("Accept", accept)

@@ -164,7 +164,6 @@ func TestServicesDifferentialParity(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithServicesCompute(true).
 		WithServicesLibrary(library).
 		WithServicesGraphReady(true).
 		WithServicesDBReady(true).

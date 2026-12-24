@@ -4,8 +4,7 @@
 package api
 
 // Auth-G6c L1 (eshu-hq/eshu-api#600, G6/G7 ruling sections 1, 2, 7 and 9):
-// the three provider-config reads switch on the SINGLE G1-G7 compute flag
-// (AuthComputeEnvVar) through the G6 seam (api/auth_g6_seam.go) at the one
+// the three provider-config reads route through the G6 seam (api/auth_g6_seam.go) at the one
 // site they register in, the Leaf B wave-gated loop (api/router.go):
 //
 //   - #177 GET /api/v0/auth/admin/provider-configs;

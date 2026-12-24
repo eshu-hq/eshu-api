@@ -88,7 +88,7 @@ func authG7aSAMLLive(getenv func(string) string) (bool, error) {
 	if raw := strings.TrimSpace(getenv(authSAMLEnabledEnv)); raw != "" {
 		enabled, err := strconv.ParseBool(raw)
 		if err != nil {
-			return false, fmt.Errorf("eshu-api: %s on: %s is not a boolean", api.AuthComputeEnvVar, authSAMLEnabledEnv)
+			return false, fmt.Errorf("eshu-api: auth: %s is not a boolean", authSAMLEnabledEnv)
 		}
 		return enabled, nil
 	}
@@ -155,8 +155,8 @@ func buildAuthG7a(lib *libraryAuth, in authLibraryInputs) error {
 	samlLogin, haveSAMLLogin := in.pools.DB(authwrite.SAMLLogin)
 	if !haveSAMLLogin || lib.chain == nil {
 		if samlLive {
-			return fmt.Errorf("eshu-api: %s on: %s activates SAML but auth-G7a is not mounted (%s); unset it or configure every absent variable",
-				api.AuthComputeEnvVar, authG7aSAMLActivator(in.getenv), strings.Join(authG7aAbsent(in, haveSAMLLogin), ", "))
+			return fmt.Errorf("eshu-api: auth: %s activates SAML but auth-G7a is not mounted (%s); unset it or configure every absent variable",
+				authG7aSAMLActivator(in.getenv), strings.Join(authG7aAbsent(in, haveSAMLLogin), ", "))
 		}
 		warnAuthG7aUnmounted(in.log, authG7aAbsent(in, haveSAMLLogin))
 		return nil
@@ -172,7 +172,7 @@ func buildAuthG7a(lib *libraryAuth, in authLibraryInputs) error {
 	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
 		authwrite.SAMLLogin: authG7aSAMLLoginPoolLabel,
 	}); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.g7a = authG7aMux{Handler: mux, samlEnv: samlLive}
 	return nil
@@ -193,11 +193,11 @@ func authG7aAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 	audit, haveAudit := in.pools.DB(authwrite.Audit)
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
-		return nil, fmt.Errorf("eshu-api: %s on: the auth-G7a governance audit store needs the counted audit pool appender", api.AuthComputeEnvVar)
+		return nil, fmt.Errorf("eshu-api: auth: the auth-G7a governance audit store needs the counted audit pool appender")
 	}
 	store, err := newAuthG4AuditStore(coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: auth-G7a: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: auth-G7a: %w", err)
 	}
 	return store, nil
 }
@@ -228,7 +228,7 @@ func authG7aAbsent(in authLibraryInputs, haveSAMLLogin bool) []string {
 func warnAuthG7aUnmounted(log *slog.Logger, absent []string) {
 	log.Warn(authG7aUnmountedPrefix+": the saml_login, session, and audit auth library DSNs and an auth enforcement source are required"+
 		"; "+strings.Join(api.AuthG7aRoutes(), ", ")+" answer the local 503",
-		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
+		"absent", strings.Join(absent, ","))
 }
 
 // authG7aUnmountedPrefix opens the G7a unmounted WARN message.

@@ -18,10 +18,8 @@ import (
 // docs/decisions/answer-quality-score-census.md).
 //
 // Pure storeless handler (0 PostgreSQL connections, 0 Neo4j connections,
-// 0 HTTP egress, 0 poolbudget terms, 0 background goroutines): when
-// ESHU_API_ANSWER_QUALITY_SCORE_COMPUTE is OFF (default), the wave
-// dispatcher never calls its wirer and builds neither telemetry nor a
-// handler mux. When ON, the wirer:
+// 0 HTTP egress, 0 poolbudget terms, 0 background goroutines). At boot,
+// the wirer:
 //
 //   - Refuses boot before touching APIKey, mounting, or telemetry when
 //     ESHU_QUERY_PROFILE (trimmed) is neither "" nor "production".

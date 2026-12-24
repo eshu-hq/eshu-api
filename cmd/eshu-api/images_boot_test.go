@@ -35,11 +35,7 @@ func imagesWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 }
 
 func imagesAllOnEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
-	vars[api.ImagesComputeEnvVar] = "1"
-	vars[api.ImagesTagHistoryComputeEnvVar] = "true"
-	return vars
+	return graphEnv(extra)
 }
 
 func TestImagesInitRegistersWaveLaneWirers(t *testing.T) {
@@ -51,13 +47,12 @@ func TestImagesInitRegistersWaveLaneWirers(t *testing.T) {
 	}
 }
 
-func TestImagesBootOffOpensNothingAndAnswersLocal503(t *testing.T) {
+func TestImagesBootUnconfiguredOpensNothingAndAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
-	vars := imagesAllOnEnv(map[string]string{"ESHU_API_ADMIN_READ_DSN": "postgres://u:secret@h/db"})
-	vars[api.ImagesComputeEnvVar] = ""
-	vars[api.ImagesTagHistoryComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{
+		graphread.EnvMaxConns: "4",
+	}}
 	b := &boot{}
 	graph, opens := findingsFakeGraphRuntime(b, env.get, &fakeGraphFactory{})
 	srv := api.NewServer("key")
@@ -65,23 +60,18 @@ func TestImagesBootOffOpensNothingAndAnswersLocal503(t *testing.T) {
 	if err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes(OFF): %v", err)
+		t.Fatalf("applyWaveComputeLanes(unconfigured): %v", err)
 	}
 	if *opens != 0 || graph.loadBuilt || len(b.pools) != 0 || len(b.wavePrimaryPools) != 0 {
-		t.Fatalf("OFF touched stores: opens=%d loadBuilt=%v pools=%d wavePrimary=%d",
+		t.Fatalf("unconfigured touched stores: opens=%d loadBuilt=%v pools=%d wavePrimary=%d",
 			*opens, graph.loadBuilt, len(b.pools), len(b.wavePrimaryPools))
-	}
-	for k := range env.keys() {
-		if strings.HasPrefix(k, "ESHU_API_GRAPH_READ_") || strings.Contains(k, "DSN") || k == g2PureQueryProfileEnv {
-			t.Errorf("OFF read unexpected env %q", k)
-		}
 	}
 	h := srv.Handler(api.DefaultV0Sunset)
 	for _, target := range []string{"/api/v0/images", "/api/v0/images/tag-history?repository_id=oci-registry://ghcr.io/a/b&tag=v1"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveBootReq(http.MethodGet, target, "", "Bearer key"))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", target, rec.Code, rec.Body.String())
+			t.Fatalf("unconfigured %s = %d %q, want local unconfigured 503", target, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -91,17 +81,16 @@ func TestImagesBootInvalidProfileRefusesBoot(t *testing.T) {
 	for _, lane := range imagesWaveLanes {
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
-			flag := api.WaveComputeEnvVar(lane)
 			env := bootEnv(map[string]string{
-				flag:                  "1",
+				graphread.EnvURI:      "bolt://127.0.0.1:7687",
 				g2PureQueryProfileEnv: "local_lightweight",
 			})
 			srv := api.NewServer("key")
-			err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: imagesWirerMap()[lane]}, waveLaneBootDeps{
 				Boot: &boot{}, Server: srv, Getenv: env, APIKey: "key",
 			})
-			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), flag) {
-				t.Fatalf("%s invalid profile err = %v, want refusal naming %s and %s", lane, err, g2PureQueryProfileEnv, flag)
+			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), string(lane)) {
+				t.Fatalf("%s invalid profile err = %v, want refusal naming %s and %s", lane, err, g2PureQueryProfileEnv, lane)
 			}
 		})
 	}
@@ -149,10 +138,7 @@ func TestImagesBootFailClosedUnwiredWhenAPIKeyOrGraphMissing(t *testing.T) {
 			{"nil_graph_runtime", true, false},
 			{"nil_opened_source", false, true},
 		} {
-			vars := map[string]string{
-				api.ImagesComputeEnvVar:           "1",
-				api.ImagesTagHistoryComputeEnvVar: "true",
-			}
+			vars := map[string]string{}
 			if tc.nilSource {
 				vars = graphEnv(vars)
 			}
@@ -194,17 +180,16 @@ func TestImagesBootRefusesInvalidGraphAndSeamErrors(t *testing.T) {
 	t.Run("invalid graph config refuses boot", func(t *testing.T) {
 		t.Parallel()
 		get := bootEnv(map[string]string{
-			api.ImagesComputeEnvVar: "1",
-			graphread.EnvURI:        "http://bad-scheme:7687",
-			graphBackendEnvVar:      "neo4j",
+			graphread.EnvURI:   "http://bad-scheme:7687",
+			graphBackendEnvVar: "neo4j",
 		})
 		b := &boot{}
 		srv := api.NewServer("key")
 		err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: newGraphReadRuntime(b, get),
 		})
-		if err == nil || !strings.Contains(err.Error(), api.ImagesComputeEnvVar) {
-			t.Fatalf("err = %v, want refusal naming %s", err, api.ImagesComputeEnvVar)
+		if err == nil || !strings.Contains(err.Error(), string(api.WaveLaneImages)) {
+			t.Fatalf("err = %v, want refusal naming %s", err, api.WaveLaneImages)
 		}
 	})
 

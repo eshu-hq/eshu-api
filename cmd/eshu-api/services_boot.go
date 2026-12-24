@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 // Services boot (epic #69, issues #277 api-surface/endpoints, #278 context,
@@ -32,67 +33,74 @@ const (
 	servicesGraphBackend = coreserve.GraphBackendNeo4j
 )
 
-// applyServicesCompute reads ESHU_API_SERVICES_COMPUTE once at boot and
-// wires the lane. It runs after applyCompareCompute; its reader pool
-// (services_reader_boot.go) is the twenty-third and final primary-line term.
+// applyServicesCompute wires the services lane when either its graph
+// URI or reader DSN is present.
 func applyServicesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source servicesReaderSource, log *slog.Logger) error {
 	return applyServicesComputeUnified(srv, getenv, apiKey, graph, source, nil, log)
 }
 
 func applyServicesComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source servicesReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
-	on := api.ServicesComputeEnabled(getenv)
-	srv.WithServicesCompute(on)
-	if !on {
+	hasGraph := envPresent(getenv, graphread.EnvURI)
+	hasDSN := envPresent(getenv, servicesread.DSNEnv)
+	if !hasGraph && !hasDSN {
 		return nil
 	}
 	if getenv != nil {
 		if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
-			return fmt.Errorf("eshu-api: services compute (%s): %s=%q is unsupported; leave blank or set %q",
-				api.ServicesComputeEnvVar, g2PureQueryProfileEnv, strings.TrimSpace(profile), servicesQueryProfile)
+			return fmt.Errorf("eshu-api: services compute: %s=%q is unsupported; leave blank or set %q",
+				g2PureQueryProfileEnv, strings.TrimSpace(profile), servicesQueryProfile)
 		}
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	if !laneEnforcementConfigured(unified, apiKey) {
-		log.Error("services compute is on but the lane is unconfigured",
-			"flag", api.ServicesComputeEnvVar,
+		log.Error("services compute lane is unconfigured",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
-	_, enabled, err := graph.load()
-	if err != nil {
-		return fmt.Errorf("eshu-api: services compute (%s): %w", api.ServicesComputeEnvVar, err)
-	}
 	var query coreserve.GraphQuery
 	graphReady := false
-	if enabled {
-		opened, err := graph.open()
+	if hasGraph {
+		_, enabled, err := graph.load()
 		if err != nil {
-			return fmt.Errorf("eshu-api: services compute (%s): %w", api.ServicesComputeEnvVar, err)
+			return fmt.Errorf("eshu-api: services compute: %w", err)
 		}
-		if opened != nil {
-			query = opened.QueryRunner()
-			graphReady = true
+		if enabled {
+			opened, err := graph.open()
+			if err != nil {
+				return fmt.Errorf("eshu-api: services compute: %w", err)
+			}
+			if opened != nil {
+				query = opened.QueryRunner()
+				graphReady = true
+			}
 		}
 	}
 	if !graphReady {
-		log.Error("services compute is on but graph reads are unconfigured; routes answer local 503",
-			"flag", api.ServicesComputeEnvVar,
+		log.Error("services compute graph reads are unconfigured; routes answer local 503",
 			"missing", "graph read ("+graphread.EnvURI+")")
 	}
-	reader, missing, err := servicesLaneReader(source)
-	if err != nil {
-		return fmt.Errorf("eshu-api: services compute (%s): %w", api.ServicesComputeEnvVar, err)
+	var (
+		reader  *servicesReader
+		missing []string
+		err     error
+	)
+	if hasDSN {
+		reader, missing, err = servicesLaneReader(source)
+		if err != nil {
+			return fmt.Errorf("eshu-api: services compute: %w", err)
+		}
+	} else {
+		missing = []string{"reader pool (" + servicesread.DSNEnv + ")"}
 	}
-	dbReady := len(missing) == 0
+	dbReady := len(missing) == 0 && reader != nil
 	if !dbReady {
-		log.Error("services compute is on but the reader pool is unconfigured; routes answer local 503",
-			"flag", api.ServicesComputeEnvVar,
+		log.Error("services compute reader pool is unconfigured; routes answer local 503",
 			"missing", strings.Join(missing, ", "))
 	}
 	if graphReady && dbReady {
-		mux, err := buildServicesMuxForFlagUnified(unified, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.ServicesComputeEnvVar)
+		mux, err := buildServicesMuxForFlagUnified(unified, getenv, apiKey, reader.DB, query, reader.Instruments, log, "services")
 		if err != nil {
 			return err
 		}
@@ -100,7 +108,6 @@ func applyServicesComputeUnified(srv *api.Server, getenv func(string) string, ap
 	}
 	srv.WithServicesGraphReady(graphReady).WithServicesDBReady(dbReady)
 	log.Info("services compute lane wired",
-		"flag", api.ServicesComputeEnvVar,
 		"graph_ready", graphReady,
 		"db_ready", dbReady,
 		"library", graphReady && dbReady,
@@ -119,9 +126,9 @@ func buildServicesMuxForFlag(getenv func(string) string, apiKey string, db *sql.
 	return buildServicesMuxForFlagUnified(nil, getenv, apiKey, db, graph, instruments, log, flag)
 }
 
-func buildServicesMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildServicesMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil || graph == nil {
-		return nil, fmt.Errorf("eshu-api: %s on: services library mux needs both the graph source and the reader pool", flag)
+		return nil, fmt.Errorf("eshu-api: %s: services library mux needs both the graph source and the reader pool", lane)
 	}
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
@@ -138,7 +145,7 @@ func buildServicesMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string
 		GraphBackend:              servicesGraphBackend,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: services library mux: %w", flag, err)
+		return nil, fmt.Errorf("eshu-api: %s: services library mux: %w", lane, err)
 	}
 	return mux, nil
 }

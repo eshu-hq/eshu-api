@@ -26,13 +26,12 @@ func TestW5LaneFileHygiene(t *testing.T) {
 
 	files := []string{
 		"entity_terminate.go",
-		"entity_wave.go",
+		"routes_services.go",
 		"impact_terminate.go",
-		"impact_wave.go",
+		"routes_impact.go",
 		"story_terminate.go",
-		"story_wave.go",
+		"routes_repositories.go",
 		"packet_terminate.go",
-		"packet_wave.go",
 	}
 	forbidden := []string{
 		"postgres",

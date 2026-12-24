@@ -145,14 +145,7 @@ func TestSupplyChainSuppressionParityVsStandaloneMux(t *testing.T) {
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 	for _, in := range suppressionParityInputs {
-		srv.WithSupplyChainSuppressionCompute(false)
-		off := serveSuppressionIdentical(handler, in.target, in.body, in.accept)
-		if off.Code != http.StatusServiceUnavailable {
-			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
-		}
-		assertBackendUnavailable(t, off)
 		want := serveSuppressionIdentical(standalone, in.target, in.body, in.accept)
-		srv.WithSupplyChainSuppressionCompute(true)
 		got := serveSuppressionIdentical(handler, in.target, in.body, in.accept)
 		assertScannerParity(t, in.name, got, want)
 	}

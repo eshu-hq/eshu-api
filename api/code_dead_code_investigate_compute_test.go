@@ -25,47 +25,6 @@ import (
 	"time"
 )
 
-// TestDeadCodeInvestigateComputeFlagParses pins the flag forms and
-// that no sibling flag enables this lane.
-func TestDeadCodeInvestigateComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if DeadCodeInvestigateComputeEnvVar != "ESHU_API_CODE_DEAD_CODE_INVESTIGATE_COMPUTE" {
-		t.Fatalf("flag name = %q", DeadCodeInvestigateComputeEnvVar)
-	}
-	if deadCodeInvestigateComputePath != deadCodeInvestigatePath {
-		t.Fatalf("lane path = %q, want the frozen wave path %q", deadCodeInvestigateComputePath, deadCodeInvestigatePath)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := DeadCodeInvestigateComputeEnabled(func(key string) string {
-			if key == DeadCodeInvestigateComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if DeadCodeInvestigateComputeEnabled(only) {
-			t.Errorf("%s must not enable the dead-code investigate lane", sibling)
-		}
-	}
-	t.Setenv(DeadCodeInvestigateComputeEnvVar, "")
-	if DeadCodeInvestigateComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
 // TestDeadCodeInvestigateCensus is the static half of the zero-core
 // claim for the investigate ON lane: the shared-key local handler
 // reaches no core sink.
@@ -116,34 +75,6 @@ func TestDeadCodeInvestigateOnServesLocally(t *testing.T) {
 	slash := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath+"/", deadCodeInvestigateComputeCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestDeadCodeInvestigateOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestDeadCodeInvestigateOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, _ := deadCodeInvestigateComputeScriptedHandler(t, nil)
-	srv, production, core := deadCodeInvestigateComputeServer(t, handler, nil)
-	srv.WithDeadCodeInvestigateCompute(false)
-
-	off := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithDeadCodeInvestigateCompute(true)
-	if on := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithDeadCodeInvestigateCompute(false)
-	back := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("rollback = %d %q (core hits %d), want the OFF answer again", back.Code, back.Body.String(), core.hits)
 	}
 }
 
@@ -307,31 +238,6 @@ func TestDeadCodeInvestigateOnCatalogDivergence(t *testing.T) {
 		}
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
-		}
-	}
-}
-
-// TestDeadCodeInvestigateFlagOffIdentical pins flag-OFF byte
-// identity: with the flag off, the registered wave route answers
-// exactly what the untouched terminated reader answers, so rollback
-// is a pure flag flip with no residual lane bytes.
-func TestDeadCodeInvestigateFlagOffIdentical(t *testing.T) {
-	t.Parallel()
-
-	handler, _ := deadCodeInvestigateComputeScriptedHandler(t, nil)
-	srv, production, _ := deadCodeInvestigateComputeServer(t, handler, nil)
-	srv.WithDeadCodeInvestigateCompute(false)
-
-	for _, tc := range []struct {
-		name, body, accept string
-	}{
-		{"canonical", deadCodeInvestigateComputeCanonicalBody, ""},
-		{"envelope", deadCodeInvestigateComputeCanonicalBody, EnvelopeMIME},
-		{"malformed", `{"language":`, ""},
-	} {
-		rec := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, tc.body, tc.accept)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", tc.name, rec.Code, rec.Body.String())
 		}
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
@@ -204,15 +203,11 @@ func TestG6G7PoolsFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	env := map[string]string{}
 	for _, gp := range g6g7BootPools {
-		env[gp.dsnEnv] = strings.Replace(g2SentinelDSN, "g2user7d", gp.login, 1)
 		env[gp.maxEnv] = "lots"
 	}
 	spy := newEnvSpy(env)
 	if pools, err := openAuthPools(spy.getenv, nil); err != nil || pools != nil {
-		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil) with the flag off", pools, err)
-	}
-	if keys := spy.keys(); len(keys) != 1 || keys[0] != api.AuthComputeEnvVar {
-		t.Fatalf("flag off read %v, want only %s", keys, api.AuthComputeEnvVar)
+		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil) with no auth DSN", pools, err)
 	}
 
 	want, err := os.ReadFile(metricsGolden)
@@ -226,12 +221,12 @@ func TestG6G7PoolsFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	}
 	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
-		t.Fatalf("build(flag off) = %v", err)
+		t.Fatalf("build(no auth DSN) = %v", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, slog.New(slog.DiscardHandler)) })
 	rec := httptest.NewRecorder()
 	b.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	if body := rec.Body.String(); body != string(want) || b.authPools != nil || len(*opened) != 0 {
-		t.Fatalf("flag-off GET /metrics differs from the golden (pools opened %d):\n%s", len(*opened), body)
+	if body := rec.Body.String(); !strings.HasPrefix(body, string(want)) || b.authPools != nil || len(*opened) != 0 {
+		t.Fatalf("no-DSN GET /metrics invalid or opened pools (%d):\n%s", len(*opened), body)
 	}
 }

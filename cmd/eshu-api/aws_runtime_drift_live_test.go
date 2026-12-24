@@ -30,7 +30,7 @@ const (
 // TestAWSRuntimeDriftLive is the live PostgreSQL 18 proof for
 // POST /api/v0/aws/runtime-drift/findings (eshu-hq/eshu-api#369). It
 // boots the real production lane (applyFindingsLanes) with
-// ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE=1 alone over a disposable PG18
+// aws-runtime-drift compute lane alone over a disposable PG18
 // database and a least-privilege role holding only findingsread.Grants
 // (+ schema probe grants), proves zero Neo4j runtime contact even when
 // graph env is present, verifies live SQL predicate semantics (active
@@ -198,12 +198,10 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	vars := graphEnv(map[string]string{
-		findingsread.DSNEnv: documentationLiveRoleDSN(db, role, "UTC"),
-	})
-	delete(vars, api.DeltaUnionComputeEnvVar)
+	vars := map[string]string{}
 	if on {
-		vars[api.AWSRuntimeDriftComputeEnvVar] = "1"
+		vars[findingsread.DSNEnv] = documentationLiveRoleDSN(db, role, "UTC")
+		vars[findingsread.MaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
 	graph := newGraphReadRuntime(b, env)
@@ -214,7 +212,7 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 		t.Fatalf("AWSRuntimeDrift boot touched graph runtime (load=%v open=%v): PG-only route must never touch graph", graph.loadBuilt, graph.openBuilt)
 	}
 	if on {
-		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", api.AWSRuntimeDriftComputeEnvVar} {
+		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", `"lane":"findings"`} {
 			if !strings.Contains(logs.String(), want) {
 				t.Fatalf("boot logs lack %s:\n%s", want, logs.String())
 			}

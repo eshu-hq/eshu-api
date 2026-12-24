@@ -24,7 +24,6 @@ import (
 const (
 	backfillPath              = "/api/v0/admin/backfill"
 	backfillV1Path            = "/api/v1/admin/backfill"
-	backfillFlag              = "ESHU_API_ADMIN_MUTATION_BACKFILL_COMPUTE"
 	backfillWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_BACKFILL_DSN"
 	backfillWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_BACKFILL_MAX_CONNS"
 	backfillBody              = `{"scope_id":"s","generation_id":"g","operator_note":"proof"}`
@@ -34,10 +33,14 @@ const (
 // the flag set to flag. An empty extra value deletes the variable. Open
 // never dials, so the unreachable host is never contacted at boot.
 func backfillEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		backfillFlag:         flag,
-		backfillWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "backfill_role", 1),
-		retireAuditDSNEnv:    strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			backfillWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "backfill_role", 1),
+			retireAuditDSNEnv:    strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -273,7 +276,7 @@ func TestBackfillLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			backfillWantUnconfigured(t, backfillServe(h, backfillPath, nil, backfillBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -292,7 +295,7 @@ func TestBackfillLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := backfillBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminBackfill)
-	want := "eshu-api: admin mutation backfill (" + backfillFlag + "): the pinned coreserve registry lists no backfill manifest"
+	want := "eshu-api: admin mutation backfill: the pinned coreserve registry lists no backfill manifest"
 	if err == nil || err.Error() != want {
 		t.Fatalf("registry miss = %v, want %q", err, want)
 	}
@@ -348,10 +351,6 @@ func TestBackfillLaneRollback(t *testing.T) {
 // flag on and DSNs that point nowhere, the real probe cannot connect, the
 // lane stays on the local 503, and core sees nothing.
 func TestBackfillLaneBinaryProbeFailsClosed(t *testing.T) {
-	for _, op := range api.AdminMutationOps() {
-		t.Setenv(api.AdminMutationComputeEnvVar(op), "")
-	}
-	t.Setenv(backfillFlag, "true")
 	t.Setenv(backfillWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "backfill_role", 1))
 	t.Setenv(retireAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

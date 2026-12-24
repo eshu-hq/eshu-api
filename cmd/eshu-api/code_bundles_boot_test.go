@@ -51,14 +51,14 @@ func bootServeBundles(srv *api.Server, body string) *httptest.ResponseRecorder {
 func TestApplyCodeBundlesComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeBundlesComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &bundlesCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeBundlesCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeBundlesComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -83,7 +83,7 @@ func TestApplyCodeBundlesComputeWithMissingStoresServesLocal503(t *testing.T) {
 	}))
 	defer core.Close()
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeBundlesComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &bundlesCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
 	srv := api.NewServer("key")
 	if err := applyCodeBundlesCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
@@ -122,7 +122,7 @@ func TestApplyCodeBundlesComputeDegradedLogsDegraded(t *testing.T) {
 		t.Fatal("Reader() = nil, want the shared executor")
 	}
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeBundlesComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &bundlesCountingSource{
 		stores:  &codeStores{graph: graph},
 		missing: []string{"content pool (ESHU_API_CODE_CONTENT_READ_DSN)"},
@@ -152,7 +152,7 @@ func TestApplyCodeBundlesComputeDegradedLogsDegraded(t *testing.T) {
 func TestApplyCodeBundlesComputeRefusesInvalidStores(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeBundlesComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &bundlesCountingSource{err: errors.New("boom")}
 	srv := api.NewServer("key")
 	err := applyCodeBundlesCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -183,7 +183,7 @@ func TestApplyCodeBundlesComputeNilLogUsesDiscard(t *testing.T) {
 
 	src := &bundlesCountingSource{err: errors.New("boom")}
 	srv := api.NewServer("key")
-	err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"}), src.source, nil)
+	err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil)
 	if err == nil || !strings.Contains(err.Error(), "code bundles compute") {
 		t.Fatalf("ON nil-log error = %v, want the lane-named refusal", err)
 	}
@@ -205,7 +205,7 @@ func TestApplyCodeBundlesComputeOnWiresHandlerOverSharedStores(t *testing.T) {
 		stores:  &codeStores{graph: openLazyCodeGraphForBoot(t), contentDB: db},
 	}
 	srv := api.NewServer("key")
-	if err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"}), src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+	if err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
 	if src.calls.Load() != 1 {

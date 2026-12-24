@@ -7,13 +7,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 )
-
-// SemanticSearchComputeEnvVar enables flag-gated local compute for #441
-// (POST /api/v0/search/semantic) on the W8a wave gate.
-const SemanticSearchComputeEnvVar = "ESHU_API_SEMANTIC_SEARCH_COMPUTE"
 
 const (
 	semanticSearchPath             = "/api/v0/search/semantic"
@@ -22,10 +17,8 @@ const (
 	semanticSearchBudgetMessage    = "eshu-api: the semantic search compute library did not answer within the request budget; retry"
 )
 
-// semanticSearchComputeHost stores flag-gated #441 state on Server. The zero
-// value keeps POST /api/v0/search/semantic forwarding via serveW8aTerminated.
+// semanticSearchComputeHost stores local compute state for #441 on Server.
 type semanticSearchComputeHost struct {
-	on                      bool
 	library                 http.Handler
 	dbReady                 bool
 	providerProfilesBlocked bool
@@ -39,24 +32,8 @@ func (h semanticSearchComputeHost) budget() time.Duration {
 	return semanticSearchRequestBudget
 }
 
-// SemanticSearchComputeEnabled reports whether SemanticSearchComputeEnvVar
-// is "1" or "true" (trimmed, ASCII case-insensitive).
-func SemanticSearchComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		return false
-	}
-	v := strings.TrimSpace(getenv(SemanticSearchComputeEnvVar))
-	return v == "1" || strings.EqualFold(v, "true")
-}
-
-// WithSemanticSearchCompute enables or disables local compute for #441.
-func (s *Server) WithSemanticSearchCompute(on bool) *Server {
-	s.semanticSearch.on = on
-	return s
-}
-
 // WithSemanticSearchLibrary attaches the pinned coreserve mux used to serve
-// POST /api/v0/search/semantic locally when enabled.
+// POST /api/v0/search/semantic locally.
 func (s *Server) WithSemanticSearchLibrary(h http.Handler) *Server {
 	s.semanticSearch.library = h
 	return s
@@ -85,13 +62,9 @@ func (s *Server) WithSemanticSearchRequestBudget(d time.Duration) *Server {
 	return s
 }
 
-// semanticSearchTerminal picks the W8a terminal closure at mux construction
-// time so the OFF and ON closures remain statically disjoint for ZeroCore census.
+// semanticSearchTerminal returns the local compute handler for #441.
 func (s *Server) semanticSearchTerminal() http.HandlerFunc {
-	if s.semanticSearch.on {
-		return s.serveSemanticSearchLocal
-	}
-	return s.serveW8aTerminated
+	return s.serveSemanticSearchLocal
 }
 
 func (s *Server) serveSemanticSearchLocal(w http.ResponseWriter, r *http.Request) {

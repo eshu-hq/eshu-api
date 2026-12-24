@@ -13,16 +13,10 @@ import (
 
 // G1 setup-state compute leaf (Refs eshu-hq/eshu-api#195, third of
 // the G1 trio, after #191 providers and #196 sign-in-policy):
-// flag-gated local computation of the public setup-state read
-// (GET /api/v0/auth/setup-state).
-//
-// The SINGLE G1-G7 compute flag (AuthComputeEnvVar) rides dark:
-// default OFF means byte-for-byte the current core-fetch behavior
-// (serveSetupState, untouched); flag ON serves
-// serveSetupStateLocal from the already-wired s.authProviders store
-// over the SetupNeeded consumer port. ON with the store absent,
-// unreadable, or unreachable fails closed with the permanent local
-// 503 and NEVER falls back to the core fetch.
+// local computation of the public setup-state read
+// (GET /api/v0/auth/setup-state) from s.authProviders over the
+// SetupNeeded consumer port. Store absent, unreadable, or unreachable
+// fails closed with the permanent local 503.
 //
 // Unlike the sibling leaves this lane needs exactly one genuinely
 // new wiring input: the bootstrap_mode echo. The OFF lane copies
@@ -73,18 +67,10 @@ func (s *Server) WithBootstrapMode(mode string) *Server {
 	return s
 }
 
-// serveSetupStateRouted is the flag switch for GET
-// /api/v0/auth/setup-state: flag OFF serves the terminated local 503
-// (serveSetupState); flag ON serves the local PG-backed lane. The two
-// closures stay textually separate so the route census can certify
-// the ON lane core-free while the OFF lane keeps its terminated
-// reader.
+// serveSetupStateRouted serves GET /api/v0/auth/setup-state via the
+// local PG-backed lane.
 func (s *Server) serveSetupStateRouted(w http.ResponseWriter, r *http.Request) {
-	if s.authCompute {
-		s.serveSetupStateLocal(w, r)
-		return
-	}
-	s.serveSetupState(w, r)
+	s.serveSetupStateLocal(w, r)
 }
 
 // serveSetupStateLocal terminates one setup-state GET from the

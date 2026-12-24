@@ -110,7 +110,7 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 	// request context below the lane's own budget.
 	locked := func(t *testing.T, route, table, body string, deadline time.Duration) (string, string) {
 		t.Helper()
-		on := h.dest(t, contentDestOptions{env: onlyContentFlag(route, "true"), coreDown: true})
+		on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 		tx, err := h.db.admin.Begin(h.db.ctx)
 		if err != nil {
 			t.Fatalf("begin lock: %v", err)
@@ -154,7 +154,7 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 	t.Run("snippet degraded", func(t *testing.T) {
 		own := *h
 		own.role = h.db.createLoginRole(t, "csdl", contentread.Grants())
-		on := own.dest(t, contentDestOptions{env: onlyContentFlag(contentFilesSearchPrefix, "true"), coreDown: true})
+		on := own.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 		h.db.exec(t, "REVOKE SELECT (content) ON public.content_files FROM "+own.role.name)
 		from := defaultLog.Len()
 		on.serve(contentLivePost(contentFilesSearchPrefix, unscoped))

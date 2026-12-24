@@ -124,7 +124,7 @@ func TestContentOffLegFailsClosedLocally(t *testing.T) {
 		t.Errorf("impact dispatches = %v, want 1 native local_503", snap.dispatches["impact"])
 	}
 	for _, lanes := range snap.dispatches {
-		if lanes[viaRelay] != nil {
+		if lanes[viaFallback] != nil {
 			t.Errorf("dispatches = %v, want no relay lane rows in standalone mode", snap.dispatches)
 		}
 	}

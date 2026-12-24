@@ -20,7 +20,7 @@ var v0914KubernetesTargets = []string{
 }
 
 // TestV0914KubernetesRoutes_FlagReadinessAndAuthMatrix pins the live
-// Kubernetes routes on the existing ESHU_API_KUBERNETES_COMPUTE lane:
+// Kubernetes routes on the existing kubernetes compute lane lane:
 // fail-closed 401 for every non-key credential shape, the local 503
 // with the flag off or the lane unwired/unready (zero library contact),
 // and dispatch to the lane's library mux (exact path and slash twin)
@@ -34,16 +34,13 @@ func TestV0914KubernetesRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 		w.WriteHeader(http.StatusTeapot)
 	})
 	armed := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(true).
-		Handler(DefaultV0Sunset)
-	off := NewServer(skeletonTestKey).
-		WithKubernetesCompute(false).WithKubernetesHandler(lib).WithKubernetesReady(true).
+		WithKubernetesHandler(lib).WithKubernetesReady(true).
 		Handler(DefaultV0Sunset)
 	unwired := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesReady(true).
+		WithKubernetesReady(true).
 		Handler(DefaultV0Sunset)
 	unready := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(false).
+		WithKubernetesHandler(lib).WithKubernetesReady(false).
 		Handler(DefaultV0Sunset)
 
 	for _, target := range v0914KubernetesTargets {
@@ -60,7 +57,7 @@ func TestV0914KubernetesRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 		for _, h := range []struct {
 			label string
 			h     http.Handler
-		}{{"flag-off", off}, {"unwired", unwired}, {"unready", unready}} {
+		}{{"unwired", unwired}, {"unready", unready}} {
 			rec := v0912DoReq(h.h, http.MethodGet, target, "", skeletonTestKey, "")
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Fatalf("%s GET %s = %d (%s), want 503", h.label, target, rec.Code, rec.Body.String())
@@ -101,7 +98,7 @@ func TestV0914KubernetesTopology_EscapedObjectIDPreserved(t *testing.T) {
 
 	recorder := newPathValueRecorder()
 	routed := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(recorder).WithKubernetesReady(true).
+		WithKubernetesHandler(recorder).WithKubernetesReady(true).
 		Handler(DefaultV0Sunset)
 	for _, prefix := range []string{"/api/v0", "/api/v1"} {
 		target := prefix + "/kubernetes/topology/" + v0914EscapedObjectID + "?cluster_id=cluster-a"
@@ -124,7 +121,7 @@ func TestV0914KubernetesTopology_EscapedObjectIDPreserved(t *testing.T) {
 	graph := &k8sLiveGraph{}
 	core := v0914KubernetesCoreMux(t, world, graph)
 	armed := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(core).WithKubernetesReady(true).
+		WithKubernetesHandler(core).WithKubernetesReady(true).
 		Handler(DefaultV0Sunset)
 	want := v0912DoReq(core, http.MethodGet, "/api/v0/kubernetes/topology/"+v0914EscapedObjectID+"?cluster_id=cluster-a", "", skeletonTestKey, "")
 	if want.Code != http.StatusOK {
@@ -160,7 +157,7 @@ func TestV0914KubernetesResources_QueryParamBinding(t *testing.T) {
 	world := &k8sLiveWorld{}
 	core := v0914KubernetesCoreMux(t, world, &k8sLiveGraph{})
 	armed := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(core).WithKubernetesReady(true).
+		WithKubernetesHandler(core).WithKubernetesReady(true).
 		Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -230,7 +227,7 @@ func TestV0914KubernetesLane_GraphOptional(t *testing.T) {
 
 	core := v0914KubernetesCoreMux(t, &k8sLiveWorld{}, nil)
 	armed := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(core).WithKubernetesReady(true).
+		WithKubernetesHandler(core).WithKubernetesReady(true).
 		Handler(DefaultV0Sunset)
 
 	if rec := v0912DoReq(armed, http.MethodGet, kubernetesResourcesPath+"?limit=5", "", skeletonTestKey, ""); rec.Code != http.StatusOK {

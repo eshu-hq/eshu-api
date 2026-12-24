@@ -13,6 +13,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // Content boot (epic eshu-hq/eshu-api#69 content section, #400-#406;
@@ -63,42 +64,40 @@ const contentQueryProfileEnv = "ESHU_QUERY_PROFILE"
 // filters what the mux itself may read. db is the probed content pool.
 type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
 
-// applyContentCompute reads the seven content compute flags once at
-// boot and wires the lane. It runs after the package-registry reader
-// and before the semantic search, Wave 2 manifest/correlations/incident,
-// codeowners, and compare lanes; its pool joins the primary line as the
-// fourteenth term, so its joint check validates the fourteen-term
-// prefix ahead of search (fifteenth), work-item evidence (sixteenth),
-// service-catalog (seventeenth), Wave 2 manifest (eighteenth), Wave 2
-// correlations (nineteenth), Wave 2 incident (twentieth), codeowners
-// (twenty-first), and compare (twenty-second and final full-sum
-// validation).
+// applyContentCompute wires the seven content routes when
+// ESHU_API_CONTENT_READ_DSN is configured. It runs after the
+// package-registry reader and before the semantic search, Wave 2
+// manifest/correlations/incident, codeowners, and compare lanes; its
+// pool joins the primary line as the fourteenth term, so its joint
+// check validates the fourteen-term prefix ahead of search (fifteenth),
+// work-item evidence (sixteenth), service-catalog (seventeenth), Wave 2
+// manifest (eighteenth), Wave 2 correlations (nineteenth), Wave 2
+// incident (twentieth), codeowners (twenty-first), and compare
+// (twenty-second and final full-sum validation).
 //
-//   - Every flag OFF (default): only the seven flags are read; the
-//     pool source and the mux builder are never called, and every
-//     content route keeps its core forward byte-for-byte.
-//   - Any flag ON with an invalid embedder value refuses the boot
+//   - Absent ESHU_API_CONTENT_READ_DSN: the pool source and the mux
+//     builder are never called, and every content route answers local
+//     503 backend_unavailable.
+//   - Present DSN with an invalid embedder value refuses the boot
 //     before the content pool opens (the library would refuse the same
 //     value at mux build).
-//   - Any flag ON with ESHU_QUERY_PROFILE in eshu-api's environment
+//   - Present DSN with ESHU_QUERY_PROFILE in eshu-api's environment
 //     neither blank nor production (after trimming) refuses the boot
 //     before the content pool opens: the content mux answers as
 //     production only. The error names the value; it is a profile
 //     name, not a credential.
-//   - ON with no shared key: no enforcement source (scoped resolution
-//     is excluded), so one error-level line names it and nothing
-//     opens. The wave gates answer 401 on every content route,
-//     flipped or not: no local 503 and no forward.
-//   - ON with a non-empty provider-profile registry and the embedder
-//     unset or blank: one error-level line; flipped ON files and
-//     entities search answer the local 503, the other routes are unaffected. The
+//   - Present DSN with no shared key: no enforcement source (scoped
+//     resolution is excluded), so one error-level line names it and
+//     nothing opens. The wave gates answer 401 on every content route.
+//   - Present DSN with a non-empty provider-profile registry and the
+//     embedder unset or blank: one error-level line; files and entities
+//     search answer the local 503, the other routes are unaffected. The
 //     registry never reaches the mux in any case.
-//   - ON asks source: invalid reader configuration or a primary-line
-//     overflow refuses the boot; a missing piece (no DSN, a probe that
-//     did not pass) logs one error-level line and builds no mux, so
-//     every flipped ON route answers the local 503, never a forward; a
-//     route whose leaf has not merged keeps the core forward. With the
-//     reader, build runs over its pool.
+//   - Present DSN asks source: invalid reader configuration or a
+//     primary-line overflow refuses the boot; a missing piece (a probe
+//     that did not pass) logs one error-level line and builds no mux, so
+//     every content route answers the local 503. With the reader, build
+//     runs over its pool.
 //
 // Values are never logged; the query-profile refusal is the one error
 // that quotes its value.
@@ -107,8 +106,7 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 }
 
 func applyContentComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source contentReaderSource, build contentMuxBuilder, unified *unifiedAuthBoot, log *slog.Logger) error {
-	srv.WithContentComputeFlags(getenv)
-	if !api.AnyContentComputeEnabled(getenv) {
+	if !envPresent(getenv, contentread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
@@ -121,14 +119,16 @@ func applyContentComputeUnified(srv *api.Server, getenv func(string) string, api
 		return fmt.Errorf("eshu-api: content compute: %s=%q in eshu-api's environment; the content lane answers as the production profile only (unset it or set production, and run core-api on production)", contentQueryProfileEnv, profile)
 	}
 	if !laneEnforcementConfigured(unified, apiKey) {
-		log.Error("content compute is on but there is no shared key; nothing opens and every content route answers 401",
+		log.Error("content compute lane is unconfigured; there is no shared key; nothing opens and every content route answers 401",
+			"lane", "content",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
 	semanticRefused := contentSemanticSearchRefused(getenv)
 	if semanticRefused {
 		srv.WithContentProviderProfiles(true)
-		log.Error("content compute is on with governed semantic provider profiles and no local embedder; flipped ON files and entities search routes answer the local 503 (set "+contentEmbedderEnv+" to auto_hash on both deployments)",
+		log.Error("content compute has governed semantic provider profiles and no local embedder; files and entities search routes answer the local 503 (set "+contentEmbedderEnv+" to auto_hash on both deployments)",
+			"lane", "content",
 			"env", contentProviderProfilesEnv)
 	}
 	reader, missing, err := contentLaneReader(source)
@@ -136,9 +136,10 @@ func applyContentComputeUnified(srv *api.Server, getenv func(string) string, api
 		return fmt.Errorf("eshu-api: content compute: %w", err)
 	}
 	if len(missing) > 0 {
-		log.Error("content compute is on but the content reads are unconfigured; flipped ON routes answer the local 503; a route whose leaf has not merged keeps the core forward",
+		log.Error("content reads are unconfigured; content routes answer the local 503",
+			"lane", "content",
 			"missing", strings.Join(missing, ", "))
-		log.Info("content compute lane wired", "library_ready", false, "semantic_search_refused", semanticRefused)
+		log.Info("content compute lane wired", "lane", "content", "library_ready", false, "semantic_search_refused", semanticRefused)
 		return nil
 	}
 	mux, err := build(getenv, apiKey, reader.DB, reader.Instruments, log)
@@ -147,6 +148,7 @@ func applyContentComputeUnified(srv *api.Server, getenv func(string) string, api
 	}
 	srv.WithContentLibrary(mux)
 	log.Info("content compute lane wired",
+		"lane", "content",
 		"library_ready", true,
 		"semantic_search_refused", semanticRefused,
 		"request_budget_ms", api.ContentRequestBudget.Milliseconds())

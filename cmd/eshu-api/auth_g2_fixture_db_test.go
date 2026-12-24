@@ -296,7 +296,6 @@ VALUES ($1, $2, 'personal', 't-active', 'w-1', 'u-1', 'active', 'sha256:5eed0e1a
 func g2FixtureEnv(t *testing.T, sessionDSN, auditDSN string) map[string]string {
 	t.Helper()
 	return map[string]string{
-		api.AuthComputeEnvVar:      "1",
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
 		authwrite.SessionDSNEnv:    sessionDSN,
 		authwrite.AuditDSNEnv:      auditDSN,

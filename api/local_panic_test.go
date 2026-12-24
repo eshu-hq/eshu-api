@@ -47,8 +47,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/repositories",
 			family: "repositories",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithRepositoriesCompute(true).
-					WithRepositoriesLibrary(h).
+				srv.WithRepositoriesLibrary(h).
 					WithRepositoriesGraphReady(true).
 					WithRepositoriesDBReady(true)
 			},
@@ -59,7 +58,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   impactBlastRadiusPath,
 			family: "impact",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithImpactCompute(true).
+				srv.
 					WithImpactLibrary(h).
 					WithImpactGraphReady(true).
 					WithImpactDBReady(true)
@@ -71,7 +70,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   statusIngestersPath,
 			family: "status",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithStatusCompute(true).
+				srv.
 					WithStatusLibrary(h).
 					WithStatusStoreReady(true)
 			},
@@ -82,7 +81,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/code/flow/cfg-summary",
 			family: "code_flow",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithCodeFlowCfgSummaryCompute(true).
+				srv.
 					WithCodeFlowCfgSummaryHandler(h)
 			},
 		},
@@ -92,7 +91,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/metrics/timeseries",
 			family: "metrics",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithWaveCompute(WaveLaneMetrics, true).
+				srv.
 					WithWaveComputeHandler(WaveLaneMetrics, h)
 			},
 		},
@@ -103,7 +102,6 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			family: "recovery",
 			mount: func(srv *Server, h http.Handler) {
 				srv.WithAdminMutationAuthContext(func(ctx context.Context) context.Context { return ctx }).
-					WithAdminMutationCompute(AdminMutationReplay, true).
 					WithAdminMutationHandler(AdminMutationReplay, h)
 			},
 		},
@@ -113,7 +111,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/auth/profile",
 			family: "profile",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithAuthCompute(true).
+				srv.
 					WithAuthG2Library(h)
 			},
 		},
@@ -123,7 +121,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   supplyChainScannerContractPath,
 			family: "supply_chain",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithSupplyChainCompute(true).
+				srv.
 					WithSupplyChainLibrary(h).
 					WithSupplyChainStoreReady(true)
 			},

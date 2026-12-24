@@ -39,8 +39,8 @@ const dispatchTimeout = 30 * time.Second
 // backend_unavailable (details.reason = unconfigured, never Retry-After).
 // Zero outbound core HTTP client or relay remains in P8.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
-	s.dispatchOutcome(r, viaRelay, outcomeLocal503, 0, false)
-	noteRelayFailure(r, reasonUnconfigured)
+	s.dispatchOutcome(r, viaFallback, outcomeLocal503, 0, false)
+	noteDispatchFailure(r, reasonUnconfigured)
 	writeBackendUnavailable(w, r,
 		"eshu-api: local compute lane is not configured",
 		reasonUnconfigured)
@@ -91,10 +91,10 @@ func writeBackendUnavailable(w http.ResponseWriter, r *http.Request, message, re
 	})
 }
 
-// noteRelayFailure records the closed failure reason on the
+// noteDispatchFailure records the closed failure reason on the
 // middleware record so the structured log line captures why the local
 // readiness check or unconfigured lane failed.
-func noteRelayFailure(r *http.Request, reason string) {
+func noteDispatchFailure(r *http.Request, reason string) {
 	if rec := dispatchNote(r); rec != nil {
 		rec.failure = reason
 	}

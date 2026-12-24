@@ -66,11 +66,10 @@ func TestAdminMutationNVDBaselineTripCloseLive(t *testing.T) {
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
-		env := nvdLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[nvdBaselineTripCloseFlag] = ""
+		env := nvdLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := nvdPost(b.handler, "run-off", "rollback proof", "oncall-alice")
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
@@ -134,15 +133,10 @@ func nvdPost(h http.Handler, runID, reason, actor string) skipAnswer {
 
 func nvdLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		nvdBaselineTripCloseFlag:              "true",
-		retireFlag:                            "",
-		repositoryRetirementsFlag:             "",
-		scopeRetirementsFlag:                  "",
 		nvdBaselineTripCloseWriterDSNEnv:      writerDSN,
 		nvdBaselineTripCloseWriterMaxConnsEnv: "",
 		nvdBaselineTripCloseAuditDSNEnv:       auditDSN,
 		nvdBaselineTripCloseAuditMaxConnsEnv:  "",
-		"ESHU_API_AUTH_COMPUTE":               "",
 		"ESHU_API_ADMIN_READ_DSN":             "",
 		"ESHU_API_AUTH_READ_DSN":              "",
 	}

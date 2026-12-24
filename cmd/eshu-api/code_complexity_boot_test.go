@@ -50,14 +50,14 @@ func bootServeComplexity(srv *api.Server, body string) *httptest.ResponseRecorde
 func TestApplyCodeComplexityComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &complexityCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeScanComplexityComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -82,7 +82,7 @@ func TestApplyCodeComplexityComputeWithMissingStoresServesLocal503(t *testing.T)
 	}))
 	defer core.Close()
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &complexityCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
 	srv := api.NewServer("key")
 	if err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
@@ -121,7 +121,7 @@ func TestApplyCodeComplexityComputeDegradedLogsDegraded(t *testing.T) {
 		t.Fatal("Reader() = nil, want the shared executor")
 	}
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &complexityCountingSource{
 		stores:  &codeStores{graph: graph},
 		missing: []string{"content pool (ESHU_API_CODE_CONTENT_READ_DSN)"},
@@ -152,7 +152,7 @@ func TestApplyCodeComplexityComputeDegradedLogsDegraded(t *testing.T) {
 func TestApplyCodeComplexityComputeRefusesInvalidStores(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &complexityCountingSource{err: errors.New("boom")}
 	srv := api.NewServer("key")
 	err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -233,7 +233,7 @@ func TestApplyCodeComplexityComputeWiresHandler(t *testing.T) {
 	}
 	srv := api.NewServer("key")
 	src := &complexityCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
-	if err := applyCodeComplexityCompute(srv, bootEnv(map[string]string{api.CodeScanComplexityComputeEnvVar: "1"}), src.source, nil); err != nil {
+	if err := applyCodeComplexityCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if src.calls.Load() != 1 {

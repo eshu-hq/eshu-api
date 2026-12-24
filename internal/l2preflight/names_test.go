@@ -10,7 +10,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authread"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
@@ -41,7 +40,6 @@ func bootConst(t *testing.T, name string) string {
 func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	report := check(t, g2Core().object(), g2Dest().object())
 	names := map[string]string{
-		"api.AuthComputeEnvVar":            api.AuthComputeEnvVar,
 		"authread.AuthReadDSNEnv":          authread.AuthReadDSNEnv,
 		"authwrite.SessionDSNEnv":          authwrite.SessionDSNEnv,
 		"authwrite.AuditDSNEnv":            authwrite.AuditDSNEnv,
@@ -99,13 +97,13 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	for _, pool := range authwrite.All() {
 		found := false
 		for _, row := range report.Rows {
-			found = found || (row.Check == "flag_dsns" && row.Variable == pool.DSNEnv())
+			found = found || (row.Check == "auth_dsns" && row.Variable == pool.DSNEnv())
 		}
 		switch {
 		case pending[pool] && found:
-			t.Errorf("pool %s: a flag_dsns row now checks %s; drop it from the pending set", pool, pool.DSNEnv())
+			t.Errorf("pool %s: an auth_dsns row now checks %s; drop it from the pending set", pool, pool.DSNEnv())
 		case !pending[pool] && !found:
-			t.Errorf("pool %s: no flag_dsns row checks %s", pool, pool.DSNEnv())
+			t.Errorf("pool %s: no auth_dsns row checks %s", pool, pool.DSNEnv())
 		}
 	}
 }

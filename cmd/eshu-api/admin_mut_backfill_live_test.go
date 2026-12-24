@@ -79,11 +79,10 @@ func TestAdminMutationBackfillLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := backfillSeed(t, db, "off")
-		env := backfillLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[backfillFlag] = ""
+		env := backfillLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := backfillPost(b.handler, backfillPath, "", backfillRequest(seed.scope, seed.gen, "off"))
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
@@ -156,7 +155,6 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWriter, audit liveRole, mode, prefix string) {
 	t.Helper()
 	env := backfillLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode))
-	env[replayFlag] = "true"
 	env[replayWriterDSNEnv] = db.roleDSN(replayWriter, mode)
 	b, logs := bootRetireLane(t, env)
 	for _, op := range []string{"backfill", "replay"} {

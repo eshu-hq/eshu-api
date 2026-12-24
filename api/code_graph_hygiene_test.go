@@ -27,7 +27,7 @@ import (
 func TestCodeGraphTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"code_graph_terminate.go", "code_graph_wave.go"} {
+	for _, file := range []string{"code_graph_terminate.go", "routes_code.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

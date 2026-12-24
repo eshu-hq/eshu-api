@@ -13,6 +13,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -29,65 +30,71 @@ const (
 	compareGraphBackend = coreserve.GraphBackend("neo4j")
 )
 
-// applyCompareCompute reads ESHU_API_COMPARE_COMPUTE once at boot and
-// wires the lane. It runs after applyCodeownersCompute; its reader
-// pool (compare_reader_boot.go) is the twenty-second and final
-// primary-line term.
+// applyCompareCompute wires the compare compute lane when either its
+// graph URI or reader DSN is present. It runs after
+// applyCodeownersCompute.
 func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source compareReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	on := api.CompareComputeEnabled(getenv)
-	srv.WithCompareCompute(on)
-	if !on {
+	hasGraph := envPresent(getenv, graphread.EnvURI)
+	hasDSN := envPresent(getenv, compareread.DSNEnv)
+	if !hasGraph && !hasDSN {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "compare compute ("+api.CompareComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "compare compute"); err != nil {
 		return err
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.CompareComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "compare")
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
-		log.Error("compare compute is on but the lane is unconfigured",
-			"flag", api.CompareComputeEnvVar,
+		log.Error("compare compute lane is unconfigured",
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	_, enabled, err := graph.load()
-	if err != nil {
-		return fmt.Errorf("eshu-api: compare compute (%s): %w", api.CompareComputeEnvVar, err)
-	}
 	var query coreserve.GraphQuery
 	graphReady := false
-	if enabled {
-		opened, err := graph.open()
+	if hasGraph {
+		_, enabled, err := graph.load()
 		if err != nil {
-			return fmt.Errorf("eshu-api: compare compute (%s): %w", api.CompareComputeEnvVar, err)
+			return fmt.Errorf("eshu-api: compare compute: %w", err)
 		}
-		if opened != nil {
-			query = opened.QueryRunner()
-			graphReady = true
+		if enabled {
+			opened, err := graph.open()
+			if err != nil {
+				return fmt.Errorf("eshu-api: compare compute: %w", err)
+			}
+			if opened != nil {
+				query = opened.QueryRunner()
+				graphReady = true
+			}
 		}
 	}
 	if !graphReady {
-		log.Error("compare compute is on but graph reads are unconfigured; route answers local 503",
-			"flag", api.CompareComputeEnvVar,
+		log.Error("compare compute graph reads are unconfigured; route answers local 503",
 			"missing", "graph read ("+graphread.EnvURI+")")
 	}
-	reader, missing, err := compareLaneReader(source)
-	if err != nil {
-		return fmt.Errorf("eshu-api: compare compute (%s): %w", api.CompareComputeEnvVar, err)
+	var (
+		reader  *compareReader
+		missing []string
+	)
+	if hasDSN {
+		reader, missing, err = compareLaneReader(source)
+		if err != nil {
+			return fmt.Errorf("eshu-api: compare compute: %w", err)
+		}
+	} else {
+		missing = []string{"reader pool (" + compareread.DSNEnv + ")"}
 	}
-	dbReady := len(missing) == 0
+	dbReady := len(missing) == 0 && reader != nil
 	if !dbReady {
-		log.Error("compare compute is on but the reader pool is unconfigured; route answers local 503",
-			"flag", api.CompareComputeEnvVar,
+		log.Error("compare compute reader pool is unconfigured; route answers local 503",
 			"missing", strings.Join(missing, ", "))
 	}
 	if graphReady && dbReady {
-		mux, err := buildCompareMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.CompareComputeEnvVar)
+		mux, err := buildCompareMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, "compare")
 		if err != nil {
 			return err
 		}
@@ -95,7 +102,6 @@ func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey str
 	}
 	srv.WithCompareGraphReady(graphReady).WithCompareDBReady(dbReady)
 	log.Info("compare compute lane wired",
-		"flag", api.CompareComputeEnvVar,
 		"graph_ready", graphReady,
 		"db_ready", dbReady,
 		"library", graphReady && dbReady,
@@ -113,9 +119,9 @@ func buildCompareMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(strin
 	return buildCompareMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log, flag)
 }
 
-func buildCompareMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildCompareMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil || graph == nil {
-		return nil, fmt.Errorf("eshu-api: %s on: compare library mux needs both the graph source and the reader pool", flag)
+		return nil, fmt.Errorf("eshu-api: %s: compare library mux needs both the graph source and the reader pool", lane)
 	}
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
@@ -132,7 +138,7 @@ func buildCompareMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.S
 		GraphBackend:              compareGraphBackend,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: compare library mux: %w", flag, err)
+		return nil, fmt.Errorf("eshu-api: %s: compare library mux: %w", lane, err)
 	}
 	return mux, nil
 }

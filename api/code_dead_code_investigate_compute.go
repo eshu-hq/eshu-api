@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -42,13 +40,6 @@ import (
 // it; the 30 s budget answers the retryable 503 when the library
 // returns without writing after expiry.
 
-// DeadCodeInvestigateComputeEnvVar is the dead-code investigate
-// compute flag. Read once at boot by cmd/eshu-api; unset or any
-// other value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const DeadCodeInvestigateComputeEnvVar = CodeDeadCodeInvestigateComputeEnvVar
-
 // deadCodeInvestigateComputePath is the route path the wave
 // carries for this lane. The api tests spell the same path through
 // deadCodeInvestigatePath; the wave table is the frozen source.
@@ -71,29 +62,6 @@ const DeadCodeInvestigateRequestBudget = deadCodeInvestigateLocalBudget
 // names no store, driver, or role.
 const deadCodeInvestigateBudgetMessage = "eshu-api: the dead-code investigate compute library did not answer within the request budget; retry"
 
-// DeadCodeInvestigateComputeEnabled reports whether the
-// dead-code investigate compute flag is on for this process.
-// Default off.
-func DeadCodeInvestigateComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(DeadCodeInvestigateComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithDeadCodeInvestigateCompute switches the investigate compute
-// flag on this server and returns the server for chaining. Default
-// (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithDeadCodeInvestigateCompute(on bool) *Server {
-	s.deadCodeInvestigateCompute = on
-	return s
-}
-
 // WithDeadCodeInvestigateHandler attaches h as the flag-ON local
 // handler (the coreserve investigate mount the boot built over the
 // content pool) and returns the server for chaining. A nil h is the
@@ -102,19 +70,6 @@ func (s *Server) WithDeadCodeInvestigateCompute(on bool) *Server {
 func (s *Server) WithDeadCodeInvestigateHandler(h http.Handler) *Server {
 	s.deadCodeInvestigateHandler = h
 	return s
-}
-
-// serveDeadCodeInvestigateRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveDeadCodeInvestigateRouted(w http.ResponseWriter, r *http.Request) {
-	if s.deadCodeInvestigateCompute {
-		s.serveDeadCodeInvestigateLocal(w, r)
-		return
-	}
-	s.serveDeadCodeTerminated(w, r)
 }
 
 // serveDeadCodeInvestigateLocal terminates one shared-key

@@ -93,33 +93,6 @@ func TestReplatformingSelectorIsOneCasePerRoute(t *testing.T) {
 	}
 }
 
-func TestReplatformingComputeEnabledParsing(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-	} {
-		got := ReplatformingComputeEnabled(func(k string) string {
-			if k == ReplatformingComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("ReplatformingComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if ReplatformingComputeEnabled(nil) {
-		t.Error("ReplatformingComputeEnabled(nil) = true in clean test env, want false")
-	}
-}
-
 func TestReplatformingRequestBudgetMatchesDispatchTimeout(t *testing.T) {
 	t.Parallel()
 	if ReplatformingRequestBudget != dispatchTimeout {
@@ -150,7 +123,6 @@ func TestReplatformingReadinessGateFailsClosed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			srv := NewServer(skeletonTestKey).
-				WithReplatformingCompute(true).
 				WithReplatformingLibrary(tc.lib).
 				WithReplatformingDBReady(tc.dbReady)
 			h := srv.Handler(DefaultV0Sunset)
@@ -189,7 +161,6 @@ func TestReplatformingDenyBranchShapePinned(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithReplatformingCompute(true).
 		WithReplatformingLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			t.Error("library must not run on deny branch")
 		})).
@@ -222,7 +193,6 @@ func TestReplatformingBudgetExpiryAnswersRetryable503(t *testing.T) {
 		<-r.Context().Done()
 	})
 	srv := NewServer(skeletonTestKey).
-		WithReplatformingCompute(true).
 		WithReplatformingLibrary(slowLib).
 		WithReplatformingDBReady(true).
 		WithReplatformingRequestBudget(15 * time.Millisecond)
@@ -280,7 +250,6 @@ func TestReplatformingAuthMatrixAndSiblingIsolation(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 	h := NewServer(skeletonTestKey).
-		WithReplatformingCompute(true).
 		WithReplatformingLibrary(lib).
 		WithReplatformingDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -325,8 +294,8 @@ func TestReplatformingAuthMatrixAndSiblingIsolation(t *testing.T) {
 	}
 	for _, sib := range siblings {
 		rec := serveReplatformingReq(h, sib, nil)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("sibling %s: status=%d body=%s, want local 503 unconfigured", sib.name, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("sibling %s: status=%d body=%s, want local 503", sib.name, rec.Code, rec.Body.String())
 		}
 	}
 	if localHits != 0 || core.hits != 0 {
@@ -358,7 +327,6 @@ func TestReplatformingOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	})
 
 	onHandler := NewServer(skeletonTestKey).
-		WithReplatformingCompute(true).
 		WithReplatformingLibrary(lib).
 		WithReplatformingDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -398,15 +366,14 @@ func TestReplatformingOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	http.DefaultTransport = original
 
 	offHandler := NewServer(skeletonTestKey).
-		WithReplatformingCompute(false).
 		WithReplatformingLibrary(lib).
-		WithReplatformingDBReady(true).
+		WithReplatformingDBReady(false).
 		Handler(DefaultV0Sunset)
 
 	for _, in := range reqs {
 		rec := serveReplatformingReq(offHandler, in, nil)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("OFF %s: status=%d body=%s, want local 503 unconfigured", in.target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("unready %s: status=%d body=%s, want local 503", in.target, rec.Code, rec.Body.String())
 		}
 	}
 	if got := core.hits; got != 0 {
@@ -423,7 +390,6 @@ func TestReplatformingProofRead(t *testing.T) {
 	t.Parallel()
 	library := newReplatformingParityLibrary(t)
 	srv := NewServer(skeletonTestKey).
-		WithReplatformingCompute(true).
 		WithReplatformingLibrary(library).
 		WithReplatformingDBReady(true)
 	rec := &RecordingStoreSpans{}
@@ -456,19 +422,4 @@ func TestReplatformingProofRead(t *testing.T) {
 			t.Errorf("unexpected span %+v, want only %q postgresql spans", span, replatformingread.ReadSpanName)
 		}
 	}
-}
-
-func TestReplatformingProofPositiveControl(t *testing.T) {
-	t.Parallel()
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	upstream := newLingerServer(t, core.handler())
-	defer upstream.Close()
-
-	srv := NewServer(skeletonTestKey).
-		WithReplatformingCompute(false).
-		WithReplatformingLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			t.Error("OFF lane must not invoke library")
-		})).
-		WithReplatformingDBReady(true)
-	_ = serveReplatformingReq(srv.Handler(DefaultV0Sunset), replatformingValidRequests()[0], nil)
 }

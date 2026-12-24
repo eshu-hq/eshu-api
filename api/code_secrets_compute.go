@@ -43,13 +43,6 @@ import "net/http"
 // mux answers it; the 30 s budget answers the retryable 503 when
 // the library returns without writing after expiry.
 
-// CodeSecretsComputeEnvVar is the secrets compute flag. Read
-// once at boot by cmd/eshu-api; unset or any other value keeps the
-// route on its core forward. "1" or "true" (trimmed,
-// case-insensitive) switches the shared-key class to local
-// computation. Rollback is this one boolean.
-const CodeSecretsComputeEnvVar = CodeSecuritySecretsInvestigateComputeEnvVar
-
 // codeSecretsPath is the route path the W6c wave carries for this
 // lane. The api tests spell the same path; the wave table is the
 // frozen source.
@@ -64,20 +57,6 @@ const CodeSecretsRequestBudget = codeFlowLocalBudget
 // no store, driver, or role.
 const codeSecretsBudgetMessage = "eshu-api: the code secrets compute library did not answer within the request budget; retry"
 
-// CodeSecretsComputeEnabled reports whether the secrets compute
-// flag is on for this process. Default off.
-func CodeSecretsComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeSecretsComputeEnvVar)
-}
-
-// WithCodeSecretsCompute switches the secrets compute flag on
-// this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeSecretsCompute(on bool) *Server {
-	s.codeSecretsCompute = on
-	return s
-}
-
 // WithCodeSecretsHandler attaches h as the flag-ON local handler
 // (the coreserve secrets mount the boot built over the content
 // reader pool) and returns the server for chaining. A nil h is
@@ -87,18 +66,6 @@ func (s *Server) WithCodeSecretsCompute(on bool) *Server {
 func (s *Server) WithCodeSecretsHandler(h http.Handler) *Server {
 	s.codeSecretsHandler = h
 	return s
-}
-
-// serveCodeSecretsRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeSecretsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeSecretsCompute {
-		s.serveCodeSecretsLocal(w, r)
-		return
-	}
-	s.serveCodeSecretsTerminated(w, r)
 }
 
 // serveCodeSecretsLocal terminates one shared-key secrets

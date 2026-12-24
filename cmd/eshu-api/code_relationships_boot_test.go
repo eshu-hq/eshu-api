@@ -50,14 +50,14 @@ func bootServeRelationships(srv *api.Server, body string) *httptest.ResponseReco
 func TestApplyCodeRelationshipsComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipsComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &relationshipsCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeRelationshipsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeRelationshipsComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -83,7 +83,7 @@ func TestApplyCodeRelationshipsComputeWithMissingStoresServesLocally(t *testing.
 	}))
 	defer core.Close()
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipsComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &relationshipsCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
 	srv := api.NewServer("key")
 	if err := applyCodeRelationshipsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
@@ -107,7 +107,7 @@ func TestApplyCodeRelationshipsComputeWithMissingStoresServesLocally(t *testing.
 func TestApplyCodeRelationshipsComputeRefusesInvalidStores(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipsComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &relationshipsCountingSource{err: errors.New("boom")}
 	srv := api.NewServer("key")
 	err := applyCodeRelationshipsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))

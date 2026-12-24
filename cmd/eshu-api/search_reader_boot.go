@@ -178,51 +178,7 @@ func probeSearchRole(ctx context.Context, probe func(context.Context, *sql.DB) (
 }
 
 func (rt *searchReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
-	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
-		return lib.telemetry, false, nil
-	}
-	if m := rt.b.adminMutation; m != nil && m.tel != nil {
-		return m.tel, false, nil
-	}
-	if c := rt.b.collectorFailureReader; c != nil && c.tel != nil {
-		return c.tel, false, nil
-	}
-	if s := rt.b.supplyChainReader; s != nil && s.tel != nil {
-		return s.tel, false, nil
-	}
-	if w := rt.b.supplyChainSuppressionWriter; w != nil && w.tel != nil {
-		return w.tel, false, nil
-	}
-	if f := rt.b.codeFlowReader; f != nil && f.tel != nil {
-		return f.tel, false, nil
-	}
-	if cs := rt.b.codeStores; cs != nil && cs.tel != nil {
-		return cs.tel, false, nil
-	}
-	if st := rt.b.statusReader; st != nil && st.tel != nil {
-		return st.tel, false, nil
-	}
-	if im := rt.b.impactReader; im != nil && im.tel != nil {
-		return im.tel, false, nil
-	}
-	if rr := rt.b.repositoriesReader; rr != nil && rr.tel != nil {
-		return rr.tel, false, nil
-	}
-	if fr := rt.b.findingsReader; fr != nil && fr.tel != nil {
-		return fr.tel, false, nil
-	}
-	if pr := rt.b.packageRegistryReader; pr != nil && pr.tel != nil {
-		return pr.tel, false, nil
-	}
-	if cr := rt.b.contentReader; cr != nil && cr.tel != nil {
-		return cr.tel, false, nil
-	}
-	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
-	if err != nil {
-		return nil, false, fmt.Errorf("otel providers: %w", err)
-	}
-	rt.b.opened(otelProvidersCloser, tel.shutdown)
-	return tel, true, nil
+	return reuseOrBuildLaneTelemetry(rt.b, nil, rt.getenv, rt.log, rt.buildTelemetry)
 }
 
 func searchLaneReader(source searchReaderSource) (*searchReader, []string, error) {

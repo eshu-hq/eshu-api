@@ -39,7 +39,7 @@ var packetDecision2Cases = []struct {
 	{name: "expired-suppression winner", status: http.StatusOK, body: `{"packet":{"winner":{"finding_id":"f-3","state":"active","suppression_expired":true}}}`},
 	{name: "ambiguous scope", status: http.StatusOK, body: `{"packet":{"ambiguous":true,"explanation":"multiple scopes match"}}`},
 	{name: "no-evidence scope", status: http.StatusOK, body: `{"packet":{"no_evidence":true,"explanation":"no findings in scope"}}`},
-	{name: "scoped-empty-grant refusal", status: http.StatusForbidden, body: `{"error":"forbidden","error_detail":"scope outside the caller grant","truth":null}`, scoped: true, wantStatus: http.StatusForbidden, wantVia: viaRelay},
+	{name: "scoped-empty-grant refusal", status: http.StatusForbidden, body: `{"error":"forbidden","error_detail":"scope outside the caller grant","truth":null}`, scoped: true, wantStatus: http.StatusForbidden, wantVia: viaFallback},
 	{name: "unconfigured origin", unconfig: true, wantStatus: http.StatusServiceUnavailable, wantVia: viaNative},
 }
 

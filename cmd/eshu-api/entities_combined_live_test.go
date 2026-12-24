@@ -168,41 +168,30 @@ func TestEntitiesCombinedLive(t *testing.T) {
 	seedEntitiesLiveGraph(ctx, t, raw, seed)
 
 	makeEnv := func(on bool) map[string]string {
-		flagVal := ""
+		dsn := ""
 		if on {
-			flagVal = "true"
+			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			api.EntitiesComputeEnvVar:      flagVal,
-			entityread.DSNEnv:              db.roleDSN(role, "auto"),
-			entityread.MaxConnsEnv:         "",
-			api.ServicesComputeEnvVar:      "",
-			servicesread.DSNEnv:            "",
-			api.CompareComputeEnvVar:       "",
-			compareread.DSNEnv:             "",
-			api.CodeownersComputeEnvVar:    "",
-			codeownersread.DSNEnv:          "",
-			api.DocumentationComputeEnvVar: "",
-			api.SecretsIAMComputeEnvVar:    "",
-			api.IaCComputeEnvVar:           "",
-			api.IaCDeadComputeEnvVar:       "",
-			findingsread.DSNEnv:            "",
-			api.ImpactComputeEnvVar:        "",
-			impactread.DSNEnv:              "",
-			api.StatusComputeEnvVar:        "",
-			statusread.DSNEnv:              "",
-			api.SupplyChainComputeEnvVar:   "",
-			supplyread.DSNEnv:              "",
-			api.DeltaUnionComputeEnvVar:    "",
-			"ESHU_API_AUTH_COMPUTE":        "",
-			"ESHU_API_ADMIN_READ_DSN":      "",
-			"ESHU_API_AUTH_READ_DSN":       "",
-			ackFlag:                        "",
-			retireFlag:                     "",
-			scopedTokensFileEnv:            "",
+			entityread.DSNEnv:         dsn,
+			entityread.MaxConnsEnv:    "",
+			servicesread.DSNEnv:       "",
+			compareread.DSNEnv:        "",
+			codeownersread.DSNEnv:     "",
+			findingsread.DSNEnv:       "",
+			impactread.DSNEnv:         "",
+			statusread.DSNEnv:         "",
+			supplyread.DSNEnv:         "",
+			"ESHU_API_ADMIN_READ_DSN": "",
+			"ESHU_API_AUTH_READ_DSN":  "",
+			scopedTokensFileEnv:       "",
 		}
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			env[k] = v
+		if on {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				env[k] = v
+			}
+		} else {
+			env[graphread.EnvURI] = ""
 		}
 		return env
 	}

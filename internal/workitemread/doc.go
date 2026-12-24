@@ -9,7 +9,7 @@
 // pinned coreserve.NewCoreServeMux as CoreServeDeps.DB, which builds
 // core's work-item store and handler from it. No boot wiring lives here: the
 // boot step is cmd/eshu-api/workitem_boot.go. It opens this pool only
-// when ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE is on, ESHU_QUERY_PROFILE is
+// when work-items-evidence compute lane is on, ESHU_QUERY_PROFILE is
 // blank or production, a shared key is configured, and the DSN is set.
 // Before opening it, the boot checks the sixteenth primary-line
 // poolbudget term (after the semantic search reader, validating the

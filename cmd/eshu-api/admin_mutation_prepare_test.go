@@ -24,11 +24,7 @@ func noopWirer(adminMutationBootDeps) (http.Handler, []string, error) {
 func TestAdminMutationPrepareGetsExactlyTheWirableOps(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.AdminMutationComputeEnvVar(api.AdminMutationReplay): "true",
-		api.AdminMutationComputeEnvVar(api.AdminMutationSkip):   "1",
-		api.AdminMutationComputeEnvVar(api.AdminMutationReopen): "",
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	var calls [][]api.AdminMutationOp
 	var events []string
 	wirer := func(op api.AdminMutationOp) adminMutationWirer {
@@ -40,7 +36,7 @@ func TestAdminMutationPrepareGetsExactlyTheWirableOps(t *testing.T) {
 	wirers := map[api.AdminMutationOp]adminMutationWirer{
 		api.AdminMutationReplay: wirer(api.AdminMutationReplay),
 		api.AdminMutationReopen: wirer(api.AdminMutationReopen),
-		// skip is on but has no wirer: it is not prepared.
+		// skip has no wirer: it is not prepared.
 	}
 	deps := adminMutationBootDeps{AuthContext: bootInject, Prepare: func(ops []api.AdminMutationOp) error {
 		calls = append(calls, ops)
@@ -51,22 +47,11 @@ func TestAdminMutationPrepareGetsExactlyTheWirableOps(t *testing.T) {
 	if err := applyAdminMutationLanes(srv, env.get, wirers, deps, nil); err != nil {
 		t.Fatalf("boot error = %v", err)
 	}
-	if len(calls) != 1 || !slices.Equal(calls[0], []api.AdminMutationOp{api.AdminMutationReplay}) {
-		t.Fatalf("Prepare calls = %v, want one call with [replay]", calls)
+	if len(calls) != 1 || !slices.Equal(calls[0], []api.AdminMutationOp{api.AdminMutationReplay, api.AdminMutationReopen}) {
+		t.Fatalf("Prepare calls = %v, want one call with [replay reopen]", calls)
 	}
-	if !slices.Equal(events, []string{"prepare", "wire replay"}) {
-		t.Fatalf("events = %v, want Prepare before the wirer", events)
-	}
-	for _, op := range api.AdminMutationOps() {
-		n := 0
-		for _, k := range env.read {
-			if k == api.AdminMutationComputeEnvVar(op) {
-				n++
-			}
-		}
-		if n != 1 {
-			t.Fatalf("flag of %s read %d times, want once", op, n)
-		}
+	if !slices.Equal(events, []string{"prepare", "wire replay", "wire reopen"}) {
+		t.Fatalf("events = %v, want Prepare before the wirers", events)
 	}
 }
 
@@ -80,14 +65,13 @@ func TestAdminMutationPrepareNotCalledWhenNothingWires(t *testing.T) {
 		wirers map[api.AdminMutationOp]adminMutationWirer
 		deps   adminMutationBootDeps
 	}{
-		"every flag off": {nil, map[api.AdminMutationOp]adminMutationWirer{api.AdminMutationReplay: noopWirer}, adminMutationBootDeps{AuthContext: bootInject}},
-		"on without wirer": {
-			map[string]string{api.AdminMutationComputeEnvVar(api.AdminMutationReplay): "true"},
+		"no wirer": {
+			nil,
 			nil,
 			adminMutationBootDeps{AuthContext: bootInject},
 		},
-		"on without auth context": {
-			map[string]string{api.AdminMutationComputeEnvVar(api.AdminMutationReplay): "true"},
+		"no auth context": {
+			nil,
 			map[api.AdminMutationOp]adminMutationWirer{api.AdminMutationReplay: noopWirer},
 			adminMutationBootDeps{},
 		},
@@ -129,9 +113,9 @@ func TestAdminMutationPrepareErrorRefusesBoot(t *testing.T) {
 		t.Fatal("boot error = nil, want a refusal")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "replay") || !strings.Contains(msg, api.AdminMutationComputeEnvVar(api.AdminMutationReplay)) ||
+	if !strings.Contains(msg, "replay") ||
 		!strings.Contains(msg, "writer budget refused") || strings.Contains(msg, "hunter2") {
-		t.Fatalf("boot error = %q, want ops, flags, and cause without env values", msg)
+		t.Fatalf("boot error = %q, want ops and cause without env values", msg)
 	}
 	if wired {
 		t.Fatal("a wirer ran after Prepare refused")

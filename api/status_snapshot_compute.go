@@ -10,7 +10,7 @@ import (
 // Status PR1 snapshot-core leaves (epic #69): #284 collectors,
 // #290 ingester detail, and #293 pipeline flip onto the PR0
 // status seam (api/status_compute.go) behind the same
-// ESHU_API_STATUS_COMPUTE flag and the untouched D6 wave gate,
+// status compute lane flag and the untouched D6 wave gate,
 // their terminals picked per wave entry by d6WaveTerminal
 // (api/supplychain_compute.go). The census is
 // docs/decisions/status-read-census.md (PR1 section). PR2 adds
@@ -63,19 +63,6 @@ const (
 	statusOperatorControlPlanePath = "/api/v0/status/operator-control-plane"
 )
 
-// serveStatusCollectorsRouted is the flag switch for the
-// collectors spellings: OFF serves the core forward untouched; ON
-// serves the local lane. The two branches stay textually separate
-// so the census can certify the ON lane core-free while the OFF
-// lane keeps its documented forward.
-func (s *Server) serveStatusCollectorsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusCollectorsLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
-}
-
 // serveStatusCollectorsLocal terminates one shared-key collectors
 // GET locally with zero core contact.
 func (s *Server) serveStatusCollectorsLocal(w http.ResponseWriter, r *http.Request) {
@@ -86,17 +73,6 @@ func (s *Server) serveStatusCollectorsLocal(w http.ResponseWriter, r *http.Reque
 // core: the shared local serve behind the store-ready gate.
 func (s *Server) serveStatusCollectorsLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	s.serveStatusLocalAs(w, r, allScopes, true)
-}
-
-// serveStatusIngesterDetailRouted is the flag switch for the
-// ingester-detail spellings: OFF serves the core forward
-// untouched; ON serves the local lane.
-func (s *Server) serveStatusIngesterDetailRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusIngesterDetailLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveStatusIngesterDetailLocal terminates one shared-key
@@ -111,17 +87,6 @@ func (s *Server) serveStatusIngesterDetailLocalAs(w http.ResponseWriter, r *http
 	s.serveStatusLocalAs(w, r, allScopes, true)
 }
 
-// serveStatusPipelineRouted is the flag switch for the pipeline
-// spelling: OFF serves the core forward untouched; ON serves the
-// local lane.
-func (s *Server) serveStatusPipelineRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusPipelineLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
-}
-
 // serveStatusPipelineLocal terminates one shared-key pipeline GET
 // locally with zero core contact.
 func (s *Server) serveStatusPipelineLocal(w http.ResponseWriter, r *http.Request) {
@@ -132,19 +97,6 @@ func (s *Server) serveStatusPipelineLocal(w http.ResponseWriter, r *http.Request
 // the shared local serve behind the store-ready gate.
 func (s *Server) serveStatusPipelineLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	s.serveStatusLocalAs(w, r, allScopes, true)
-}
-
-// serveStatusCollectorReadinessRouted is the flag switch for the
-// collector-readiness spellings: OFF serves the core forward
-// untouched; ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveStatusCollectorReadinessRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusCollectorReadinessLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveStatusCollectorReadinessLocal terminates one shared-key
@@ -160,17 +112,6 @@ func (s *Server) serveStatusCollectorReadinessLocalAs(w http.ResponseWriter, r *
 	s.serveStatusLocalAs(w, r, allScopes, true)
 }
 
-// serveStatusFreshnessCausalityRouted is the flag switch for the
-// freshness-causality spelling: OFF serves the core forward
-// untouched; ON serves the local lane.
-func (s *Server) serveStatusFreshnessCausalityRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusFreshnessCausalityLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
-}
-
 // serveStatusFreshnessCausalityLocal terminates one shared-key
 // freshness-causality GET locally with zero core contact.
 func (s *Server) serveStatusFreshnessCausalityLocal(w http.ResponseWriter, r *http.Request) {
@@ -182,17 +123,6 @@ func (s *Server) serveStatusFreshnessCausalityLocal(w http.ResponseWriter, r *ht
 // gate.
 func (s *Server) serveStatusFreshnessCausalityLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	s.serveStatusLocalAs(w, r, allScopes, true)
-}
-
-// serveStatusSemanticExtractionRouted is the flag switch for the
-// semantic-extraction spelling: OFF serves the core forward
-// untouched; ON serves the local lane.
-func (s *Server) serveStatusSemanticExtractionRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusSemanticExtractionLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveStatusSemanticExtractionLocal terminates one shared-key
@@ -211,19 +141,6 @@ func (s *Server) serveStatusSemanticExtractionLocalAs(w http.ResponseWriter, r *
 	s.serveStatusLocalAs(w, r, allScopes, true)
 }
 
-// serveStatusOperationsRouted is the flag switch for the
-// operations spelling: OFF serves the core forward untouched; ON
-// serves the local lane. The handler's live-activity leg runs
-// inside the library mux over the same statusread pool, so the
-// dest adds no wiring beyond this switch (census PR3 section).
-func (s *Server) serveStatusOperationsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusOperationsLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
-}
-
 // serveStatusOperationsLocal terminates one shared-key
 // operations GET locally with zero core contact.
 func (s *Server) serveStatusOperationsLocal(w http.ResponseWriter, r *http.Request) {
@@ -234,17 +151,6 @@ func (s *Server) serveStatusOperationsLocal(w http.ResponseWriter, r *http.Reque
 // core: the shared local serve behind the store-ready gate.
 func (s *Server) serveStatusOperationsLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	s.serveStatusLocalAs(w, r, allScopes, true)
-}
-
-// serveStatusOperatorControlPlaneRouted is the flag switch for
-// the operator-control-plane spelling: OFF serves the core
-// forward untouched; ON serves the local lane.
-func (s *Server) serveStatusOperatorControlPlaneRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusOperatorControlPlaneLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveStatusOperatorControlPlaneLocal terminates one shared-key

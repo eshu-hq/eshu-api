@@ -68,17 +68,14 @@ const codeCypherBootMutationBody = `{"cypher_query":"CREATE (n:Node) RETURN n"}`
 func TestApplyCodeCypherComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeCypherComputeEnvVar:        "",
-		api.CodeFlowTaintPathComputeEnvVar: "true",
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &codeCypherCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeCypherCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeCypherComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -102,7 +99,7 @@ func TestApplyCodeCypherComputeOnWiresHandler(t *testing.T) {
 		stores:  &codeStores{graph: openLazyCodeGraphForBoot(t)},
 	}
 	srv := api.NewServer("key")
-	if err := applyCodeCypherCompute(srv, bootEnv(map[string]string{api.CodeCypherComputeEnvVar: "true"}), src.source, nil); err != nil {
+	if err := applyCodeCypherCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
 	if src.calls.Load() == 0 {
@@ -137,7 +134,7 @@ func TestApplyCodeCypherComputeWithMissingPiecesDegradesToLocal503(t *testing.T)
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeCypherCompute(srv, bootEnv(map[string]string{api.CodeCypherComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeCypherCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -164,8 +161,8 @@ func TestApplyCodeCypherComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid shared stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeCypherCompute(srv, bootEnv(map[string]string{api.CodeCypherComputeEnvVar: "1"}), (&codeCypherCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCypherComputeEnvVar) {
+	err := applyCodeCypherCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&codeCypherCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }

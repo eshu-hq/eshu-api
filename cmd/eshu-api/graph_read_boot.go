@@ -37,55 +37,43 @@ const graphReadPoolCloser = "graph_read"
 // Consent set: only lanes whose use of the shared graph-read
 // credential has a recorded owner sign-off may ask
 // (internal/graphread/doc.go, "Security boundary"). The findings lane
-// asks under ESHU_API_SECRETS_IAM_COMPUTE, for the posture-summary grant
-// section (eshu-hq/eshu-api#271), or ESHU_API_IAC_COMPUTE, for
-// GET /api/v0/iac/resources (eshu-hq/eshu-api#230) (findingsNeedsGraph),
-// under the owner consent recorded at
+// asks for the secrets/IAM posture-summary grant section
+// (eshu-hq/eshu-api#271) and GET /api/v0/iac/resources
+// (eshu-hq/eshu-api#230) under the owner consent recorded at
 // https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
 // which covers the QA environment only, not production. Its runner is
 // the shared QueryRunner with the findings span name and core's
 // caller-deadline policy, on the same slots. The runtime-declarations
-// lane (eshu-hq/eshu-api#440, ESHU_API_RUNTIME_DECLARATIONS_COMPUTE,
-// default OFF) asks through the same shared QueryRunner with
-// ForRuntimeDeclarationsLane() (QA-only consent recorded on epic #69,
-// https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7439438246;
+// lane (eshu-hq/eshu-api#440) asks through the same shared QueryRunner
+// with ForRuntimeDeclarationsLane() (QA-only consent recorded on epic
+// #69, https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7439438246;
 // production not granted). The graph-entities lane
-// (eshu-hq/eshu-api#229) asks under ESHU_API_GRAPH_ENTITIES_COMPUTE
-// through ForGraphEntitiesLane (graphread.GraphEntitiesSpanName and
-// core's caller-deadline policy, on the same slots); the flag ships
-// dark by default and requires recorded owner sign-off before live
-// enablement. The dual-store Wave 2D investigations lanes ask through
-// QueryRunner.WithSpanName(...) on the same
-// slots for read-only MATCH ... RETURN queries behind graphread's
-// runtime write-token scanner (Community caveat: any Community user can
-// write, so the scanner is defense in depth only):
-// ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE (eshu-hq/eshu-api#242,
-// GET /api/v0/investigations/services/{service_name}, span
-// "investigations services graph read") and
-// ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE
-// (eshu-hq/eshu-api#243,
+// (eshu-hq/eshu-api#229) asks through ForGraphEntitiesLane
+// (graphread.GraphEntitiesSpanName and core's caller-deadline policy,
+// on the same slots). The dual-store Wave 2D investigations lanes ask
+// through QueryRunner.WithSpanName(...) on the same slots for read-only
+// MATCH ... RETURN queries behind graphread's runtime write-token
+// scanner (Community caveat: any Community user can write, so the
+// scanner is defense in depth only): investigations-services
+// (eshu-hq/eshu-api#242, GET /api/v0/investigations/services/{service_name},
+// span "investigations services graph read") and
+// investigations-supply-chain-impact (eshu-hq/eshu-api#243,
 // GET /api/v0/investigations/supply-chain/impact/packet, span
-// "investigations supply-chain graph read"). Dark merge (flags OFF)
-// needs no live consent (flag OFF reads and opens nothing); QA flag-ON
-// enablement requires recorded owner sign-off extending
-// ESHU_API_GRAPH_READ_* to #242 and #243; and production remains
-// blocked on a separate read-only Neo4j user plus production consent.
-// The kubernetes lane (go/coreserve v0.9.14, eshu-hq/eshu#12426) asks
-// under ESHU_API_KUBERNETES_COMPUTE through WithSpanName("kubernetes graph
-// read") for topology and the resources repo_id filter, and the
-// observability lane (go/coreserve v0.9.18, eshu-hq/eshu#12237, #12238)
-// asks under ESHU_API_OBSERVABILITY_COMPUTE through
+// "investigations supply-chain graph read"). The kubernetes lane
+// (go/coreserve v0.9.14, eshu-hq/eshu#12426) asks through
+// WithSpanName("kubernetes graph read") for topology and the resources
+// repo_id filter, and the observability lane (go/coreserve v0.9.18,
+// eshu-hq/eshu#12237, #12238) asks through
 // WithSpanName("observability graph read") (or "kubernetes graph read"
-// when both shared-correlations flags are ON) for graph-bound asset
-// filters on /observability/{dashboards,rules,signals} (correlations_boot.go
-// kubernetesGraph). The incident lane (go/coreserve v0.9.18,
-// eshu-hq/eshu#12237, #12238) asks under ESHU_API_INCIDENT_COMPUTE through
+// when both shared-correlations lanes share the runner) for graph-bound
+// asset filters on /observability/{dashboards,rules,signals}
+// (correlations_boot.go kubernetesGraph). The incident lane
+// (go/coreserve v0.9.18, eshu-hq/eshu#12237, #12238) asks through
 // WithSpanName("incident graph read") for graph-bound filters and
 // enrichment on /incidents and /incidents/{services,escalation-policies,oncall}
-// (incidents_boot.go incidentGraph). All three flags ship dark by default;
-// QA flag-ON enablement is covered by the owner's Epic #12238 rollout
-// authorization, and production remains blocked on a separate read-only
-// Neo4j user plus production consent.
+// (incidents_boot.go incidentGraph). QA enablement is covered by the
+// owner's Epic #12238 rollout authorization, and production remains
+// blocked on a separate read-only Neo4j user plus production consent.
 type graphReadRuntime struct {
 	b      *boot
 	getenv func(string) string

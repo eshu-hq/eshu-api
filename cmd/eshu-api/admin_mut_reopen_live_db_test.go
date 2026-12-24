@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Helpers of TestAdminMutationReopenLive. The fixture SQL below seeds rows
@@ -122,18 +120,13 @@ func reopenRequest(key, domain, scope string, extra map[string]any) map[string]a
 // process never turns a second lane on, and the auth compute flag is off.
 func reopenLaneEnv(writerDSN, auditDSN string) map[string]string {
 	env := map[string]string{}
-	for _, op := range api.AdminMutationOps() {
-		env[api.AdminMutationComputeEnvVar(op)] = ""
-	}
 	for k, v := range map[string]string{
-		reopenFlag:                "true",
 		reopenWriterDSNEnv:        writerDSN,
 		reopenWriterMaxConnsEnv:   "",
 		replayWriterDSNEnv:        "",
 		replayWriterMaxConnsEnv:   "",
 		retireAuditDSNEnv:         auditDSN,
 		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 	} {

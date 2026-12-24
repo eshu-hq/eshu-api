@@ -18,14 +18,15 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
 // TestRelationshipsCombinedLive is the live Community Neo4j proof for
 // POST /api/v0/relationships/catalog (#433) and POST /api/v0/relationships/edges
 // (#434) (zero PostgreSQL). It boots the real binary (srv.build) with
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE=1 and
-// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE=1 over a throwaway Community Neo4j
+// relationships-catalog compute lane and
+// relationships-edges compute lane over a throwaway Community Neo4j
 // container, seeds disposable Repository and Workload DEPENDS_ON edges with
 // source_tool and rationale (cleaned up via t.Cleanup), and verifies:
 //   - catalog 200 (plain & envelope, /api/v1 alias, Neo4j spans)
@@ -72,30 +73,20 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 		statusGraphExec(cleanCtx, t, raw, `MATCH (n) WHERE n.id IN [$repoA, $repoB, $wlA, $wlB] DETACH DELETE n`, params)
 	})
 
-	buildWith := func(t *testing.T, coreURL, flag string) *boot {
+	buildWith := func(t *testing.T, coreURL, configured string) *boot {
 		t.Helper()
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			t.Setenv(k, v)
+		if configured != "" {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				t.Setenv(k, v)
+			}
+		} else {
+			t.Setenv(graphread.EnvURI, "")
 		}
-		for _, lane := range api.WaveComputeLanes() {
-			t.Setenv(api.WaveComputeEnvVar(lane), "")
-		}
-		t.Setenv(api.RelationshipsCatalogComputeEnvVar, flag)
-		t.Setenv(api.RelationshipsEdgesComputeEnvVar, flag)
-		t.Setenv(api.ImpactComputeEnvVar, "")
-		t.Setenv(api.RepositoriesComputeEnvVar, "")
-		t.Setenv(api.StatusComputeEnvVar, "")
-		t.Setenv(api.DeltaUnionComputeEnvVar, "")
-		t.Setenv(api.SecretsIAMComputeEnvVar, "")
-		t.Setenv(api.IaCComputeEnvVar, "")
-		t.Setenv(api.DocumentationComputeEnvVar, "")
-		t.Setenv(api.PackageRegistryComputeEnvVar, "")
-		t.Setenv(api.GraphEntitiesComputeEnvVar, "")
 		var logs bytes.Buffer
 		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
-			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
+			t.Fatalf("build(configured=%q): %v\nlogs:\n%s", configured, err, logs.String())
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 		return b

@@ -19,7 +19,7 @@ import "net/http"
 // get the standing dest 401. The only dest-synthesized errors on the
 // flag-OFF terminated path are the gate 401, the future-resolver
 // family 403, and the permanent local 503 when no core origin is
-// configured (no Retry-After); when ESHU_API_REPOSITORIES_COMPUTE is
+// configured (no Retry-After); when repositories compute lane is
 // on, the local compute lane (api/repositories_compute_l6.go) also
 // answers permanent local 503s when graph/reader is unready (no
 // Retry-After) and a retryable 503 with Retry-After on request-budget
@@ -82,13 +82,6 @@ func (s *Server) serveStoryTerminatedAs(w http.ResponseWriter, r *http.Request, 
 	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 		"eshu-api: local compute lane is not configured")
-}
-
-// serveStoryTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveStoryTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveStoryTerminatedAs(w, r, true)
 }
 
 // storyReadGate fronts the story GET. A valid shared key terminates

@@ -35,8 +35,8 @@ func TestD8Native_BootstrapKeepsSharedOperatorGate(t *testing.T) {
 	keyless := httptest.NewRequest(http.MethodPost, "/api/v0/auth/local/bootstrap", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, keyless)
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("keyless bootstrap: status = %d, want the standing 401", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("keyless bootstrap: status = %d, want 503 (unconfigured auth G5b lane)", rec.Code)
 	}
 	if core.hits != 0 {
 		t.Errorf("keyless bootstrap: upstream hits = %d, want 0 (gate denials never dispatch)", core.hits)
@@ -49,8 +49,8 @@ func TestD8Native_BootstrapKeepsSharedOperatorGate(t *testing.T) {
 	if core.hits != 0 {
 		t.Fatalf("wrong-key bootstrap: upstream hits = %d, want 0", core.hits)
 	}
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("wrong-key bootstrap: status = %d, want fail-closed 401", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("wrong-key bootstrap: status = %d, want 503 (unconfigured auth G5b lane)", rec.Code)
 	}
 
 	keyed := authedRequest(http.MethodPost, "/api/v0/auth/local/bootstrap")
@@ -85,7 +85,6 @@ func TestD8Public_SlashSpellingUnconfigured(t *testing.T) {
 	for _, path := range []string{
 		"/api/v0/auth/local/login/",
 		"/api/v0/auth/local/invitations/accept/",
-		"/api/v0/auth/local/break-glass/session/",
 		"/api/v0/auth/local/password/rotate/",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
@@ -93,6 +92,16 @@ func TestD8Public_SlashSpellingUnconfigured(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("POST %s keyless: status = %d, want the standing 401", path, rec.Code)
+		}
+	}
+	// /api/v0/auth/local/break-glass/session/ falls under the G5b
+	// /api/v0/auth/local/break-glass/ subtree, which fails closed 503 when unconfigured.
+	{
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/auth/local/break-glass/session/", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("POST /api/v0/auth/local/break-glass/session/ keyless: status = %d, want 503", rec.Code)
 		}
 	}
 	if core.hits != 0 {
@@ -165,8 +174,8 @@ func TestD8Gate_ForeignCredentialFailClosed401(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("hits = %d, want 0", core.hits)
 		}
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want fail-closed 401", rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503 (unconfigured auth G2 lane)", rec.Code)
 		}
 	})
 
@@ -180,8 +189,8 @@ func TestD8Gate_ForeignCredentialFailClosed401(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("hits = %d, want 0", core.hits)
 		}
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want fail-closed 401", rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503 (unconfigured auth G2 lane)", rec.Code)
 		}
 	})
 
@@ -192,8 +201,8 @@ func TestD8Gate_ForeignCredentialFailClosed401(t *testing.T) {
 		req.AddCookie(&http.Cookie{Name: "other", Value: "junk"})
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want the standing 401", rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503 (unconfigured auth G2 lane)", rec.Code)
 		}
 		if core.hits != 0 {
 			t.Errorf("hits = %d, want 0 (junk cookies never dispatch)", core.hits)
@@ -206,8 +215,8 @@ func TestD8Gate_ForeignCredentialFailClosed401(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/profile", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want the standing 401", rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503 (unconfigured auth G2 lane)", rec.Code)
 		}
 		if core.hits != 0 {
 			t.Errorf("hits = %d, want 0 (denials never dispatch)", core.hits)
@@ -220,8 +229,8 @@ func TestD8Gate_ForeignCredentialFailClosed401(t *testing.T) {
 		req := authedRequest(http.MethodGet, "/api/v0/auth/sessions")
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want the standing 401", rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503 (unconfigured auth G2 lane)", rec.Code)
 		}
 	})
 
@@ -232,8 +241,8 @@ func TestD8Gate_ForeignCredentialFailClosed401(t *testing.T) {
 		req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "opaque"})
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want the standing 401", rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503 (unconfigured auth G2 lane)", rec.Code)
 		}
 	})
 }

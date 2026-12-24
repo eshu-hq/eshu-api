@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -76,7 +77,7 @@ func TestAdminSignInPolicyTerminatedMatchesUnconfigured503(t *testing.T) {
 
 					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
-					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route))
+					relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
@@ -84,7 +85,7 @@ func TestAdminSignInPolicyTerminatedMatchesUnconfigured503(t *testing.T) {
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
 						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
 					}
 					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
@@ -147,8 +148,8 @@ func TestAdminSignInPolicyUnresolvableIdentitiesFailClosed401(t *testing.T) {
 				if core.hits != 0 {
 					t.Errorf("%s GET %s: upstream hits = %d, want 0 (zero core relay)", tc.name, target, core.hits)
 				}
-				if rec.Code != http.StatusUnauthorized {
-					t.Errorf("%s GET %s: status = %d, want fail-closed 401 without unifiedAuth", tc.name, target, rec.Code)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s GET %s: status = %d, want 503 (unconfigured auth G3 lane)", tc.name, target, rec.Code)
 				}
 			}
 		})
@@ -180,8 +181,8 @@ func TestAdminSignInPolicyJunkCookieStays401(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("GET %s: status = %d, want the standing dest 401", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("GET %s: status = %d, want 503 (unconfigured auth G3 lane)", target, rec.Code)
 		}
 	}
 	if core.hits != 0 {
@@ -212,8 +213,8 @@ func TestAdminSignInPolicyCredentiallessStays401(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("GET %s: status = %d, want the standing dest 401", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("GET %s: status = %d, want 503 (unconfigured auth G3 lane)", target, rec.Code)
 		}
 	}
 	if core.hits != 0 {

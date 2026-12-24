@@ -36,16 +36,16 @@ func TestAuthG6G7SeamEmptySetsAreByteIdentical(t *testing.T) {
 			}
 		}
 	}
-	for _, flag := range []bool{false, true} {
+	{
 		_ = newCountingCore(t)
-		withLib := NewServer(skeletonTestKey).WithAuthCompute(flag)
+		withLib := NewServer(skeletonTestKey)
 		var libs []*recordingLibrary
 		for _, c := range authG6G7Classes() {
 			lib := &recordingLibrary{}
 			libs = append(libs, lib)
 			c.attach(withLib, lib)
 		}
-		plain := NewServer(skeletonTestKey).WithAuthCompute(flag)
+		plain := NewServer(skeletonTestKey)
 		mux := plain.routes()
 		withLibHandler, plainHandler := withLib.Handler(""), plain.Handler("")
 		probed := 0
@@ -69,34 +69,32 @@ func TestAuthG6G7SeamEmptySetsAreByteIdentical(t *testing.T) {
 					want := g5Serve(plainHandler, method, probe, c.apply)
 					probed++
 					if got.Code != want.Code || got.Body.String() != want.Body.String() {
-						t.Errorf("flag %v %s %s [%s] = %d %q, want the pre-seam answer %d %q",
-							flag, method, probe, c.name, got.Code, got.Body.String(), want.Code, want.Body.String())
+						t.Errorf("%s %s [%s] = %d %q, want the pre-seam answer %d %q",
+							method, probe, c.name, got.Code, got.Body.String(), want.Code, want.Body.String())
 					}
 					if g, w := g2HeadersSansDate(got.Header()), g2HeadersSansDate(want.Header()); g != w {
-						t.Errorf("flag %v %s %s [%s] headers = %s, want the pre-seam %s", flag, method, probe, c.name, g, w)
+						t.Errorf("%s %s [%s] headers = %s, want the pre-seam %s", method, probe, c.name, g, w)
 					}
 				}
 			}
 		}
 		if probed == 0 {
-			t.Fatalf("flag %v: no route probed", flag)
+			t.Fatal("no route probed")
 		}
 		for i, lib := range libs {
 			if served := lib.served(); len(served) != 0 {
-				t.Fatalf("flag %v: the %s library served %v, want none while the sets are empty", flag, authG6G7Classes()[i].name, served)
+				t.Fatalf("the %s library served %v, want none while the sets are empty", authG6G7Classes()[i].name, served)
 			}
 		}
 	}
 }
 
-// TestAuthG6G7RoutedSwitch pins the switch every G6 and G7 route will ride,
-// the positive pair of the neutrality test: flag off serves legacy and
-// never the library; flag on serves the attached class library and never
-// legacy; flag on with no library answers the G1 local 503.
+// TestAuthG6G7RoutedSwitch pins the switch every G6 and G7 route rides:
+// serves the attached class library; with no library answers the G1 local
+// 503.
 func TestAuthG6G7RoutedSwitch(t *testing.T) {
 	core := newCountingCore(t)
-	legacy := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
-	routed := func(srv *Server, seam string) func(http.ResponseWriter, *http.Request, http.Handler, *http.Handler) {
+	routed := func(srv *Server, seam string) func(http.ResponseWriter, *http.Request, *http.Handler) {
 		if seam == "G7" {
 			return srv.serveAuthG7Routed
 		}
@@ -111,25 +109,18 @@ func TestAuthG6G7RoutedSwitch(t *testing.T) {
 	for _, c := range authG6G7Classes() {
 		serve := func(srv *Server) *httptest.ResponseRecorder {
 			rec := httptest.NewRecorder()
-			routed(srv, c.seam)(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/admin/role-assignments", nil), legacy, fields(srv)[c.name])
+			routed(srv, c.seam)(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/admin/role-assignments", nil), fields(srv)[c.name])
 			return rec
 		}
 		lib := &recordingLibrary{}
-		off := c.attach(NewServer(skeletonTestKey), lib)
-		if rec := serve(off); rec.Code != http.StatusTeapot {
-			t.Errorf("%s flag off = %d, want the legacy %d", c.name, rec.Code, http.StatusTeapot)
-		}
-		if served := lib.served(); len(served) != 0 {
-			t.Errorf("%s flag off: library served %v, want none", c.name, served)
-		}
-		on := c.attach(NewServer(skeletonTestKey).WithAuthCompute(true), lib)
+		on := c.attach(NewServer(skeletonTestKey), lib)
 		if rec := serve(on); rec.Code != http.StatusAccepted || rec.Body.String() != g2LibraryBody {
-			t.Errorf("%s flag on with library = %d %q, want the library %d %q", c.name, rec.Code, rec.Body.String(), http.StatusAccepted, g2LibraryBody)
+			t.Errorf("%s with library = %d %q, want the library %d %q", c.name, rec.Code, rec.Body.String(), http.StatusAccepted, g2LibraryBody)
 		}
 		if served := lib.served(); len(served) != 1 {
-			t.Errorf("%s flag on: library served %v, want one call", c.name, served)
+			t.Errorf("%s: library served %v, want one call", c.name, served)
 		}
-		unset := NewServer(skeletonTestKey).WithAuthCompute(true)
+		unset := NewServer(skeletonTestKey)
 		if rec := serve(unset); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "auth compute store is not configured") {
 			t.Errorf("%s flag on, no library = %d %q, want the G1 local 503", c.name, rec.Code, rec.Body.String())
 		}
@@ -177,7 +168,7 @@ func TestAuthG6G7SeamIsAtEveryRegistrationSite(t *testing.T) {
 	seedAuthG6G7Sets(t, seed)
 
 	core := newCountingCore(t)
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey)
 	libs := map[string]*g7LaneLibrary{}
 	for _, c := range authG6G7Classes() {
 		libs[c.name] = &g7LaneLibrary{}

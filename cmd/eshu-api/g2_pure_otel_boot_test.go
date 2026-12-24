@@ -24,8 +24,6 @@ func g2PureClearOtherComputeEnvs(t *testing.T) {
 	t.Helper()
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
-	t.Setenv(api.AuthComputeEnvVar, "")
 	t.Setenv(otelsdk.EndpointEnv, "")
 	t.Setenv(otelsdk.TracesEndpointEnv, "")
 	t.Setenv(otelsdk.ProtocolEnv, "")
@@ -36,8 +34,6 @@ func TestG2PureBootAppendsOTELTail(t *testing.T) {
 	g2PureClearOtherComputeEnvs(t)
 	restoreOtelGlobal(t)
 	prev := otel.GetTracerProvider()
-	t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
-	t.Setenv(api.VisualizationsComputeEnvVar, "")
 
 	want, err := os.ReadFile(metricsGolden)
 	if err != nil {
@@ -91,9 +87,6 @@ func TestG2PureBootInstallsTracerGlobalAndExportsLibrarySpans(t *testing.T) {
 	}
 	t.Cleanup(func() { telemetryBuilder = orig })
 
-	t.Setenv(api.SurfaceInventoryComputeEnvVar, "")
-	t.Setenv(api.VisualizationsComputeEnvVar, "true")
-
 	srv := newServer("secret-key", slog.New(slog.DiscardHandler))
 	b, err := srv.build()
 	if err != nil {
@@ -134,7 +127,6 @@ func TestG2PureBootRefusesInvalidTraceProtocol(t *testing.T) {
 	restoreOtelGlobal(t)
 	prev := otel.GetTracerProvider()
 
-	t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
 	t.Setenv(otelsdk.EndpointEnv, "http://collector:4318")
 	t.Setenv(otelsdk.ProtocolEnv, "http/protobuf")
 
@@ -151,10 +143,7 @@ func TestG2PureBootRefusesInvalidTraceProtocol(t *testing.T) {
 func TestG2PureBootReusesAuthTelemetryWithoutDuplicateCloser(t *testing.T) {
 	g2PureClearOtherComputeEnvs(t)
 	restoreOtelGlobal(t)
-	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
-	t.Setenv(api.VisualizationsComputeEnvVar, "1")
 
 	srv := newServer("secret-key", slog.New(slog.DiscardHandler))
 	b, err := srv.build()
@@ -216,9 +205,7 @@ func TestG2PureBootReusesAllEarlierLaneTelemetrySlots(t *testing.T) {
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			attach(b, tel)
 
-			err = applyG2PureComputeWith(b, srv, g2PureBootEnv(map[string]string{
-				api.SurfaceInventoryComputeEnvVar: "1",
-			}), "secret-key", slog.New(slog.DiscardHandler))
+			err = applyG2PureComputeWith(b, srv, g2PureBootEnv(nil), "secret-key", slog.New(slog.DiscardHandler))
 			if err != nil {
 				t.Fatalf("applyG2PureComputeWith: %v", err)
 			}

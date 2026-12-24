@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
@@ -44,14 +42,6 @@ import (
 // relay-path headers are classified in the live proof; the pinned core
 // vocabulary can lag a newer deployed core.
 
-// CollectorAcksQueryComputeEnvVar is the acknowledgements-query compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other value
-// keeps the route on serveD3Terminated (the terminated local 503). "1"
-// or "true" (trimmed, case-insensitive) switches the shared-key class
-// to local computation.
-// Rollback is this one boolean.
-const CollectorAcksQueryComputeEnvVar = "ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE"
-
 // adminCollectorAcksQueryPath is the route path the D3 wave carries.
 const adminCollectorAcksQueryPath = "/api/v0/admin/collector-failures/acknowledgements/query"
 
@@ -60,34 +50,10 @@ const adminCollectorAcksQueryPath = "/api/v0/admin/collector-failures/acknowledg
 // timeout (45 s); an expiry answers the fixed 500.
 const CollectorAcksRequestBudget = 30 * time.Second
 
-// CollectorAcksQueryComputeEnabled reports whether the
-// acknowledgements-query compute flag is on for this process. Default
-// off.
-func CollectorAcksQueryComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(CollectorAcksQueryComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithCollectorAcksCompute switches the acknowledgements-query compute
-// flag on this server and returns the server for chaining. Default
-// (zero value) is off: serveD3Terminated (the terminated local 503).
-func (s *Server) WithCollectorAcksCompute(on bool) *Server {
-	s.collectorAcksCompute = on
-	return s
-}
-
-// WithCollectorAckStore attaches store behind the flag-ON lane, wrapped
+// WithCollectorAckStore attaches store behind the local lane, wrapped
 // in the per-request observer, and returns the server for chaining. A
-// nil store leaves the lane unconfigured: flag-ON calls answer the apilib
-// not-configured 503 and never forward. Pass a nil interface, never a
-// typed-nil store.
+// nil store leaves the lane unconfigured: calls answer the apilib
+// not-configured 503. Pass a nil interface, never a typed-nil store.
 func (s *Server) WithCollectorAckStore(store apilibadmin.TerminalFailureAckReader) *Server {
 	if store == nil {
 		s.collectorAcks = nil
@@ -95,19 +61,6 @@ func (s *Server) WithCollectorAckStore(store apilibadmin.TerminalFailureAckReade
 	}
 	s.collectorAcks = observedCollectorAckStore{inner: store}
 	return s
-}
-
-// serveAdminCollectorAcksRouted is the flag switch: OFF serves
-// serveD3Terminated (the terminated local 503); ON serves the local
-// lane. The two closures stay textually separate so the census can
-// certify the ON lane core-free while the OFF lane keeps its
-// terminated reader.
-func (s *Server) serveAdminCollectorAcksRouted(w http.ResponseWriter, r *http.Request) {
-	if s.collectorAcksCompute {
-		s.serveAdminCollectorAcksLocal(w, r)
-		return
-	}
-	s.serveD3Terminated(w, r)
 }
 
 // serveAdminCollectorAcksLocal terminates one shared-key

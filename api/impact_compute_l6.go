@@ -24,15 +24,6 @@ import "net/http"
 // bounded CALLS traversal; no PathProbe/RunSingle).
 const impactTraceExposurePathPath = "/api/v0/impact/trace-exposure-path"
 
-// serveImpactTraceExposurePathRouted is the #426 flag switch.
-func (s *Server) serveImpactTraceExposurePathRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactTraceExposurePathLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 // serveImpactTraceExposurePathLocal terminates one shared-key
 // trace-exposure-path POST locally with zero core contact,
 // behind the dbReady gate.

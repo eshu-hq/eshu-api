@@ -86,7 +86,7 @@ func collectorAcksServer(t *testing.T, store apilibadmin.TerminalFailureAckReade
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCollectorAcksCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if store != nil {
 		srv.WithCollectorAckStore(store)
 	}

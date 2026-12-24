@@ -130,10 +130,8 @@ func TestReportBundleZeroEgressTripwire(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneReportBundleCapture, true).
 		WithWaveComputeHandler(WaveLaneReportBundleCapture, reportBundleCaptureMux(t)).
 		WithWaveComputeReady(WaveLaneReportBundleCapture, true).
-		WithWaveCompute(WaveLaneReportBundleValidate, true).
 		WithWaveComputeHandler(WaveLaneReportBundleValidate, reportBundleValidateMux(t)).
 		WithWaveComputeReady(WaveLaneReportBundleValidate, true)
 	h := srv.Handler(DefaultV0Sunset)
@@ -183,8 +181,8 @@ func TestReportBundleZeroEgressTripwire(t *testing.T) {
 	if got := snap.dispatches[fam][viaNative][outcomeLocalOK]; got != 4 {
 		t.Errorf("viaNative outcomeLocalOK (%s) = %d, want 4", fam, got)
 	}
-	if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("viaRelay outcomeCoreOK (%s) = %d, want 0", fam, got)
+	if got := snap.dispatches[fam][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("viaFallback core_ok (%s) = %d, want 0", fam, got)
 	}
 }
 
@@ -212,7 +210,6 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 			tel := NewTelemetry(nil)
 			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, tc.muxFn(t)).
 				WithWaveComputeReady(tc.lane, true)
 			h := srv.Handler(DefaultV0Sunset)
@@ -263,7 +260,6 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 
 			// 3. Empty apiKey server rejects even shared-key Bearer with 401 and 0 core calls.
 			emptySrv := NewServer("").
-				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, tc.muxFn(t)).
 				WithWaveComputeReady(tc.lane, true)
 			emptyRec := httptest.NewRecorder()
@@ -304,8 +300,8 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 			if got := snap.dispatches[fam][viaNative][outcomeDenied]; got != 1 {
 				t.Errorf("viaNative outcomeDenied = %d, want 1", got)
 			}
-			if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 0 {
-				t.Errorf("viaRelay outcomeCoreOK = %d, want 0", got)
+			if got := snap.dispatches[fam][viaFallback]["core_ok"]; got != 0 {
+				t.Errorf("viaFallback core_ok = %d, want 0", got)
 			}
 			if got := snap.authorizer[fam][decisionAllow]; got != 1 {
 				t.Errorf("authorizer allow = %d, want 1", got)
@@ -358,8 +354,7 @@ func TestReportBundleFailClosed503AndBudgetExpiry(t *testing.T) {
 
 			// Unwired lane fails closed with local 503 and no Retry-After.
 			unwiredSrv := NewServer(skeletonTestKey).
-				WithTelemetry(tel).
-				WithWaveCompute(tc.lane, true)
+				WithTelemetry(tel)
 			unwiredRec := httptest.NewRecorder()
 			unwiredSrv.Handler(DefaultV0Sunset).ServeHTTP(unwiredRec, reportBundleReq(tc.path, tc.body, "Bearer "+skeletonTestKey, ""))
 			if unwiredRec.Code != http.StatusServiceUnavailable || unwiredRec.Header().Get("Retry-After") != "" || !strings.Contains(unwiredRec.Body.String(), tc.unconfMessage) {
@@ -369,7 +364,6 @@ func TestReportBundleFailClosed503AndBudgetExpiry(t *testing.T) {
 			// Unready lane fails closed with local 503 and no Retry-After.
 			unreadySrv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, tc.muxFn(t)).
 				WithWaveComputeReady(tc.lane, false)
 			unreadyRec := httptest.NewRecorder()
@@ -381,7 +375,6 @@ func TestReportBundleFailClosed503AndBudgetExpiry(t *testing.T) {
 			// Budget expiry answers 503 with Retry-After: 1 and reason: timeout.
 			budgetSrv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithWaveCompute(tc.lane, true).
 				WithWaveComputeRequestBudget(tc.lane, 5*time.Millisecond).
 				WithWaveComputeHandler(tc.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 					<-r.Context().Done()
@@ -421,34 +414,34 @@ func TestReportBundleIndependentTogglesAndRollback(t *testing.T) {
 		WithWaveComputeReady(WaveLaneReportBundleValidate, true)
 	h := srv.Handler(DefaultV0Sunset)
 
-	// 1. Capture ON, Validate OFF.
-	srv.WithWaveCompute(WaveLaneReportBundleCapture, true).WithWaveCompute(WaveLaneReportBundleValidate, false)
+	// 1. Capture ready, Validate unready.
+	srv.WithWaveComputeReady(WaveLaneReportBundleCapture, true).WithWaveComputeReady(WaveLaneReportBundleValidate, false)
 	rec1 := httptest.NewRecorder()
 	h.ServeHTTP(rec1, reportBundleReq(reportBundleCapturePath, capBody, "Bearer "+skeletonTestKey, ""))
 	rec2 := httptest.NewRecorder()
 	h.ServeHTTP(rec2, reportBundleReq(reportBundleValidatePath, `{}`, "Bearer "+skeletonTestKey, ""))
 	if rec1.Code != http.StatusOK || !strings.Contains(rec1.Body.String(), `"schema_version":"wrong_answer_report.v1"`) {
-		t.Fatalf("capture ON = %d %s", rec1.Code, rec1.Body.String())
+		t.Fatalf("capture ready = %d %s", rec1.Code, rec1.Body.String())
 	}
 	if rec2.Code != http.StatusServiceUnavailable || !strings.Contains(rec2.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
-		t.Fatalf("validate OFF = %d %s hits=%d, want local 503 unconfigured", rec2.Code, rec2.Body.String(), coreHits.Load())
+		t.Fatalf("validate unready = %d %s hits=%d, want local 503 unconfigured", rec2.Code, rec2.Body.String(), coreHits.Load())
 	}
 
-	// 2. Capture OFF, Validate ON.
-	srv.WithWaveCompute(WaveLaneReportBundleCapture, false).WithWaveCompute(WaveLaneReportBundleValidate, true)
+	// 2. Capture unready, Validate ready.
+	srv.WithWaveComputeReady(WaveLaneReportBundleCapture, false).WithWaveComputeReady(WaveLaneReportBundleValidate, true)
 	rec3 := httptest.NewRecorder()
 	h.ServeHTTP(rec3, reportBundleReq(reportBundleCapturePath, capBody, "Bearer "+skeletonTestKey, ""))
 	rec4 := httptest.NewRecorder()
 	h.ServeHTTP(rec4, reportBundleReq(reportBundleValidatePath, `{}`, "Bearer "+skeletonTestKey, ""))
 	if rec3.Code != http.StatusServiceUnavailable || !strings.Contains(rec3.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
-		t.Fatalf("capture OFF = %d %s hits=%d, want local 503 unconfigured", rec3.Code, rec3.Body.String(), coreHits.Load())
+		t.Fatalf("capture unready = %d %s hits=%d, want local 503 unconfigured", rec3.Code, rec3.Body.String(), coreHits.Load())
 	}
 	if rec4.Code != http.StatusOK || !strings.Contains(rec4.Body.String(), `"valid":false`) {
-		t.Fatalf("validate ON = %d %s", rec4.Code, rec4.Body.String())
+		t.Fatalf("validate ready = %d %s", rec4.Code, rec4.Body.String())
 	}
 
-	// 3. Full off: both OFF fail closed locally with 503 and zero core hits.
-	srv.WithWaveCompute(WaveLaneReportBundleCapture, false).WithWaveCompute(WaveLaneReportBundleValidate, false)
+	// 3. Both unready fail closed locally with 503 and zero core hits.
+	srv.WithWaveComputeReady(WaveLaneReportBundleCapture, false).WithWaveComputeReady(WaveLaneReportBundleValidate, false)
 	for _, tc := range []struct{ path, body string }{
 		{reportBundleCapturePath, capBody},
 		{reportBundleValidatePath, `{}`},

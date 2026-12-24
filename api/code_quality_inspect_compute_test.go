@@ -141,7 +141,7 @@ func qualityInspectLaneServer(t *testing.T, handler http.Handler, tel *Telemetry
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeQualityInspectCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeQualityInspectHandler(handler)
 	}
@@ -194,44 +194,6 @@ func qualityInspectReferenceAnswer(t *testing.T, body, accept string, graphErr e
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeQualityInspectComputeFlagParses pins the flag literal and
-// forms, and that no sibling compute flag enables this lane.
-func TestCodeQualityInspectComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeQualityInspectComputeEnvVar != "ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeQualityInspectComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeQualityInspectComputeEnabled(func(key string) string {
-			if key == CodeQualityInspectComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowTaintPathComputeEnvVar, CodeFlowCfgSummaryComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeQualityInspectComputeEnabled(only) {
-			t.Errorf("%s must not enable the quality-inspect lane", sibling)
-		}
-	}
-	t.Setenv(CodeQualityInspectComputeEnvVar, "")
-	if CodeQualityInspectComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeQualityInspectCensus is the static half of the zero-core
@@ -291,36 +253,6 @@ func TestCodeQualityInspectOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeQualityInspectOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeQualityInspectOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
-	handler := qualityInspectHandler(t, graph)
-	srv, core := qualityInspectLaneServer(t, handler, nil)
-	srv.WithCodeQualityInspectCompute(false)
-	chain := qualityInspectLaneChain(srv, nil)
-
-	off := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeQualityInspectCompute(true)
-	if on := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeQualityInspectCompute(false)
-	back := serveQualityInspect(chain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, bounded reads %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
-	}
-}
-
 // TestCodeQualityInspectOnUnconfiguredFailsClosed pins the two
 // unconfigured shapes: no handler attached (the dest local 503 with
 // the lane's own message) and no core origin (the standing local
@@ -343,7 +275,7 @@ func TestCodeQualityInspectOnUnconfiguredFailsClosed(t *testing.T) {
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, graph)
-	bare := NewServer(skeletonTestKey).WithCodeQualityInspectCompute(true).WithCodeQualityInspectHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeQualityInspectHandler(handler)
 	bareChain := qualityInspectLaneChain(bare, nil)
 	rec = serveQualityInspect(bareChain, codeQualityInspectPath, qualityInspectCanonicalBody, "")
 	if rec.Code != http.StatusOK {

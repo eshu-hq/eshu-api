@@ -74,7 +74,7 @@ func TestCodeQualityInspectOnFilesLocalOutcome(t *testing.T) {
 	if got := snap.dispatches["code_scan"][viaNative][outcomeLocalOK]; got != 1 {
 		t.Errorf("code_scan native local_ok = %d, want 1", got)
 	}
-	if got := snap.dispatches["code_scan"][viaNative][outcomeCoreOK]; got != 0 {
+	if got := snap.dispatches["code_scan"][viaNative]["core_ok"]; got != 0 {
 		t.Errorf("code_scan native core_ok = %d, want 0", got)
 	}
 }

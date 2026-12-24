@@ -1360,10 +1360,10 @@ check_docui_shell_at() {
 }
 
 check_docui_shell_at "$SRC_SHA_WAVE" "swaggerUIHTML" \
-  "api/leafb_terminate.go" "leafbSwaggerUIShell"
+  "api/routes_public.go" "leafbSwaggerUIShell"
 
 check_docui_shell_at "$SRC_SHA_WAVE" "redocHTML" \
-  "api/leafb_terminate.go" "leafbReDocShell"
+  "api/routes_public.go" "leafbReDocShell"
 
 # Wave components (Decision 5(c)): every ported line of the D2 block in
 # openapi/components.json — the parameters/ServiceName entry, the
@@ -2707,10 +2707,11 @@ check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/service/catalog.
 
 # Row-7: the status entries.
 # answer_narration.go carries a single documented description-line update
-# for the #282 ESHU_API_STATUS_COMPUTE local lane and its no-Retry-After
-# configuration 503; the gate pins the core file's sha256, proves the
-# pinned core carries the replaced line, proves the dest description line
-# byte-exact, and proves every other payload line matches byte-for-byte.
+# (#282, updated in #888) for the standalone local status lane and its
+# no-Retry-After configuration 503; the gate pins the core file's sha256,
+# proves the pinned core carries the replaced line, proves the dest
+# description line byte-exact, and proves every other payload line matches
+# byte-for-byte.
 check_row7_answer_narration_description_at() {
   local sha="$SRC_SHA_ROW7"
   local fetched
@@ -2722,7 +2723,7 @@ check_row7_answer_narration_description_at() {
     exit 1
   fi
   local core_desc='        "description": "Returns optional governed answer narration posture. The default is unavailable with deterministic answer packets still available as the canonical fallback; the response never includes prompts, provider responses, credentials, private paths, or source identifiers. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; this route has no configuration 503, so every 503 it answers carries Retry-After. No 5xx body carries backend error text. A reader-verdict 503 names capability answer_narration.status in its error envelope.",'
-  local dest_desc='        "description": "Returns optional governed answer narration posture. The default is unavailable with deterministic answer packets still available as the canonical fallback; the response never includes prompts, provider responses, credentials, private paths, or source identifiers. When ESHU_API_STATUS_COMPUTE is enabled, shared-key callers are served in-process from the locally built NarrationPosture without touching PostgreSQL or Neo4j. A 503 with Retry-After means a transient condition that is safe to retry: on the forward path, the status snapshot read hit a stale or timed-out PostgreSQL reader, or on the flag-on local lane, the request outran its bounded budget; a 503 without Retry-After means a configuration state: the core origin or local status compute lane is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 names capability answer_narration.status in its error envelope.",'
+  local dest_desc='        "description": "Returns optional governed answer narration posture. The default is unavailable with deterministic answer packets still available as the canonical fallback; the response never includes prompts, provider responses, credentials, private paths, or source identifiers. Callers are served in-process from the locally built NarrationPosture without touching PostgreSQL or Neo4j. A 503 with Retry-After means a transient condition that is safe to retry (the request outran its bounded budget); a 503 without Retry-After means a configuration state: the local status lane is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 names capability answer_narration.status in its error envelope.",'
   local dest_payload core_payload
   dest_payload="$(awk '/^const AnswerNarration = `$/{flag=1;next} flag && /^`$/{exit} flag' "${REPO_ROOT}/openapi/paths/status/answer_narration.go")"
   core_payload="$(awk '/^const AnswerNarration = `$/{flag=1;next} flag && /^`$/{exit} flag' "$fetched")"
@@ -3256,7 +3257,7 @@ echo "OK: api/saml_terminate.go carries no dest-side client or form parse"
 # lane forwards the filter queries opaquely (no query, form, or path
 # parse). Fails closed on any match (the in-suite source test
 # TestFreshnessTerm_LaneFileHygiene proves the same list).
-for lane in freshness_terminate freshness_wave; do
+for lane in freshness_terminate routes_status; do
   for symbol in postgres StatusStore ReadStore LedgerReadEnabled WithSummaryReader SummaryReader Snapshot 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3280,7 +3281,7 @@ echo "OK: Wave-1 Freshness lane files carry no dest-side store or parse"
 # bodies opaquely (no query, form, path, or body parse). Fails closed
 # on any match (the in-suite source test
 # TestContentPointReadsTerm_LaneFileHygiene proves the same list).
-for lane in content_terminate content_wave; do
+for lane in content_terminate routes_content; do
   for symbol in postgres ContentStore ContentReader ReadStore SearchFileContent SearchEntityContent ListRepoFiles ListRepoEntities GetEntityContentInRepositories 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3304,7 +3305,7 @@ echo "OK: Wave-2 Content lane files carry no dest-side store or parse"
 # request bodies opaquely (no query, form, path, or body parse). Fails
 # closed on any match (the in-suite source test
 # TestContentSearchTerm_LaneFileHygiene proves the same list).
-for lane in content_search_terminate content_search_wave; do
+for lane in content_search_terminate routes_content; do
   for symbol in postgres ContentStore ContentReader ReadStore SearchFileContent SearchEntityContent ListRepoFiles ListRepoEntities GetEntityContentInRepositories 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3330,7 +3331,7 @@ echo "OK: W4 Content search lane files carry no dest-side store or parse"
 # lane forwards the request bodies opaquely (no query, form, path, or
 # body parse). Fails closed on any match (the in-suite source test
 # TestCodeSearchTerm_LaneFileHygiene proves the same list).
-for lane in code_search_terminate code_search_wave; do
+for lane in code_search_terminate routes_code_analysis; do
   for symbol in postgres GraphQuery ContentReader ReadStore RunSingle SearchEntityNames SearchSymbols SearchCodeCandidates SearchEntitiesByName SearchEntityContent ListRepoEntitiesByIDs 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3356,7 +3357,7 @@ echo "OK: W4 Code search lane files carry no dest-side store or parse"
 # packet queries opaquely (no query, form, path, or body parse). Fails
 # closed on any match (the in-suite source test
 # TestDriftTerm_LaneFileHygiene proves the same list).
-for lane in drift_terminate drift_wave; do
+for lane in drift_terminate routes_cloud; do
   for symbol in postgres MultiCloudRuntimeDrift CloudRuntimeDriftReadAdmission ListActiveMultiCloudRuntimeDriftFindings CountActiveMultiCloudRuntimeDriftFindings ReadStore GraphQuery ContentReader RunSingle 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3407,7 +3408,7 @@ echo "OK: Wave-5 dead-route lane file carries no dest-side Content or parse"
 # opaquely (no query, form, path, or body-key parse). Fails closed on
 # any match (the in-suite source test
 # TestCodeGraphTerm_LaneFileHygiene proves the same list).
-for lane in code_graph_terminate code_graph_wave; do
+for lane in code_graph_terminate routes_code; do
   for symbol in postgres CodeGraphReadAdmission GraphQuery ContentStore ContentReader ReadStore RunSingle SearchEntitiesByName 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3434,7 +3435,7 @@ echo "OK: Wave-7 G-a lane files carry no dest-side store or parse"
 # opaquely (no query, form, path, or body-key parse). Fails closed on
 # any match (the in-suite source test
 # TestDeadCodeTerm_LaneFileHygiene proves the same list).
-for lane in dead_code_terminate dead_code_wave; do
+for lane in dead_code_terminate routes_code; do
   for symbol in postgres CodeDeadCodeReadAdmission GraphQuery ContentStore ContentReader ReadStore DeadCodeCandidateRows CrossRepoDeadCodeConsumerEvidence RepositoryCoverage 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3461,7 +3462,7 @@ echo "OK: dead-code lane files carry no dest-side store or parse"
 # path, or body-key parse). Fails closed on any match (the in-suite
 # source test TestCodeDivergenceTerm_LaneFileHygiene proves the same
 # list).
-for lane in code_divergence_terminate code_divergence_wave; do
+for lane in code_divergence_terminate routes_code; do
   for symbol in postgres CodeDivergenceReadAdmission GraphQuery ContentStore ContentReader ReadStore DivergenceMembers DriftedFinding 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3487,7 +3488,7 @@ echo "OK: divergence lane files carry no dest-side store or parse"
 # opaquely (no query, form, path, or body-key parse). Fails closed on
 # any match (the in-suite source test
 # TestRelationshipTerm_LaneFileHygiene proves the same list).
-for lane in relationship_terminate relationship_wave; do
+for lane in relationship_terminate routes_code; do
   for symbol in postgres CodeRelationshipReadAdmission GraphQuery ContentStore ContentReader ReadStore GetEntityContent SearchEntitiesByName ListRepoFiles 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3513,7 +3514,7 @@ echo "OK: relationships lane files carry no dest-side store or parse"
 # opaquely (no query, form, path, or body-key parse). Fails closed on
 # any match (the in-suite source test
 # TestCodeScanTerm_LaneFileHygiene proves the same list).
-for lane in code_scan_terminate code_scan_wave; do
+for lane in code_scan_terminate routes_code_analysis; do
   for symbol in postgres CodeGraphScanReadAdmission GraphQuery ContentStore ContentReader ReadStore ListRepoEntitiesByIDs 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3541,7 +3542,7 @@ echo "OK: scan lane files carry no dest-side store or parse"
 # body-key parse). Fails closed on any match (the in-suite source
 # test TestCodeInvestigationTerm_LaneFileHygiene proves the same
 # list).
-for lane in code_investigation_terminate code_investigation_wave; do
+for lane in code_investigation_terminate routes_code_analysis; do
   for symbol in postgres CodeContentInvestigationReadAdmission GraphQuery ContentStore ContentReader ReadStore InspectStructuralInventory InvestigateCodeTopic CountStructuralInventoryByFile 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3567,7 +3568,7 @@ echo "OK: investigation lane files carry no dest-side store or parse"
 # the lane forwards the request body opaquely (no query, form, path,
 # or body-key parse). Fails closed on any match (the in-suite source
 # test TestCodeSecretsTerm_LaneFileHygiene proves the same list).
-for lane in code_secrets_terminate code_secrets_wave; do
+for lane in code_secrets_terminate routes_code_analysis; do
   for symbol in postgres CodeHardcodedSecretReadAdmission GraphQuery ContentStore ContentReader ReadStore InvestigateHardcodedSecrets 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3594,7 +3595,7 @@ echo "OK: secrets lane files carry no dest-side store or parse"
 # path, or body-key parse). Fails closed on any match (the in-suite
 # source test TestCodeCypherTerm_LaneFileHygiene proves the same
 # list).
-for lane in code_cypher_terminate code_cypher_wave; do
+for lane in code_cypher_terminate routes_code_analysis; do
   for symbol in postgres CodeCypherReadAdmission GraphQuery ContentStore ContentReader ReadStore ValidateReadOnlyCypher 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3620,7 +3621,7 @@ echo "OK: cypher lane files carry no dest-side store or parse"
 # request bodies opaquely (no query, form, path, or body-key parse).
 # Fails closed on any match (the in-suite source test
 # TestCodeLanguageTerm_LaneFileHygiene proves the same list).
-for lane in code_language_terminate code_language_wave; do
+for lane in code_language_terminate routes_code_analysis; do
   for symbol in postgres CodeLanguageQueryReadAdmission CodeQueryReadAdmission GraphQuery ContentStore ContentReader ReadStore SearchEntitiesByLanguageAndType ListEntityMetadataByIDsForAccess 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3645,7 +3646,7 @@ echo "OK: language lane files carry no dest-side store or parse"
 # forwards the request bodies opaquely (no query, form, path, or
 # body-key parse). Fails closed on any match (the in-suite source test
 # TestW8bNarrowTerm_LaneFileHygiene proves the same list).
-for lane in w8bnarrow_terminate w8bnarrow_wave; do
+for lane in w8bnarrow_terminate routes_services; do
   for symbol in postgres KubernetesCorrelationReadAdmission ObservabilityCoverageCorrelationReadAdmission WorkItemEvidenceReadAdmission SemanticEvidenceReadAdmission DependencyReadAdmission ImageReadAdmission GraphEntityInventoryReadAdmission TagHistoryReadAdmission RuntimeDeclarationReadAdmission CloudInventoryReadAdmission IncidentContextReadAdmission SSMHostInventoryReadAdmission ServiceCatalogCorrelationReadAdmission CodeownersOwnershipReadAdmission GraphQuery ContentStore ContentReader ReadStore 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3671,7 +3672,7 @@ echo "OK: w8bnarrow lane files carry no dest-side store or parse"
 # forwards the request bodies opaquely). Fails closed on any match
 # (the in-suite source test TestCompextTerm_LaneFileHygiene proves
 # the same list).
-for lane in compext_terminate compext_wave; do
+for lane in compext_terminate routes_services; do
   for symbol in ESHU_COMPONENT_HOME ComponentExtensionReadAdmission GraphQuery ContentStore ContentReader ReadStore 'database/sql' sql.DB sql.Open slog. tracing. span. json.Marshal sync. Mutex; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2
@@ -3696,7 +3697,7 @@ echo "OK: compext lane files carry no dest-side store or parse"
 # reference, or serialization primitive or lock. Fails closed on any
 # match (the in-suite source test TestG2Term_LaneFileHygiene proves the
 # same list).
-for lane in g2_terminate g2_wave; do
+for lane in g2_terminate routes_catalog; do
   for symbol in ExtractionReadinessReadAdmission FactSchemaReadAdmission SurfaceInventoryReadAdmission VisualizationReadAdmission ManifestDependenciesReadAdmission postgres ReadStore 'database/sql' sql.DB sql.Open slog. tracing. span. json.Marshal sync. Mutex; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store or pin import on this lane" >&2
@@ -3724,7 +3725,7 @@ echo "OK: g2 lane files carry no dest-side store or parse"
 # and the lane forwards the request bodies opaquely (no query, form,
 # path, or body-key parse). Fails closed on any match (the in-suite
 # source test TestW5LaneFileHygiene proves the same list).
-for lane in entity_terminate entity_wave impact_terminate impact_wave story_terminate story_wave packet_terminate packet_wave; do
+for lane in entity_terminate routes_services impact_terminate routes_impact story_terminate routes_repositories packet_terminate; do
   for symbol in postgres EntityReadAdmission ImpactReadAdmission RepositoryStoryReadAdmission SupplyChainImpactPacketReadAdmission GraphQuery ContentStore ContentReader ReadStore GetEntityContent SearchEntitiesByName ListRepoFiles MatchRepositories RunSingle InvestigateCodeTopic ListRunningTasks ListLiveIdentityMatches HasLiveIdentityMatch ExplainSupplyChainImpact ReadSupplyChainImpactReadiness 'database/sql' sql.DB sql.Open; do
     if grep -qF "$symbol" "${REPO_ROOT}/api/${lane}.go"; then
       echo "FAIL: api/${lane}.go names ${symbol}: no dest-side store on this lane" >&2

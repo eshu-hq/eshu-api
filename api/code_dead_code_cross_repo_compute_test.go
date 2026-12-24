@@ -28,47 +28,6 @@ import (
 	"time"
 )
 
-// TestDeadCodeCrossRepoComputeFlagParses pins the flag forms and
-// that no sibling flag enables this lane.
-func TestDeadCodeCrossRepoComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if DeadCodeCrossRepoComputeEnvVar != "ESHU_API_CODE_DEAD_CODE_CROSS_REPO_COMPUTE" {
-		t.Fatalf("flag name = %q", DeadCodeCrossRepoComputeEnvVar)
-	}
-	if deadCodeCrossRepoComputePath != deadCodeCrossRepoPath {
-		t.Fatalf("lane path = %q, want the frozen wave path %q", deadCodeCrossRepoComputePath, deadCodeCrossRepoPath)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := DeadCodeCrossRepoComputeEnabled(func(key string) string {
-			if key == DeadCodeCrossRepoComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{DeadCodeComputeEnvVar, CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if DeadCodeCrossRepoComputeEnabled(only) {
-			t.Errorf("%s must not enable the cross-repo lane", sibling)
-		}
-	}
-	t.Setenv(DeadCodeCrossRepoComputeEnvVar, "")
-	if DeadCodeCrossRepoComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
 // TestDeadCodeCrossRepoCensus is the static half of the zero-core
 // claim for the cross-repo ON lane: the shared-key local handler
 // reaches no core sink.
@@ -119,35 +78,6 @@ func TestDeadCodeCrossRepoOnServesLocally(t *testing.T) {
 	slash := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath+"/", deadCrossRepoComputeCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestDeadCodeCrossRepoOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestDeadCodeCrossRepoOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, _ := deadCrossRepoComputeScriptedHandler(t, nil)
-	srv, production, core := deadCrossRepoComputeServer(t, handler, nil)
-	srv.WithDeadCodeCrossRepoCompute(false)
-
-	parityBody := `{"repo_id":"repository:r1","language":"go"}`
-	off := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, parityBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithDeadCodeCrossRepoCompute(true)
-	if on := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, deadCrossRepoComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithDeadCodeCrossRepoCompute(false)
-	back := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, parityBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("rollback = %d %q (core hits %d), want the OFF answer again", back.Code, back.Body.String(), core.hits)
 	}
 }
 
@@ -351,73 +281,5 @@ func TestDeadCodeCrossRepoDenyBranch(t *testing.T) {
 	}
 	if failingDB.queries.Load() != 0 {
 		t.Errorf("deny against failing store: statements %d, want 0", failingDB.queries.Load())
-	}
-}
-
-// TestDeadCodeCrossRepoFlagOffIdentical pins flag-OFF byte
-// identity: with the flag off, the registered wave route answers
-// exactly what the untouched terminated reader answers, so
-// rollback is a pure flag flip with no residual lane bytes.
-func TestDeadCodeCrossRepoFlagOffIdentical(t *testing.T) {
-	t.Parallel()
-
-	handler, _ := deadCrossRepoComputeScriptedHandler(t, nil)
-	srv, production, _ := deadCrossRepoComputeServer(t, handler, nil)
-	srv.WithDeadCodeCrossRepoCompute(false)
-
-	for _, tc := range []struct {
-		name, body, accept string
-	}{
-		{"canonical", deadCrossRepoComputeCanonicalBody, ""},
-		{"envelope", deadCrossRepoComputeCanonicalBody, EnvelopeMIME},
-		{"malformed", `{"repo_id":`, ""},
-	} {
-		rec := serveDeadCodeCrossRepoCompute(production, deadCodeCrossRepoPath, tc.body, tc.accept)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", tc.name, rec.Code, rec.Body.String())
-		}
-	}
-}
-
-// TestDeadCodeCrossRepoWaveTerminalSelector pins the selector with
-// the flag ON: the cross-repo entry takes the flag switch and
-// answers locally with no core contact, while scan and investigate
-// take the terminated forward here only because their flags are
-// off in this test server (each has its own flag switch behind
-// the untouched gate). The slash twin rides the same terminal and
-// gets the library mux's 404, exactly as core's own mux answers
-// it.
-func TestDeadCodeCrossRepoWaveTerminalSelector(t *testing.T) {
-	t.Parallel()
-
-	handler, db := deadCrossRepoComputeScriptedHandler(t, nil)
-	srv, _, core := deadCrossRepoComputeServer(t, handler, nil)
-	wantStatements := deadCrossRepoComputeCanonicalStatements(t)
-	before := db.queries.Load()
-	found := false
-	for _, entry := range deadCodeWave {
-		rec := httptest.NewRecorder()
-		before := core.hits
-		srv.deadCodeWaveTerminal(entry)(rec, deadCrossRepoComputeRequest(entry.Path, deadCrossRepoComputeCanonicalBody, ""))
-		local := core.hits == before
-		if entry.Path == deadCodeCrossRepoPath {
-			found = true
-			if !local || rec.Code != http.StatusOK {
-				t.Errorf("%s: %d with core hits +%d, want the local answer", entry.Path, rec.Code, core.hits-before)
-			}
-			continue
-		}
-		if !local || rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s %s: %d (core hits +%d), want fail-closed local 503", entry.Method, entry.Path, rec.Code, core.hits-before)
-		}
-	}
-	if !found {
-		t.Fatal("deadCodeWave no longer carries cross-repo")
-	}
-	// Only the cross-repo entry answers locally, so the loop runs
-	// exactly one canonical call's statements; the scan and
-	// investigate entries forward with zero statements.
-	if got := db.queries.Load() - before; got != int32(wantStatements) {
-		t.Errorf("terminal loop statements = %d, want %d", got, wantStatements)
 	}
 }

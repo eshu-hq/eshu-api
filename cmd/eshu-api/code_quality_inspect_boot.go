@@ -52,9 +52,7 @@ import (
 // scan, never a forward, never a panic).
 func applyCodeQualityInspectCompute(srv *api.Server, getenv func(string) string, rt *codeStoresRuntime, log *slog.Logger) error {
 	const name = "code quality-inspect"
-	on := api.CodeQualityInspectComputeEnabled(getenv)
-	srv.WithCodeQualityInspectCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -62,19 +60,19 @@ func applyCodeQualityInspectCompute(srv *api.Server, getenv func(string) string,
 	}
 	handler, missing, err := codeQualityInspectLaneHandler(rt)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeQualityInspectComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: %s compute: %w", name, err)
 	}
 	if handler != nil {
 		srv.WithCodeQualityInspectHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error(name+" compute is on but the lane is unconfigured",
-			"flag", api.CodeQualityInspectComputeEnvVar,
+		log.Error(name+" compute lane is unconfigured",
+			"lane", "code_quality_inspect",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info(name+" compute lane wired",
-		"flag", api.CodeQualityInspectComputeEnvVar,
+		"lane", "code_quality_inspect",
 		"request_budget_ms", api.CodeQualityInspectRequestBudget.Milliseconds())
 	return nil
 }

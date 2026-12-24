@@ -5,7 +5,7 @@ package api
 
 // Catalog runtime zero-core, cross-flag isolation, credential class,
 // and readiness proof (epic #69, issue #198):
-//   - Flag parsing for ESHU_API_CATALOG_COMPUTE.
+//   - Flag parsing for catalog compute lane.
 //   - 4-layer zero-core proof for GET /api/v0/catalog shared-key
 //     local compute (static AST AssertNoCorePath, DefaultTransport
 //     tripwire, CoreCallCounter + stubCore zero, and Neo4j store span).
@@ -28,30 +28,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
-
-// TestCatalogComputeFlagParses pins the flag name and boolean parser.
-func TestCatalogComputeFlagParses(t *testing.T) {
-	if CatalogComputeEnvVar != "ESHU_API_CATALOG_COMPUTE" {
-		t.Fatalf("flag name = %q", CatalogComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CatalogComputeEnabled(func(key string) string {
-			if key == CatalogComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	if CatalogComputeEnabled(nil) {
-		t.Error("nil getenv with the flag unset must stay off")
-	}
-}
 
 // TestZeroCore_RepositoriesCatalogClaims is the static AST zero-core
 // census entry for GET /api/v0/catalog (shared-key class).
@@ -115,118 +91,6 @@ func TestRepositoriesCatalogOnUsesNoDefaultClient(t *testing.T) {
 	}
 }
 
-// TestRepositoriesCatalogCrossFlagIsolation proves independent flag
-// ownership in both directions:
-//   - repositories=ON, catalog=OFF keeps /api/v0/catalog forwarding.
-//   - repositories=OFF, catalog=ON keeps all 10 /api/v0/repositories/*
-//     routes (and story) forwarding while /api/v0/catalog runs locally.
-func TestRepositoriesCatalogCrossFlagIsolation(t *testing.T) {
-	t.Parallel()
-
-	repoPaths := []string{
-		"/api/v0/repositories",
-		"/api/v0/repositories/by-language",
-		"/api/v0/repositories/language-inventory",
-		"/api/v0/repositories/repo-current/freshness",
-		"/api/v0/repositories/repo-current/branches",
-		"/api/v0/repositories/repo-current/tree",
-		"/api/v0/repositories/repo-current/content",
-		"/api/v0/repositories/repo-current/coverage",
-		"/api/v0/repositories/repo-current/stats",
-		"/api/v0/repositories/repo-current/context",
-	}
-	catalogPaths := []string{
-		"/api/v0/catalog",
-		"/api/v0/catalog/",
-		"/api/v1/catalog",
-	}
-
-	t.Run("repositories ON catalog OFF forwards catalog", func(t *testing.T) {
-		t.Parallel()
-		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-		mux := http.NewServeMux()
-		mux.Handle("/", core.handler())
-		upstream := newLingerServer(t, mux)
-		t.Cleanup(upstream.Close)
-
-		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).
-			WithRepositoriesCompute(true).WithCatalogCompute(false).
-			WithRepositoriesLibrary(library).
-			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
-		handler := srv.Handler(DefaultV0Sunset)
-
-		for _, target := range catalogPaths {
-			beforeCore := core.hits
-			beforeLib := library.callCount()
-			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: got %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
-			}
-			if core.hits != beforeCore {
-				t.Errorf("%s: core hits %d -> %d, want 0", target, beforeCore, core.hits)
-			}
-			if library.callCount() != beforeLib {
-				t.Errorf("%s: library calls %d -> %d, want 0", target, beforeLib, library.callCount())
-			}
-		}
-		for _, target := range repoPaths {
-			beforeCore := core.hits
-			beforeLib := library.callCount()
-			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
-				t.Errorf("%s: got %d %q, want local answer", target, rec.Code, rec.Body.String())
-			}
-			if core.hits != beforeCore || library.callCount() != beforeLib+1 {
-				t.Errorf("%s: core=%d->%d lib=%d->%d, want local only", target, beforeCore, core.hits, beforeLib, library.callCount())
-			}
-		}
-	})
-
-	t.Run("repositories OFF catalog ON forwards all 10 repositories routes", func(t *testing.T) {
-		t.Parallel()
-		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-		mux := http.NewServeMux()
-		mux.Handle("/", core.handler())
-		upstream := newLingerServer(t, mux)
-		t.Cleanup(upstream.Close)
-
-		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).
-			WithRepositoriesCompute(false).WithCatalogCompute(true).
-			WithRepositoriesLibrary(library).
-			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
-		handler := srv.Handler(DefaultV0Sunset)
-
-		for _, target := range catalogPaths {
-			beforeCore := core.hits
-			beforeLib := library.callCount()
-			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
-				t.Errorf("%s: got %d %q, want local answer", target, rec.Code, rec.Body.String())
-			}
-			if core.hits != beforeCore || library.callCount() != beforeLib+1 {
-				t.Errorf("%s: core=%d->%d lib=%d->%d, want local only", target, beforeCore, core.hits, beforeLib, library.callCount())
-			}
-		}
-		allRepoForward := append(append([]string(nil), repoPaths...), "/api/v0/repositories/repo-current/story")
-		for _, target := range allRepoForward {
-			beforeCore := core.hits
-			beforeLib := library.callCount()
-			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: got %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
-			}
-			if core.hits != beforeCore {
-				t.Errorf("%s: core hits %d -> %d, want 0", target, beforeCore, core.hits)
-			}
-			if library.callCount() != beforeLib {
-				t.Errorf("%s: library calls %d -> %d, want 0", target, beforeLib, library.callCount())
-			}
-		}
-	})
-}
-
 // TestRepositoriesCatalogReadinessGates pins fail-closed local 503
 // when core==nil, library==nil, !graphReady, or !dbReady (needsDB=true),
 // plus request-budget expiry 503 with Retry-After.
@@ -238,7 +102,7 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 		pg, graph := catalogPopulatedWorld()
 		library := &repositoriesCountingMux{Handler: catalogMuxOver(t, catalogFakeDB(t, pg), graph)}
 		srv := NewServer(skeletonTestKey).
-			WithCatalogCompute(true).WithRepositoriesLibrary(library).
+			WithRepositoriesLibrary(library).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), "/api/v0/catalog", "")
 		if rec.Code != http.StatusOK {
@@ -373,7 +237,7 @@ func TestRepositoriesCatalogFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	emptyUpstream := newLingerServer(t, emptyMux)
 	t.Cleanup(emptyUpstream.Close)
 	emptySrv := NewServer("").
-		WithCatalogCompute(true).WithRepositoriesLibrary(library).
+		WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	rec := serveRepositoriesIdentical(emptySrv.Handler(DefaultV0Sunset), "/api/v0/catalog", "")
 	if rec.Code != http.StatusUnauthorized || emptyKeyCore.hits != 0 || library.calls.Load() != 0 {
@@ -419,16 +283,16 @@ func TestRepositoriesCatalogForeignCredentialEquality(t *testing.T) {
 	}
 
 	for _, name := range []string{"scoped bearer", "oidc bearer", "browser session", "host-prefixed"} {
-		srv.WithCatalogCompute(false)
+		srv.WithRepositoriesLibrary(nil)
 		want := serve(name)
-		srv.WithCatalogCompute(true)
+		srv.WithRepositoriesLibrary(library)
 		got := serve(name)
 		assertRepositoriesParity(t, "catalog/scoped-relay/"+name, got, want)
 	}
 	for _, name := range []string{"junk cookie", "credential-less"} {
-		srv.WithCatalogCompute(false)
+		srv.WithRepositoriesLibrary(nil)
 		want := serve(name)
-		srv.WithCatalogCompute(true)
+		srv.WithRepositoriesLibrary(library)
 		got := serve(name)
 		assertRepositoriesParity(t, "catalog/deny/"+name, got, want)
 		if got.Code != http.StatusUnauthorized {

@@ -51,10 +51,10 @@ func withoutDeprecation(answer contentAnswer) contentAnswer {
 }
 
 // assertContentSubtreeParity pins the subtree spellings under P8 zero-relay
-// semantics: bare and flag-off fail closed locally with 503 unconfigured
-// (zero core and zero library contact) and match each other, while flag-on
-// answers core's standard 404 locally matching the reference chain with zero
-// core and zero library contact.
+// semantics: contentLocalTerminal rejects non-exact subtree paths with core's
+// standard 404 before checking whether the library is configured, so bare,
+// unconfigured (noDSN), and configured servers all answer local 404 matching
+// the reference chain with zero core and zero library contact.
 func assertContentSubtreeParity(t *testing.T, bare, off, on *contentDest, reference http.Handler, c contentOpCorpus) {
 	t.Helper()
 	body := c.cases[0].body
@@ -63,8 +63,9 @@ func assertContentSubtreeParity(t *testing.T, bare, off, on *contentDest, refere
 		want, bareCore, bareLibrary := bare.serve(contentLivePost(path, body))
 		gotOff, offCore, offLibrary := off.serve(contentLivePost(path, body))
 		gotOn, onCore, onLibrary := on.serve(contentLivePost(path, body))
-		if bareCore != 0 || bareLibrary != 0 || want.status != http.StatusServiceUnavailable || !strings.Contains(want.body, "unconfigured") {
-			t.Errorf("no-wiring POST %s = %d %q (core %d lib %d), want local 503 unconfigured", path, want.status, want.body, bareCore, bareLibrary)
+		refWant := contentAnswerOf(serveContentLive(refChain, contentLivePost(path, body)))
+		if bareCore != 0 || bareLibrary != 0 || want.status != http.StatusNotFound || want.body != "404 page not found\n" {
+			t.Errorf("no-wiring POST %s = %d %q (core %d lib %d), want local 404 with zero contact", path, want.status, want.body, bareCore, bareLibrary)
 		}
 		if offCore != 0 || offLibrary != 0 {
 			t.Errorf("OFF POST %s: core %d library %d, want 0/0", path, offCore, offLibrary)
@@ -75,9 +76,11 @@ func assertContentSubtreeParity(t *testing.T, bare, off, on *contentDest, refere
 		if onCore != 0 || onLibrary != 0 || gotOn.status != http.StatusNotFound || gotOn.body != "404 page not found\n" {
 			t.Errorf("ON POST %s = %d %q (core %d lib %d), want local 404 with zero contact", path, gotOn.status, gotOn.body, onCore, onLibrary)
 		}
-		refWant := contentAnswerOf(serveContentLive(refChain, contentLivePost(path, body)))
 		if d := diffContentAnswers(gotOn, refWant); d != "" {
 			t.Errorf("ON POST %s differs from reference: %s", path, d)
+		}
+		if d := diffContentAnswers(want, refWant); d != "" {
+			t.Errorf("no-wiring POST %s differs from reference: %s", path, d)
 		}
 		assertContentV0Deprecation(t, "ON", path, gotOn)
 	}
@@ -149,8 +152,8 @@ func assertContentV1Row(t *testing.T, off, on *contentDest, reference http.Handl
 // closed locally with zero core calls.
 func assertContentSunsetSkew(t *testing.T, h *contentLive, c contentOpCorpus) {
 	t.Helper()
-	off := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "false"), coreSunset: contentSkewSunset})
-	on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true, coreSunset: contentSkewSunset})
+	off := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, noDSN: true, coreSunset: contentSkewSunset})
+	on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true, coreSunset: contentSkewSunset})
 	tc := firstContentCase(t, c, http.StatusOK)
 	reqRef := contentLivePost(tc.path, tc.body)
 	reqRef.Header.Set("X-Correlation-ID", contentDestCorrelationID)

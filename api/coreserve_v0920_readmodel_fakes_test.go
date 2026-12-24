@@ -58,6 +58,7 @@ func (f *readModelFakeDB) Open(string) (driver.Conn, error)             { return
 func (f *readModelFakeDB) Prepare(string) (driver.Stmt, error)          { return nil, driver.ErrSkip }
 func (f *readModelFakeDB) Close() error                                 { return nil }
 func (f *readModelFakeDB) Begin() (driver.Tx, error)                    { return v0914FakeTx{}, nil }
+
 func (f *readModelFakeDB) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
 	return v0914FakeTx{}, nil
 }

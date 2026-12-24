@@ -23,7 +23,7 @@ import (
 
 // TestPackageRegistryCombinedLive is the dual-store live proof for all
 // seven package-registry routes (#248-#254): real booted eshu-api with
-// ESHU_API_PACKAGE_REGISTRY_COMPUTE on over a least-privilege role built
+// package-registry compute lane on over a least-privilege role built
 // from packageregistryread.Grants on PostgreSQL 18 plus real Community
 // Neo4j, compared byte-for-byte against a direct coreserve.NewCoreServeMux
 // over the same live stores, with zero core-origin HTTP calls and a

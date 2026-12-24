@@ -33,9 +33,9 @@ func TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming(t *tes
 			next(w, r)
 		}
 	}
-	routes := []struct{ name, flag, path string }{
-		{"dockerfile installs", ContentDockerfileInstallsSearchComputeEnvVar, contentDockerfileInstallsSearchPath},
-		{"php config", ContentPHPConfigSearchComputeEnvVar, contentPHPConfigSearchPath},
+	routes := []struct{ name, path string }{
+		{"dockerfile installs", contentDockerfileInstallsSearchPath},
+		{"php config", contentPHPConfigSearchPath},
 	}
 	for _, route := range routes {
 		legs := []struct {
@@ -51,10 +51,14 @@ func TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming(t *tes
 			t.Run(leg.name, func(t *testing.T) {
 				t.Parallel()
 
-				off, offCore, offLibrary := contentWireLeg(t, nil, leg.path, leg.core, sameAnswer)
-				on, onCore, onLibrary := contentWireLeg(t, map[string]string{route.flag: "true"}, leg.path, leg.core, sameAnswer)
-				if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
-					t.Fatalf("off core %d library %d status %d, want 0, 0, 503", offCore, offLibrary, off.status)
+				off, offCore, offLibrary := contentWireLeg(t, false, leg.path, leg.core, sameAnswer)
+				on, onCore, onLibrary := contentWireLeg(t, true, leg.path, leg.core, sameAnswer)
+				wantOffStatus := http.StatusServiceUnavailable
+				if leg.status == http.StatusNotFound {
+					wantOffStatus = http.StatusNotFound
+				}
+				if offCore != 0 || offLibrary != 0 || off.status != wantOffStatus {
+					t.Fatalf("off core %d library %d status %d, want 0, 0, %d", offCore, offLibrary, off.status, wantOffStatus)
 				}
 				if len(off.transferEncoding) != 0 || off.contentLength != int64(len(off.body)) {
 					t.Errorf("off framing: TransferEncoding %q, ContentLength %d, want none and %d", off.transferEncoding, off.contentLength, len(off.body))

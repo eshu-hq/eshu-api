@@ -16,31 +16,22 @@ import (
 func TestReportBundleQueryProfileAccepted(t *testing.T) {
 	t.Parallel()
 
-	for _, lane := range []struct {
-		name   string
-		envVar string
-	}{
-		{"capture", api.ReportBundleCaptureComputeEnvVar},
-		{"validate", api.ReportBundleValidateComputeEnvVar},
-	} {
-		for _, profile := range []string{"", "   ", "production", " production "} {
-			t.Run(lane.name+"/"+profile, func(t *testing.T) {
-				t.Parallel()
+	for _, profile := range []string{"", "   ", "production", " production "} {
+		t.Run(profile, func(t *testing.T) {
+			t.Parallel()
 
-				b := &boot{waveTelemetry: &telemetry{}}
-				srv := api.NewServer("key")
-				get := bootEnv(map[string]string{
-					lane.envVar:           "1",
-					g2PureQueryProfileEnv: profile,
-				})
-				err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
-					Boot: b, Server: srv, Getenv: get, APIKey: "key",
-				})
-				if err != nil {
-					t.Fatalf("profile %q unexpectedly failed: %v", profile, err)
-				}
+			b := &boot{waveTelemetry: &telemetry{}}
+			srv := api.NewServer("key")
+			get := bootEnv(map[string]string{
+				g2PureQueryProfileEnv: profile,
 			})
-		}
+			err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
+				Boot: b, Server: srv, Getenv: get, APIKey: "key",
+			})
+			if err != nil {
+				t.Fatalf("profile %q unexpectedly failed: %v", profile, err)
+			}
+		})
 	}
 }
 
@@ -101,30 +92,12 @@ func TestReportBundleNilGetenvDefaultsToProcessEnv(t *testing.T) {
 }
 
 func TestReportBundleBinaryBuildRefusesNonProductionProfile(t *testing.T) {
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 
-	// OFF succeeds even with non-production profile in env.
-	if _, err := testHandler(t, newServer("key", nil)); err != nil {
-		t.Fatalf("build() with flags OFF and non-production profile = %v", err)
-	}
-
-	for _, envVar := range []string{
-		api.ReportBundleCaptureComputeEnvVar,
-		api.ReportBundleValidateComputeEnvVar,
-	} {
-		t.Run(envVar, func(t *testing.T) {
-			t.Setenv(api.ReportBundleCaptureComputeEnvVar, "")
-			t.Setenv(api.ReportBundleValidateComputeEnvVar, "")
-			t.Setenv(envVar, "1")
-			_, err := testHandler(t, newServer("key", nil))
-			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), "local_lightweight") {
-				t.Fatalf("build(%s=1) err = %v, want %s refusal", envVar, err, g2PureQueryProfileEnv)
-			}
-		})
+	_, err := testHandler(t, newServer("key", nil))
+	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), "local_lightweight") {
+		t.Fatalf("build() err = %v, want %s refusal", err, g2PureQueryProfileEnv)
 	}
 }

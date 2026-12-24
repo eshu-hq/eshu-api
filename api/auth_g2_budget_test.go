@@ -49,7 +49,7 @@ func (l *stallingLibrary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func g2BudgetServer(t *testing.T, lib http.Handler, logs *bytes.Buffer) *Server {
 	t.Helper()
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(logs, nil)))
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG2Library(lib)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithAuthG2Library(lib)
 	srv.authG2Budget = g2TestBudget
 	return srv
 }
@@ -205,25 +205,15 @@ func TestAuthG2ClientCancelIsNotBudgetExpiry(t *testing.T) {
 	}
 }
 
-// TestAuthG2FlagOffHasNoDeadline pins that the budget lives only on the
-// flag-ON library lane: flag off, the legacy d8 handler gets a request
-// with no deadline. Flag on, the library sees one.
+// TestAuthG2FlagOffHasNoDeadline pins that the G2 library lane applies
+// the default AuthG2RequestBudget deadline to the request context.
 func TestAuthG2FlagOffHasNoDeadline(t *testing.T) {
 	srv := NewServer(skeletonTestKey)
-	var legacyDeadline bool
-	legacy := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		_, legacyDeadline = r.Context().Deadline()
-	})
-	srv.serveAuthG2Routed(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v0/auth/profile", nil), legacy)
-	if legacyDeadline {
-		t.Fatal("flag off: the legacy lane got a request deadline, want none")
-	}
-
 	lib := &recordingDeadlineLibrary{}
-	srv.WithAuthCompute(true).WithAuthG2Library(lib)
-	srv.serveAuthG2Routed(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v0/auth/profile", nil), legacy)
+	srv.WithAuthG2Library(lib)
+	srv.serveAuthG2Local(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v0/auth/profile", nil))
 	if !lib.saw {
-		t.Fatal("flag on: the library got no request deadline; the budget is not applied")
+		t.Fatal("library got no request deadline; the budget is not applied")
 	}
 	if lib.left <= 0 || lib.left > AuthG2RequestBudget {
 		t.Fatalf("flag on: library deadline in %s, want within the %s default budget", lib.left, AuthG2RequestBudget)

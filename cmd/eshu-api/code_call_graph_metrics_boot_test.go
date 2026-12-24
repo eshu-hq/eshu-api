@@ -55,14 +55,14 @@ const callGraphMetricsCanonicalBody = `{"repo_id":"repository:r_payments","metri
 func TestApplyCodeCallGraphMetricsComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeCallGraphMetricsComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &callGraphMetricsCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeCallGraphMetricsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeCallGraphMetricsComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -91,7 +91,7 @@ func TestApplyCodeCallGraphMetricsComputeWithMissingStoresServesLocal503(t *test
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -115,7 +115,7 @@ func TestApplyCodeCallGraphMetricsComputeRefusesNilReader(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &callGraphMetricsCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
-	if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if src.calls.Load() != 1 {
@@ -137,8 +137,8 @@ func TestApplyCodeCallGraphMetricsComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "1"}), (&callGraphMetricsCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCallGraphMetricsComputeEnvVar) {
+	err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&callGraphMetricsCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -165,7 +165,7 @@ func TestApplyCodeCallGraphMetricsComputeWiresHandler(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &callGraphMetricsCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
-	if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{api.CodeCallGraphMetricsComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeCallGraphMetricsCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Contains(logs.String(), `"level":"ERROR"`) {

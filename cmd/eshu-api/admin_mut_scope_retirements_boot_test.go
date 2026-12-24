@@ -26,7 +26,6 @@ const (
 	scopeRetirementsPath              = "/api/v0/admin/scope-retirements"
 	scopeRetirementsStatusPath        = "/api/v0/admin/scope-retirements/sr_live_1"
 	scopeRetirementsV1Path            = "/api/v1/admin/scope-retirements"
-	scopeRetirementsFlag              = "ESHU_API_ADMIN_MUTATION_SCOPE_RETIREMENTS_COMPUTE"
 	scopeRetirementsWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_SCOPE_RETIREMENTS_DSN"
 	scopeRetirementsWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_SCOPE_RETIREMENTS_MAX_CONNS"
 	scopeRetirementsAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
@@ -39,10 +38,14 @@ const (
 // value deletes the variable. Open never dials, so the unreachable
 // host is never contacted.
 func scopeRetirementsEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		scopeRetirementsFlag:         flag,
-		scopeRetirementsWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "scope_retirements_role", 1),
-		scopeRetirementsAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			scopeRetirementsWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "scope_retirements_role", 1),
+			scopeRetirementsAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -295,7 +298,7 @@ func TestScopeRetirementsLaneOnUnconfigured(t *testing.T) {
 			}
 			scopeRetirementsWantUnconfigured(t, retireServe(h, scopeRetirementsPath, scopeRetirementsBody))
 			scopeRetirementsWantUnconfigured(t, scopeRetirementsServeStatus(h, scopeRetirementsStatusPath))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -391,8 +394,6 @@ func TestScopeRetirementsLaneRollback(t *testing.T) {
 // probe cannot connect, the lane stays on the local 503, and core sees
 // nothing.
 func TestScopeRetirementsLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(scopeRetirementsFlag, "true")
-	t.Setenv(retireFlag, "")
 	t.Setenv(scopeRetirementsWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "scope_retirements_role", 1))
 	t.Setenv(scopeRetirementsAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

@@ -141,7 +141,7 @@ func deadCodeInvestigateComputeServer(t *testing.T, handler http.Handler, tel *T
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeadCodeInvestigateCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithDeadCodeInvestigateHandler(handler)
 	}

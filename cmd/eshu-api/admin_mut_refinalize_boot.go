@@ -15,7 +15,7 @@ import (
 
 // The refinalize lane (eshu-hq/eshu-api#328): POST /api/v0/admin/refinalize
 // served locally by core's own handler through coreserve v0.6.0, dark by
-// default behind ESHU_API_ADMIN_MUTATION_REFINALIZE_COMPUTE. Design record:
+// default behind the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/328-refinalize.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationRefinalize, wireRefinalize)

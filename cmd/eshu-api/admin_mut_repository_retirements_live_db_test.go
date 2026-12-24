@@ -209,13 +209,10 @@ func rrText(t *testing.T, db *retireLiveDB, query string, args ...any) string {
 // DSNs, with every other lane and the auth compute flag off.
 func rrLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		repositoryRetirementsFlag:              repositoryRetirementsFlagOn,
-		retireFlag:                             "",
 		repositoryRetirementsWriterDSNEnv:      writerDSN,
 		repositoryRetirementsWriterMaxConnsEnv: "",
 		repositoryRetirementsAuditDSNEnv:       auditDSN,
 		repositoryRetirementsAuditMaxConnsEnv:  "",
-		"ESHU_API_AUTH_COMPUTE":                "",
 		"ESHU_API_ADMIN_READ_DSN":              "",
 		"ESHU_API_AUTH_READ_DSN":               "",
 	}
@@ -223,4 +220,3 @@ func rrLaneEnv(writerDSN, auditDSN string) map[string]string {
 
 // repositoryRetirementsFlagOn is the flag value the live proof boots
 // the lane with.
-const repositoryRetirementsFlagOn = "true"

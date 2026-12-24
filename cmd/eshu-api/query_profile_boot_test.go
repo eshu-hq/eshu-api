@@ -10,6 +10,17 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/codeownersread"
+	"github.com/eshu-hq/eshu-api/internal/compareread"
+	"github.com/eshu-hq/eshu-api/internal/correlationsread"
+	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
+	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
+	"github.com/eshu-hq/eshu-api/internal/statusread"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
+	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 func TestValidateProductionQueryProfile(t *testing.T) {
@@ -58,172 +69,172 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	type laneCase struct {
-		name  string
-		flag  string
-		apply func(get func(string) string) error
+		name     string
+		flag     string
+		onEnv    map[string]string
+		alwaysOn bool
+		apply    func(get func(string) string) error
 	}
 	cases := []laneCase{
 		{
-			name: "impact",
-			flag: api.ImpactComputeEnvVar,
+			name:  "impact",
+			onEnv: map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyImpactCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
 		{
-			name: "repositories",
-			flag: api.RepositoriesComputeEnvVar,
+			name:  "repositories",
+			onEnv: map[string]string{repositoriesread.DSNEnv: "postgres://repositories:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
 		{
-			name: "catalog",
-			flag: api.CatalogComputeEnvVar,
-			apply: func(get func(string) string) error {
-				srv := api.NewServer("key")
-				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
-			},
-		},
-		{
-			name: "code_call_chain",
-			flag: api.CodeCallChainComputeEnvVar,
+			name:  "code_call_chain",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeCallChainCompute(srv, get, nil, discard)
 			},
 		},
 		{
-			name: "code_routes_callers",
-			flag: api.CodeRoutesCallersComputeEnvVar,
+			name:  "code_routes_callers",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeRouteCallersCompute(srv, get, nil, discard)
 			},
 		},
 		{
-			name: "code_call_graph_metrics",
-			flag: api.CodeCallGraphMetricsComputeEnvVar,
+			name:  "code_call_graph_metrics",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeCallGraphMetricsCompute(srv, get, nil, discard)
 			},
 		},
 		{
-			name: "code_imports_investigate",
-			flag: api.CodeScanImportsInvestigateComputeEnvVar,
+			name:  "code_imports_investigate",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeImportsInvestigateCompute(srv, get, nil, discard)
 			},
 		},
 		{
-			name: "capabilities",
-			flag: api.CapabilitiesComputeEnvVar,
+			name:     "capabilities",
+			alwaysOn: true,
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCapabilitiesCompute(srv, get, "", nil, discard)
 			},
 		},
 		{
-			name: "codeowners",
-			flag: api.CodeownersComputeEnvVar,
+			name:  "codeowners",
+			onEnv: map[string]string{codeownersread.DSNEnv: "postgres://codeowners:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeownersCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
 		{
-			name: "compare",
-			flag: api.CompareComputeEnvVar,
+			name:  "compare",
+			onEnv: map[string]string{compareread.DSNEnv: "postgres://compare:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCompareCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
 		{
-			name: "correlations_kubernetes",
-			flag: api.KubernetesComputeEnvVar,
+			name:  "correlations_kubernetes",
+			onEnv: map[string]string{correlationsread.DSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
-				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+					api.WaveLaneKubernetes: wireCorrelationsWaveLane,
+				}, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
 			},
 		},
 		{
-			name: "correlations_observability",
-			flag: api.ObservabilityComputeEnvVar,
+			name:  "correlations_observability",
+			onEnv: map[string]string{correlationsread.DSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
-				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+					api.WaveLaneObservability: wireCorrelationsWaveLane,
+				}, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
 			},
 		},
 		{
-			name: "dependencies",
-			flag: api.DependenciesComputeEnvVar,
+			name:  "dependencies",
+			onEnv: map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyDependenciesCompute(srv, get, "", nil, nil, discard)
 			},
 		},
 		{
-			name: "findings",
-			flag: api.SecretsIAMComputeEnvVar,
+			name:  "findings",
+			onEnv: map[string]string{findingsread.DSNEnv: "postgres://findings:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyFindingsLanes(&boot{}, srv, get, "", nil, nil, discard)
 			},
 		},
 		{
-			name: "graph_entities",
-			flag: api.GraphEntitiesComputeEnvVar,
+			name:  "graph_entities",
+			onEnv: map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyGraphEntitiesCompute(srv, get, "", nil, nil, discard)
 			},
 		},
 		{
-			name: "package_registry",
-			flag: api.PackageRegistryComputeEnvVar,
+			name:  "package_registry",
+			onEnv: map[string]string{packageregistryread.DSNEnv: "postgres://pkgreg:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyPackageRegistryCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
 		{
-			name: "runtime_declarations",
-			flag: api.RuntimeDeclarationsComputeEnvVar,
+			name:  "runtime_declarations",
+			onEnv: map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
-				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+					api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
+				}, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
 			},
 		},
 		{
-			name: "status",
-			flag: api.StatusComputeEnvVar,
+			name:  "status",
+			onEnv: map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyStatusCompute(srv, get, "", nil, discard)
 			},
 		},
 		{
-			name: "supply_chain",
-			flag: api.SupplyChainComputeEnvVar,
+			name:  "supply_chain",
+			onEnv: map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applySupplyChainCompute(srv, get, "", nil, discard)
 			},
 		},
 		{
-			name: "supply_chain_suppression",
-			flag: api.SupplyChainSuppressionComputeEnvVar,
+			name:  "supply_chain_suppression",
+			onEnv: map[string]string{supplywrite.DSNEnv: suppressionWriterDSN},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applySupplyChainSuppressionCompute(srv, get, "", nil, nil, discard)
@@ -235,18 +246,24 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// Flag OFF ignores ESHU_QUERY_PROFILE.
-			if err := tc.apply(bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"})); err != nil {
-				t.Fatalf("flag OFF with non-production profile refused: %v", err)
+			if !tc.alwaysOn {
+				// Absent flag/DSN ignores ESHU_QUERY_PROFILE.
+				if err := tc.apply(bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"})); err != nil {
+					t.Fatalf("inactive lane with non-production profile refused: %v", err)
+				}
 			}
 
-			// Flag ON with non-production profile refuses boot naming variable and symptom.
-			err := tc.apply(bootEnv(map[string]string{
-				tc.flag:              "1",
-				"ESHU_QUERY_PROFILE": "local_lightweight",
-			}))
+			// Active lane with non-production profile refuses boot naming variable and symptom.
+			badVars := map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"}
+			if tc.flag != "" {
+				badVars[tc.flag] = "1"
+			}
+			for k, v := range tc.onEnv {
+				badVars[k] = v
+			}
+			err := tc.apply(bootEnv(badVars))
 			if err == nil {
-				t.Fatalf("flag ON (%s) with ESHU_QUERY_PROFILE=local_lightweight unexpectedly passed", tc.flag)
+				t.Fatalf("active lane (%s) with ESHU_QUERY_PROFILE=local_lightweight unexpectedly passed", tc.name)
 			}
 			for _, want := range []string{"ESHU_QUERY_PROFILE", "truth.profile"} {
 				if !strings.Contains(err.Error(), want) {
@@ -254,13 +271,88 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 				}
 			}
 
-			// Flag ON with production profile clears the profile guard.
-			if err := tc.apply(bootEnv(map[string]string{
-				tc.flag:              "1",
-				"ESHU_QUERY_PROFILE": "production",
-			})); err != nil {
-				t.Fatalf("flag ON (%s) with ESHU_QUERY_PROFILE=production refused: %v", tc.flag, err)
+			// Active lane with production profile clears the profile guard.
+			goodVars := map[string]string{"ESHU_QUERY_PROFILE": "production"}
+			if tc.flag != "" {
+				goodVars[tc.flag] = "1"
+			}
+			for k, v := range tc.onEnv {
+				goodVars[k] = v
+			}
+			if err := tc.apply(bootEnv(goodVars)); err != nil {
+				t.Fatalf("active lane (%s) with ESHU_QUERY_PROFILE=production refused: %v", tc.name, err)
 			}
 		})
 	}
+}
+
+// TestReorderedLanesIgnoreProfileWhenPrimaryInputAbsent pins ADR-0003 §2
+// across every store-backed lane reordered to check DSN / graph URI
+// presence before validating ESHU_QUERY_PROFILE.
+func TestReorderedLanesIgnoreProfileWhenPrimaryInputAbsent(t *testing.T) {
+	t.Parallel()
+
+	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
+	env := bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"})
+
+	waveLanes := []api.WaveComputeLane{
+		api.WaveLaneKubernetes,
+		api.WaveLaneObservability,
+		api.WaveLaneImages,
+		api.WaveLaneImagesTagHistory,
+		api.WaveLaneIncident,
+		api.WaveLaneRelationshipsCatalog,
+		api.WaveLaneRelationshipsEdges,
+		api.WaveLaneRuntimeDeclarations,
+		api.WaveLaneCloudInventory,
+		api.WaveLaneCloudResources,
+		api.WaveLaneCloudSSMHostInventory,
+		api.WaveLaneCloudRuntimeDrift,
+		api.WaveLaneManifest,
+		api.WaveLaneEvidenceAdmissionDecisions,
+		api.WaveLaneEvidenceBundle,
+		api.WaveLaneEvidenceRelationships,
+		api.WaveLaneEvidenceCitations,
+		api.WaveLaneWorkloadsContext,
+		api.WaveLaneWorkloadsStory,
+		api.WaveLaneSemanticCodeHints,
+		api.WaveLaneSemanticDocumentationObservations,
+		api.WaveLaneInfraResourcesCount,
+		api.WaveLaneInfraResourcesInventory,
+		api.WaveLaneInfraRelationships,
+		api.WaveLaneInfraResourcesSearch,
+		api.WaveLaneInvestigationsDeployableUnit,
+		api.WaveLaneInvestigationsDrift,
+		api.WaveLaneInvestigationsServices,
+		api.WaveLaneInvestigationsSupplyChainImpact,
+	}
+	for _, lane := range waveLanes {
+		t.Run(string(lane), func(t *testing.T) {
+			t.Parallel()
+			srv := api.NewServer("key")
+			b := &boot{api: srv}
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+				lane: waveLaneWirers[lane],
+			}, waveLaneBootDeps{
+				Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: discard,
+			})
+			if err != nil {
+				t.Fatalf("lane %s with absent DSN/graph URI refused non-production profile: %v", lane, err)
+			}
+		})
+	}
+	t.Run("status", func(t *testing.T) {
+		t.Parallel()
+		srv := api.NewServer("key")
+		if err := applyStatusCompute(srv, env, "key", nil, discard); err != nil {
+			t.Fatalf("status with absent DSN/graph URI refused non-production profile: %v", err)
+		}
+	})
+	t.Run("supply_chain", func(t *testing.T) {
+		t.Parallel()
+		srv := api.NewServer("key")
+		if err := applySupplyChainCompute(srv, env, "key", nil, discard); err != nil {
+			t.Fatalf("supply_chain with absent DSN/graph URI refused non-production profile: %v", err)
+		}
+	})
 }

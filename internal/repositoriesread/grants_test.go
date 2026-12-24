@@ -45,7 +45,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	// The catalog store reads (#198, ESHU_API_CATALOG_COMPUTE:
+	// The catalog store reads (#198, catalog compute lane:
 	// workload identities and service-catalog correlations) ride the
 	// same fact_records, ingestion_scopes, and scope_generations
 	// columns already granted below (0 new grants).

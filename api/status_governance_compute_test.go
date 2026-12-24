@@ -28,39 +28,6 @@ import (
 // governanceTargets is the single #286 route spelling.
 var governanceTargets = []string{"/api/v0/status/governance"}
 
-// TestStatusGovernanceOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestStatusGovernanceOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core := statusServer(t, library, true, nil)
-	srv.WithStatusCompute(false)
-	for _, target := range governanceTargets {
-		before := core.hits
-		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(true)
-	for _, target := range governanceTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != before {
-			t.Errorf("ON %s = %d %q with core hits +%d, want a local 200 and no core hit", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(false)
-	for _, target := range governanceTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-}
-
 // TestStatusGovernanceOnRoutingAndZeroCore pins ON routing
 // on every spelling the wave gate carries, with zero core
 // contact and the native-lane telemetry rows.
@@ -225,7 +192,7 @@ func TestStatusGovernanceOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusStoreReady(true).WithStatusLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/status/governance")
 		req.Header.Set("Accept", accept)
@@ -273,7 +240,7 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 }
 
 // TestStatusGovernanceOnLeavesOtherW8aSiblingsUnconfigured503 pins the
-// held-out scope: with ESHU_API_STATUS_COMPUTE ON (all three W8a status
+// held-out scope: with status compute lane ON (all three W8a status
 // leaves flipped), non-status W8a siblings stay on serveW8aTerminated
 // (local 503 with zero core hits), filing local_503 and never local_ok.
 func TestStatusGovernanceOnLeavesOtherW8aSiblingsUnconfigured503(t *testing.T) {

@@ -10,9 +10,9 @@ import (
 
 // IaC routes on the findings lane (eshu-hq/eshu-api#230, #410–#414;
 // census docs/decisions/iac-census.md). Five routes flip behind
-// ESHU_API_IAC_COMPUTE: the resources GET (PG + graph) and the four
+// iac compute lane: the resources GET (PG + graph) and the four
 // management POSTs (PG only). POST /api/v0/iac/dead (#410) flips
-// independently behind ESHU_API_IAC_DEAD_COMPUTE (PG only).
+// independently behind iac-dead compute lane (PG only).
 //
 // These routes sit inside RequireAuth (api/router.go), not a wave gate:
 // only the shared key reaches a terminal, so flag ON keeps the standing
@@ -38,17 +38,17 @@ const (
 func (s *Server) iacTerminal(path string) http.HandlerFunc {
 	switch path {
 	case iacResourcesPath:
-		return s.serveIaCResourcesRouted
+		return s.serveIaCResourcesLocal
 	case iacUnmanagedResourcesPath:
-		return s.serveIaCUnmanagedResourcesRouted
+		return s.serveIaCUnmanagedResourcesLocal
 	case iacManagementStatusPath:
-		return s.serveIaCManagementStatusRouted
+		return s.serveIaCManagementStatusLocal
 	case iacManagementStatusExplainPath:
-		return s.serveIaCManagementStatusExplainRouted
+		return s.serveIaCManagementStatusExplainLocal
 	case iacTerraformImportPlanCandidatesPath:
-		return s.serveIaCTerraformImportPlanCandidatesRouted
+		return s.serveIaCTerraformImportPlanCandidatesLocal
 	case iacDeadPath:
-		return s.serveIaCDeadRouted
+		return s.serveIaCDeadLocal
 	default:
 		return nil
 	}
@@ -69,59 +69,6 @@ func (s *Server) iacPatternTerminal(pattern string) http.HandlerFunc {
 		}
 	}
 	return nil
-}
-
-// The routed terminals are the flag switches: OFF serves the IaC
-// write-through forward (iacForward) untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the ON
-// lane core-free.
-
-func (s *Server) serveIaCResourcesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCResourcesLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCUnmanagedResourcesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCUnmanagedResourcesLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCManagementStatusRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCManagementStatusLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCManagementStatusExplainRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCManagementStatusExplainLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCTerraformImportPlanCandidatesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCTerraformImportPlanCandidatesLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCDeadRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaCDead {
-		s.serveIaCDeadLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
 }
 
 // The local terminals serve one shared-key call with zero core contact.

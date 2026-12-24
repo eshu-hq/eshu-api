@@ -29,8 +29,7 @@ func advisoryBenchServer(b *testing.B) http.Handler {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	srv := NewServer(skeletonTestKey).
-		WithSupplyChainCompute(true).WithSupplyChainStoreReady(true).
+	srv := NewServer(skeletonTestKey).WithSupplyChainStoreReady(true).
 		WithSupplyChainLibrary(&countingLibrary{body: `{"local":true}`})
 	handler := srv.Handler(DefaultV0Sunset)
 	// Verify the work actually runs before timing it.

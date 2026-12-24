@@ -21,7 +21,7 @@ import (
 // replica. Ceilings above MinMaxConns are capped by PrimaryServerMaxConnections.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is read
-	// only when ESHU_API_SEMANTIC_SEARCH_COMPUTE is enabled and boot validation
+	// only when semantic-search compute lane is enabled and boot validation
 	// reaches the reader open step.
 	DSNEnv = "ESHU_API_SEARCH_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. LoadConfig refuses it without DSNEnv.

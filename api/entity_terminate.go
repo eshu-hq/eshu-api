@@ -20,7 +20,7 @@ import "net/http"
 // on the terminated path are the gate 401, the future-resolver family
 // 403, and the permanent local 503 when no core origin is configured
 // (never Retry-After); when a dark local compute flag such as
-// ESHU_API_ENTITIES_COMPUTE is ON, local serving opens
+// entities compute lane is ON, local serving opens
 // internal/entityread + shared internal/graphread and adds permanent
 // unready-store 503 (no Retry-After) and retryable budget-expiry 503
 // (Retry-After: 1) with zero core calls.
@@ -43,7 +43,7 @@ import "net/http"
 // re-judges every forwarded call as backstop (tenant scope, permission
 // catalog, governance mode — which is also where the live 403s and
 // mode-dependent denials come from), while under flag ON (such as
-// ESHU_API_ENTITIES_COMPUTE over internal/entityread + shared
+// entities compute lane over internal/entityread + shared
 // internal/graphread) the local coreserve mux serves shared-key calls
 // locally with zero core calls. The false branch is the hookup point
 // for the day dest gains a scoped/session resolver; until then it stays
@@ -90,13 +90,6 @@ func (s *Server) serveEntityTerminatedAs(w http.ResponseWriter, r *http.Request,
 	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 		"eshu-api: local compute lane is not configured")
-}
-
-// serveEntityTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveEntityTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveEntityTerminatedAs(w, r, true)
 }
 
 // entityReadGate fronts the 9 terminated entity routes. A valid shared

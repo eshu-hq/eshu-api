@@ -15,38 +15,33 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 )
 
-// packageRegistryEnv is graphEnv with the package-registry flag on instead
-// of the delta flag.
+// packageRegistryEnv returns graphEnv with optional extra vars.
 func packageRegistryEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	vars[api.PackageRegistryComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
-	return vars
+	return graphEnv(extra)
 }
 
-// TestApplyPackageRegistryComputeOffReadsOnlyTheFlag pins the dark
-// lane: OFF reads the flag and nothing else, and never asks the
-// graph.
-func TestApplyPackageRegistryComputeOffReadsOnlyTheFlag(t *testing.T) {
+// TestApplyPackageRegistryComputeAbsentStoresReadsOnlyPresenceKeys pins
+// the presence gate: with both graph URI and package-registry DSN unset,
+// boot reads only those presence keys and never asks the graph runtime.
+func TestApplyPackageRegistryComputeAbsentStoresReadsOnlyPresenceKeys(t *testing.T) {
 	t.Parallel()
 
-	vars := packageRegistryEnv(nil)
-	vars[api.PackageRegistryComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	srv := api.NewServer("key")
 	if err := applyPackageRegistryCompute(srv, env.get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.PackageRegistryComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != graphread.EnvURI && key != packageregistryread.DSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, packageregistryread.DSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil {
-		t.Error("OFF asked the graph runtime; want no load and no open")
+		t.Error("absent stores asked the graph runtime; want no load and no open")
 	}
 }
 
@@ -81,19 +76,19 @@ func TestApplyPackageRegistryComputeRefusesInvalidGraphConfig(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyPackageRegistryCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.PackageRegistryComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want a refusal under the package-registry flag without the password", err)
+	if err == nil || !strings.Contains(err.Error(), "package registry compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want a refusal under package registry compute without the password", err)
 	}
 }
 
 // TestApplyPackageRegistryComputeGraphAbsentBootsNotReady pins the
-// missing-graph path: ON with no graph opt-in boots, logs the
-// missing piece, and wires the lane not-ready (a flipped route
-// would answer the local 503, proven in the api matrix).
+// missing-graph path: DSN present with no graph opt-in boots, logs the
+// missing graph piece, and wires the lane not-ready (routes answer
+// local 503, proven in the api matrix).
 func TestApplyPackageRegistryComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.PackageRegistryComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{packageregistryread.DSNEnv: "postgres://ro@localhost/eshu"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -145,7 +140,7 @@ func TestApplyPackageRegistryComputeWiresDBReadyFromReader(t *testing.T) {
 
 	pool := statusFakePool(t, 2)
 	b := &boot{}
-	get := bootEnv(packageRegistryEnv(nil))
+	get := bootEnv(packageRegistryEnv(map[string]string{packageregistryread.DSNEnv: "postgres://ro@localhost/eshu"}))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -197,31 +192,29 @@ func TestApplyPackageRegistryComputeReaderMissingKeepsGraphReady(t *testing.T) {
 func TestApplyPackageRegistryComputeReaderErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(packageRegistryEnv(nil))
+	get := bootEnv(packageRegistryEnv(map[string]string{packageregistryread.DSNEnv: "postgres://ro@localhost/eshu"}))
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	broken := (&countingPackageRegistrySource{err: errPackageRegistrySeamBoom}).source
 	err := applyPackageRegistryCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.PackageRegistryComputeEnvVar) {
-		t.Fatalf("err = %v, want a refusal under the package-registry flag", err)
+	if err == nil || !strings.Contains(err.Error(), "package registry compute") {
+		t.Fatalf("err = %v, want a refusal under package registry compute", err)
 	}
 }
 
-// TestApplyPackageRegistryComputeOffNeverAsksSource pins that OFF
-// never calls the reader source (no pool, no probe).
-func TestApplyPackageRegistryComputeOffNeverAsksSource(t *testing.T) {
+// TestApplyPackageRegistryComputeAbsentStoresNeverAsksSource pins that
+// absent stores never call the reader source (no pool, no probe).
+func TestApplyPackageRegistryComputeAbsentStoresNeverAsksSource(t *testing.T) {
 	t.Parallel()
 
-	vars := packageRegistryEnv(nil)
-	vars[api.PackageRegistryComputeEnvVar] = ""
-	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
+	graph := newGraphReadRuntime(&boot{}, bootEnv(nil))
 	src := &countingPackageRegistrySource{reader: &packageRegistryReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
-	if err := applyPackageRegistryCompute(srv, bootEnv(vars), "key", graph, src.source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+	if err := applyPackageRegistryCompute(srv, bootEnv(nil), "key", graph, src.source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("absent stores: err = %v", err)
 	}
 	if src.calls != 0 {
-		t.Errorf("OFF asked the reader source %d times; want 0", src.calls)
+		t.Errorf("absent stores asked the reader source %d times; want 0", src.calls)
 	}
 }
 

@@ -14,7 +14,7 @@
 // full defaults, 53 spare, 894 of 1000 on 1+1 replicas, 965 of 1000 on
 // 2+1 replicas), and hands the handle to the
 // compare mux is cmd/eshu-api/compare_reader_boot.go; this package
-// serves only behind ESHU_API_COMPARE_COMPUTE, dark by default.
+// serves only behind compare compute lane, dark by default.
 //
 // The read itself is core's: the library mux runs core's CompareHandler
 // at the pinned parent, so this package keeps no copy of any query.

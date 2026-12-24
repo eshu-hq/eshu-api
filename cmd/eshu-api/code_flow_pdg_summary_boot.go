@@ -22,13 +22,9 @@ import (
 func applyCodeFlowPdgSummaryCompute(srv *api.Server, getenv func(string) string, source codeFlowReadSource, log *slog.Logger) error {
 	return codeFlowLaneBoot{
 		name:   "code-flow pdg-summary",
-		envVar: api.CodeFlowPdgSummaryComputeEnvVar,
 		budget: api.CodeFlowPdgSummaryRequestBudget,
-		setCompute: func(s *api.Server, on bool) *api.Server {
-			return s.WithCodeFlowPdgSummaryCompute(on)
-		},
 		setHandler: func(s *api.Server, h http.Handler) *api.Server {
 			return s.WithCodeFlowPdgSummaryHandler(h)
 		},
-	}.apply(srv, api.CodeFlowPdgSummaryComputeEnabled(getenv), source, log)
+	}.apply(srv, getenv, source, log)
 }

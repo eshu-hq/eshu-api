@@ -89,6 +89,7 @@ func TestGraphEntitiesParityShaped(t *testing.T) {
 		WithGraphEntitiesGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 
+	unready := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	for _, tc := range graphEntitiesParityCases() {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			name := tc.name + "/accept=" + accept
@@ -96,12 +97,10 @@ func TestGraphEntitiesParityShaped(t *testing.T) {
 			got := serveGraphEntities(handler, tc.target, accept, nil)
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
-			fwd.WithGraphEntitiesCompute(false)
-			off := serveGraphEntities(fwdHandler, tc.target, accept, nil)
-			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+			off := serveGraphEntities(unready, tc.target, accept, nil)
+			if off.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s: unconfigured status = %d %q, want local 503", name, off.Code, off.Body.String())
 			}
-			fwd.WithGraphEntitiesCompute(true)
 			on := serveGraphEntities(fwdHandler, tc.target, accept, nil)
 			if hits := coreOriginHits.Load(); hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", name, hits)

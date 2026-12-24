@@ -19,7 +19,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// iacFlippedPaths are the five routes ESHU_API_IAC_COMPUTE flips.
+// iacFlippedPaths are the five routes iac compute lane flips.
 var iacFlippedPaths = []string{
 	iacResourcesPath,
 	iacUnmanagedResourcesPath,
@@ -57,7 +57,7 @@ func TestZeroCore_IaCClaims(t *testing.T) {
 }
 
 // TestIaCSelectorIsOneCasePerRoute pins the selector: all six IaC
-// paths (the five ESHU_API_IAC_COMPUTE paths plus /api/v0/iac/dead)
+// paths (the five iac compute lane paths plus /api/v0/iac/dead)
 // each have a terminal, and every other path has none.
 // The pattern hook resolves every registered IaC pattern and slash twin
 // to the same answer, and nothing else.
@@ -102,7 +102,7 @@ func TestIaCProofRead(t *testing.T) {
 
 	library := iacSeededMux(t, iacSeed(), &iacGraphFake{})
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).WithFindingsLibrary(library).
+		WithFindingsLibrary(library).
 		WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -150,8 +150,11 @@ func TestIaCProofPositiveControl(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	srv, handler, _ := iacServer(t, library, true, true)
-	srv.WithFindingsFlags(FindingsFlags{})
-	_ = serveIaC(handler, iacValidRequests()[1], "", nil)
+	srv.WithFindingsLibrary(nil)
+	rec := serveIaC(handler, iacValidRequests()[1], "", nil)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured = %d, want 503", rec.Code)
+	}
 }
 
 // TestIaCFlagOnKeepsTheAuthGate pins, per flipped route, that flag ON

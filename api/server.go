@@ -29,15 +29,9 @@ type Server struct {
 	unifiedAuth     bool
 	unifiedAuthDeps *coreserve.CoreServeDeps
 	localReadyCheck func(context.Context) error
-	// authCompute is the SINGLE G1-G7 compute flag (see
-	// api/auth_providers_compute.go). Default off: every leaf stays
-	// on its legacy core-fetch path. The binary wires it from
-	// ESHU_API_AUTH_COMPUTE at boot; tests toggle it directly.
-	authCompute bool
 	// authProviders is the PG-backed provider source behind the
-	// flag-gated providers lane (see
-	// api/auth_providers_compute.go). Nil is the unconfigured lane:
-	// flag-ON calls answer the local 503 and never forward.
+	// providers lane (see api/auth_providers_compute.go). Nil is the
+	// unconfigured lane: calls answer the local 503.
 	authProviders coreserve.AuthProviderStore
 	// authDefaultTenantID is the raw ESHU_DEFAULT_TENANT_ID value the
 	// providers lane resolves an empty tenant_id against (see
@@ -130,15 +124,10 @@ type Server struct {
 	// unconfigured lane: shared-key calls answer the apilib local
 	// 503 and never forward.
 	reindexProgress apilibadmin.MaintenanceStore
-	// deltaUnionCompute is the delta-union compute flag (see
-	// api/delta_union_compute.go). Default off: the route keeps its
-	// terminated local 503. The binary wires it from
-	// ESHU_API_DELTA_UNION_COMPUTE at boot; tests toggle it directly.
-	deltaUnionCompute bool
 	// deltaUnion is the decorated completeness store behind the
-	// flag-ON lane (admission, budget, observation around the apilib
-	// checker). Nil is the unconfigured lane: flag-ON calls answer the
-	// core-shaped 503 and never forward.
+	// local lane (admission, budget, observation around the apilib
+	// checker). Nil is the unconfigured lane: calls answer the
+	// core-shaped 503.
 	deltaUnion apilibadmin.DeltaUnionStore
 	// adminMutation is the per-operation admin mutation lane state (see
 	// api/admin_mutation_lane.go): one flag and one handler per op plus
@@ -149,33 +138,17 @@ type Server struct {
 	contentCompute contentComputeHost // content lane host (api/content_compute.go); zero value: every route OFF.
 	// draining, set once by BeginDrain (api/drain.go), makes every later /readyz not-ready draining.
 	draining atomic.Bool
-	// collectorFailuresCompute is the collector-failures compute flag
-	// (see api/collector_failures_compute.go). Default off: the route
-	// keeps its terminated local 503. The binary wires it from
-	// ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE at boot.
-	collectorFailuresCompute bool
 	// collectorFailures is the observed reader-role PG store behind the
-	// flag-ON lane. Nil is the unconfigured lane: flag-ON calls answer
-	// the apilib not-configured 503 and never forward.
+	// local lane. Nil is the unconfigured lane: calls answer the apilib
+	// not-configured 503.
 	collectorFailures apilibadmin.CollectorFailureStore
-	// collectorAcksCompute is the acknowledgements-query compute flag
-	// (see api/collector_acks_compute.go). Default off: the route keeps
-	// its terminated local 503. The binary wires it from
-	// ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE at boot.
-	collectorAcksCompute bool
 	// collectorAcks is the observed reader-role PG store behind the
-	// flag-ON acknowledgements lane. Nil is the unconfigured lane:
-	// flag-ON calls answer the apilib not-configured 503 and never
-	// forward.
+	// local acknowledgements lane. Nil is the unconfigured lane: calls
+	// answer the apilib not-configured 503.
 	collectorAcks apilibadmin.TerminalFailureAckReader
-	// supplyChainCompute is the supply-chain compute flag (see
-	// api/supplychain_compute.go). Default off: the family keeps its
-	// terminated local 503. The binary wires it from
-	// ESHU_API_SUPPLY_CHAIN_COMPUTE at boot; tests toggle it directly.
-	supplyChainCompute bool
 	// supplyChainLibrary is the coreserve library mux behind the
-	// flag-ON supply-chain lane. Nil is the unconfigured lane:
-	// flag-ON calls answer the local 503 and never forward.
+	// supply-chain lane. Nil is the unconfigured lane: calls answer the
+	// local 503.
 	supplyChainLibrary http.Handler
 	// supplyChainStoreReady reports whether the attached library mux
 	// was built over a probed reader pool, so the store-backed
@@ -183,20 +156,13 @@ type Server struct {
 	// False keeps them on the local 503 while the static
 	// scanner-contract route keeps serving. Default false.
 	supplyChainStoreReady bool
-	// supplyChainBudget bounds one flag-ON supply-chain library call
+	// supplyChainBudget bounds one supply-chain library call
 	// (see api/supplychain_compute.go). Zero is the
 	// SupplyChainRequestBudget default; tests shorten it.
 	supplyChainBudget time.Duration
-	// supplyChainSuppressionCompute is the suppression compute flag
-	// (see api/supplychain_suppression_compute.go). Default off: the
-	// upsert keeps its core write-through. The binary wires it from
-	// ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE at boot; tests toggle
-	// it directly. It is deliberately not the read lane's flag.
-	supplyChainSuppressionCompute bool
 	// supplyChainSuppressionLibrary is the second, suppression-only
-	// coreserve library mux behind the flag-ON lane, built over the
-	// writer pool. Nil is the unconfigured lane: flag-ON calls
-	// answer the local 503 and never forward.
+	// coreserve library mux, built over the writer pool. Nil is the
+	// unconfigured lane: calls answer the local 503.
 	supplyChainSuppressionLibrary http.Handler
 	// supplyChainSuppressionWriteReady reports whether the attached
 	// writer mux was built over a probed writer pool, so the upsert
@@ -204,14 +170,8 @@ type Server struct {
 	// api/supplychain_suppression_compute.go). False keeps the route
 	// on the local 503 before the library is touched. Default false.
 	supplyChainSuppressionWriteReady bool
-	// statusCompute is the status compute flag (see
-	// api/status_compute.go). Default off: the family keeps its
-	// terminated local 503. The binary wires it from ESHU_API_STATUS_COMPUTE at
-	// boot; tests toggle it directly.
-	statusCompute bool
-	// statusLibrary is the coreserve library mux behind the flag-ON
-	// status lane. Nil is the unconfigured lane: flag-ON calls
-	// answer the local 503 and never forward.
+	// statusLibrary is the coreserve library mux behind the status
+	// lane. Nil is the unconfigured lane: calls answer the local 503.
 	statusLibrary http.Handler
 	// statusStoreReady reports whether the attached library mux was
 	// built over a probed reader pool, so store-backed routes may
@@ -225,19 +185,13 @@ type Server struct {
 	// it. False keeps them on the local 503 while the graph-free
 	// status leaves keep serving. Default false.
 	statusGraphReady bool
-	// statusBudget bounds one flag-ON status library call (see
+	// statusBudget bounds one status library call (see
 	// api/status_compute.go). Zero is the StatusRequestBudget
 	// default; tests shorten it.
 	statusBudget time.Duration
-	// impactCompute is the impact compute flag (see
-	// api/impact_compute.go). Default off: the family keeps its
-	// terminated local 503. The binary wires it from
-	// ESHU_API_IMPACT_COMPUTE at boot; tests toggle it directly.
-	impactCompute bool
-	// impactLibrary is the coreserve library mux behind the
-	// flag-ON impact lane, built impact-specifically over the
-	// graph QueryRunner. Nil is the unconfigured lane: flag-ON
-	// flipped-route calls answer the local 503 and never forward.
+	// impactLibrary is the coreserve library mux behind the impact
+	// lane, built impact-specifically over the graph QueryRunner.
+	// Nil is the unconfigured lane: calls answer the local 503.
 	impactLibrary http.Handler
 	// impactGraphReady reports whether the attached library mux
 	// was built over an opened graph source, so the graph-only

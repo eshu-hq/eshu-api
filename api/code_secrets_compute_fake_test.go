@@ -192,7 +192,7 @@ func codeSecretsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Ser
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeSecretsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeSecretsHandler(handler)
 	}

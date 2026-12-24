@@ -16,7 +16,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
@@ -68,17 +67,15 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		env := readerLiveEnv(db.roleDSN(reader, "auto"))
-		env[api.CollectorFailuresQueryComputeEnvVar] = ""
-		env[api.CollectorAcksQueryComputeEnvVar] = ""
+		env := readerLiveEnv("")
 		b, _ := bootRetireLane(t, env)
 		if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), collectorFailureReadPoolCloser) {
-			t.Fatal("flags off opened the reader pool")
+			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, path := range []string{readerFailuresPath, readerAcksPath} {
 			got := readerPost(b.handler, path, "key", readerFailuresBody("jira", seed.live, ""))
-			if got.code != http.StatusServiceUnavailable || !strings.Contains(got.body, "unconfigured") || coreHits.Load() != 0 {
-				t.Fatalf("OFF %s = %+v with core hits %d, want fail-closed 503 unconfigured / 0 core hits", path, got, coreHits.Load())
+			if got.code != http.StatusServiceUnavailable || !strings.Contains(got.body, readerNotConfigured) || coreHits.Load() != 0 {
+				t.Fatalf("OFF %s = %+v with core hits %d, want apilib not-configured 503 / 0 core hits", path, got, coreHits.Load())
 			}
 		}
 	})
@@ -91,15 +88,10 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 // that could open a pool is off.
 func readerLiveEnv(dsn string) map[string]string {
 	return map[string]string{
-		api.CollectorFailuresQueryComputeEnvVar: "true",
-		api.CollectorAcksQueryComputeEnvVar:     "true",
-		failureread.DSNEnv:                      dsn,
-		failureread.MaxConnsEnv:                 "",
-		ackFlag:                                 "",
-		retireFlag:                              "",
-		"ESHU_API_AUTH_COMPUTE":                 "",
-		"ESHU_API_ADMIN_READ_DSN":               "",
-		"ESHU_API_AUTH_READ_DSN":                "",
+		failureread.DSNEnv:        dsn,
+		failureread.MaxConnsEnv:   "",
+		"ESHU_API_ADMIN_READ_DSN": "",
+		"ESHU_API_AUTH_READ_DSN":  "",
 	}
 }
 

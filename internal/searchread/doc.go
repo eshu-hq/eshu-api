@@ -10,7 +10,7 @@
 // watermark store from it. No boot wiring lives here: the boot step is
 // cmd/eshu-api/search_boot.go and cmd/eshu-api/search_reader_boot.go.
 //
-// It opens this pool only when ESHU_API_SEMANTIC_SEARCH_COMPUTE is enabled,
+// It opens this pool only when semantic-search compute lane is enabled,
 // ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER is valid, ESHU_QUERY_PROFILE is blank or
 // production, a shared key is configured, the provider-profiles guard does not
 // block the lane, and the DSN is set. Before opening it, the boot checks the

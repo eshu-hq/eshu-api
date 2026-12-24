@@ -177,7 +177,7 @@ func TestRepositoriesL5ReadinessGates(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			t.Cleanup(upstream.Close)
 			srv := NewServer(skeletonTestKey).
-				WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
+				WithRepositoriesLibrary(library).
 				WithRepositoriesGraphReady(tc.graph).WithRepositoriesDBReady(tc.db)
 			rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), tc.target, "")
 			if rec.Code != tc.wantStatus || !strings.Contains(rec.Body.String(), tc.wantBody) {
@@ -306,16 +306,16 @@ func TestRepositoriesL5ForeignCredentialEquality(t *testing.T) {
 	}
 	for _, target := range targets {
 		for _, name := range []string{"scoped bearer", "oidc bearer", "browser session", "host-prefixed"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			want := serve(target, name)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			got := serve(target, name)
 			assertRepositoriesParity(t, target+"/scoped-relay/"+name, got, want)
 		}
 		for _, name := range []string{"junk cookie", "credential-less"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			wantOff := serve(target, name)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			gotOn := serve(target, name)
 			assertRepositoriesParity(t, target+"/deny/"+name, gotOn, wantOff)
 			if gotOn.Code != http.StatusUnauthorized {

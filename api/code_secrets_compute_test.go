@@ -26,73 +26,6 @@ import (
 	"testing"
 )
 
-// TestCodeSecretsComputeFlagParses pins the flag forms: "1" or
-// "true" in any case and padding switch it on; anything else,
-// including the sibling compute flags, leaves it off.
-func TestCodeSecretsComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeSecretsComputeEnvVar != "ESHU_API_CODE_SECRETS_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeSecretsComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeSecretsComputeEnabled(func(key string) string {
-			if key == CodeSecretsComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{AuthComputeEnvVar, DeltaUnionComputeEnvVar, CollectorFailuresQueryComputeEnvVar, CodeFlowCfgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeSecretsComputeEnabled(only) {
-			t.Errorf("%s must not enable the secrets lane", sibling)
-		}
-	}
-	t.Setenv(CodeSecretsComputeEnvVar, "")
-	if CodeSecretsComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
-// TestCodeSecretsOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeSecretsOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	srv, production, core := codeSecretsServer(t, handler, nil)
-	srv.WithCodeSecretsCompute(false)
-
-	off := serveCodeSecrets(production, codeSecretsPath, codeSecretsParityBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeSecretsCompute(true)
-	if on := serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeSecretsCompute(false)
-	back := serveCodeSecrets(production, codeSecretsPath, codeSecretsParityBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 3 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
-	}
-}
-
 // TestCodeSecretsCensus is the static half of the zero-core
 // claim: the ON closure reaches no core sink for the shared-key
 // class.
@@ -313,7 +246,7 @@ func TestCodeSecretsOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	srv := NewServer(skeletonTestKey).WithCodeSecretsCompute(true).WithCodeSecretsHandler(handler)
+	srv := NewServer(skeletonTestKey).WithCodeSecretsHandler(handler)
 	rec = serveCodeSecrets(srv.Handler(DefaultV0Sunset), codeSecretsPath, codeSecretsCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())

@@ -68,46 +68,11 @@ func TestInvestigationPacketRenderInitRegistersWaveLaneWirer(t *testing.T) {
 	}
 }
 
-func TestInvestigationPacketRenderBootOffTouchesNothing(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{}}
-	b := &boot{}
-	var telCalls int
-	srv := api.NewServer("key")
-	wirers := map[api.WaveComputeLane]waveLaneWirer{
-		api.WaveLaneInvestigationPacketRender: wireInvestigationPacketRenderLane,
-	}
-	if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{
-		Boot:   b,
-		Server: srv,
-		Getenv: env.get,
-		APIKey: "key",
-		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
-			telCalls++
-			return nil, errors.New("unexpected telemetry build when OFF")
-		},
-	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
-	}
-	if telCalls != 0 {
-		t.Fatalf("OFF telemetry builds = %d, want 0", telCalls)
-	}
-	if names := closerNames(b); len(names) != 0 {
-		t.Fatalf("OFF closers = %v, want none", names)
-	}
-	rec := httptest.NewRecorder()
-	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, investigationRenderReq(investigationRenderPath, investigationRenderSampleBody(t, ""), "Bearer key"))
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF response = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
-	}
-}
-
-func TestInvestigationPacketRenderBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
+func TestInvestigationPacketRenderBootEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	get := bootEnv(map[string]string{api.InvestigationPacketRenderComputeEnvVar: "1"})
+	get := bootEnv(nil)
 	log, buf := bootLog()
 	var telCalls int
 	srv := api.NewServer("")
@@ -167,10 +132,10 @@ func TestInvestigationPacketRenderBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	}
 }
 
-func TestInvestigationPacketRenderBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
+func TestInvestigationPacketRenderBootServesLocallyAndReusesTelemetry(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.InvestigationPacketRenderComputeEnvVar: "true"})
+	get := bootEnv(nil)
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
@@ -285,10 +250,10 @@ func TestInvestigationPacketRenderBootOnServesLocallyAndReusesTelemetry(t *testi
 func TestInvestigationPacketRenderBootOnErrorPropagation(t *testing.T) {
 	t.Parallel()
 
-	t.Run("telemetry build error refuses boot under flag name", func(t *testing.T) {
+	t.Run("telemetry build error refuses boot under lane name", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
-		get := bootEnv(map[string]string{api.InvestigationPacketRenderComputeEnvVar: "1"})
+		get := bootEnv(nil)
 		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneInvestigationPacketRender: wireInvestigationPacketRenderLane,
@@ -303,8 +268,8 @@ func TestInvestigationPacketRenderBootOnErrorPropagation(t *testing.T) {
 				return nil, errBoom
 			},
 		})
-		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), api.InvestigationPacketRenderComputeEnvVar) {
-			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.InvestigationPacketRenderComputeEnvVar)
+		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), string(api.WaveLaneInvestigationPacketRender)) {
+			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.WaveLaneInvestigationPacketRender)
 		}
 	})
 
@@ -333,16 +298,12 @@ func TestInvestigationPacketRenderBootOnErrorPropagation(t *testing.T) {
 }
 
 func TestInvestigationPacketRenderBinaryBuildFullStack(t *testing.T) {
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
-	t.Setenv(api.InvestigationPacketRenderComputeEnvVar, "1")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", nil))
 	if err != nil {
-		t.Fatalf("build() with flag ON = %v", err)
+		t.Fatalf("build() = %v", err)
 	}
 
 	body := investigationRenderSampleBody(t, "html")

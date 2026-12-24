@@ -154,7 +154,6 @@ func TestDrainRealSIGTERM(t *testing.T) {
 	t.Setenv(drainBudgetEnvVar, "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

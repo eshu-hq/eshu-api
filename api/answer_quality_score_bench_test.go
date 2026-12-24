@@ -31,7 +31,6 @@ func BenchmarkAnswerQualityScoreLocalRead(b *testing.B) {
 	b.Cleanup(screamingCore.Close)
 
 	srv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, library).
 		WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
 	handler := srv.Handler(DefaultV0Sunset)

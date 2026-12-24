@@ -64,11 +64,11 @@ func buildAuthG4(lib *libraryAuth, in authLibraryInputs) error {
 	audit, haveAudit := in.pools.DB(authwrite.Audit)
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
-		return fmt.Errorf("eshu-api: %s on: the auth-G4 governance audit store needs the counted audit pool appender", api.AuthComputeEnvVar)
+		return fmt.Errorf("eshu-api: auth: the auth-G4 governance audit store needs the counted audit pool appender")
 	}
 	store, err := newAuthG4AuditStore(coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	mux, _, err := buildAuthLibraryMux(lib, in, lib.chain, authMuxClass{wave: "auth-G4", db: sessionWrite, audit: store})
 	if err != nil {
@@ -77,7 +77,7 @@ func buildAuthG4(lib *libraryAuth, in authLibraryInputs) error {
 	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
 		authwrite.SessionWrite: authG4SessionWritePoolLabel,
 	}); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.g4 = mux
 	return nil
@@ -109,7 +109,7 @@ func authG4Absent(in authLibraryInputs, haveSessionWrite bool) []string {
 func warnAuthG4Unmounted(log *slog.Logger, absent []string) {
 	log.Warn(authG4UnmountedPrefix+": the session_write, session, and audit auth library DSNs and an auth enforcement source are required"+
 		"; "+strings.Join(api.AuthG4Routes(), ", ")+" answer the local 503",
-		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
+		"absent", strings.Join(absent, ","))
 }
 
 // authG4UnmountedPrefix opens the G4 unmounted WARN message.

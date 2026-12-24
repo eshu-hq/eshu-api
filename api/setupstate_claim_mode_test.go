@@ -34,7 +34,7 @@ func TestSetupStateCompute_ClaimMode(t *testing.T) {
 		{"sealed with token", false, true, "sealed"},
 	} {
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(tc.needed)).
+		srv.WithAuthProviderStore(seededSetupStateStore(tc.needed)).
 			WithBootstrapMode("generated").WithSetupTokenConfigured(tc.token)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)

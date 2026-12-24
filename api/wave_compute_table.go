@@ -9,7 +9,6 @@ const answerQualityScorePath = "/api/v0/answer-quality/score"
 
 type waveComputeSpec struct {
 	lane                WaveComputeLane
-	envVar              string
 	method              string
 	path                string
 	unconfiguredMessage string
@@ -20,7 +19,6 @@ type waveComputeSpec struct {
 var waveComputeTable = [...]waveComputeSpec{
 	{
 		lane:                WaveLaneManifest,
-		envVar:              ManifestComputeEnvVar,
 		method:              http.MethodGet,
 		path:                g2RepositoryManifestDependenciesPath,
 		unconfiguredMessage: "eshu-api: manifest compute is not configured",
@@ -28,7 +26,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneRuntimeDeclarations,
-		envVar:              RuntimeDeclarationsComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/runtime-declarations/query",
 		unconfiguredMessage: "eshu-api: runtime declarations compute is not configured",
@@ -36,7 +33,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneKubernetes,
-		envVar:              KubernetesComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/kubernetes/correlations",
 		unconfiguredMessage: "eshu-api: kubernetes compute is not configured",
@@ -44,7 +40,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneObservability,
-		envVar:              ObservabilityComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/observability/coverage/correlations",
 		unconfiguredMessage: "eshu-api: observability compute is not configured",
@@ -52,7 +47,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneIncident,
-		envVar:              IncidentComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/incidents/{incident_id}/context",
 		unconfiguredMessage: "eshu-api: incident compute is not configured",
@@ -60,7 +54,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneMetrics,
-		envVar:              MetricsComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/metrics/timeseries",
 		unconfiguredMessage: "eshu-api: metrics compute is not configured",
@@ -68,7 +61,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInvestigationPacketRender,
-		envVar:              InvestigationPacketRenderComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/investigation/packet/render",
 		unconfiguredMessage: "eshu-api: investigation packet render compute is not configured",
@@ -76,7 +68,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneCloudInventory,
-		envVar:              CloudInventoryComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/cloud/inventory",
 		unconfiguredMessage: "eshu-api: cloud inventory compute is not configured",
@@ -84,7 +75,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneCloudResources,
-		envVar:              CloudResourcesComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/cloud/resources",
 		unconfiguredMessage: "eshu-api: cloud resources compute is not configured",
@@ -92,7 +82,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneCloudSSMHostInventory,
-		envVar:              CloudSSMHostInventoryComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/cloud/ssm-host-inventory",
 		unconfiguredMessage: "eshu-api: cloud ssm host inventory compute is not configured",
@@ -100,7 +89,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneCloudRuntimeDrift,
-		envVar:              CloudRuntimeDriftComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/cloud/runtime-drift/findings",
 		unconfiguredMessage: "eshu-api: cloud runtime drift compute is not configured",
@@ -108,7 +96,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneEvidenceAdmissionDecisions,
-		envVar:              EvidenceAdmissionDecisionsComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/evidence/admission-decisions",
 		unconfiguredMessage: "eshu-api: evidence admission decisions compute is not configured",
@@ -116,7 +103,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneEvidenceBundle,
-		envVar:              EvidenceBundleComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/evidence/bundle",
 		unconfiguredMessage: "eshu-api: evidence bundle compute is not configured",
@@ -124,7 +110,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneEvidenceRelationships,
-		envVar:              EvidenceRelationshipsComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/evidence/relationships/{resolved_id}",
 		unconfiguredMessage: "eshu-api: evidence relationships compute is not configured",
@@ -132,7 +117,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneEvidenceCitations,
-		envVar:              EvidenceCitationsComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/evidence/citations",
 		unconfiguredMessage: "eshu-api: evidence citations compute is not configured",
@@ -140,7 +124,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInfraResourcesCount,
-		envVar:              InfraResourcesCountComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/infra/resources/count",
 		unconfiguredMessage: "eshu-api: infra resources count compute is not configured",
@@ -148,7 +131,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInfraResourcesInventory,
-		envVar:              InfraResourcesInventoryComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/infra/resources/inventory",
 		unconfiguredMessage: "eshu-api: infra resources inventory compute is not configured",
@@ -156,7 +138,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInfraRelationships,
-		envVar:              InfraRelationshipsComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/infra/relationships",
 		unconfiguredMessage: "eshu-api: infra relationships compute is not configured",
@@ -164,7 +145,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInfraResourcesSearch,
-		envVar:              InfraResourcesSearchComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/infra/resources/search",
 		unconfiguredMessage: "eshu-api: infra resources search compute is not configured",
@@ -172,7 +152,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInvestigationsDeployableUnit,
-		envVar:              InvestigationsDeployableUnitComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/investigations/deployable-unit/packet",
 		unconfiguredMessage: "eshu-api: investigations deployable unit compute is not configured",
@@ -180,7 +159,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInvestigationsDrift,
-		envVar:              InvestigationsDriftComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/investigations/drift/packet",
 		unconfiguredMessage: "eshu-api: investigations drift compute is not configured",
@@ -188,7 +166,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInvestigationsServices,
-		envVar:              InvestigationsServicesComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/investigations/services/{service_name}",
 		unconfiguredMessage: "eshu-api: investigations services compute is not configured",
@@ -196,7 +173,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInvestigationsSupplyChainImpact,
-		envVar:              InvestigationsSupplyChainImpactComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/investigations/supply-chain/impact/packet",
 		unconfiguredMessage: "eshu-api: investigations supply chain impact compute is not configured",
@@ -204,7 +180,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneFactSchemaVersions,
-		envVar:              FactSchemaVersionsComputeEnvVar,
 		method:              http.MethodGet,
 		path:                g2FactSchemaVersionsPath,
 		unconfiguredMessage: "eshu-api: fact schema versions compute is not configured",
@@ -212,7 +187,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneFactSchemaVersionsKind,
-		envVar:              FactSchemaVersionsKindComputeEnvVar,
 		method:              http.MethodGet,
 		path:                g2FactSchemaVersionKindPath,
 		unconfiguredMessage: "eshu-api: fact schema versions kind compute is not configured",
@@ -220,7 +194,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneImages,
-		envVar:              ImagesComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/images",
 		unconfiguredMessage: "eshu-api: images compute is not configured",
@@ -228,7 +201,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneImagesTagHistory,
-		envVar:              ImagesTagHistoryComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/images/tag-history",
 		unconfiguredMessage: "eshu-api: images tag history compute is not configured",
@@ -236,7 +208,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInvestigationWorkflows,
-		envVar:              InvestigationWorkflowsComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/investigation-workflows",
 		unconfiguredMessage: "eshu-api: investigation workflows compute is not configured",
@@ -244,7 +215,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneInvestigationWorkflowsResolve,
-		envVar:              InvestigationWorkflowsResolveComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/investigation-workflows/resolve",
 		unconfiguredMessage: "eshu-api: investigation workflows resolve compute is not configured",
@@ -252,7 +222,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneQueryPlaybooks,
-		envVar:              QueryPlaybooksComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/query-playbooks",
 		unconfiguredMessage: "eshu-api: query playbooks compute is not configured",
@@ -260,7 +229,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneQueryPlaybooksResolve,
-		envVar:              QueryPlaybooksResolveComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/query-playbooks/resolve",
 		unconfiguredMessage: "eshu-api: query playbooks resolve compute is not configured",
@@ -268,7 +236,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneRelationshipsCatalog,
-		envVar:              RelationshipsCatalogComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/relationships/catalog",
 		unconfiguredMessage: "eshu-api: relationships catalog compute is not configured",
@@ -276,7 +243,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneRelationshipsEdges,
-		envVar:              RelationshipsEdgesComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/relationships/edges",
 		unconfiguredMessage: "eshu-api: relationships edges compute is not configured",
@@ -284,7 +250,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneReportBundleCapture,
-		envVar:              ReportBundleCaptureComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/report/bundle/capture",
 		unconfiguredMessage: "eshu-api: report bundle capture compute is not configured",
@@ -292,7 +257,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneReportBundleValidate,
-		envVar:              ReportBundleValidateComputeEnvVar,
 		method:              http.MethodPost,
 		path:                "/api/v0/report/bundle/validate",
 		unconfiguredMessage: "eshu-api: report bundle validate compute is not configured",
@@ -300,7 +264,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneSemanticCodeHints,
-		envVar:              SemanticCodeHintsComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/semantic/code-hints",
 		unconfiguredMessage: "eshu-api: semantic code hints compute is not configured",
@@ -308,7 +271,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneSemanticDocumentationObservations,
-		envVar:              SemanticDocumentationObservationsComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/semantic/documentation-observations",
 		unconfiguredMessage: "eshu-api: semantic documentation observations compute is not configured",
@@ -316,7 +278,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneWorkloadsContext,
-		envVar:              WorkloadsContextComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/workloads/{workload_id}/context",
 		unconfiguredMessage: "eshu-api: workloads context compute is not configured",
@@ -324,7 +285,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneWorkloadsStory,
-		envVar:              WorkloadsStoryComputeEnvVar,
 		method:              http.MethodGet,
 		path:                "/api/v0/workloads/{workload_id}/story",
 		unconfiguredMessage: "eshu-api: workloads story compute is not configured",
@@ -332,7 +292,6 @@ var waveComputeTable = [...]waveComputeSpec{
 	},
 	{
 		lane:                WaveLaneAnswerQualityScore,
-		envVar:              AnswerQualityScoreComputeEnvVar,
 		method:              http.MethodPost,
 		path:                answerQualityScorePath,
 		unconfiguredMessage: "eshu-api: answer quality score compute is not configured",

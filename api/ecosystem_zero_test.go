@@ -39,7 +39,6 @@ func TestEcosystemProofRead(t *testing.T) {
 
 	library := ecosystemSeededMux(t, &ecosystemFake{})
 	srv := NewServer(skeletonTestKey).
-		WithEcosystemCompute(true).
 		WithEcosystemLibrary(library).
 		WithEcosystemGraphReady(true)
 	rec := &RecordingStoreSpans{}
@@ -150,7 +149,6 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 		tel := NewTelemetry(nil)
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithEcosystemCompute(true).
 			WithEcosystemLibrary(&countingLibrary{body: `{"ok":true}`}).
 			WithEcosystemGraphReady(true)
 		handler := srv.Handler(DefaultV0Sunset)
@@ -209,7 +207,7 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 
 // TestEcosystemAuthMatrix pins the full auth matrix for both #219 and
 // #407: shared-key local (0 core), foreign bearer and session cookie
-// relay explicitly on viaRelay (0 library), credential-less / junk
+// relay explicitly on viaFallback (0 library), credential-less / junk
 // cookie / empty apiKey get dest 401 (0 core, 0 library), and
 // allScopes=false answers 403 with d4FamilyDenyMessage.
 func TestEcosystemAuthMatrix(t *testing.T) {
@@ -257,8 +255,8 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 				}
 			}
 		}
-		if got := tel.snapshot().dispatches["infra"][viaRelay][outcomeCoreOK]; got != 0 {
-			t.Errorf("infra viaRelay core_ok = %d, want 0", got)
+		if got := tel.snapshot().dispatches["infra"][viaFallback]["core_ok"]; got != 0 {
+			t.Errorf("infra viaFallback core_ok = %d, want 0", got)
 		}
 
 		for _, rt := range routes {
@@ -282,7 +280,6 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 		t.Cleanup(upstream.Close)
 		library := &countingLibrary{body: `{"local":true}`}
 		handler := NewServer("").
-			WithEcosystemCompute(true).
 			WithEcosystemLibrary(library).
 			WithEcosystemGraphReady(true).
 			Handler(DefaultV0Sunset)
@@ -322,34 +319,12 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 	})
 }
 
-// TestEcosystemFlagAndSiblingInfraRoutesUntouched pins flag parsing,
-// budget default/override/reset, and proves that enabling
-// ESHU_API_ECOSYSTEM_COMPUTE leaves all 7 other "infra" d4Wave routes
-// keeping their existing waveComputeTerminal behavior
-// (serveD4Terminated when their own flags are off).
+// TestEcosystemFlagAndSiblingInfraRoutesUntouched pins budget
+// default/override/reset and proves sibling "infra" d4Wave routes
+// remain isolated from the ecosystem library.
 func TestEcosystemFlagAndSiblingInfraRoutesUntouched(t *testing.T) {
 	t.Parallel()
 
-	if EcosystemComputeEnvVar != "ESHU_API_ECOSYSTEM_COMPUTE" {
-		t.Fatalf("env var = %q", EcosystemComputeEnvVar)
-	}
-	for raw, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false,
-		"1": true, "true": true, " TRUE ": true, "\t1\n": true,
-	} {
-		got := EcosystemComputeEnabled(func(k string) string {
-			if k == EcosystemComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("EcosystemComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if EcosystemComputeEnabled(nil) {
-		t.Error("EcosystemComputeEnabled(nil) = true in clean env, want false")
-	}
 	if s := NewServer(skeletonTestKey); s.ecosystemRequestBudget() != EcosystemRequestBudget {
 		t.Fatalf("default budget = %v, want %v", s.ecosystemRequestBudget(), EcosystemRequestBudget)
 	} else {
@@ -383,8 +358,8 @@ func TestEcosystemFlagAndSiblingInfraRoutesUntouched(t *testing.T) {
 			body = `{}`
 		}
 		rec := serveEcosystem(handler, entry.Method, entry.Path, body, "", nil)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || library.callCount() != 0 {
-			t.Errorf("sibling infra %s %s: status=%d core=%d lib=%d, want local 503 unconfigured",
+		if rec.Code != http.StatusServiceUnavailable || core.hits != 0 || library.callCount() != 0 {
+			t.Errorf("sibling infra %s %s: status=%d core=%d lib=%d, want local 503",
 				entry.Method, entry.Path, rec.Code, core.hits, library.callCount())
 		}
 	}

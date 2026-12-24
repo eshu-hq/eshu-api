@@ -221,7 +221,7 @@ func TestDeltaUnionTelemetryEdges(t *testing.T) {
 	if got := tel.snapshot().deltaUnionChecks; got[deltaUnionResultFailed] != 2 || got[deltaUnionResultOK] != 1 {
 		t.Errorf("checks = %v", got)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
 	rec := httptest.NewRecorder()
 	srv.serveAdminDeltaUnionLocal(rec, authedRequest(http.MethodGet, adminDeltaUnionPath+"?scope=s1"))
 	if tel.snapshot().dispatches["admin"][viaNative][outcomeLocalOK] != 1 {
@@ -245,7 +245,7 @@ func TestDeltaUnionAdmissionErrorAndTerminalSelector(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"other":true}`}
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
-	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
+	srv := NewServer(skeletonTestKey).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
 	rec := httptest.NewRecorder()
 	srv.d3TrioTerminal(d3TrioRoute{Method: "GET", Path: "/api/v0/admin/other"})(rec, authedRequest(http.MethodGet, "/api/v0/admin/other"))
 	if core.hits != 0 || rec.Code != http.StatusServiceUnavailable {

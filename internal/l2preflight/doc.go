@@ -14,15 +14,17 @@
 //     source behind it.
 //   - api_key (c): ESHU_API_KEY on dest as a non-empty literal or a
 //     secretKeyRef.
-//   - flag_dsns (d): a truthy ESHU_API_AUTH_COMPUTE ("1" or "true") needs
-//     ESHU_API_AUTH_READ_DSN, ESHU_API_AUTH_SESSION_DSN,
-//     ESHU_API_AUTH_AUDIT_DSN, ESHU_API_AUTH_ADMIN_READ_DSN (auth-G3),
-//     ESHU_API_AUTH_SESSION_WRITE_DSN (auth-G4), ESHU_API_AUTH_IDENTITY_LOGIN_DSN
-//     (auth-G5a), ESHU_API_AUTH_IDENTITY_WRITE_DSN (auth-G5b) and
+//   - auth_dsns (d): configuring any of ESHU_API_AUTH_READ_DSN,
+//     ESHU_API_AUTH_SESSION_DSN, ESHU_API_AUTH_AUDIT_DSN,
+//     ESHU_API_AUTH_ADMIN_READ_DSN (auth-G3),
+//     ESHU_API_AUTH_SESSION_WRITE_DSN (auth-G4),
+//     ESHU_API_AUTH_IDENTITY_LOGIN_DSN (auth-G5a),
+//     ESHU_API_AUTH_IDENTITY_WRITE_DSN (auth-G5b),
 //     ESHU_API_AUTH_ADMIN_WRITE_DSN (auth-G6a),
 //     ESHU_API_AUTH_PROVIDER_WRITE_DSN (auth-G6b),
-//     ESHU_API_AUTH_PROVIDER_READ_DSN (auth-G6c) and
-//     ESHU_API_AUTH_SAML_LOGIN_DSN (auth-G7a) in the same change.
+//     ESHU_API_AUTH_PROVIDER_READ_DSN (auth-G6c), or
+//     ESHU_API_AUTH_SAML_LOGIN_DSN (auth-G7a) requires all eleven in the
+//     same change (partial wiring fails).
 //   - egress_policy (g): the G6d provider_probe and G7b oauth_login
 //     DSNs (eshu-hq/eshu-api#619) need a restrictive egress
 //     NetworkPolicy selecting the dest workload.

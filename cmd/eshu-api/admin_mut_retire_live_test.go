@@ -103,11 +103,10 @@ func TestAdminMutationWorkflowRetireUnclaimedLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"count":0,"items":[]}`)
 		}))
 		defer core.Close()
-		env := retireLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[retireFlag] = ""
+		env := retireLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		if code, body := retirePost(b.handler, retirePath, "key", retireBody); code != http.StatusServiceUnavailable || !strings.Contains(body, "unconfigured") || coreHits.Load() != 0 {
 			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", code, body, coreHits.Load())
@@ -232,12 +231,10 @@ func sum(m map[string]int) int {
 // retireLaneEnv is the ON lane environment over the two role DSNs.
 func retireLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		retireFlag:                "true",
 		retireWriterDSNEnv:        writerDSN,
 		retireWriterMaxConnsEnv:   "",
 		retireAuditDSNEnv:         auditDSN,
 		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 	}

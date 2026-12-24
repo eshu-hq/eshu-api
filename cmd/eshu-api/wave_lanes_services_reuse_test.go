@@ -18,20 +18,18 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
-func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenOff(t *testing.T) {
-	// Invalid DSN must not be read when all flags are OFF, yet build()
-	// must pre-construct b.servicesReader before applyWaveComputeLanes.
-	t.Setenv(servicesread.DSNEnv, ":::bogus:::")
-	t.Setenv(api.ServicesComputeEnvVar, "")
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
+func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenUnconfigured(t *testing.T) {
+	// With no services DSN set (and no graph URI), build() must
+	// pre-construct b.servicesReader before applyWaveComputeLanes
+	// without opening a pool.
+	t.Setenv(servicesread.DSNEnv, "")
+	t.Setenv(servicesread.MaxConnsEnv, "4")
 
 	var logBuf strings.Builder
 	srv := newServer("key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
 	b, err := srv.build()
 	if err != nil {
-		t.Fatalf("build() with OFF flags and invalid services DSN = %v, want nil", err)
+		t.Fatalf("build() with unset services DSN = %v, want nil", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -39,16 +37,12 @@ func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenOff(t *testing.T) 
 		t.Fatal("b.servicesReader = nil after build(), want lazily constructed runtime")
 	}
 	if b.servicesReader.built || b.servicesReader.db != nil || b.servicesReader.tel != nil {
-		t.Fatalf("OFF build() touched servicesReader state: built=%v db=%v tel=%v", b.servicesReader.built, b.servicesReader.db != nil, b.servicesReader.tel != nil)
-	}
-	if len(b.pools) != 0 {
-		t.Fatalf("OFF build() opened %d pools, want 0", len(b.pools))
+		t.Fatalf("unconfigured build() touched servicesReader state: built=%v db=%v tel=%v", b.servicesReader.built, b.servicesReader.db != nil, b.servicesReader.tel != nil)
 	}
 
-	// Sequential build() with a Wave 2 wirer active proves b.servicesReader
-	// is already non-nil BEFORE applyWaveComputeLanes invokes wirers, and
+	// Sequential build() proves b.servicesReader is already non-nil
+	// BEFORE applyWaveComputeLanes invokes wirers, and
 	// applyPostWaveLanes reuses that same instance.
-	t.Setenv(api.WorkloadsContextComputeEnvVar, "1")
 	var seenInWirer *servicesReaderRuntime
 	prev, had := waveLaneWirers[api.WaveLaneWorkloadsContext]
 	waveLaneWirers[api.WaveLaneWorkloadsContext] = func(deps waveLaneBootDeps) (http.Handler, []string, error) {
@@ -67,7 +61,7 @@ func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenOff(t *testing.T) 
 
 	b2, err := srv.build()
 	if err != nil {
-		t.Fatalf("build() with workloads flag ON = %v", err)
+		t.Fatalf("build() with custom workloads wirer = %v", err)
 	}
 	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
 	if seenInWirer == nil {
@@ -79,9 +73,6 @@ func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenOff(t *testing.T) 
 }
 
 func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing.T) {
-	t.Setenv(api.ServicesComputeEnvVar, "1")
-	t.Setenv(api.WorkloadsContextComputeEnvVar, "1")
-
 	var logBuf strings.Builder
 	srv := newServer("key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
 	apiSrv := api.NewServer("key")
@@ -89,9 +80,7 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 	env := bootEnv(map[string]string{
-		api.WorkloadsContextComputeEnvVar: "1",
-		api.ServicesComputeEnvVar:         "1",
-		servicesread.DSNEnv:               servicesReaderDSN,
+		servicesread.DSNEnv: servicesReaderDSN,
 	})
 	rt := newServicesReaderRuntime(b, apiSrv, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	var opens, probes atomic.Int32
@@ -127,6 +116,7 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 		t.Fatal("waveReader = nil, want ready reader")
 	}
 
+	t.Setenv(servicesread.DSNEnv, servicesReaderDSN)
 	graph := newGraphReadRuntime(b, env)
 	if _, err := srv.applyPostWaveLanes(b, apiSrv, graph, &supplyChainChainSource{}); err != nil {
 		t.Fatalf("applyPostWaveLanes = %v", err)

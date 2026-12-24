@@ -58,6 +58,7 @@ type scriptedConn struct{ d *scriptedDB }
 func (scriptedConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("no prepare") }
 func (scriptedConn) Close() error                        { return nil }
 func (scriptedConn) Begin() (driver.Tx, error)           { return nil, errors.New("no transactions") }
+
 func (scriptedConn) CheckNamedValue(*driver.NamedValue) error {
 	return nil
 }

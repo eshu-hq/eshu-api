@@ -7,38 +7,20 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// Entities flag-gated local compute (epic #69, issues #220
+// Entities local compute (epic #69, issues #220
 // GET /api/v0/entities/{entity_id}/context and #408
 // POST /api/v0/entities/resolve; census docs/decisions/entities-census.md):
 // the two entity-wave routes keep their frozen entries in
-// api/entity_wave.go behind the untouched entityReadGate, and
-// entityWaveTerminal selects serveEntitiesRouted for those two paths while
-// leaving the remaining entityWave rows untouched.
-//
-// Flag OFF (default) leaves both routes on serveEntityTerminated (the
-// core forward, byte for byte) and never touches the library. Flag ON
-// never falls back to core for shared-key callers: an unconfigured
-// origin, a missing library, or an unready graph or reader pool answers
-// the dest local 503 (no Retry-After), closing both the nil-Neo4j and
-// nil-DB degradation traps. Foreign credential classes (non-key Bearer,
-// session cookie) keep relaying explicitly through entityReadGate;
-// credential-less and junk-cookie callers keep taking dest 401 with zero
-// core contact.
-
-// EntitiesComputeEnvVar is the entities local-compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps both routes on
-// their core forward. "1" or "true" (trimmed, case-insensitive) switches
-// shared-key calls to local computation.
-const EntitiesComputeEnvVar = "ESHU_API_ENTITIES_COMPUTE"
+// api/entity_wave.go behind entityReadGate and answer locally. A
+// missing library or an unready graph or reader pool answers local 503
+// (no Retry-After).
 
 // EntitiesRequestBudget bounds one local entities library call end to
-// end. It equals the relay dispatch timeout and stays under the server
-// write timeout (45 s).
+// end. It equals the dispatch timeout and stays under the server write
+// timeout (45 s).
 const EntitiesRequestBudget = 30 * time.Second
 
 // The two frozen Entity wave paths handled by this lane.
@@ -54,28 +36,12 @@ const entitiesBudgetRetryAfter = "1"
 // driver, or role.
 const entitiesBudgetMessage = "eshu-api: the entities compute library did not answer within the request budget; retry"
 
-// entitiesLane holds the entities compute lane state on Server. The zero
-// value is OFF: the core forward, byte for byte.
+// entitiesLane holds the entities compute lane state on Server.
 type entitiesLane struct {
-	compute    bool
 	library    http.Handler
 	graphReady bool
 	dbReady    bool
 	budget     time.Duration
-}
-
-// EntitiesComputeEnabled reports whether ESHU_API_ENTITIES_COMPUTE is
-// switched on for this process. Default off.
-func EntitiesComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(EntitiesComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) entitiesRequestBudget() time.Duration {
@@ -85,17 +51,9 @@ func (s *Server) entitiesRequestBudget() time.Duration {
 	return EntitiesRequestBudget
 }
 
-// WithEntitiesCompute switches the entities compute flag on this server
-// and returns the server for chaining. Default is off.
-func (s *Server) WithEntitiesCompute(on bool) *Server {
-	s.entities.compute = on
-	return s
-}
-
-// WithEntitiesLibrary attaches h as the flag-ON library handler for the
-// two entities routes and returns the server for chaining. A nil h is
-// the unconfigured lane: flag-ON calls answer the local 503 and never
-// forward.
+// WithEntitiesLibrary attaches h as the library handler for the two
+// entities routes and returns the server for chaining. A nil h is the
+// unconfigured lane: calls answer local 503.
 func (s *Server) WithEntitiesLibrary(h http.Handler) *Server {
 	s.entities.library = h
 	return s
@@ -125,15 +83,9 @@ func (s *Server) WithEntitiesRequestBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveEntitiesRouted is the terminal selected by entityWaveTerminal
-// for the two entities paths. Flag OFF delegates directly to
-// serveEntityTerminated; flag ON enters the local compute lane with zero
-// core-origin path.
+// serveEntitiesRouted routes the two entities paths directly to local
+// compute.
 func (s *Server) serveEntitiesRouted(w http.ResponseWriter, r *http.Request) {
-	if !s.entities.compute {
-		s.serveEntityTerminated(w, r)
-		return
-	}
 	s.serveEntitiesLocal(w, r)
 }
 

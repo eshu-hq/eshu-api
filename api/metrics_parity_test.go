@@ -165,7 +165,7 @@ func TestMetricsTimeSeriesParityConfiguredAndUnconfigured(t *testing.T) {
 		t.Cleanup(upstream.Close)
 
 		srv := NewServer(skeletonTestKey).
-			WithMetricsCompute(true).WithMetricsHandler(localMux).WithMetricsReady(true)
+			WithMetricsHandler(localMux).WithMetricsReady(true)
 		onHandler := srv.Handler(DefaultV0Sunset)
 		standalone := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(srv.instrumented(viaNative, refMux)), DefaultV0Sunset)
 
@@ -203,12 +203,12 @@ func TestMetricsTimeSeriesParityConfiguredAndUnconfigured(t *testing.T) {
 			}
 			assertMetricsParity(t, tc.name+"/standalone", got, want)
 
-			fwdSrv.WithMetricsCompute(false)
+			fwdSrv.WithMetricsReady(false)
 			offRec := serveRepositoriesIdentical(fwdHandler, tc.target, tc.accept)
 			if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", tc.name, offRec.Code, offRec.Body.String())
+				t.Errorf("%s: unready status = %d %q, want local 503 unconfigured", tc.name, offRec.Code, offRec.Body.String())
 			}
-			fwdSrv.WithMetricsCompute(true)
+			fwdSrv.WithMetricsReady(true)
 			localRec := serveRepositoriesIdentical(fwdHandler, tc.target, tc.accept)
 			if hits := coreHits.callCount(); hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, hits)
@@ -276,7 +276,7 @@ func TestMetricsTimeSeriesParityConfiguredAndUnconfigured(t *testing.T) {
 		}
 
 		// 503 fail-closed when ON + unready/unwired with zero core calls.
-		unreadySrv := NewServer(skeletonTestKey).WithMetricsCompute(true).WithMetricsReady(false)
+		unreadySrv := NewServer(skeletonTestKey).WithMetricsReady(false)
 		rec503 := serveRepositoriesIdentical(unreadySrv.Handler(DefaultV0Sunset), metricsTimeSeriesPath+"?metric=queue_depth", "")
 		if rec503.Code != http.StatusServiceUnavailable {
 			t.Errorf("unready status = %d, want 503", rec503.Code)
@@ -296,9 +296,9 @@ func TestMetricsTimeSeriesParityConfiguredAndUnconfigured(t *testing.T) {
 		t.Cleanup(upstream.Close)
 
 		srv := NewServer(skeletonTestKey).
-			WithMetricsCompute(true).WithMetricsHandler(localMux).WithMetricsReady(true)
+			WithMetricsHandler(localMux).WithMetricsReady(true)
 		onHandler := srv.Handler(DefaultV0Sunset)
-		offHandler := NewServer(skeletonTestKey).WithMetricsCompute(false).Handler(DefaultV0Sunset)
+		offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 		standalone := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(srv.instrumented(viaNative, refMux)), DefaultV0Sunset)
 
 		for _, tc := range []struct {
@@ -353,7 +353,7 @@ func TestMetricsTimeSeriesOnUsesNoDefaultTransportOrCore(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	srv := NewServer(skeletonTestKey).
-		WithMetricsCompute(true).WithMetricsHandler(library).WithMetricsReady(true)
+		WithMetricsHandler(library).WithMetricsReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -380,7 +380,7 @@ func BenchmarkMetricsTimeSeriesLocal(b *testing.B) {
 	b.Run("local-unconfigured", func(b *testing.B) {
 		library := metricsParityMux(b, nil)
 		srv := NewServer(skeletonTestKey).
-			WithMetricsCompute(true).WithMetricsHandler(library).WithMetricsReady(true)
+			WithMetricsHandler(library).WithMetricsReady(true)
 		handler := srv.Handler(DefaultV0Sunset)
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
@@ -396,7 +396,7 @@ func BenchmarkMetricsTimeSeriesLocal(b *testing.B) {
 		prom, _ := newMetricsStubPrometheus(b)
 		library := metricsParityMux(b, metricsConfiguredSource(b, prom.URL))
 		srv := NewServer(skeletonTestKey).
-			WithMetricsCompute(true).WithMetricsHandler(library).WithMetricsReady(true)
+			WithMetricsHandler(library).WithMetricsReady(true)
 		handler := srv.Handler(DefaultV0Sunset)
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {

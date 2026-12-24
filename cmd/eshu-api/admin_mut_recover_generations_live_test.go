@@ -90,11 +90,10 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := recoverGenerationsSeed(t, db, "off")
-		env := recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[recoverGenerationsFlag] = ""
+		env := recoverGenerationsLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := replayPost(b.handler, recoverGenerationsPath, recoverGenerationsRequest("off-key", seed.scope))
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {

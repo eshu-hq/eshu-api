@@ -45,7 +45,7 @@ import (
 // without writing after expiry.
 
 // The routes-callers compute flag is the canonical
-// CodeRoutesCallersComputeEnvVar in api/code_stores_compute.go
+// code-routes-callers compute in api/code_stores_compute.go
 // (shared satellite base), read once at boot by cmd/eshu-api;
 // unset or any other value keeps the route on its core forward.
 // Rollback is this one boolean.
@@ -67,20 +67,6 @@ const codeRouteCallersBudgetMessage = "eshu-api: the code-graph routes-callers c
 // codeRouteCallersUnconfiguredMessage is the fixed message for the
 // flag-ON unconfigured lane. It names no store, driver, or role.
 const codeRouteCallersUnconfiguredMessage = "eshu-api: code-graph routes-callers compute is not configured"
-
-// CodeRouteCallersComputeEnabled reports whether the routes-callers
-// compute flag is on for this process. Default off.
-func CodeRouteCallersComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeRoutesCallersComputeEnvVar)
-}
-
-// WithCodeRouteCallersCompute switches the routes-callers compute
-// flag on this server and returns the server for chaining. Default
-// (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeRouteCallersCompute(on bool) *Server {
-	s.codeRouteCallersCompute = on
-	return s
-}
 
 // WithCodeRouteCallersHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the
@@ -112,18 +98,6 @@ func codeRouteCallersHandler(backend coreserve.GraphBackend, deps coreserve.Code
 		return nil
 	}
 	return mux
-}
-
-// serveCodeRouteCallersRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeRouteCallersRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeRouteCallersCompute {
-		s.serveCodeRouteCallersLocal(w, r)
-		return
-	}
-	s.serveCodeGraphTerminated(w, r)
 }
 
 // serveCodeRouteCallersLocal terminates one shared-key

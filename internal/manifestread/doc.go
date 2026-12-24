@@ -9,7 +9,7 @@
 // core builds manifest.NewPostgresManifestDependencyStore and
 // manifest.Handler. No boot wiring lives here: the Wave 2 lane wirer lives
 // in cmd/eshu-api/manifest_dependencies_boot.go and opens this pool only
-// when ESHU_API_MANIFEST_COMPUTE is on, ESHU_QUERY_PROFILE is blank or
+// when manifest compute lane is on, ESHU_QUERY_PROFILE is blank or
 // production, a shared key is configured, and ESHU_API_MANIFEST_READ_DSN
 // is set. Before opening it, the boot checks the eighteenth
 // primary-line poolbudget term (via Wave 2 reservePrimaryLinePool after
@@ -21,7 +21,7 @@
 // 1000 on 2+1 replicas); after opening it, the boot probes the role and
 // mounts
 // the mux only after a compatible verdict. This package serves only behind
-// ESHU_API_MANIFEST_COMPUTE, dark by default.
+// manifest compute lane, dark by default.
 //
 // The reads themselves are core's: the library mux executes core's
 // manifest.Handler and postgres.FactStore.ListActiveRepositoryManifestDependencyFacts

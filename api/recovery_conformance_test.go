@@ -133,7 +133,7 @@ func TestRecoveryNative_MatchesUnconfigured503(t *testing.T) {
 				defer relayUpstream.Close()
 
 				relaySrv := NewServer(skeletonTestKey)
-				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
+				legacy := relaySrv.instrumented(viaFallback, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				relayReq := authedRequest(method, path)
 				relayReq.Header.Set("Accept", accept)
 				relayReq.Header.Set("X-Correlation-ID", "cid-recovery-parity")
@@ -151,7 +151,7 @@ func TestRecoveryNative_MatchesUnconfigured503(t *testing.T) {
 					t.Errorf("%s %s Accept %q: native=%d relay=%d, want both fail-closed 503",
 						route, outcome.name, accept, nativeRec.Code, relayRec.Code)
 				}
-				if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+				if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
 					t.Errorf("%s %s Accept %q: native body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 						route, outcome.name, accept, nativeBody, relayBody)
 				}

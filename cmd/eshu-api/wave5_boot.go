@@ -30,28 +30,26 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 	if err := applyCapabilitiesCompute(srv, os.Getenv, s.apiKey, supplyChains, s.log); err != nil {
 		return nil, err
 	}
-	// The Ask lane (#338) rides dark behind ESHU_API_ASK_COMPUTE with a
-	// deferred in-process handler bound to b.handler in build() (zero pools).
+	// The Ask lane (#338) wires unconditionally with a deferred
+	// in-process handler bound to b.handler in build() (zero pools).
 	// Reuse b.askBuild from build() so BuildAsk runs at most once across
-	// status (#282) and ask (#338); when ESHU_API_ASK_COMPUTE=0, Handler is
-	// never mounted and POST /api/v0/ask keeps relaying to core.
+	// status (#282) and ask (#338).
 	var askBuild *askBootBuild
 	if b != nil {
 		askBuild = b.askBuild
 	}
 	askDeferred := applyAskComputeBuiltUnified(srv, os.Getenv, s.apiKey, askBuild, s.askBuilder(), b.unifiedAuthBoot(), s.log)
-	// The codeowners lane (#205, Option 3A) rides dark behind
-	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
-	// only when both the shared graph source and the probed codeowners
-	// reader pool are ready; its reader pool is the 21st primary-line term.
+	// The codeowners lane (#205, Option 3A) wires when its graph URI or
+	// reader DSN is present. It builds the codeowners library mux only
+	// when both the shared graph source and the probed codeowners reader
+	// pool are ready; its reader pool is the 21st primary-line term.
 	b.codeownersReader = newCodeownersReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyCodeownersCompute(srv, os.Getenv, s.apiKey, graph, b.codeownersReader.source, supplyChains, s.log); err != nil {
 		return nil, err
 	}
-	// The compare lane (#399, Option A) rides dark behind
-	// ESHU_API_COMPARE_COMPUTE (22nd term); the services lane
-	// (#277/#278/#279/#281) rides dark behind ESHU_API_SERVICES_COMPUTE
-	// (23rd term).
+	// The compare lane (#399, Option A; 22nd term) and services lane
+	// (#277/#278/#279/#281; 23rd term) wire when their graph URI or
+	// reader DSN is present.
 	b.compareReader = newCompareReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyCompareCompute(srv, os.Getenv, s.apiKey, graph, b.compareReader.source, supplyChains, s.log); err != nil {
 		return nil, err
@@ -112,8 +110,8 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 	if err := applyFreshnessComputeUnified(srv, os.Getenv, s.apiKey, freshSrc, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
-	// The entities lane (#220/#408) rides dark behind ESHU_API_ENTITIES_COMPUTE
-	// (30th primary-line consumer).
+	// The entities lane (#220/#408) wires when its graph URI or reader
+	// DSN is present (30th primary-line consumer).
 	var entitySrc entityReaderSource
 	if b != nil {
 		b.entityReader = newEntityReaderRuntime(b, srv, os.Getenv, s.log)

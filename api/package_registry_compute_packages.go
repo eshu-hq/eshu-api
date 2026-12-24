@@ -48,13 +48,9 @@ import "net/http"
 // from collector_instances on an empty page).
 const packageRegistryPackagesPath = "/api/v0/package-registry/packages"
 
-// servePackageRegistryPackagesRouted is the #251 flag switch.
+// servePackageRegistryPackagesRouted routes #251 directly to local compute.
 func (s *Server) servePackageRegistryPackagesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.packageRegistry.compute {
-		s.servePackageRegistryPackagesLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
+	s.servePackageRegistryPackagesLocal(w, r)
 }
 
 // servePackageRegistryPackagesLocal terminates one shared-key packages

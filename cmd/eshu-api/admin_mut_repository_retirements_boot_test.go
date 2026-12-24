@@ -25,7 +25,6 @@ import (
 const (
 	repositoryRetirementsPath              = "/api/v0/admin/repository-retirements"
 	repositoryRetirementsV1Path            = "/api/v1/admin/repository-retirements"
-	repositoryRetirementsFlag              = "ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE"
 	repositoryRetirementsWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_DSN"
 	repositoryRetirementsWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_MAX_CONNS"
 	repositoryRetirementsAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
@@ -38,10 +37,14 @@ const (
 // value deletes the variable. Open never dials, so the unreachable host
 // is never contacted.
 func repositoryRetirementsEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		repositoryRetirementsFlag:         flag,
-		repositoryRetirementsWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "retirements_role", 1),
-		repositoryRetirementsAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			repositoryRetirementsWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "retirements_role", 1),
+			repositoryRetirementsAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -267,7 +270,7 @@ func TestRepositoryRetirementsLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			repositoryRetirementsWantUnconfigured(t, retireServe(h, repositoryRetirementsPath, repositoryRetirementsBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -360,8 +363,6 @@ func TestRepositoryRetirementsLaneRollback(t *testing.T) {
 // cannot connect, the lane stays on the local 503, and core sees
 // nothing.
 func TestRepositoryRetirementsLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(repositoryRetirementsFlag, "true")
-	t.Setenv(retireFlag, "")
 	t.Setenv(repositoryRetirementsWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "retirements_role", 1))
 	t.Setenv(repositoryRetirementsAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

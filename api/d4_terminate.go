@@ -18,7 +18,7 @@ import "net/http"
 // dest-synthesized errors on the terminated path are the gate 401,
 // the future-resolver family 403, and the permanent local 503 when no
 // local compute lane is wired (never Retry-After). A documentation route served locally behind
-// ESHU_API_DOCUMENTATION_COMPUTE (api/findings_documentation.go) adds
+// documentation compute lane (api/findings_documentation.go) adds
 // two: the local 503 when the findings library or its reader is not
 // ready (no Retry-After), and the request-budget expiry 503 with
 // Retry-After: 1, written only when the library returned without

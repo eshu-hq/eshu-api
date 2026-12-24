@@ -15,6 +15,8 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // supplyChainBuildTimeout bounds the scoped-token chain build, the
@@ -74,56 +76,61 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 // applySupplyChainComputeWithGraph wires the supply-chain coreserve mux
 // over both the supply-chain reader pool (when probed ready) and the
 // shared graphReadRuntime (when configured, so dual-store DevSecOps
-// security routes mounted behind ESHU_API_SUPPLY_CHAIN_COMPUTE receive
-// Neo4j + Postgres truth on one shared graph driver with zero extra
-// pools). When graph is nil or ESHU_API_GRAPH_READ_URI is unset, Graph
-// stays nil and PG/static routes continue serving without a graph.
+// security routes mounted on the supply-chain lane receive Neo4j +
+// Postgres truth on one shared graph driver with zero extra pools).
+// When graph is nil or ESHU_API_GRAPH_READ_URI is unset, Graph stays
+// nil and PG/static routes continue serving without a graph.
 func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source supplyChainReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	on := api.SupplyChainComputeEnabled(getenv)
-	srv.WithSupplyChainCompute(on)
-	if !on {
-		return nil
-	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "supply-chain compute ("+api.SupplyChainComputeEnvVar+")"); err != nil {
-		return err
+	if envPresent(getenv, supplyread.DSNEnv) || envPresent(getenv, graphread.EnvURI) {
+		if err := validateProductionQueryProfile(getenv, "supply-chain compute"); err != nil {
+			return err
+		}
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.SupplyChainComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "supply-chain")
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
-		log.Error("supply-chain compute is on but the lane is unconfigured",
-			"flag", api.SupplyChainComputeEnvVar,
+		log.Error("supply-chain compute lane is unconfigured",
+			"lane", "supply_chain",
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	reader, missing, err := supplyChainLaneReader(source)
-	if err != nil {
-		return fmt.Errorf("eshu-api: supply-chain compute (%s): %w", api.SupplyChainComputeEnvVar, err)
+	var (
+		reader  *supplyChainReader
+		missing []string
+	)
+	if envPresent(getenv, supplyread.DSNEnv) {
+		reader, missing, err = supplyChainLaneReader(source)
+		if err != nil {
+			return fmt.Errorf("eshu-api: supply-chain compute: %w", err)
+		}
+	} else {
+		missing = []string{"reader pool (" + supplyread.DSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments
 	if len(missing) > 0 {
-		log.Error("supply-chain compute is on but the store-backed reads are unconfigured; the scanner contract still serves locally",
-			"flag", api.SupplyChainComputeEnvVar,
+		log.Error("supply-chain store-backed reads are unconfigured; the scanner contract still serves locally",
+			"lane", "supply_chain",
 			"missing", strings.Join(missing, ", "))
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
 	var query coreserve.GraphQuery
 	graphReady := false
-	if graph != nil {
+	if graph != nil && envPresent(getenv, graphread.EnvURI) {
 		_, enabled, err := graph.load()
 		if err != nil {
-			return fmt.Errorf("eshu-api: supply-chain compute (%s): %w", api.SupplyChainComputeEnvVar, err)
+			return fmt.Errorf("eshu-api: supply-chain compute: %w", err)
 		}
 		if enabled {
 			graphSrc, err := graph.open()
 			if err != nil {
-				return fmt.Errorf("eshu-api: supply-chain compute (%s): %w", api.SupplyChainComputeEnvVar, err)
+				return fmt.Errorf("eshu-api: supply-chain compute: %w", err)
 			}
 			if graphSrc != nil {
 				query = graphSrc.QueryRunner()
@@ -131,13 +138,13 @@ func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) strin
 			}
 		}
 	}
-	mux, err := buildSupplyChainMuxForFlagWithGraph(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, api.SupplyChainComputeEnvVar)
+	mux, err := buildSupplyChainMuxForFlagWithGraph(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, "supply-chain")
 	if err != nil {
 		return err
 	}
 	srv.WithSupplyChainLibrary(mux).WithSupplyChainStoreReady(len(missing) == 0)
 	log.Info("supply-chain compute lane wired",
-		"flag", api.SupplyChainComputeEnvVar,
+		"lane", "supply_chain",
 		"store_ready", len(missing) == 0,
 		"graph_ready", graphReady,
 		"request_budget_ms", api.SupplyChainRequestBudget.Milliseconds())
@@ -196,7 +203,7 @@ func supplyChainChain(chains *supplyChainChainSource, getenv func(string) string
 // enforcement source, so the caller leaves the lane unmounted and
 // opens no reader pool.
 func buildSupplyChainChain(getenv func(string) string, apiKey string, log *slog.Logger) (*coreserve.ScopedTokenAuth, error) {
-	return buildSupplyChainChainForFlag(getenv, apiKey, log, api.SupplyChainComputeEnvVar)
+	return buildSupplyChainChainForFlag(getenv, apiKey, log, "supply-chain")
 }
 
 // buildSupplyChainChainForFlag is buildSupplyChainChain naming
@@ -259,7 +266,7 @@ func supplyChainGateGetenv(getenv func(string) string) func(string) string {
 // getenv above, so the mux mirrors the operator's two gate
 // settings from dest's own environment and nothing else.
 func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	return buildSupplyChainMuxForFlag(scoped, getenv, apiKey, db, instruments, log, api.SupplyChainComputeEnvVar)
+	return buildSupplyChainMuxForFlag(scoped, getenv, apiKey, db, instruments, log, "supply-chain")
 }
 
 // buildSupplyChainMuxForFlag is buildSupplyChainMux naming flag in

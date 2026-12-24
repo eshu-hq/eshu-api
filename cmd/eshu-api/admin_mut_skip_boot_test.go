@@ -24,7 +24,6 @@ import (
 const (
 	skipPath              = "/api/v0/admin/skip"
 	skipV1Path            = "/api/v1/admin/skip"
-	skipFlag              = "ESHU_API_ADMIN_MUTATION_SKIP_COMPUTE"
 	skipWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_SKIP_DSN"
 	skipWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_SKIP_MAX_CONNS"
 	skipAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
@@ -36,10 +35,14 @@ const (
 // flag set to flag. An empty extra value deletes the variable. Open never
 // dials, so the unreachable host is never contacted.
 func skipEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		skipFlag:         flag,
-		skipWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "skip_role", 1),
-		skipAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			skipWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "skip_role", 1),
+			skipAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -256,7 +259,7 @@ func TestSkipLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			skipWantUnconfigured(t, retireServe(h, skipPath, skipBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -275,8 +278,8 @@ func TestSkipLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := skipBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminSkip)
-	if err == nil || !strings.Contains(err.Error(), "skip manifest") || !strings.Contains(err.Error(), skipFlag) {
-		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest and %s", err, skipFlag)
+	if err == nil || !strings.Contains(err.Error(), "skip manifest") {
+		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
 }
 
@@ -309,8 +312,6 @@ func TestSkipLaneRollback(t *testing.T) {
 // flag on and DSNs that point nowhere, the real probe cannot connect, the
 // lane stays on the local 503, and core sees nothing.
 func TestSkipLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(skipFlag, "true")
-	t.Setenv(retireFlag, "")
 	t.Setenv(skipWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "skip_role", 1))
 	t.Setenv(skipAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

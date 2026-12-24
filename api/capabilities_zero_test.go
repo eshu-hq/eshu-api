@@ -48,7 +48,7 @@ func TestCapabilitiesOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := capabilitiesLibraryMux(t)
-	_, handler, core := capabilitiesServer(t, library, true, NewTelemetry(nil))
+	_, handler, core := capabilitiesServer(t, library, NewTelemetry(nil))
 
 	for _, tc := range []struct {
 		target     string
@@ -77,7 +77,7 @@ func TestCapabilitiesPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core := capabilitiesServer(t, library, true, NewTelemetry(nil))
+	_, handler, core := capabilitiesServer(t, library, NewTelemetry(nil))
 
 	req := authedRequest(http.MethodGet, "/api/v0/capabilities")
 	req.Header.Set("Authorization", "Bearer scoped-token-abc")
@@ -102,7 +102,7 @@ func TestCapabilitiesFlagOnAuthMatrixFailClosed401(t *testing.T) {
 
 			tel := NewTelemetry(nil)
 			library := &countingLibrary{body: `{"local":true}`}
-			_, handler, core := capabilitiesServer(t, library, true, tel)
+			_, handler, core := capabilitiesServer(t, library, tel)
 
 			serve := func(headers map[string]string) *httptest.ResponseRecorder {
 				req := httptest.NewRequest(http.MethodGet, target, nil)
@@ -140,7 +140,7 @@ func TestCapabilitiesFlagOnAuthMatrixFailClosed401(t *testing.T) {
 				t.Errorf("library calls = %d, want 0: gate judges before terminal", got)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches["capabilities"][viaRelay][outcomeCoreOK]; got != 0 {
+			if got := snap.dispatches["capabilities"][viaFallback]["core_ok"]; got != 0 {
 				t.Errorf("relay core_ok = %d, want 0", got)
 			}
 		})
@@ -155,7 +155,6 @@ func TestCapabilitiesEmptyAPIKeyFailsClosed(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	srv := NewServer("").
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(library)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -191,7 +190,6 @@ func TestCapabilitiesFailClosed503(t *testing.T) {
 		library := &countingLibrary{body: `{"local":true}`}
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithCapabilitiesCompute(true).
 			WithCapabilitiesLibrary(library)
 
 		rec := serveCapabilitiesIdentical(srv.Handler(DefaultV0Sunset), "/api/v0/capabilities", "")
@@ -207,7 +205,7 @@ func TestCapabilitiesFailClosed503(t *testing.T) {
 	t.Run("nil library", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
-		_, handler, core := capabilitiesServer(t, nil, true, tel)
+		_, handler, core := capabilitiesServer(t, nil, tel)
 
 		rec := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", "")
 		if rec.Code != http.StatusServiceUnavailable {
@@ -232,7 +230,7 @@ func TestCapabilitiesFailClosed503(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
 		library := &countingLibrary{body: `{"local":true}`}
-		srv, _, core := capabilitiesServer(t, library, true, tel)
+		srv, _, core := capabilitiesServer(t, library, tel)
 
 		req := authedRequest(http.MethodGet, "/api/v0/capabilities")
 		rec := httptest.NewRecorder()
@@ -255,27 +253,4 @@ func TestCapabilitiesFailClosed503(t *testing.T) {
 			t.Errorf("native denied = %d, want 1", got)
 		}
 	})
-}
-
-// TestCapabilitiesFlagOffIdentity pins the dark default: with flag OFF
-// (even when a library is attached), shared-key calls fail closed locally
-// with 503 ("reason":"unconfigured") and never touch the library.
-func TestCapabilitiesFlagOffIdentity(t *testing.T) {
-	t.Parallel()
-
-	tel := NewTelemetry(nil)
-	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core := capabilitiesServer(t, library, false, tel)
-
-	rec := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
-		t.Fatalf("OFF serve = %d %q, want local 503 unconfigured", rec.Code, rec.Body.String())
-	}
-	if library.callCount() != 0 || core.hits != 0 {
-		t.Errorf("library=%d core=%d, want 0/0", library.callCount(), core.hits)
-	}
-	snap := tel.snapshot()
-	if got := snap.dispatches["capabilities"][viaNative][outcomeLocal503]; got != 1 {
-		t.Errorf("native local_503 = %d, want 1", got)
-	}
 }

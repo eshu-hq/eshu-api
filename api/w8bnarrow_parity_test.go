@@ -80,7 +80,7 @@ func TestW8bNarrowTerminatedMatchesUnconfigured503(t *testing.T) {
 					relayReq := w8bNarrowAuthedReq(leg.method, leg.path, leg.body)
 					relayReq.Header.Set("Accept", accept)
 					relayRec := httptest.NewRecorder()
-					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
+					relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
 					relayRes := relayRec.Result()
 					relayBody, _ := io.ReadAll(relayRes.Body)
 

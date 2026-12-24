@@ -130,7 +130,7 @@ func codeVisualizeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*S
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeVisualizeCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeVisualizeHandler(handler)
 	}
@@ -162,48 +162,6 @@ func codeVisualizeReferenceAnswer(t *testing.T, body, accept string, run func(ct
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeVisualizeComputeFlagParses pins the flag forms and that
-// no sibling flag enables this lane.
-func TestCodeVisualizeComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeVisualizeComputeEnvVar != "ESHU_API_CODE_VISUALIZE_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeVisualizeComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeVisualizeComputeEnabled(func(key string) string {
-			if key == CodeVisualizeComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{
-		CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar,
-		CodeFlowTaintPathComputeEnvVar, CodeFlowReachingDefComputeEnvVar,
-		AuthComputeEnvVar, DeltaUnionComputeEnvVar,
-	} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeVisualizeComputeEnabled(only) {
-			t.Errorf("%s must not enable the visualize lane", sibling)
-		}
-	}
-	t.Setenv(CodeVisualizeComputeEnvVar, "")
-	if CodeVisualizeComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeVisualizeCensus is the static half of the zero-core
@@ -255,37 +213,6 @@ func TestCodeVisualizeOnServesLocally(t *testing.T) {
 	slash := serveCodeVisualize(production, codeVisualizeComputePath+"/", codeCypherVisualizeBodies[0], "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestCodeVisualizeOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeVisualizeOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	success := func(context.Context, string, map[string]any) ([]map[string]any, error) {
-		return codeVisualizeSuccessRows(), nil
-	}
-	handler, graph := codeVisualizeScriptedHandler(t, success)
-	srv, production, core := codeVisualizeServer(t, handler, nil)
-	srv.WithCodeVisualizeCompute(false)
-
-	off := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeVisualizeCompute(true)
-	if on := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeVisualizeCompute(false)
-	back := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, graph calls %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
 	}
 }
 
@@ -390,7 +317,6 @@ func TestCodeVisualizeProofRead(t *testing.T) {
 	}
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeVisualizeCompute(true).
 		WithCodeVisualizeHandler(codeVisualizeBuild(t, runner))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

@@ -43,8 +43,9 @@ func (c *countingEntitySource) source() (*entityReader, []string, error) {
 
 func entitiesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[api.EntitiesComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
+	if _, ok := vars[entityread.DSNEnv]; !ok {
+		vars[entityread.DSNEnv] = entityReaderDSN
+	}
 	return vars
 }
 
@@ -82,24 +83,22 @@ func TestEntitiesRequestBudgetUnderServerWriteTimeout(t *testing.T) {
 	}
 }
 
-func TestApplyEntitiesComputeOffReadsOnlyFlag(t *testing.T) {
+func TestApplyEntitiesComputeAbsentStoresReadsOnlyPresenceKeys(t *testing.T) {
 	t.Parallel()
-	vars := entitiesEnv(nil)
-	vars[api.EntitiesComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingEntitySource{reader: &entityReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
 	if err := applyEntitiesCompute(srv, env.get, "key", graph, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.EntitiesComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != graphread.EnvURI && key != entityread.DSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, entityread.DSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil || src.calls != 0 {
-		t.Errorf("OFF touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
+		t.Errorf("absent stores touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
 	}
 }
 
@@ -145,7 +144,7 @@ func TestApplyEntitiesComputeNoAPIKeyAndInvalidGraph(t *testing.T) {
 func TestApplyEntitiesComputePartialReadinessAnswersLocal503(t *testing.T) {
 	t.Parallel()
 	// Graph absent, DB ready -> library stays nil, both routes answer local 503.
-	vars := map[string]string{api.EntitiesComputeEnvVar: "true"}
+	vars := map[string]string{entityread.DSNEnv: entityReaderDSN}
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	src := &countingEntitySource{reader: &entityReader{DB: statusFakePool(t, 2)}}
 	var logs bytes.Buffer
@@ -203,7 +202,7 @@ func TestApplyEntitiesComputePartialReadinessAnswersLocal503(t *testing.T) {
 
 func TestBuildEntitiesMuxRequiresBothStoresAndShieldsEnv(t *testing.T) {
 	t.Parallel()
-	if _, err := buildEntitiesMuxForFlag(bootEnv(nil), "key", nil, nil, nil, nil, api.EntitiesComputeEnvVar); err == nil {
+	if _, err := buildEntitiesMuxForFlag(bootEnv(nil), "key", nil, nil, nil, nil, "entities"); err == nil {
 		t.Fatal("nil stores must be refused by buildEntitiesMuxForFlag")
 	}
 	if got := entitiesGateGetenv()("ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER"); got != "" {
@@ -383,8 +382,8 @@ func TestApplyEntitiesComputeRejectsNonProductionProfile(t *testing.T) {
 	}
 	srv := api.NewServer("k")
 	getenv := bootEnv(map[string]string{
-		api.EntitiesComputeEnvVar: "1",
-		g2PureQueryProfileEnv:     "local_lightweight",
+		entityread.DSNEnv:     entityReaderDSN,
+		g2PureQueryProfileEnv: "local_lightweight",
 	})
 	err := applyEntitiesCompute(srv, getenv, "k", &graphReadRuntime{}, nil, slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {

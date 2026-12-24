@@ -21,9 +21,9 @@ type relayLegCase struct {
 // TestExplicitOffLegsFailClosedLocally pins the fail-closed post-P8
 // behavior for every re-pointed benchmark leg: the foreign-bearer
 // request built by the benchmark's own constructor answers local 401
-// with zero core hits and nil viaNative/viaRelay lanes, while the
+// with zero core hits and nil viaNative/viaFallback lanes, while the
 // shared-key request answers local 503 with zero core hits, no
-// viaRelay row, and one viaNative row. All 22 legs verified green
+// viaFallback row, and one viaNative row. All 22 legs verified green
 // below.
 func TestExplicitOffLegsFailClosedLocally(t *testing.T) {
 	legs := []relayLegCase{
@@ -77,7 +77,7 @@ func TestExplicitOffLegsFailClosedLocally(t *testing.T) {
 				t.Errorf("foreign-bearer leg %q status = %d, want fail-closed 401", leg.name, foreignRec.Code)
 			}
 			for family, lanes := range dispatches {
-				if lanes[viaNative] != nil || lanes[viaRelay] != nil {
+				if lanes[viaNative] != nil || lanes[viaFallback] != nil {
 					t.Errorf("family %q filed unexpected lanes %v for foreign bearer", family, lanes)
 				}
 			}
@@ -91,7 +91,7 @@ func TestExplicitOffLegsFailClosedLocally(t *testing.T) {
 			}
 			foundNative := false
 			for family, lanes := range sharedDispatches {
-				if lanes[viaRelay] != nil {
+				if lanes[viaFallback] != nil {
 					t.Errorf("family %q files a relay lane row for %q, want no relay", family, leg.name)
 				}
 				if lanes[viaNative] != nil {

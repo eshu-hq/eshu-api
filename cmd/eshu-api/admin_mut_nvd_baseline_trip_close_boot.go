@@ -16,7 +16,7 @@ import (
 // The nvd-baseline-trip-close lane (core eshu#11135/#13131, coreserve
 // v0.9.26): POST /api/v0/admin/nvd-baseline-trip/close served locally by
 // core's own handler through coreserve v0.9.26, dark by default behind
-// ESHU_API_ADMIN_MUTATION_NVD_BASELINE_TRIP_CLOSE_COMPUTE. The mount
+// the local admin mutation lane. The mount
 // runs over PG-only AdminMutationDeps (writer pool, governance audit
 // appender, and instruments; no graph handle, no admin_replay_requests,
 // and no write triggers on vulnerability_nvd_baseline_trip_latches).

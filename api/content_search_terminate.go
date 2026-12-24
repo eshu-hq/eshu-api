@@ -95,13 +95,13 @@ func (s *Server) serveContentSearchTerminatedAs(w http.ResponseWriter, r *http.R
 func (s *Server) contentSearchTerminatedHandler(route string) func(http.ResponseWriter, *http.Request) {
 	switch route {
 	case contentFilesSearchPath:
-		return s.contentLocalTerminal(contentFilesSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentFilesSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	case contentEntitiesSearchPath:
-		return s.contentLocalTerminal(contentEntitiesSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentEntitiesSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	case contentDockerfileInstallsSearchPath:
-		return s.contentLocalTerminal(contentDockerfileInstallsSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentDockerfileInstallsSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	case contentPHPConfigSearchPath:
-		return s.contentLocalTerminal(contentPHPConfigSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentPHPConfigSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	default:
 		return s.serveContentSearchUnknownRouteTerminated
 	}
@@ -113,13 +113,6 @@ func (s *Server) contentSearchTerminatedHandler(route string) func(http.Response
 func (s *Server) serveContentSearchUnknownRouteTerminated(w http.ResponseWriter, r *http.Request) {
 	writeError(w, r, http.StatusNotFound, http.StatusText(http.StatusNotFound),
 		"eshu-api: unknown Content search terminated route; no core routes are served")
-}
-
-// serveContentSearchTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveContentSearchTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveContentSearchTerminatedAs(w, r, true)
 }
 
 // contentSearchReadGate fronts the 4 W4 routes. A valid shared key

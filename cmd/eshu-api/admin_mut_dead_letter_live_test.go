@@ -112,11 +112,10 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := deadLetterSeed(t, db, "off", 0)
-		env := deadLetterLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[deadLetterFlag] = ""
+		env := deadLetterLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := deadLetterPost(b.handler, deadLetterPath, "off-key", map[string]any{"work_item_ids": []string{seed.redFailed}})
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
@@ -138,7 +137,6 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 func requireDeadLetterLaneServes(t *testing.T, db *retireLiveDB, writer, replayWriter, audit liveRole, mode, prefix string) {
 	t.Helper()
 	env := deadLetterLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode))
-	env[replayFlag] = "true"
 	env[replayWriterDSNEnv] = db.roleDSN(replayWriter, mode)
 	b, logs := bootRetireLane(t, env)
 	for _, op := range []string{"dead_letter", "replay"} {

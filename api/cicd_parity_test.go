@@ -127,7 +127,6 @@ func TestCICDDifferentialParity(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithCICDCompute(true).
 		WithCICDLibrary(library).
 		WithCICDDBReady(true).
 		Handler(DefaultV0Sunset)

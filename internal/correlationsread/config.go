@@ -21,8 +21,8 @@ import (
 // pool of 1 serializes the lane per replica.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
-	// read only when either ESHU_API_KUBERNETES_COMPUTE or
-	// ESHU_API_OBSERVABILITY_COMPUTE is on.
+	// read only when either kubernetes compute lane or
+	// observability compute lane is on.
 	DSNEnv = "ESHU_API_CORRELATIONS_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. LoadConfig refuses it without
 	// DSNEnv.

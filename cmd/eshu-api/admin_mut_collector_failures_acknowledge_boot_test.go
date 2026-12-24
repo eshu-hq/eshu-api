@@ -23,7 +23,6 @@ import (
 const (
 	ackPath  = "/api/v0/admin/collector-failures/acknowledge"
 	ackAlias = "/api/v1/admin/collector-failures/acknowledge"
-	ackFlag  = "ESHU_API_ADMIN_MUTATION_COLLECTOR_FAILURES_ACKNOWLEDGE_COMPUTE"
 	ackBody  = `{"collector_kind":"security_alert","instance_id":"inst","scope_id":"scope","reason":"expected","idempotency_key":"k1"}`
 
 	// The lane's writer pool variables. Test files spell them out: only the
@@ -49,14 +48,12 @@ func ackLaneEnv(extra map[string]string) func(string) string {
 	return func(k string) string { return vars[k] }
 }
 
-// ackWithFlag sets the acknowledge lane flag over getenv.
+// ackWithFlag returns getenv when on is truthy, or an empty env otherwise.
 func ackWithFlag(getenv func(string) string, on string) func(string) string {
-	return func(k string) string {
-		if k == ackFlag {
-			return on
-		}
-		return getenv(k)
+	if on == "1" || on == "true" {
+		return getenv
 	}
+	return func(string) string { return "" }
 }
 
 // ackServe sends one shared-key acknowledge POST to path through h.
@@ -154,8 +151,9 @@ func TestCollectorFailuresAcknowledgeLaneOffAnswersLocal503(t *testing.T) {
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	srv := api.NewServer("key")
-	rt := passingRuntime(t, srv, ackLaneEnv(nil))
-	lane := laneHandler(t, srv, rt, ackWithFlag(ackLaneEnv(nil), ""))
+	offEnv := ackWithFlag(ackLaneEnv(nil), "")
+	rt := passingRuntime(t, srv, offEnv)
+	lane := laneHandler(t, srv, rt, offEnv)
 	if rt.pools != nil || rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
@@ -274,15 +272,15 @@ func TestCollectorFailuresAcknowledgeLaneOnUnconfigured(t *testing.T) {
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 				t.Fatalf("ON unconfigured = %d %q, want the local unconfigured 503", rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
 	}
 }
 
-// TestCollectorFailuresAcknowledgeLaneRollback pins OFF rollback after an
-// ON boot: the same environment with the flag cleared forwards again.
+// TestCollectorFailuresAcknowledgeLaneRollback pins unconfigured behavior
+// after a configured boot: clearing the DSN restores local 503.
 func TestCollectorFailuresAcknowledgeLaneRollback(t *testing.T) {
 	t.Parallel()
 
@@ -292,7 +290,8 @@ func TestCollectorFailuresAcknowledgeLaneRollback(t *testing.T) {
 		t.Fatalf("ON = %d, want core's local 400", rec.Code)
 	}
 	offSrv := api.NewServer("key")
-	off := laneHandler(t, offSrv, passingRuntime(t, offSrv, ackLaneEnv(nil)), ackWithFlag(ackLaneEnv(nil), "false"))
+	offEnv := ackWithFlag(ackLaneEnv(nil), "false")
+	off := laneHandler(t, offSrv, passingRuntime(t, offSrv, offEnv), offEnv)
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	got, want := ackServe(off, ackPath, ackBody), ackServe(plain, ackPath, ackBody)
 	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
@@ -301,11 +300,9 @@ func TestCollectorFailuresAcknowledgeLaneRollback(t *testing.T) {
 }
 
 // TestCollectorFailuresAcknowledgeLaneBinaryProbeFailsClosed drives the
-// real build(): with the flag on and DSNs that point nowhere, the real
-// probe cannot connect, the lane stays on the local 503, and core sees
-// nothing.
+// real build(): with DSNs that point nowhere, the real probe cannot
+// connect, the lane stays on the local 503, and core sees nothing.
 func TestCollectorFailuresAcknowledgeLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(ackFlag, "true")
 	t.Setenv(ackWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "ack_role", 1))
 	t.Setenv(retireAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
@@ -352,24 +349,24 @@ func TestCollectorFailuresAcknowledgeWirerDirectSeams(t *testing.T) {
 func TestCollectorFailuresAcknowledgeLaneCoexistsWithRetire(t *testing.T) {
 	t.Parallel()
 
-	env := laneEnv(map[string]string{ackWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "ack_role", 1)})
-
+	ackOnly := ackLaneEnv(nil)
 	srv := api.NewServer("key")
-	rt := passingRuntime(t, srv, env)
-	h := laneHandler(t, srv, rt, ackWithFlag(env, "true"))
+	rt := passingRuntime(t, srv, ackOnly)
+	h := laneHandler(t, srv, rt, ackOnly)
 	if rec := ackServe(h, ackPath, `{not json`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("ack ON = %d %q, want core's local 400", rec.Code, rec.Body.String())
 	}
 	if rec := retireServe(h, retirePath, retireBody); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("retire with only the ack flag = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
+		t.Fatalf("retire with only the ack DSN = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 	if db, _ := rt.writer(retireOp); db != nil {
-		t.Fatal("the ack flag alone opened the retire writer pool")
+		t.Fatal("the ack DSN alone opened the retire writer pool")
 	}
 
+	env := laneEnv(map[string]string{ackWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "ack_role", 1)})
 	both := api.NewServer("key")
 	rtBoth := passingRuntime(t, both, env)
-	hBoth := laneHandler(t, both, rtBoth, withFlag(ackWithFlag(env, "true"), "true"))
+	hBoth := laneHandler(t, both, rtBoth, env)
 	for _, tc := range []struct{ path, body string }{{ackPath, `{not json`}, {retirePath, `{not json`}} {
 		if rec := ackServe(hBoth, tc.path, tc.body); rec.Code != http.StatusBadRequest {
 			t.Fatalf("both ON %s = %d %q, want core's local 400", tc.path, rec.Code, rec.Body.String())

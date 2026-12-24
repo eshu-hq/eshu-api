@@ -37,25 +37,29 @@ func TestContentSearchFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming(t *tes
 
 	legs := []struct {
 		name        string
-		flag, path  string
+		path        string
 		core        http.HandlerFunc
 		status      int
 		libraryHits int
 	}{
-		{"files search", ContentFilesSearchComputeEnvVar, contentFilesSearchPath, served, http.StatusOK, 1},
-		{"entities search", ContentEntitiesSearchComputeEnvVar, contentEntitiesSearchPath, served, http.StatusOK, 1},
-		{"files search subtree", ContentFilesSearchComputeEnvVar, contentFilesSearchPath + "/x", notFound, http.StatusNotFound, 0},
-		{"entities search subtree", ContentEntitiesSearchComputeEnvVar, contentEntitiesSearchPath + "/x", notFound, http.StatusNotFound, 0},
+		{"files search", contentFilesSearchPath, served, http.StatusOK, 1},
+		{"entities search", contentEntitiesSearchPath, served, http.StatusOK, 1},
+		{"files search subtree", contentFilesSearchPath + "/x", notFound, http.StatusNotFound, 0},
+		{"entities search subtree", contentEntitiesSearchPath + "/x", notFound, http.StatusNotFound, 0},
 	}
 	for _, leg := range legs {
 		t.Run(leg.name, func(t *testing.T) {
 			t.Parallel()
 
-			off, offCore, offLibrary := contentWireLeg(t, nil, leg.path, leg.core, sameAnswer)
-			on, onCore, onLibrary := contentWireLeg(t, map[string]string{leg.flag: "true"}, leg.path, leg.core, sameAnswer)
+			off, offCore, offLibrary := contentWireLeg(t, false, leg.path, leg.core, sameAnswer)
+			on, onCore, onLibrary := contentWireLeg(t, true, leg.path, leg.core, sameAnswer)
 
-			if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
-				t.Fatalf("flag off: core %d, library %d, status %d, want 0/0/503", offCore, offLibrary, off.status)
+			wantOffStatus := http.StatusServiceUnavailable
+			if leg.status == http.StatusNotFound {
+				wantOffStatus = http.StatusNotFound
+			}
+			if offCore != 0 || offLibrary != 0 || off.status != wantOffStatus {
+				t.Fatalf("unconfigured: core %d, library %d, status %d, want 0/0/%d", offCore, offLibrary, off.status, wantOffStatus)
 			}
 			if len(off.transferEncoding) != 0 || off.contentLength != int64(len(off.body)) {
 				t.Errorf("flag off framing: TransferEncoding %q, ContentLength %d, want none and %d", off.transferEncoding, off.contentLength, len(off.body))

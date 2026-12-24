@@ -50,13 +50,9 @@ import "net/http"
 // collector_instances on an empty page).
 const packageRegistryVersionsPath = "/api/v0/package-registry/versions"
 
-// servePackageRegistryVersionsRouted is the #254 flag switch.
+// servePackageRegistryVersionsRouted routes #254 directly to local compute.
 func (s *Server) servePackageRegistryVersionsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.packageRegistry.compute {
-		s.servePackageRegistryVersionsLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
+	s.servePackageRegistryVersionsLocal(w, r)
 }
 
 // servePackageRegistryVersionsLocal terminates one shared-key versions

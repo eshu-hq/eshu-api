@@ -55,10 +55,13 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	t.Cleanup(func() { _ = neo4jLn.Close() })
 
 	semanticClearWaveAndFindingsEnv(t)
-	t.Setenv(api.SemanticCodeHintsComputeEnvVar, "1")
-	t.Setenv(api.SemanticDocumentationObservationsComputeEnvVar, "1")
 	t.Setenv(findingsread.DSNEnv, roleDSN)
+	t.Setenv(findingsread.MaxConnsEnv, "4")
+	t.Setenv(graphBackendEnvVar, "neo4j")
 	t.Setenv(graphread.EnvURI, "bolt://"+neo4jLn.Addr().String())
+	t.Setenv(graphread.EnvUsername, "neo4j")
+	t.Setenv(graphread.EnvPassword, "test")
+	t.Setenv(graphread.EnvDatabase, "neo4j")
 
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
@@ -73,6 +76,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	coreMux := documentationLiveCoreMux(t, db, "UTC")
 
 	t.Run("differential parity plain and envelope zero core and zero neo4j", func(t *testing.T) {
+		beforeNeo4j := neo4jAccepts.Load()
 		targets := []struct {
 			path     string
 			code     int
@@ -159,13 +163,13 @@ func TestSemanticEvidenceLive(t *testing.T) {
 				}
 			}
 		}
-		if neo4jAccepts.Load() != 0 {
-			t.Fatalf("neo4j socket accepts = %d, want 0", neo4jAccepts.Load())
+		if delta := neo4jAccepts.Load() - beforeNeo4j; delta != 0 {
+			t.Fatalf("neo4j socket accepts during semantic reads = %d, want 0", delta)
 		}
 	})
 
 	t.Run("shared findings plus semantic reuses one reader pool", func(t *testing.T) {
-		t.Setenv(api.DocumentationComputeEnvVar, "1")
+		t.Setenv(findingsread.MaxConnsEnv, "4")
 		b2, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 		if err != nil {
 			t.Fatalf("build() with documentation + semantic ON = %v", err)
@@ -250,14 +254,14 @@ func TestSemanticEvidenceLive(t *testing.T) {
 		defer relayCore.Close()
 
 		semanticClearWaveAndFindingsEnv(t)
-		t.Setenv(findingsread.DSNEnv, roleDSN)
+		t.Setenv(graphread.EnvURI, "")
 		offBoot, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 		if err != nil {
-			t.Fatalf("build() with flags OFF = %v", err)
+			t.Fatalf("build() with absent DSN = %v", err)
 		}
 		t.Cleanup(func() { closePools(offBoot.closers(), poolCloseTimeout, nil) })
 		if offBoot.findingsReader != nil && offBoot.findingsReader.built {
-			t.Fatal("flag-OFF build must not open findingsReader")
+			t.Fatal("absent-DSN build must not open findingsReader")
 		}
 
 		_ = coreMux

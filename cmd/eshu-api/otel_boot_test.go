@@ -25,7 +25,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
-// Issue #513: with ESHU_API_AUTH_COMPUTE on, the boot builds the OTEL
+// Issue #513: with auth compute lane on, the boot builds the OTEL
 // providers, hands their Instruments to the library wiring, appends
 // their registry to GET /metrics, and shuts them down first on drain.
 // Flag off, none of it exists.
@@ -49,21 +49,15 @@ func restoreOtelGlobal(t *testing.T) {
 	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 }
 
-// bootFlag clears the pool DSNs and sets the compute flag for one build.
-func bootFlag(t *testing.T, on bool) {
+// bootFlag clears the pool DSNs for one build.
+func bootFlag(t *testing.T, _ bool) {
 	t.Helper()
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv(otelsdk.EndpointEnv, "")
 	t.Setenv(otelsdk.TracesEndpointEnv, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	flag := ""
-	if on {
-		flag = "1"
-	}
-	t.Setenv(api.AuthComputeEnvVar, flag)
 }
 
 func getMetrics(t *testing.T, h http.Handler) string {
@@ -88,9 +82,9 @@ func typeNames(body string) map[string]bool {
 	return names
 }
 
-// TestBootFlagOffMetricsGolden pins the dark boot: the served /metrics
-// bytes equal the base-commit golden, the drain closes the pools alone,
-// and the otel global is untouched.
+// TestBootFlagOffMetricsGolden pins the zero-DSN boot: the hand-rolled
+// /metrics prefix equals the base golden, no DB/graph pool opens, and
+// without an OTLP endpoint the otel global tracer is untouched.
 func TestBootFlagOffMetricsGolden(t *testing.T) {
 	bootFlag(t, false)
 	want, err := os.ReadFile(metricsGolden)
@@ -103,14 +97,15 @@ func TestBootFlagOffMetricsGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}
-	if got := getMetrics(t, b.handler); got != string(want) {
-		t.Fatalf("flag-off GET /metrics = %q, want the golden", got)
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, srv.log) })
+	if got := getMetrics(t, b.handler); !strings.HasPrefix(got, string(want)) {
+		t.Fatalf("zero-DSN GET /metrics does not start with the golden:\n%s", got)
 	}
-	if b.libraryAuth != nil || len(b.closers()) != len(b.pools) {
-		t.Fatalf("flag-off closers %d, pools %d, library %v; want closers == pools", len(b.closers()), len(b.pools), b.libraryAuth)
+	if len(b.pools) != 0 {
+		t.Fatalf("zero-DSN pools = %d, want 0", len(b.pools))
 	}
 	if otel.GetTracerProvider() != prev {
-		t.Fatal("flag-off boot replaced the otel global tracer provider")
+		t.Fatal("no-endpoint boot replaced the otel global tracer provider")
 	}
 }
 
@@ -229,7 +224,6 @@ func TestBuildLibraryAuthRefusalShutsDownTelemetry(t *testing.T) {
 	}
 	t.Cleanup(func() { telemetryBuilder = orig })
 	_, _, err := applyLibraryAuth(t, bootEnv(map[string]string{
-		api.AuthComputeEnvVar:      "1",
 		otelsdk.EndpointEnv:        "http://127.0.0.1:1",
 		"ESHU_AUTH_SECRET_ENC_KEY": "not-base64!",
 	}))
@@ -255,7 +249,6 @@ func TestBuildLibraryAuthRefusalShutsDownTelemetry(t *testing.T) {
 func TestBuildLibraryAuthInstallsTracerGlobal(t *testing.T) {
 	restoreOtelGlobal(t)
 	lib, logs, err := applyLibraryAuth(t, bootEnv(map[string]string{
-		api.AuthComputeEnvVar:      "1",
 		otelsdk.EndpointEnv:        "http://127.0.0.1:1",
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
 	}))
@@ -302,13 +295,12 @@ func TestInstallGlobalsWithoutTracer(t *testing.T) {
 func TestApplyAuthComputeRefusesTraceProtocol(t *testing.T) {
 	restoreOtelGlobal(t)
 	_, _, err := applyLibraryAuth(t, bootEnv(map[string]string{
-		api.AuthComputeEnvVar:      "1",
 		otelsdk.EndpointEnv:        "http://collector:4318",
 		otelsdk.ProtocolEnv:        "http/protobuf",
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
 	}))
-	if err == nil || !strings.Contains(err.Error(), api.AuthComputeEnvVar) || !strings.Contains(err.Error(), otelsdk.ProtocolEnv) {
-		t.Fatalf("applyAuthCompute() = %v, want a refusal naming %s and %s", err, api.AuthComputeEnvVar, otelsdk.ProtocolEnv)
+	if err == nil || !strings.Contains(err.Error(), otelsdk.ProtocolEnv) {
+		t.Fatalf("applyAuthCompute() = %v, want a refusal naming %s", err, otelsdk.ProtocolEnv)
 	}
 }
 

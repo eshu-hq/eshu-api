@@ -71,7 +71,7 @@ func TestCodeSecretsWaveTerminalSelector(t *testing.T) {
 	for _, entry := range codeSecretsWave {
 		rec := httptest.NewRecorder()
 		before := core.hits
-		srv.serveCodeSecretsRouted(rec, codeSecretsRequest(entry.Path, codeSecretsCanonicalBody, ""))
+		srv.serveCodeSecretsLocal(rec, codeSecretsRequest(entry.Path, codeSecretsCanonicalBody, ""))
 		local := core.hits == before
 		if entry.Path == codeSecretsPath {
 			found = true
@@ -176,7 +176,7 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 	if got := snap.dispatches["code_secrets"][viaNative][outcomeLocalOK]; got != 1 {
 		t.Errorf("code_secrets native local_ok = %d, want 1", got)
 	}
-	if got := snap.dispatches["code_secrets"][viaNative][outcomeCoreOK]; got != 0 {
+	if got := snap.dispatches["code_secrets"][viaNative]["core_ok"]; got != 0 {
 		t.Errorf("code_secrets native core_ok = %d, want 0", got)
 	}
 }
@@ -188,7 +188,7 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 func TestCodeSecretsForeignCredentialWithoutUnifiedAuthAnswers401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithCodeSecretsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil))
 	production := srv.Handler(DefaultV0Sunset)
 	req := httptest.NewRequest(http.MethodPost, codeSecretsPath, strings.NewReader(codeSecretsCanonicalBody))
 	req.Header.Set("Authorization", "Bearer scoped-token-123")

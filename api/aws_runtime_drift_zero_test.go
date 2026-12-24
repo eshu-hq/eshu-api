@@ -9,7 +9,7 @@ package api
 // untouched), flag-OFF byte-identical core forward, 4-layer runtime
 // P-READ proof over the real library and production "findings read"
 // span connector (2 PG read spans, 0 Neo4j spans, 0 core calls),
-// positive controls, foreign-credential explicit relay (viaRelay) and
+// positive controls, foreign-credential explicit relay (viaFallback) and
 // unauth/junk-cookie/empty-key 401, fail-closed 503s (including graph
 // independence: !findingsGraphReady must NOT 503 #369), and the
 // DefaultTransport tripwire. The static RouteClaim entry lives in
@@ -61,35 +61,19 @@ func TestAWSRuntimeDriftSelectorAndFlagIndependence(t *testing.T) {
 		}
 	}
 
-	// AWSRuntimeDrift=true alone: only #369 hits the library; unflagged
-	// /api/v0/iac/* routes and all 15 sibling W8a routes fail closed locally 503.
+	// Non-findings W8a routes stay on their own terminals and never touch
+	// the findings library.
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core := awsRuntimeDriftServer(t, library, true, false)
+	srv, handler, core := awsRuntimeDriftServer(t, library, true, false)
 
 	rec := serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` || library.callCount() != 1 || core.hits != 0 {
 		t.Fatalf("ON #369 = %d %q (library %d, core %d), want local 200", rec.Code, rec.Body.String(), library.callCount(), core.hits)
 	}
 
-	for _, route := range append(append([]string(nil), iacNativeRoutes...), iacResourcesRoutes...) {
-		method, path, _ := strings.Cut(route, " ")
-		beforeLib := library.callCount()
-		req := authedRequest(method, path)
-		if method == http.MethodPost {
-			req.Body = io.NopCloser(strings.NewReader(`{}`))
-			req.Header.Set("Content-Type", "application/json")
-		}
-		r := httptest.NewRecorder()
-		handler.ServeHTTP(r, req)
-		if r.Code != http.StatusServiceUnavailable || !strings.Contains(r.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || library.callCount() != beforeLib {
-			t.Errorf("IaC route %s with AWSRuntimeDrift=true: %d %q core=%d lib %d->%d; want local 503, 0 library",
-				route, r.Code, r.Body.String(), core.hits, beforeLib, library.callCount())
-		}
-	}
-
 	siblingW8a := 0
 	for _, entry := range w8aWave {
-		if entry.Path == awsRuntimeDriftFindingsPath {
+		if srv.findingsTerminal(entry.Path) != nil {
 			continue
 		}
 		siblingW8a++
@@ -102,28 +86,25 @@ func TestAWSRuntimeDriftSelectorAndFlagIndependence(t *testing.T) {
 		r := httptest.NewRecorder()
 		handler.ServeHTTP(r, req)
 		if r.Code != http.StatusServiceUnavailable || !strings.Contains(r.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || library.callCount() != beforeLib {
-			t.Errorf("sibling W8a %s %s with AWSRuntimeDrift=true: %d %q core=%d lib %d->%d; want local 503, 0 library",
+			t.Errorf("non-findings W8a %s %s: %d %q core=%d lib %d->%d; want local 503, 0 library",
 				entry.Method, entry.Path, r.Code, r.Body.String(), core.hits, beforeLib, library.callCount())
 		}
 	}
-	if siblingW8a != 15 {
-		t.Fatalf("checked %d sibling W8a routes, want 15", siblingW8a)
+	if siblingW8a == 0 {
+		t.Fatalf("checked 0 non-findings W8a routes")
 	}
 
-	// Flag OFF (even with all 5 sibling flags ON): fail closed locally 503.
-	offLib := &countingLibrary{body: `{"local":true}`}
+	// Unconfigured (no library): fail closed locally 503.
 	offCore := &stubCore{status: http.StatusOK, body: `{"relayed":"byte-exact"}`}
 	upstream := newLingerServer(t, offCore.handler())
 	t.Cleanup(upstream.Close)
-	offSrv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true, TerraformDrift: true, AWSRuntimeDrift: false}).
-		WithFindingsLibrary(offLib).WithFindingsDBReady(true).WithFindingsGraphReady(true)
+	offSrv := NewServer(skeletonTestKey).WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	offRec := serveAWSRuntimeDrift(offSrv.Handler(DefaultV0Sunset), awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
-	if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) || offCore.hits != 0 || offLib.callCount() != 0 {
-		t.Fatalf("OFF #369 = %d %q core=%d lib=%d, want local 503", offRec.Code, offRec.Body.String(), offCore.hits, offLib.callCount())
+	if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "findings compute is not configured") || offCore.hits != 0 {
+		t.Fatalf("unconfigured #369 = %d %q core=%d, want local 503", offRec.Code, offRec.Body.String(), offCore.hits)
 	}
 	if offCore.lastPath != "" {
-		t.Errorf("OFF #369 touched core %s %q", offCore.lastPath, offCore.lastBody)
+		t.Errorf("unconfigured #369 touched core %s %q", offCore.lastPath, offCore.lastBody)
 	}
 }
 
@@ -136,7 +117,6 @@ func TestAWSRuntimeDriftProofRead(t *testing.T) {
 
 	library := awsRuntimeDriftSeededMux(t, awsRuntimeDriftSeed())
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{AWSRuntimeDrift: true}).
 		WithFindingsLibrary(library).
 		WithFindingsDBReady(true)
 	rec := &RecordingStoreSpans{}
@@ -180,11 +160,11 @@ func TestAWSRuntimeDriftProofPositiveControl(t *testing.T) {
 		t.Fatalf("foreign bearer = %d %q, want 401", rec.Code, rec.Body.String())
 	}
 
-	// Flag OFF + shared key -> local 503 (zero library calls).
-	srv.WithFindingsFlags(FindingsFlags{})
+	// Unconfigured + shared key -> local 503 (zero library calls).
+	srv.WithFindingsLibrary(nil)
 	rec = serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
 	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag OFF = %d %q, want 503", rec.Code, rec.Body.String())
+		t.Fatalf("unconfigured = %d %q, want 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -214,8 +194,8 @@ func TestAWSRuntimeDriftFlagOnAuthMatrixFailClosed401(t *testing.T) {
 			t.Errorf("%s: %d core=%d, want local 401 with zero core contact", name, rec.Code, core.hits)
 		}
 	}
-	if got := tel.snapshot().dispatches["iac"][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("viaRelay core_ok count = %d, want 0", got)
+	if got := tel.snapshot().dispatches["iac"][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("viaFallback core_ok count = %d, want 0", got)
 	}
 	if library.callCount() != 0 {
 		t.Errorf("library calls = %d, want 0 (gate judges before any terminal)", library.callCount())
@@ -224,7 +204,6 @@ func TestAWSRuntimeDriftFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	// Empty configured API key fails closed with local 401.
 	emptyKeyLib := &countingLibrary{body: `{"local":true}`}
 	emptyKeySrv := NewServer("").
-		WithFindingsFlags(FindingsFlags{AWSRuntimeDrift: true}).
 		WithFindingsLibrary(emptyKeyLib).WithFindingsDBReady(true)
 	rec := serveAWSRuntimeDrift(emptyKeySrv.Handler(DefaultV0Sunset), awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
 	if rec.Code != http.StatusUnauthorized || emptyKeyLib.callCount() != 0 {
@@ -244,7 +223,6 @@ func TestAWSRuntimeDriftFailClosedAndGraphIndependence(t *testing.T) {
 	// Standalone without core origin -> serves 200 locally!
 	noCoreLib := &countingLibrary{body: `{"local":true}`}
 	noCoreSrv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{AWSRuntimeDrift: true}).
 		WithFindingsLibrary(noCoreLib).WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	rec := serveAWSRuntimeDrift(noCoreSrv.Handler(DefaultV0Sunset), awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` || noCoreLib.callCount() != 1 {

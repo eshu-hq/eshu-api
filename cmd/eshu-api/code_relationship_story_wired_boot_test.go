@@ -51,7 +51,7 @@ func TestApplyCodeRelationshipStoryComputeWiresHandler(t *testing.T) {
 	srv := api.NewServer("key")
 	stores := &codeStores{graph: openLazyCodeGraphForBoot(t), contentDB: unopenedContentDB()}
 	src := &relationshipStoryCountingSource{handler: http.NewServeMux(), stores: stores}
-	if err := applyCodeRelationshipStoryCompute(srv, bootEnv(map[string]string{api.CodeRelationshipStoryComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeRelationshipStoryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if src.calls.Load() != 1 {
@@ -87,7 +87,7 @@ func TestApplyCodeRelationshipStoryComputeNilLogBoots(t *testing.T) {
 
 	srv := api.NewServer("key")
 	src := &relationshipStoryCountingSource{missing: []string{"code stores graph (verify)"}}
-	if err := applyCodeRelationshipStoryCompute(srv, bootEnv(map[string]string{api.CodeRelationshipStoryComputeEnvVar: "1"}), src.source, nil); err != nil {
+	if err := applyCodeRelationshipStoryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatalf("ON nil log = %v, want a boot", err)
 	}
 	if src.calls.Load() != 1 {

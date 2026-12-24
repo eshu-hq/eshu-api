@@ -25,40 +25,30 @@ const (
 	g2PureQueryProfile = coreserve.QueryProfile("production")
 )
 
-// applyG2PureCompute reads ESHU_API_SURFACE_INVENTORY_COMPUTE and
-// ESHU_API_VISUALIZATIONS_COMPUTE once at boot and wires the storeless
-// local compute lanes (#312, #445) without boot-level OTEL providers.
-// Production boot calls applyG2PureComputeWith to reuse or initialize
-// otelsdk telemetry.
+// applyG2PureCompute wires the storeless G2 local compute lanes
+// (#312, #445) without boot-level OTEL providers. Production boot calls
+// applyG2PureComputeWith to reuse or initialize otelsdk telemetry.
 func applyG2PureCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
 	return applyG2PureComputeWith(nil, srv, getenv, apiKey, log)
 }
 
 // applyG2PureComputeWith wires the storeless G2 local compute lanes
-// (#312, #445) with zero poolbudget entry and, when b is non-nil and
-// either lane is enabled with a non-empty shared key, reuses or builds
-// the boot's otelsdk telemetry:
+// (#312, #445) with zero poolbudget entry and, when b is non-nil and a
+// shared key or unified auth is configured, reuses or builds the boot's
+// otelsdk telemetry:
 //
-//   - Both OFF (default): reads only the two flags and builds nothing.
-//   - Either ON with trimmed ESHU_QUERY_PROFILE neither "" nor "production":
+//   - Trimmed ESHU_QUERY_PROFILE neither "" nor "production":
 //     refuses boot before touching OTEL or building the mux.
-//   - Either ON with empty apiKey: logs one ERROR naming missing
+//   - Empty apiKey (without unified auth): logs one ERROR naming missing
 //     "enforcement source (shared key)" and leaves both library slots nil
 //     without building OTEL providers (g2ReadGate answers 401 externally).
-//   - Either ON with apiKey: acquires telemetry (reusing an earlier
+//   - Configured enforcement: acquires telemetry (reusing an earlier
 //     active lane or building owned otelsdk providers registered on b),
 //     builds ONE coreserve.NewCoreServeMux with DB: nil, Graph: nil,
-//     and attaches it to each enabled lane.
+//     and attaches it to both storeless lanes.
 func applyG2PureComputeWith(b *boot, srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
-	}
-	surfaceOn := api.SurfaceInventoryComputeEnabled(getenv)
-	vizOn := api.VisualizationsComputeEnabled(getenv)
-	srv.WithSurfaceInventoryCompute(surfaceOn)
-	srv.WithVisualizationsCompute(vizOn)
-	if !surfaceOn && !vizOn {
-		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -67,7 +57,7 @@ func applyG2PureComputeWith(b *boot, srv *api.Server, getenv func(string) string
 		return fmt.Errorf("eshu-api: g2 storeless compute: %s=%q in eshu-api's environment; the local lane answers as the production profile only (unset it or set production)", g2PureQueryProfileEnv, profile)
 	}
 	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
-		log.Error("g2 storeless compute is on but there is no shared key; both library slots remain nil",
+		log.Error("g2 storeless compute has no shared key; both library slots remain nil",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
@@ -98,15 +88,11 @@ func applyG2PureComputeWith(b *boot, srv *api.Server, getenv func(string) string
 			srv.WithLibraryTracerProvider(tp)
 		}
 	}
-	if surfaceOn {
-		srv.WithSurfaceInventoryLibrary(mux)
-	}
-	if vizOn {
-		srv.WithVisualizationsLibrary(mux)
-	}
+	srv.WithSurfaceInventoryLibrary(mux)
+	srv.WithVisualizationsLibrary(mux)
 	attrs := []any{
-		"surface_inventory", surfaceOn,
-		"visualizations", vizOn,
+		"surface_inventory", true,
+		"visualizations", true,
 	}
 	if tel != nil {
 		attrs = append(attrs, "trace_export", tel.traceExport())

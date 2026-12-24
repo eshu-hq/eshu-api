@@ -344,8 +344,22 @@ func codeStoresHandler(source codeStoresSource) (http.Handler, *codeStores, []st
 //     env, or a primary-line overflow: the boot refuses.
 //   - Any ON with stores: the shared mux attaches and the wired
 //     line logs once.
+//
+// codeStoresGraphURIEnv names the Neo4j URI env var for code stores.
+const codeStoresGraphURIEnv = "ESHU_NEO4J_URI"
+
+// codeStoresEnvPresent reports whether either the code-content Postgres
+// DSN or a Neo4j URI is set in getenv. When neither is set, all
+// code-stores lanes skip configuration so stray *_MAX_CONNS env vars do
+// not refuse boot.
+func codeStoresEnvPresent(getenv func(string) string) bool {
+	return envPresent(getenv, codecontentread.DSNEnv, codeStoresGraphURIEnv, "NEO4J_URI")
+}
+
+// applyCodeStoresCompute wires the shared code-stores runtime when
+// either the code-content DSN or Neo4j URI is configured.
 func applyCodeStoresCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	if !api.AnyCodeStoresComputeEnabled(getenv) {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -359,11 +373,12 @@ func applyCodeStoresCompute(srv *api.Server, getenv func(string) string, source 
 		srv.WithCodeStoresHandler(handler)
 	}
 	if len(missing) != 0 {
-		log.Error("code stores compute is on but the lane is unconfigured",
+		log.Error("code stores compute lane is unconfigured",
+			"lane", "code_stores",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
-	log.Info("code stores compute wired")
+	log.Info("code stores compute wired", "lane", "code_stores")
 	return nil
 }
 

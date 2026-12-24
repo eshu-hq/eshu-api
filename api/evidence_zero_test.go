@@ -211,7 +211,7 @@ func TestEvidenceAuthMatrixAndFailClosed(t *testing.T) {
 	// 3. Unready lanes fail closed local 503 (no Retry-After) with zero core/local hits.
 	unreadySrv := NewServer(skeletonTestKey)
 	for _, tc := range evidenceZeroCases {
-		unreadySrv.WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, local).WithWaveComputeReady(tc.lane, false)
+		unreadySrv.WithWaveComputeHandler(tc.lane, local).WithWaveComputeReady(tc.lane, false)
 	}
 	unreadyH := unreadySrv.Handler(DefaultV0Sunset)
 	for _, tc := range evidenceZeroCases {
@@ -237,7 +237,7 @@ func TestEvidenceBudgetExpiryAnswersRetryable503(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	for _, tc := range evidenceZeroCases {
-		srv.WithWaveCompute(tc.lane, true).
+		srv.
 			WithWaveComputeHandler(tc.lane, slow).
 			WithWaveComputeReady(tc.lane, true).
 			WithWaveComputeRequestBudget(tc.lane, 15*time.Millisecond)

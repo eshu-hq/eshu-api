@@ -10,7 +10,7 @@ import (
 // Status PR4 governance leaf (epic #69): #286
 // GET /api/v0/status/governance flips onto the PR0 status seam
 // (api/status_compute.go) behind the same
-// ESHU_API_STATUS_COMPUTE flag — the first status leaf on the
+// status compute lane flag — the first status leaf on the
 // W8a wave. Its terminal is picked per wave entry by
 // w8aWaveTerminal (api/status_compute.go), behind the untouched
 // W8a wave gate (w8aReadGate); the other two W8a status routes
@@ -46,19 +46,6 @@ import (
 // statusGovernancePath is the #286 route path the W8a wave
 // carries.
 const statusGovernancePath = "/api/v0/status/governance"
-
-// serveStatusGovernanceRouted is the flag switch for the
-// governance spelling: OFF serves serveW8aTerminated (the terminated
-// local 503); ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its terminated reader.
-func (s *Server) serveStatusGovernanceRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusGovernanceLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
 
 // serveStatusGovernanceLocal terminates one shared-key
 // governance GET locally with zero core contact.

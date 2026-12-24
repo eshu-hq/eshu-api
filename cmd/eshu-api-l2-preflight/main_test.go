@@ -48,7 +48,6 @@ func passingRender(t *testing.T) []byte {
 	return render(t,
 		deployment("sentcorez9", "core"),
 		deployment("sentdestz9", "api",
-			envVar("ESHU_API_AUTH_COMPUTE", "1"),
 			envVar("ESHU_API_AUTH_READ_DSN", "postgres://senthostz9/r"),
 			envVar("ESHU_API_AUTH_SESSION_DSN", "postgres://senthostz9/s"),
 			envVar("ESHU_API_AUTH_AUDIT_DSN", "postgres://senthostz9/a"),

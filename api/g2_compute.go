@@ -5,74 +5,27 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
 )
 
-const (
-	// SurfaceInventoryComputeEnvVar enables the storeless local compute
-	// lane for GET /api/v0/surface-inventory (#312). Default is off.
-	SurfaceInventoryComputeEnvVar = "ESHU_API_SURFACE_INVENTORY_COMPUTE"
-
-	// VisualizationsComputeEnvVar enables the storeless local compute
-	// lane for POST /api/v0/visualizations/derive (#445). Default is off.
-	VisualizationsComputeEnvVar = "ESHU_API_VISUALIZATIONS_COMPUTE"
-)
-
-// SurfaceInventoryComputeEnabled reports whether ESHU_API_SURFACE_INVENTORY_COMPUTE
-// is enabled ("1" or "true", trimmed, case-insensitive). Default is off.
-func SurfaceInventoryComputeEnabled(getenv func(string) string) bool {
-	return g2ComputeFlagEnabled(getenv, SurfaceInventoryComputeEnvVar)
-}
-
-// VisualizationsComputeEnabled reports whether ESHU_API_VISUALIZATIONS_COMPUTE
-// is enabled ("1" or "true", trimmed, case-insensitive). Default is off.
-func VisualizationsComputeEnabled(getenv func(string) string) bool {
-	return g2ComputeFlagEnabled(getenv, VisualizationsComputeEnvVar)
-}
-
-func g2ComputeFlagEnabled(getenv func(string) string, envVar string) bool {
-	if getenv == nil {
-		return false
-	}
-	val := strings.TrimSpace(strings.ToLower(getenv(envVar)))
-	return val == "1" || val == "true"
-}
-
 type g2PureComputeHost struct {
-	surfaceInventory        bool
 	surfaceInventoryLibrary http.Handler
-	visualizations          bool
 	visualizationsLibrary   http.Handler
 	tracerProvider          trace.TracerProvider
 	budget                  time.Duration
 }
 
-// WithSurfaceInventoryCompute toggles the local storeless lane for
-// GET /api/v0/surface-inventory (#312).
-func (s *Server) WithSurfaceInventoryCompute(on bool) *Server {
-	s.g2Compute.surfaceInventory = on
-	return s
-}
-
 // WithSurfaceInventoryLibrary supplies the storeless compute handler
-// for GET /api/v0/surface-inventory when the feature flag is enabled.
+// for GET /api/v0/surface-inventory.
 func (s *Server) WithSurfaceInventoryLibrary(h http.Handler) *Server {
 	s.g2Compute.surfaceInventoryLibrary = h
 	return s
 }
 
-// WithVisualizationsCompute toggles the local storeless lane for
-// POST /api/v0/visualizations/derive (#445).
-func (s *Server) WithVisualizationsCompute(on bool) *Server {
-	s.g2Compute.visualizations = on
-	return s
-}
-
 // WithVisualizationsLibrary supplies the storeless compute handler
-// for POST /api/v0/visualizations/derive when the feature flag is enabled.
+// for POST /api/v0/visualizations/derive.
 func (s *Server) WithVisualizationsLibrary(h http.Handler) *Server {
 	s.g2Compute.visualizationsLibrary = h
 	return s
@@ -90,34 +43,17 @@ func (s *Server) withG2LibraryBudget(d time.Duration) *Server {
 	return s
 }
 
-// g2PureWaveTerminal returns the routed handler for storeless G2 pure-compute
-// legs (#312, #445) while keeping flag-off paths byte-identical to
-// g2TerminatedHandler, and returns nil for every other G2 row.
+// g2PureWaveTerminal returns the local handler for storeless G2 pure-compute
+// legs (#312, #445), and returns nil for every other G2 row.
 func (s *Server) g2PureWaveTerminal(entry g2Route) http.HandlerFunc {
 	switch entry.Path {
 	case g2SurfaceInventoryPath:
-		return s.serveSurfaceInventoryRouted
+		return s.serveSurfaceInventoryLocal
 	case g2VisualizationsDerivePath:
-		return s.serveVisualizationsDeriveRouted
+		return s.serveVisualizationsDeriveLocal
 	default:
 		return nil
 	}
-}
-
-func (s *Server) serveSurfaceInventoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.g2Compute.surfaceInventory {
-		s.serveSurfaceInventoryLocal(w, r)
-		return
-	}
-	s.serveG2TerminatedAs(w, r, true)
-}
-
-func (s *Server) serveVisualizationsDeriveRouted(w http.ResponseWriter, r *http.Request) {
-	if s.g2Compute.visualizations {
-		s.serveVisualizationsDeriveLocal(w, r)
-		return
-	}
-	s.serveG2TerminatedAs(w, r, true)
 }
 
 func (s *Server) serveSurfaceInventoryLocal(w http.ResponseWriter, r *http.Request) {

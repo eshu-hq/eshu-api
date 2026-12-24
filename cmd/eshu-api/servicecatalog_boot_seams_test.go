@@ -212,7 +212,7 @@ func TestServiceCatalogBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T
 		srv := api.NewServer("k")
 		err := applyServiceCatalogCompute(
 			srv,
-			envMap(map[string]string{api.ServiceCatalogComputeEnvVar: "1"}),
+			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
 				t.Fatal("source must not run on chain error")
@@ -229,7 +229,7 @@ func TestServiceCatalogBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T
 		log, logs := jsonBootLog()
 		err = applyServiceCatalogCompute(
 			api.NewServer("k"),
-			envMap(map[string]string{api.ServiceCatalogComputeEnvVar: "1"}),
+			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
 				t.Fatal("source must not run when scoped chain is unenforced")
@@ -242,13 +242,13 @@ func TestServiceCatalogBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T
 		if err != nil {
 			t.Fatalf("unenforced chain err = %v, want nil", err)
 		}
-		if !strings.Contains(logs.String(), "without auth enforcement") {
+		if !strings.Contains(logs.String(), "no auth enforcement") {
 			t.Fatalf("logs = %s, want auth enforcement error log", logs.String())
 		}
 
 		err = applyServiceCatalogCompute(
 			api.NewServer("k"),
-			envMap(map[string]string{api.ServiceCatalogComputeEnvVar: "1"}),
+			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
 				return &serviceCatalogReader{DB: newStubSQLDB(t, 2)}, nil, nil
@@ -265,10 +265,10 @@ func TestServiceCatalogBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T
 	t.Run("buildServiceCatalogMuxForFlag refuses nil db and nil scoped chain", func(t *testing.T) {
 		t.Parallel()
 		scoped := &coreserve.ScopedTokenAuth{EnforcementConfigured: true}
-		if _, err := buildServiceCatalogMuxForFlag(scoped, envMap(nil), "k", nil, nil, nil, api.ServiceCatalogComputeEnvVar); err == nil || !strings.Contains(err.Error(), "reader pool is nil") {
+		if _, err := buildServiceCatalogMuxForFlag(scoped, envMap(nil), "k", nil, nil, nil, "service-catalog"); err == nil || !strings.Contains(err.Error(), "reader pool is nil") {
 			t.Fatalf("nil db err = %v, want reader pool is nil", err)
 		}
-		if _, err := buildServiceCatalogMuxForFlag(nil, envMap(nil), "k", newStubSQLDB(t, 2), nil, nil, api.ServiceCatalogComputeEnvVar); err == nil || !strings.Contains(err.Error(), "scoped-token chain is nil") {
+		if _, err := buildServiceCatalogMuxForFlag(nil, envMap(nil), "k", newStubSQLDB(t, 2), nil, nil, "service-catalog"); err == nil || !strings.Contains(err.Error(), "scoped-token chain is nil") {
 			t.Fatalf("nil scoped err = %v, want scoped-token chain is nil", err)
 		}
 	})

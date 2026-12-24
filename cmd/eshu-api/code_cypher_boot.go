@@ -31,9 +31,7 @@ var errCodeCypherGraphUnopened = errors.New("eshu-api: code-cypher compute needs
 // unconfigured lane when a piece is missing; invalid stores
 // configuration refuses the boot.
 func applyCodeCypherCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeCypherComputeEnabled(getenv)
-	srv.WithCodeCypherCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -41,28 +39,28 @@ func applyCodeCypherCompute(srv *api.Server, getenv func(string) string, source 
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-cypher compute (%s): %w", api.CodeCypherComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-cypher compute: %w", err)
 	}
 	if len(missing) != 0 || stores == nil || stores.graph == nil {
 		if len(missing) == 0 {
 			missing = []string{"code stores graph (unopened)"}
 		}
-		log.Error("code-cypher compute is on but the lane is unconfigured",
-			"flag", api.CodeCypherComputeEnvVar,
+		log.Error("code-cypher compute lane is unconfigured",
+			"lane", "code_cypher",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	query := stores.graph.Reader()
 	if query == nil {
-		return fmt.Errorf("eshu-api: code-cypher compute (%s): %w", api.CodeCypherComputeEnvVar, errCodeCypherGraphUnopened)
+		return fmt.Errorf("eshu-api: code-cypher compute: %w", errCodeCypherGraphUnopened)
 	}
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeCypher(mux, coreserve.CodeCypherDeps{Neo4j: query}); err != nil {
-		return fmt.Errorf("eshu-api: code-cypher compute (%s): %w", api.CodeCypherComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-cypher compute: %w", err)
 	}
 	srv.WithCodeCypherHandler(mux)
 	log.Info("code-cypher compute lane wired",
-		"flag", api.CodeCypherComputeEnvVar,
+		"lane", "code_cypher",
 		"request_budget_ms", api.CodeCypherRequestBudget.Milliseconds())
 	return nil
 }

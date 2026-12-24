@@ -35,10 +35,12 @@ func TestRuntimeDeclarationsInitRegistersWaveLaneWirer(t *testing.T) {
 	}
 }
 
-func TestRuntimeDeclarationsBootOffTouchesNoGraph(t *testing.T) {
+func TestRuntimeDeclarationsBootUnconfiguredTouchesNoGraph(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: graphEnv(nil)}
+	env := &recordingEnv{vars: map[string]string{
+		graphread.EnvMaxConns: "4",
+	}}
 	b := &boot{}
 	graph, opens := findingsFakeGraphRuntime(b, env.get, &fakeGraphFactory{})
 	srv := api.NewServer("key")
@@ -53,28 +55,28 @@ func TestRuntimeDeclarationsBootOffTouchesNoGraph(t *testing.T) {
 		Graph:        graph,
 		SupplyChains: &supplyChainChainSource{},
 	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
+		t.Fatalf("applyWaveComputeLanes unconfigured = %v", err)
 	}
 	if *opens != 0 || graph.loadBuilt {
-		t.Fatalf("OFF touched graph: opens=%d loadBuilt=%v, want 0 and false", *opens, graph.loadBuilt)
+		t.Fatalf("unconfigured touched graph: opens=%d loadBuilt=%v, want 0 and false", *opens, graph.loadBuilt)
 	}
 	if names := closerNames(b); len(names) != 0 {
-		t.Fatalf("OFF closers = %v, want none", names)
+		t.Fatalf("unconfigured closers = %v, want none", names)
 	}
 	rec := httptest.NewRecorder()
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, runtimeDeclReq(`{}`, "Bearer key"))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF response = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
+		t.Fatalf("unconfigured response = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
-func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testing.T) {
+func TestRuntimeDeclarationsBootUnconfiguredAndMissingGraphFailClosed(t *testing.T) {
 	t.Parallel()
 
 	t.Run("missing enforcement source stays unwired and rejects 401 at gate without touching graph", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
-		get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "1"}))
+		get := bootEnv(graphEnv(nil))
 		graph, opens := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
 		log, buf := bootLog()
 		srv := api.NewServer("")
@@ -105,7 +107,7 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 	t.Run("telemetry build failure refuses boot cleanly", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
-		get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "1"}))
+		get := bootEnv(graphEnv(nil))
 		graph, _ := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
 		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
@@ -134,7 +136,7 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 			{"nil_graph_runtime", true, false},
 			{"nil_opened_source", false, true},
 		} {
-			vars := map[string]string{api.RuntimeDeclarationsComputeEnvVar: "true"}
+			vars := map[string]string{}
 			if tc.nilSource {
 				vars = graphEnv(vars)
 			}
@@ -170,15 +172,14 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 	})
 }
 
-func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
+func TestRuntimeDeclarationsBootRefusesInvalidConfigs(t *testing.T) {
 	t.Parallel()
 
-	t.Run("invalid graph config refuses boot under flag name", func(t *testing.T) {
+	t.Run("invalid graph config refuses boot under lane name", func(t *testing.T) {
 		t.Parallel()
 		get := bootEnv(map[string]string{
-			api.RuntimeDeclarationsComputeEnvVar: "1",
-			graphread.EnvURI:                     "http://bad-scheme:7687",
-			graphBackendEnvVar:                   "neo4j",
+			graphread.EnvURI:   "http://bad-scheme:7687",
+			graphBackendEnvVar: "neo4j",
 		})
 		b := &boot{}
 		srv := api.NewServer("key")
@@ -190,14 +191,14 @@ func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
 			Graph:        newGraphReadRuntime(b, get),
 			SupplyChains: &supplyChainChainSource{},
 		})
-		if err == nil || !strings.Contains(err.Error(), api.RuntimeDeclarationsComputeEnvVar) {
-			t.Fatalf("err = %v, want boot refusal naming %s", err, api.RuntimeDeclarationsComputeEnvVar)
+		if err == nil || !strings.Contains(err.Error(), string(api.WaveLaneRuntimeDeclarations)) {
+			t.Fatalf("err = %v, want boot refusal naming %s", err, api.WaveLaneRuntimeDeclarations)
 		}
 	})
 
 	t.Run("graph open error refuses boot", func(t *testing.T) {
 		t.Parallel()
-		get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "1"}))
+		get := bootEnv(graphEnv(nil))
 		b := &boot{}
 		rt := newGraphReadRuntime(b, get)
 		rt.openSource = func(graphread.Config) (*graphread.Source, error) {
@@ -220,8 +221,7 @@ func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
 	t.Run("broken scoped token registry refuses boot", func(t *testing.T) {
 		t.Parallel()
 		get := bootEnv(graphEnv(map[string]string{
-			api.RuntimeDeclarationsComputeEnvVar: "1",
-			scopedTokensFileEnv:                  "/nonexistent/eshu-scoped-tokens.json",
+			scopedTokensFileEnv: "/nonexistent/eshu-scoped-tokens.json",
 		}))
 		b := &boot{}
 		srv := api.NewServer("key")
@@ -233,16 +233,16 @@ func TestRuntimeDeclarationsBootOnRefusesInvalidConfigs(t *testing.T) {
 			Graph:        newGraphReadRuntime(b, get),
 			SupplyChains: &supplyChainChainSource{},
 		})
-		if err == nil || !strings.Contains(err.Error(), api.RuntimeDeclarationsComputeEnvVar) {
-			t.Fatalf("err = %v, want scoped-token refusal naming %s", err, api.RuntimeDeclarationsComputeEnvVar)
+		if err == nil || !strings.Contains(err.Error(), string(api.WaveLaneRuntimeDeclarations)) {
+			t.Fatalf("err = %v, want scoped-token refusal naming %s", err, api.WaveLaneRuntimeDeclarations)
 		}
 	})
 }
 
-func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T) {
+func TestRuntimeDeclarationsBootServesLocallySharingGraphAndSpan(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "true"}))
+	get := bootEnv(graphEnv(nil))
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	fake := &fakeGraphFactory{rows: []map[string]any{}}

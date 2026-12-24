@@ -161,7 +161,7 @@ func (rt *findingsReaderRuntime) build() (*findingsReader, []string, error) {
 		return nil, []string{"reader pool (" + findingsread.DSNEnv + ")"}, nil
 	}
 	if rt.requireMinConns > 0 && cfg.MaxConns() < rt.requireMinConns {
-		return nil, nil, fmt.Errorf("findingsread: %s must be at least %d when %s is on", findingsread.MaxConnsEnv, rt.requireMinConns, api.IaCDeadComputeEnvVar)
+		return nil, nil, fmt.Errorf("findingsread: %s must be at least %d", findingsread.MaxConnsEnv, rt.requireMinConns)
 	}
 	terms := rt.findingsPrimaryLine(cfg.MaxConns())
 	total := 0

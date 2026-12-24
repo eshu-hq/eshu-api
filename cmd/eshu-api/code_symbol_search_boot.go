@@ -40,9 +40,7 @@ type codeSymbolSearchRanker interface {
 // local 503 over a nil lane handler when a piece is missing;
 // invalid stores configuration refuses the boot.
 func applyCodeSymbolSearchCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeSymbolSearchComputeEnabled(getenv)
-	srv.WithCodeSymbolSearchCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -51,19 +49,19 @@ func applyCodeSymbolSearchCompute(srv *api.Server, getenv func(string) string, s
 	ranker := coreserve.NewCodeHybridRankerFromEnv(getenv)
 	handler, missing, err := codeSymbolSearchStoresHandler(source, ranker)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code symbol-search compute (%s): %w", api.CodeSymbolSearchComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code symbol-search compute: %w", err)
 	}
 	if handler != nil {
 		srv.WithCodeSymbolSearchHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code symbol-search compute is on but the lane is unconfigured",
-			"flag", api.CodeSymbolSearchComputeEnvVar,
+		log.Error("code symbol-search compute lane is unconfigured",
+			"lane", "code_symbol_search",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code symbol-search compute lane wired",
-		"flag", api.CodeSymbolSearchComputeEnvVar,
+		"lane", "code_symbol_search",
 		"request_budget_ms", api.CodeSymbolSearchRequestBudget.Milliseconds())
 	return nil
 }

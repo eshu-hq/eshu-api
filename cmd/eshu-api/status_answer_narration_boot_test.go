@@ -65,9 +65,6 @@ func scrubBootUpdatedAt(t *testing.T, name, body string) string {
 func clearBootStatusAskEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		api.StatusComputeEnvVar,
-		api.AskComputeEnvVar,
-		api.CapabilitiesComputeEnvVar,
 		askEnabledEnvVar,
 		askNarrationEnabledEnvVar,
 		askMaxIterationsEnvVar,
@@ -145,46 +142,16 @@ func oracleAnswerNarrationMux(t *testing.T, getenv func(string) string, key stri
 //   - STATUS=1, ASK=1: BuildAsk runs ONCE across both lanes; both routes
 //     serve locally with zero core calls and zero pools.
 func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
-	t.Run("status_off_ask_off_skips_build_ask", func(t *testing.T) {
-		clearBootStatusAskEnv(t)
-		var buildCalls atomic.Int32
-		s := newServer("key", discardLog())
-		s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
-			buildCalls.Add(1)
-			return coreserve.BuildAsk(deps)
-		}
-		b, err := s.build()
-		if err != nil {
-			t.Fatalf("build() = %v", err)
-		}
-		if buildCalls.Load() != 0 {
-			t.Fatalf("BuildAsk calls = %d, want 0 when both flags are OFF", buildCalls.Load())
-		}
-		if b.askBuild != nil {
-			t.Errorf("b.askBuild = %+v, want nil when both flags are OFF", b.askBuild)
-		}
-		recStatus := serveBootGet(b.handler, "key", "/api/v0/status/answer-narration", "")
-		if recStatus.Code != http.StatusServiceUnavailable || !strings.Contains(recStatus.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("status OFF = %d %q, want local unconfigured 503", recStatus.Code, recStatus.Body.String())
-		}
-		recAsk := serveBootPost(b.handler, "key", "/api/v0/ask", `{"question":"hi"}`)
-		if recAsk.Code != http.StatusServiceUnavailable || !strings.Contains(recAsk.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("ask OFF = %d %q, want local unconfigured 503", recAsk.Code, recAsk.Body.String())
-		}
-	})
-
 	for _, tc := range []struct {
 		name      string
 		enabled   bool
 		wantState string
 	}{
-		{"status_on_ask_off_disabled_env", false, "provider_unavailable"},
-		{"status_on_ask_off_enabled_env", true, "available"},
+		{"disabled_env", false, "provider_unavailable"},
+		{"enabled_env", true, "available"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clearBootStatusAskEnv(t)
-			t.Setenv(api.StatusComputeEnvVar, "1")
-			t.Setenv(api.AskComputeEnvVar, "0")
 			envMap := map[string]string{}
 			if tc.enabled {
 				llm := stubAskLLMServer(t)
@@ -249,54 +216,16 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 					}
 				}
 			}
-			// POST /api/v0/ask MUST fail closed locally when ASK=0.
-			recAsk := serveBootPost(b.handler, "key", "/api/v0/ask", `{"question":"hi"}`)
-			if recAsk.Code != http.StatusServiceUnavailable || !strings.Contains(recAsk.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("ASK=0 POST /api/v0/ask = %d %q, want local unconfigured 503",
-					recAsk.Code, recAsk.Body.String())
-			}
 		})
 	}
 
-	t.Run("status_off_ask_on_relays_status_serves_ask_locally", func(t *testing.T) {
-		clearBootStatusAskEnv(t)
-		t.Setenv(api.StatusComputeEnvVar, "0")
-		t.Setenv(api.AskComputeEnvVar, "1")
-		var buildCalls atomic.Int32
-		s := newServer("key", discardLog())
-		s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
-			buildCalls.Add(1)
-			return coreserve.BuildAsk(deps)
-		}
-		b, err := s.build()
-		if err != nil {
-			t.Fatalf("build() = %v", err)
-		}
-		if buildCalls.Load() != 1 {
-			t.Fatalf("BuildAsk calls = %d, want 1", buildCalls.Load())
-		}
-		recStatus := serveBootGet(b.handler, "key", "/api/v0/status/answer-narration", "")
-		if recStatus.Code != http.StatusServiceUnavailable || !strings.Contains(recStatus.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("STATUS=0 answer-narration = %d %q, want local unconfigured 503",
-				recStatus.Code, recStatus.Body.String())
-		}
-		recAsk := serveBootPost(b.handler, "key", "/api/v0/ask", `{"question":"hi"}`)
-		if recAsk.Code != http.StatusServiceUnavailable || strings.Contains(recAsk.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("ASK=1 default-off POST /api/v0/ask = %d %q, want ask local default-off 503",
-				recAsk.Code, recAsk.Body.String())
-		}
-	})
-
-	t.Run("status_on_ask_on_single_build_ask_zero_core_calls", func(t *testing.T) {
+	t.Run("single_build_ask_zero_core_calls", func(t *testing.T) {
 		clearBootStatusAskEnv(t)
 		llm := stubAskLLMServer(t)
 		profilesJSON := fmt.Sprintf(
 			`[{"profile_id":"boot-ask","provider_kind":"openai_compatible","model_id":"stub-model","endpoint_profile_id":%q,"source_classes":["agent_reasoning"],"credential_source":{"kind":"environment_variable","handle":"LLM_ASK_API_KEY"}}]`,
 			llm.URL,
 		)
-		t.Setenv(api.StatusComputeEnvVar, "1")
-		t.Setenv(api.AskComputeEnvVar, "1")
-		t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 		t.Setenv(askEnabledEnvVar, "true")
 		t.Setenv(askNarrationEnabledEnvVar, "true")
 		t.Setenv(askProviderProfilesEnvVar, profilesJSON)
@@ -314,7 +243,7 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 			t.Fatalf("build() = %v", err)
 		}
 		if buildCalls.Load() != 1 {
-			t.Fatalf("BuildAsk calls = %d, want 1 across both STATUS=1 and ASK=1", buildCalls.Load())
+			t.Fatalf("BuildAsk calls = %d, want 1 across both status and ask", buildCalls.Load())
 		}
 		if len(b.pools) != 0 {
 			t.Errorf("opened pools = %d, want 0", len(b.pools))
@@ -349,15 +278,12 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 }
 
 // TestBootStatusAnswerNarrationCollisionGuardFailsClosed pins that when
-// STATUS=1, ASK=0 and credential_source.handle collides with a blocked
-// env var (ESHU_API_KEY, populated in the process env), askGateGetenv
-// rejects it so BuildAsk fails closed and GET /api/v0/status/answer-narration
-// reports provider_configured=false, state=provider_unavailable with zero
-// core calls.
+// credential_source.handle collides with a blocked env var (ESHU_API_KEY,
+// populated in the process env), askGateGetenv rejects it so BuildAsk
+// fails closed and GET /api/v0/status/answer-narration reports
+// provider_configured=false, state=provider_unavailable with zero core calls.
 func TestBootStatusAnswerNarrationCollisionGuardFailsClosed(t *testing.T) {
 	clearBootStatusAskEnv(t)
-	t.Setenv(api.StatusComputeEnvVar, "1")
-	t.Setenv(api.AskComputeEnvVar, "0")
 	t.Setenv(askEnabledEnvVar, "true")
 	t.Setenv(askNarrationEnabledEnvVar, "true")
 	t.Setenv("ESHU_API_KEY", "leak-me-go-test")
@@ -398,19 +324,16 @@ func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 	if s.askBuilder() == nil {
 		t.Fatal("askBuilder() = nil, want coreserve.BuildAsk fallback")
 	}
-	if got := buildAskOnceWith(bootEnv(nil), "key", nil, nil); got != nil {
-		t.Fatalf("both flags OFF: got %+v, want nil", got)
-	}
-	got := buildAskOnceWith(bootEnv(map[string]string{api.StatusComputeEnvVar: "1"}), "key", nil, nil)
+	got := buildAskOnceWith(bootEnv(nil), "key", nil, nil)
 	if got == nil || !got.built || got.result.NarrationPosture() == nil {
-		t.Fatalf("STATUS=1 nil builder fallback: got %+v, want built askBootBuild with NarrationPosture", got)
+		t.Fatalf("nil builder fallback: got %+v, want built askBootBuild with NarrationPosture", got)
 	}
 
 	var statusFallbackCalls atomic.Int32
 	srvStatus := api.NewServer("key")
 	err := applyStatusComputeWithAsk(
 		srvStatus,
-		bootEnv(map[string]string{api.StatusComputeEnvVar: "1"}),
+		bootEnv(nil),
 		"key",
 		nil,
 		nil,
@@ -433,7 +356,7 @@ func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 	srvAsk := api.NewServer("key")
 	deferred := applyAskComputeBuilt(
 		srvAsk,
-		bootEnv(map[string]string{api.AskComputeEnvVar: "1"}),
+		bootEnv(nil),
 		"key",
 		nil,
 		func(deps coreserve.AskDeps) coreserve.AskResult {

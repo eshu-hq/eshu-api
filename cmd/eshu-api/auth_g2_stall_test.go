@@ -174,7 +174,6 @@ func stallDest(t *testing.T, pg *stallPG, sessionConns int) (http.Handler, *auth
 		return "postgres://" + user + "@/eshu?sslmode=disable&host=" + pg.dir
 	}
 	env := map[string]string{
-		api.AuthComputeEnvVar:      "1",
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
 		authwrite.SessionDSNEnv:    dsn("g2stall_session"),
 		authwrite.AuditDSNEnv:      dsn("g2stall_audit"),

@@ -9,9 +9,6 @@ import (
 )
 
 const (
-	// ServiceCatalogComputeEnvVar gates local compute on
-	// GET /api/v0/service-catalog/correlations (#276). Default OFF.
-	ServiceCatalogComputeEnvVar = "ESHU_API_SERVICE_CATALOG_COMPUTE"
 	// ServiceCatalogRequestBudget bounds local compute execution on
 	// GET /api/v0/service-catalog/correlations before answering a retryable 503.
 	ServiceCatalogRequestBudget     = 30 * time.Second
@@ -19,31 +16,16 @@ const (
 	serviceCatalogCorrelationsRoute = http.MethodGet + " " + serviceCatalogCorrelationsPath
 )
 
-// ServiceCatalogComputeEnabled reports whether
-// ESHU_API_SERVICE_CATALOG_COMPUTE requests local compute ("1" or
-// "true", trimmed, case-insensitive). Default OFF.
-func ServiceCatalogComputeEnabled(getenv func(string) string) bool {
-	return parseW8bComputeFlag(getenv, ServiceCatalogComputeEnvVar)
-}
-
-// WithServiceCatalogCompute sets whether
-// GET /api/v0/service-catalog/correlations routes to the local library
-// instead of core.
-func (s *Server) WithServiceCatalogCompute(enabled bool) *Server {
-	s.serviceCatalogCompute = enabled
-	return s
-}
-
 // WithServiceCatalogHandler sets the coreserve library handler for
-// GET /api/v0/service-catalog/correlations when the compute flag is on.
+// GET /api/v0/service-catalog/correlations.
 func (s *Server) WithServiceCatalogHandler(h http.Handler) *Server {
 	s.serviceCatalogHandler = h
 	return s
 }
 
 // WithServiceCatalogDBReady sets whether the least-privilege service-catalog
-// reader pool is ready. When false, flag-ON calls answer a permanent local
-// 503 before touching the library handler.
+// reader pool is ready. When false, calls answer a permanent local 503
+// before touching the library handler.
 func (s *Server) WithServiceCatalogDBReady(ready bool) *Server {
 	s.serviceCatalogDBReady = ready
 	return s
@@ -56,14 +38,10 @@ func (s *Server) WithServiceCatalogBudget(budget time.Duration) *Server {
 	return s
 }
 
-// serveServiceCatalogCorrelationsRouted returns two textually separate
-// closures for OFF and ON so static zero-core analysis sees no core sink
-// behind ON.
+// serveServiceCatalogCorrelationsRouted returns the local compute handler
+// for GET /api/v0/service-catalog/correlations.
 func (s *Server) serveServiceCatalogCorrelationsRouted() http.HandlerFunc {
-	if s.serviceCatalogCompute {
-		return s.serveServiceCatalogCorrelationsLocal
-	}
-	return s.serveW8bNarrowTerminated
+	return s.serveServiceCatalogCorrelationsLocal
 }
 
 func (s *Server) serveServiceCatalogCorrelationsLocal(w http.ResponseWriter, r *http.Request) {

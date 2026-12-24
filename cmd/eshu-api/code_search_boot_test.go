@@ -49,14 +49,14 @@ func bootServeSearch(srv *api.Server, body string) *httptest.ResponseRecorder {
 func TestApplyCodeSearchComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeSearchComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &searchCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeSearchComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -81,7 +81,7 @@ func TestApplyCodeSearchComputeWithMissingStoresServesLocal503(t *testing.T) {
 	}))
 	defer core.Close()
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeSearchComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &searchCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + codecontentread.DSNEnv + ")"}}
 	srv := api.NewServer("key")
 	if err := applyCodeSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
@@ -104,7 +104,7 @@ func TestApplyCodeSearchComputeWithMissingStoresServesLocal503(t *testing.T) {
 func TestApplyCodeSearchComputeRefusesInvalidStores(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeSearchComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &searchCountingSource{err: errors.New("boom")}
 	srv := api.NewServer("key")
 	err := applyCodeSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))

@@ -46,7 +46,7 @@ import (
 // without writing after expiry.
 
 // The call-chain compute flag is the canonical
-// CodeCallChainComputeEnvVar in api/code_stores_compute.go, read
+// code-call-chain compute in api/code_stores_compute.go, read
 // once at boot by cmd/eshu-api; unset or any other value keeps the
 // route on its core forward. Rollback is this one boolean.
 
@@ -67,20 +67,6 @@ const codeCallChainBudgetMessage = "eshu-api: the code-graph call-chain compute 
 // codeCallChainUnconfiguredMessage is the fixed message for the
 // flag-ON unconfigured lane. It names no store, driver, or role.
 const codeCallChainUnconfiguredMessage = "eshu-api: code-graph call-chain compute is not configured"
-
-// CodeCallChainComputeEnabled reports whether the call-chain compute
-// flag is on for this process. Default off.
-func CodeCallChainComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeCallChainComputeEnvVar)
-}
-
-// WithCodeCallChainCompute switches the call-chain compute flag on
-// this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeCallChainCompute(on bool) *Server {
-	s.codeCallChainCompute = on
-	return s
-}
 
 // WithCodeCallChainHandler attaches h as the flag-ON local handler
 // (the coreserve mount the boot built over the already-opened graph
@@ -111,18 +97,6 @@ func codeCallChainHandler(backend coreserve.GraphBackend, deps coreserve.CodeGra
 		return nil
 	}
 	return mux
-}
-
-// serveCodeCallChainRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeCallChainRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeCallChainCompute {
-		s.serveCodeCallChainLocal(w, r)
-		return
-	}
-	s.serveCodeGraphTerminated(w, r)
 }
 
 // serveCodeCallChainLocal terminates one shared-key call-chain POST

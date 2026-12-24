@@ -144,9 +144,8 @@ func newRelMux(t testing.TB, fake graphread.SessionFactory) http.Handler {
 func newRelServer(coreURL string, on, ready bool, mux http.Handler) *Server {
 	srv := NewServer(skeletonTestKey)
 	for _, lane := range []WaveComputeLane{WaveLaneRelationshipsCatalog, WaveLaneRelationshipsEdges} {
-		srv.WithWaveCompute(lane, on).
-			WithWaveComputeHandler(lane, mux).
-			WithWaveComputeReady(lane, ready)
+		srv.WithWaveComputeHandler(lane, mux).
+			WithWaveComputeReady(lane, on && ready)
 	}
 	return srv
 }
@@ -414,9 +413,7 @@ func TestRelationshipsZeroCoreTripwireAndAuth(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("junk cookie %s = %d, want 401", tc.path, rec.Code)
 		}
-		emptySrv := NewServer("").
-			WithWaveCompute(WaveLaneRelationshipsCatalog, true).
-			WithWaveCompute(WaveLaneRelationshipsEdges, true)
+		emptySrv := NewServer("")
 		emptyRec := httptest.NewRecorder()
 		emptySrv.Handler(DefaultV0Sunset).ServeHTTP(emptyRec, relReq(tc.path, tc.body, "Bearer "+skeletonTestKey, ""))
 		if emptyRec.Code != http.StatusUnauthorized {

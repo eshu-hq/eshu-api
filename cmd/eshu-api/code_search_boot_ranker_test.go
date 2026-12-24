@@ -244,7 +244,7 @@ func TestApplyCodeSearchComputeThreadsBootRanker(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		api.CodeSearchComputeEnvVar:           "1",
+		codeStoresGraphURIEnv:                 "bolt://127.0.0.1:1",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "hash",
 	}}
 	if ranker := coreserve.NewCodeHybridRankerFromEnv(env.get); ranker == nil {

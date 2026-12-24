@@ -95,45 +95,19 @@ func TestMetricsComputeInitRegistersWaveLane(t *testing.T) {
 	}
 }
 
-func TestMetricsComputeBootOffReadsNoCollectorEnv(t *testing.T) {
-	var seenCollectorEnv atomic.Bool
-
-	srv := api.NewServer("shared-key")
-	b := &boot{api: srv}
-	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	getenv := func(k string) string {
-		if k == metricsInstancesEnvVar || k == metricsInstanceIDEnvVar || k == contentQueryProfileEnv {
-			seenCollectorEnv.Store(true)
-			return "{invalid-json"
-		}
-		return ""
-	}
-	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
-		Boot: b, Server: srv, Getenv: getenv, APIKey: "shared-key", Log: slog.New(slog.DiscardHandler),
-	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF: %v", err)
-	}
-	if seenCollectorEnv.Load() || len(b.closers()) != 0 {
-		t.Fatalf("flag OFF touched env=%v closers=%d, want false/0", seenCollectorEnv.Load(), len(b.closers()))
-	}
-	rec := httptest.NewRecorder()
-	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, metricsBootReq("/api/v0/metrics/timeseries?metric=queue_depth", "Bearer shared-key", ""))
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("flag OFF = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
-	}
-}
-
-func TestMetricsComputeBootOnUnconfiguredCollectorServesCoreLocally(t *testing.T) {
+func TestMetricsComputeBootUnconfiguredCollectorServesCoreLocally(t *testing.T) {
 	log, buf := bootLog()
 	srv := api.NewServer("shared-key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
-		Boot: b, Server: srv, Getenv: bootEnv(map[string]string{api.MetricsComputeEnvVar: "1"}),
+	if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+		api.WaveLaneMetrics: wireMetricsCompute,
+	}, waveLaneBootDeps{
+		Boot: b, Server: srv, Getenv: bootEnv(nil),
 		APIKey: "shared-key", Log: log,
 	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes ON unconfigured: %v", err)
+		t.Fatalf("applyWaveComputeLanes unconfigured: %v", err)
 	}
 	if len(b.closers()) != 1 || len(b.wavePrimaryPools) != 0 {
 		t.Fatalf("closers=%d wavePrimaryPools=%d, want 1 and 0", len(b.closers()), len(b.wavePrimaryPools))
@@ -174,18 +148,21 @@ func TestMetricsComputeBootOnConfiguredPrometheusAndRedirectRefusal(t *testing.T
 			"token_env": "TEST_PROM_TOKEN", "tenant_id_env": "TEST_PROM_TENANT", "enabled": true,
 		}})
 		env := bootEnv(map[string]string{
-			api.MetricsComputeEnvVar: "true", metricsInstancesEnvVar: rawJSON,
-			"TEST_PROM_TOKEN": metricsCanarySecret, "TEST_PROM_TENANT": "tenant-qa",
+			metricsInstancesEnvVar: rawJSON,
+			"TEST_PROM_TOKEN":      metricsCanarySecret,
+			"TEST_PROM_TENANT":     "tenant-qa",
 		})
 
 		log, buf := bootLog()
 		srv := api.NewServer("shared-key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-		if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneMetrics: wireMetricsCompute,
+		}, waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: env, APIKey: "shared-key", Log: log,
 		}); err != nil {
-			t.Fatalf("applyWaveComputeLanes ON configured: %v", err)
+			t.Fatalf("applyWaveComputeLanes configured: %v", err)
 		}
 		if len(b.closers()) != 2 || strings.Contains(buf.String(), metricsCanarySecret) {
 			t.Fatalf("closers=%d logs=%s, want 2 closers and no secret leak", len(b.closers()), buf.String())
@@ -248,12 +225,14 @@ func TestMetricsComputeBootOnConfiguredPrometheusAndRedirectRefusal(t *testing.T
 			"provider": "prometheus", "base_url": redirectingProm.URL, "token_env": "PROM_TOK", "enabled": true,
 		}})
 		env := bootEnv(map[string]string{
-			api.MetricsComputeEnvVar: "1", metricsInstancesEnvVar: rawJSON, "PROM_TOK": metricsCanarySecret,
+			metricsInstancesEnvVar: rawJSON, "PROM_TOK": metricsCanarySecret,
 		})
 		srv := api.NewServer("shared-key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-		if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneMetrics: wireMetricsCompute,
+		}, waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: env, APIKey: "shared-key", Log: slog.New(slog.DiscardHandler),
 		}); err != nil {
 			t.Fatalf("applyWaveComputeLanes redirect prom: %v", err)
@@ -273,9 +252,6 @@ func TestMetricsComputeBootOnConfiguredPrometheusAndRedirectRefusal(t *testing.T
 func TestMetricsComputeBootMissingSharedKeyFailsClosed(t *testing.T) {
 	var seenCollector atomic.Bool
 	getenv := func(k string) string {
-		if k == api.MetricsComputeEnvVar {
-			return "1"
-		}
 		if k == metricsInstancesEnvVar {
 			seenCollector.Store(true)
 		}

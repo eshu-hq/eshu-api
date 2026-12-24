@@ -45,7 +45,7 @@ func TestReplatformingRequestBudgetUnderServerWriteTimeout(t *testing.T) {
 	}
 }
 
-func TestApplyReplatformingComputeOffReadsOnlyFlag(t *testing.T) {
+func TestApplyReplatformingComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 	var readKeys []string
 	getenv := func(key string) string {
 		readKeys = append(readKeys, key)
@@ -55,24 +55,24 @@ func TestApplyReplatformingComputeOffReadsOnlyFlag(t *testing.T) {
 	srv := api.NewServer("secret")
 	err := applyReplatformingCompute(srv, getenv, "secret", func() (*replatformingReader, []string, error) {
 		sourceCalled = true
-		return nil, nil, errors.New("must not run when flag is off")
+		return nil, nil, errors.New("must not run when DSN is absent")
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
-		t.Fatalf("applyReplatformingCompute(off) = %v", err)
+		t.Fatalf("applyReplatformingCompute(absent DSN) = %v", err)
 	}
 	if sourceCalled {
-		t.Fatal("reader source ran when replatforming flag was off")
+		t.Fatal("reader source ran when replatforming DSN was absent")
 	}
-	if len(readKeys) != 1 || readKeys[0] != api.ReplatformingComputeEnvVar {
-		t.Fatalf("flag OFF read keys %v, want only [%s]", readKeys, api.ReplatformingComputeEnvVar)
+	if len(readKeys) != 1 || readKeys[0] != replatformingread.DSNEnv {
+		t.Fatalf("absent DSN read keys %v, want only [%s]", readKeys, replatformingread.DSNEnv)
 	}
 }
 
 func TestApplyReplatformingComputeRejectsNonProductionProfile(t *testing.T) {
 	srv := api.NewServer("secret")
 	getenv := bootEnv(map[string]string{
-		api.ReplatformingComputeEnvVar: "1",
-		g2PureQueryProfileEnv:          "local_lightweight",
+		replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
+		g2PureQueryProfileEnv:    "local_lightweight",
 	})
 	err := applyReplatformingCompute(srv, getenv, "secret", nil, nil)
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), "production") {
@@ -84,7 +84,7 @@ func TestApplyReplatformingComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 	log, buf := bootLog()
 	sourceCalled := false
 	srv := api.NewServer("")
-	getenv := bootEnv(map[string]string{api.ReplatformingComputeEnvVar: "true"})
+	getenv := bootEnv(map[string]string{replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
 	err := applyReplatformingCompute(srv, getenv, "", func() (*replatformingReader, []string, error) {
 		sourceCalled = true
 		return nil, nil, nil
@@ -132,7 +132,7 @@ func TestApplyReplatformingComputeMissingReaderAndErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			log, buf := bootLog()
 			srv := api.NewServer("secret")
-			getenv := bootEnv(map[string]string{api.ReplatformingComputeEnvVar: "1"})
+			getenv := bootEnv(map[string]string{replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
 			if err := applyReplatformingCompute(srv, getenv, "secret", tc.source, log); err != nil {
 				t.Fatalf("applyReplatformingCompute() = %v", err)
 			}
@@ -157,19 +157,19 @@ func TestApplyReplatformingComputeMissingReaderAndErrors(t *testing.T) {
 
 	t.Run("source error aborts boot", func(t *testing.T) {
 		srv := api.NewServer("secret")
-		getenv := bootEnv(map[string]string{api.ReplatformingComputeEnvVar: "1"})
+		getenv := bootEnv(map[string]string{replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
 		wantErr := errors.New("boom")
 		err := applyReplatformingCompute(srv, getenv, "secret", func() (*replatformingReader, []string, error) {
 			return nil, nil, wantErr
 		}, nil)
-		if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), api.ReplatformingComputeEnvVar) {
-			t.Fatalf("error = %v, want wrapped %v naming %s", err, wantErr, api.ReplatformingComputeEnvVar)
+		if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "replatforming compute") {
+			t.Fatalf("error = %v, want wrapped %v naming replatforming compute", err, wantErr)
 		}
 	})
 }
 
 func TestBuildReplatformingMuxRequiresDBAndShieldsEnv(t *testing.T) {
-	if _, err := buildReplatformingMuxForFlag(nil, "secret", nil, nil, nil, api.ReplatformingComputeEnvVar); err == nil {
+	if _, err := buildReplatformingMuxForFlag(nil, "secret", nil, nil, nil, "replatforming"); err == nil {
 		t.Fatal("buildReplatformingMuxForFlag(nil DB) = nil, want error")
 	}
 	if v := replatformingGateGetenv()(replatformingread.DSNEnv); v != "" {
@@ -181,10 +181,10 @@ func TestBuildReplatformingMuxRequiresDBAndShieldsEnv(t *testing.T) {
 	tel := testReplatformingTelemetry(t)
 	srv := api.NewServer("secret")
 	getenv := bootEnv(map[string]string{
-		api.ReplatformingComputeEnvVar: "1",
-		g2PureQueryProfileEnv:          "production",
-		"ESHU_GRAPH_READ_URI":          "bolt://127.0.0.1:1",
-		"ESHU_NEO4J_URI":               "bolt://127.0.0.1:1",
+		replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
+		g2PureQueryProfileEnv:    "production",
+		"ESHU_GRAPH_READ_URI":    "bolt://127.0.0.1:1",
+		"ESHU_NEO4J_URI":         "bolt://127.0.0.1:1",
 	})
 	log, _ := bootLog()
 	err := applyReplatformingCompute(srv, getenv, "secret", func() (*replatformingReader, []string, error) {
@@ -422,7 +422,6 @@ func TestReplatformingReaderRuntimeOpenTelemetryErrorsAndWave5(t *testing.T) {
 	t.Run("applyWave5Lanes wires nil and boot", func(t *testing.T) {
 		srv := newServer("secret", slog.New(slog.NewTextHandler(io.Discard, nil)))
 		apiSrv := api.NewServer("secret")
-		t.Setenv(api.ReplatformingComputeEnvVar, "1")
 		t.Setenv(replatformingread.DSNEnv, "")
 		if err := srv.applyWave5Lanes(nil, apiSrv, nil); err != nil {
 			t.Fatalf("applyWave5Lanes(nil boot) = %v", err)

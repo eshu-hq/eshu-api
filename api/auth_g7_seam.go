@@ -7,9 +7,8 @@ import "net/http"
 
 // Auth-G7 seam (eshu-hq/eshu-api#593, G6/G7 ruling sections 1 and 9,
 // L1-prep): the seven public login routes split into two privilege
-// classes, each served by its own library mux over its own pool, and both
-// switch on the SINGLE G1-G7 compute flag (AuthComputeEnvVar) through this
-// one seam:
+// classes, each served by its own library mux over its own pool through
+// this one seam:
 //
 //   - G7a saml_login (api/auth_g7a_wave.go): SAML metadata, login, and ACS;
 //   - G7b oauth_login (api/auth_g7b_wave.go): the OIDC and GitHub login and
@@ -70,20 +69,14 @@ func (s *Server) authG7Seam(route string, legacy http.Handler) http.Handler {
 		return legacy
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.serveAuthG7Routed(w, r, legacy, library)
+		s.serveAuthG7Routed(w, r, library)
 	})
 }
 
-// serveAuthG7Routed is the flag switch for the G7 routes: flag OFF hands
-// the request to the untouched legacy lane; flag ON serves the class's
-// library through the G7 lane. The two branches stay textually separate so
-// the census can certify the ON lane core-free.
-func (s *Server) serveAuthG7Routed(w http.ResponseWriter, r *http.Request, legacy http.Handler, library *http.Handler) {
-	if s.authCompute {
-		s.serveAuthG7Lane(w, r, *library)
-		return
-	}
-	legacy.ServeHTTP(w, r)
+// serveAuthG7Routed serves the G7 routes from the class's library
+// through the G7 lane.
+func (s *Server) serveAuthG7Routed(w http.ResponseWriter, r *http.Request, library *http.Handler) {
+	s.serveAuthG7Lane(w, r, *library)
 }
 
 // serveAuthG7Lane is the single place the G7 routes reach their library.

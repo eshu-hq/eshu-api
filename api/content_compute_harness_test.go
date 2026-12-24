@@ -90,8 +90,6 @@ type contentComputeFixture struct {
 
 // contentFixtureOptions tunes newContentComputeFixture.
 type contentFixtureOptions struct {
-	// flags is the environment the content flags read from.
-	flags map[string]string
 	// noLibrary leaves the lane unconfigured (nil library).
 	noLibrary bool
 	// coreUnreachable points the core origin at a closed listener:
@@ -121,7 +119,7 @@ func newContentComputeFixture(t *testing.T, opts contentFixtureOptions) *content
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
-	srv.WithContentComputeFlags(contentEnvOf(opts.flags)).WithContentProviderProfiles(opts.providerProfiles)
+	srv.WithContentProviderProfiles(opts.providerProfiles)
 	srv.contentCompute.budget = opts.budget
 	library := &contentLibraryRecorder{body: `{"from":"library"}`}
 	if !opts.noLibrary {
@@ -131,15 +129,6 @@ func newContentComputeFixture(t *testing.T, opts contentFixtureOptions) *content
 		srv: srv, handler: srv.Handler(DefaultV0Sunset),
 		core: core, library: library, tel: tel, logs: &logs,
 	}
-}
-
-// allContentFlagsOn returns an environment with every content flag on.
-func allContentFlagsOn() map[string]string {
-	env := map[string]string{}
-	for _, v := range ContentComputeEnvVars() {
-		env[v] = "1"
-	}
-	return env
 }
 
 // post serves one shared-key POST through the production handler.

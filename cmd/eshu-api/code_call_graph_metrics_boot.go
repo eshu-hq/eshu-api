@@ -28,32 +28,30 @@ import (
 // unconfigured (the dest local 503, never a forward), the same
 // nil-reader refusal api/codeCallGraphMetricsHandler pins.
 func applyCodeCallGraphMetricsCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeCallGraphMetricsComputeEnabled(getenv)
-	srv.WithCodeCallGraphMetricsCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "code-graph call-graph-metrics compute ("+api.CodeCallGraphMetricsComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "code-graph call-graph-metrics compute"); err != nil {
 		return err
 	}
 	handler, missing, err := codeCallGraphMetricsStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-graph call-graph-metrics compute (%s): %w", api.CodeCallGraphMetricsComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-graph call-graph-metrics compute: %w", err)
 	}
 	if handler != nil {
 		srv.WithCodeCallGraphMetricsHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code-graph call-graph-metrics compute is on but the lane is unconfigured",
-			"flag", api.CodeCallGraphMetricsComputeEnvVar,
+		log.Error("code-graph call-graph-metrics compute lane is unconfigured",
+			"lane", "code_call_graph_metrics",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code-graph call-graph-metrics compute lane wired",
-		"flag", api.CodeCallGraphMetricsComputeEnvVar,
+		"lane", "code_call_graph_metrics",
 		"request_budget_ms", api.CodeCallGraphMetricsRequestBudget.Milliseconds())
 	return nil
 }

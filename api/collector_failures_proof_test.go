@@ -17,7 +17,7 @@ func TestCollectorFailuresProofRead(t *testing.T) {
 	t.Parallel()
 
 	store, _ := readerProofStore(t, "permission_hidden")
-	srv := NewServer(skeletonTestKey).WithCollectorFailuresCompute(true).WithCollectorFailureStore(store)
+	srv := NewServer(skeletonTestKey).WithCollectorFailureStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -43,7 +43,7 @@ func TestCollectorFailuresProofFlow(t *testing.T) {
 	t.Parallel()
 
 	store, _ := readerProofStore(t, "permission_hidden")
-	srv := NewServer(skeletonTestKey).WithCollectorFailuresCompute(true).WithCollectorFailureStore(store)
+	srv := NewServer(skeletonTestKey).WithCollectorFailureStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 

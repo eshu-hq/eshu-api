@@ -56,16 +56,15 @@ func newInvestigationsParityMux(t testing.TB, extraEnv map[string]string) http.H
 	return mux
 }
 
-func wireAllInvestigationsLanes(srv *Server, on bool, h http.Handler) *Server {
+func wireAllInvestigationsLanes(srv *Server, ready bool, h http.Handler) *Server {
 	for _, lane := range []WaveComputeLane{
 		WaveLaneInvestigationsDeployableUnit,
 		WaveLaneInvestigationsDrift,
 		WaveLaneInvestigationsServices,
 		WaveLaneInvestigationsSupplyChainImpact,
 	} {
-		srv.WithWaveCompute(lane, on).
-			WithWaveComputeHandler(lane, h).
-			WithWaveComputeReady(lane, true)
+		srv.WithWaveComputeHandler(lane, h).
+			WithWaveComputeReady(lane, ready)
 	}
 	return srv
 }

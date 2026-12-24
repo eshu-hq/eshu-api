@@ -41,7 +41,7 @@ func TestSecretsIAMProofRead(t *testing.T) {
 
 	library := secretsIAMSeededMux(t, secretsIAMSeed())
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsLibrary(library).WithFindingsDBReady(true)
+		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 

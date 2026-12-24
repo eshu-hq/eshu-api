@@ -23,36 +23,12 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
-func TestServiceReportBootFlagOffReadsOnlyFlag(t *testing.T) {
+func TestServiceReportBootNilGetenvWiresCleanly(t *testing.T) {
 	t.Parallel()
 
-	// Nil getenv is treated as flag OFF without error.
+	// Nil getenv is treated as empty env without error.
 	if err := applyServiceReportCompute(api.NewServer("k"), nil, "k", nil); err != nil {
 		t.Fatalf("applyServiceReportCompute(nil getenv): %v", err)
-	}
-
-	var readKeys []string
-	getenv := func(k string) string {
-		readKeys = append(readKeys, k)
-		return ""
-	}
-	var logs bytes.Buffer
-
-	srv := api.NewServer("secret-key")
-	if err := applyServiceReportCompute(srv, getenv, "secret-key", slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-		t.Fatalf("applyServiceReportCompute: %v", err)
-	}
-	if len(readKeys) != 1 || readKeys[0] != api.ServiceReportComputeEnvVar {
-		t.Fatalf("readKeys = %v, want only [%s]", readKeys, api.ServiceReportComputeEnvVar)
-	}
-	if logs.Len() != 0 {
-		t.Fatalf("logs = %s, want silent when flag is off", logs.String())
-	}
-
-	rec := httptest.NewRecorder()
-	srv.Handler("").ServeHTTP(rec, g2PureAuthedReq(http.MethodPost, "/api/v0/service/report/compose", `{"dossier":{"service":"checkout"}}`, "secret-key"))
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Fatalf("flag-off status = %d Retry-After=%q, want local 503 with empty Retry-After", rec.Code, rec.Header().Get("Retry-After"))
 	}
 }
 
@@ -64,8 +40,7 @@ func TestServiceReportBootRefusesNonProductionQueryProfile(t *testing.T) {
 			t.Parallel()
 			srv := api.NewServer("secret-key")
 			err := applyServiceReportCompute(srv, g2PureBootEnv(map[string]string{
-				api.ServiceReportComputeEnvVar: "1",
-				g2PureQueryProfileEnv:          prof,
+				g2PureQueryProfileEnv: prof,
 			}), "secret-key", nil)
 			if err == nil {
 				t.Fatalf("expected error for %s=%q", g2PureQueryProfileEnv, prof)
@@ -80,8 +55,7 @@ func TestServiceReportBootRefusesNonProductionQueryProfile(t *testing.T) {
 			t.Parallel()
 			srv := api.NewServer("secret-key")
 			err := applyServiceReportCompute(srv, g2PureBootEnv(map[string]string{
-				api.ServiceReportComputeEnvVar: " True ",
-				g2PureQueryProfileEnv:          prof,
+				g2PureQueryProfileEnv: prof,
 			}), "secret-key", nil)
 			if err != nil {
 				t.Fatalf("unexpected error for %s=%q: %v", g2PureQueryProfileEnv, prof, err)
@@ -94,9 +68,7 @@ func TestServiceReportBootEmptyAPIKeyLeavesLibraryNil(t *testing.T) {
 	var logs bytes.Buffer
 
 	srv := api.NewServer("auth-key")
-	err := applyServiceReportCompute(srv, g2PureBootEnv(map[string]string{
-		api.ServiceReportComputeEnvVar: "true",
-	}), "", slog.New(slog.NewJSONHandler(&logs, nil)))
+	err := applyServiceReportCompute(srv, g2PureBootEnv(nil), "", slog.New(slog.NewJSONHandler(&logs, nil)))
 	if err != nil {
 		t.Fatalf("applyServiceReportCompute: %v", err)
 	}
@@ -127,7 +99,6 @@ func TestServiceReportBootEmptyAPIKeyLeavesLibraryNil(t *testing.T) {
 
 	// Full s.build() with empty apiKey opens zero OTEL closers and serves 401 externally.
 	g2PureClearOtherComputeEnvs(t)
-	t.Setenv(api.ServiceReportComputeEnvVar, "1")
 	var buildLogs bytes.Buffer
 	s := newServer("", slog.New(slog.NewJSONHandler(&buildLogs, nil)))
 	b, err := s.build()
@@ -135,8 +106,8 @@ func TestServiceReportBootEmptyAPIKeyLeavesLibraryNil(t *testing.T) {
 		t.Fatalf("build(): %v", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	if len(b.closers()) != 0 {
-		t.Fatalf("closers = %v, want 0 when apiKey is empty", b.closers())
+	if len(b.pools) != 0 || b.g2PureTel != nil {
+		t.Fatalf("pools=%v g2PureTel=%v, want none when apiKey is empty", b.pools, b.g2PureTel)
 	}
 	if !strings.Contains(buildLogs.String(), "enforcement source (shared key)") {
 		t.Fatalf("buildLogs = %s, want missing enforcement source", buildLogs.String())
@@ -152,7 +123,6 @@ func TestServiceReportBootEndToEndHTTP(t *testing.T) {
 	g2PureClearOtherComputeEnvs(t)
 	restoreOtelGlobal(t)
 
-	t.Setenv(api.ServiceReportComputeEnvVar, "1")
 	s := newServer("secret-key", slog.New(slog.DiscardHandler))
 	b, err := s.build()
 	if err != nil {
@@ -228,10 +198,6 @@ func TestServiceReportBootOTELOwnedAndReused(t *testing.T) {
 		}
 		t.Cleanup(func() { telemetryBuilder = orig })
 
-		t.Setenv(api.SurfaceInventoryComputeEnvVar, "")
-		t.Setenv(api.VisualizationsComputeEnvVar, "")
-		t.Setenv(api.ServiceReportComputeEnvVar, "1")
-
 		want, err := os.ReadFile(metricsGolden)
 		if err != nil {
 			t.Fatalf("read golden: %v", err)
@@ -277,11 +243,9 @@ func TestServiceReportBootOTELOwnedAndReused(t *testing.T) {
 		}
 	})
 
-	t.Run("reuses g2PureTel without duplicate closer when both flags on", func(t *testing.T) {
+	t.Run("reuses g2PureTel without duplicate closer across storeless lanes", func(t *testing.T) {
 		g2PureClearOtherComputeEnvs(t)
 		restoreOtelGlobal(t)
-		t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
-		t.Setenv(api.ServiceReportComputeEnvVar, "1")
 
 		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		b, err := s.build()
@@ -304,7 +268,6 @@ func TestServiceReportBootOTELOwnedAndReused(t *testing.T) {
 	t.Run("refuses invalid OTLP trace protocol", func(t *testing.T) {
 		g2PureClearOtherComputeEnvs(t)
 		restoreOtelGlobal(t)
-		t.Setenv(api.ServiceReportComputeEnvVar, "1")
 		t.Setenv(otelsdk.EndpointEnv, "http://collector:4318")
 		t.Setenv(otelsdk.ProtocolEnv, "http/protobuf")
 
@@ -325,7 +288,6 @@ func TestServiceReportBootOTELOwnedAndReused(t *testing.T) {
 		}
 		t.Cleanup(func() { serviceReportComposeMounter = orig })
 
-		t.Setenv(api.ServiceReportComputeEnvVar, "1")
 		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		_, err := s.build()
 		if err == nil || !strings.Contains(err.Error(), "boom mount") {

@@ -213,29 +213,26 @@ func serviceCatalogLaneReader(source serviceCatalogReaderSource) (*serviceCatalo
 }
 
 func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, apiKey string, source serviceCatalogReaderSource, chains *supplyChainChainSource, buildMux serviceCatalogMuxBuilder, log *slog.Logger) error {
-	if !api.ServiceCatalogComputeEnabled(getenv) {
+	if !envPresent(getenv, servicecatalogread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	if !contentQueryProfileValid(getenv(contentQueryProfileEnv)) {
-		return fmt.Errorf("%s: unsupported %s (want empty or %q)", api.ServiceCatalogComputeEnvVar, contentQueryProfileEnv, contentQueryProfile)
+		return fmt.Errorf("service-catalog compute: unsupported %s (want empty or %q)", contentQueryProfileEnv, contentQueryProfile)
 	}
-	srv.WithServiceCatalogCompute(true)
 	if !laneEnforcementConfigured(chains.unifiedAuth(), apiKey) {
-		log.Error("service-catalog compute is on but there is no shared key; nothing opens and the route answers 401",
-			"flag", api.ServiceCatalogComputeEnvVar,
+		log.Error("service-catalog compute has no shared key; nothing opens and the route answers 401",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.ServiceCatalogComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "service-catalog")
 	if err != nil {
 		return err
 	}
 	if scoped == nil || !scoped.EnforcementConfigured {
-		log.Error("service-catalog compute is on without auth enforcement; flipped ON route answers the local 503",
-			"flag", api.ServiceCatalogComputeEnvVar)
+		log.Error("service-catalog compute has no auth enforcement; route answers the local 503")
 		return nil
 	}
 	reader, missing, err := serviceCatalogLaneReader(source)
@@ -243,14 +240,14 @@ func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, api
 		return err
 	}
 	if len(missing) > 0 || reader == nil {
-		log.Error("service-catalog compute is on but the service-catalog reader is unconfigured; flipped ON route answers the local 503",
+		log.Error("service-catalog reader is unconfigured; route answers the local 503",
 			"missing", missing)
 		return nil
 	}
 	if buildMux == nil {
 		return errors.New("service-catalog compute: mux builder is nil")
 	}
-	handler, err := buildMux(scoped, getenv, apiKey, reader.DB, reader.Instruments, log, api.ServiceCatalogComputeEnvVar)
+	handler, err := buildMux(scoped, getenv, apiKey, reader.DB, reader.Instruments, log, "service-catalog")
 	if err != nil {
 		return err
 	}

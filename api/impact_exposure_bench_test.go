@@ -37,8 +37,7 @@ func BenchmarkImpactExposureLocalRead(b *testing.B) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(b, mux)
 			b.Cleanup(upstream.Close)
-			srv := NewServer(skeletonTestKey).
-				WithImpactCompute(true).WithImpactGraphReady(true).WithImpactDBReady(true).
+			srv := NewServer(skeletonTestKey).WithImpactGraphReady(true).WithImpactDBReady(true).
 				WithImpactLibrary(&countingLibrary{body: `{"local":true}`})
 			handler := srv.Handler(DefaultV0Sunset)
 			if rec := quartetBenchPost(b, handler, impactTraceExposurePathPath, leg.body); rec.Code != http.StatusOK || core.hits != 0 {

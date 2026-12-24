@@ -34,13 +34,9 @@ import "net/http"
 // (:Package) total plus the per-ecosystem rollup).
 const packageRegistryPackagesCountPath = "/api/v0/package-registry/packages/count"
 
-// servePackageRegistryPackagesCountRouted is the #252 flag switch.
+// servePackageRegistryPackagesCountRouted routes #252 directly to local compute.
 func (s *Server) servePackageRegistryPackagesCountRouted(w http.ResponseWriter, r *http.Request) {
-	if s.packageRegistry.compute {
-		s.servePackageRegistryPackagesCountLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
+	s.servePackageRegistryPackagesCountLocal(w, r)
 }
 
 // servePackageRegistryPackagesCountLocal terminates one shared-key

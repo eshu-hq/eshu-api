@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -51,15 +49,6 @@ import (
 // library 404s them exactly as core does today (pinned by the
 // differential parity suites).
 
-// ImpactComputeEnvVar is the impact compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps the family
-// on its core forwards. "1" or "true" (trimmed, case-insensitive)
-// switches the flipped routes' shared-key class to local
-// computation. It is deliberately not the supply-chain flag nor
-// the delta-union flag: rollback for the whole family is this one
-// boolean, with no data migration.
-const ImpactComputeEnvVar = "ESHU_API_IMPACT_COMPUTE"
-
 // impactBlastRadiusPath is the pilot route (#415): the first
 // selector entry to flip local. Later leaves add their paths.
 const impactBlastRadiusPath = "/api/v0/impact/blast-radius"
@@ -87,32 +76,10 @@ func (s *Server) impactRequestBudget() time.Duration {
 	return ImpactRequestBudget
 }
 
-// ImpactComputeEnabled reports whether the impact compute flag is
-// switched on for this process. Default off: today's behavior.
-func ImpactComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(ImpactComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithImpactCompute switches the impact compute flag on this
-// server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithImpactCompute(on bool) *Server {
-	s.impactCompute = on
-	return s
-}
-
-// WithImpactLibrary attaches h as the flag-ON library handler for
-// the flipped impact routes and returns the server for chaining.
-// A nil h is the unconfigured lane: flag-ON calls answer the
-// local 503 and never forward. Tests attach fakes.
+// WithImpactLibrary attaches h as the library handler for the
+// impact routes and returns the server for chaining. A nil h is
+// the unconfigured lane: calls answer the local 503. Tests attach
+// fakes.
 func (s *Server) WithImpactLibrary(h http.Handler) *Server {
 	s.impactLibrary = h
 	return s
@@ -120,91 +87,58 @@ func (s *Server) WithImpactLibrary(h http.Handler) *Server {
 
 // WithImpactGraphReady reports whether the attached library mux
 // was built over an opened graph source (CoreServeDeps.Graph),
-// so the graph-only pilot route may be handed to it, and returns
-// the server for chaining. Default (zero value) is not ready:
-// flag-ON pilot calls answer the local 503 before the library is
-// touched — handing the request to a mux whose Graph is nil
-// would leak the library's fail-closed shape where every sibling
-// lane answers the not-configured 503, and flag ON without graph
-// config is the standing missing-piece path (local 503, never
-// the relay).
+// so graph-only routes may be handed to it, and returns the
+// server for chaining. Default (zero value) is not ready: calls
+// answer the local 503 before the library is touched.
 func (s *Server) WithImpactGraphReady(ready bool) *Server {
 	s.impactGraphReady = ready
 	return s
 }
 
 // WithImpactDBReady reports whether the attached library mux
-// was built over a probed impact reader pool
-// (CoreServeDeps.DB), so the PG-legged flipped routes may be
-// handed to it, and returns the server for chaining. Default
-// (zero value) is not ready: flag-ON PG-legged calls answer the
-// local 503 before the library is touched — handing them to a
-// DB-nil mux would leak the library's fail-closed shape where
-// every sibling lane answers the not-configured 503 — while
-// graph-only routes keep serving from the same mux.
+// was built over a probed impact reader pool (CoreServeDeps.DB),
+// so PG-legged routes may be handed to it, and returns the
+// server for chaining. Default (zero value) is not ready:
+// PG-legged calls answer the local 503 before the library is
+// touched while graph-only routes keep serving from the same mux.
 func (s *Server) WithImpactDBReady(ready bool) *Server {
 	s.impactDBReady = ready
 	return s
 }
 
 // impactWaveTerminal picks the terminal behind the impact wave
-// gate for one wave entry: blast-radius (#415, the pilot), the
-// flipped L4 graph-only leaves (#421, #418, #422, #427, and
-// #424 in the bounded-wait followup; see
-// api/impact_compute_l4.go), the flipped L5 quartet routes
-// (see api/impact_compute_l5.go), the flipped L6
-// trace-exposure-path route (see api/impact_compute_l6.go),
-// and the flipped L7 dual-pin pair (see
-// api/impact_compute_l7.go) take the impact flag switch; every
-// other entry keeps the core forward until its leaf flips it
-// here (the arbiter rejected a single all-13 switch). The
-// selector is the only place a route can reach the local lane,
-// so a test over the wave table pins that the mux is handed no
-// other route.
+// gate for one wave entry.
 func (s *Server) impactWaveTerminal(entry impactRoute) http.HandlerFunc {
 	switch entry.Path {
 	case impactBlastRadiusPath:
-		return s.serveImpactBlastRadiusRouted
+		return s.serveImpactBlastRadiusLocal
 	case impactEntityMapPath:
-		return s.serveImpactEntityMapRouted
+		return s.serveImpactEntityMapLocal
 	case impactContractsPath:
-		return s.serveImpactContractsRouted
+		return s.serveImpactContractsLocal
 	case impactExplainDependencyPath:
-		return s.serveImpactExplainDependencyPathRouted
+		return s.serveImpactExplainDependencyPathLocal
 	case impactTraceResourceToCodePath:
-		return s.serveImpactTraceResourceToCodeRouted
+		return s.serveImpactTraceResourceToCodeLocal
 	case impactResourceInvestigationPath:
-		return s.serveImpactResourceInvestigationRouted
+		return s.serveImpactResourceInvestigationLocal
 	case impactChangeSurfacePath:
-		return s.serveImpactChangeSurfaceRouted
+		return s.serveImpactChangeSurfaceLocal
 	case impactChangeSurfaceInvestigatePath:
-		return s.serveImpactChangeSurfaceInvestigateRouted
+		return s.serveImpactChangeSurfaceInvestigateLocal
 	case impactPreChangePath:
-		return s.serveImpactPreChangeRouted
+		return s.serveImpactPreChangeLocal
 	case impactDeveloperChangePlanPath:
-		return s.serveImpactDeveloperChangePlanRouted
+		return s.serveImpactDeveloperChangePlanLocal
 	case impactTraceExposurePathPath:
-		return s.serveImpactTraceExposurePathRouted
+		return s.serveImpactTraceExposurePathLocal
 	case impactTraceDeploymentChainPath:
-		return s.serveImpactTraceDeploymentChainRouted
+		return s.serveImpactTraceDeploymentChainLocal
 	case impactDeploymentConfigInfluencePath:
-		return s.serveImpactDeploymentConfigInfluenceRouted
+		return s.serveImpactDeploymentConfigInfluenceLocal
 	default:
 		return s.serveImpactTerminated
 	}
-}
-
-// serveImpactBlastRadiusRouted is the pilot flag switch: OFF
-// serves the core forward untouched; ON serves the local lane.
-// The two branches stay textually separate so the census can
-// certify the ON lane core-free while the OFF lane keeps its
-// documented forward.
-func (s *Server) serveImpactBlastRadiusRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactBlastRadiusLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 // serveImpactBlastRadiusLocal terminates one shared-key

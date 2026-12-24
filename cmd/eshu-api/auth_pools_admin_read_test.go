@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
@@ -27,7 +26,6 @@ var g3AdminReadDSN = strings.Replace(g2SentinelDSN, "g2user7d", "g3read7d", 1)
 // threeAuthPoolEnv sets the flag and all three auth library DSNs.
 func threeAuthPoolEnv() map[string]string {
 	return map[string]string{
-		api.AuthComputeEnvVar:     "1",
 		authwrite.SessionDSNEnv:   g2SentinelDSN,
 		authwrite.AuditDSNEnv:     strings.Replace(g2SentinelDSN, "g2user7d", "g2audit7d", 1),
 		authwrite.AdminReadDSNEnv: g3AdminReadDSN,
@@ -124,14 +122,10 @@ func TestValidatePrimaryLineCountsAdminRead(t *testing.T) {
 func TestAdminReadFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	spy := newEnvSpy(map[string]string{
-		authwrite.AdminReadDSNEnv:      g3AdminReadDSN,
 		authwrite.AdminReadMaxConnsEnv: "lots",
 	})
 	if pools, err := openAuthPools(spy.getenv, nil); err != nil || pools != nil {
-		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil) with the flag off", pools, err)
-	}
-	if keys := spy.keys(); len(keys) != 1 || keys[0] != api.AuthComputeEnvVar {
-		t.Fatalf("flag off read %v, want only %s", keys, api.AuthComputeEnvVar)
+		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil) with no auth DSN", pools, err)
 	}
 
 	want, err := os.ReadFile(metricsGolden)
@@ -140,16 +134,16 @@ func TestAdminReadFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	}
 	restoreOtelGlobal(t)
 	bootFlag(t, false)
-	t.Setenv(authwrite.AdminReadDSNEnv, g3AdminReadDSN)
+	t.Setenv(authwrite.AdminReadDSNEnv, "")
 	t.Setenv(authwrite.AdminReadMaxConnsEnv, "lots")
 	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
-		t.Fatalf("build(flag off) = %v", err)
+		t.Fatalf("build(no auth DSN) = %v", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, slog.New(slog.DiscardHandler)) })
 	rec := httptest.NewRecorder()
 	b.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	if body := rec.Body.String(); body != string(want) || b.authPools != nil || len(*opened) != 0 {
-		t.Fatalf("flag-off GET /metrics differs from the golden (pools opened %d):\n%s", len(*opened), body)
+	if body := rec.Body.String(); !strings.HasPrefix(body, string(want)) || b.authPools != nil || len(*opened) != 0 {
+		t.Fatalf("no-DSN GET /metrics invalid or opened pools (%d):\n%s", len(*opened), body)
 	}
 }

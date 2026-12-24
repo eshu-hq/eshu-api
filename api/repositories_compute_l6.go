@@ -17,7 +17,7 @@ import (
 // and never enters the D4 picker: the flag switch below hangs
 // off the story gate exactly like the L1–L5 routed switches
 // hang off the D4 read gate, behind the same
-// ESHU_API_REPOSITORIES_COMPUTE flag and over the same
+// repositories compute lane flag and over the same
 // repositories mux (cmd/eshu-api/repositories_boot.go).
 //
 // Pinned handler source (internal/query/repository at the
@@ -95,27 +95,10 @@ import (
 // relay. No boot change: the L0 graph wiring and the reader
 // pool already feed buildRepositoriesMuxForFlag
 // (cmd/eshu-api/repositories_boot.go). The catalog row flips
-// independently behind ESHU_API_CATALOG_COMPUTE. Telemetry rides
+// independently behind catalog compute lane. Telemetry rides
 // serveRepositoriesStoryLocalAs as on every sibling lane; the
 // local graph and store spans come from the library's own
 // QueryRunner and instrumented stores.
-
-// serveRepositoriesStoryRouted is the #266 flag switch
-// (`GET /api/v0/repositories/{repo_id}/story`, Graph + PG
-// read model + run correlations + facets), hung off the
-// untouched storyReadGate: flag OFF keeps the
-// byte-for-byte terminated forward, flag ON serves the
-// shared-key class locally. Foreign classes never reach this
-// switch — the gate relays them explicitly first — and
-// credential-less callers never reach it either (the
-// standing 401 with zero core contact).
-func (s *Server) serveRepositoriesStoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesStoryLocal(w, r)
-		return
-	}
-	s.serveStoryTerminated(w, r)
-}
 
 // serveRepositoriesStoryLocal terminates one shared-key
 // story GET locally with zero core contact, behind the

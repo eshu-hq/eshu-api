@@ -26,7 +26,6 @@ import (
 func requireRecoverGenerationsLaneServes(t *testing.T, db *retireLiveDB, writer, replayWriter, audit liveRole, mode, prefix string) {
 	t.Helper()
 	env := recoverGenerationsLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode))
-	env[replayFlag] = "true"
 	env[replayWriterDSNEnv] = db.roleDSN(replayWriter, mode)
 	b, logs := bootRetireLane(t, env)
 	for _, op := range []string{"recover_generations", "replay"} {

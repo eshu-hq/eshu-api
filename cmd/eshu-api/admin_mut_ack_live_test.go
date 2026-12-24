@@ -73,11 +73,10 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"status":"acknowledged"}`)
 		}))
 		defer core.Close()
-		env := ackLiveEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[ackFlag] = ""
+		env := ackLiveEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		if code, body := retirePost(b.handler, ackPath, "key", ackBody); code != http.StatusServiceUnavailable || !strings.Contains(body, "unconfigured") || coreHits.Load() != 0 {
 			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", code, body, coreHits.Load())
@@ -92,13 +91,10 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 // ackLiveEnv is the ON acknowledge lane environment over the two role DSNs.
 func ackLiveEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		ackFlag:                   "true",
-		retireFlag:                "",
 		ackWriterDSNEnv:           writerDSN,
 		ackWriterMaxConnsEnv:      "",
 		retireAuditDSNEnv:         auditDSN,
 		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 	}

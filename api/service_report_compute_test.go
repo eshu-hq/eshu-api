@@ -32,24 +32,6 @@ func serviceReportRefMux(t *testing.T) http.Handler {
 	return mux
 }
 
-func TestServiceReportComputeFlagParsing(t *testing.T) {
-	t.Parallel()
-
-	if ServiceReportComputeEnabled(nil) {
-		t.Fatal("nil getenv should return false")
-	}
-	for _, v := range []string{"1", "true", "TRUE", "True", "  1 ", "  tRuE\t"} {
-		if !ServiceReportComputeEnabled(func(string) string { return v }) {
-			t.Fatalf("ServiceReportComputeEnabled(%q) = false, want true", v)
-		}
-	}
-	for _, v := range []string{"", "0", "false", "FALSE", "yes", "on", "2", "disabled"} {
-		if ServiceReportComputeEnabled(func(string) string { return v }) {
-			t.Fatalf("ServiceReportComputeEnabled(%q) = true, want false", v)
-		}
-	}
-}
-
 func TestZeroCore_ServiceReportComposeLocal(t *testing.T) {
 	t.Parallel()
 
@@ -61,7 +43,7 @@ func TestZeroCore_ServiceReportComposeLocal(t *testing.T) {
 func TestServiceReport_LeafBLaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"leafb_wave.go", "leafb_terminate.go"} {
+	for _, file := range []string{"routes_catalog.go", "leafb_terminate.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
@@ -82,48 +64,6 @@ func TestServiceReport_LeafBLaneFileHygiene(t *testing.T) {
 	}
 }
 
-func TestServiceReportFlagOffByteIdenticalAndNeverCallsLibrary(t *testing.T) {
-	t.Parallel()
-
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"core_echo":"` + r.URL.Path + `"}`))
-	}))
-	t.Cleanup(core.Close)
-
-	var libHits atomic.Int32
-	lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		libHits.Add(1)
-		w.WriteHeader(http.StatusTeapot)
-	})
-
-	bare := NewServer(skeletonTestKey).Handler("")
-	withOff := NewServer(skeletonTestKey).
-		WithServiceReportCompute(false).
-		WithServiceReportLibrary(lib).
-		Handler("")
-
-	const body = `{"dossier":{"service":"checkout"}}`
-	reqBare := g2AuthedReq(http.MethodPost, serviceReportComposePath, body)
-	reqBare.Header.Set("X-Correlation-ID", "service-report-off")
-	recBare := httptest.NewRecorder()
-	bare.ServeHTTP(recBare, reqBare)
-
-	reqOff := g2AuthedReq(http.MethodPost, serviceReportComposePath, body)
-	reqOff.Header.Set("X-Correlation-ID", "service-report-off")
-	recOff := httptest.NewRecorder()
-	withOff.ServeHTTP(recOff, reqOff)
-
-	if recOff.Code != recBare.Code || recOff.Body.String() != recBare.Body.String() {
-		t.Fatalf("flag-off diverged:\ngot:  %d %s\nwant: %d %s",
-			recOff.Code, recOff.Body.String(), recBare.Code, recBare.Body.String())
-	}
-	if libHits.Load() != 0 {
-		t.Fatalf("libHits = %d when flag is OFF, want 0", libHits.Load())
-	}
-}
-
 func TestServiceReportFlagOnSharedKeyZeroCoreAndForeignDeny(t *testing.T) {
 	t.Parallel()
 
@@ -139,7 +79,6 @@ func TestServiceReportFlagOnSharedKeyZeroCoreAndForeignDeny(t *testing.T) {
 	tel := NewTelemetry(nil)
 	h := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithServiceReportCompute(true).
 		WithServiceReportLibrary(wrappedLib).
 		Handler("")
 
@@ -224,7 +163,6 @@ func TestServiceReportFailClosed503And403Branches(t *testing.T) {
 	// Wired standalone server without any core origin invokes library locally.
 	var standaloneHits atomic.Int32
 	standaloneSrv := NewServer(skeletonTestKey).
-		WithServiceReportCompute(true).
 		WithServiceReportLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			standaloneHits.Add(1)
 			w.WriteHeader(http.StatusOK)
@@ -239,8 +177,7 @@ func TestServiceReportFailClosed503And403Branches(t *testing.T) {
 	core := newCountingCore(t)
 	tel := NewTelemetry(nil)
 	nilLibSrv := NewServer(skeletonTestKey).
-		WithTelemetry(tel).
-		WithServiceReportCompute(true)
+		WithTelemetry(tel)
 	recNilLib := httptest.NewRecorder()
 	nilLibSrv.Handler("").ServeHTTP(recNilLib, g2AuthedReq(http.MethodPost, serviceReportComposePath, `{}`))
 	if recNilLib.Code != http.StatusServiceUnavailable || recNilLib.Header().Get("Retry-After") != "" {
@@ -265,7 +202,6 @@ func TestServiceReportFailClosed503And403Branches(t *testing.T) {
 	denyTel := NewTelemetry(nil)
 	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
-		WithServiceReportCompute(true).
 		WithServiceReportLibrary(lib)
 	recDeny := httptest.NewRecorder()
 	denySrv.serveServiceReportComposeLocalAs(recDeny, g2AuthedReq(http.MethodPost, serviceReportComposePath, `{}`), false)
@@ -295,7 +231,6 @@ func TestServiceReportPathAndMethodConfinement(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	srv := NewServer(skeletonTestKey).
-		WithServiceReportCompute(true).
 		WithServiceReportLibrary(lib)
 	h := srv.Handler("")
 
@@ -334,7 +269,7 @@ func TestServiceReportLocalOutcomeMeasuresLatencyOn404AndNilLibrary(t *testing.T
 	t.Parallel()
 
 	_ = newCountingCore(t)
-	srv := NewServer(skeletonTestKey).WithServiceReportCompute(true)
+	srv := NewServer(skeletonTestKey)
 
 	rec404 := &dispatchRecord{via: viaNative}
 	req404 := g2AuthedReq(http.MethodPost, serviceReportComposePath+"/extra", `{}`)
@@ -366,7 +301,7 @@ func TestServiceReportBoundedTimeoutAndPanicContainment(t *testing.T) {
 			<-r.Context().Done()
 		})
 		f, spans := newLibraryPanicFixture(t, lib, func(s *Server) {
-			s.WithServiceReportCompute(true).
+			s.
 				WithServiceReportLibrary(lib).
 				withG2LibraryBudget(15 * time.Millisecond)
 		})
@@ -396,7 +331,7 @@ func TestServiceReportBoundedTimeoutAndPanicContainment(t *testing.T) {
 			panic(errors.New(panicSecret))
 		})
 		f, spans := newLibraryPanicFixture(t, lib, func(s *Server) {
-			s.WithServiceReportCompute(true).WithServiceReportLibrary(lib)
+			s.WithServiceReportLibrary(lib)
 		})
 		rec := httptest.NewRecorder()
 		f.srv.Handler("").ServeHTTP(rec, g2AuthedReq(http.MethodPost, serviceReportComposePath, `{}`))
@@ -426,7 +361,6 @@ func TestServiceReportBoundedTimeoutAndPanicContainment(t *testing.T) {
 
 		h := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithServiceReportCompute(true).
 			WithServiceReportLibrary(lib).
 			WithLibraryTracerProvider(tp).
 			Handler("")

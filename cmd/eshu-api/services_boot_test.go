@@ -41,8 +41,9 @@ func (c *countingServicesSource) source() (*servicesReader, []string, error) {
 
 func servicesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[api.ServicesComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
+	if _, ok := vars[servicesread.DSNEnv]; !ok {
+		vars[servicesread.DSNEnv] = servicesReaderDSN
+	}
 	return vars
 }
 
@@ -80,24 +81,22 @@ func TestServicesRequestBudgetUnderServerWriteTimeout(t *testing.T) {
 	}
 }
 
-func TestApplyServicesComputeOffReadsOnlyFlag(t *testing.T) {
+func TestApplyServicesComputeAbsentStoresReadsOnlyPresenceKeys(t *testing.T) {
 	t.Parallel()
-	vars := servicesEnv(nil)
-	vars[api.ServicesComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingServicesSource{reader: &servicesReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
 	if err := applyServicesCompute(srv, env.get, "key", graph, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.ServicesComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != graphread.EnvURI && key != servicesread.DSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, servicesread.DSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil || src.calls != 0 {
-		t.Errorf("OFF touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
+		t.Errorf("absent stores touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
 	}
 }
 
@@ -135,7 +134,7 @@ func TestApplyServicesComputeInvalidGraphConfigRefusesBoot(t *testing.T) {
 func TestApplyServicesComputePartialReadinessAnswersLocal503(t *testing.T) {
 	t.Parallel()
 	// Graph absent, DB ready -> library stays nil, all 4 routes answer local 503.
-	vars := map[string]string{api.ServicesComputeEnvVar: "true"}
+	vars := map[string]string{servicesread.DSNEnv: servicesReaderDSN}
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	src := &countingServicesSource{reader: &servicesReader{DB: statusFakePool(t, 2)}}
 	var logs bytes.Buffer
@@ -159,7 +158,7 @@ func TestApplyServicesComputePartialReadinessAnswersLocal503(t *testing.T) {
 func TestApplyServicesComputeMissingReaderAndErrors(t *testing.T) {
 	t.Parallel()
 	// Nil source -> missing piece, no refusal.
-	vars := map[string]string{api.ServicesComputeEnvVar: "true"}
+	vars := map[string]string{servicesread.DSNEnv: servicesReaderDSN}
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -186,7 +185,7 @@ func TestApplyServicesComputeMissingReaderAndErrors(t *testing.T) {
 
 func TestBuildServicesMuxRequiresBothStoresAndShieldsEnv(t *testing.T) {
 	t.Parallel()
-	if _, err := buildServicesMuxForFlag(bootEnv(nil), "key", nil, nil, nil, nil, api.ServicesComputeEnvVar); err == nil {
+	if _, err := buildServicesMuxForFlag(bootEnv(nil), "key", nil, nil, nil, nil, "services"); err == nil {
 		t.Fatal("nil stores must be refused by buildServicesMuxForFlag")
 	}
 	if got := servicesGateGetenv()("ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER"); got != "" {
@@ -340,8 +339,8 @@ func TestApplyServicesComputeRejectsNonProductionProfile(t *testing.T) {
 	t.Parallel()
 	srv := api.NewServer("k")
 	getenv := bootEnv(map[string]string{
-		api.ServicesComputeEnvVar: "1",
-		g2PureQueryProfileEnv:     "local_lightweight",
+		servicesread.DSNEnv:   servicesReaderDSN,
+		g2PureQueryProfileEnv: "local_lightweight",
 	})
 	err := applyServicesCompute(srv, getenv, "k", &graphReadRuntime{}, nil, slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {

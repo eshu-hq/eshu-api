@@ -183,7 +183,6 @@ func TestApplyWave5LanesNoopAndG2PureRefusal(t *testing.T) {
 		t.Fatalf("applyWave5Lanes() = %v, want nil", err)
 	}
 
-	t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 	if _, err := srv.applyPostWaveLanes(b, apiSrv, newGraphReadRuntime(b, func(string) string { return "" }), &supplyChainChainSource{}); err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
 		t.Fatalf("applyPostWaveLanes(non-production g2 pure profile) = %v, want refusal naming %s", err, g2PureQueryProfileEnv)

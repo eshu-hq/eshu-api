@@ -28,7 +28,7 @@ import (
 
 // TestWorkloadsCombinedLive is the dual-store live proof for the two Wave 2G
 // workloads routes (#314 context, #315 story): boots real srv.build with
-// ESHU_API_WORKLOADS_CONTEXT_COMPUTE=1 and ESHU_API_WORKLOADS_STORY_COMPUTE=1
+// workloads-context compute lane and workloads-story compute lane
 // over a disposable PG18 database (least-privilege role holding ONLY
 // servicesread.Grants()) and a disposable Community Neo4j graph, proves
 // differential parity against a standalone coreserve reference mux across
@@ -72,44 +72,29 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	seedWorkloadsLiveGraph(ctx, t, raw, seed)
 
 	makeEnv := func(on bool) map[string]string {
-		flagVal := ""
+		dsn := ""
 		if on {
-			flagVal = "true"
+			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			api.ServicesComputeEnvVar:      "",
-			servicesread.DSNEnv:            db.roleDSN(role, "auto"),
-			servicesread.MaxConnsEnv:       "",
-			api.CompareComputeEnvVar:       "",
-			compareread.DSNEnv:             "",
-			api.CodeownersComputeEnvVar:    "",
-			codeownersread.DSNEnv:          "",
-			api.DocumentationComputeEnvVar: "",
-			api.SecretsIAMComputeEnvVar:    "",
-			api.IaCComputeEnvVar:           "",
-			api.IaCDeadComputeEnvVar:       "",
-			findingsread.DSNEnv:            "",
-			api.ImpactComputeEnvVar:        "",
-			impactread.DSNEnv:              "",
-			api.StatusComputeEnvVar:        "",
-			statusread.DSNEnv:              "",
-			api.SupplyChainComputeEnvVar:   "",
-			supplyread.DSNEnv:              "",
-			api.DeltaUnionComputeEnvVar:    "",
-			"ESHU_API_AUTH_COMPUTE":        "",
-			"ESHU_API_ADMIN_READ_DSN":      "",
-			"ESHU_API_AUTH_READ_DSN":       "",
-			ackFlag:                        "",
-			retireFlag:                     "",
-			scopedTokensFileEnv:            "",
+			servicesread.DSNEnv:       dsn,
+			servicesread.MaxConnsEnv:  "",
+			compareread.DSNEnv:        "",
+			codeownersread.DSNEnv:     "",
+			findingsread.DSNEnv:       "",
+			impactread.DSNEnv:         "",
+			statusread.DSNEnv:         "",
+			supplyread.DSNEnv:         "",
+			"ESHU_API_ADMIN_READ_DSN": "",
+			"ESHU_API_AUTH_READ_DSN":  "",
+			scopedTokensFileEnv:       "",
 		}
-		for _, lane := range api.WaveComputeLanes() {
-			env[api.WaveComputeEnvVar(lane)] = ""
-		}
-		env[api.WorkloadsContextComputeEnvVar] = flagVal
-		env[api.WorkloadsStoryComputeEnvVar] = flagVal
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			env[k] = v
+		if on {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				env[k] = v
+			}
+		} else {
+			env[graphread.EnvURI] = ""
 		}
 		return env
 	}

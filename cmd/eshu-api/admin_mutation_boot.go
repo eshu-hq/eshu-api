@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -64,7 +65,7 @@ func registerAdminMutationWirer(op api.AdminMutationOp, w adminMutationWirer) {
 // addAdminMutationWirer is registerAdminMutationWirer over an explicit
 // registry, so the guards are testable without the package map.
 func addAdminMutationWirer(registry map[api.AdminMutationOp]adminMutationWirer, op api.AdminMutationOp, w adminMutationWirer) {
-	if api.AdminMutationComputeEnvVar(op) == "" {
+	if !slices.Contains(api.AdminMutationOps(), op) {
 		panic("eshu-api: admin mutation wirer for unknown operation " + string(op))
 	}
 	if w == nil {
@@ -104,30 +105,24 @@ func applyAdminMutationLanes(srv *api.Server, getenv func(string) string, wirers
 		deps.Log = log
 	}
 	srv.WithAdminMutationAuthContext(deps.AuthContext)
-	var on, wirable []api.AdminMutationOp
-	for _, op := range api.AdminMutationOps() {
-		enabled := api.AdminMutationComputeEnabled(op, getenv)
-		srv.WithAdminMutationCompute(op, enabled)
-		if !enabled {
-			continue
-		}
-		on = append(on, op)
+	ops := api.AdminMutationOps()
+	var wirable []api.AdminMutationOp
+	for _, op := range ops {
 		if (deps.AuthContext != nil || deps.UnifiedAuth != nil) && wirers[op] != nil {
 			wirable = append(wirable, op)
 		}
 	}
 	if len(wirable) > 0 && deps.Prepare != nil {
 		if err := deps.Prepare(wirable); err != nil {
-			flags := make([]string, len(wirable))
 			names := make([]string, len(wirable))
 			for i, op := range wirable {
-				flags[i], names[i] = api.AdminMutationComputeEnvVar(op), string(op)
+				names[i] = string(op)
 			}
-			return fmt.Errorf("eshu-api: admin mutation %s (%s): %w",
-				strings.Join(names, ", "), strings.Join(flags, ", "), err)
+			return fmt.Errorf("eshu-api: admin mutation %s: %w",
+				strings.Join(names, ", "), err)
 		}
 	}
-	for _, op := range on {
+	for _, op := range ops {
 		if err := wireAdminMutationLane(srv, op, wirers[op], deps, log); err != nil {
 			return err
 		}
@@ -135,9 +130,8 @@ func applyAdminMutationLanes(srv *api.Server, getenv func(string) string, wirers
 	return nil
 }
 
-// wireAdminMutationLane is pass two for one ON op.
+// wireAdminMutationLane is pass two for one op.
 func wireAdminMutationLane(srv *api.Server, op api.AdminMutationOp, wirer adminMutationWirer, deps adminMutationBootDeps, log *slog.Logger) error {
-	flag := api.AdminMutationComputeEnvVar(op)
 	var missing []string
 	if deps.AuthContext == nil && deps.UnifiedAuth == nil {
 		missing = append(missing, "shared auth context (coreserve library consume)")
@@ -148,7 +142,7 @@ func wireAdminMutationLane(srv *api.Server, op api.AdminMutationOp, wirer adminM
 	if len(missing) == 0 {
 		handler, wirerMissing, err := wirer(deps)
 		if err != nil {
-			return fmt.Errorf("eshu-api: admin mutation %s (%s): %w", op, flag, err)
+			return fmt.Errorf("eshu-api: admin mutation %s: %w", op, err)
 		}
 		missing = wirerMissing
 		if len(missing) == 0 && handler == nil {
@@ -158,13 +152,12 @@ func wireAdminMutationLane(srv *api.Server, op api.AdminMutationOp, wirer adminM
 			// Route-level s.requireAuthGate already runs coreserve.WrapCoreAuth
 			// once under unified auth, so pass handler directly without double-wrapping.
 			srv.WithAdminMutationHandler(op, handler)
-			log.Info("admin mutation lane wired", "operation", string(op), "flag", flag)
+			log.Info("admin mutation lane wired", "operation", string(op))
 			return nil
 		}
 	}
-	log.Error("admin mutation lane is on but unconfigured",
+	log.Error("admin mutation lane is unconfigured",
 		"operation", string(op),
-		"flag", flag,
 		"missing", strings.Join(missing, ", "))
 	return nil
 }

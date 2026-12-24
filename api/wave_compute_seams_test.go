@@ -17,14 +17,11 @@ import (
 
 type waveSeamCase struct {
 	lane          WaveComputeLane
-	envVar        string
 	method        string
 	concretePath  string
 	v1Path        string
 	body          string
 	family        string
-	enabledFn     func(func(string) string) bool
-	withCompute   func(*Server, bool) *Server
 	withHandler   func(*Server, http.Handler) *Server
 	withReady     func(*Server, bool) *Server
 	authorize     func(bool) bool
@@ -34,52 +31,47 @@ type waveSeamCase struct {
 
 var waveSeamCases = []waveSeamCase{
 	{
-		lane: WaveLaneManifest, envVar: ManifestComputeEnvVar,
+		lane:   WaveLaneManifest,
 		method: http.MethodGet, concretePath: "/api/v0/repository/manifest-dependencies", v1Path: "/api/v1/repository/manifest-dependencies",
-		family: "other", enabledFn: ManifestComputeEnabled,
-		withCompute: (*Server).WithManifestCompute, withHandler: (*Server).WithManifestHandler, withReady: (*Server).WithManifestReady,
+		family: "other", withHandler: (*Server).WithManifestHandler, withReady: (*Server).WithManifestReady,
 		authorize: authorizeG2SharedKey, denyMessage: g2FamilyDenyMessage, unconfMessage: "eshu-api: manifest compute is not configured",
 	},
 	{
-		lane: WaveLaneRuntimeDeclarations, envVar: RuntimeDeclarationsComputeEnvVar,
+		lane:   WaveLaneRuntimeDeclarations,
 		method: http.MethodPost, concretePath: "/api/v0/runtime-declarations/query", v1Path: "/api/v1/runtime-declarations/query",
-		body: `{"repo_id":"r1"}`, family: "runtime_declarations", enabledFn: RuntimeDeclarationsComputeEnabled,
-		withCompute: (*Server).WithRuntimeDeclarationsCompute, withHandler: (*Server).WithRuntimeDeclarationsHandler, withReady: (*Server).WithRuntimeDeclarationsReady,
+		body: `{"repo_id":"r1"}`, family: "runtime_declarations",
+		withHandler: (*Server).WithRuntimeDeclarationsHandler, withReady: (*Server).WithRuntimeDeclarationsReady,
 		authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage, unconfMessage: "eshu-api: runtime declarations compute is not configured",
 	},
 	{
-		lane: WaveLaneKubernetes, envVar: KubernetesComputeEnvVar,
+		lane:   WaveLaneKubernetes,
 		method: http.MethodGet, concretePath: "/api/v0/kubernetes/correlations", v1Path: "/api/v1/kubernetes/correlations",
-		family: "kubernetes", enabledFn: KubernetesComputeEnabled,
-		withCompute: (*Server).WithKubernetesCompute, withHandler: (*Server).WithKubernetesHandler, withReady: (*Server).WithKubernetesReady,
+		family: "kubernetes", withHandler: (*Server).WithKubernetesHandler, withReady: (*Server).WithKubernetesReady,
 		authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage, unconfMessage: "eshu-api: kubernetes compute is not configured",
 	},
 	{
-		lane: WaveLaneObservability, envVar: ObservabilityComputeEnvVar,
+		lane:   WaveLaneObservability,
 		method: http.MethodGet, concretePath: "/api/v0/observability/coverage/correlations", v1Path: "/api/v1/observability/coverage/correlations",
-		family: "observability", enabledFn: ObservabilityComputeEnabled,
-		withCompute: (*Server).WithObservabilityCompute, withHandler: (*Server).WithObservabilityHandler, withReady: (*Server).WithObservabilityReady,
+		family: "observability", withHandler: (*Server).WithObservabilityHandler, withReady: (*Server).WithObservabilityReady,
 		authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage, unconfMessage: "eshu-api: observability compute is not configured",
 	},
 	{
-		lane: WaveLaneIncident, envVar: IncidentComputeEnvVar,
+		lane:   WaveLaneIncident,
 		method: http.MethodGet, concretePath: "/api/v0/incidents/inc-42/context", v1Path: "/api/v1/incidents/inc-42/context",
-		family: "incidents", enabledFn: IncidentComputeEnabled,
-		withCompute: (*Server).WithIncidentCompute, withHandler: (*Server).WithIncidentHandler, withReady: (*Server).WithIncidentReady,
+		family: "incidents", withHandler: (*Server).WithIncidentHandler, withReady: (*Server).WithIncidentReady,
 		authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage, unconfMessage: "eshu-api: incident compute is not configured",
 	},
 	{
-		lane: WaveLaneMetrics, envVar: MetricsComputeEnvVar,
+		lane:   WaveLaneMetrics,
 		method: http.MethodGet, concretePath: "/api/v0/metrics/timeseries", v1Path: "/api/v1/metrics/timeseries",
-		family: "metrics", enabledFn: MetricsComputeEnabled,
-		withCompute: (*Server).WithMetricsCompute, withHandler: (*Server).WithMetricsHandler, withReady: (*Server).WithMetricsReady,
+		family: "metrics", withHandler: (*Server).WithMetricsHandler, withReady: (*Server).WithMetricsReady,
 		authorize: authorizeW8aSharedKey, denyMessage: w8aFamilyDenyMessage, unconfMessage: "eshu-api: metrics compute is not configured",
 	},
 	{
-		lane: WaveLaneInvestigationPacketRender, envVar: InvestigationPacketRenderComputeEnvVar,
+		lane:   WaveLaneInvestigationPacketRender,
 		method: http.MethodPost, concretePath: "/api/v0/investigation/packet/render", v1Path: "/api/v1/investigation/packet/render",
-		body: `{"incident_id":"inc-42"}`, family: "cli_support", enabledFn: InvestigationPacketRenderComputeEnabled,
-		withCompute: (*Server).WithInvestigationPacketRenderCompute, withHandler: (*Server).WithInvestigationPacketRenderHandler, withReady: (*Server).WithInvestigationPacketRenderReady,
+		body: `{"incident_id":"inc-42"}`, family: "cli_support",
+		withHandler: (*Server).WithInvestigationPacketRenderHandler, withReady: (*Server).WithInvestigationPacketRenderReady,
 		authorize: authorizeLeafBSharedKey, denyMessage: leafbFamilyDenyMessage, unconfMessage: "eshu-api: investigation packet render compute is not configured",
 	},
 }
@@ -113,154 +105,78 @@ func waveReq(method, path, body, authHeader, accept string) *http.Request {
 	return r
 }
 
-func TestWaveComputeFlagsAndEnvVars(t *testing.T) {
-	wantVars := map[WaveComputeLane]string{
-		WaveLaneManifest:                          "ESHU_API_MANIFEST_COMPUTE",
-		WaveLaneRuntimeDeclarations:               "ESHU_API_RUNTIME_DECLARATIONS_COMPUTE",
-		WaveLaneKubernetes:                        "ESHU_API_KUBERNETES_COMPUTE",
-		WaveLaneObservability:                     "ESHU_API_OBSERVABILITY_COMPUTE",
-		WaveLaneIncident:                          "ESHU_API_INCIDENT_COMPUTE",
-		WaveLaneMetrics:                           "ESHU_API_METRICS_COMPUTE",
-		WaveLaneInvestigationPacketRender:         "ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE",
-		WaveLaneCloudInventory:                    "ESHU_API_CLOUD_INVENTORY_COMPUTE",
-		WaveLaneCloudResources:                    "ESHU_API_CLOUD_RESOURCES_COMPUTE",
-		WaveLaneCloudSSMHostInventory:             "ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE",
-		WaveLaneCloudRuntimeDrift:                 "ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE",
-		WaveLaneEvidenceAdmissionDecisions:        "ESHU_API_EVIDENCE_ADMISSION_DECISIONS_COMPUTE",
-		WaveLaneEvidenceBundle:                    "ESHU_API_EVIDENCE_BUNDLE_COMPUTE",
-		WaveLaneEvidenceRelationships:             "ESHU_API_EVIDENCE_RELATIONSHIPS_COMPUTE",
-		WaveLaneEvidenceCitations:                 "ESHU_API_EVIDENCE_CITATIONS_COMPUTE",
-		WaveLaneInfraResourcesCount:               "ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE",
-		WaveLaneInfraResourcesInventory:           "ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE",
-		WaveLaneInfraRelationships:                "ESHU_API_INFRA_RELATIONSHIPS_COMPUTE",
-		WaveLaneInfraResourcesSearch:              "ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE",
-		WaveLaneInvestigationsDeployableUnit:      "ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE",
-		WaveLaneInvestigationsDrift:               "ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE",
-		WaveLaneInvestigationsServices:            "ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE",
-		WaveLaneInvestigationsSupplyChainImpact:   "ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE",
-		WaveLaneFactSchemaVersions:                "ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE",
-		WaveLaneFactSchemaVersionsKind:            "ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE",
-		WaveLaneImages:                            "ESHU_API_IMAGES_COMPUTE",
-		WaveLaneImagesTagHistory:                  "ESHU_API_IMAGES_TAG_HISTORY_COMPUTE",
-		WaveLaneInvestigationWorkflows:            "ESHU_API_INVESTIGATION_WORKFLOWS_COMPUTE",
-		WaveLaneInvestigationWorkflowsResolve:     "ESHU_API_INVESTIGATION_WORKFLOWS_RESOLVE_COMPUTE",
-		WaveLaneQueryPlaybooks:                    "ESHU_API_QUERY_PLAYBOOKS_COMPUTE",
-		WaveLaneQueryPlaybooksResolve:             "ESHU_API_QUERY_PLAYBOOKS_RESOLVE_COMPUTE",
-		WaveLaneRelationshipsCatalog:              "ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE",
-		WaveLaneRelationshipsEdges:                "ESHU_API_RELATIONSHIPS_EDGES_COMPUTE",
-		WaveLaneReportBundleCapture:               "ESHU_API_REPORT_BUNDLE_CAPTURE_COMPUTE",
-		WaveLaneReportBundleValidate:              "ESHU_API_REPORT_BUNDLE_VALIDATE_COMPUTE",
-		WaveLaneSemanticCodeHints:                 "ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE",
-		WaveLaneSemanticDocumentationObservations: "ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE",
-		WaveLaneWorkloadsContext:                  "ESHU_API_WORKLOADS_CONTEXT_COMPUTE",
-		WaveLaneWorkloadsStory:                    "ESHU_API_WORKLOADS_STORY_COMPUTE",
-		WaveLaneAnswerQualityScore:                "ESHU_API_ANSWER_QUALITY_SCORE_COMPUTE",
+func TestWaveComputeLanesTable(t *testing.T) {
+	wantLanes := map[WaveComputeLane]bool{
+		WaveLaneManifest:                          true,
+		WaveLaneRuntimeDeclarations:               true,
+		WaveLaneKubernetes:                        true,
+		WaveLaneObservability:                     true,
+		WaveLaneIncident:                          true,
+		WaveLaneMetrics:                           true,
+		WaveLaneInvestigationPacketRender:         true,
+		WaveLaneCloudInventory:                    true,
+		WaveLaneCloudResources:                    true,
+		WaveLaneCloudSSMHostInventory:             true,
+		WaveLaneCloudRuntimeDrift:                 true,
+		WaveLaneEvidenceAdmissionDecisions:        true,
+		WaveLaneEvidenceBundle:                    true,
+		WaveLaneEvidenceRelationships:             true,
+		WaveLaneEvidenceCitations:                 true,
+		WaveLaneInfraResourcesCount:               true,
+		WaveLaneInfraResourcesInventory:           true,
+		WaveLaneInfraRelationships:                true,
+		WaveLaneInfraResourcesSearch:              true,
+		WaveLaneInvestigationsDeployableUnit:      true,
+		WaveLaneInvestigationsDrift:               true,
+		WaveLaneInvestigationsServices:            true,
+		WaveLaneInvestigationsSupplyChainImpact:   true,
+		WaveLaneFactSchemaVersions:                true,
+		WaveLaneFactSchemaVersionsKind:            true,
+		WaveLaneImages:                            true,
+		WaveLaneImagesTagHistory:                  true,
+		WaveLaneInvestigationWorkflows:            true,
+		WaveLaneInvestigationWorkflowsResolve:     true,
+		WaveLaneQueryPlaybooks:                    true,
+		WaveLaneQueryPlaybooksResolve:             true,
+		WaveLaneRelationshipsCatalog:              true,
+		WaveLaneRelationshipsEdges:                true,
+		WaveLaneReportBundleCapture:               true,
+		WaveLaneReportBundleValidate:              true,
+		WaveLaneSemanticCodeHints:                 true,
+		WaveLaneSemanticDocumentationObservations: true,
+		WaveLaneWorkloadsContext:                  true,
+		WaveLaneWorkloadsStory:                    true,
+		WaveLaneAnswerQualityScore:                true,
 	}
 	lanes := WaveComputeLanes()
-	if len(lanes) != len(wantVars) {
-		t.Fatalf("WaveComputeLanes len = %d, want %d", len(lanes), len(wantVars))
+	if len(lanes) != len(wantLanes) {
+		t.Fatalf("WaveComputeLanes len = %d, want %d", len(lanes), len(wantLanes))
 	}
 	for _, lane := range lanes {
-		want, ok := wantVars[lane]
-		if !ok {
+		if !wantLanes[lane] {
 			t.Errorf("unexpected lane %q in WaveComputeLanes()", lane)
-			continue
-		}
-		if got := WaveComputeEnvVar(lane); got != want {
-			t.Errorf("lane %s envVar = %q, want %q", lane, got, want)
 		}
 	}
-	if got := WaveComputeEnvVar("unknown"); got != "" {
-		t.Errorf("WaveComputeEnvVar(unknown) = %q, want empty", got)
-	}
-	seenEnv := make(map[string]WaveComputeLane, len(waveComputeTable))
 	seenRoute := make(map[string]WaveComputeLane, len(waveComputeTable))
 	for _, spec := range waveComputeTable {
-		if prev, dup := seenEnv[spec.envVar]; dup {
-			t.Errorf("duplicate envVar %q on %s and %s", spec.envVar, prev, spec.lane)
-		}
-		seenEnv[spec.envVar] = spec.lane
 		key := spec.method + " " + spec.path
 		if prev, dup := seenRoute[key]; dup {
 			t.Errorf("duplicate route %q on %s and %s", key, prev, spec.lane)
 		}
 		seenRoute[key] = spec.lane
 	}
-	if WaveComputeEnabled("unknown", func(string) string { return "1" }) {
-		t.Error("WaveComputeEnabled(unknown) = true, want false")
-	}
 	if WaveComputeRequestBudget != 30*time.Second {
 		t.Errorf("WaveComputeRequestBudget = %v, want 30s", WaveComputeRequestBudget)
 	}
-	for _, tc := range waveSeamCases {
-		if got := WaveComputeEnvVar(tc.lane); got != wantVars[tc.lane] || got != tc.envVar {
-			t.Errorf("lane %s envVar = %q, want %q", tc.lane, got, wantVars[tc.lane])
-		}
-		for val, want := range map[string]bool{
-			"": false, "0": false, "false": false, "yes": false, "on": false,
-			"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-		} {
-			getenv := func(k string) string {
-				if k == tc.envVar {
-					return val
-				}
-				return ""
-			}
-			if got := tc.enabledFn(getenv); got != want {
-				t.Errorf("%s=%q: enabledFn = %v, want %v", tc.envVar, val, got, want)
-			}
-			if got := WaveComputeEnabled(tc.lane, getenv); got != want {
-				t.Errorf("%s=%q: WaveComputeEnabled = %v, want %v", tc.envVar, val, got, want)
-			}
-		}
-		if tc.enabledFn(nil) {
-			t.Errorf("%s with nil getenv must default OFF", tc.envVar)
-		}
-	}
 }
 
-func TestWaveComputeSeam_FlagOffAnswersLocal503(t *testing.T) {
-	t.Parallel()
-	for _, tc := range waveSeamCases {
-		t.Run(string(tc.lane), func(t *testing.T) {
-			t.Parallel()
-			var localHits atomic.Int64
-			local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				localHits.Add(1)
-				w.WriteHeader(http.StatusTeapot)
-			})
-			tel := NewTelemetry(nil)
-			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
-			tc.withCompute(srv, false)
-			tc.withHandler(srv, local)
-			tc.withReady(srv, true)
-			h := srv.Handler(DefaultV0Sunset)
-
-			for _, path := range []string{tc.concretePath, tc.concretePath + "/", tc.v1Path} {
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, waveReq(tc.method, path, tc.body, "Bearer "+skeletonTestKey, ""))
-				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					t.Fatalf("OFF %s: got %d %q, want fail-closed local 503", path, rec.Code, rec.Body.String())
-				}
-			}
-			if localHits.Load() != 0 {
-				t.Fatalf("OFF hits local=%d, want 0", localHits.Load())
-			}
-			if got := tel.snapshot().dispatches[tc.family][viaNative][outcomeLocal503]; got != 3 {
-				t.Errorf("OFF native local_503 = %d, want 3", got)
-			}
-		})
-	}
-}
-
-func TestWaveComputeSeam_FlagOnUnwiredFailsClosed503(t *testing.T) {
+func TestWaveComputeSeam_UnwiredFailsClosed503(t *testing.T) {
 	t.Parallel()
 	for _, tc := range waveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
 			tel := NewTelemetry(nil)
 			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
-			tc.withCompute(srv, true)
 			h := srv.Handler(DefaultV0Sunset)
 
 			// 1. Keyless and junk cookie keep 401 with zero core contact.
@@ -345,9 +261,8 @@ func TestWaveComputeSeam_FlagOnUnwiredFailsClosed503(t *testing.T) {
 				t.Errorf("authorizer allow = %d, want 4", got)
 			}
 
-			// 4. Empty configured apiKey still 401s even when flag is ON.
+			// 4. Empty configured apiKey still 401s.
 			emptySrv := NewServer("")
-			tc.withCompute(emptySrv, true)
 			rec := httptest.NewRecorder()
 			emptySrv.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
 			if rec.Code != http.StatusUnauthorized {

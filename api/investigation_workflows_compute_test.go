@@ -217,10 +217,8 @@ func TestInvestigationWorkflowsDifferentialParity(t *testing.T) {
 	sample := pickInvestigationWorkflowSample(t, directMux)
 
 	localSrv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, localMux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflows, true).
-		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, localMux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflowsResolve, true)
 	localHandler := localSrv.Handler(DefaultV0Sunset)

@@ -21,7 +21,7 @@ import "net/http"
 // never the relay. Foreign credential classes keep relaying
 // through the untouched d4ReadGate; the census claim covers the
 // shared-key class only. The catalog row flips independently
-// behind ESHU_API_CATALOG_COMPUTE. Telemetry rides serveRepositoriesLocalAs (authorizer
+// behind catalog compute lane. Telemetry rides serveRepositoriesLocalAs (authorizer
 // observation plus the filed dispatch outcome), as on every
 // sibling lane; the local graph and store spans come from the
 // library's own QueryRunner and instrumented stores.
@@ -35,30 +35,12 @@ const (
 	repositoriesFreshnessPath = "/api/v0/repositories/{repo_id}/freshness"
 )
 
-// serveRepositoriesListRouted is the #257 flag switch.
-func (s *Server) serveRepositoriesListRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesListLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesListLocal terminates one shared-key list GET
 // locally with zero core contact, behind the dbReady gate (its
 // selection and retirement annotation legs read the repositories
 // reader).
 func (s *Server) serveRepositoriesListLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
-}
-
-// serveRepositoriesFreshnessRouted is the #264 flag switch.
-func (s *Server) serveRepositoriesFreshnessRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesFreshnessLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 // serveRepositoriesFreshnessLocal terminates one shared-key

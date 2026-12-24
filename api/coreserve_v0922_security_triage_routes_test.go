@@ -29,20 +29,13 @@ func TestV0922SecurityTriageRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"path":"` + r.URL.Path + `"}}`))
 	})
 
-	armed := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(true).
+	armed := NewServer(skeletonTestKey).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
-	off := NewServer(skeletonTestKey).
-		WithImpactCompute(false).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(true).
+	dbNotReady := NewServer(skeletonTestKey).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(false).
 		Handler(DefaultV0Sunset)
-	dbNotReady := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(false).
+	graphNotReady := NewServer(skeletonTestKey).WithImpactLibrary(countedLib).WithImpactGraphReady(false).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
-	graphNotReady := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactLibrary(countedLib).WithImpactGraphReady(false).WithImpactDBReady(true).
-		Handler(DefaultV0Sunset)
-	unwired := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactGraphReady(true).WithImpactDBReady(true).
+	unwired := NewServer(skeletonTestKey).WithImpactGraphReady(true).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 
 	for _, target := range v0922SecurityTriageTargets {
@@ -51,9 +44,6 @@ func TestV0922SecurityTriageRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 				if rec := v0912DoReq(armed, http.MethodGet, p, "", bearer, ""); rec.Code != http.StatusUnauthorized {
 					t.Fatalf("GET %s bearer=%q = %d, want 401", p, bearer, rec.Code)
 				}
-			}
-			if rec := v0912DoReq(off, http.MethodGet, p, "", skeletonTestKey, ""); rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("GET %s flag OFF = %d, want 503", p, rec.Code)
 			}
 			if rec := v0912DoReq(dbNotReady, http.MethodGet, p, "", skeletonTestKey, ""); rec.Code != http.StatusServiceUnavailable {
 				t.Fatalf("GET %s db not ready = %d, want 503", p, rec.Code)

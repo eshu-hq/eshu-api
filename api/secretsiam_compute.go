@@ -7,7 +7,7 @@ import "net/http"
 
 // Secrets/IAM routes on the findings lane (eshu-hq/eshu-api#269–#273;
 // census docs/decisions/secrets-iam-census.md). All five GETs flip
-// behind ESHU_API_SECRETS_IAM_COMPUTE; they keep their W8a wave entries
+// behind secrets-iam compute lane; they keep their W8a wave entries
 // (api/w8a_wave.go) and the untouched w8aReadGate, and w8aWaveTerminal
 // hands them here through findingsTerminal. Four are PG-only;
 // posture-summary (#271) also reads the graph (its S3 grant-posture
@@ -29,63 +29,18 @@ const (
 func (s *Server) secretsIAMTerminal(path string) http.HandlerFunc {
 	switch path {
 	case secretsIAMIdentityTrustChainsPath:
-		return s.serveSecretsIAMIdentityTrustChainsRouted
+		return s.serveSecretsIAMIdentityTrustChainsLocal
 	case secretsIAMPostureGapsPath:
-		return s.serveSecretsIAMPostureGapsRouted
+		return s.serveSecretsIAMPostureGapsLocal
 	case secretsIAMPrivilegePostureObservationsPath:
-		return s.serveSecretsIAMPrivilegePostureObservationsRouted
+		return s.serveSecretsIAMPrivilegePostureObservationsLocal
 	case secretsIAMSecretAccessPathsPath:
-		return s.serveSecretsIAMSecretAccessPathsRouted
+		return s.serveSecretsIAMSecretAccessPathsLocal
 	case secretsIAMPostureSummaryPath:
-		return s.serveSecretsIAMPostureSummaryRouted
+		return s.serveSecretsIAMPostureSummaryLocal
 	default:
 		return nil
 	}
-}
-
-// The routed terminals are the flag switches: OFF serves
-// serveW8aTerminated (the terminated local 503); ON serves the local
-// lane. The two branches stay textually separate so the census can
-// certify the ON lane core-free.
-
-func (s *Server) serveSecretsIAMIdentityTrustChainsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.SecretsIAM {
-		s.serveSecretsIAMIdentityTrustChainsLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
-func (s *Server) serveSecretsIAMPostureGapsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.SecretsIAM {
-		s.serveSecretsIAMPostureGapsLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
-func (s *Server) serveSecretsIAMPrivilegePostureObservationsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.SecretsIAM {
-		s.serveSecretsIAMPrivilegePostureObservationsLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
-func (s *Server) serveSecretsIAMSecretAccessPathsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.SecretsIAM {
-		s.serveSecretsIAMSecretAccessPathsLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
-func (s *Server) serveSecretsIAMPostureSummaryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.SecretsIAM {
-		s.serveSecretsIAMPostureSummaryLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
 }
 
 // The local terminals serve one shared-key GET with zero core contact.

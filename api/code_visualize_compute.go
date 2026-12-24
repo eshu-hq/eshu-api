@@ -42,9 +42,9 @@ import (
 // it; the 30 s budget answers the retryable 503 when the library
 // returns without writing after expiry.
 
-// CodeVisualizeComputeEnvVar is the visualize compute flag,
+// code-visualize compute is the visualize compute flag,
 // canonically declared with the other 23 code dark-lane flags in
-// api/code_stores_compute.go: "ESHU_API_CODE_VISUALIZE_COMPUTE".
+// api/code_stores_compute.go: "code-visualize compute lane".
 // Read once at boot by cmd/eshu-api; unset or any other value keeps
 // the route on its core forward. "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local
@@ -63,20 +63,6 @@ const codeVisualizeBudgetMessage = "eshu-api: the code-visualize compute library
 // call end to end; it is the shared code-cypher local budget
 // (api/code_cypher_local.go).
 const CodeVisualizeRequestBudget = codeCypherLocalBudget
-
-// CodeVisualizeComputeEnabled reports whether the visualize
-// compute flag is on for this process. Default off.
-func CodeVisualizeComputeEnabled(getenv func(string) string) bool {
-	return codeCypherComputeEnabled(getenv, CodeVisualizeComputeEnvVar)
-}
-
-// WithCodeVisualizeCompute switches the visualize compute flag on
-// this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeVisualizeCompute(on bool) *Server {
-	s.codeVisualizeCompute = on
-	return s
-}
 
 // WithCodeVisualizeHandler attaches h as the flag-ON local handler
 // (the coreserve visualize mount buildCodeVisualizeHandler built
@@ -107,18 +93,6 @@ func buildCodeVisualizeHandler(graph coreserve.GraphQuery) (http.Handler, error)
 		return nil, err
 	}
 	return mux, nil
-}
-
-// serveCodeVisualizeRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeVisualizeRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeVisualizeCompute {
-		s.serveCodeVisualizeLocal(w, r)
-		return
-	}
-	s.serveCodeCypherTerminated(w, r)
 }
 
 // serveCodeVisualizeLocal terminates one shared-key visualize POST

@@ -9,14 +9,14 @@ import (
 
 // Status #282 answer-narration leaf (epic #69):
 // GET /api/v0/status/answer-narration flips onto the status seam
-// (api/status_compute.go) behind ESHU_API_STATUS_COMPUTE — the third
+// (api/status_compute.go) behind status compute lane — the third
 // and final W8a status leaf alongside #286 governance and #287
 // hosted-readiness. Its terminal is picked per wave entry by
 // w8aWaveTerminal (api/status_compute.go), behind the untouched W8a
 // wave gate (w8aReadGate).
 //
 // Boot runs coreserve.BuildAsk once before status_boot whenever either
-// ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is ON and threads
+// status compute lane or ask compute lane is ON and threads
 // AskResult.NarrationPosture() into CoreServeDeps.NarrationPosture
 // (cmd/eshu-api/status_boot.go). When NarrationPosture is non-nil, the
 // coreserve status handler resolves the governed narration posture
@@ -32,19 +32,6 @@ import (
 
 // statusAnswerNarrationPath is the #282 route path the W8a wave carries.
 const statusAnswerNarrationPath = "/api/v0/status/answer-narration"
-
-// serveStatusAnswerNarrationRouted is the flag switch for the
-// answer-narration spelling: OFF serves the W8a core forward untouched;
-// ON serves the local lane. The two branches stay textually separate so
-// the zero-core census certifies the ON lane core-free while the OFF
-// lane keeps its documented forward.
-func (s *Server) serveStatusAnswerNarrationRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusAnswerNarrationLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
 
 // serveStatusAnswerNarrationLocal terminates one shared-key
 // answer-narration GET locally with zero core contact.

@@ -162,24 +162,3 @@ func (d *contentDest) metrics(t *testing.T) string {
 	}
 	return rec.Body.String()
 }
-
-// onlyContentFlag is the dest env with exactly route's flag set to
-// value (and the embedder the harness uses).
-func onlyContentFlag(route, value string) map[string]string {
-	env := map[string]string{contentEmbedderEnv: "hash"}
-	env[contentFlagOf(route)] = value
-	return env
-}
-
-// contentFlagOf names route's compute flag (the census flag table).
-func contentFlagOf(route string) string {
-	return map[string]string{
-		"/api/v0/content/files/read":                 api.ContentFilesReadComputeEnvVar,
-		"/api/v0/content/files/lines":                api.ContentFilesLinesComputeEnvVar,
-		"/api/v0/content/entities/read":              api.ContentEntitiesReadComputeEnvVar,
-		"/api/v0/content/files/search":               api.ContentFilesSearchComputeEnvVar,
-		"/api/v0/content/entities/search":            api.ContentEntitiesSearchComputeEnvVar,
-		"/api/v0/content/dockerfile-installs/search": api.ContentDockerfileInstallsSearchComputeEnvVar,
-		"/api/v0/content/php-config/search":          api.ContentPHPConfigSearchComputeEnvVar,
-	}[route]
-}

@@ -137,7 +137,7 @@ func TestPackageRegistryDependencyChainsFlagOffIdentity(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	library := &countingLibrary{body: `{"local":true}`}
 	handler := NewServer(skeletonTestKey).
-		WithPackageRegistryLibrary(library).WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true).
+		WithPackageRegistryLibrary(library).WithPackageRegistryGraphReady(false).WithPackageRegistryDBReady(false).
 		Handler(DefaultV0Sunset)
 	var targets []string
 	for _, spelling := range packageRegistryChainsSpellings {
@@ -152,8 +152,8 @@ func TestPackageRegistryDependencyChainsFlagOffIdentity(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", target, core.hits)
 		}
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
-			t.Errorf("%s: %d %q, want local 503 unconfigured", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+			t.Errorf("%s: %d %q, want local 503", target, rec.Code, rec.Body.String())
 		}
 	}
 	if library.callCount() != 0 {

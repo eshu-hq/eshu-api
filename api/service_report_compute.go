@@ -9,49 +9,25 @@ import (
 )
 
 const (
-	// ServiceReportComputeEnvVar enables the storeless local compute lane
-	// for POST /api/v0/service/report/compose (#442). Default is off.
-	ServiceReportComputeEnvVar = "ESHU_API_SERVICE_REPORT_COMPUTE"
-
 	// serviceReportComposePath is the frozen Leaf B wave path for #442.
 	serviceReportComposePath = "/api/v0/service/report/compose"
 )
 
-// ServiceReportComputeEnabled reports whether ESHU_API_SERVICE_REPORT_COMPUTE
-// is enabled ("1" or "true", trimmed, case-insensitive). Default is off.
-func ServiceReportComputeEnabled(getenv func(string) string) bool {
-	return g2ComputeFlagEnabled(getenv, ServiceReportComputeEnvVar)
-}
-
 type serviceReportComputeHost struct {
-	enabled bool
 	library http.Handler
 }
 
-// WithServiceReportCompute toggles the storeless local compute lane for
-// POST /api/v0/service/report/compose (#442).
-func (s *Server) WithServiceReportCompute(on bool) *Server {
-	s.serviceReport.enabled = on
-	return s
-}
-
 // WithServiceReportLibrary supplies the storeless compute handler for
-// POST /api/v0/service/report/compose when the feature flag is enabled.
+// POST /api/v0/service/report/compose.
 func (s *Server) WithServiceReportLibrary(h http.Handler) *Server {
 	s.serviceReport.library = h
 	return s
 }
 
-// serveServiceReportComposeRouted is the flag switch behind leafbWaveGate:
-// OFF runs serveLeafBTerminated byte-for-byte; ON runs the storeless local
-// lane. Kept textually separate so the zero-core census certifies
-// Server.serveServiceReportComposeLocal core-free.
+// serveServiceReportComposeRouted routes POST /api/v0/service/report/compose
+// directly to the storeless local lane.
 func (s *Server) serveServiceReportComposeRouted(w http.ResponseWriter, r *http.Request) {
-	if s.serviceReport.enabled {
-		s.serveServiceReportComposeLocal(w, r)
-		return
-	}
-	s.serveLeafBTerminated(w, r)
+	s.serveServiceReportComposeLocal(w, r)
 }
 
 func (s *Server) serveServiceReportComposeLocal(w http.ResponseWriter, r *http.Request) {

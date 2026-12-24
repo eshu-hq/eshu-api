@@ -42,47 +42,11 @@ func advisoryServer(t *testing.T, library http.Handler, storeReady bool, tel *Te
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainCompute(true).WithSupplyChainStoreReady(storeReady)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainStoreReady(storeReady)
 	if library != nil {
 		srv.WithSupplyChainLibrary(library)
 	}
 	return srv, srv.Handler(DefaultV0Sunset), core
-}
-
-// TestSupplyChainAdvisoryOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestSupplyChainAdvisoryOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core := advisoryServer(t, library, true, nil)
-	srv.WithSupplyChainCompute(false)
-
-	for _, target := range advisoryTargets {
-		before := core.hits
-		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-
-	srv.WithSupplyChainCompute(true)
-	for _, target := range advisoryTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != before {
-			t.Errorf("ON %s = %d %q with core hits +%d, want a local 200 and no core hit", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-
-	srv.WithSupplyChainCompute(false)
-	for _, target := range advisoryTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
 }
 
 // TestSupplyChainAdvisoryOnRoutingAndZeroCore pins the ON store-ready
@@ -243,8 +207,7 @@ func TestSupplyChainAdvisoryOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-		WithSupplyChainCompute(true).WithSupplyChainStoreReady(true).WithSupplyChainLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainStoreReady(true).WithSupplyChainLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/supply-chain/advisories")
 		req.Header.Set("Accept", accept)
@@ -271,7 +234,7 @@ func TestSupplyChainAdvisoryOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(skeletonTestKey).WithSupplyChainCompute(true).
+	srv := NewServer(skeletonTestKey).
 		WithSupplyChainStoreReady(true).WithSupplyChainLibrary(library)
 	for _, target := range advisoryTargets {
 		rec := serveScanner(srv.Handler(DefaultV0Sunset), target, "")

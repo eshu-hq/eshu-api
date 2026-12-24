@@ -196,16 +196,16 @@ func TestRepositoriesL4ForeignCredentialEquality(t *testing.T) {
 	}
 	for _, target := range targets {
 		for _, name := range []string{"scoped bearer", "oidc bearer", "browser session", "host-prefixed"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			want := serve(target, name)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			got := serve(target, name)
 			assertRepositoriesParity(t, target+"/scoped-relay/"+name, got, want)
 		}
 		for _, name := range []string{"junk cookie", "credential-less"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			wantOff := serve(target, name)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			gotOn := serve(target, name)
 			assertRepositoriesParity(t, target+"/deny/"+name, gotOn, wantOff)
 			if gotOn.Code != http.StatusUnauthorized {

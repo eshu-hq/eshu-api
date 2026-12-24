@@ -53,30 +53,24 @@ func (h *corrGraphHarness) resolve(t *testing.T, b *boot, env map[string]string,
 	return handler, missing, buf.String(), err
 }
 
-func corrGraphEnv(k8s, obs bool, extra map[string]string) map[string]string {
+func corrGraphEnv(extra map[string]string) map[string]string {
 	vars := map[string]string{correlationsread.DSNEnv: corrBootTestDSN}
-	if k8s {
-		vars[api.KubernetesComputeEnvVar] = "1"
-	}
-	if obs {
-		vars[api.ObservabilityComputeEnvVar] = "1"
-	}
 	for k, v := range extra {
 		vars[k] = v
 	}
 	return vars
 }
 
-// TestCorrelationsBootHandsTheOpenedGraphToTheMux proves the
-// kubernetes flag ON with a valid graph-read config opens the shared
-// graph source once and passes a non-nil runner to the mux, so
+// TestCorrelationsBootHandsTheOpenedGraphToTheMux proves that with a
+// valid graph-read config, boot opens the shared graph source once and
+// passes a non-nil runner to the mux, so
 // GET /api/v0/kubernetes/topology/{object_id} and the repo_id filter on
 // /api/v0/kubernetes/resources serve instead of answering 503.
 func TestCorrelationsBootHandsTheOpenedGraphToTheMux(t *testing.T) {
 	t.Parallel()
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	env := corrGraphEnv(true, false, graphEnv(nil))
+	env := corrGraphEnv(graphEnv(nil))
 	var h corrGraphHarness
 	handler, missing, _, err := h.resolve(t, b, env, newGraphReadRuntime(b, bootEnv(env)))
 	if err != nil || len(missing) > 0 || handler == nil {
@@ -111,7 +105,7 @@ func TestCorrelationsBootWithoutGraphKeepsTheMuxGraphFree(t *testing.T) {
 			t.Parallel()
 			b := &boot{}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-			env := corrGraphEnv(true, true, nil)
+			env := corrGraphEnv(nil)
 			var h corrGraphHarness
 			handler, missing, logs, err := h.resolve(t, b, env, graph(b, env))
 			if err != nil || len(missing) > 0 || handler == nil {
@@ -134,15 +128,14 @@ func TestCorrelationsBootWithoutGraphKeepsTheMuxGraphFree(t *testing.T) {
 }
 
 // TestCorrelationsBootObservabilityOnlyUsesOptionalGraph pins v0.9.18
-// fleet observability graph binding: when only the observability flag is
-// ON, the shared graph-read runtime is loaded if configured (so repo_id,
-// workload_id, and pagerduty_service_id bindings resolve) and degrades
-// cleanly to an untyped nil when unconfigured.
+// fleet observability graph binding: when ESHU_API_GRAPH_READ_URI is
+// absent, the shared graph-read runtime is not loaded and degrades
+// cleanly to an untyped nil.
 func TestCorrelationsBootObservabilityOnlyUsesOptionalGraph(t *testing.T) {
 	t.Parallel()
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	env := corrGraphEnv(false, true, nil)
+	env := corrGraphEnv(nil)
 	graph := newGraphReadRuntime(b, bootEnv(env))
 	var loads atomic.Int32
 	graph.loadConfig = func(func(string) string, string) (graphread.Config, bool, error) {
@@ -153,8 +146,8 @@ func TestCorrelationsBootObservabilityOnlyUsesOptionalGraph(t *testing.T) {
 	if _, missing, _, err := h.resolve(t, b, env, graph); err != nil || len(missing) > 0 {
 		t.Fatalf("resolve missing=%v err=%v", missing, err)
 	}
-	if loads.Load() != 1 || h.graph != nil {
-		t.Fatalf("graph loads = %d, mux graph = %v; want 1 and nil", loads.Load(), h.graph)
+	if loads.Load() != 0 || h.graph != nil {
+		t.Fatalf("graph loads = %d, mux graph = %v; want 0 and nil", loads.Load(), h.graph)
 	}
 }
 
@@ -183,11 +176,11 @@ func TestCorrelationsBootRefusesABadGraphBeforeThePoolOpens(t *testing.T) {
 			if name == "invalid config" {
 				extra[graphread.EnvURI] = ":::bogus:::"
 			}
-			env := corrGraphEnv(true, false, extra)
+			env := corrGraphEnv(extra)
 			var h corrGraphHarness
 			_, _, _, err := h.resolve(t, b, env, graph(b, env))
-			if err == nil || !strings.Contains(err.Error(), api.KubernetesComputeEnvVar) {
-				t.Fatalf("err = %v, want a refusal naming %s", err, api.KubernetesComputeEnvVar)
+			if err == nil || !strings.Contains(err.Error(), "correlations compute") {
+				t.Fatalf("err = %v, want a correlations compute refusal", err)
 			}
 			if name == "open failure" && !errors.Is(err, boom) {
 				t.Fatalf("err = %v, want wrapped %v", err, boom)

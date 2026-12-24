@@ -1,8 +1,8 @@
 # Contributing to eshu-api
 
 Skeleton state: this repo holds versioned contracts, parity evidence
-(`contracts/`, `docs/internal/provenance.md`), and its first Go increment
-(`api/`, `internal/readclient/`, `cmd/eshu-api/`, `go.mod`). The Go lanes
+(`contracts/`, `docs/internal/provenance.md`), and its Go packages
+(`api/`, `internal/`, `cmd/eshu-api/`, `go.mod`). The Go lanes
 run for real; no workflow change was needed to activate them.
 
 ## CI lanes

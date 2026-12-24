@@ -157,7 +157,7 @@ func workingContextDoGET(h http.Handler, target, token, accept string) *httptest
 
 // TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly proves:
 //   - unauthenticated requests fail closed 401
-//   - ESHU_API_REPOSITORIES_COMPUTE=0 fails closed 503 (reason=unconfigured)
+//   - repositories compute lane fails closed 503 (reason=unconfigured)
 //     on exact, trailing-slash twin, and /api/v1 alias without touching library
 //   - flag ON without library or with repositoriesGraphReady=false fails 503
 //   - flag ON with repositoriesGraphReady=true and repositoriesDBReady=false
@@ -172,8 +172,6 @@ func TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly(t *testing.T) {
 	})
 
 	hOff := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(false).
-		WithRepositoriesLibrary(spyLib).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -185,10 +183,10 @@ func TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly(t *testing.T) {
 	} {
 		rec := workingContextDoGET(hOff, target, skeletonTestKey, "")
 		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("flag-off GET %s = %d %s, want 503", target, rec.Code, rec.Body.String())
+			t.Fatalf("unconfigured GET %s = %d %s, want 503", target, rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("flag-off GET %s body = %s, want reason=unconfigured", target, rec.Body.String())
+		if !strings.Contains(rec.Body.String(), "repositories compute is not configured") {
+			t.Fatalf("unconfigured GET %s body = %s, want not-configured message", target, rec.Body.String())
 		}
 	}
 	if rec := workingContextDoGET(hOff, workingContextTestPath, "", ""); rec.Code != http.StatusUnauthorized {
@@ -199,7 +197,6 @@ func TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly(t *testing.T) {
 	}
 
 	hNoGraph := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(spyLib).
 		WithRepositoriesGraphReady(false).
 		WithRepositoriesDBReady(true).
@@ -212,7 +209,6 @@ func TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly(t *testing.T) {
 	}
 
 	hNilLib := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesGraphReady(true).
 		Handler(DefaultV0Sunset)
 	if rec := workingContextDoGET(hNilLib, workingContextTestPath, skeletonTestKey, ""); rec.Code != http.StatusServiceUnavailable {
@@ -222,7 +218,6 @@ func TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly(t *testing.T) {
 	// Graph-only readiness (repositoriesGraphReady=true, repositoriesDBReady=false)
 	// must dispatch to the library without requiring Postgres.
 	hGraphOnly := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(spyLib).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(false).
@@ -247,7 +242,6 @@ func TestV0920WorkingContext_CoreserveParity(t *testing.T) {
 
 	coreMux, _ := newV0920WorkingContextCoreMux(t, nil)
 	armed := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(coreMux).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(false).
@@ -372,7 +366,6 @@ func TestV0920WorkingContext_ScopedTokenPropagation(t *testing.T) {
 	handler := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(coreMux).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(false).

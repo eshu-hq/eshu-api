@@ -24,47 +24,6 @@ import (
 	"time"
 )
 
-// TestDeadCodeComputeFlagParses pins the flag forms and that no
-// sibling flag enables this lane.
-func TestDeadCodeComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if DeadCodeComputeEnvVar != "ESHU_API_CODE_DEAD_CODE_COMPUTE" {
-		t.Fatalf("flag name = %q", DeadCodeComputeEnvVar)
-	}
-	if deadCodeComputePath != deadCodeScanPath {
-		t.Fatalf("lane path = %q, want the frozen wave path %q", deadCodeComputePath, deadCodeScanPath)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := DeadCodeComputeEnabled(func(key string) string {
-			if key == DeadCodeComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if DeadCodeComputeEnabled(only) {
-			t.Errorf("%s must not enable the dead-code lane", sibling)
-		}
-	}
-	t.Setenv(DeadCodeComputeEnvVar, "")
-	if DeadCodeComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
 // TestDeadCodeCensus is the static half of the zero-core claim for
 // the dead-code ON lane: the shared-key local handler reaches no
 // core sink.
@@ -115,35 +74,6 @@ func TestDeadCodeOnServesLocally(t *testing.T) {
 	slash := serveDeadCodeCompute(production, deadCodeScanPath+"/", deadCodeComputeCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestDeadCodeOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestDeadCodeOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, _ := deadCodeComputeScriptedHandler(t, nil)
-	srv, production, core := deadCodeComputeServer(t, handler, nil)
-	srv.WithDeadCodeCompute(false)
-
-	parityBody := `{"repo_id":"repository:r1","language":"go"}`
-	off := serveDeadCodeCompute(production, deadCodeScanPath, parityBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithDeadCodeCompute(true)
-	if on := serveDeadCodeCompute(production, deadCodeScanPath, deadCodeComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithDeadCodeCompute(false)
-	back := serveDeadCodeCompute(production, deadCodeScanPath, parityBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("rollback = %d %q (core hits %d), want the OFF answer again", back.Code, back.Body.String(), core.hits)
 	}
 }
 
@@ -270,69 +200,5 @@ func TestDeadCodeDenyBranch(t *testing.T) {
 	}
 	if db.queries.Load() != 0 || core.hits != 0 {
 		t.Errorf("deny: statements %d core hits %d, want 0 and 0", db.queries.Load(), core.hits)
-	}
-}
-
-// TestDeadCodeFlagOffIdentical pins flag-OFF byte identity: with the
-// flag off, the registered wave route answers exactly what the
-// untouched terminated reader answers, so rollback is a pure flag
-// flip with no residual lane bytes.
-func TestDeadCodeFlagOffIdentical(t *testing.T) {
-	t.Parallel()
-
-	handler, _ := deadCodeComputeScriptedHandler(t, nil)
-	srv, production, _ := deadCodeComputeServer(t, handler, nil)
-	srv.WithDeadCodeCompute(false)
-
-	for _, tc := range []struct {
-		name, body, accept string
-	}{
-		{"canonical", deadCodeComputeCanonicalBody, ""},
-		{"envelope", deadCodeComputeCanonicalBody, EnvelopeMIME},
-		{"malformed", `{"language":`, ""},
-	} {
-		rec := serveDeadCodeCompute(production, deadCodeScanPath, tc.body, tc.accept)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", tc.name, rec.Code, rec.Body.String())
-		}
-	}
-}
-
-// TestDeadCodeWaveTerminalSelector pins the selector with the flag
-// ON: the scan entry takes the flag switch and answers locally
-// with no core contact, while cross-repo (#378) and investigate
-// (#379) take the terminated forward here only because their flags
-// are off in this test server (each has its own flag switch behind
-// the untouched gate).
-func TestDeadCodeWaveTerminalSelector(t *testing.T) {
-	t.Parallel()
-
-	handler, db := deadCodeComputeScriptedHandler(t, nil)
-	srv, _, core := deadCodeComputeServer(t, handler, nil)
-	wantStatements := deadCodeComputeCanonicalStatements(t)
-	found := false
-	for _, entry := range deadCodeWave {
-		rec := httptest.NewRecorder()
-		before := core.hits
-		srv.deadCodeWaveTerminal(entry)(rec,
-			deadCodeComputeRequest(entry.Path, deadCodeComputeCanonicalBody, ""))
-		if entry.Path == deadCodeComputePath {
-			found = true
-			if core.hits != before || rec.Code != http.StatusOK {
-				t.Errorf("%s: %d with core hits +%d, want the local answer",
-					entry.Path, rec.Code, core.hits-before)
-			}
-			continue
-		}
-		if core.hits != before || rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s %s: %d %q (core hits +%d), want fail-closed local 503",
-				entry.Method, entry.Path, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	if !found {
-		t.Fatal("deadCodeWave no longer carries the scan route")
-	}
-	if got := db.queries.Load(); got != int32(wantStatements) {
-		t.Errorf("statements = %d, want %d", got, wantStatements)
 	}
 }

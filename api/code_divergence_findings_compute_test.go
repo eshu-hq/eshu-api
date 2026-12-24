@@ -25,44 +25,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestCodeDivergenceFindingsComputeFlagParses pins the flag forms
-// and that no sibling flag enables this lane.
-func TestCodeDivergenceFindingsComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeDivergenceFindingsComputeEnvVar != "ESHU_API_CODE_DIVERGENCE_FINDINGS_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeDivergenceFindingsComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeDivergenceFindingsComputeEnabled(func(key string) string {
-			if key == CodeDivergenceFindingsComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeDivergenceFindingsComputeEnabled(only) {
-			t.Errorf("%s must not enable the divergence-findings lane", sibling)
-		}
-	}
-	t.Setenv(CodeDivergenceFindingsComputeEnvVar, "")
-	if CodeDivergenceFindingsComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
 // TestCodeDivergenceFindingsCensus is the static half of the
 // zero-core claim for the findings ON lane.
 func TestCodeDivergenceFindingsCensus(t *testing.T) {
@@ -115,35 +77,6 @@ func TestCodeDivergenceFindingsOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeDivergenceFindingsOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeDivergenceFindingsOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	srv, production, core := codeDivergenceFindingsServer(t, handler, nil)
-	srv.WithCodeDivergenceFindingsCompute(false)
-
-	body := codeDivergenceFindingsBodies[0]
-	off := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, body, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeDivergenceFindingsCompute(true)
-	if on := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeDivergenceFindingsCompute(false)
-	back := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, body, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 2 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
-	}
-}
-
 // TestCodeDivergenceFindingsOnUnconfiguredFailsClosed pins the
 // unconfigured shapes: no handler (lane local 503), no core origin
 // (the standing local 503), and the literal-nil content store
@@ -162,7 +95,7 @@ func TestCodeDivergenceFindingsOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	bare := NewServer(skeletonTestKey).WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeDivergenceFindingsHandler(handler)
 	rec = serveCodeDivergenceFindings(bare.Handler(DefaultV0Sunset), codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())

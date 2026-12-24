@@ -158,9 +158,6 @@ func TestAuthG7bBootFailsFastWhenLiveIdPAndPreconditionAbsent(t *testing.T) {
 				t.Fatal("applyAuthComputeWith() = nil, want the fail-fast refusal")
 			}
 			msg := err.Error()
-			if !strings.Contains(msg, api.AuthComputeEnvVar) {
-				t.Errorf("boot error %q lacks the flag", msg)
-			}
 			for _, want := range tc.wantAbsent {
 				if !strings.Contains(msg, want) {
 					t.Errorf("boot error %q lacks %q", msg, want)

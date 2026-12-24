@@ -7,43 +7,22 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// Services flag-gated local compute (epic #69, issues #277
-// api-surface/endpoints, #278 context, #279 downstream-consumers, #281
-// story; census docs/decisions/services-census.md): the four Wave 1
-// entity-wave services routes keep their frozen entries in
-// api/entity_wave.go behind the untouched entityReadGate, and
-// entityWaveTerminal selects serveServicesRouted for those four paths
-// while leaving the other five entityWave rows on serveEntityTerminated.
-//
-// Flag OFF (default) leaves all four routes on serveEntityTerminated
-// (the core forward, byte for byte) and never touches the library. Flag
-// ON never falls back to core for shared-key callers: an unconfigured
-// origin, a missing library, or an unready graph or reader pool answers
-// the dest local 503 (no Retry-After), closing both the nil-Neo4j and
-// nil-DB degradation traps. Foreign credential classes (non-key Bearer,
-// session cookie) keep relaying explicitly through entityReadGate;
-// credential-less and junk-cookie callers keep taking dest 401 with zero
-// core contact.
+// Services local compute (epic #69, issues #277 api-surface/endpoints,
+// #278 context, #279 downstream-consumers, #281 story; census
+// docs/decisions/services-census.md): the four Wave 1 entity-wave
+// services routes keep their frozen entries in api/entity_wave.go
+// behind entityReadGate and answer locally. A missing library or an
+// unready graph or reader pool answers local 503 (no Retry-After).
 //
 // Issue #280 (GET /api/v0/services/{service_name}/intelligence-report)
-// routes independently behind ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE
-// in api/service_intelligence_compute.go using MountServiceIntelligenceReport
-// from coreserve v0.9.3.
-
-// ServicesComputeEnvVar is the services local-compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps all four routes
-// on their core forward. "1" or "true" (trimmed, case-insensitive)
-// switches shared-key calls to local computation.
-const ServicesComputeEnvVar = "ESHU_API_SERVICES_COMPUTE"
+// routes independently in api/service_intelligence_compute.go.
 
 // ServicesRequestBudget bounds one local services library call end to
-// end. It equals the relay dispatch timeout and stays under the server
-// write timeout (45 s).
+// end. It equals the dispatch timeout and stays under the server write
+// timeout (45 s).
 const ServicesRequestBudget = 30 * time.Second
 
 // The four frozen Entity wave services route paths handled by this lane
@@ -62,28 +41,12 @@ const servicesBudgetRetryAfter = "1"
 // driver, or role.
 const servicesBudgetMessage = "eshu-api: the services compute library did not answer within the request budget; retry"
 
-// servicesLane holds the services compute lane state on Server. The zero
-// value is OFF: the core forward, byte for byte.
+// servicesLane holds the services compute lane state on Server.
 type servicesLane struct {
-	compute    bool
 	library    http.Handler
 	graphReady bool
 	dbReady    bool
 	budget     time.Duration
-}
-
-// ServicesComputeEnabled reports whether ESHU_API_SERVICES_COMPUTE is
-// switched on for this process. Default off.
-func ServicesComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(ServicesComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) servicesRequestBudget() time.Duration {
@@ -93,17 +56,9 @@ func (s *Server) servicesRequestBudget() time.Duration {
 	return ServicesRequestBudget
 }
 
-// WithServicesCompute switches the services compute flag on this server
-// and returns the server for chaining. Default is off.
-func (s *Server) WithServicesCompute(on bool) *Server {
-	s.services.compute = on
-	return s
-}
-
-// WithServicesLibrary attaches h as the flag-ON library handler for the
-// four Wave 1 services routes and returns the server for chaining. A nil
-// h is the unconfigured lane: flag-ON calls answer the local 503 and
-// never forward.
+// WithServicesLibrary attaches h as the library handler for the four
+// Wave 1 services routes and returns the server for chaining. A nil h
+// is the unconfigured lane: calls answer local 503.
 func (s *Server) WithServicesLibrary(h http.Handler) *Server {
 	s.services.library = h
 	return s
@@ -133,15 +88,9 @@ func (s *Server) WithServicesRequestBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveServicesRouted is the terminal selected by entityWaveTerminal for
-// the four Wave 1 services paths. Flag OFF delegates directly to
-// serveEntityTerminated; flag ON enters the local compute lane with zero
-// core-origin path.
+// serveServicesRouted routes the four Wave 1 services paths directly to
+// the local compute lane.
 func (s *Server) serveServicesRouted(w http.ResponseWriter, r *http.Request) {
-	if !s.services.compute {
-		s.serveEntityTerminated(w, r)
-		return
-	}
 	s.serveServicesLocal(w, r)
 }
 

@@ -209,7 +209,6 @@ func awsRuntimeDriftServer(t testing.TB, library http.Handler, dbReady, graphRea
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{AWSRuntimeDrift: true}).
 		WithFindingsLibrary(library).
 		WithFindingsDBReady(dbReady).
 		WithFindingsGraphReady(graphReady)

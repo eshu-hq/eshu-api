@@ -41,9 +41,7 @@ import (
 //     secrets mount on the shared content reader pool.
 func applyCodeSecretsCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	const name = "code secrets"
-	on := api.CodeSecretsComputeEnabled(getenv)
-	srv.WithCodeSecretsCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -51,19 +49,19 @@ func applyCodeSecretsCompute(srv *api.Server, getenv func(string) string, source
 	}
 	handler, missing, err := codeSecretsLaneHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeSecretsComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: %s compute: %w", name, err)
 	}
 	if handler != nil {
 		srv.WithCodeSecretsHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error(name+" compute is on but the lane is unconfigured",
-			"flag", api.CodeSecretsComputeEnvVar,
+		log.Error(name+" compute lane is unconfigured",
+			"lane", "code_secrets",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info(name+" compute lane wired",
-		"flag", api.CodeSecretsComputeEnvVar,
+		"lane", "code_secrets",
 		"request_budget_ms", api.CodeSecretsRequestBudget.Milliseconds())
 	return nil
 }

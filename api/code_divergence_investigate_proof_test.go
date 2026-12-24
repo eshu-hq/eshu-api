@@ -31,7 +31,6 @@ func TestCodeDivergenceInvestigateProofRead(t *testing.T) {
 	handler := codeDivergenceInvestigateLaneHandler(t, db)
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeDivergenceInvestigateCompute(true).
 		WithCodeDivergenceInvestigateHandler(handler)
 	rec := &RecordingStoreSpans{}
 	proofHandler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

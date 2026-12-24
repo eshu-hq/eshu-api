@@ -26,104 +26,99 @@ type boot struct {
 	// authPools are the twelve auth library pools (session, audit,
 	// admin_read, session_write, identity_login, identity_write,
 	// admin_write, provider_write, provider_read, provider_probe,
-	// saml_login, and oauth_login) the flag-ON boot opened lazily (issue
-	// #512); nil with the flag off or no pool DSN. With session and audit open, the G2 library mux runs
-	// on them (#514).
+	// saml_login, and oauth_login) opened lazily when any auth pool DSN
+	// is present (issue #512); nil when no pool DSN is set. With session
+	// and audit open, the G2 library mux runs on them (#514).
 	authPools *authwrite.Pools
-	// libraryAuth is the coreserve v0.3.0 auth wiring the flag-ON boot
-	// built (issue #508); nil with the flag off. Its g2 mux, when built,
+	// libraryAuth is the coreserve v0.3.0 auth wiring built
+	// unconditionally at boot (issue #508). Its g2 mux, when built,
 	// serves the auth-G2 routes (#514).
 	libraryAuth *libraryAuth
 	// unifiedAuth holds the shared P5 coreserve auth chain when
 	// ESHU_API_UNIFIED_AUTH is enabled; nil otherwise.
 	unifiedAuth *unifiedAuthBoot
 	// adminMutation is the admin mutation lane runtime (eshu-hq/eshu-api#336)
-	// when an ON lane opened its writer or audit pool; nil otherwise.
+	// when a configured lane opened its writer or audit pool; nil otherwise.
 	adminMutation *adminMutationRuntime
 	// deltaUnionReader is the delta-union reader runtime
-	// (eshu-hq/eshu-api#169); its pool is nil unless the flag-ON lane
-	// opened it. deltaUnionPerReplicaConns is its published primary-line
-	// demand, set when the runtime opens the pool, for the collector
-	// lane's joint check.
+	// (eshu-hq/eshu-api#169); its pool is nil unless its DSN opened it.
+	// deltaUnionPerReplicaConns is its published primary-line demand,
+	// set when the runtime opens the pool, for the collector lane's
+	// joint check.
 	deltaUnionReader          *deltaUnionReaderRuntime
 	deltaUnionPerReplicaConns int
 	// collectorFailureReader is the collector-failure reader runtime
-	// (eshu-hq/eshu-api#322); its pool is nil unless an ON read lane
-	// opened it.
+	// (eshu-hq/eshu-api#322); its pool is nil unless its DSN opened it.
 	collectorFailureReader *collectorFailureReaderRuntime
 	// supplyChainReader is the supply-chain reader runtime
-	// (eshu-hq/eshu-api#295, #296, #310); its pool is nil unless the
-	// ON supply-chain lane opened it.
+	// (eshu-hq/eshu-api#295, #296, #310); its pool is nil unless its DSN
+	// opened it.
 	supplyChainReader *supplyChainReaderRuntime
 	// supplyChainSuppressionWriter is the suppression writer
-	// runtime (eshu-hq/eshu-api#443); its pool is nil unless the ON
-	// suppression lane opened it.
+	// runtime (eshu-hq/eshu-api#443); its pool is nil unless its DSN
+	// opened it.
 	supplyChainSuppressionWriter *supplyChainSuppressionWriterRuntime
 	// codeFlowReader is the code-flow reader runtime
-	// (eshu-hq/eshu-api#383, #384); its pool is nil unless an ON
-	// code-flow lane opened it.
+	// (eshu-hq/eshu-api#383, #384); its pool is nil unless its DSN
+	// opened it.
 	codeFlowReader *codeFlowReaderRuntime
 	// codeStores is the shared code-stores runtime (epic #69);
-	// its graph handle is nil unless an ON code lane opened it
-	// and the verify passed, and its content pool is nil unless
-	// an ON code lane opened it.
+	// its graph handle is nil unless Neo4j is configured and the verify
+	// passed, and its content pool is nil unless its DSN opened it.
 	codeStores *codeStoresRuntime
 	// statusReader is the status reader runtime
-	// (eshu-hq/eshu-api#289); its pool is nil unless the ON status
-	// lane opened it.
+	// (eshu-hq/eshu-api#289); its pool is nil unless its DSN opened it.
 	statusReader *statusReaderRuntime
 	// impactReader is the impact reader runtime (epic #69 L5
-	// head); its pool is nil unless the ON impact lane opened it.
+	// head); its pool is nil unless its DSN opened it.
 	impactReader *impactReaderRuntime
 	// repositoriesReader is the repositories reader runtime
 	// (epic eshu-hq/eshu-api#69 repositories wave L0); its pool
-	// is nil unless the ON repositories lane opened it.
+	// is nil unless its DSN opened it.
 	repositoriesReader *repositoriesReaderRuntime
 	// findingsReader is the shared findings reader runtime
 	// (documentation, secrets/IAM, and IaC families; findings drive);
-	// nil unless a findings flag is on.
+	// its pool is nil unless its DSN opened it.
 	findingsReader *findingsReaderRuntime
 	// packageRegistryReader is the package-registry reader runtime
-	// (epic #69, #248-#254); its pool is nil unless the ON lane
-	// opened it.
+	// (epic #69, #248-#254); its pool is nil unless its DSN opened it.
 	packageRegistryReader *packageRegistryReaderRuntime
 	// contentReader is the content reader runtime (#400-#406);
-	// its pool is nil unless an ON content lane opened it.
+	// its pool is nil unless its DSN opened it.
 	contentReader *contentReaderRuntime
 	// searchReader is the semantic search reader runtime (#441);
-	// its pool is nil unless ESHU_API_SEMANTIC_SEARCH_COMPUTE opened it.
+	// its pool is nil unless its DSN opened it.
 	searchReader *searchReaderRuntime
 	// workItemReader is the work-item evidence reader runtime (#313);
-	// its pool is nil unless the ON work-item evidence lane opened it.
+	// its pool is nil unless its DSN opened it.
 	workItemReader *workItemReaderRuntime
 	// serviceCatalogReader is the service-catalog reader runtime (#276);
-	// its pool is nil unless the ON service-catalog lane opened it.
+	// its pool is nil unless its DSN opened it.
 	serviceCatalogReader *serviceCatalogReaderRuntime
 	// codeownersReader is the codeowners reader runtime (#205);
-	// its pool is nil unless the ON codeowners lane opened it.
+	// its pool is nil unless its DSN opened it.
 	codeownersReader *codeownersReaderRuntime
 	// compareReader is the compare reader runtime (#399);
-	// its pool is nil unless the ON compare lane opened it.
+	// its pool is nil unless its DSN opened it.
 	compareReader *compareReaderRuntime
 	// servicesReader is the services reader runtime (#277/#278/#279/#281);
-	// its pool is nil unless the ON services lane opened it.
+	// its pool is nil unless its DSN opened it.
 	servicesReader *servicesReaderRuntime
 	// cicdReader is the CI/CD reader runtime (#199/#200/#201); its pool
-	// is nil unless ESHU_API_CICD_COMPUTE opened it.
+	// is nil unless its DSN opened it.
 	cicdReader *cicdReaderRuntime
 	// freshnessReader is the Wave 2B freshness reader runtime (#226/#227/#228);
-	// its pool is nil unless the ON freshness lane opened it.
+	// its pool is nil unless its DSN opened it.
 	freshnessReader *freshnessReaderRuntime
 	// entityReader is the entity reader runtime (#220/#408); its pool is
-	// nil unless the ON entities lane opened it.
+	// nil unless its DSN opened it.
 	entityReader *entityReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
-	// its source opens only when an ON lane (delta-union or
-	// impact) first asks, and registers the one graph_read
-	// closer then.
+	// its source opens only when a configured lane (delta-union or
+	// impact) first asks, and registers the one graph_read closer then.
 	graphRead *graphReadRuntime
 	// statusGraph is the status graph runtime (PR5, #287/#288);
-	// its own pool is nil unless the ON status lane opened it
+	// its own pool is nil unless the status lane opened it
 	// (an adapter derived from the shared source owns none).
 	statusGraph *statusGraphRuntime
 	// wavePrimaryPools records the primary-line per-replica connection
@@ -152,8 +147,7 @@ type boot struct {
 	// owned by this boot.
 	g2PureTel *telemetry
 	// askBuild holds the single coreserve.BuildAsk result constructed
-	// before status_boot when either ESHU_API_STATUS_COMPUTE or
-	// ESHU_API_ASK_COMPUTE is ON; nil when both flags are OFF.
+	// before status_boot and shared between status (#282) and ask (#338).
 	askBuild *askBootBuild
 }
 

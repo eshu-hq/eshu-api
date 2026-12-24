@@ -174,13 +174,11 @@ func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL strin
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
 	getenv := func(k string) string {
 		switch k {
-		case api.SemanticSearchComputeEnvVar:
-			if computeOn {
-				return "1"
-			}
-			return "0"
 		case searchread.DSNEnv:
-			return roleDSN
+			if computeOn {
+				return roleDSN
+			}
+			return ""
 		default:
 			return env[k]
 		}

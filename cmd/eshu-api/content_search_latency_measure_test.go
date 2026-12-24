@@ -49,9 +49,9 @@ func TestContentSearchLatencyTable(t *testing.T) {
 		t.Logf("request: %s %s", op.route, op.body)
 		for _, conns := range []int{2, 4} {
 			for _, local := range lanes {
-				env := onlyContentFlag(op.route, strconv.FormatBool(local))
+				env := map[string]string{contentEmbedderEnv: "hash"}
 				env[contentread.MaxConnsEnv] = strconv.Itoa(conns)
-				d := h.dest(t, contentDestOptions{env: env, coreDown: local})
+				d := h.dest(t, contentDestOptions{env: env, noDSN: !local, coreDown: local})
 				for _, callers := range []int{1, contentLatencyWorkers} {
 					t.Logf("%s", measureContentCell(t, d, h.refDB, op.route, op.body, local, conns, callers))
 				}

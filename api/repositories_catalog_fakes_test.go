@@ -338,7 +338,7 @@ func catalogServer(t *testing.T, library http.Handler, graphReady, dbReady bool)
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithCatalogCompute(true).WithRepositoriesLibrary(library).
+		WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(graphReady).WithRepositoriesDBReady(dbReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
 }

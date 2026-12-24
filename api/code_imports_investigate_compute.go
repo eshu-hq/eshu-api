@@ -59,13 +59,6 @@ import (
 // outcome filing are already shared (codeFlowLocalStatusWriter,
 // fileCodeFlowLocalOutcome — both family-neutral).
 
-// CodeScanImportsInvestigateComputeEnvVar is the imports-investigate
-// compute flag. Read once at boot by cmd/eshu-api; unset or any
-// other value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const CodeScanImportsInvestigateComputeEnvVar = CodeImportsInvestigateComputeEnvVar
-
 // codeImportsInvestigatePath is the route path the W6b wave carries
 // for this lane. The api tests spell the same path; the wave table
 // is the frozen source.
@@ -79,22 +72,6 @@ const CodeImportsInvestigateRequestBudget = codeFlowLocalBudget
 // codeImportsInvestigateBudgetMessage is the fixed expiry message.
 // It names no store, driver, or role.
 const codeImportsInvestigateBudgetMessage = "eshu-api: the code imports-investigate compute library did not answer within the request budget; retry"
-
-// CodeScanImportsInvestigateComputeEnabled reports whether the
-// imports-investigate compute flag is on for this process.
-// Default off.
-func CodeScanImportsInvestigateComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeScanImportsInvestigateComputeEnvVar)
-}
-
-// WithCodeImportsInvestigateCompute switches the
-// imports-investigate compute flag on this server and returns the
-// server for chaining. Default (zero value) is off: the core
-// forward, byte for byte.
-func (s *Server) WithCodeImportsInvestigateCompute(on bool) *Server {
-	s.codeImportsInvestigateCompute = on
-	return s
-}
 
 // WithCodeImportsInvestigateHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the graph
@@ -129,19 +106,6 @@ func codeImportsInvestigateHandler(deps coreserve.CodeGraphScanDeps) http.Handle
 		return nil
 	}
 	return mux
-}
-
-// serveCodeImportsInvestigateRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeImportsInvestigateRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeImportsInvestigateCompute {
-		s.serveCodeImportsInvestigateLocal(w, r)
-		return
-	}
-	s.serveCodeScanTerminated(w, r)
 }
 
 // serveCodeImportsInvestigateLocal terminates one shared-key

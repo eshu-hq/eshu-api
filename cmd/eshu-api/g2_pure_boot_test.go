@@ -55,71 +55,38 @@ func g2PureAuthedReq(method, path, body, key string) *http.Request {
 	return req
 }
 
-func TestG2PureBootBothFlagsOffReadsOnlyFlags(t *testing.T) {
-	t.Parallel()
-
-	var readKeys []string
-	getenv := func(k string) string {
-		readKeys = append(readKeys, k)
-		return ""
-	}
-	var logs bytes.Buffer
-
-	srv := api.NewServer("secret-key")
-	if err := applyG2PureCompute(srv, getenv, "secret-key", slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-		t.Fatalf("applyG2PureCompute: %v", err)
-	}
-	if len(readKeys) != 2 || readKeys[0] != api.SurfaceInventoryComputeEnvVar || readKeys[1] != api.VisualizationsComputeEnvVar {
-		t.Fatalf("readKeys = %v, want only the two compute flags", readKeys)
-	}
-	if logs.Len() != 0 {
-		t.Fatalf("logs = %s, want silent when flags are off", logs.String())
-	}
-
-	h := srv.Handler("")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, g2PureAuthedReq(http.MethodGet, "/api/v0/surface-inventory", "", "secret-key"))
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("flag-off status = %d %q, want local 503", rec.Code, rec.Body.String())
-	}
-}
-
 func TestG2PureBootRefusesNonProductionQueryProfile(t *testing.T) {
 	t.Parallel()
 
 	invalid := []string{"local_lightweight", "staging", "PRODUCTION", "dev"}
 	valid := []string{"", "   ", "production", "  production  "}
 
-	for _, flag := range []string{api.SurfaceInventoryComputeEnvVar, api.VisualizationsComputeEnvVar} {
-		for _, prof := range invalid {
-			t.Run(flag+"="+prof, func(t *testing.T) {
-				t.Parallel()
-				srv := api.NewServer("secret-key")
-				err := applyG2PureCompute(srv, g2PureBootEnv(map[string]string{
-					flag:                  "1",
-					g2PureQueryProfileEnv: prof,
-				}), "secret-key", nil)
-				if err == nil {
-					t.Fatalf("expected error for %s=%q", g2PureQueryProfileEnv, prof)
-				}
-				if !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), prof) {
-					t.Fatalf("err = %q, want profile var and invalid value named", err.Error())
-				}
-			})
-		}
-		for _, prof := range valid {
-			t.Run("valid_"+flag+"_"+prof, func(t *testing.T) {
-				t.Parallel()
-				srv := api.NewServer("secret-key")
-				err := applyG2PureCompute(srv, g2PureBootEnv(map[string]string{
-					flag:                  " True ",
-					g2PureQueryProfileEnv: prof,
-				}), "secret-key", nil)
-				if err != nil {
-					t.Fatalf("unexpected error for %s=%q: %v", g2PureQueryProfileEnv, prof, err)
-				}
-			})
-		}
+	for _, prof := range invalid {
+		t.Run("invalid_"+prof, func(t *testing.T) {
+			t.Parallel()
+			srv := api.NewServer("secret-key")
+			err := applyG2PureCompute(srv, g2PureBootEnv(map[string]string{
+				g2PureQueryProfileEnv: prof,
+			}), "secret-key", nil)
+			if err == nil {
+				t.Fatalf("expected error for %s=%q", g2PureQueryProfileEnv, prof)
+			}
+			if !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), prof) {
+				t.Fatalf("err = %q, want profile var and invalid value named", err.Error())
+			}
+		})
+	}
+	for _, prof := range valid {
+		t.Run("valid_"+prof, func(t *testing.T) {
+			t.Parallel()
+			srv := api.NewServer("secret-key")
+			err := applyG2PureCompute(srv, g2PureBootEnv(map[string]string{
+				g2PureQueryProfileEnv: prof,
+			}), "secret-key", nil)
+			if err != nil {
+				t.Fatalf("unexpected error for %s=%q: %v", g2PureQueryProfileEnv, prof, err)
+			}
+		})
 	}
 }
 
@@ -129,10 +96,7 @@ func TestG2PureBootEmptyAPIKeyLeavesLibrariesNil(t *testing.T) {
 	var logs bytes.Buffer
 
 	srv := api.NewServer("auth-key")
-	err := applyG2PureCompute(srv, g2PureBootEnv(map[string]string{
-		api.SurfaceInventoryComputeEnvVar: "1",
-		api.VisualizationsComputeEnvVar:   "true",
-	}), "", slog.New(slog.NewJSONHandler(&logs, nil)))
+	err := applyG2PureCompute(srv, g2PureBootEnv(nil), "", slog.New(slog.NewJSONHandler(&logs, nil)))
 	if err != nil {
 		t.Fatalf("applyG2PureCompute: %v", err)
 	}
@@ -177,11 +141,9 @@ func TestG2PureBootEmptyAPIKeyLeavesLibrariesNil(t *testing.T) {
 }
 
 func TestG2PureBootPerEnabledLaneAndFullBuild(t *testing.T) {
-	t.Run("surface only", func(t *testing.T) {
+	t.Run("direct apply wires both storeless lanes", func(t *testing.T) {
 		srv := api.NewServer("secret-key")
-		err := applyG2PureCompute(srv, g2PureBootEnv(map[string]string{
-			api.SurfaceInventoryComputeEnvVar: "TRUE",
-		}), "secret-key", nil)
+		err := applyG2PureCompute(srv, g2PureBootEnv(nil), "secret-key", nil)
 		if err != nil {
 			t.Fatalf("applyG2PureCompute: %v", err)
 		}
@@ -195,37 +157,13 @@ func TestG2PureBootPerEnabledLaneAndFullBuild(t *testing.T) {
 
 		rec2 := httptest.NewRecorder()
 		h.ServeHTTP(rec2, g2PureAuthedReq(http.MethodPost, "/api/v0/visualizations/derive", `{"view":"service_story"}`, "secret-key"))
-		if rec2.Code != http.StatusServiceUnavailable || !strings.Contains(rec2.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("viz unflipped status=%d body=%q, want local 503", rec2.Code, rec2.Body.String())
-		}
-	})
-
-	t.Run("visualizations only", func(t *testing.T) {
-		srv := api.NewServer("secret-key")
-		err := applyG2PureCompute(srv, g2PureBootEnv(map[string]string{
-			api.VisualizationsComputeEnvVar: "true",
-		}), "secret-key", nil)
-		if err != nil {
-			t.Fatalf("applyG2PureCompute: %v", err)
-		}
-
-		h := srv.Handler("")
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, g2PureAuthedReq(http.MethodPost, "/api/v0/visualizations/derive", `{"view":"service_story"}`, "secret-key"))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("viz status=%d, want 200", rec.Code)
-		}
-
-		rec2 := httptest.NewRecorder()
-		h.ServeHTTP(rec2, g2PureAuthedReq(http.MethodGet, "/api/v0/surface-inventory", "", "secret-key"))
-		if rec2.Code != http.StatusServiceUnavailable || !strings.Contains(rec2.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("surface unflipped status=%d body=%q, want local 503", rec2.Code, rec2.Body.String())
+		if rec2.Code != http.StatusOK {
+			t.Fatalf("viz status=%d, want 200", rec2.Code)
 		}
 	})
 
 	t.Run("empty apiKey via s.build logs missing enforcement source and serves 401", func(t *testing.T) {
 		var buildLogs bytes.Buffer
-		t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
 		s := newServer("", slog.New(slog.NewJSONHandler(&buildLogs, nil)))
 		b, err := s.build()
 		if err != nil {
@@ -243,9 +181,6 @@ func TestG2PureBootPerEnabledLaneAndFullBuild(t *testing.T) {
 	})
 
 	t.Run("full server build wires both", func(t *testing.T) {
-		t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
-		t.Setenv(api.VisualizationsComputeEnvVar, "true")
-
 		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		b, err := s.build()
 		if err != nil {

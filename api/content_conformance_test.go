@@ -248,7 +248,7 @@ func TestContentPointReadsOutOfPinLegsNotInWave(t *testing.T) {
 	if lanes := snap.dispatches["content"]; lanes[viaNative] == nil {
 		t.Errorf("content dispatches = %v, want a native lane row for the terminated search legs", snap.dispatches["content"])
 	}
-	if lanes := snap.dispatches["content"]; lanes[viaRelay] != nil {
+	if lanes := snap.dispatches["content"]; lanes[viaFallback] != nil {
 		t.Errorf("content dispatches = %v, want no relay lane row while only search legs ran", snap.dispatches["content"])
 	}
 }

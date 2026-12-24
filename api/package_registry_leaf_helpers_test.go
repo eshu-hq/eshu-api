@@ -270,8 +270,7 @@ func newPackageRegistryHarness(t *testing.T, library http.Handler, dbReady bool)
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-		WithPackageRegistryCompute(true).WithPackageRegistryLibrary(library).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithPackageRegistryLibrary(library).
 		WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(dbReady)
 	return &packageRegistryHarness{srv: srv, handler: srv.Handler(DefaultV0Sunset), core: core, tel: tel}
 }
@@ -385,14 +384,13 @@ func runPackageRegistryDualDifferentialOver(t *testing.T, route string, inputs [
 	fwd := NewServer(skeletonTestKey).
 		WithPackageRegistryLibrary(library).WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
+	unready := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	for _, in := range inputs {
 		want := servePackageRegistryIdentical(standalone, in.target, in.accept)
-		fwd.WithPackageRegistryCompute(false)
-		off := servePackageRegistryIdentical(fwdHandler, in.target, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", route, in.name, off.Code, off.Body.String())
+		off := servePackageRegistryIdentical(unready, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s/%s: unconfigured status = %d %q, want local 503", route, in.name, off.Code, off.Body.String())
 		}
-		fwd.WithPackageRegistryCompute(true)
 		got := servePackageRegistryIdentical(fwdHandler, in.target, in.accept)
 		if hits := originHits.Load(); hits != 0 {
 			t.Errorf("%s/%s: core-origin hits = %d, want 0", route, in.name, hits)

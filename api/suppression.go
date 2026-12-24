@@ -11,30 +11,6 @@ import "net/http"
 // family authorizer; every other family still crosses the byte-relay.
 const suppressionRoute = "POST /api/v0/supply-chain/impact/suppressions"
 
-// suppressionWriteThrough is the native-dispatch pilot: the operator
-// suppression upsert crosses an explicit per-family route with the
-// AllScopes family authorizer instead of the generic byte-relay. The
-// shape is HTTP write-through — method, path, query, headers (including
-// the original Authorization header), and body forward to the same core
-// route, and core bytes relay back unmodified.
-//
-// Trust model, binding: dest's only credential is the shared key, which
-// core maps to AllScopes (so the dest allow branch is the live one and
-// core re-judges every forwarded call as backstop, which is also where
-// the live 403s come from today). Dest has no scoped/session resolver,
-// so the deny branch is unreachable in production until one lands; it
-// is recorded as such, not faked, and the tests pin its shape for that
-// day rather than a live path. Dest adds no handler validation:
-// request/response semantics stay core-owned. Governance audit stays
-// core-side on forwarded
-// requests — Suppression emits no handler audit in core and dest emits
-// none, so there is no audit gap on this route (unlike families whose
-// handlers do emit, which stay on the generic relay until a versioned
-// audit-append contract exists).
-func (s *Server) suppressionWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.suppressionWriteThroughAs(w, r, true)
-}
-
 // suppressionWriteThroughAs is the testable core of the pilot handler:
 // allScopes is the resolved caller scope. The route always passes true
 // today (the shared key maps to AllScopes in core); the false branch is

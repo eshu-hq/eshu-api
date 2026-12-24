@@ -98,16 +98,11 @@ func buildCorrelationsLiveBoot(t *testing.T, coreURL, roleDSN string, k8sOn, obs
 	t.Helper()
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
+	if k8sOn || obsOn {
+		t.Setenv(correlationsread.DSNEnv, roleDSN)
+	} else {
+		t.Setenv(correlationsread.DSNEnv, "")
 	}
-	if k8sOn {
-		t.Setenv(api.KubernetesComputeEnvVar, "1")
-	}
-	if obsOn {
-		t.Setenv(api.ObservabilityComputeEnvVar, "1")
-	}
-	t.Setenv(correlationsread.DSNEnv, roleDSN)
 	t.Setenv(correlationsread.MaxConnsEnv, "")
 
 	b, err := newServer(corrLiveKey, nil).build()
@@ -168,49 +163,24 @@ func TestCorrelationsLive(t *testing.T) {
 		obsAll = "/api/v0/observability/coverage/correlations?provider=aws_cloudwatch&limit=10"
 	)
 
-	t.Run("kubernetes ON and observability OFF flips independently", func(t *testing.T) {
+	t.Run("absent DSN fails closed locally on both routes with no reader pool", func(t *testing.T) {
 		var coreHits atomic.Int64
 		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			coreHits.Add(1)
 			w.WriteHeader(http.StatusAccepted)
-			_, _ = io.WriteString(w, `{"relayed":"obs"}`)
+			_, _ = io.WriteString(w, `{"relayed":"unexpected"}`)
 		}))
 		defer core.Close()
 
-		b := buildCorrelationsLiveBoot(t, core.URL, roleDSN, true, false)
-		if got := countClosersNamed(b, correlationsReadPoolCloser); got != 1 {
-			t.Fatalf("correlations_read_pool closers = %d, want 1", got)
+		b := buildCorrelationsLiveBoot(t, core.URL, roleDSN, false, false)
+		if got := countClosersNamed(b, correlationsReadPoolCloser); got != 0 {
+			t.Fatalf("absent DSN correlations_read_pool closers = %d, want 0", got)
 		}
-		kRec := corrLiveGet(b.handler, k8sAll, "Bearer "+corrLiveKey, "")
-		if kRec.Code != http.StatusOK || !strings.Contains(kRec.Body.String(), `"count":2`) || coreHits.Load() != 0 {
-			t.Fatalf("k8s ON = %d coreHits=%d body=%s", kRec.Code, coreHits.Load(), kRec.Body.String())
-		}
-		oRec := corrLiveGet(b.handler, obsAll, "Bearer "+corrLiveKey, "")
-		if oRec.Code != http.StatusServiceUnavailable || !strings.Contains(oRec.Body.String(), "unconfigured") || coreHits.Load() != 0 {
-			t.Fatalf("obs OFF = %d body=%s coreHits=%d, want fail-closed 503 unconfigured / 0", oRec.Code, oRec.Body.String(), coreHits.Load())
-		}
-	})
-
-	t.Run("kubernetes OFF and observability ON flips independently", func(t *testing.T) {
-		var coreHits atomic.Int64
-		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			coreHits.Add(1)
-			w.WriteHeader(http.StatusAccepted)
-			_, _ = io.WriteString(w, `{"relayed":"k8s"}`)
-		}))
-		defer core.Close()
-
-		b := buildCorrelationsLiveBoot(t, core.URL, roleDSN, false, true)
-		if got := countClosersNamed(b, correlationsReadPoolCloser); got != 1 {
-			t.Fatalf("correlations_read_pool closers = %d, want 1", got)
-		}
-		oRec := corrLiveGet(b.handler, obsAll, "Bearer "+corrLiveKey, "")
-		if oRec.Code != http.StatusOK || !strings.Contains(oRec.Body.String(), `"count":2`) || coreHits.Load() != 0 {
-			t.Fatalf("obs ON = %d coreHits=%d body=%s", oRec.Code, coreHits.Load(), oRec.Body.String())
-		}
-		kRec := corrLiveGet(b.handler, k8sAll, "Bearer "+corrLiveKey, "")
-		if kRec.Code != http.StatusServiceUnavailable || !strings.Contains(kRec.Body.String(), "unconfigured") || coreHits.Load() != 0 {
-			t.Fatalf("k8s OFF = %d body=%s coreHits=%d, want fail-closed 503 unconfigured / 0", kRec.Code, kRec.Body.String(), coreHits.Load())
+		for _, target := range []string{k8sAll, obsAll} {
+			rec := corrLiveGet(b.handler, target, "Bearer "+corrLiveKey, "")
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+				t.Fatalf("absent DSN %s = %d body=%s coreHits=%d, want fail-closed 503 unconfigured / 0", target, rec.Code, rec.Body.String(), coreHits.Load())
+			}
 		}
 	})
 

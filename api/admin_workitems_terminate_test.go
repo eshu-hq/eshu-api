@@ -416,7 +416,7 @@ func TestAdminWorkItemsForeignCredentialFailClosed401(t *testing.T) {
 			if rec.Code != http.StatusUnauthorized {
 				t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 			}
-			if got := tel.snapshot().dispatches["admin"][viaRelay]; got != nil {
+			if got := tel.snapshot().dispatches["admin"][viaFallback]; got != nil {
 				t.Errorf("%s: family admin relay dispatches = %v, want nil", tc.name, got)
 			}
 		})

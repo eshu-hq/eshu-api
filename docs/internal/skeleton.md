@@ -27,9 +27,6 @@ HTTP proxy remains at runtime.
   correlation-ID echo-or-mint); `router.go` composes the production chain
   (deprecation outer, v1 rewrite, auth gate) over `GET /health`,
   `GET /readyz`, and the auth-gated `/api/*` subtree.
-- `internal/readclient/`: bounded HTTP read-contract helper types
-  (`DefaultTimeout` 30s, `DefaultResponseByteBudget` 262144 bytes). Not
-  used as an outbound core proxy at runtime.
 - `cmd/eshu-api/`: the binary. Serves `GET /health` (served contract
   versions) and `GET /readyz` (draining + `localReadyCheck` probe shape)
   through the full chain, both public. Parses only `--addr`; `--core-base-url`
@@ -65,9 +62,9 @@ session cookies locally with zero outbound core calls.
   unconfigured or disabled lanes answer `503 backend_unavailable` locally
   (`details.reason = "unconfigured"`, zero `Retry-After`) with zero
   outbound HTTP relay.
-- Local compute dispatch runs under bounded 30s budgets pinned equal to
-  `internal/readclient.DefaultTimeout`; zero outbound core HTTP client or
-  `Authorization` forwarding to a core origin exists.
+- Local compute dispatch runs under bounded 30s budgets (`api.dispatchTimeout`);
+  zero outbound core HTTP client or `Authorization` forwarding to a core
+  origin exists.
 
 ## NOT_CHECKED
 

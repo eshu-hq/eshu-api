@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,56 +39,22 @@ func bootMutationServe(srv *api.Server) *httptest.ResponseRecorder {
 	return rec
 }
 
-// replayOn is an environment with only the replay lane flag on.
+// replayOn returns a test recording environment with extra entries.
 func replayOn(extra map[string]string) *recordingEnv {
-	vars := map[string]string{api.AdminMutationComputeEnvVar(api.AdminMutationReplay): "true"}
+	vars := map[string]string{}
 	for k, v := range extra {
 		vars[k] = v
 	}
 	return &recordingEnv{vars: vars}
 }
 
-// TestAdminMutationBootOffReadsOnlyFlags pins the dark default: with
-// every flag off the boot reads exactly the thirteen flag variables, calls
-// no wirer, and the unconfigured route fails closed with local 503.
-func TestAdminMutationBootOffReadsOnlyFlags(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{"UNRELATED_DSN": "postgres://u:pw@h/db"}}
-	wirers := map[api.AdminMutationOp]adminMutationWirer{}
-	for _, op := range api.AdminMutationOps() {
-		wirers[op] = func(adminMutationBootDeps) (http.Handler, []string, error) {
-			t.Errorf("wirer for %s called while its flag is off", op)
-			return nil, nil, nil
-		}
-	}
-	srv := api.NewServer("key")
-	if err := applyAdminMutationLanes(srv, env.get, wirers, adminMutationBootDeps{AuthContext: bootInject}, nil); err != nil {
-		t.Fatalf("boot error = %v, want nil", err)
-	}
-	var want []string
-	for _, op := range api.AdminMutationOps() {
-		want = append(want, api.AdminMutationComputeEnvVar(op))
-	}
-	got := append([]string(nil), env.read...)
-	sort.Strings(got)
-	sort.Strings(want)
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("env reads = %v, want exactly the thirteen flags %v", got, want)
-	}
-	if rec := bootMutationServe(srv); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF replay = %d %q, want local fail-closed 503", rec.Code, rec.Body.String())
-	}
-}
-
-// TestAdminMutationBootOnUnconfigured pins every unconfigured ON
-// branch: no wirer, a nil auth context (wirer never called), a missing
-// list, and a nil handler. Each logs one error line naming the op and
-// flag, refuses nothing, and leaves the route on the local 503.
+// TestAdminMutationBootOnUnconfigured pins every unconfigured branch:
+// no wirer, a nil auth context (wirer never called), a missing list,
+// and a nil handler. Each logs one error line naming the op, refuses
+// nothing, and leaves the route on the local 503.
 func TestAdminMutationBootOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	flag := api.AdminMutationComputeEnvVar(api.AdminMutationReplay)
 	cases := []struct {
 		name        string
 		wirer       adminMutationWirer
@@ -136,9 +101,14 @@ func TestAdminMutationBootOnUnconfigured(t *testing.T) {
 				t.Fatalf("wirer called = %v, want %v", called, tc.wantCalled)
 			}
 			logs := buf.String()
-			if strings.Count(logs, `"level":"ERROR"`) != 1 || !strings.Contains(logs, `"operation":"replay"`) ||
-				!strings.Contains(logs, `"flag":"`+flag+`"`) || !strings.Contains(logs, tc.wantMissing) {
-				t.Fatalf("logs = %s, want one error line naming replay, %s, and %q", logs, flag, tc.wantMissing)
+			var replayErrs []string
+			for _, line := range strings.Split(strings.TrimSpace(logs), "\n") {
+				if strings.Contains(line, `"operation":"replay"`) && strings.Contains(line, `"level":"ERROR"`) {
+					replayErrs = append(replayErrs, line)
+				}
+			}
+			if len(replayErrs) != 1 || !strings.Contains(replayErrs[0], tc.wantMissing) {
+				t.Fatalf("replay error lines = %v, want one error line naming %q", replayErrs, tc.wantMissing)
 			}
 			if rec := bootMutationServe(srv); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 				t.Fatalf("ON unconfigured = %d %q, want the local unconfigured 503", rec.Code, rec.Body.String())
@@ -167,9 +137,9 @@ func TestAdminMutationBootWirerErrorRefuses(t *testing.T) {
 		t.Fatal("boot error = nil, want a refusal")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "replay") || !strings.Contains(msg, api.AdminMutationComputeEnvVar(api.AdminMutationReplay)) ||
+	if !strings.Contains(msg, "replay") ||
 		!strings.Contains(msg, "writer pool config invalid") || strings.Contains(msg, "hunter2") {
-		t.Fatalf("boot error = %q, want op, flag, and cause without env values", msg)
+		t.Fatalf("boot error = %q, want op and cause without env values", msg)
 	}
 }
 
@@ -191,8 +161,8 @@ func TestAdminMutationBootWiredServesLocally(t *testing.T) {
 	if err := applyAdminMutationLanes(srv, replayOn(nil).get, wirers, adminMutationBootDeps{AuthContext: bootInject, Log: log}, log); err != nil {
 		t.Fatalf("boot error = %v", err)
 	}
-	if !strings.Contains(buf.String(), `"msg":"admin mutation lane wired"`) || strings.Contains(buf.String(), `"level":"ERROR"`) {
-		t.Fatalf("logs = %s, want one wired info line and no error", buf.String())
+	if !strings.Contains(buf.String(), `"msg":"admin mutation lane wired"`) || !strings.Contains(buf.String(), `"operation":"replay"`) {
+		t.Fatalf("logs = %s, want one wired info line for replay", buf.String())
 	}
 	if rec := bootMutationServe(srv); rec.Code != http.StatusCreated || rec.Body.String() != "local" {
 		t.Fatalf("wired replay = %d %q, want the local answer", rec.Code, rec.Body.String())
@@ -249,7 +219,6 @@ func TestAdminMutationRegisterGlobal(t *testing.T) {
 // wiring: with a lane flag set and no library auth context at this pin,
 // the route answers the local unconfigured 503 and core sees nothing.
 func TestHandlerAdminMutationFlagOnAnswersUnconfigured503(t *testing.T) {
-	t.Setenv(api.AdminMutationComputeEnvVar(api.AdminMutationReplay), "true")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 

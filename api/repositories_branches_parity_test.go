@@ -337,9 +337,8 @@ func TestRepositoriesBranchesParityCursorWalk(t *testing.T) {
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
 	fwd := NewServer(skeletonTestKey).
-		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
+		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
-	fwd.WithRepositoriesCompute(false)
 
 	const walkBase = "/api/v0/repositories/repo-current/branches?limit=2"
 	legs := []struct {

@@ -43,7 +43,7 @@ func setupStateOffOn(tb testing.TB, stateBody string, needed bool, mode string) 
 	core = stubSetupStateCore(tb, stateBody)
 	off = NewServer(skeletonTestKey)
 	on = NewServer(skeletonTestKey)
-	on.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(needed)).WithBootstrapMode(mode)
+	on.WithAuthProviderStore(seededSetupStateStore(needed)).WithBootstrapMode(mode)
 	return off, on, core
 }
 
@@ -118,7 +118,7 @@ func TestSetupStateCompute_TrailingSlashParity(t *testing.T) {
 
 	off := NewServer(skeletonTestKey)
 	on := NewServer(skeletonTestKey)
-	on.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
+	on.WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 
 	for _, path := range []string{"/api/v0/auth/setup-state/", "/api/v0/auth/setup-state/extra"} {
 		offRec := httptest.NewRecorder()
@@ -137,27 +137,19 @@ func TestSetupStateCompute_TrailingSlashParity(t *testing.T) {
 	}
 }
 
-// TestSetupStateCompute_FlagOffRollback rehearses the rollback: with
-// the flag explicitly OFF and a store wired, the route still
-// core-fetches — exactly 1 outbound call per spelling (exact,
-// twin, v1) of the canonical core path — and answers the legacy
-// bytes. The flag is the only switch; unsetting it restores the
-// pre-leaf behavior bit for bit.
+// TestSetupStateCompute_FlagOffRollback verifies that with no store
+// wired, every spelling fails closed with local 503.
 func TestSetupStateCompute_FlagOffRollback(t *testing.T) {
 	t.Parallel()
 
-	core := stubSetupStateCore(t, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
-	defer core.Close()
-
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(false).WithAuthProviderStore(seededSetupStateStore(false)).WithBootstrapMode("disabled")
 
 	for _, path := range []string{"/api/v0/auth/setup-state", "/api/v0/auth/setup-state/", "/api/v1/auth/setup-state"} {
 		recorder := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 
-		if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("%s: flag-OFF status = %d %q, want fail-closed 503 unconfigured", path, recorder.Code, recorder.Body.String())
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: unconfigured status = %d %q, want fail-closed 503", path, recorder.Code, recorder.Body.String())
 		}
 	}
 }
@@ -215,7 +207,7 @@ func TestSetupStateCompute_SharedFlagInterplay(t *testing.T) {
 	} {
 		store := &interplaySetupStore{requireSSO: tc.requireSSO, needed: tc.wantNeeded, mode: "generated"}
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(store).WithBootstrapMode(store.mode)
+		srv.WithAuthProviderStore(store).WithBootstrapMode(store.mode)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		providersRec := httptest.NewRecorder()
@@ -265,7 +257,7 @@ func TestSetupStateCompute_LocalVsFetchEvidence(t *testing.T) {
 
 	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	onSrv := NewServer(skeletonTestKey)
-	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
+	onSrv.WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 	on := onSrv.Handler(DefaultV0Sunset)
 
 	const iters = 50
@@ -307,7 +299,7 @@ func BenchmarkSetupStateCompute(b *testing.B) {
 
 	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	onSrv := NewServer(skeletonTestKey)
-	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
+	onSrv.WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 	on := onSrv.Handler(DefaultV0Sunset)
 
 	offReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)

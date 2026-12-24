@@ -6,8 +6,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
@@ -40,48 +38,19 @@ import (
 // answers the fixed 500 on expiry; core's reader sizes the window from
 // this pod's clock; relay-path headers are classified in the live proof.
 
-// CollectorFailuresQueryComputeEnvVar is the collector-failures compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other value
-// keeps the route on its core forward. "1" or "true" (trimmed,
-// case-insensitive) switches the shared-key class to local computation.
-// Rollback is this one boolean.
-const CollectorFailuresQueryComputeEnvVar = "ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE"
-
 // adminCollectorFailuresQueryPath is the route path the D3 wave carries.
 const adminCollectorFailuresQueryPath = "/api/v0/admin/collector-failures/query"
 
 // CollectorFailuresRequestBudget bounds one local query end to end. It
-// equals the relay dispatch timeout and stays under the server write
-// timeout (45 s); an expiry answers the fixed 500.
+// equals dispatchTimeout and stays under the server write timeout
+// (45 s); an expiry answers the fixed 500.
 const CollectorFailuresRequestBudget = 30 * time.Second
 
-// CollectorFailuresQueryComputeEnabled reports whether the
-// collector-failures compute flag is on for this process. Default off.
-func CollectorFailuresQueryComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(CollectorFailuresQueryComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithCollectorFailuresCompute switches the collector-failures compute
-// flag on this server and returns the server for chaining. Default
-// (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCollectorFailuresCompute(on bool) *Server {
-	s.collectorFailuresCompute = on
-	return s
-}
-
-// WithCollectorFailureStore attaches store behind the flag-ON lane,
+// WithCollectorFailureStore attaches store behind the local lane,
 // wrapped in the per-request observer, and returns the server for
-// chaining. A nil store leaves the lane unconfigured: flag-ON calls
-// answer the apilib not-configured 503 and never forward. Pass a nil
-// interface, never a typed-nil store.
+// chaining. A nil store leaves the lane unconfigured: calls answer
+// the apilib not-configured 503. Pass a nil interface, never a
+// typed-nil store.
 func (s *Server) WithCollectorFailureStore(store apilibadmin.CollectorFailureStore) *Server {
 	if store == nil {
 		s.collectorFailures = nil
@@ -89,18 +58,6 @@ func (s *Server) WithCollectorFailureStore(store apilibadmin.CollectorFailureSto
 	}
 	s.collectorFailures = observedCollectorFailureStore{inner: store}
 	return s
-}
-
-// serveAdminCollectorFailuresRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two closures
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveAdminCollectorFailuresRouted(w http.ResponseWriter, r *http.Request) {
-	if s.collectorFailuresCompute {
-		s.serveAdminCollectorFailuresLocal(w, r)
-		return
-	}
-	s.serveD3Terminated(w, r)
 }
 
 // serveAdminCollectorFailuresLocal terminates one shared-key

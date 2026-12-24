@@ -49,7 +49,7 @@ import (
 // without writing after expiry.
 
 // The flag literal lives canonically as
-// CodeLanguageQueryComputeEnvVar in api/code_stores_compute.go
+// code-language-query compute in api/code_stores_compute.go
 // (shared satellite base): unset or any other value keeps the
 // route on its core forward, "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local
@@ -67,20 +67,6 @@ const codeLanguageQueryBudgetMessage = "eshu-api: the code-language-query comput
 // codeLanguageQueryUnconfiguredMessage is the fixed dest local 503
 // message for the configured-never lane.
 const codeLanguageQueryUnconfiguredMessage = "eshu-api: code-language-query compute is not configured"
-
-// CodeLanguageQueryComputeEnabled reports whether the
-// language-query compute flag is on for this process. Default off.
-func CodeLanguageQueryComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeLanguageQueryComputeEnvVar)
-}
-
-// WithCodeLanguageQueryCompute switches the language-query compute
-// flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeLanguageQueryCompute(on bool) *Server {
-	s.codeLanguageQueryCompute = on
-	return s
-}
 
 // WithCodeLanguageQueryHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the content
@@ -118,19 +104,6 @@ func buildCodeLanguageQueryHandler(contentDB *sql.DB, logger *slog.Logger, instr
 		Instruments: instruments,
 	})
 	return mux
-}
-
-// serveCodeLanguageQueryRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeLanguageQueryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeLanguageQueryCompute {
-		s.serveCodeLanguageQueryLocal(w, r)
-		return
-	}
-	s.serveCodeLanguageTerminated(w, r)
 }
 
 // serveCodeLanguageQueryLocal terminates one shared-key

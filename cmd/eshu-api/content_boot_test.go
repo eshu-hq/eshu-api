@@ -24,6 +24,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // errContentSeamBoom is the fixed seam failure the refusal legs feed.
@@ -67,11 +68,10 @@ func (c *countingContentBuilder) build(getenv func(string) string, apiKey string
 	return http.NotFoundHandler(), nil
 }
 
-// contentBootEnv turns every content flag on over extra.
+// contentBootEnv provides a content reader DSN over extra.
 func contentBootEnv(extra map[string]string) map[string]string {
-	vars := map[string]string{}
-	for _, name := range api.ContentComputeEnvVars() {
-		vars[name] = "true"
+	vars := map[string]string{
+		contentread.DSNEnv: "postgres://content_read:pw@127.0.0.1:1/eshu?sslmode=disable",
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -84,52 +84,46 @@ func jsonBootLog() (*slog.Logger, *bytes.Buffer) {
 	return slog.New(slog.NewJSONHandler(&buf, nil)), &buf
 }
 
-// TestApplyContentComputeOffReadsOnlyTheFlags pins the dark default:
-// with every flag off the boot reads the seven flags and nothing
-// else, and never calls the pool source or the mux builder.
-func TestApplyContentComputeOffReadsOnlyTheFlags(t *testing.T) {
+// TestApplyContentComputeAbsentDSNReadsOnlyDSN pins the presence gate:
+// with no content DSN configured the boot reads only the DSN env and
+// never calls the pool source or the mux builder.
+func TestApplyContentComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "not-a-valid-embedder",
-		"ESHU_API_CONTENT_READ_DSN":           "postgres://x",
+		contentread.DSNEnv:                    "",
 	}}
 	source, builder := &countingContentSource{}, &countingContentBuilder{}
 	srv := api.NewServer("key")
 	if err := applyContentCompute(srv, env.get, "key", source.source, builder.build, nil); err != nil {
-		t.Fatalf("OFF: err = %v (an invalid embedder must not refuse a dark boot)", err)
-	}
-	flags := map[string]bool{}
-	for _, name := range api.ContentComputeEnvVars() {
-		flags[name] = true
+		t.Fatalf("absent DSN: err = %v (an invalid embedder must not refuse when DSN is absent)", err)
 	}
 	for key := range env.keys() {
-		if !flags[key] {
-			t.Errorf("OFF read %q; only the seven content flags may be read", key)
+		if key != contentread.DSNEnv {
+			t.Errorf("absent DSN read %q; only %s may be read", key, contentread.DSNEnv)
 		}
 	}
 	if source.calls != 0 || builder.calls != 0 {
-		t.Fatalf("OFF: source %d, builder %d, want neither called", source.calls, builder.calls)
+		t.Fatalf("absent DSN: source %d, builder %d, want neither called", source.calls, builder.calls)
 	}
 }
 
-// TestApplyContentComputeAnyFlagOpensTheLane pins that any one flag
-// wires the lane: with a shared key and a working source, each single
-// flag on calls the source and the builder exactly once.
-func TestApplyContentComputeAnyFlagOpensTheLane(t *testing.T) {
+// TestApplyContentComputeDSNPresentOpensTheLane pins that a set content
+// DSN wires the lane: with a shared key and a working source, it calls
+// the source and the builder exactly once.
+func TestApplyContentComputeDSNPresentOpensTheLane(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range api.ContentComputeEnvVars() {
-		source := &countingContentSource{reader: &contentReader{DB: statusFakePool(t, 2)}}
-		builder := &countingContentBuilder{}
-		srv := api.NewServer("key")
-		log, _ := jsonBootLog()
-		if err := applyContentCompute(srv, bootEnv(map[string]string{name: "1"}), "key", source.source, builder.build, log); err != nil {
-			t.Fatalf("%s: err = %v", name, err)
-		}
-		if source.calls != 1 || builder.calls != 1 {
-			t.Fatalf("%s: source %d, builder %d, want one each", name, source.calls, builder.calls)
-		}
+	source := &countingContentSource{reader: &contentReader{DB: statusFakePool(t, 2)}}
+	builder := &countingContentBuilder{}
+	srv := api.NewServer("key")
+	log, _ := jsonBootLog()
+	if err := applyContentCompute(srv, bootEnv(contentBootEnv(nil)), "key", source.source, builder.build, log); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if source.calls != 1 || builder.calls != 1 {
+		t.Fatalf("source %d, builder %d, want one each", source.calls, builder.calls)
 	}
 }
 

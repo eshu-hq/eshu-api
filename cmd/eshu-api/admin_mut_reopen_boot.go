@@ -15,7 +15,7 @@ import (
 
 // The reopen lane (eshu-hq/eshu-api#330): POST /api/v0/admin/reopen served
 // locally by core's own handler through coreserve v0.3.0, dark by default
-// behind ESHU_API_ADMIN_MUTATION_REOPEN_COMPUTE. Design record:
+// behind the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/330-reopen.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationReopen, wireReopen)

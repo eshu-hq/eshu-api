@@ -46,9 +46,9 @@ func defaultManifestWireSeams() manifestWireSeams {
 }
 
 // wireManifestCompute is the Wave 2 lane wirer for
-// GET /api/v0/repository/manifest-dependencies (#268). applyWaveComputeLanes
-// invokes it only when ESHU_API_MANIFEST_COMPUTE is ON; OFF reads no DSN
-// and opens no pool.
+// GET /api/v0/repository/manifest-dependencies (#268). Unset DSN leaves
+// the lane unconfigured (local 503) without reading MAX_CONNS or
+// opening a pool.
 func wireManifestCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	seams := defaultManifestWireSeams()
 	if unified := deps.unifiedAuth(); unified != nil {
@@ -66,12 +66,15 @@ func wireManifestComputeWith(deps waveLaneBootDeps, seams manifestWireSeams) (ht
 	if deps.Log == nil {
 		deps.Log = slog.New(slog.DiscardHandler)
 	}
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
+		return nil, []string{"enforcement source (shared key)"}, nil
+	}
+	if !envPresent(deps.Getenv, manifestread.DSNEnv) {
+		return nil, []string{"reader pool (" + manifestread.DSNEnv + ")"}, nil
+	}
 	if profile := deps.Getenv(manifestQueryEnv); !manifestQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the manifest lane answers as the production profile only (unset it or set production)",
 			manifestQueryEnv, profile)
-	}
-	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
-		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	cfg, err := manifestread.LoadConfig(deps.Getenv)
 	if err != nil {

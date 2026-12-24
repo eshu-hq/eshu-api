@@ -19,7 +19,7 @@ import (
 // The repository-retirements lane (eshu-hq/eshu-api#333):
 // POST /api/v0/admin/repository-retirements served locally by core's
 // own handler through coreserve v0.5.0, dark by default behind
-// ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE. Design record:
+// the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/333-repository-retirements.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationRepositoryRetirements, wireRepositoryRetirements)

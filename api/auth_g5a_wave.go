@@ -3,11 +3,8 @@
 
 package api
 
-import "net/http"
-
 // Auth-G5a L1 (eshu-hq/eshu-api#581, G5 ruling sections 1 and 10): the
-// five self-service credential routes switch on the SINGLE G1-G7 compute
-// flag (AuthComputeEnvVar) through the G5 seam (api/auth_g5_seam.go):
+// five self-service credential routes route through the G5 seam (api/auth_g5_seam.go):
 //
 //   - #358 POST /api/v0/auth/local/login, #361 POST
 //     /api/v0/auth/local/password/rotate, and #354 POST
@@ -31,12 +28,6 @@ import "net/http"
 // Only these five patterns reach the G5a library
 // (TestAuthG5aFlagOnMountsNoOtherRoute), and no pattern is in two waves
 // (TestAuthG5NoRouteInTwoWaves).
-
-// registerAuthG5aWave registers nothing: the five G5a patterns are d8
-// public or gated routes, so the d8 loops already register them (and the
-// gated pair's slash twins), and a second registration would panic. The
-// wave rides those loops through authG5Seam instead.
-func (s *Server) registerAuthG5aWave(*http.ServeMux) {}
 
 // authG5aRouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens; the wave owns

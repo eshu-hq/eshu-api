@@ -143,24 +143,3 @@ func TestSAMLTerminated_ACSSynthesizesSession(t *testing.T) {
 		}
 	}
 }
-
-// TestSAMLTerminated_PathsAreTerminatedTriple pins the terminated
-// triple through the lane-owned handler selector: the metadata route
-// maps to the metadata leg, the login route to the login start leg,
-// and every other d9SAMLRoutes entry to the ACS leg.
-// samlTerminatedHandler does not exist yet, so this file must fail to
-// compile before the lane lands.
-func TestSAMLTerminated_PathsAreTerminatedTriple(t *testing.T) {
-	t.Parallel()
-
-	srv := NewServer(skeletonTestKey)
-	if srv.samlTerminatedHandler(d9SAMLMetadata) == nil {
-		t.Fatal("metadata route handler is nil")
-	}
-	if srv.samlTerminatedHandler(d9SAMLLogin) == nil {
-		t.Fatal("login route handler is nil")
-	}
-	if srv.samlTerminatedHandler(d9SAMLACS) == nil {
-		t.Fatal("acs route handler is nil")
-	}
-}

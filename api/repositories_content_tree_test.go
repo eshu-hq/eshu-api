@@ -233,9 +233,8 @@ func TestRepositoriesTreeCapBoundary(t *testing.T) {
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
 	fwd := NewServer(skeletonTestKey).
-		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
+		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
-	fwd.WithRepositoriesCompute(false)
 
 	legs := []struct {
 		name    string

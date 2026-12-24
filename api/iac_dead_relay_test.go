@@ -101,7 +101,7 @@ func TestIaCDeadNative_MatchesUnconfigured503(t *testing.T) {
 	relayRec := httptest.NewRecorder()
 	relayReq := authedRequest(http.MethodPost, iacRoutePath(iacDeadRoute))
 	relayReq.Body = io.NopCloser(strings.NewReader(payload))
-	relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
+	relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
 
 	nativeBody, _ := io.ReadAll(nativeRec.Result().Body)
 	relayBody, _ := io.ReadAll(relayRec.Result().Body)
@@ -114,7 +114,7 @@ func TestIaCDeadNative_MatchesUnconfigured503(t *testing.T) {
 	if got := nativeTel.snapshot().dispatches["iac"][viaNative][outcomeLocal503]; got != 1 {
 		t.Errorf("native iac local_503 = %d, want 1", got)
 	}
-	if got := relayTel.snapshot().dispatches["iac"][viaRelay][outcomeLocal503]; got != 1 {
+	if got := relayTel.snapshot().dispatches["iac"][viaFallback][outcomeLocal503]; got != 1 {
 		t.Errorf("relay iac local_503 = %d, want 1", got)
 	}
 }

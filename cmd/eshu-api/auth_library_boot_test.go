@@ -18,7 +18,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 )
 
-// Issue #508 boot wiring: with ESHU_API_AUTH_COMPUTE on, the boot
+// Issue #508 boot wiring: with auth compute lane on, the boot
 // builds the pinned coreserve library auth wiring over the real
 // environment (nil DB, nil instruments) and holds it without mounting
 // a route. Flag off, none of its inputs is read.
@@ -71,36 +71,11 @@ func applyLibraryAuth(t *testing.T, getenv func(string) string) (*libraryAuth, s
 	return lib, logs.String(), err
 }
 
-// TestApplyAuthComputeOffReadsNoLibraryInput pins the dark default:
-// flag off reads only the flag itself, never the DEK, cookie, or
-// governance keys, logs nothing, and holds no wiring.
-func TestApplyAuthComputeOffReadsNoLibraryInput(t *testing.T) {
-	spy := newEnvSpy(map[string]string{
-		"ESHU_AUTH_SECRET_ENC_KEY": "not-base64",
-		"ESHU_AUTH_COOKIE_SECURE":  "bogus",
-	})
-	lib, logs, err := applyLibraryAuth(t, spy.getenv)
-	if err != nil {
-		t.Fatalf("applyAuthCompute() flag off = %v, want no error", err)
-	}
-	if lib != nil {
-		t.Fatalf("applyAuthCompute() flag off holder = %+v, want nil", lib)
-	}
-	if logs != "" {
-		t.Fatalf("applyAuthCompute() flag off logged %q, want nothing", logs)
-	}
-	keys := spy.keys()
-	if len(keys) != 1 || keys[0] != api.AuthComputeEnvVar {
-		t.Fatalf("flag off read env keys %v, want only %s", keys, api.AuthComputeEnvVar)
-	}
-}
-
-// TestApplyAuthComputeOnBuildsLibraryWiring pins the flag-ON build: a
+// TestApplyAuthComputeOnBuildsLibraryWiring pins the build: a
 // valid DEK yields the held wiring and the governance posture, and one
 // info line says no library route is mounted.
 func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 	spy := newEnvSpy(map[string]string{
-		api.AuthComputeEnvVar:      "1",
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
 	})
 	lib, logs, err := applyLibraryAuth(t, spy.getenv)
@@ -129,9 +104,7 @@ func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 // auth_keyring=nil_degraded so operators can distinguish degraded boots
 // from configured boots.
 func TestApplyAuthComputeOnUnsetDEKBuildsDegradedWiring(t *testing.T) {
-	lib, logs, err := applyLibraryAuth(t, bootEnv(map[string]string{
-		api.AuthComputeEnvVar: "1",
-	}))
+	lib, logs, err := applyLibraryAuth(t, bootEnv(map[string]string{}))
 	if err != nil {
 		t.Fatalf("applyAuthCompute() flag on with unset DEK = %v, want degraded startup", err)
 	}
@@ -182,13 +155,12 @@ func TestApplyAuthComputeOnRefusals(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			tc.vars[api.AuthComputeEnvVar] = "1"
 			lib, _, err := applyLibraryAuth(t, bootEnv(tc.vars))
 			if err == nil {
 				t.Fatalf("applyAuthCompute() = %+v, want a boot refusal", lib)
 			}
-			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), api.AuthComputeEnvVar) {
-				t.Fatalf("applyAuthCompute() error = %v, want it to name %q and %s", err, tc.want, api.AuthComputeEnvVar)
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("applyAuthCompute() error = %v, want it to name %q", err, tc.want)
 			}
 		})
 	}
@@ -200,24 +172,16 @@ func TestApplyAuthComputeOnRefusals(t *testing.T) {
 func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	for _, on := range []bool{true, false} {
-		flag := ""
-		if on {
-			flag = "1"
-		}
-		t.Setenv(api.AuthComputeEnvVar, flag)
-		srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-		b, err := srv.build()
-		if err != nil {
-			t.Fatalf("build() flag %q = %v, want no error", flag, err)
-		}
-		closePools(b.closers(), poolCloseTimeout, srv.log)
-		if got := b.libraryAuth != nil; got != on {
-			t.Fatalf("build() flag %q holds library auth = %v, want %v", flag, got, on)
-		}
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	b, err := srv.build()
+	if err != nil {
+		t.Fatalf("build() = %v, want no error", err)
+	}
+	closePools(b.closers(), poolCloseTimeout, srv.log)
+	if b.libraryAuth == nil {
+		t.Fatal("build() holds library auth = false, want true")
 	}
 }
 
@@ -229,9 +193,7 @@ func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
 func TestBootGovernanceTracksAPIKey(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
-	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	for _, tc := range []struct {
 		name   string
@@ -264,8 +226,6 @@ func TestBootGovernanceTracksAPIKey(t *testing.T) {
 func TestBootLibraryAuthRefusalClosesOpenedPool(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
-	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", "not-base64!")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY_FILE", "")

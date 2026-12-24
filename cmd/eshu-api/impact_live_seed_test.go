@@ -21,7 +21,7 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
@@ -37,28 +37,25 @@ import (
 // DSN, the shared graph-read set, and every sibling lane blanked
 // so only the impact lane wires.
 func impactLiveEnv(dsn, uri, user, pass string, on bool) map[string]string {
-	flag := ""
-	if on {
-		flag = "true"
+	if !on {
+		dsn, uri, user, pass = "", "", "", ""
 	}
 	env := map[string]string{
-		api.ImpactComputeEnvVar:      flag,
-		impactread.DSNEnv:            dsn,
-		impactread.MaxConnsEnv:       "",
-		api.StatusComputeEnvVar:      "",
-		statusread.DSNEnv:            "",
-		api.SupplyChainComputeEnvVar: "",
-		supplyread.DSNEnv:            "",
-		api.DeltaUnionComputeEnvVar:  "",
-		"ESHU_API_AUTH_COMPUTE":      "",
-		"ESHU_API_ADMIN_READ_DSN":    "",
-		"ESHU_API_AUTH_READ_DSN":     "",
-		ackFlag:                      "",
-		retireFlag:                   "",
-		scopedTokensFileEnv:          "",
+		impactread.DSNEnv:         dsn,
+		impactread.MaxConnsEnv:    "",
+		statusread.DSNEnv:         "",
+		supplyread.DSNEnv:         "",
+		"ESHU_API_ADMIN_READ_DSN": "",
+		"ESHU_API_AUTH_READ_DSN":  "",
+		scopedTokensFileEnv:       "",
 	}
-	for k, v := range statusGraphGates(uri, user, pass) {
-		env[k] = v
+	if uri != "" {
+		for k, v := range statusGraphGates(uri, user, pass) {
+			env[k] = v
+		}
+	} else {
+		env[graphread.EnvURI] = ""
+		env[graphBackendEnvVar] = ""
 	}
 	return env
 }

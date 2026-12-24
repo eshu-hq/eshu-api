@@ -26,7 +26,7 @@ import (
 func TestFreshnessTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"freshness_terminate.go", "freshness_wave.go"} {
+	for _, file := range []string{"freshness_terminate.go", "routes_status.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
@@ -92,7 +92,6 @@ func TestFreshnessTermNative_FilterHygiene(t *testing.T) {
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 	srv := NewServer(skeletonTestKey).
-		WithFreshnessCompute(true).
 		WithFreshnessComputeLibrary(core.handler()).
 		WithFreshnessDBReady(true)
 	srv.telemetry = tel

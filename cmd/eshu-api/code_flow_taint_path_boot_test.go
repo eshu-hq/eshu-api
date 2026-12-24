@@ -34,10 +34,7 @@ func TestApplyCodeFlowTaintPathComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		api.CodeFlowTaintPathComputeEnvVar:  "",
-		api.CodeFlowCfgSummaryComputeEnvVar: "true",
-		api.CodeFlowPdgSummaryComputeEnvVar: "true",
-		codeflowread.DSNEnv:                 readerDSN,
+		codeflowread.DSNEnv: "",
 	}}
 	src := &cfgCountingSource{}
 	srv := api.NewServer("key")
@@ -45,7 +42,7 @@ func TestApplyCodeFlowTaintPathComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeFlowTaintPathComputeEnvVar {
+		if key != codeflowread.DSNEnv {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -71,7 +68,7 @@ func TestApplyCodeFlowTaintPathComputeOnServesLocally(t *testing.T) {
 	defer core.Close()
 	handler, _ := cfgScriptedHandler(t)
 	src := &cfgCountingSource{handler: handler}
-	env := &recordingEnv{vars: map[string]string{api.CodeFlowTaintPathComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowTaintPathCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
@@ -103,7 +100,7 @@ func TestApplyCodeFlowTaintPathComputeWithMissingReaderServesCore503(t *testing.
 	}))
 	defer core.Close()
 	src := &cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + codeflowread.DSNEnv + ")"}}
-	env := &recordingEnv{vars: map[string]string{api.CodeFlowTaintPathComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowTaintPathCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)

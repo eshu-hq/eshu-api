@@ -16,37 +16,31 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/impactread"
 )
 
-// impactEnv is graphEnv with the impact flag on instead of the
-// delta flag.
+// impactEnv is graphEnv with optional overrides.
 func impactEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	vars[api.ImpactComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
-	return vars
+	return graphEnv(extra)
 }
 
-// TestApplyImpactComputeOffReadsOnlyTheFlag pins the dark lane:
-// OFF reads the flag and nothing else, and never asks the graph.
-func TestApplyImpactComputeOffReadsOnlyTheFlag(t *testing.T) {
+// TestApplyImpactComputeAbsentInputsSkipsGraph pins DERIVED-1:
+// when neither graph URI nor impact DSN is set (even with stray MAX_CONNS),
+// nothing is loaded or opened.
+func TestApplyImpactComputeAbsentInputsSkipsGraph(t *testing.T) {
 	t.Parallel()
 
-	vars := impactEnv(nil)
-	vars[api.ImpactComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{
+		impactread.MaxConnsEnv: "4",
+		graphread.EnvMaxConns:  "4",
+	}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	srv := api.NewServer("key")
 	if err := applyImpactCompute(srv, env.get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
-	}
-	for key := range env.keys() {
-		if key != api.ImpactComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
-		}
+		t.Fatalf("absent inputs: err = %v", err)
 	}
 	if graph.loadBuilt || graph.source != nil {
-		t.Error("OFF asked the graph runtime; want no load and no open")
+		t.Error("absent inputs asked the graph runtime; want no load and no open")
 	}
 }
 
@@ -80,19 +74,18 @@ func TestApplyImpactComputeRefusesInvalidGraphConfig(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyImpactCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.ImpactComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want a refusal under the impact flag without the password", err)
+	if err == nil || !strings.Contains(err.Error(), "impact compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want a refusal without the password", err)
 	}
 }
 
 // TestApplyImpactComputeGraphAbsentBootsNotReady pins the
-// missing-graph path: ON with no graph opt-in boots, logs the
-// missing piece, and wires the lane not-ready (the flipped route
-// answers the local 503, proven in the api matrix).
+// missing-graph path: DSN present with no graph opt-in boots, logs the
+// missing piece, and wires the lane graph_ready=false.
 func TestApplyImpactComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.ImpactComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -141,7 +134,7 @@ func TestApplyImpactComputeWiresDBReadyFromReader(t *testing.T) {
 
 	pool := statusFakePool(t, 2)
 	b := &boot{}
-	get := bootEnv(impactEnv(nil))
+	get := bootEnv(impactEnv(map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"}))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -192,13 +185,13 @@ func TestApplyImpactComputeReaderMissingKeepsGraphReady(t *testing.T) {
 func TestApplyImpactComputeReaderErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(impactEnv(nil))
+	get := bootEnv(impactEnv(map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"}))
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	broken := (&countingImpactSource{err: errImpactSeamBoom}).source
 	err := applyImpactCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.ImpactComputeEnvVar) {
-		t.Fatalf("err = %v, want a refusal under the impact flag", err)
+	if err == nil || !strings.Contains(err.Error(), "impact compute") {
+		t.Fatalf("err = %v, want a refusal for impact compute", err)
 	}
 }
 
@@ -252,9 +245,7 @@ func TestImpactBootMatrixSharedGraph(t *testing.T) {
 		return b, graph, deltaErr, impactErr
 	}
 	bothOn := func(extra map[string]string) map[string]string {
-		vars := graphEnv(extra)
-		vars[api.ImpactComputeEnvVar] = "true"
-		return vars
+		return deltaUnionEnv(extra)
 	}
 
 	t.Run("both on, configured: one source, one closer", func(t *testing.T) {
@@ -298,7 +289,7 @@ func TestImpactBootMatrixSharedGraph(t *testing.T) {
 
 	t.Run("both on, graph absent: both boot unconfigured", func(t *testing.T) {
 		t.Parallel()
-		vars := map[string]string{api.DeltaUnionComputeEnvVar: "1", api.ImpactComputeEnvVar: "1"}
+		vars := map[string]string{}
 		b, graph, deltaErr, impactErr := run(t, vars, true, deltaReady())
 		if deltaErr != nil || impactErr != nil {
 			t.Fatalf("delta=%v impact=%v, want both lanes booted dark", deltaErr, impactErr)
@@ -308,7 +299,7 @@ func TestImpactBootMatrixSharedGraph(t *testing.T) {
 		}
 	})
 
-	t.Run("delta on, graph invalid: refusal under the delta flag", func(t *testing.T) {
+	t.Run("delta on, graph invalid: refusal under delta-union", func(t *testing.T) {
 		t.Parallel()
 		_, _, deltaErr, _ := run(t, bothOn(map[string]string{graphread.EnvDatabase: "system"}), true, deltaReady())
 		if deltaErr == nil || !strings.Contains(deltaErr.Error(), "delta-union compute") {
@@ -316,11 +307,11 @@ func TestImpactBootMatrixSharedGraph(t *testing.T) {
 		}
 	})
 
-	t.Run("delta off, graph invalid: refusal under the impact flag", func(t *testing.T) {
+	t.Run("delta off, graph invalid: refusal under impact", func(t *testing.T) {
 		t.Parallel()
 		_, _, _, impactErr := run(t, impactEnv(map[string]string{graphread.EnvDatabase: "system"}), false, nil)
-		if impactErr == nil || !strings.Contains(impactErr.Error(), api.ImpactComputeEnvVar) {
-			t.Fatalf("impact err = %v, want the impact-flag refusal", impactErr)
+		if impactErr == nil || !strings.Contains(impactErr.Error(), "impact compute") {
+			t.Fatalf("impact err = %v, want the impact refusal", impactErr)
 		}
 	})
 }

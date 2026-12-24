@@ -34,10 +34,8 @@ func TestV0918ReadRoutesRouteToLaneHandlersAndAuthGate(t *testing.T) {
 	})
 
 	srv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneObservability, true).
 		WithWaveComputeReady(WaveLaneObservability, true).
 		WithWaveComputeHandler(WaveLaneObservability, obsHandler).
-		WithWaveCompute(WaveLaneIncident, true).
 		WithWaveComputeReady(WaveLaneIncident, true).
 		WithWaveComputeHandler(WaveLaneIncident, incHandler)
 	handler := srv.Handler(DefaultV0Sunset)

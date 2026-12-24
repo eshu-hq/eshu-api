@@ -193,7 +193,7 @@ func TestInvestigationsZeroCoreDefaultTransportTripwire(t *testing.T) {
 	// Unready fails closed 503 with no Retry-After and zero core / DefaultTransport calls.
 	unreadySrv := NewServer(skeletonTestKey)
 	for _, tc := range investigationsZeroCases {
-		unreadySrv.WithWaveCompute(tc.lane, true).
+		unreadySrv.
 			WithWaveComputeHandler(tc.lane, local).
 			WithWaveComputeReady(tc.lane, false)
 	}

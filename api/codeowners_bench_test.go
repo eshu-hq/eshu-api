@@ -32,7 +32,6 @@ func BenchmarkCodeownersOwnershipLocalRead(b *testing.B) {
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
 	handler := NewServer(skeletonTestKey).
-		WithCodeownersCompute(true).
 		WithCodeownersGraphReady(true).
 		WithCodeownersDBReady(true).
 		WithCodeownersLibrary(&countingLibrary{body: `{"local":true}`}).

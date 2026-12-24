@@ -207,17 +207,13 @@ func skipRequest(selector string) map[string]any {
 // with every other lane and the auth compute flag off.
 func skipLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		skipFlag:                  skipFlagOn,
-		retireFlag:                "",
 		skipWriterDSNEnv:          writerDSN,
 		skipWriterMaxConnsEnv:     "",
 		skipAuditDSNEnv:           auditDSN,
 		skipAuditMaxConnsEnv:      "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 	}
 }
 
 // skipFlagOn is the flag value the live proof boots the lane with.
-const skipFlagOn = "true"

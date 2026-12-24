@@ -10,7 +10,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
@@ -30,6 +29,17 @@ var openAuthWritePools func(authwrite.Config) (*authwrite.Pools, error)
 // twelve auth pools configured.
 const adminWritePerReplica = 0
 
+// anyAuthPoolDSNPresent reports whether any of the twelve auth library
+// pool DSNs (authwrite.All()) is set in getenv.
+func anyAuthPoolDSNPresent(getenv func(string) string) bool {
+	for _, pool := range authwrite.All() {
+		if envPresent(getenv, pool.DSNEnv()) {
+			return true
+		}
+	}
+	return false
+}
+
 // openAuthPools loads and opens the twelve auth library pools: session,
 // audit, admin_read, session_write, identity_login, identity_write,
 // admin_write, provider_write, provider_read, provider_probe, saml_login,
@@ -46,14 +56,15 @@ const adminWritePerReplica = 0
 // leaves mount the admin identity writes, provider config writes, reads,
 // and probes, and the SAML and OAuth logins on them.
 //
-//   - Flag off (the default): reads only the compute flag and returns
-//     nil.
+//   - No auth pool DSN present (anyAuthPoolDSNPresent returns false):
+//     skips config loading so stray *_MAX_CONNS env vars do not refuse
+//     boot, and returns nil.
 //   - Otherwise: loads the config (an unset DSN leaves that pool absent),
 //     validates the joint primary-line budget, and opens the configured
 //     pools lazily (no dial). It logs one info line, and returns nil
 //     when no pool is configured.
 func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Pools, error) {
-	if !api.AuthComputeEnabled(getenv) {
+	if !anyAuthPoolDSNPresent(getenv) {
 		return nil, nil
 	}
 	if log == nil {
@@ -61,18 +72,16 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 	}
 	cfg, err := authwrite.LoadConfig(getenv)
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	authPerReplica := cfg.PerReplicaConns()
 	if err := validatePrimaryLine(authPerReplica, adminWritePerReplica); err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: %w", err)
 	}
-	// Info: this line reports the pool config only. Flag on without both
-	// G2 DSNs is not a healthy state after auth-G2 L1 (#514): the three G2
-	// reads answer the local 503, and the library step logs that WARN once
-	// (cmd/eshu-api/auth_g2_boot.go, warnAuthG2Unmounted).
+	// Info: this line reports the pool config only. Without both G2 DSNs,
+	// the three G2 reads answer the local 503, and the library step logs
+	// that WARN once (cmd/eshu-api/auth_g2_boot.go, warnAuthG2Unmounted).
 	log.Info("auth library pools configured",
-		"flag", api.AuthComputeEnvVar,
 		"configured", authwrite.Names(cfg.Configured()),
 		"absent", authwrite.Names(cfg.Absent()),
 		"per_replica_conns", authPerReplica,
@@ -90,7 +99,7 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 		})
 	}
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	return pools, nil
 }

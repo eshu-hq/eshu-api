@@ -21,33 +21,30 @@ import (
 
 const manifestTestDSN = "postgres://muser:mpass@mhost.invalid:5432/mdb?sslmode=disable"
 
-func TestManifestBootOffReadsNoDSNAndOpensNoPool(t *testing.T) {
+func TestManifestBootUnconfiguredOpensNoPool(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		manifestread.DSNEnv:      manifestTestDSN,
+		manifestread.DSNEnv:      "",
 		manifestread.MaxConnsEnv: "not-an-int",
 	}}
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+	if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+		api.WaveLaneManifest: wireManifestCompute,
+	}, waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key",
 	}); err != nil {
-		t.Fatalf("OFF boot err = %v", err)
-	}
-	for _, k := range env.read {
-		if strings.HasPrefix(k, "ESHU_API_MANIFEST_READ_") {
-			t.Fatalf("OFF boot read %s, want only flags", k)
-		}
+		t.Fatalf("unconfigured boot err = %v", err)
 	}
 	if len(b.closers()) != 0 {
-		t.Fatalf("OFF boot opened %d pools, want 0", len(b.closers()))
+		t.Fatalf("unconfigured boot opened %d pools, want 0", len(b.closers()))
 	}
 	rec := httptest.NewRecorder()
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, waveBootReq(http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=r1", "", "Bearer key"))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF status = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
+		t.Fatalf("unconfigured status = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -57,7 +54,10 @@ func TestManifestBootWireBranches(t *testing.T) {
 	t.Run("invalid query profile refuses boot", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := wireManifestComputeWith(waveLaneBootDeps{
-			Getenv: bootEnv(map[string]string{manifestQueryEnv: "minimal"}),
+			Getenv: bootEnv(map[string]string{
+				manifestread.DSNEnv: manifestTestDSN,
+				manifestQueryEnv:    "minimal",
+			}),
 			APIKey: "key",
 		}, defaultManifestWireSeams())
 		if err == nil || !strings.Contains(err.Error(), "minimal") {
@@ -82,10 +82,13 @@ func TestManifestBootWireBranches(t *testing.T) {
 	t.Run("bad config refuses boot without secret leak", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := wireManifestComputeWith(waveLaneBootDeps{
-			Getenv: bootEnv(map[string]string{manifestread.MaxConnsEnv: "4"}),
+			Getenv: bootEnv(map[string]string{
+				manifestread.DSNEnv:      manifestTestDSN,
+				manifestread.MaxConnsEnv: "many",
+			}),
 			APIKey: "key",
 		}, defaultManifestWireSeams())
-		if err == nil || !strings.Contains(err.Error(), manifestread.MaxConnsEnv) {
+		if err == nil || !strings.Contains(err.Error(), manifestread.MaxConnsEnv) || strings.Contains(err.Error(), "mpass") {
 			t.Fatalf("err = %v, want config refusal", err)
 		}
 	})
@@ -94,9 +97,11 @@ func TestManifestBootWireBranches(t *testing.T) {
 		t.Parallel()
 		srv := api.NewServer("key")
 		b := &boot{api: srv}
-		if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneManifest: wireManifestCompute,
+		}, waveLaneBootDeps{
 			Boot: b, Server: srv, APIKey: "key",
-			Getenv: bootEnv(map[string]string{api.ManifestComputeEnvVar: "1"}),
+			Getenv: bootEnv(nil),
 		}); err != nil {
 			t.Fatalf("apply err = %v", err)
 		}
@@ -154,8 +159,7 @@ func TestManifestBootWireBranches(t *testing.T) {
 				err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{
 					Boot: b, Server: srv, APIKey: "key", Log: log,
 					Getenv: bootEnv(map[string]string{
-						api.ManifestComputeEnvVar: "true",
-						manifestread.DSNEnv:       manifestTestDSN,
+						manifestread.DSNEnv: manifestTestDSN,
 					}),
 				})
 				if err != nil {
@@ -191,8 +195,7 @@ func TestManifestBootWireBranches(t *testing.T) {
 		err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{
 			Boot: b, Server: srv, APIKey: "key", Log: log,
 			Getenv: bootEnv(map[string]string{
-				api.ManifestComputeEnvVar: "1",
-				manifestread.DSNEnv:       manifestTestDSN,
+				manifestread.DSNEnv: manifestTestDSN,
 			}),
 		})
 		if err != nil {

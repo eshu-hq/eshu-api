@@ -45,20 +45,14 @@ func workloadsWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 
 func workloadsAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
-	vars[api.WorkloadsContextComputeEnvVar] = "1"
-	vars[api.WorkloadsStoryComputeEnvVar] = "true"
 	vars[servicesread.DSNEnv] = servicesReaderDSN
 	return vars
 }
 
 func clearWorkloadsBinaryEnv(t *testing.T) {
 	t.Helper()
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
 	for _, k := range []string{
-		api.ServicesComputeEnvVar, "ESHU_API_ADMIN_READ_DSN", "ESHU_API_AUTH_READ_DSN",
+		"ESHU_API_ADMIN_READ_DSN", "ESHU_API_AUTH_READ_DSN",
 		g2PureQueryProfileEnv, servicesread.DSNEnv, servicesread.MaxConnsEnv,
 		graphBackendEnvVar, graphread.EnvURI, graphread.EnvUsername, graphread.EnvPassword,
 	} {
@@ -185,34 +179,28 @@ func TestWorkloadsInitRegistersWaveLanes(t *testing.T) {
 	}
 }
 
-func TestWorkloadsBootOffReadsOnlyFlags(t *testing.T) {
+func TestWorkloadsBootUnconfiguredOpensNothing(t *testing.T) {
 	t.Parallel()
-	vars := workloadsAllOnEnv(nil)
-	vars[api.WorkloadsContextComputeEnvVar] = ""
-	vars[api.WorkloadsStoryComputeEnvVar] = ""
-	vars[servicesread.DSNEnv] = ":::bogus:::"
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{
+		servicesread.MaxConnsEnv: "4",
+		graphread.EnvMaxConns:    "4",
+	}}
 
 	srv, b, _, graph, _, _ := setupWorkloadsTestDeps(t, "", env.get, slog.New(slog.DiscardHandler))
 	if err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
+		t.Fatalf("applyWaveComputeLanes unconfigured = %v", err)
 	}
 	if b.servicesReader.built || graph.loadBuilt || len(b.pools) != 0 {
-		t.Fatalf("OFF touched stores: svcBuilt=%v graphBuilt=%v pools=%d", b.servicesReader.built, graph.loadBuilt, len(b.pools))
-	}
-	for k := range env.keys() {
-		if k == servicesread.DSNEnv || k == graphread.EnvURI || k == g2PureQueryProfileEnv {
-			t.Errorf("OFF read %q; only flags may be read", k)
-		}
+		t.Fatalf("unconfigured touched stores: svcBuilt=%v graphBuilt=%v pools=%d", b.servicesReader.built, graph.loadBuilt, len(b.pools))
 	}
 	h := srv.Handler(api.DefaultV0Sunset)
 	for _, rt := range workloadsBootRoutes {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveBootReq(rt.method, rt.path, "", "Bearer key"))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", rt.path, rec.Code, rec.Body.String())
+			t.Fatalf("unconfigured %s = %d %q, want local unconfigured 503", rt.path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -251,15 +239,10 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			vars := map[string]string{
-				api.WorkloadsContextComputeEnvVar: "1",
-				api.WorkloadsStoryComputeEnvVar:   "1",
-			}
+			vars := map[string]string{}
 			if tc.graphReady {
 				for k, v := range graphEnv(nil) {
-					if k != api.DeltaUnionComputeEnvVar {
-						vars[k] = v
-					}
+					vars[k] = v
 				}
 			}
 			if tc.dbReady {
@@ -272,7 +255,7 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("partial readiness must not refuse boot: %v", err)
 			}
-			if !strings.Contains(buf.String(), `"wave compute lane is on but unconfigured"`) {
+			if !strings.Contains(buf.String(), `"wave compute lane is unconfigured"`) {
 				t.Errorf("logs missing unconfigured error: %s", buf.String())
 			}
 			h := srv.Handler(api.DefaultV0Sunset)
@@ -297,8 +280,8 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 			t.Fatalf("nil servicesReader = (%v, %v), want missing report", missing, err)
 		}
 		for _, db := range []*sql.DB{nil, newWorkloadsBootPGDB(t, 2)} {
-			if _, err := buildWorkloadsMuxForFlag(bootEnv(nil), "key", db, nil, nil, nil, api.WorkloadsContextComputeEnvVar); err == nil {
-				t.Fatalf("buildWorkloadsMuxForFlag(db=%v, nil graph) must refuse", db != nil)
+			if _, err := buildWorkloadsMuxForLane(bootEnv(nil), "key", db, nil, nil, nil, string(api.WaveLaneWorkloadsContext)); err == nil {
+				t.Fatalf("buildWorkloadsMuxForLane(db=%v, nil graph) must refuse", db != nil)
 			}
 		}
 	})
@@ -306,11 +289,12 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 
 func TestWorkloadsBootLazyServicesReaderSharing(t *testing.T) {
 	clearWorkloadsBinaryEnv(t)
-	t.Setenv(api.ServicesComputeEnvVar, "1")
-	t.Setenv(api.WorkloadsContextComputeEnvVar, "1")
-	t.Setenv(api.WorkloadsStoryComputeEnvVar, "1")
+	allOn := workloadsAllOnEnv(nil)
+	for k, v := range allOn {
+		t.Setenv(k, v)
+	}
 
-	env := bootEnv(workloadsAllOnEnv(map[string]string{api.ServicesComputeEnvVar: "1"}))
+	env := bootEnv(allOn)
 	log, buf := bootLog()
 	srv := newServer("key", log)
 	apiSrv, b, _, graph, opens, probes := setupWorkloadsTestDeps(t, "", env, log)
@@ -431,46 +415,44 @@ func TestWorkloadsBootErrorsAndDirectV1Wrapper(t *testing.T) {
 
 func TestWorkloadsBootBinaryBuildFullStack(t *testing.T) {
 	for _, rt := range workloadsBootRoutes {
-		for _, flagVal := range []string{"1", "true"} {
-			t.Run(string(rt.lane)+"="+flagVal, func(t *testing.T) {
-				clearWorkloadsBinaryEnv(t)
-				t.Setenv(api.WaveComputeEnvVar(rt.lane), flagVal)
+		t.Run(string(rt.lane), func(t *testing.T) {
+			clearWorkloadsBinaryEnv(t)
 
-				h, err := testHandler(t, newServer("key", nil))
-				if err != nil {
-					t.Fatalf("build() = %v", err)
-				}
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, waveBootReq(rt.method, rt.path, "", "Bearer key"))
-				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					t.Fatalf("%s=%s = %d %q, want local 503", api.WaveComputeEnvVar(rt.lane), flagVal, rec.Code, rec.Body.String())
-				}
-				unauth := httptest.NewRecorder()
-				h.ServeHTTP(unauth, waveBootReq(rt.method, rt.path, "", ""))
-				if unauth.Code != http.StatusUnauthorized {
-					t.Fatalf("keyless = %d, want 401", unauth.Code)
-				}
+			h, err := testHandler(t, newServer("key", nil))
+			if err != nil {
+				t.Fatalf("build() = %v", err)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, waveBootReq(rt.method, rt.path, "", "Bearer key"))
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("%s = %d %q, want local 503", rt.lane, rec.Code, rec.Body.String())
+			}
+			unauth := httptest.NewRecorder()
+			h.ServeHTTP(unauth, waveBootReq(rt.method, rt.path, "", ""))
+			if unauth.Code != http.StatusUnauthorized {
+				t.Fatalf("keyless = %d, want 401", unauth.Code)
+			}
 
-				for _, r := range []*http.Request{
-					waveBootReq(rt.method, rt.path, "", "Bearer foreign-scoped-token"),
-					func() *http.Request {
-						req := waveBootReq(rt.method, rt.path, "", "")
-						req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "sess-1"})
-						return req
-					}(),
-				} {
-					rRec := httptest.NewRecorder()
-					h.ServeHTTP(rRec, r)
-					if rRec.Code != http.StatusUnauthorized {
-						t.Fatalf("foreign cred = %d %q, want 401", rRec.Code, rRec.Body.String())
-					}
+			for _, r := range []*http.Request{
+				waveBootReq(rt.method, rt.path, "", "Bearer foreign-scoped-token"),
+				func() *http.Request {
+					req := waveBootReq(rt.method, rt.path, "", "")
+					req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "sess-1"})
+					return req
+				}(),
+			} {
+				rRec := httptest.NewRecorder()
+				h.ServeHTTP(rRec, r)
+				if rRec.Code != http.StatusUnauthorized {
+					t.Fatalf("foreign cred = %d %q, want 401", rRec.Code, rRec.Body.String())
 				}
-			})
-		}
+			}
+		})
 	}
 
 	t.Run("nil Getenv defaults to process env on profile refusal", func(t *testing.T) {
 		clearWorkloadsBinaryEnv(t)
+		t.Setenv(graphread.EnvURI, "bolt://127.0.0.1:7687")
 		t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 		if _, _, err := wireWorkloadsContextWaveLane(waveLaneBootDeps{APIKey: "key"}); err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
 			t.Fatalf("wireWorkloadsContextWaveLane(nil Getenv) = %v, want %s refusal", err, g2PureQueryProfileEnv)

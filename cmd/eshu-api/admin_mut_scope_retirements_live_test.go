@@ -63,11 +63,10 @@ func TestAdminMutationScopeRetirementsLive(t *testing.T) {
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
-		env := srLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[scopeRetirementsFlag] = ""
+		env := srLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		if a := srPost(b.handler, map[string]any{"scope_ids": []string{"x"}}); a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
 			t.Fatalf("OFF POST = %d %s, want the local unconfigured 503", a.code, a.raw)

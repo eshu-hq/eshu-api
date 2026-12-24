@@ -25,7 +25,6 @@ import (
 const (
 	refinalizePath              = "/api/v0/admin/refinalize"
 	refinalizeV1Path            = "/api/v1/admin/refinalize"
-	refinalizeFlag              = "ESHU_API_ADMIN_MUTATION_REFINALIZE_COMPUTE"
 	refinalizeWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_REFINALIZE_DSN"
 	refinalizeWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_REFINALIZE_MAX_CONNS"
 	refinalizeBody              = `{"scope_ids":["scope-1"]}`
@@ -38,9 +37,13 @@ const (
 // tests below are also the proof that an absent audit still serves. Open
 // never dials, so the unreachable host is never contacted at boot.
 func refinalizeEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		refinalizeFlag:         flag,
-		refinalizeWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "refinalize_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			refinalizeWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "refinalize_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -237,7 +240,7 @@ func TestRefinalizeLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			refinalizeWantUnconfigured(t, retireServe(h, refinalizePath, refinalizeBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -273,7 +276,7 @@ func TestRefinalizeLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := refinalizeBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminRefinalize)
-	want := "eshu-api: admin mutation refinalize (" + refinalizeFlag + "): the pinned coreserve registry lists no refinalize manifest"
+	want := "eshu-api: admin mutation refinalize: the pinned coreserve registry lists no refinalize manifest"
 	if err == nil || err.Error() != want {
 		t.Fatalf("registry miss = %v, want %q", err, want)
 	}
@@ -329,10 +332,6 @@ func TestRefinalizeLaneRollback(t *testing.T) {
 // connect, the lane stays on the local 503, and core sees nothing. No
 // audit DSN is set anywhere in this test.
 func TestRefinalizeLaneBinaryProbeFailsClosed(t *testing.T) {
-	for _, op := range api.AdminMutationOps() {
-		t.Setenv(api.AdminMutationComputeEnvVar(op), "")
-	}
-	t.Setenv(refinalizeFlag, "true")
 	t.Setenv(refinalizeWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "refinalize_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")

@@ -92,21 +92,14 @@ func (s *Server) serveContentTerminatedAs(w http.ResponseWriter, r *http.Request
 func (s *Server) contentTerminatedHandler(route string) func(http.ResponseWriter, *http.Request) {
 	switch route {
 	case contentFilesReadPath:
-		return s.contentLocalTerminal(contentFilesReadPath, s.serveContentTerminated)
+		return s.contentLocalTerminal(contentFilesReadPath, s.serveContentUnknownRouteTerminated)
 	case contentFilesLinesPath:
-		return s.contentLocalTerminal(contentFilesLinesPath, s.serveContentTerminated)
+		return s.contentLocalTerminal(contentFilesLinesPath, s.serveContentUnknownRouteTerminated)
 	case contentEntitiesReadPath:
-		return s.contentLocalTerminal(contentEntitiesReadPath, s.serveContentTerminated)
+		return s.contentLocalTerminal(contentEntitiesReadPath, s.serveContentUnknownRouteTerminated)
 	default:
 		return s.serveContentUnknownRouteTerminated
 	}
-}
-
-// serveContentTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveContentTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveContentTerminatedAs(w, r, true)
 }
 
 // serveContentUnknownRouteTerminated answers any route the

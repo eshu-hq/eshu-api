@@ -36,13 +36,9 @@ import "net/http"
 // grouped, paged bucket read over (:Package)).
 const packageRegistryPackagesInventoryPath = "/api/v0/package-registry/packages/inventory"
 
-// servePackageRegistryPackagesInventoryRouted is the #253 flag switch.
+// servePackageRegistryPackagesInventoryRouted routes #253 directly to local compute.
 func (s *Server) servePackageRegistryPackagesInventoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.packageRegistry.compute {
-		s.servePackageRegistryPackagesInventoryLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
+	s.servePackageRegistryPackagesInventoryLocal(w, r)
 }
 
 // servePackageRegistryPackagesInventoryLocal terminates one shared-key

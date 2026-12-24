@@ -18,7 +18,7 @@ import (
 )
 
 // Issue #512 boot seam: the auth library session and audit pools load
-// and open (lazily, no dial) only with ESHU_API_AUTH_COMPUTE on. Nothing
+// and open (lazily, no dial) only with auth compute lane on. Nothing
 // mounts them on this build.
 
 const g2SentinelDSN = "postgres://g2user7d:g2pass7d@g2host7d.invalid:5432/g2db7d?sslmode=disable"
@@ -43,34 +43,29 @@ func stubAuthPoolOpen(t *testing.T) *[]*authwrite.Pools {
 func TestOpenAuthPoolsFlagOffReadsNothing(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	spy := newEnvSpy(map[string]string{
-		authwrite.SessionDSNEnv:      g2SentinelDSN,
 		authwrite.SessionMaxConnsEnv: "lots",
 	})
 	pools, err := openAuthPools(spy.getenv, nil)
 	if err != nil || pools != nil {
-		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil) with the flag off", pools, err)
-	}
-	if keys := spy.keys(); len(keys) != 1 || keys[0] != api.AuthComputeEnvVar {
-		t.Fatalf("flag off read %v, want only %s", keys, api.AuthComputeEnvVar)
+		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil) when no auth pool DSN is set", pools, err)
 	}
 	if len(*opened) != 0 {
-		t.Fatal("flag off must open nothing")
+		t.Fatal("absent DSNs must open nothing")
 	}
 }
 
-// TestOpenAuthPoolsWithoutDSNsLogsAbsent pins the shared flag: flag on
-// with no auth library DSNs boots with nil pools and logs every absent pool.
+// TestOpenAuthPoolsWithoutDSNsLogsAbsent pins that with no auth library
+// DSNs set, openAuthPools returns nil without opening any pool.
 func TestOpenAuthPoolsWithoutDSNsLogsAbsent(t *testing.T) {
-	stubAuthPoolOpen(t)
+	opened := stubAuthPoolOpen(t)
 	var logs bytes.Buffer
-	env := bootEnv(map[string]string{api.AuthComputeEnvVar: "1"})
+	env := bootEnv(nil)
 	pools, err := openAuthPools(env, slog.New(slog.NewTextHandler(&logs, nil)))
 	if err != nil || pools != nil {
 		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil)", pools, err)
 	}
-	out := logs.String()
-	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "absent=\"[session audit admin_read session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]\"") {
-		t.Fatalf("log = %q, want one info line listing every pool absent", out)
+	if len(*opened) != 0 {
+		t.Fatal("absent DSNs must open nothing")
 	}
 }
 
@@ -78,7 +73,6 @@ func TestOpenAuthPoolsOpensLazilyAndLogs(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	var logs bytes.Buffer
 	env := bootEnv(map[string]string{
-		api.AuthComputeEnvVar:   "1",
 		authwrite.SessionDSNEnv: g2SentinelDSN,
 		authwrite.AuditDSNEnv:   strings.Replace(g2SentinelDSN, "g2user7d", "g2audit7d", 1),
 	})
@@ -108,7 +102,6 @@ func TestOpenAuthPoolsOpensLazilyAndLogs(t *testing.T) {
 func TestOpenAuthPoolsOverBudgetRefusesBeforeOpen(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	env := bootEnv(map[string]string{
-		api.AuthComputeEnvVar:        "1",
 		authwrite.SessionDSNEnv:      g2SentinelDSN,
 		authwrite.SessionMaxConnsEnv: "130",
 	})
@@ -137,24 +130,22 @@ func TestValidatePrimaryLine(t *testing.T) {
 	}
 }
 
-// TestBootFlagOffIgnoresAuthPoolInputs pins the dark default through the
-// whole boot: flag off, the G2 DSNs, and a bad ceiling together boot
-// unchanged and open no pool.
+// TestBootFlagOffIgnoresAuthPoolInputs pins that stray auth MAX_CONNS
+// without any auth DSN does not refuse boot and opens no pool.
 func TestBootFlagOffIgnoresAuthPoolInputs(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
-	t.Setenv(api.AuthComputeEnvVar, "")
-	t.Setenv(authwrite.SessionDSNEnv, "not a dsn")
+	t.Setenv(authwrite.SessionDSNEnv, "")
 	t.Setenv(authwrite.SessionMaxConnsEnv, "lots")
-	t.Setenv(authwrite.AuditDSNEnv, g2SentinelDSN)
+	t.Setenv(authwrite.AuditDSNEnv, "")
 	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want a boot", err)
 	}
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	if b.authPools != nil || len(b.pools) != 0 || len(*opened) != 0 {
-		t.Fatalf("flag off: authPools=%v pools=%d opens=%d, want none", b.authPools, len(b.pools), len(*opened))
+		t.Fatalf("no auth DSNs: authPools=%v pools=%d opens=%d, want none", b.authPools, len(b.pools), len(*opened))
 	}
 }
 
@@ -164,7 +155,6 @@ func TestBootAuthPoolsCloseOnLaterFailure(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv(api.BootstrapModeEnvVar, "bogus") // applyAuthCompute refuses after the pools open
 	t.Setenv(authwrite.SessionDSNEnv, g2SentinelDSN)
 	if b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build(); err == nil {

@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 )
@@ -194,39 +193,6 @@ func TestR130_HealthHasNoDuplicateContractKey(t *testing.T) {
 	explicit, hasExplicit := health["suppression_admission_contracts"]
 	if hasLegacy && hasExplicit && legacy == explicit {
 		t.Errorf("/health carries both admission_contracts and suppression_admission_contracts with the same value %q: dedupe to one key", legacy)
-	}
-}
-
-// TestR130_ReadclientDocDoesNotClaimExclusivity pins item 5: the
-// readclient package doc calls itself the only path to core truth, but
-// the dispatch lane (api/dispatch.go, raw httpClient) and the native
-// termination lanes reach core without it — nothing outside tests
-// imports internal/readclient. The doc must stop claiming exclusivity.
-func TestR130_ReadclientDocDoesNotClaimExclusivity(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("../internal/readclient/doc.go")
-	if err != nil {
-		t.Fatalf("read readclient doc: %v", err)
-	}
-	if strings.Contains(string(raw), "the only path") {
-		t.Errorf("internal/readclient/doc.go still claims to be the only path to core truth while dispatch bypasses it")
-	}
-}
-
-// TestR130_ApiDocDoesNotRouteReadsThroughReadclient pins the api-side
-// half of item 5: api/doc.go describes versioned read-contract use as
-// going through internal/readclient, which no production code calls.
-// The fix must reword that clause; any rewording passes.
-func TestR130_ApiDocDoesNotRouteReadsThroughReadclient(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("doc.go")
-	if err != nil {
-		t.Fatalf("read api doc: %v", err)
-	}
-	if strings.Contains(string(raw), "called through internal/readclient for") {
-		t.Errorf("api/doc.go still routes versioned read-contract use through internal/readclient, which production code never calls")
 	}
 }
 

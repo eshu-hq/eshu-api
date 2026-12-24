@@ -24,7 +24,6 @@ import (
 const (
 	deadLetterPath              = "/api/v0/admin/dead-letter"
 	deadLetterV1Path            = "/api/v1/admin/dead-letter"
-	deadLetterFlag              = "ESHU_API_ADMIN_MUTATION_DEAD_LETTER_COMPUTE"
 	deadLetterWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DEAD_LETTER_DSN"
 	deadLetterWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_DEAD_LETTER_MAX_CONNS"
 	deadLetterAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
@@ -38,15 +37,13 @@ const (
 // the unreachable host is never contacted at boot.
 func deadLetterEnv(flag string, extra map[string]string) func(string) string {
 	vars := map[string]string{}
-	for _, op := range api.AdminMutationOps() {
-		vars[api.AdminMutationComputeEnvVar(op)] = ""
-	}
-	for k, v := range map[string]string{
-		deadLetterFlag:         flag,
-		deadLetterWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "dead_letter_role", 1),
-		deadLetterAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
-	} {
-		vars[k] = v
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			deadLetterWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "dead_letter_role", 1),
+			deadLetterAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -262,7 +259,7 @@ func TestDeadLetterLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			deadLetterWantUnconfigured(t, retireServe(h, deadLetterPath, deadLetterBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -281,8 +278,8 @@ func TestDeadLetterLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := deadLetterBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminDeadLetter)
-	if err == nil || !strings.Contains(err.Error(), "dead_letter manifest") || !strings.Contains(err.Error(), deadLetterFlag) {
-		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest and %s", err, deadLetterFlag)
+	if err == nil || !strings.Contains(err.Error(), "dead_letter manifest") {
+		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
 }
 
@@ -315,10 +312,6 @@ func TestDeadLetterLaneRollback(t *testing.T) {
 // the flag on and DSNs that point nowhere, the real probe cannot connect,
 // the lane stays on the local 503, and core sees nothing.
 func TestDeadLetterLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(deadLetterFlag, "true")
-	t.Setenv(retireFlag, "")
-	t.Setenv(replayFlag, "")
-	t.Setenv(reopenFlag, "")
 	t.Setenv(deadLetterWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "dead_letter_role", 1))
 	t.Setenv(deadLetterAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

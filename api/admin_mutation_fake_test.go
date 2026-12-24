@@ -19,23 +19,23 @@ import (
 // and a rig wiring a live stub core behind a counting transport.
 
 // adminMutationExpected pins the closed operation table literally:
-// op id, the existing route it hosts, and its flag name.
+// op id and the existing route it hosts.
 var adminMutationExpected = []struct {
-	id, route, flag string
+	id, route string
 }{
-	{"workflow_retire_unclaimed", retireUnclaimedRoute, "ESHU_API_ADMIN_MUTATION_WORKFLOW_RETIRE_UNCLAIMED_COMPUTE"},
-	{"collector_failures_acknowledge", terminalFailureRoute, "ESHU_API_ADMIN_MUTATION_COLLECTOR_FAILURES_ACKNOWLEDGE_COMPUTE"},
-	{"replay", recoveryReplayRoute, "ESHU_API_ADMIN_MUTATION_REPLAY_COMPUTE"},
-	{"reopen", recoveryReopenRoute, "ESHU_API_ADMIN_MUTATION_REOPEN_COMPUTE"},
-	{"refinalize", recoveryRefinalizeRoute, "ESHU_API_ADMIN_MUTATION_REFINALIZE_COMPUTE"},
-	{"recover_generations", recoveryRecoverGenerationsRoute, "ESHU_API_ADMIN_MUTATION_RECOVER_GENERATIONS_COMPUTE"},
-	{"backfill", d7BackfillRoute, "ESHU_API_ADMIN_MUTATION_BACKFILL_COMPUTE"},
-	{"dead_letter", d7DeadLetterRoute, "ESHU_API_ADMIN_MUTATION_DEAD_LETTER_COMPUTE"},
-	{"skip", d7SkipRoute, "ESHU_API_ADMIN_MUTATION_SKIP_COMPUTE"},
-	{"reindex", d7ReindexRoute, "ESHU_API_ADMIN_MUTATION_REINDEX_COMPUTE"},
-	{"repository_retirements", retirementRoute, "ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE"},
-	{"scope_retirements", scopeRetirementRoute, "ESHU_API_ADMIN_MUTATION_SCOPE_RETIREMENTS_COMPUTE"},
-	{"nvd_baseline_trip_close", nvdBaselineTripCloseRoute, "ESHU_API_ADMIN_MUTATION_NVD_BASELINE_TRIP_CLOSE_COMPUTE"},
+	{"workflow_retire_unclaimed", retireUnclaimedRoute},
+	{"collector_failures_acknowledge", terminalFailureRoute},
+	{"replay", recoveryReplayRoute},
+	{"reopen", recoveryReopenRoute},
+	{"refinalize", recoveryRefinalizeRoute},
+	{"recover_generations", recoveryRecoverGenerationsRoute},
+	{"backfill", d7BackfillRoute},
+	{"dead_letter", d7DeadLetterRoute},
+	{"skip", d7SkipRoute},
+	{"reindex", d7ReindexRoute},
+	{"repository_retirements", retirementRoute},
+	{"scope_retirements", scopeRetirementRoute},
+	{"nvd_baseline_trip_close", nvdBaselineTripCloseRoute},
 }
 
 // adminMutationTestCtxKey is the context key the test injector sets,

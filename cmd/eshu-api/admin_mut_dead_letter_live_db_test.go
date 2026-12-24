@@ -15,8 +15,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Helpers of TestAdminMutationDeadLetterLive. The fixture SQL below seeds
@@ -176,16 +174,11 @@ func deadLetterPost(h http.Handler, path, key string, body any) replayAnswer {
 // is off.
 func deadLetterLaneEnv(writerDSN, auditDSN string) map[string]string {
 	env := map[string]string{}
-	for _, op := range api.AdminMutationOps() {
-		env[api.AdminMutationComputeEnvVar(op)] = ""
-	}
 	for k, v := range map[string]string{
-		deadLetterFlag:              "true",
 		deadLetterWriterDSNEnv:      writerDSN,
 		deadLetterWriterMaxConnsEnv: "",
 		deadLetterAuditDSNEnv:       auditDSN,
 		deadLetterAuditMaxConnsEnv:  "",
-		"ESHU_API_AUTH_COMPUTE":     "",
 		"ESHU_API_ADMIN_READ_DSN":   "",
 		"ESHU_API_AUTH_READ_DSN":    "",
 	} {

@@ -52,7 +52,7 @@ func supplyChainServer(t *testing.T, library http.Handler, tel *Telemetry) (*Ser
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if library != nil {
 		srv.WithSupplyChainLibrary(library)
 	}
@@ -83,72 +83,6 @@ func serveScanner(handler http.Handler, target, accept string) *httptest.Respons
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestSupplyChainComputeFlagParsesLikeDeltaUnion pins the flag forms:
-// "1"/"true" in any case and padding switch it on; anything else,
-// including the auth and delta-union flags' own variables, leaves it
-// off.
-func TestSupplyChainComputeFlagParsesLikeDeltaUnion(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if SupplyChainComputeEnvVar != "ESHU_API_SUPPLY_CHAIN_COMPUTE" {
-		t.Fatalf("flag name = %q", SupplyChainComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := SupplyChainComputeEnabled(func(key string) string {
-			if key == SupplyChainComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	others := func(key string) string {
-		if key == AuthComputeEnvVar || key == DeltaUnionComputeEnvVar {
-			return "true"
-		}
-		return ""
-	}
-	if SupplyChainComputeEnabled(others) {
-		t.Error("the auth and delta-union compute flags must not enable the supply-chain lane")
-	}
-	t.Setenv(SupplyChainComputeEnvVar, "")
-	if SupplyChainComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
-// TestSupplyChainScannerOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestSupplyChainScannerOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core := supplyChainServer(t, library, nil)
-	srv.WithSupplyChainCompute(false)
-
-	off := serveScanner(handler, scannerContractTarget, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Fatalf("OFF = %d %q (core hits %d), want fail-closed local 503", off.Code, off.Body.String(), core.hits)
-	}
-
-	srv.WithSupplyChainCompute(true)
-	if on := serveScanner(handler, scannerContractTarget, ""); on.Code != http.StatusOK || on.Body.String() != library.body || core.hits != 0 {
-		t.Fatalf("ON = %d %q with core hits %d, want a local 200 and no core hit", on.Code, on.Body.String(), core.hits)
-	}
-
-	srv.WithSupplyChainCompute(false)
-	back := serveScanner(handler, scannerContractTarget, "")
-	if back.Code != http.StatusServiceUnavailable || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("rollback = %d %q (core hits %d), want fail-closed local 503 again", back.Code, back.Body.String(), core.hits)
-	}
 }
 
 // TestSupplyChainScannerOnRoutingAndZeroCore pins the ON lane's
@@ -323,7 +257,7 @@ func TestSupplyChainScannerOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(skeletonTestKey).WithSupplyChainCompute(true).WithSupplyChainLibrary(library)
+	srv := NewServer(skeletonTestKey).WithSupplyChainLibrary(library)
 	rec := serveScanner(srv.Handler(DefaultV0Sunset), scannerContractTarget, "")
 	if rec.Code != http.StatusOK || rec.Body.String() != library.body {
 		t.Errorf("status = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
@@ -341,7 +275,7 @@ func TestSupplyChainScannerOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainCompute(true).WithSupplyChainLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, scannerContractTarget)
 		req.Header.Set("Accept", accept)

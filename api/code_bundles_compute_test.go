@@ -96,50 +96,11 @@ func codeBundlesServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Ser
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeBundlesCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeBundlesHandler(handler)
 	}
 	return srv, srv.Handler(DefaultV0Sunset), core
-}
-
-// TestCodeBundlesComputeFlagParses pins the flag literal and forms:
-// ""/0/false/yes off, "1"/"true" trimmed case-insensitive on, and no
-// sibling lane flag enables this lane.
-func TestCodeBundlesComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeBundlesComputeEnvVar != "ESHU_API_CODE_SCAN_BUNDLES_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeBundlesComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeBundlesComputeEnabled(func(key string) string {
-			if key == CodeBundlesComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowTaintPathComputeEnvVar, CodeFlowCfgSummaryComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeBundlesComputeEnabled(only) {
-			t.Errorf("%s must not enable the bundles lane", sibling)
-		}
-	}
-	t.Setenv(CodeBundlesComputeEnvVar, "")
-	if CodeBundlesComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeBundlesCensus is the static half of the zero-core claim
@@ -199,34 +160,6 @@ func TestCodeBundlesOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeBundlesOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeBundlesOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	deps, fake := codeBundlesDeps(nil)
-	srv, production, core := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
-	srv.WithCodeBundlesCompute(false)
-
-	off := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeBundlesCompute(true)
-	if on := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeBundlesCompute(false)
-	back := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || fake.runs.Load() != 2 {
-		t.Errorf("rollback = %d %q (core hits %d, graph runs %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, fake.runs.Load())
-	}
-}
-
 // TestCodeBundlesOnUnconfiguredFailsClosed pins the unconfigured
 // shapes: no handler (dest local 503), no origin (standing local
 // 503), and — the bundles-critical posture — a nil graph reader
@@ -253,7 +186,7 @@ func TestCodeBundlesOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	deps, fake := codeBundlesDeps(nil)
-	srv := NewServer(skeletonTestKey).WithCodeBundlesCompute(true).WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
+	srv := NewServer(skeletonTestKey).WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
 	rec = serveCodeFlowCfg(srv.Handler(DefaultV0Sunset), codeBundlesPath, `{"query":"wire"}`, "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
@@ -447,7 +380,7 @@ func TestCodeBundlesOnFilesLocalOutcome(t *testing.T) {
 	if got := snap.dispatches[codeScanFamily][viaNative][outcomeLocalOK]; got != 1 {
 		t.Errorf("code_scan native local_ok = %d, want 1", got)
 	}
-	if got := snap.dispatches[codeScanFamily][viaNative][outcomeCoreOK]; got != 0 {
+	if got := snap.dispatches[codeScanFamily][viaNative]["core_ok"]; got != 0 {
 		t.Errorf("code_scan native core_ok = %d, want 0", got)
 	}
 }
@@ -463,7 +396,6 @@ func TestCodeBundlesProofRead(t *testing.T) {
 
 	deps, _ := codeBundlesDeps(nil)
 	srv := NewServer(skeletonTestKey).
-		WithCodeBundlesCompute(true).
 		WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

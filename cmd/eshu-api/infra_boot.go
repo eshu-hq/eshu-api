@@ -164,8 +164,8 @@ func validateInfraQueryProfile(getenv func(string) string) error {
 	return nil
 }
 
-func openInfraGraphQuery(graph *graphReadRuntime) (coreserve.GraphQuery, bool, error) {
-	if graph == nil {
+func openInfraGraphQuery(getenv func(string) string, graph *graphReadRuntime) (coreserve.GraphQuery, bool, error) {
+	if graph == nil || !envPresent(getenv, graphread.EnvURI) {
 		return nil, false, nil
 	}
 	_, enabled, err := graph.load()
@@ -200,13 +200,16 @@ func installOwnedInfraTelemetry(srv *api.Server, tel *telemetry, owned bool) {
 }
 
 func (rt *infraLaneRuntime) buildGraph(deps waveLaneBootDeps) (http.Handler, []string, error) {
+	if !envPresent(deps.Getenv, graphread.EnvURI) {
+		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil
+	}
 	if err := validateInfraQueryProfile(deps.Getenv); err != nil {
 		return nil, nil, err
 	}
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	query, graphReady, err := openInfraGraphQuery(deps.Graph)
+	query, graphReady, err := openInfraGraphQuery(deps.Getenv, deps.Graph)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -230,6 +233,12 @@ func (rt *infraLaneRuntime) buildGraph(deps waveLaneBootDeps) (http.Handler, []s
 }
 
 func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler, []string, error) {
+	if !envPresent(deps.Getenv, infraread.DSNEnv) && !envPresent(deps.Getenv, graphread.EnvURI) {
+		return nil, []string{
+			"graph read (" + graphread.EnvURI + ")",
+			"reader pool (" + infraread.DSNEnv + ")",
+		}, nil
+	}
 	if err := validateInfraQueryProfile(deps.Getenv); err != nil {
 		return nil, nil, err
 	}
@@ -240,11 +249,15 @@ func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler,
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	cfg, err := infraread.LoadConfig(deps.Getenv)
-	if err != nil {
-		return nil, nil, err
+	var cfg infraread.Config
+	var err error
+	if envPresent(deps.Getenv, infraread.DSNEnv) {
+		cfg, err = infraread.LoadConfig(deps.Getenv)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	query, graphReady, err := openInfraGraphQuery(deps.Graph)
+	query, graphReady, err := openInfraGraphQuery(deps.Getenv, deps.Graph)
 	if err != nil {
 		return nil, nil, err
 	}

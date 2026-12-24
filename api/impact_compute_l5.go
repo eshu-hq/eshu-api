@@ -36,28 +36,10 @@ const (
 	impactDeveloperChangePlanPath = "/api/v0/impact/developer-change-plan"
 )
 
-// serveImpactChangeSurfaceRouted is the #416 flag switch.
-func (s *Server) serveImpactChangeSurfaceRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactChangeSurfaceLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 // serveImpactChangeSurfaceLocal terminates one shared-key
 // change-surface POST locally with zero core contact.
 func (s *Server) serveImpactChangeSurfaceLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, false)
-}
-
-// serveImpactChangeSurfaceInvestigateRouted is the #417 flag switch.
-func (s *Server) serveImpactChangeSurfaceInvestigateRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactChangeSurfaceInvestigateLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 // serveImpactChangeSurfaceInvestigateLocal terminates one
@@ -68,29 +50,11 @@ func (s *Server) serveImpactChangeSurfaceInvestigateLocal(w http.ResponseWriter,
 	s.serveImpactLocalAs(w, r, true, true)
 }
 
-// serveImpactPreChangeRouted is the #423 flag switch.
-func (s *Server) serveImpactPreChangeRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactPreChangeLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 // serveImpactPreChangeLocal terminates one shared-key
 // pre-change POST locally with zero core contact, behind the
 // dbReady gate.
 func (s *Server) serveImpactPreChangeLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, true)
-}
-
-// serveImpactDeveloperChangePlanRouted is the #420 flag switch.
-func (s *Server) serveImpactDeveloperChangePlanRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactDeveloperChangePlanLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 // serveImpactDeveloperChangePlanLocal terminates one shared-key

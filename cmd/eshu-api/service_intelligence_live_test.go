@@ -201,45 +201,34 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 	seedServiceIntelLiveGraph(ctx, t, raw, seed)
 
 	makeEnv := func(on, winners bool) map[string]string {
-		flag, wflag := "", "false"
+		svcDSN, scDSN, gURI := "", "", ""
 		if on {
-			flag = "true"
+			svcDSN = db.roleDSN(svcRole, "auto")
+			scDSN = db.roleDSN(scRole, "auto")
+			gURI = neoURI
 		}
+		wflag := "false"
 		if winners {
 			wflag = "true"
 		}
 		return map[string]string{
-			api.ServiceIntelligenceReportComputeEnvVar: flag,
-			servicesread.DSNEnv:                        db.roleDSN(svcRole, "auto"),
-			servicesread.MaxConnsEnv:                   "",
-			supplyread.DSNEnv:                          db.roleDSN(scRole, "auto"),
-			supplyread.MaxConnsEnv:                     "",
-			supplyChainWinnersGateEnv:                  wflag,
-			api.ServicesComputeEnvVar:                  "",
-			api.SupplyChainComputeEnvVar:               "",
-			api.CompareComputeEnvVar:                   "",
-			compareread.DSNEnv:                         "",
-			api.CodeownersComputeEnvVar:                "",
-			codeownersread.DSNEnv:                      "",
-			api.DocumentationComputeEnvVar:             "",
-			api.SecretsIAMComputeEnvVar:                "",
-			api.IaCComputeEnvVar:                       "",
-			api.IaCDeadComputeEnvVar:                   "",
-			findingsread.DSNEnv:                        "",
-			api.ImpactComputeEnvVar:                    "",
-			impactread.DSNEnv:                          "",
-			api.StatusComputeEnvVar:                    "",
-			statusread.DSNEnv:                          "",
-			graphBackendEnvVar:                         "neo4j",
-			graphread.EnvURI:                           neoURI,
-			graphread.EnvUsername:                      user,
-			graphread.EnvPassword:                      pass,
-			graphread.EnvDatabase:                      "neo4j",
-			"ESHU_API_AUTH_COMPUTE":                    "",
-			"ESHU_API_ADMIN_READ_DSN":                  "",
-			"ESHU_API_AUTH_READ_DSN":                   "",
-			ackFlag:                                    "",
-			retireFlag:                                 "",
+			servicesread.DSNEnv:       svcDSN,
+			servicesread.MaxConnsEnv:  "",
+			supplyread.DSNEnv:         scDSN,
+			supplyread.MaxConnsEnv:    "",
+			supplyChainWinnersGateEnv: wflag,
+			compareread.DSNEnv:        "",
+			codeownersread.DSNEnv:     "",
+			findingsread.DSNEnv:       "",
+			impactread.DSNEnv:         "",
+			statusread.DSNEnv:         "",
+			graphBackendEnvVar:        "neo4j",
+			graphread.EnvURI:          gURI,
+			graphread.EnvUsername:     user,
+			graphread.EnvPassword:     pass,
+			graphread.EnvDatabase:     "neo4j",
+			"ESHU_API_ADMIN_READ_DSN": "",
+			"ESHU_API_AUTH_READ_DSN":  "",
 		}
 	}
 
@@ -309,6 +298,15 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		return rec
 	}
 
+	serviceIntelWiredLine := func(logs string) string {
+		for _, line := range strings.Split(logs, "\n") {
+			if strings.Contains(line, `"msg":"service intelligence report compute lane wired"`) {
+				return line
+			}
+		}
+		return ""
+	}
+
 	for _, winners := range []bool{false, true} {
 		label := fmt.Sprintf("winners=%v", winners)
 		wantSC := "has 1 supply-chain impact finding(s)."
@@ -317,8 +315,8 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		}
 		t.Run(label, func(t *testing.T) {
 			b, logs := bootRetireLane(t, makeEnv(true, winners))
-			if !strings.Contains(logs.String(), `"library":true`) {
-				t.Fatalf("%s: boot not library=true; logs:\n%s", label, logs.String())
+			if line := serviceIntelWiredLine(logs.String()); !strings.Contains(line, `"library":true`) {
+				t.Fatalf("%s: service intelligence report boot not library=true (line=%q); logs:\n%s", label, line, logs.String())
 			}
 			refMux := refFor(winners)
 			cases := []struct {
@@ -362,8 +360,9 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		db.exec(t, fmt.Sprintf(`REVOKE SELECT (stable_fact_key) ON public.fact_records FROM "%s"`, svcRole.name))
 		defer db.exec(t, fmt.Sprintf(`GRANT SELECT (stable_fact_key) ON public.fact_records TO "%s"`, svcRole.name))
 		b, logs := bootRetireLane(t, makeEnv(true, false))
-		if strings.Contains(logs.String(), `"library":true`) || !strings.Contains(logs.String(), "stable_fact_key") {
-			t.Fatalf("135-col role should refuse library wiring naming stable_fact_key; logs:\n%s", logs.String())
+		line := serviceIntelWiredLine(logs.String())
+		if !strings.Contains(line, `"library":false`) || strings.Contains(line, `"library":true`) || !strings.Contains(logs.String(), "stable_fact_key") {
+			t.Fatalf("135-col role should refuse library wiring naming stable_fact_key (line=%q); logs:\n%s", line, logs.String())
 		}
 		if rec := getReq(b.handler, "/api/v0/services/"+seed.serviceName+"/intelligence-report", ""); rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("135-col degraded status = %d, want 503", rec.Code)

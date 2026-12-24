@@ -89,14 +89,14 @@ func TestDocumentationPatternsPinTheirTerminals(t *testing.T) {
 	for _, entry := range d4Wave {
 		entries[entry.Method+" "+entry.Path] = entry
 	}
-	findings := pointer(srv.serveDocumentationFindingsRouted)
-	facts := pointer(srv.serveDocumentationFactsRouted)
+	findings := pointer(srv.serveDocumentationFindingsLocal)
+	facts := pointer(srv.serveDocumentationFactsLocal)
 	want := map[string]struct {
 		pattern  string
 		terminal uintptr
 	}{
-		"/api/v0/documentation/evidence-packets/w1/freshness":  {"GET /api/v0/documentation/evidence-packets/{packet_id}/freshness", pointer(srv.serveDocumentationPacketFreshnessRouted)},
-		"/api/v0/documentation/evidence-packets/w1/freshness/": {"GET /api/v0/documentation/evidence-packets/{packet_id}/freshness/", pointer(srv.serveDocumentationPacketFreshnessRouted)},
+		"/api/v0/documentation/evidence-packets/w1/freshness":  {"GET /api/v0/documentation/evidence-packets/{packet_id}/freshness", pointer(srv.serveDocumentationPacketFreshnessLocal)},
+		"/api/v0/documentation/evidence-packets/w1/freshness/": {"GET /api/v0/documentation/evidence-packets/{packet_id}/freshness/", pointer(srv.serveDocumentationPacketFreshnessLocal)},
 		"/api/v0/documentation/facts":                          {"GET /api/v0/documentation/facts", facts},
 		"/api/v0/documentation/facts/":                         {"GET /api/v0/documentation/facts/", facts},
 		"/api/v0/documentation/facts/extra":                    {"GET /api/v0/documentation/facts/", facts},
@@ -105,10 +105,10 @@ func TestDocumentationPatternsPinTheirTerminals(t *testing.T) {
 		"/api/v0/documentation/findings/count/":                {"GET /api/v0/documentation/findings/", findings},
 		"/api/v0/documentation/findings/inventory/":            {"GET /api/v0/documentation/findings/", findings},
 		"/api/v0/documentation/findings/a/b/c":                 {"GET /api/v0/documentation/findings/", findings},
-		"/api/v0/documentation/findings/count":                 {"GET /api/v0/documentation/findings/count", pointer(srv.serveDocumentationFindingsCountRouted)},
-		"/api/v0/documentation/findings/inventory":             {"GET /api/v0/documentation/findings/inventory", pointer(srv.serveDocumentationFindingsInventoryRouted)},
-		"/api/v0/documentation/findings/w1/evidence-packet":    {"GET /api/v0/documentation/findings/{finding_id}/evidence-packet", pointer(srv.serveDocumentationFindingPacketRouted)},
-		"/api/v0/documentation/findings/w1/evidence-packet/":   {"GET /api/v0/documentation/findings/{finding_id}/evidence-packet/", pointer(srv.serveDocumentationFindingPacketRouted)},
+		"/api/v0/documentation/findings/count":                 {"GET /api/v0/documentation/findings/count", pointer(srv.serveDocumentationFindingsCountLocal)},
+		"/api/v0/documentation/findings/inventory":             {"GET /api/v0/documentation/findings/inventory", pointer(srv.serveDocumentationFindingsInventoryLocal)},
+		"/api/v0/documentation/findings/w1/evidence-packet":    {"GET /api/v0/documentation/findings/{finding_id}/evidence-packet", pointer(srv.serveDocumentationFindingPacketLocal)},
+		"/api/v0/documentation/findings/w1/evidence-packet/":   {"GET /api/v0/documentation/findings/{finding_id}/evidence-packet/", pointer(srv.serveDocumentationFindingPacketLocal)},
 	}
 	patterns := map[string]bool{}
 	for path, w := range want {
@@ -136,9 +136,9 @@ func TestDocumentationPatternsPinTheirTerminals(t *testing.T) {
 	}
 	documentation := map[uintptr]bool{}
 	for _, routed := range []http.HandlerFunc{
-		srv.serveDocumentationPacketFreshnessRouted, srv.serveDocumentationFactsRouted,
-		srv.serveDocumentationFindingsRouted, srv.serveDocumentationFindingsCountRouted,
-		srv.serveDocumentationFindingsInventoryRouted, srv.serveDocumentationFindingPacketRouted,
+		srv.serveDocumentationPacketFreshnessLocal, srv.serveDocumentationFactsLocal,
+		srv.serveDocumentationFindingsLocal, srv.serveDocumentationFindingsCountLocal,
+		srv.serveDocumentationFindingsInventoryLocal, srv.serveDocumentationFindingPacketLocal,
 	} {
 		documentation[pointer(routed)] = true
 	}
@@ -170,7 +170,6 @@ func TestServeD4TerminatedIgnoresDocumentationPatterns(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{Documentation: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	for _, pattern := range []string{
 		"GET /api/v0/documentation/findings",
@@ -204,7 +203,6 @@ func TestDocumentationSwitchLeavesOtherD4FamiliesUnconfigured503(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 	repositories := 0
@@ -231,30 +229,7 @@ func TestDocumentationSwitchLeavesOtherD4FamiliesUnconfigured503(t *testing.T) {
 	}
 }
 
-// TestDocumentationFlagOffAnswersLocal503 is the flag-OFF control: with
-// a ready library attached and the documentation flag off, every
-// route's shared-key call answers fail-closed local 503 with zero core
-// hits and never touches the library.
-func TestDocumentationFlagOffAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	for _, target := range documentationRouteTargets {
-		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).
-			WithFindingsFlags(FindingsFlags{SecretsIAM: true, IaC: true, IaCDead: true}).
-			WithFindingsLibrary(library).WithFindingsDBReady(true)
-		rec := httptest.NewRecorder()
-		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
-		}
-		if library.callCount() != 0 {
-			t.Errorf("%s: OFF library calls = %d, want 0", target, library.callCount())
-		}
-	}
-}
-
-// TestDocumentationNotReadyAnswersLocal503 pins flag ON with the lane not
+// TestDocumentationNotReadyAnswersLocal503 pins the lane not
 // ready (no probed reader, or no library): every route and its slash
 // spellings answer the local 503 with zero core contact and an
 // untouched library.
@@ -302,8 +277,7 @@ func TestDocumentationDispatchOutcomes(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-		WithFindingsFlags(FindingsFlags{Documentation: true}).WithFindingsDBReady(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithFindingsDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 	serve := func(library http.Handler) {
 		srv.WithFindingsLibrary(library)
@@ -319,7 +293,7 @@ func TestDocumentationDispatchOutcomes(t *testing.T) {
 			t.Errorf("%s = %d, want %d (rows %v)", outcome, got, want, rows)
 		}
 	}
-	if relay := tel.snapshot().dispatches["documentation"][viaRelay]; len(relay) != 0 {
+	if relay := tel.snapshot().dispatches["documentation"][viaFallback]; len(relay) != 0 {
 		t.Errorf("relay rows = %v, want none for shared-key calls", relay)
 	}
 }

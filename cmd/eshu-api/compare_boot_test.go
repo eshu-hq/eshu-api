@@ -45,8 +45,9 @@ func (c *countingCompareSource) source() (*compareReader, []string, error) {
 
 func compareEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[api.CompareComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
+	if _, ok := vars[compareread.DSNEnv]; !ok {
+		vars[compareread.DSNEnv] = compareReaderDSN
+	}
 	return vars
 }
 
@@ -88,24 +89,22 @@ func TestCompareRequestBudgetUnderServerWriteTimeout(t *testing.T) {
 	}
 }
 
-func TestApplyCompareComputeOffReadsOnlyFlag(t *testing.T) {
+func TestApplyCompareComputeAbsentStoresReadsOnlyPresenceKeys(t *testing.T) {
 	t.Parallel()
-	vars := compareEnv(nil)
-	vars[api.CompareComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingCompareSource{reader: &compareReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
 	if err := applyCompareCompute(srv, env.get, "key", graph, src.source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.CompareComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != graphread.EnvURI && key != compareread.DSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, compareread.DSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil || src.calls != 0 {
-		t.Errorf("OFF touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
+		t.Errorf("absent stores touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
 	}
 }
 
@@ -132,14 +131,14 @@ func TestApplyCompareComputeRefusesInvalidGraphConfig(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyCompareCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.CompareComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want refusal under compare flag without password", err)
+	if err == nil || !strings.Contains(err.Error(), "compare compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want refusal under compare compute without password", err)
 	}
 }
 
 func TestApplyCompareComputeGraphAbsentBootsNotReady503(t *testing.T) {
 	t.Parallel()
-	get := bootEnv(map[string]string{api.CompareComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{compareread.DSNEnv: compareReaderDSN})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -189,8 +188,8 @@ func TestApplyCompareComputeReaderErrorRefusesBoot(t *testing.T) {
 	srv := api.NewServer("key")
 	broken := (&countingCompareSource{err: errCompareSeamBoom}).source
 	err := applyCompareCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.CompareComputeEnvVar) {
-		t.Fatalf("err = %v, want refusal under compare flag", err)
+	if err == nil || !strings.Contains(err.Error(), "compare compute") {
+		t.Fatalf("err = %v, want refusal under compare compute", err)
 	}
 }
 
@@ -273,7 +272,7 @@ func TestApplyCompareComputeShieldsMuxFromPoisonedEnv(t *testing.T) {
 func TestCompareGateGetenvReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	get := compareGateGetenv()
-	for _, key := range []string{"", "ESHU_API_KEY", "ESHU_QUERY_PROFILE", api.CompareComputeEnvVar, compareread.DSNEnv} {
+	for _, key := range []string{"", "ESHU_API_KEY", "ESHU_QUERY_PROFILE", compareread.DSNEnv} {
 		if got := get(key); got != "" {
 			t.Errorf("compareGateGetenv()(%q) = %q, want empty", key, got)
 		}

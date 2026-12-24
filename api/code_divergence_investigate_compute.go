@@ -79,21 +79,6 @@ const codeDivergenceInvestigateBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
 // handler mounted answers it and never forwards.
 const codeDivergenceInvestigateUnconfiguredMessage = "eshu-api: code-divergence investigate compute is not configured"
 
-// CodeDivergenceInvestigateComputeEnabled reports whether the
-// investigate compute flag is on for this process. Default off.
-func CodeDivergenceInvestigateComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeDivergenceInvestigateComputeEnvVar)
-}
-
-// WithCodeDivergenceInvestigateCompute switches the investigate
-// compute flag on this server and returns the server for
-// chaining. Default (zero value) is off: the core forward, byte
-// for byte.
-func (s *Server) WithCodeDivergenceInvestigateCompute(on bool) *Server {
-	s.codeDivergenceInvestigateCompute = on
-	return s
-}
-
 // WithCodeDivergenceInvestigateHandler attaches h as the flag-ON
 // local investigate handler (the coreserve mount the boot builds
 // over the graph and content pools) and returns the server for
@@ -142,20 +127,6 @@ func NewCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.Grap
 // lane tests exercise the same mount through the short name.
 func newCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
 	return NewCodeDivergenceInvestigateHandler(db, graphBackend, neo4j)
-}
-
-// serveCodeDivergenceInvestigateRouted is the flag switch: OFF
-// serves the core forward untouched; ON serves the local lane.
-// Each of findings, investigate, and report takes its own flag
-// switch behind the untouched gate. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeDivergenceInvestigateRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeDivergenceInvestigateCompute {
-		s.serveCodeDivergenceInvestigateLocal(w, r)
-		return
-	}
-	s.serveCodeDivergenceTerminated(w, r)
 }
 
 // serveCodeDivergenceInvestigateLocal terminates one shared-key

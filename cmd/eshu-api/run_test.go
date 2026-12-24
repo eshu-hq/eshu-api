@@ -37,11 +37,20 @@ func TestRunListenFailureReturnsError(t *testing.T) {
 	}
 
 	var record map[string]any
-	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &record); err != nil {
-		t.Fatalf("decode startup log %q: %v", logs.String(), err)
+	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("decode startup log line %q: %v", line, err)
+		}
+		if entry["msg"] == "eshu-api serving" {
+			record = entry
+		}
 	}
-	if record["msg"] != "eshu-api serving" || record["addr"] != addr {
-		t.Errorf("startup log = %v, want the serving line for %s", record, addr)
+	if record == nil || record["addr"] != addr {
+		t.Errorf("startup logs = %s, want the serving line for %s", logs.String(), addr)
 	}
 	if record["core_read_contracts"] != "v0" || record["admission_contracts"] != "v0" {
 		t.Errorf("startup log contracts = %v, want the pinned v0 versions", record)

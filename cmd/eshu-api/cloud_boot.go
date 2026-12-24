@@ -166,6 +166,16 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
+	hasDSN := envPresent(deps.Getenv, cloudread.DSNEnv)
+	hasGraph := mode != cloudModePGOnly && envPresent(deps.Getenv, graphread.EnvURI)
+	if !hasDSN && !hasGraph {
+		var missing []string
+		if mode != cloudModePGOnly {
+			missing = append(missing, "graph read ("+graphread.EnvURI+")")
+		}
+		missing = append(missing, "reader pool ("+cloudread.DSNEnv+")")
+		return nil, missing, nil
+	}
 	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), cloudQueryProfile)
@@ -177,17 +187,19 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 	var missing []string
 	var graphQuery coreserve.GraphQuery
 	if mode != cloudModePGOnly {
-		_, enabled, err := deps.Graph.load()
-		if err != nil {
-			return nil, nil, err
-		}
-		if enabled {
-			opened, err := deps.Graph.open()
+		if envPresent(deps.Getenv, graphread.EnvURI) {
+			_, enabled, err := deps.Graph.load()
 			if err != nil {
 				return nil, nil, err
 			}
-			if opened != nil {
-				graphQuery = opened.QueryRunner().WithSpanName(cloudGraphSpanName)
+			if enabled {
+				opened, err := deps.Graph.open()
+				if err != nil {
+					return nil, nil, err
+				}
+				if opened != nil {
+					graphQuery = opened.QueryRunner().WithSpanName(cloudGraphSpanName)
+				}
 			}
 		}
 		if graphQuery == nil {
@@ -244,6 +256,9 @@ func (rt *cloudLaneRuntime) buildReader(deps waveLaneBootDeps) (*cloudReader, []
 	log := deps.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
+	}
+	if !envPresent(deps.Getenv, cloudread.DSNEnv) {
+		return nil, []string{"reader pool (" + cloudread.DSNEnv + ")"}, nil
 	}
 	cfg, err := cloudread.LoadConfig(deps.Getenv)
 	if err != nil {

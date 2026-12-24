@@ -96,7 +96,7 @@ func TestStoryScopedEmptyGrantFailClosed401(t *testing.T) {
 				t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 			}
 			_ = refusal
-			if got := tel.snapshot().dispatches["repositories"][viaRelay]; got != nil {
+			if got := tel.snapshot().dispatches["repositories"][viaFallback]; got != nil {
 				t.Errorf("repositories relay dispatches = %v, want nil", got)
 			}
 		})

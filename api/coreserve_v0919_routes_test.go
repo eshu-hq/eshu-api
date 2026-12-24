@@ -95,30 +95,18 @@ func TestZeroCore_V0919OwnershipClaim(t *testing.T) {
 func TestV0919ReadRoutesAuthFlagReadinessAndRouting(t *testing.T) {
 	t.Parallel()
 
-	t.Run("flag off terminates locally without calling library", func(t *testing.T) {
+	t.Run("unconfigured terminates locally without calling library", func(t *testing.T) {
 		t.Parallel()
-		var hits int
-		lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			hits++
-			w.WriteHeader(http.StatusOK)
-		})
 		tel := NewTelemetry(nil)
 		srv := NewServer(skeletonTestKey).
-			WithTelemetry(tel).
-			WithCodeownersCompute(false).
-			WithCodeownersLibrary(lib).
-			WithCodeownersGraphReady(true).
-			WithCodeownersDBReady(true)
+			WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, target := range []string{ownershipResolvePath, ownershipResolvePath + "/"} {
 			rec := v0919DoReq(handler, http.MethodPost, target, `{"resources":["repo-a"]}`, skeletonTestKey, "", "")
 			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("flag-off POST %s = %d %s, want 503", target, rec.Code, rec.Body.String())
+				t.Fatalf("unconfigured POST %s = %d %s, want 503", target, rec.Code, rec.Body.String())
 			}
-		}
-		if hits != 0 {
-			t.Fatalf("flag-off library hits = %d, want 0", hits)
 		}
 		if got := tel.snapshot().dispatches["codeowners"][viaNative][outcomeLocal503]; got != 2 {
 			t.Errorf("dispatches[codeowners][native][local_503] = %d, want 2", got)
@@ -148,7 +136,6 @@ func TestV0919ReadRoutesAuthFlagReadinessAndRouting(t *testing.T) {
 					})
 				}
 				srv := NewServer(skeletonTestKey).
-					WithCodeownersCompute(true).
 					WithCodeownersLibrary(lib).
 					WithCodeownersGraphReady(tc.graphReady).
 					WithCodeownersDBReady(tc.dbReady)
@@ -175,7 +162,6 @@ func TestV0919ReadRoutesAuthFlagReadinessAndRouting(t *testing.T) {
 		tel := NewTelemetry(nil)
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithCodeownersCompute(true).
 			WithCodeownersLibrary(lib).
 			WithCodeownersGraphReady(true).
 			WithCodeownersDBReady(true)
@@ -245,7 +231,6 @@ func TestV0919OwnershipResolve_CoreserveParity(t *testing.T) {
 	pg := newCodeownersFakePG()
 	coreMux, _ := v0919RealCoreMux(t, codeownersPGDB(t, pg), graph, nil)
 	armed := NewServer(skeletonTestKey).
-		WithCodeownersCompute(true).
 		WithCodeownersLibrary(coreMux).
 		WithCodeownersGraphReady(true).
 		WithCodeownersDBReady(true).
@@ -340,7 +325,6 @@ func TestV0919OwnershipResolve_ScopedTokenAndSharedKeyParity(t *testing.T) {
 	armed := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithCodeownersCompute(true).
 		WithCodeownersLibrary(coreMux).
 		WithCodeownersGraphReady(true).
 		WithCodeownersDBReady(true).

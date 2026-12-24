@@ -25,7 +25,7 @@ import "net/http"
 // and otherwise fail closed locally with 401; junk cookies always
 // return 401 with zero outbound calls.
 //
-// Rollback: unsetting ESHU_API_COMPARE_COMPUTE returns the route to
+// Rollback: unsetting compare compute lane returns the route to
 // the terminated local 503; removing the s.registerCompareWave(mux)
 // call in routes() (or this lane's files) returns the Compare POST to
 // the /api/ dispatch catch-all local 503 behind RequireAuth
@@ -50,13 +50,6 @@ func authorizeCompareSharedKey(allScopes bool) bool {
 // compareFamilyDenyMessage is the documented family-403 text the
 // dest authorizer adds on the unreachable-until-D8 deny branch.
 const compareFamilyDenyMessage = "all-scopes operator authorization is required"
-
-// serveCompareTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveCompareTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveCompareTerminatedAs(w, r, true)
-}
 
 // serveCompareTerminatedAs is the testable core of the terminated
 // reader: allScopes is the resolved caller scope. The wave gate

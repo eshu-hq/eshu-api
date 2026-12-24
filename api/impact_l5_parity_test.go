@@ -23,7 +23,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -78,12 +77,6 @@ func runQuartetDualDifferential(t *testing.T, tc l4RouteCase, needsDB bool) {
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range tc.inputs {
 		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
-		fwd.WithImpactCompute(false)
-		off := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", tc.route, in.name, off.Code, off.Body.String())
-		}
-		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
 		if hits := coreHits.callCount(); hits != 0 {
 			t.Errorf("%s/%s: core-origin hits = %d, want 0", tc.route, in.name, hits)

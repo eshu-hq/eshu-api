@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Helpers of TestAdminMutationBackfillLive. The fixture SQL seeds scopes
@@ -116,18 +114,13 @@ VALUES ($1, 'another-request', 'completed', now(), now())`, key)
 // off.
 func backfillLaneEnv(writerDSN, auditDSN string) map[string]string {
 	env := map[string]string{}
-	for _, op := range api.AdminMutationOps() {
-		env[api.AdminMutationComputeEnvVar(op)] = ""
-	}
 	for k, v := range map[string]string{
-		backfillFlag:              "true",
 		backfillWriterDSNEnv:      writerDSN,
 		backfillWriterMaxConnsEnv: "",
 		replayWriterDSNEnv:        "",
 		replayWriterMaxConnsEnv:   "",
 		retireAuditDSNEnv:         auditDSN,
 		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 	} {

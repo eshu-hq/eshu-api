@@ -84,13 +84,6 @@ func (s *Server) serveCodeSecretsTerminatedAs(w http.ResponseWriter, r *http.Req
 		"eshu-api: local compute lane is not configured")
 }
 
-// serveCodeSecretsTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveCodeSecretsTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeSecretsTerminatedAs(w, r, true)
-}
-
 // codeSecretsReadGate fronts the W6c route. A valid shared key
 // terminates (next); a request carrying any other credential — a
 // non-key bearer naming a foreign credential class (scoped token,

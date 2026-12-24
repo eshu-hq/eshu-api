@@ -167,7 +167,7 @@ func TestW8bNarrowGateCredentialShapes(t *testing.T) {
 			t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		snap := tel.snapshot()
-		if snap.dispatches["dependencies"][viaRelay] != nil {
+		if snap.dispatches["dependencies"][viaFallback] != nil {
 			t.Errorf("dependencies relay dispatches = %v, want nil", snap.dispatches["dependencies"])
 		}
 	})
@@ -187,7 +187,7 @@ func TestW8bNarrowGateCredentialShapes(t *testing.T) {
 			t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		snap := tel.snapshot()
-		if snap.dispatches["dependencies"][viaRelay] != nil {
+		if snap.dispatches["dependencies"][viaFallback] != nil {
 			t.Errorf("dependencies relay dispatches = %v, want nil", snap.dispatches["dependencies"])
 		}
 	})

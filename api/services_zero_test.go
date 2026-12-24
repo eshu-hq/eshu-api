@@ -33,33 +33,6 @@ func TestZeroCore_ServicesClaim(t *testing.T) {
 	})
 }
 
-func TestServicesComputeEnabledParsing(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-	} {
-		got := ServicesComputeEnabled(func(k string) string {
-			if k == ServicesComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("ServicesComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if ServicesComputeEnabled(nil) {
-		t.Error("ServicesComputeEnabled(nil) = true in clean test env, want false")
-	}
-}
-
 func TestServicesRequestBudgetMatchesDispatchTimeout(t *testing.T) {
 	t.Parallel()
 	if ServicesRequestBudget != dispatchTimeout {
@@ -93,7 +66,6 @@ func TestServicesReadinessGateFailsClosed(t *testing.T) {
 			upstream := newLingerServer(t, core.handler())
 			defer upstream.Close()
 			srv := NewServer(skeletonTestKey).
-				WithServicesCompute(true).
 				WithServicesLibrary(tc.lib).
 				WithServicesGraphReady(tc.graphReady).
 				WithServicesDBReady(tc.dbReady)
@@ -124,7 +96,6 @@ func TestServicesDenyBranchShapePinned(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithServicesCompute(true).
 		WithServicesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			t.Error("library must not run on deny branch")
 		})).
@@ -154,7 +125,6 @@ func TestServicesBudgetExpiryAnswersRetryable503(t *testing.T) {
 		<-r.Context().Done()
 	})
 	srv := NewServer(skeletonTestKey).
-		WithServicesCompute(true).
 		WithServicesLibrary(slowLib).
 		WithServicesGraphReady(true).
 		WithServicesDBReady(true).
@@ -215,7 +185,6 @@ func TestServicesAuthMatrixAndSiblingIsolation(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 	h := NewServer(skeletonTestKey).
-		WithServicesCompute(true).
 		WithServicesLibrary(lib).
 		WithServicesGraphReady(true).
 		WithServicesDBReady(true).
@@ -277,8 +246,8 @@ func TestServicesAuthMatrixAndSiblingIsolation(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("sibling %s %s: status=%d body=%s, want local 503 unconfigured", sib.method, sib.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("sibling %s %s: status=%d body=%s, want local 503", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
 	}
 	if localHits != 0 || core.hits != 0 {
@@ -310,7 +279,6 @@ func TestServicesOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	})
 
 	onHandler := NewServer(skeletonTestKey).
-		WithServicesCompute(true).
 		WithServicesLibrary(lib).
 		WithServicesGraphReady(true).
 		WithServicesDBReady(true).
@@ -339,17 +307,16 @@ func TestServicesOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	http.DefaultTransport = original
 
 	offHandler := NewServer(skeletonTestKey).
-		WithServicesCompute(false).
 		WithServicesLibrary(lib).
-		WithServicesGraphReady(true).
-		WithServicesDBReady(true).
+		WithServicesGraphReady(false).
+		WithServicesDBReady(false).
 		Handler(DefaultV0Sunset)
 
 	for _, target := range servicesRouteTargets {
 		rec := httptest.NewRecorder()
 		offHandler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("OFF %s: status=%d body=%s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("unready %s: status=%d body=%s, want local 503", target, rec.Code, rec.Body.String())
 		}
 	}
 	if got := core.hits; got != 0 {

@@ -13,7 +13,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/infraread"
 )
@@ -37,8 +36,7 @@ func TestInfraBootEdgeBranches(t *testing.T) {
 	// graph.open() error refuses boot on both graph-only and aggregate lanes.
 	bOpenErr := &boot{}
 	varsOpenErr := graphEnv(map[string]string{
-		api.InfraRelationshipsComputeEnvVar: "1",
-		infraread.DSNEnv:                    infraBootTestDSN,
+		infraread.DSNEnv: infraBootTestDSN,
 	})
 	gOpenErr := newGraphReadRuntime(bOpenErr, bootEnv(varsOpenErr))
 	gOpenErr.openSource = func(graphread.Config) (*graphread.Source, error) { return nil, boom }
@@ -58,9 +56,7 @@ func TestInfraBootEdgeBranches(t *testing.T) {
 	bMuxErr := &boot{}
 	t.Cleanup(func() { closePools(bMuxErr.closers(), poolCloseTimeout, nil) })
 	varsAll := graphEnv(map[string]string{
-		api.InfraResourcesCountComputeEnvVar: "1",
-		api.InfraRelationshipsComputeEnvVar:  "1",
-		infraread.DSNEnv:                     infraBootTestDSN,
+		infraread.DSNEnv: infraBootTestDSN,
 	})
 	gAll, _ := findingsFakeGraphRuntime(bMuxErr, bootEnv(varsAll), &fakeGraphFactory{})
 	depsMuxErr := waveLaneBootDeps{Boot: bMuxErr, Getenv: bootEnv(varsAll), APIKey: "key", Graph: gAll}

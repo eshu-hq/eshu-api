@@ -17,27 +17,27 @@
 // QueryRunner via ForRuntimeDeclarationsLane (RuntimeDeclarationsSpanName)
 // on the same slots, with zero PostgreSQL
 // connections. cmd/eshu-api opens the shared source only when a compute
-// flag that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
-// ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
-// ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE,
-// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, ESHU_API_GRAPH_ENTITIES_COMPUTE,
-// ESHU_API_CODEOWNERS_COMPUTE, ESHU_API_COMPARE_COMPUTE,
-// ESHU_API_SERVICES_COMPUTE, ESHU_API_CLOUD_RESOURCES_COMPUTE,
-// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE,
-// ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE,
-// ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE,
-// ESHU_API_INFRA_RELATIONSHIPS_COMPUTE,
-// ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE,
-// ESHU_API_ECOSYSTEM_COMPUTE,
-// ESHU_API_WORKLOADS_CONTEXT_COMPUTE,
-// ESHU_API_WORKLOADS_STORY_COMPUTE,
-// ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE,
-// ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE,
-// ESHU_API_IMAGES_COMPUTE,
-// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE,
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE,
-// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE, and
-// ESHU_API_ENTITIES_COMPUTE, all dark by default): with every such flag
+// flag that needs it is on (among them delta-union compute lane,
+// impact compute lane, secrets-iam compute lane,
+// iac compute lane, dependencies compute lane,
+// runtime-declarations compute lane, graph-entities compute lane,
+// codeowners compute lane, compare compute lane,
+// services compute lane, cloud-resources compute lane,
+// cloud-ssm-host-inventory compute lane,
+// infra-resources-count compute lane,
+// infra-resources-inventory compute lane,
+// infra-relationships compute lane,
+// infra-resources-search compute lane,
+// ecosystem compute lane,
+// workloads-context compute lane,
+// workloads-story compute lane,
+// investigations-services compute lane,
+// investigations-supply-chain-impact compute lane,
+// images compute lane,
+// images-tag-history compute lane,
+// relationships-catalog compute lane,
+// relationships-edges compute lane, and
+// entities compute lane, all dark by default): with every such flag
 // off, this package is never loaded or opened, and it has zero runtime
 // effect.
 // The delta route that mounts its runner adds request-level admission
@@ -60,7 +60,7 @@
 // needs no consent: flag OFF opens nothing).
 //
 // The shared credential is also extended to GET
-// /api/v0/secrets-iam/posture-summary under ESHU_API_SECRETS_IAM_COMPUTE
+// /api/v0/secrets-iam/posture-summary under secrets-iam compute lane
 // (eshu-hq/eshu-api#271). The owner consent for the findings drive is
 // recorded at
 // https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517
@@ -72,7 +72,7 @@
 // still holds: ops-prod needs its own Community user first.
 //
 // The shared credential is likewise extended to GET
-// /api/v0/iac/resources under ESHU_API_IAC_COMPUTE
+// /api/v0/iac/resources under iac compute lane
 // (eshu-hq/eshu-api#230). The owner consent for the findings drive is
 // recorded at
 // https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517
@@ -84,7 +84,7 @@
 // (api/iac_compute_corpus_test.go). The Community caveat holds here
 // too.
 //
-// GET /api/v0/dependencies behind ESHU_API_DEPENDENCIES_COMPUTE
+// GET /api/v0/dependencies behind dependencies compute lane
 // (eshu-hq/eshu-api#212) also runs on the shared QueryRunner;
 // its two read-only MATCH ... RETURN
 // statements (ForwardCypher and reverseCypher) run behind the runtime
@@ -97,7 +97,7 @@
 //
 // The shared credential is also scoped for POST
 // /api/v0/runtime-declarations/query under
-// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE (eshu-hq/eshu-api#440, dark
+// runtime-declarations compute lane (eshu-hq/eshu-api#440, dark
 // merge default OFF). It executes only three read-only MATCH ... RETURN
 // statements over (:RuntimeDeclaration) and (:Repository) through the
 // runtime write-token scanner (recorded in
@@ -108,7 +108,7 @@
 // (https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7439438246);
 // production is not granted and the Community caveat above still holds.
 //
-// GET /api/v0/graph/entities under ESHU_API_GRAPH_ENTITIES_COMPUTE
+// GET /api/v0/graph/entities under graph-entities compute lane
 // (eshu-hq/eshu-api#229) shares this runner through ForGraphEntitiesLane
 // for its two read-only queries (8-subquery facet counts plus optional
 // label-bounded list). Dark merge needs no consent (flag OFF opens
@@ -116,7 +116,7 @@
 // the shared credential scope, and the Community caveat holds here too.
 //
 // The shared credential is also wired (dark by default) for POST
-// /api/v0/compare/environments under ESHU_API_COMPARE_COMPUTE
+// /api/v0/compare/environments under compare compute lane
 // (eshu-hq/eshu-api#399, docs/decisions/compare-census.md). Its four
 // read-only MATCH ... RETURN statements (workload lookup by id and by
 // name handle ladder, WorkloadInstance lookup, and bounded
@@ -128,14 +128,14 @@
 // needs its own Community user first).
 //
 // The shared credential is also wired (dark by default) for the four
-// Wave 1 services entity-wave routes under ESHU_API_SERVICES_COMPUTE
+// Wave 1 services entity-wave routes under services compute lane
 // (eshu-hq/eshu-api#277, #278, #279, #281; docs/decisions/services-census.md):
 // GET /api/v0/services/{service_name}/api-surface/endpoints,
 // GET /api/v0/services/{service_name}/context,
 // GET /api/v0/services/{service_name}/downstream-consumers, and
 // GET /api/v0/services/{service_name}/story — plus
 // GET /api/v0/services/{service_name}/intelligence-report (#280, wired
-// independently behind ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE on
+// independently behind service-intelligence-report compute lane on
 // coreserve v0.9.3). All Neo4j statements
 // run read-only through QueryRunner behind the
 // runtime write-token scanner below. Dark merge needs no live consent
@@ -145,11 +145,11 @@
 //
 // The shared credential is also wired (dark by default) for the two
 // dual-store Wave 2A cloud family routes (docs/decisions/cloud-census.md):
-// GET /api/v0/cloud/resources under ESHU_API_CLOUD_RESOURCES_COMPUTE
+// GET /api/v0/cloud/resources under cloud-resources compute lane
 // (eshu-hq/eshu-api#203, running buildCloudResourceHydrationQuery over
 // (:CloudResource) nodes selected by Postgres) and GET
 // /api/v0/cloud/ssm-host-inventory under
-// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE (eshu-hq/eshu-api#204, running
+// cloud-ssm-host-inventory compute lane (eshu-hq/eshu-api#204, running
 // the four read-only MATCH/UNWIND/OPTIONAL MATCH statements
 // ssmCommitSeedAppsCypher, ssmCommitSeedPlatsCypher,
 // ssmCommitNodesAppsCypher, and ssmCommitNodesPlatsCypher over
@@ -167,10 +167,10 @@
 // The shared credential is likewise wired (dark by default) for the four
 // Wave 2C infra routes (eshu-hq/eshu-api#235, #236, #428, #429;
 // docs/decisions/infra-census.md, contracts/infra-compute.md):
-// GET /api/v0/infra/resources/count (#235, ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE),
-// GET /api/v0/infra/resources/inventory (#236, ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE),
-// POST /api/v0/infra/relationships (#428, ESHU_API_INFRA_RELATIONSHIPS_COMPUTE), and
-// POST /api/v0/infra/resources/search (#429, ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE).
+// GET /api/v0/infra/resources/count (#235, infra-resources-count compute lane),
+// GET /api/v0/infra/resources/inventory (#236, infra-resources-inventory compute lane),
+// POST /api/v0/infra/relationships (#428, infra-relationships compute lane), and
+// POST /api/v0/infra/resources/search (#429, infra-resources-search compute lane).
 // All four routes run read-only Cypher through
 // QueryRunner.WithSpanName("infra graph read")
 // behind the runtime write-token scanner below (corpus recorded in
@@ -186,7 +186,7 @@
 //
 // GET /api/v0/ecosystem/overview (eshu-hq/eshu-api#219) and POST
 // /api/v0/ecosystem/graph-summary (eshu-hq/eshu-api#407) under
-// ESHU_API_ECOSYSTEM_COMPUTE share this runner through ForEcosystemLane
+// ecosystem compute lane share this runner through ForEcosystemLane
 // (EcosystemSpanName, zero PostgreSQL
 // connections) for their 16 read-only MATCH ... RETURN statements
 // (four per-label overview counts, five repo-anchored code relationship
@@ -200,9 +200,9 @@
 // The shared credential is also wired (dark by default) for the two
 // dual-store Wave 2G workloads routes (docs/decisions/workloads-census.md):
 // GET /api/v0/workloads/{workload_id}/context under
-// ESHU_API_WORKLOADS_CONTEXT_COMPUTE (eshu-hq/eshu-api#314) and GET
+// workloads-context compute lane (eshu-hq/eshu-api#314) and GET
 // /api/v0/workloads/{workload_id}/story under
-// ESHU_API_WORKLOADS_STORY_COMPUTE (eshu-hq/eshu-api#315). All 20
+// workloads-story compute lane (eshu-hq/eshu-api#315). All 20
 // reachable read-only Cypher statement templates (21 MATCH clauses
 // including the two-arm UNION in QueryRelatedRepositoryArtifactSources,
 // plus the OPTIONAL MATCH on the workload: handle lookup: exact id and
@@ -224,7 +224,7 @@
 // (docs/decisions/investigations-census.md,
 // contracts/investigations-compute.md):
 //
-//   - ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE (eshu-hq/eshu-api#242,
+//   - investigations-services compute lane (eshu-hq/eshu-api#242,
 //     GET /api/v0/investigations/services/{service_name}): runs read-only
 //     MATCH ... RETURN statements (optional Repository selector lookup,
 //     Workload/WorkloadInstance resolution with DEFINES edges,
@@ -233,7 +233,7 @@
 //     cloud-resource dependencies, and ingress posture) via
 //     QueryRunner.WithSpanName("investigations services graph read")
 //     behind the runtime write-token scanner below.
-//   - ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE
+//   - investigations-supply-chain-impact compute lane
 //     (eshu-hq/eshu-api#243,
 //     GET /api/v0/investigations/supply-chain/impact/packet): runs only
 //     the two read-only MATCH (r:Repository) ... RETURN statements for
@@ -251,10 +251,10 @@
 // The shared credential is also wired (dark by default) for the two
 // strictly Neo4j-only Wave 2D container-image read routes
 // (docs/decisions/images-census.md; 0 PostgreSQL connections, 0 poolbudget
-// delta): GET /api/v0/images under ESHU_API_IMAGES_COMPUTE
+// delta): GET /api/v0/images under images compute lane
 // (eshu-hq/eshu-api#231, running imageListCypher over (:ContainerImage))
 // and GET /api/v0/images/tag-history under
-// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE (eshu-hq/eshu-api#232, running the
+// images-tag-history compute lane (eshu-hq/eshu-api#232, running the
 // read-only single-clause statements FirstPageCypher, AfterKeyCypher,
 // NullTailCypher, and OffsetCypher over (:ContainerImageTagObservation)).
 // Those five shared-key statements execute locally through
@@ -272,12 +272,12 @@
 // strictly Neo4j-only Wave 2E relationships routes
 // (docs/decisions/relationships-census.md): POST
 // /api/v0/relationships/catalog under
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE (eshu-hq/eshu-api#433, running
+// relationships-catalog compute lane (eshu-hq/eshu-api#433, running
 // 23 sequential anonymous-endpoint verb count MATCH ... RETURN statements,
 // including SATISFIED_BY and READS_REMOTE_STATE, plus 2 concurrent
 // label-grouped source_tool breakdown aggregates over (:Repository) and
 // (:WorkloadInstance), for 25 Neo4j statements/spans total) and POST
-// /api/v0/relationships/edges under ESHU_API_RELATIONSHIPS_EDGES_COMPUTE
+// /api/v0/relationships/edges under relationships-edges compute lane
 // (eshu-hq/eshu-api#434, running bounded source-label-anchored concrete
 // edge slices with keyset cursor pagination — cursor, has_more,
 // next_cursor — and LIMIT $limit: 0 Neo4j statements on validation errors,
@@ -294,8 +294,8 @@
 // write-token scanner below and join the recorded-statement scanner corpus
 // in api/relationships_compute_test.go. Dark merge needs no live consent
 // (flag OFF opens nothing); live flag-ON enablement of
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE or
-// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE requires recorded owner sign-off
+// relationships-catalog compute lane or
+// relationships-edges compute lane requires recorded owner sign-off
 // extending the shared ESHU_API_GRAPH_READ_* credential scope (QA-only
 // unless production is explicitly granted), and the Community caveat
 // above still holds (ops-prod needs its own Community user first).
@@ -303,7 +303,7 @@
 // The shared credential is also wired (dark by default) for the
 // dual-store live Kubernetes reads at go/coreserve v0.9.14
 // (eshu-hq/eshu#12426, docs/decisions/kubernetes-census.md): under
-// ESHU_API_KUBERNETES_COMPUTE, GET /api/v0/kubernetes/topology/{object_id}
+// kubernetes compute lane, GET /api/v0/kubernetes/topology/{object_id}
 // (uid-anchored per-hop topology statements) and the repo_id filter on
 // GET /api/v0/kubernetes/resources and /api/v0/kubernetes/resources/summary
 // (the two GitOps repo-binding statements) run through
@@ -394,7 +394,7 @@
 //     lane for #231 and #232 under the "images graph read" span name,
 //     the Wave 2E relationships lanes for #433 and #434 under the
 //     "relationships graph read" span name, and the entities compute lane under
-//     ESHU_API_ENTITIES_COMPUTE through ForEntitiesLane) is a copy over
+//     entities compute lane through ForEntitiesLane) is a copy over
 //     the same semaphore, so impact, repositories, findings,
 //     runtime-declarations, graph-entities, services, cloud ("cloud
 //     graph read"), ecosystem, workloads, investigations, images

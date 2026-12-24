@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -80,49 +79,11 @@ func TestReportBundleInitRegistersWaveLaneWirers(t *testing.T) {
 	}
 }
 
-func TestReportBundleBootOffTouchesNothing(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{
-		g2PureQueryProfileEnv: "local_lightweight",
-	}}
-	b := &boot{}
-	var telCalls int
-	srv := api.NewServer("key")
-	if err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
-		Boot: b, Server: srv, Getenv: env.get, APIKey: "key",
-		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
-			telCalls++
-			return nil, errors.New("unexpected telemetry build when OFF")
-		},
-	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
-	}
-	if slices.Contains(env.read, g2PureQueryProfileEnv) {
-		t.Fatalf("OFF unexpectedly read %s (read=%v)", g2PureQueryProfileEnv, env.read)
-	}
-	if telCalls != 0 || len(closerNames(b)) != 0 {
-		t.Fatalf("OFF touched state: telCalls=%d closers=%v", telCalls, closerNames(b))
-	}
-	h := srv.Handler(api.DefaultV0Sunset)
-	for _, tc := range []struct{ path, body string }{
-		{reportBundleCapturePath, reportBundleSampleCaptureBody(t)},
-		{reportBundleValidatePath, `{}`},
-	} {
-		if rec := serveReportBundle(h, tc.path, tc.body, "Bearer key"); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s status = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
-		}
-	}
-}
-
-func TestReportBundleBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
+func TestReportBundleBootEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	get := bootEnv(map[string]string{
-		api.ReportBundleCaptureComputeEnvVar:  "1",
-		api.ReportBundleValidateComputeEnvVar: "1",
-	})
+	get := bootEnv(nil)
 	log, buf := bootLog()
 	var telCalls int
 	srv := api.NewServer("")
@@ -171,13 +132,10 @@ func TestReportBundleBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	}
 }
 
-func TestReportBundleBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
+func TestReportBundleBootServesLocallyAndReusesTelemetry(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{
-		api.ReportBundleCaptureComputeEnvVar:  "true",
-		api.ReportBundleValidateComputeEnvVar: "1",
-	})
+	get := bootEnv(nil)
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
@@ -307,69 +265,21 @@ func TestReportBundleBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
 	}
 }
 
-func TestReportBundleBootOnIndependentPerLaneToggles(t *testing.T) {
+func TestReportBundleBootErrorPropagation(t *testing.T) {
 	t.Parallel()
 
-	capBody := reportBundleSampleCaptureBody(t)
-	for _, tc := range []struct {
-		name               string
-		env                map[string]string
-		capStatus, valCode int
-		wantCap, wantVal   string
-	}{
-		{
-			name:      "capture ON validate OFF",
-			env:       map[string]string{api.ReportBundleCaptureComputeEnvVar: "1"},
-			capStatus: http.StatusOK,
-			wantCap:   `"schema_version":"wrong_answer_report.v1"`,
-			valCode:   http.StatusServiceUnavailable,
-			wantVal:   `"reason":"unconfigured"`,
-		},
-		{
-			name:      "capture OFF validate ON",
-			env:       map[string]string{api.ReportBundleValidateComputeEnvVar: "1"},
-			capStatus: http.StatusServiceUnavailable,
-			wantCap:   `"reason":"unconfigured"`,
-			valCode:   http.StatusOK,
-			wantVal:   `"valid":false`,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			b := &boot{}
-			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-			srv := api.NewServer("key")
-			if err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
-				Boot: b, Server: srv, Getenv: bootEnv(tc.env), APIKey: "key",
-			}); err != nil {
-				t.Fatalf("applyWaveComputeLanes = %v", err)
-			}
-			h := srv.Handler(api.DefaultV0Sunset)
-			if rec := serveReportBundle(h, reportBundleCapturePath, capBody, "Bearer key"); rec.Code != tc.capStatus || !strings.Contains(rec.Body.String(), tc.wantCap) {
-				t.Fatalf("capture = %d %s, want %d containing %s", rec.Code, rec.Body.String(), tc.capStatus, tc.wantCap)
-			}
-			if rec := serveReportBundle(h, reportBundleValidatePath, `{}`, "Bearer key"); rec.Code != tc.valCode || !strings.Contains(rec.Body.String(), tc.wantVal) {
-				t.Fatalf("validate = %d %s, want %d containing %s", rec.Code, rec.Body.String(), tc.valCode, tc.wantVal)
-			}
-		})
-	}
-}
-
-func TestReportBundleBootOnErrorPropagation(t *testing.T) {
-	t.Parallel()
-
-	for _, envVar := range []string{api.ReportBundleCaptureComputeEnvVar, api.ReportBundleValidateComputeEnvVar} {
-		t.Run(envVar, func(t *testing.T) {
+	for _, lane := range []api.WaveComputeLane{api.WaveLaneReportBundleCapture, api.WaveLaneReportBundleValidate} {
+		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 			b := &boot{}
 			srv := api.NewServer("key")
 			errBoom := errors.New("otel boom")
-			err := applyWaveComputeLanes(srv, reportBundleWirers(), waveLaneBootDeps{
-				Boot: b, Server: srv, Getenv: bootEnv(map[string]string{envVar: "1"}), APIKey: "key",
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: reportBundleWirers()[lane]}, waveLaneBootDeps{
+				Boot: b, Server: srv, Getenv: bootEnv(nil), APIKey: "key",
 				buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, errBoom },
 			})
-			if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), envVar) {
-				t.Fatalf("err = %v, want %v naming %s", err, errBoom, envVar)
+			if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), string(lane)) {
+				t.Fatalf("err = %v, want %v naming %s", err, errBoom, lane)
 			}
 		})
 	}
@@ -393,18 +303,13 @@ func TestReportBundleBootOnErrorPropagation(t *testing.T) {
 }
 
 func TestReportBundleBinaryBuildFullStack(t *testing.T) {
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
 	t.Setenv(g2PureQueryProfileEnv, "")
-	t.Setenv(api.ReportBundleCaptureComputeEnvVar, "1")
-	t.Setenv(api.ReportBundleValidateComputeEnvVar, "1")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
 	h, err := testHandler(t, newServer("key", nil))
 	if err != nil {
-		t.Fatalf("build() with flags ON = %v", err)
+		t.Fatalf("build() = %v", err)
 	}
 
 	capBody := reportBundleSampleCaptureBody(t)

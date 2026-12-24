@@ -11,9 +11,8 @@ import (
 // Auth-G2 L1 (eshu-hq/eshu-api#514, epic eshu-hq/eshu-api#69): the
 // three session/self reads — #183 GET /api/v0/auth/browser-session,
 // #194 GET /api/v0/auth/sessions, #190 GET /api/v0/auth/profile — and
-// their trailing-slash twins switch on the SINGLE G1-G7 compute flag
-// (AuthComputeEnvVar) through one seam in the d8 loop
-// (api/router_auth.go, authG2Seam).
+// their trailing-slash twins route through authG2Seam in the d8 loop
+// (api/router_auth.go).
 //
 //   - Flag OFF (default): the seam hands back the d8 lane unchanged, so
 //     every spelling answers byte for byte as before (d8Gate, the N3
@@ -52,13 +51,6 @@ var authG2RouteSet = func() map[string]bool {
 	return set
 }()
 
-// registerAuthG2Wave registers nothing: the three G2 patterns are d8
-// gated routes, so the d8 loop already registers them and their twins,
-// and a second registration would panic. The wave rides the d8 loop
-// through authG2Seam instead. Not the satellite G2 reads lane
-// (api/g2_wave.go).
-func (s *Server) registerAuthG2Wave(*http.ServeMux) {}
-
 // authG2RouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens; the wave owns
 // testdata/route_table_auth_g2.golden.
@@ -85,20 +77,8 @@ func (s *Server) authG2Seam(route string, legacy http.Handler) http.Handler {
 		return legacy
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.serveAuthG2Routed(w, r, legacy)
-	})
-}
-
-// serveAuthG2Routed is the flag switch for the G2 routes: flag OFF hands
-// the request to the untouched d8 lane; flag ON serves the library lane.
-// The two branches stay textually separate so the census can certify the
-// ON lane core-free.
-func (s *Server) serveAuthG2Routed(w http.ResponseWriter, r *http.Request, legacy http.Handler) {
-	if s.authCompute {
 		s.serveAuthG2Local(w, r)
-		return
-	}
-	legacy.ServeHTTP(w, r)
+	})
 }
 
 // serveAuthG2Local serves one G2 request from the G2 library mux with

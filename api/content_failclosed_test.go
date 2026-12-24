@@ -103,7 +103,7 @@ func TestContentWaveGatesEmptyKey401EveryRoute(t *testing.T) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer("").WithContentComputeFlags(contentEnvOf(allContentFlagsOn()))
+	srv := NewServer("")
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, route := range contentComputeRoutes {

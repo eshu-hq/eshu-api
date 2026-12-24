@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/impactread"
 )
 
 // Impact boot (epic #69, L3 vehicle + #415 pilot, L5-head reader;
@@ -74,68 +75,78 @@ const (
 //     supply handle of the pilot era is gone: no lane rides
 //     another lane's role. Values are never logged.
 func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source impactReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	on := api.ImpactComputeEnabled(getenv)
-	srv.WithImpactCompute(on)
-	if !on {
+	hasGraph := envPresent(getenv, graphread.EnvURI)
+	hasDSN := envPresent(getenv, impactread.DSNEnv)
+	if !hasGraph && !hasDSN {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "impact compute ("+api.ImpactComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "impact compute"); err != nil {
 		return err
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.ImpactComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "impact")
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
-		log.Error("impact compute is on but the lane is unconfigured",
-			"flag", api.ImpactComputeEnvVar,
+		log.Error("impact compute lane is unconfigured",
+			"lane", "impact",
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	_, enabled, err := graph.load()
-	if err != nil {
-		return fmt.Errorf("eshu-api: impact compute (%s): %w", api.ImpactComputeEnvVar, err)
-	}
 	var query coreserve.GraphQuery
 	graphReady := false
-	if enabled {
-		source, err := graph.open()
+	if hasGraph {
+		_, enabled, err := graph.load()
 		if err != nil {
-			return fmt.Errorf("eshu-api: impact compute (%s): %w", api.ImpactComputeEnvVar, err)
+			return fmt.Errorf("eshu-api: impact compute: %w", err)
 		}
-		if source != nil {
-			query = source.QueryRunner()
-			graphReady = true
+		if enabled {
+			graphSrc, err := graph.open()
+			if err != nil {
+				return fmt.Errorf("eshu-api: impact compute: %w", err)
+			}
+			if graphSrc != nil {
+				query = graphSrc.QueryRunner()
+				graphReady = true
+			}
 		}
 	}
 	if !graphReady {
-		log.Error("impact compute is on but the graph reads are unconfigured; flipped routes answer the local 503",
-			"flag", api.ImpactComputeEnvVar,
+		log.Error("impact graph reads are unconfigured; routes answer the local 503",
+			"lane", "impact",
 			"missing", "graph read ("+graphread.EnvURI+")")
 	}
-	reader, missing, err := impactLaneReader(source)
-	if err != nil {
-		return fmt.Errorf("eshu-api: impact compute (%s): %w", api.ImpactComputeEnvVar, err)
+	var (
+		reader  *impactReader
+		missing []string
+	)
+	if hasDSN {
+		reader, missing, err = impactLaneReader(source)
+		if err != nil {
+			return fmt.Errorf("eshu-api: impact compute: %w", err)
+		}
+	} else {
+		missing = []string{"reader pool (" + impactread.DSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments
 	if len(missing) > 0 {
-		log.Error("impact compute is on but the PG-legged reads are unconfigured; graph-only routes still serve locally",
-			"flag", api.ImpactComputeEnvVar,
+		log.Error("impact PG-legged reads are unconfigured; graph-only routes still serve locally",
+			"lane", "impact",
 			"missing", strings.Join(missing, ", "))
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildImpactMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, api.ImpactComputeEnvVar)
+	mux, err := buildImpactMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, "impact")
 	if err != nil {
 		return err
 	}
 	srv.WithImpactLibrary(mux).WithImpactGraphReady(graphReady).WithImpactDBReady(len(missing) == 0)
 	log.Info("impact compute lane wired",
-		"flag", api.ImpactComputeEnvVar,
+		"lane", "impact",
 		"graph_ready", graphReady,
 		"db_ready", len(missing) == 0,
 		"request_budget_ms", api.ImpactRequestBudget.Milliseconds())

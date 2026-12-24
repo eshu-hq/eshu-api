@@ -52,9 +52,7 @@ import (
 // mount), never a forward and never a panic.
 func applyCodeDivergenceReportCompute(srv *api.Server, getenv func(string) string, rt *codeStoresRuntime, log *slog.Logger) error {
 	const name = "code divergence-report"
-	on := api.CodeDivergenceReportComputeEnabled(getenv)
-	srv.WithCodeDivergenceReportCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -62,19 +60,19 @@ func applyCodeDivergenceReportCompute(srv *api.Server, getenv func(string) strin
 	}
 	handler, missing, err := codeDivergenceReportLaneHandler(rt)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeDivergenceReportComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: %s compute: %w", name, err)
 	}
 	if handler != nil {
 		srv.WithCodeDivergenceReportHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error(name+" compute is on but the lane is unconfigured",
-			"flag", api.CodeDivergenceReportComputeEnvVar,
+		log.Error(name+" compute lane is unconfigured",
+			"lane", "code_divergence_report",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info(name+" compute lane wired",
-		"flag", api.CodeDivergenceReportComputeEnvVar,
+		"lane", "code_divergence_report",
 		"request_budget_ms", api.CodeDivergenceReportRequestBudget.Milliseconds())
 	return nil
 }

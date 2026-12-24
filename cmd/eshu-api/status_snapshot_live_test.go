@@ -38,8 +38,6 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // statusSnapshotLiveInput is one matrix leg of a snapshot-core
@@ -193,7 +191,7 @@ VALUES ($1, $2, $3, 'global', $4, $5, $6, $6)`, row.id, row.typ, row.actor, row.
 func requireStatusSnapshotMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, inputs []statusSnapshotLiveInput, gates map[string]string) {
 	t.Helper()
 	b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
-	if !strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
+	if !strings.Contains(logs.String(), `"msg":"status compute lane wired","lane":"status","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
@@ -236,7 +234,7 @@ func requireStatusSnapshotColumnDrops(t *testing.T, db *retireLiveDB, manifest, 
 		short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
 		weak := db.createLoginRole(t, "ssw", slices.Concat(short, probeRows))
 		b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
-		if strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
+		if strings.Contains(logs.String(), `"msg":"status compute lane wired","lane":"status","store_ready":true`) {
 			t.Errorf("drop %s.%s: lane wired store-ready; logs:\n%s", drop.table, drop.column, logs.String())
 		}
 		for _, target := range targets {
@@ -302,11 +300,10 @@ func requireStatusSnapshotOffRollback(t *testing.T, db *retireLiveDB, reader liv
 		_, _ = io.WriteString(w, `{"relayed":true}`)
 	}))
 	defer core.Close()
-	env := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
-	env[api.StatusComputeEnvVar] = ""
+	env := statusLiveEnv("", nil)
 	b, _ := bootRetireLane(t, env)
 	if b.statusReader.db != nil || slices.Contains(closerNames(b), statusReadPoolCloser) {
-		t.Fatal("flag off opened the reader pool")
+		t.Fatal("unset DSN opened the reader pool")
 	}
 	for _, target := range targets {
 		got := bootScannerIdentical(b.handler, "key", target, "")

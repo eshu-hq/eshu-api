@@ -278,8 +278,8 @@ func TestIaCNative_MatchesNativeDead(t *testing.T) {
 			if got := tel.snapshot().dispatches["iac"][viaNative][outcomeLocal503]; got != 2 {
 				t.Errorf("%s %s: iac native core_ok = %d, want 2 (a removed registration files relay, test must fail)", tc.name, fixture.name, got)
 			}
-			if lanes := tel.snapshot().dispatches["iac"]; lanes[viaRelay] != nil {
-				t.Errorf("%s %s: iac relay lane filed %v, want no relay filing on the terminated legs", tc.name, fixture.name, lanes[viaRelay])
+			if lanes := tel.snapshot().dispatches["iac"]; lanes[viaFallback] != nil {
+				t.Errorf("%s %s: iac relay lane filed %v, want no relay filing on the terminated legs", tc.name, fixture.name, lanes[viaFallback])
 			}
 		}
 	}

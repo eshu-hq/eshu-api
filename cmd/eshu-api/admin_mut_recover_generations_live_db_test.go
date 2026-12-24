@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Helpers of TestAdminMutationRecoverGenerationsLive. The fixture SQL
@@ -100,16 +98,11 @@ func recoverGenerationsAllScopesRequest(key string) map[string]any {
 // auth compute flag is off.
 func recoverGenerationsLaneEnv(writerDSN, auditDSN string) map[string]string {
 	env := map[string]string{}
-	for _, op := range api.AdminMutationOps() {
-		env[api.AdminMutationComputeEnvVar(op)] = ""
-	}
 	for k, v := range map[string]string{
-		recoverGenerationsFlag:              "true",
 		recoverGenerationsWriterDSNEnv:      writerDSN,
 		recoverGenerationsWriterMaxConnsEnv: "",
 		recoverGenerationsAuditDSNEnv:       auditDSN,
 		recoverGenerationsAuditMaxConnsEnv:  "",
-		"ESHU_API_AUTH_COMPUTE":             "",
 		"ESHU_API_ADMIN_READ_DSN":           "",
 		"ESHU_API_AUTH_READ_DSN":            "",
 	} {

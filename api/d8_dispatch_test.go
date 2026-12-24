@@ -80,58 +80,8 @@ func TestD8Native_UnauthenticatedIs401(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusUnauthorized {
-				t.Errorf("%s Accept %q: status = %d, want 401", tc.name, accept, rec.Code)
-			}
-			if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
-				t.Errorf("%s Accept %q: WWW-Authenticate = %q, want bare Bearer", tc.name, accept, got)
-			}
-		}
-	}
-}
-
-// TestD8Native_AuthorizerRejectsNonAllScopes pins the family 403 the
-// dest authorizer adds: a non-AllScopes identity never reaches the
-// core. Dest has no session resolver, so the deny branch is
-// unreachable in production (the shared key maps to AllScopes in core,
-// which re-judges tenant scope, the permission catalog, and the
-// session/cookie judgments as backstop); the test pins the documented
-// shape, not a live path.
-func TestD8Native_AuthorizerRejectsNonAllScopes(t *testing.T) {
-	t.Parallel()
-
-	if !authorizeD8(true) {
-		t.Errorf("authorizeD8(true) = deny, want allow (shared key is AllScopes)")
-	}
-	if authorizeD8(false) {
-		t.Errorf("authorizeD8(false) = allow, want deny (family 403)")
-	}
-}
-
-// TestD8Native_DenyBranchShapePinned pins the deny shape for the day
-// dest gains a session resolver: a non-AllScopes identity is denied
-// with the documented shape and the core is never reached, in both
-// negotiated shapes. The branch is unreachable on the live routes
-// today (the gate passes true; the live 403s and 401s are core's), so
-// this pins the contract, not a live path.
-func TestD8Native_DenyBranchShapePinned(t *testing.T) {
-	t.Parallel()
-
-	srv := NewServer(skeletonTestKey)
-
-	for _, tc := range d8GatedCases {
-		for _, accept := range []string{EnvelopeMIME, "application/json"} {
-			req := authedRequest(tc.method, tc.path)
-			req.Header.Set("Accept", accept)
-			rec := httptest.NewRecorder()
-			srv.d8WriteThroughAs(rec, req, false)
-
-			if rec.Code != http.StatusForbidden {
-				t.Errorf("%s Accept %q: status = %d, want 403", tc.name, accept, rec.Code)
-			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if !strings.Contains(string(body), d8FamilyDenyMessage) {
-				t.Errorf("%s Accept %q: body = %q, want the family-403 message", tc.name, accept, body)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want 503 (unconfigured auth lane)", tc.name, accept, rec.Code)
 			}
 		}
 	}

@@ -44,33 +44,6 @@ func TestZeroCore_CICDClaim(t *testing.T) {
 	})
 }
 
-func TestCICDComputeEnabledParsing(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-	} {
-		got := CICDComputeEnabled(func(k string) string {
-			if k == CICDComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("CICDComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if CICDComputeEnabled(nil) {
-		t.Error("CICDComputeEnabled(nil) = true in clean test env, want false")
-	}
-}
-
 func TestCICDRequestBudgetMatchesDispatchTimeout(t *testing.T) {
 	t.Parallel()
 	if CICDRequestBudget != dispatchTimeout {
@@ -144,7 +117,6 @@ func TestCICDReadinessGateFailsClosed(t *testing.T) {
 			tel := NewTelemetry(nil)
 			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithCICDCompute(true).
 				WithCICDLibrary(tc.lib).
 				WithCICDDBReady(tc.dbReady)
 			h := srv.Handler(DefaultV0Sunset)
@@ -185,7 +157,6 @@ func TestCICDDenyBranchAndAuthMatrix(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithCICDCompute(true).
 		WithCICDLibrary(lib).
 		WithCICDDBReady(true)
 
@@ -264,7 +235,6 @@ func TestCICDBudgetExpiryAnswersRetryable503(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithCICDCompute(true).
 		WithCICDLibrary(slowLib).
 		WithCICDDBReady(true).
 		WithCICDRequestBudget(15 * time.Millisecond)
@@ -327,7 +297,6 @@ func TestCICDOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	tel := NewTelemetry(nil)
 	onHandler := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithCICDCompute(true).
 		WithCICDLibrary(lib).
 		WithCICDDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -366,16 +335,15 @@ func TestCICDOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 
 	beforeLib := lib.calls.Load()
 	offHandler := NewServer(skeletonTestKey).
-		WithCICDCompute(false).
 		WithCICDLibrary(lib).
-		WithCICDDBReady(true).
+		WithCICDDBReady(false).
 		Handler(DefaultV0Sunset)
 
 	for _, target := range cicdRouteTargets {
 		rec := httptest.NewRecorder()
 		offHandler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
-			t.Errorf("OFF %s: status=%d body=%s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+			t.Errorf("unready %s: status=%d body=%s, want local 503", target, rec.Code, rec.Body.String())
 		}
 	}
 	if got := core.hits; got != 0 {

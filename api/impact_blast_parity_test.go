@@ -117,8 +117,7 @@ func impactBlastServer(t *testing.T, library http.Handler) (*Server, http.Handle
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactGraphReady(true)
+	srv := NewServer(skeletonTestKey).WithImpactGraphReady(true)
 	if library != nil {
 		srv.WithImpactLibrary(library)
 	}
@@ -213,12 +212,6 @@ func TestImpactBlastParityVsStandaloneMux(t *testing.T) {
 	handler := srv.Handler(DefaultV0Sunset)
 	for _, in := range blastParityInputs {
 		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
-		srv.WithImpactCompute(false)
-		off := serveBlastIdentical(handler, in.target, in.body, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s off: status = %d %q, want local 503 unconfigured", in.name, off.Code, off.Body.String())
-		}
-		srv.WithImpactCompute(true)
 		got := serveBlastIdentical(handler, in.target, in.body, in.accept)
 		assertScannerParity(t, in.name, got, want)
 	}

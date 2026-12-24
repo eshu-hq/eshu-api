@@ -32,7 +32,7 @@ import "net/http"
 // re-judges every forwarded call as backstop (tenant scope, permission
 // catalog, governance mode — which is also where the live 403s and
 // mode-dependent denials come from), while under flag ON
-// (ESHU_API_FRESHNESS_COMPUTE) the local coreserve mux enforces the
+// (freshness compute lane) the local coreserve mux enforces the
 // shared key and governance with zero core calls. The false branch is
 // the hookup point for the day dest gains a scoped/session resolver;
 // until then it stays a plain deny (no invented reason codes, no audit

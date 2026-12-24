@@ -94,8 +94,8 @@ func TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies(t *testing.T) {
 
 	getenv := func(k string) string {
 		switch k {
-		case api.CodeSearchComputeEnvVar, api.CapabilitiesComputeEnvVar:
-			return "1"
+		case codeStoresGraphURIEnv:
+			return "bolt://127.0.0.1:1"
 		default:
 			return ""
 		}
@@ -122,7 +122,7 @@ func TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newCoreServeMuxWithUnified(capabilities): %v", err)
 	}
-	srv.WithCapabilitiesCompute(true).WithCapabilitiesLibrary(capsMux)
+	srv.WithCapabilitiesLibrary(capsMux)
 
 	h := srv.Handler(api.DefaultV0Sunset)
 

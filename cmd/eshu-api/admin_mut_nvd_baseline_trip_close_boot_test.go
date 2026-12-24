@@ -25,7 +25,6 @@ import (
 const (
 	nvdBaselineTripClosePath              = "/api/v0/admin/nvd-baseline-trip/close"
 	nvdBaselineTripCloseV1Path            = "/api/v1/admin/nvd-baseline-trip/close"
-	nvdBaselineTripCloseFlag              = "ESHU_API_ADMIN_MUTATION_NVD_BASELINE_TRIP_CLOSE_COMPUTE"
 	nvdBaselineTripCloseWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_DSN"
 	nvdBaselineTripCloseWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_MAX_CONNS"
 	nvdBaselineTripCloseAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
@@ -38,10 +37,14 @@ const (
 // value deletes the variable. Open never dials, so the unreachable host
 // is never contacted.
 func nvdBaselineTripCloseEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		nvdBaselineTripCloseFlag:         flag,
-		nvdBaselineTripCloseWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "nvd_baseline_trip_close_role", 1),
-		nvdBaselineTripCloseAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			nvdBaselineTripCloseWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "nvd_baseline_trip_close_role", 1),
+			nvdBaselineTripCloseAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -232,7 +235,7 @@ func TestNVDBaselineTripCloseLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			nvdBaselineTripCloseWantUnconfigured(t, retireServe(h, nvdBaselineTripClosePath, nvdBaselineTripCloseBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -287,8 +290,6 @@ func TestNVDBaselineTripCloseLaneRollback(t *testing.T) {
 // build(): with the flag on and DSNs that point nowhere, the real probe
 // cannot connect, the lane stays on the local 503, and core sees nothing.
 func TestNVDBaselineTripCloseLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(nvdBaselineTripCloseFlag, "true")
-	t.Setenv(retireFlag, "")
 	t.Setenv(nvdBaselineTripCloseWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "nvd_baseline_trip_close_role", 1))
 	t.Setenv(nvdBaselineTripCloseAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

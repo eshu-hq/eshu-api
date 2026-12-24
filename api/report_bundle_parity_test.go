@@ -104,7 +104,6 @@ func TestReportBundleCaptureDifferentialParity(t *testing.T) {
 	tel := NewTelemetry(nil)
 	localSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneReportBundleCapture, true).
 		WithWaveComputeHandler(WaveLaneReportBundleCapture, localMux).
 		WithWaveComputeReady(WaveLaneReportBundleCapture, true)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
@@ -113,7 +112,6 @@ func TestReportBundleCaptureDifferentialParity(t *testing.T) {
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
 	offHandler := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneReportBundleCapture, false).
 		Handler(DefaultV0Sunset)
 
 	validBody := mustMarshalReportBundle(t, reportBundleSampleCaptureMap())
@@ -226,7 +224,6 @@ func TestReportBundleValidateDifferentialParity(t *testing.T) {
 	tel := NewTelemetry(nil)
 	localSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneReportBundleValidate, true).
 		WithWaveComputeHandler(WaveLaneReportBundleValidate, localMux).
 		WithWaveComputeReady(WaveLaneReportBundleValidate, true)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
@@ -235,7 +232,6 @@ func TestReportBundleValidateDifferentialParity(t *testing.T) {
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
 	offHandler := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneReportBundleValidate, false).
 		Handler(DefaultV0Sunset)
 
 	validBundleRaw := captureValidReportBundleRaw(t)

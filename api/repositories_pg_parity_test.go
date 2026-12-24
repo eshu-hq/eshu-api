@@ -61,7 +61,7 @@ func repositoriesL1Server(t *testing.T, library http.Handler, dbReady bool) (*Se
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
+		WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(dbReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
 }
@@ -115,12 +115,12 @@ func runRepositoriesDualDifferentialWithSeed(t *testing.T, route string, inputs 
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range inputs {
 		want := serveRepositoriesIdentical(standalone, in.target, in.accept)
-		fwd.WithRepositoriesCompute(false)
+		fwd.WithRepositoriesLibrary(nil)
 		off := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", route, in.name, off.Code, off.Body.String())
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), "repositories compute is not configured") {
+			t.Errorf("%s/%s: unconfigured status = %d %q, want local 503", route, in.name, off.Code, off.Body.String())
 		}
-		fwd.WithRepositoriesCompute(true)
+		fwd.WithRepositoriesLibrary(library)
 		got := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
 		if hits := coreHits.callCount(); hits != 0 {
 			t.Errorf("%s/%s: core-origin hits = %d, want 0", route, in.name, hits)
@@ -373,16 +373,16 @@ func TestRepositoriesL1ForeignCredentialEquality(t *testing.T) {
 	}
 	for _, target := range targets {
 		for _, name := range []string{"scoped bearer", "oidc bearer", "browser session", "host-prefixed"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			want := serve(target, name)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			got := serve(target, name)
 			assertRepositoriesParity(t, target+"/scoped-relay/"+name, got, want)
 		}
 		for _, name := range []string{"junk cookie", "credential-less"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			wantOff := serve(target, name)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			gotOn := serve(target, name)
 			assertRepositoriesParity(t, target+"/deny/"+name, gotOn, wantOff)
 			if gotOn.Code != http.StatusUnauthorized {

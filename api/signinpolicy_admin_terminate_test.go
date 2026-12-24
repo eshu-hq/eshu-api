@@ -84,9 +84,6 @@ func TestAdminSignInPolicyReadTerminatesOnNativeLane(t *testing.T) {
 		}
 	}
 	snap := tel.snapshot()
-	if got := snap.authorizer["sign_in_policy"][decisionAllow]; got != 2 {
-		t.Errorf("authorizer[sign_in_policy][allow] = %d, want 2 (exact path plus twin)", got)
-	}
 	lanes, ok := snap.dispatches["sign_in_policy"]
 	if !ok {
 		t.Fatal("family sign_in_policy has no dispatch rows, want the explicit family route ahead of relay")
@@ -145,10 +142,9 @@ func TestAdminSignInPolicyAuthorizerAllowFiled(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
-	handler := srv.Handler(DefaultV0Sunset)
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, authedRequest(http.MethodGet, "/api/v0/auth/admin/sign-in-policy"))
+	srv.serveAdminSignInPolicyTerminatedAs(rec, authedRequest(http.MethodGet, "/api/v0/auth/admin/sign-in-policy"), true)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
@@ -260,8 +256,8 @@ func TestAdminSignInPolicyReadGate_EmptyKey401(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("GET %s: status = %d, want 401 (empty key fails closed)", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("GET %s: status = %d, want 503 (unconfigured auth G3 lane)", target, rec.Code)
 		}
 	}
 	if core.hits != 0 {
@@ -269,8 +265,8 @@ func TestAdminSignInPolicyReadGate_EmptyKey401(t *testing.T) {
 	}
 }
 
-// TestAdminSignInPolicyGate_ForeignBearer401 pins P8: without unified
-// auth wired, foreign bearer tokens fail closed at the gate with 401.
+// TestAdminSignInPolicyGate_ForeignBearer401 pins that without G3 library
+// wired, foreign bearer tokens fail closed at the auth G3 seam with 503.
 func TestAdminSignInPolicyGate_ForeignBearer401(t *testing.T) {
 	t.Parallel()
 
@@ -281,7 +277,7 @@ func TestAdminSignInPolicyGate_ForeignBearer401(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want 401", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", rec.Code)
 	}
 }

@@ -43,11 +43,6 @@ func cloudWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 
 func cloudAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
-	vars[api.CloudInventoryComputeEnvVar] = "1"
-	vars[api.CloudResourcesComputeEnvVar] = "true"
-	vars[api.CloudSSMHostInventoryComputeEnvVar] = "1"
-	vars[api.CloudRuntimeDriftComputeEnvVar] = "true"
 	vars[cloudread.DSNEnv] = cloudBootTestDSN
 	return vars
 }
@@ -61,29 +56,23 @@ func TestCloudWaveWirersRegistered(t *testing.T) {
 	}
 }
 
-func TestCloudBootOffOpensNothing(t *testing.T) {
+func TestCloudBootUnconfiguredOpensNothing(t *testing.T) {
 	t.Parallel()
-	vars := cloudAllOnEnv(nil)
-	for _, lane := range cloudWaveLanes {
-		vars[api.WaveComputeEnvVar(lane)] = ""
-	}
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{
+		cloudread.MaxConnsEnv: "4",
+		graphread.EnvMaxConns: "4",
+	}}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
 	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, cloudWirerMap(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes(OFF): %v", err)
+		t.Fatalf("applyWaveComputeLanes(unconfigured): %v", err)
 	}
 	if graph.loadBuilt || graph.source != nil || len(b.wavePrimaryPools) != 0 || len(b.pools) != 0 {
-		t.Fatalf("OFF touched stores: loadBuilt=%v graph=%v pools=%d wavePrimary=%d",
+		t.Fatalf("unconfigured touched stores: loadBuilt=%v graph=%v pools=%d wavePrimary=%d",
 			graph.loadBuilt, graph.source != nil, len(b.pools), len(b.wavePrimaryPools))
-	}
-	for k := range env.keys() {
-		if k == cloudread.DSNEnv || k == graphread.EnvURI {
-			t.Errorf("OFF read backend env %q", k)
-		}
 	}
 }
 
@@ -179,11 +168,11 @@ func TestCloudBootInvalidProfileRefusesBoot(t *testing.T) {
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 			env := bootEnv(map[string]string{
-				api.WaveComputeEnvVar(lane): "1",
-				g2PureQueryProfileEnv:       "local_lightweight",
+				cloudread.DSNEnv:      "postgres://cloud:pw@127.0.0.1:5432/eshu",
+				g2PureQueryProfileEnv: "local_lightweight",
 			})
 			srv := api.NewServer("key")
-			err := applyWaveComputeLanes(srv, cloudWirerMap(), waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: cloudWirerMap()[lane]}, waveLaneBootDeps{
 				Boot: &boot{}, Server: srv, Getenv: env, APIKey: "key",
 			})
 			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
@@ -248,11 +237,7 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 		vars := map[string]string{
-			api.CloudInventoryComputeEnvVar:        "1",
-			api.CloudResourcesComputeEnvVar:        "1",
-			api.CloudSSMHostInventoryComputeEnvVar: "1",
-			api.CloudRuntimeDriftComputeEnvVar:     "1",
-			cloudread.DSNEnv:                       cloudBootTestDSN,
+			cloudread.DSNEnv: cloudBootTestDSN,
 		}
 		env := bootEnv(vars)
 		graph := newGraphReadRuntime(b, env)

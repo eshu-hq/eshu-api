@@ -9,9 +9,8 @@ import (
 )
 
 // Auth-G4 L1 (eshu-hq/eshu-api#569, epic eshu-hq/eshu-api#69): the seven
-// session and token lifecycle routes switch on the SINGLE G1-G7 compute
-// flag (AuthComputeEnvVar) through one seam, authG4Seam, in the d8 loop
-// (api/router_auth.go), wrapped around the G2 seam:
+// session and token lifecycle routes route through one seam, authG4Seam,
+// in the d8 loop (api/router_auth.go), wrapped around the G2 seam:
 //
 //   - #348 POST and #168 DELETE /api/v0/auth/browser-session, #317 PATCH
 //     /api/v0/auth/browser-session/context (session create, logout, and
@@ -69,12 +68,6 @@ var authG4RouteSet = func() map[string]bool {
 	return set
 }()
 
-// registerAuthG4Wave registers nothing: the seven G4 patterns are d8 gated
-// routes, so the d8 loop already registers them and their twins, and a
-// second registration would panic. The wave rides the d8 loop through
-// authG4Seam instead.
-func (s *Server) registerAuthG4Wave(*http.ServeMux) {}
-
 // authG4RouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens; the wave owns
 // testdata/route_table_auth_g4.golden.
@@ -103,22 +96,16 @@ func (s *Server) authG4Seam(route string, legacy http.Handler) http.Handler {
 	}
 	write := !strings.HasPrefix(route, http.MethodGet+" ")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.serveAuthG4Routed(w, r, legacy, write)
+		s.serveAuthG4Routed(w, r, write)
 	})
 }
 
-// serveAuthG4Routed is the flag switch for the G4 routes: flag OFF hands
-// the request to the untouched d8 lane; flag ON serves the G4 library
-// through the shared lane. The two branches stay textually separate so the
-// census can certify the ON lane core-free.
-func (s *Server) serveAuthG4Routed(w http.ResponseWriter, r *http.Request, legacy http.Handler, write bool) {
-	if s.authCompute {
-		if write {
-			s.serveAuthLibraryWrite(w, r, s.authG4Library)
-			return
-		}
-		s.serveAuthLibraryLocal(w, r, s.authG4Library)
+// serveAuthG4Routed serves the G4 routes from the G4 library through
+// the shared auth library lane.
+func (s *Server) serveAuthG4Routed(w http.ResponseWriter, r *http.Request, write bool) {
+	if write {
+		s.serveAuthLibraryWrite(w, r, s.authG4Library)
 		return
 	}
-	legacy.ServeHTTP(w, r)
+	s.serveAuthLibraryLocal(w, r, s.authG4Library)
 }

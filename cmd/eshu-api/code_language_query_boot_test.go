@@ -155,18 +155,14 @@ func TestMountLanguageQueryNilMuxContract(t *testing.T) {
 func TestApplyCodeLanguageQueryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeLanguageQueryComputeEnvVar: "",
-		api.CodeFlowTaintPathComputeEnvVar: "true",
-		codecontentread.DSNEnv:             readerDSN,
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	rt := &codeStoresRuntime{log: slog.New(slog.DiscardHandler)}
 	srv := api.NewServer("key")
 	if err := applyCodeLanguageQueryCompute(srv, env.get, rt, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeLanguageQueryComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -188,7 +184,7 @@ func TestApplyCodeLanguageQueryComputeOnWiresHandler(t *testing.T) {
 
 	rt, d := langQueryScriptedRuntime(t)
 	srv := api.NewServer("key")
-	if err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{api.CodeLanguageQueryComputeEnvVar: "true"}), rt, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), rt, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
 	rec := bootServeLanguageQuery(srv, langQueryScriptedBody)
@@ -235,7 +231,7 @@ func TestApplyCodeLanguageQueryComputeWithMissingStoresServesLocal503(t *testing
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{api.CodeLanguageQueryComputeEnvVar: "true"}), tc.runtime(), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.runtime(), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -290,8 +286,8 @@ func TestApplyCodeLanguageQueryComputeRefusesOnSourceError(t *testing.T) {
 	boom := errors.New("invalid stores configuration")
 	rt := &codeStoresRuntime{built: true, err: boom, log: slog.New(slog.DiscardHandler)}
 	srv := api.NewServer("key")
-	err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{api.CodeLanguageQueryComputeEnvVar: "1"}), rt, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeLanguageQueryComputeEnvVar) {
+	err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), rt, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }

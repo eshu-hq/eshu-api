@@ -28,7 +28,7 @@ func TestSetupStateCompute_StoreAbsentFailsClosed(t *testing.T) {
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithBootstrapMode("generated")
+		srv.WithBootstrapMode("generated")
 
 		rec := &RecordingStoreSpans{}
 		handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -72,7 +72,7 @@ func TestSetupStateCompute_StoreErrorFailsClosed(t *testing.T) {
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(&setupErrStore{err: errors.New("pool: connection refused")}).WithBootstrapMode("generated")
+		srv.WithAuthProviderStore(&setupErrStore{err: errors.New("pool: connection refused")}).WithBootstrapMode("generated")
 
 		rec := &RecordingStoreSpans{}
 		handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -101,7 +101,7 @@ func TestSetupStateCompute_StoreErrorFailsClosed(t *testing.T) {
 
 	// Caller cancel closes the same way.
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(&setupErrStore{err: errors.New("pool: connection refused")}).WithBootstrapMode("generated")
+	srv.WithAuthProviderStore(&setupErrStore{err: errors.New("pool: connection refused")}).WithBootstrapMode("generated")
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil).WithContext(canceled)
@@ -129,7 +129,7 @@ func TestSetupStateCompute_ReaderMissingFailsClosed(t *testing.T) {
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{}).WithBootstrapMode("generated")
+		srv.WithAuthProviderStore(&listOnlyStore{}).WithBootstrapMode("generated")
 
 		rec := &RecordingStoreSpans{}
 		handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -166,7 +166,7 @@ func TestSetupStateCompute_NilCoreParity(t *testing.T) {
 		off.Handler(DefaultV0Sunset).ServeHTTP(offRec, offReq)
 
 		on := NewServer(skeletonTestKey)
-		on.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
+		on.WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 		onRec := httptest.NewRecorder()
 		onReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
 		onReq.Header.Set("Accept", accept)

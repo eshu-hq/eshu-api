@@ -430,11 +430,11 @@ func TestApplyCodeStoresComputeFlagOffOpensNothing(t *testing.T) {
 		t.Fatal("flag-off must never call source")
 	}
 
-	// One flag ON wires the mux once.
+	// Configured env wires the mux once.
 	srvOn := api.NewServer("key")
-	env := bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"})
+	env := bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"})
 	if err := applyCodeStoresCompute(srvOn, env, source, slog.New(slog.DiscardHandler)); err != nil {
-		t.Fatalf("flag-on apply = %v", err)
+		t.Fatalf("configured apply = %v", err)
 	}
 	if called.Load() != 1 {
 		t.Fatalf("source calls = %d, want exactly 1", called.Load())
@@ -458,7 +458,7 @@ func TestApplyCodeStoresComputeFlagOffOpensNothing(t *testing.T) {
 	if err := applyCodeStoresCompute(srvMissing, env, degraded, slog.New(slog.NewTextHandler(&buf, nil))); err != nil {
 		t.Fatalf("degraded apply = %v, want nil with the missing line", err)
 	}
-	if !strings.Contains(buf.String(), "code stores compute is on but the lane is unconfigured") {
+	if !strings.Contains(buf.String(), "code stores compute lane is unconfigured") {
 		t.Fatalf("logs lack the missing line:\n%s", buf.String())
 	}
 }

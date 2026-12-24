@@ -200,7 +200,6 @@ func TestEntitiesDifferentialParity(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithEntitiesCompute(true).
 		WithEntitiesLibrary(library).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).

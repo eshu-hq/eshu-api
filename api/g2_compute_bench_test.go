@@ -37,9 +37,7 @@ func g2PureLoopbackPair(b *testing.B, body string) (*httptest.Server, *httptest.
 	b.Cleanup(core.Close)
 
 	localEdge := httptest.NewServer(NewServer(skeletonTestKey).
-		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(mux).
-		WithVisualizationsCompute(true).
 		WithVisualizationsLibrary(mux).
 		Handler(""))
 	b.Cleanup(localEdge.Close)

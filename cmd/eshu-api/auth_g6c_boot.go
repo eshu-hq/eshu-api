@@ -69,7 +69,7 @@ func buildAuthG6c(lib *libraryAuth, in authLibraryInputs) error {
 	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
 		authwrite.ProviderRead: authG6cProviderReadPoolLabel,
 	}); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.g6c = mux
 	return nil
@@ -82,11 +82,11 @@ func authG6cAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 	audit, haveAudit := in.pools.DB(authwrite.Audit)
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
-		return nil, fmt.Errorf("eshu-api: %s on: the auth-G6c governance audit store needs the counted audit pool appender", api.AuthComputeEnvVar)
+		return nil, fmt.Errorf("eshu-api: auth: the auth-G6c governance audit store needs the counted audit pool appender")
 	}
 	store, err := newAuthG4AuditStore(coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: auth-G6c: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: auth-G6c: %w", err)
 	}
 	return store, nil
 }
@@ -118,7 +118,7 @@ func authG6cAbsent(in authLibraryInputs, haveProviderRead bool) []string {
 func warnAuthG6cUnmounted(log *slog.Logger, absent []string) {
 	log.Warn(authG6cUnmountedPrefix+": the provider_read, session, and audit auth library DSNs and an auth enforcement source are required"+
 		"; "+strings.Join(api.AuthG6cRoutes(), ", ")+" answer the local 503",
-		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
+		"absent", strings.Join(absent, ","))
 }
 
 // authG6cUnmountedPrefix opens the G6c unmounted WARN message.

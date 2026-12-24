@@ -17,7 +17,7 @@ import (
 // TestLeafBWaveTerminalDefaultsToTerminated pins the Leaf B terminal
 // seam: /api/v0/capabilities returns serveCapabilitiesRouted,
 // /api/v0/service/report/compose returns serveServiceReportComposeRouted,
-// and /api/v0/ask returns serveAskRouted (all whose default-OFF paths
+// and /api/v0/ask returns serveAskLocal (all whose default-OFF paths
 // call serveLeafBTerminated), Wave 2 compute routes return their
 // per-request waveComputeSwitch wrapper (whose default-OFF path calls
 // serveLeafBTerminated), and every other leafbWave entry and any
@@ -31,7 +31,7 @@ func TestLeafBWaveTerminalDefaultsToTerminated(t *testing.T) {
 	wantCap := reflect.ValueOf(srv.serveCapabilitiesRouted).Pointer()
 	wantServiceReport := reflect.ValueOf(srv.serveServiceReportComposeRouted).Pointer()
 	wantServiceIntel := reflect.ValueOf(srv.serveServiceIntelligenceReportRouted).Pointer()
-	wantAsk := reflect.ValueOf(srv.serveAskRouted).Pointer()
+	wantAsk := reflect.ValueOf(srv.serveAskLocal).Pointer()
 
 	seen := map[string]bool{}
 	for _, entry := range leafbWave {
@@ -56,7 +56,7 @@ func TestLeafBWaveTerminalDefaultsToTerminated(t *testing.T) {
 			}
 		case entry.Path == askPath:
 			if gotPtr != wantAsk {
-				t.Errorf("%s %s: leafbWaveTerminal did not return serveAskRouted", entry.Method, entry.Path)
+				t.Errorf("%s %s: leafbWaveTerminal did not return serveAskLocal", entry.Method, entry.Path)
 			}
 		case isWaveCompute:
 			if gotPtr == wantDefault || gotPtr == wantCap || gotPtr == wantServiceReport || gotPtr == wantServiceIntel || gotPtr == wantAsk {
@@ -184,7 +184,7 @@ func TestLeafBWaveTerminalFailClosedWithoutOrigin(t *testing.T) {
 // TestLeafBWaveTerminalRouterPreservesGate pins end-to-end routing
 // through routes() for /api/v0/capabilities and /api/v0/ask (including
 // trailing-slash twins): keyless callers get 401 with zero core
-// contact, foreign bearers relay on viaRelay, and shared-key callers
+// contact, foreign bearers relay on viaFallback, and shared-key callers
 // terminate on viaNative.
 func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 	t.Parallel()
@@ -222,7 +222,7 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 				t.Fatalf("keyless status = %d, want 401", rec401.Code)
 			}
 
-			// Foreign bearer relays explicitly on viaRelay.
+			// Foreign bearer relays explicitly on viaFallback.
 			foreign := httptest.NewRequest(tc.method, tc.path, http.NoBody)
 			foreign.Header.Set("Authorization", "Bearer scoped-token")
 			recRelay := httptest.NewRecorder()
@@ -242,8 +242,8 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 
 			snap := tel.snapshot()
 			family := classifyFamily(tc.path)
-			if snap.dispatches[family][viaRelay] != nil {
-				t.Errorf("family %q relay dispatches = %v, want nil", family, snap.dispatches[family][viaRelay])
+			if snap.dispatches[family][viaFallback] != nil {
+				t.Errorf("family %q relay dispatches = %v, want nil", family, snap.dispatches[family][viaFallback])
 			}
 			if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
@@ -252,27 +252,27 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 	}
 }
 
-// TestLeafBRegisterUsesWaveTerminal pins that Server.routes() wires the
-// gated leafbWave loop through leafbWaveTerminal rather than calling
+// TestLeafBRegisterUsesWaveTerminal pins that Server.registerCatalogRoutes()
+// wires the gated leafbWave loop through leafbWaveTerminal rather than calling
 // serveLeafBTerminated directly.
 func TestLeafBRegisterUsesWaveTerminal(t *testing.T) {
 	t.Parallel()
 
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "router.go", nil, 0)
+	file, err := parser.ParseFile(fset, "routes_catalog.go", nil, 0)
 	if err != nil {
-		t.Fatalf("parse router.go: %v", err)
+		t.Fatalf("parse routes_catalog.go: %v", err)
 	}
 	var routesFn *ast.FuncDecl
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Name.Name == "routes" {
+		if ok && fn.Name.Name == "registerCatalogRoutes" {
 			routesFn = fn
 			break
 		}
 	}
 	if routesFn == nil || routesFn.Body == nil {
-		t.Fatal("routes() not found in router.go")
+		t.Fatal("registerCatalogRoutes() not found in routes_catalog.go")
 	}
 
 	var sawTerminalCall, sawDirectServe bool
@@ -290,9 +290,9 @@ func TestLeafBRegisterUsesWaveTerminal(t *testing.T) {
 		return true
 	})
 	if !sawTerminalCall {
-		t.Error("routes() does not call leafbWaveTerminal")
+		t.Error("registerCatalogRoutes() does not call leafbWaveTerminal")
 	}
 	if sawDirectServe {
-		t.Error("routes() references serveLeafBTerminated directly instead of leafbWaveTerminal")
+		t.Error("registerCatalogRoutes() references serveLeafBTerminated directly instead of leafbWaveTerminal")
 	}
 }

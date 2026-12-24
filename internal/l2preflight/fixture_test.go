@@ -137,7 +137,6 @@ func g2Dest() workload {
 	return workload{
 		kind: "Deployment", name: "api-dest", namespace: "ns-a", container: "api", image: "registry.example/api:1",
 		env: []any{
-			lit("ESHU_API_AUTH_COMPUTE", "true"),
 			secretKey("ESHU_API_AUTH_READ_DSN", "dsn-secret", "read"),
 			secretKey("ESHU_API_AUTH_SESSION_DSN", "dsn-secret", "session"),
 			secretKey("ESHU_API_AUTH_AUDIT_DSN", "dsn-secret", "audit"),

@@ -51,8 +51,8 @@ func TestSigninpolicyGroup_AdminStaysAuthed(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusUnauthorized {
-				t.Errorf("%s Accept %q: status = %d, want the standing 401 (admin stays authed)", target, accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want 503 (unconfigured auth G3/G6a lane)", target, accept, rec.Code)
 			}
 		}
 		if core.hits != 0 {

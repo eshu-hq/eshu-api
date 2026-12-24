@@ -30,7 +30,7 @@ func TestWorkItemAndServiceCatalog_WiredMethodSubpathConfinement(t *testing.T) {
 			name: "work-items/evidence",
 			path: workItemEvidencePath,
 			setup: func(s *Server, h http.Handler) {
-				s.WithWorkItemEvidenceCompute(true).
+				s.
 					WithWorkItemEvidenceDBReady(true).
 					WithWorkItemEvidenceHandler(h)
 			},
@@ -39,7 +39,7 @@ func TestWorkItemAndServiceCatalog_WiredMethodSubpathConfinement(t *testing.T) {
 			name: "service-catalog/correlations",
 			path: serviceCatalogCorrelationsPath,
 			setup: func(s *Server, h http.Handler) {
-				s.WithServiceCatalogCompute(true).
+				s.
 					WithServiceCatalogDBReady(true).
 					WithServiceCatalogHandler(h)
 			},
@@ -140,14 +140,10 @@ func TestWorkItemAndServiceCatalog_TrailingSlash404ParityWithCoreServeMux(t *tes
 	core := httptest.NewServer(mux)
 	defer core.Close()
 
-	fwd := NewServer(skeletonTestKey).
-		WithWorkItemEvidenceCompute(false).
-		WithServiceCatalogCompute(false)
+	fwd := NewServer(skeletonTestKey)
 	local := NewServer(skeletonTestKey).
-		WithWorkItemEvidenceCompute(true).
 		WithWorkItemEvidenceDBReady(true).
 		WithWorkItemEvidenceHandler(mux).
-		WithServiceCatalogCompute(true).
 		WithServiceCatalogDBReady(true).
 		WithServiceCatalogHandler(mux)
 
@@ -218,26 +214,6 @@ func TestWorkItemAndServiceCatalog_TrailingSlash404ParityWithCoreServeMux(t *tes
 		if got, want := recLoc.Header().Get("Content-Type"), recRef.Header().Get("Content-Type"); got != want {
 			t.Fatalf("HEAD %s Content-Type local=%q ref=%q", target, got, want)
 		}
-	}
-}
-
-func TestW8bNarrowPGCompute_FlagReadsProcessEnvWhenGetenvNil(t *testing.T) {
-	t.Setenv(WorkItemEvidenceComputeEnvVar, " TRUE ")
-	t.Setenv(ServiceCatalogComputeEnvVar, "0")
-	if !WorkItemEvidenceComputeEnabled(nil) {
-		t.Fatal("WorkItemEvidenceComputeEnabled(nil) = false, want true")
-	}
-	if ServiceCatalogComputeEnabled(nil) {
-		t.Fatal("ServiceCatalogComputeEnabled(nil) = true, want false")
-	}
-
-	t.Setenv(WorkItemEvidenceComputeEnvVar, "")
-	t.Setenv(ServiceCatalogComputeEnvVar, "1")
-	if WorkItemEvidenceComputeEnabled(nil) {
-		t.Fatal("WorkItemEvidenceComputeEnabled(nil) = true, want false")
-	}
-	if !ServiceCatalogComputeEnabled(nil) {
-		t.Fatal("ServiceCatalogComputeEnabled(nil) = false, want true")
 	}
 }
 

@@ -89,7 +89,7 @@ func deltaUnionServer(t *testing.T, store apilibadmin.DeltaUnionStore, tel *Tele
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if store != nil {
 		srv.WithDeltaUnionStore(store, 0)
 	}

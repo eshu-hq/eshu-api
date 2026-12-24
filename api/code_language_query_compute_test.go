@@ -147,7 +147,7 @@ func codeLanguageQueryServer(t *testing.T, handler http.Handler, tel *Telemetry)
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeLanguageQueryCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeLanguageQueryHandler(handler)
 	}
@@ -184,45 +184,6 @@ func codeLanguageQueryReferenceAnswer(t *testing.T, body, accept string, queryEr
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeLanguageQueryComputeFlagParses pins the flag forms and
-// that no sibling flag (including every code-flow lane's) enables
-// this lane.
-func TestCodeLanguageQueryComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeLanguageQueryComputeEnvVar != "ESHU_API_CODE_LANGUAGE_QUERY_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeLanguageQueryComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeLanguageQueryComputeEnabled(func(key string) string {
-			if key == CodeLanguageQueryComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeLanguageQueryComputeEnabled(only) {
-			t.Errorf("%s must not enable the language-query lane", sibling)
-		}
-	}
-	t.Setenv(CodeLanguageQueryComputeEnvVar, "")
-	if CodeLanguageQueryComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeLanguageQueryCensus is the static half of the zero-core
@@ -280,34 +241,6 @@ func TestCodeLanguageQueryOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeLanguageQueryOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeLanguageQueryOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeLanguageQueryScriptedHandler(t, nil)
-	srv, production, core := codeLanguageQueryServer(t, handler, nil)
-	srv.WithCodeLanguageQueryCompute(false)
-
-	off := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeFlowParityBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeLanguageQueryCompute(true)
-	if on := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeLanguageQueryContentBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeLanguageQueryCompute(false)
-	back := serveCodeLanguageQuery(production, codeLanguageQueryPath, codeFlowParityBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
-	}
-}
-
 // TestCodeLanguageQueryOnUnconfiguredFailsClosed pins the
 // unconfigured shapes: no handler (dest local 503) and the
 // nil-content mount (core's own unavailable shape), zero core
@@ -355,7 +288,6 @@ func TestCodeLanguageQueryProofRead(t *testing.T) {
 	handler := codeLanguageQueryHandler(t, db)
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeLanguageQueryCompute(true).
 		WithCodeLanguageQueryHandler(handler)
 	rec := &RecordingStoreSpans{}
 	proofHandler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

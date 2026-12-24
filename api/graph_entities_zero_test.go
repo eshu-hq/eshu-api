@@ -37,7 +37,6 @@ func TestGraphEntitiesProofRead(t *testing.T) {
 
 	library := graphEntitiesSeededMux(t, &graphEntitiesFake{})
 	srv := NewServer(skeletonTestKey).
-		WithGraphEntitiesCompute(true).
 		WithGraphEntitiesLibrary(library).
 		WithGraphEntitiesGraphReady(true)
 	rec := &RecordingStoreSpans{}
@@ -107,18 +106,6 @@ func TestGraphEntitiesOnUsesNoDefaultClient(t *testing.T) {
 			t.Fatalf("%s: core hits = %d, want 0", target, core.hits)
 		}
 	}
-}
-
-// TestGraphEntitiesProofPositiveControl proves the counter is live:
-// with the flag OFF on the same server, one shared-key call forwards
-// to core and never touches the library.
-func TestGraphEntitiesProofPositiveControl(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, _ := graphEntitiesServer(t, library, true)
-	srv.WithGraphEntitiesCompute(false)
-	_ = serveGraphEntities(handler, graphEntitiesPath, "", nil)
 }
 
 // TestGraphEntitiesCypherJoinsTheScannerCorpus drives the real pinned
@@ -208,7 +195,6 @@ func TestGraphEntitiesFailClosed503NeverPanics(t *testing.T) {
 		tel := NewTelemetry(nil)
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithGraphEntitiesCompute(true).
 			WithGraphEntitiesLibrary(&countingLibrary{body: `{"ok":true}`}).
 			WithGraphEntitiesGraphReady(true)
 		rec := serveGraphEntities(srv.Handler(DefaultV0Sunset), graphEntitiesPath, "", nil)
@@ -262,7 +248,7 @@ func TestGraphEntitiesFailClosed503NeverPanics(t *testing.T) {
 
 // TestGraphEntitiesAuthMatrix pins the full auth matrix with flag ON
 // and flag OFF: shared-key local (0 core), foreign credentials relay
-// explicitly on viaRelay (0 library), credential-less / junk cookie /
+// explicitly on viaFallback (0 library), credential-less / junk cookie /
 // empty apiKey get dest 401 (0 core, 0 library), and the authorizer
 // deny branch answers 403.
 func TestGraphEntitiesAuthMatrix(t *testing.T) {
@@ -299,8 +285,8 @@ func TestGraphEntitiesAuthMatrix(t *testing.T) {
 				t.Errorf("%s = %d (core=%d lib=%d->%d), want 401 zero core/lib", name, r.Code, core.hits, beforeLib, library.callCount())
 			}
 		}
-		if got := tel.snapshot().dispatches["graph_entities"][viaRelay][outcomeCoreOK]; got != 0 {
-			t.Errorf("viaRelay core_ok = %d, want 0", got)
+		if got := tel.snapshot().dispatches["graph_entities"][viaFallback]["core_ok"]; got != 0 {
+			t.Errorf("viaFallback core_ok = %d, want 0", got)
 		}
 
 		// No credential / junk cookie -> dest 401, 0 core, 0 library.
@@ -323,7 +309,6 @@ func TestGraphEntitiesAuthMatrix(t *testing.T) {
 		t.Cleanup(upstream.Close)
 		library := &countingLibrary{body: `{"local":true}`}
 		srv := NewServer("").
-			WithGraphEntitiesCompute(true).
 			WithGraphEntitiesLibrary(library).
 			WithGraphEntitiesGraphReady(true)
 		rec := serveGraphEntities(srv.Handler(DefaultV0Sunset), graphEntitiesPath, "", nil)
@@ -349,29 +334,12 @@ func TestGraphEntitiesAuthMatrix(t *testing.T) {
 	})
 }
 
-// TestGraphEntitiesFlagAndSiblingW8bNarrowRoutesUntouched pins flag
-// parsing and proves that enabling ESHU_API_GRAPH_ENTITIES_COMPUTE
-// leaves all 14 sibling w8bNarrowWave routes forwarding to core.
+// TestGraphEntitiesFlagAndSiblingW8bNarrowRoutesUntouched pins budget
+// configuration and proves all 14 sibling w8bNarrowWave routes remain
+// isolated from the graph-entities library.
 func TestGraphEntitiesFlagAndSiblingW8bNarrowRoutesUntouched(t *testing.T) {
 	t.Parallel()
 
-	if GraphEntitiesComputeEnvVar != "ESHU_API_GRAPH_ENTITIES_COMPUTE" {
-		t.Fatalf("env var = %q", GraphEntitiesComputeEnvVar)
-	}
-	for raw, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false,
-		"1": true, "true": true, " TRUE ": true, "\t1\n": true,
-	} {
-		got := GraphEntitiesComputeEnabled(func(k string) string {
-			if k == GraphEntitiesComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("GraphEntitiesComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
 	if s := NewServer(skeletonTestKey); s.graphEntitiesRequestBudget() != GraphEntitiesRequestBudget {
 		t.Fatalf("default budget = %v, want %v", s.graphEntitiesRequestBudget(), GraphEntitiesRequestBudget)
 	} else if s.WithGraphEntitiesBudget(5 * time.Second); s.graphEntitiesRequestBudget() != 5*time.Second {
@@ -381,7 +349,7 @@ func TestGraphEntitiesFlagAndSiblingW8bNarrowRoutesUntouched(t *testing.T) {
 		t.Fatalf("GraphEntitiesRequestBudget = %v, want dispatchTimeout %v", GraphEntitiesRequestBudget, dispatchTimeout)
 	}
 
-	// All 14 sibling w8bNarrowWave routes stay on the core forward.
+	// All 14 sibling w8bNarrowWave routes stay isolated from graph-entities.
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core := graphEntitiesServer(t, library, true)
 	siblings := 0
@@ -397,8 +365,8 @@ func TestGraphEntitiesFlagAndSiblingW8bNarrowRoutesUntouched(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, w8bNarrowAuthedReq(entry.Method, reqPath, body))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || library.callCount() != 0 {
-			t.Errorf("sibling %s %s: status=%d core=%d lib=%d, want local 503 unconfigured",
+		if rec.Code != http.StatusServiceUnavailable || core.hits != 0 || library.callCount() != 0 {
+			t.Errorf("sibling %s %s: status=%d core=%d lib=%d, want local 503",
 				entry.Method, entry.Path, rec.Code, core.hits, library.callCount())
 		}
 	}

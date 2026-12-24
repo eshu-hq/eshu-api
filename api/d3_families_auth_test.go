@@ -48,16 +48,13 @@ func TestD3AuthorizerSharedKeyAllowDeny(t *testing.T) {
 func TestD3AuthorizerCountersPinned(t *testing.T) {
 	t.Parallel()
 
-	// No admin-family wave route remains (both query POSTs promoted to
-	// native lanes, whose own terminate tests pin the admin allow
-	// path), so the wave-gated pin covers the other three families.
+	// Only the non-G3 terminal_failure wave route still rides d3ReadGate;
+	// the 8 G3 auth routes ride authG3Seam directly to the auth library lane.
 	for _, tc := range []struct {
 		method string
 		path   string
 		family string
 	}{
-		{http.MethodGet, "/api/v0/auth/admin/roles", "admin_identity"},
-		{http.MethodGet, "/api/v0/auth/admin/audit/summary", "governance_audit"},
 		{http.MethodPost, "/api/v0/admin/collector-failures/query", "terminal_failure"},
 	} {
 		core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
@@ -160,6 +157,12 @@ func TestD3Gated_UnauthenticatedIs401(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
+			if authG3RouteSet[key] {
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: status = %d, want 503 (unconfigured auth G3 lane)", entry.Method, entry.Path, accept, rec.Code)
+				}
+				continue
+			}
 			if rec.Code != http.StatusUnauthorized {
 				t.Errorf("%s %s Accept %q: status = %d, want 401", entry.Method, entry.Path, accept, rec.Code)
 			}
@@ -194,8 +197,8 @@ func TestD3Gated_UnconfiguredOriginFailsClosed(t *testing.T) {
 				t.Errorf("origin %q Accept %q: Retry-After is set on the permanent 503", origin, accept)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if !strings.Contains(string(body), "backend_unavailable") {
-				t.Errorf("origin %q Accept %q: body = %s, want backend_unavailable", origin, accept, body)
+			if !strings.Contains(string(body), "not configured") {
+				t.Errorf("origin %q Accept %q: body = %s, want not configured 503", origin, accept, body)
 			}
 		}
 	}

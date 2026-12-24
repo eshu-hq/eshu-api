@@ -83,13 +83,6 @@ func (s *Server) serveCodeLanguageTerminatedAs(w http.ResponseWriter, r *http.Re
 		"eshu-api: local compute lane is not configured")
 }
 
-// serveCodeLanguageTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveCodeLanguageTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeLanguageTerminatedAs(w, r, true)
-}
-
 // codeLanguageReadGate fronts the W6c route. A valid shared key
 // terminates (next); a request carrying any other credential — a
 // non-key bearer naming a foreign credential class (scoped token,

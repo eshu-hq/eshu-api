@@ -162,7 +162,7 @@ func TestD7Native_MatchesUnconfigured503(t *testing.T) {
 				defer relayUpstream.Close()
 
 				relaySrv := NewServer(skeletonTestKey)
-				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
+				legacy := relaySrv.instrumented(viaFallback, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				relayReq := authedRequest(method, path)
 				relayReq.Header.Set("Accept", accept)
 				relayReq.Body = io.NopCloser(strings.NewReader(payload))

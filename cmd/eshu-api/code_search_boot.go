@@ -38,9 +38,7 @@ type codeSearchRanker interface {
 // piece is missing; invalid stores configuration refuses the
 // boot.
 func applyCodeSearchCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeSearchComputeEnabled(getenv)
-	srv.WithCodeSearchCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -49,19 +47,19 @@ func applyCodeSearchCompute(srv *api.Server, getenv func(string) string, source 
 	ranker := coreserve.NewCodeHybridRankerFromEnv(getenv)
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code search compute (%s): %w", api.CodeSearchComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code search compute: %w", err)
 	}
 	if handler := codeSearchLaneHandler(stores, ranker); handler != nil {
 		srv.WithCodeSearchHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code search compute is on but the lane is unconfigured",
-			"flag", api.CodeSearchComputeEnvVar,
+		log.Error("code search compute lane is unconfigured",
+			"lane", "code_search",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code search compute lane wired",
-		"flag", api.CodeSearchComputeEnvVar,
+		"lane", "code_search",
 		"request_budget_ms", api.CodeSearchRequestBudget.Milliseconds())
 	return nil
 }

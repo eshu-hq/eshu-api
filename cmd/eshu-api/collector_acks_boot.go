@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // applyCollectorAcksCompute reads the acknowledgements-query compute
@@ -29,9 +30,7 @@ import (
 // (collector_failure_reader_boot.go), shared with the collector-failures
 // lane.
 func applyCollectorAcksCompute(srv *api.Server, getenv func(string) string, source collectorFailureReadSource, log *slog.Logger) error {
-	on := api.CollectorAcksQueryComputeEnabled(getenv)
-	srv.WithCollectorAcksCompute(on)
-	if !on {
+	if !envPresent(getenv, failureread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
@@ -39,17 +38,17 @@ func applyCollectorAcksCompute(srv *api.Server, getenv func(string) string, sour
 	}
 	store, missing, err := collectorFailureLaneStore(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: collector-acks compute (%s): %w", api.CollectorAcksQueryComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: collector-acks compute: %w", err)
 	}
 	if len(missing) > 0 {
-		log.Error("collector-acks compute is on but the lane is unconfigured",
-			"flag", api.CollectorAcksQueryComputeEnvVar,
+		log.Error("collector-acks compute lane is unconfigured",
+			"lane", "collector_acks",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	srv.WithCollectorAckStore(store)
 	log.Info("collector-acks compute lane wired",
-		"flag", api.CollectorAcksQueryComputeEnvVar,
+		"lane", "collector_acks",
 		"request_budget_ms", api.CollectorAcksRequestBudget.Milliseconds())
 	return nil
 }

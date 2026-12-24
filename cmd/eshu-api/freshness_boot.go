@@ -14,6 +14,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/freshnessread"
 )
 
 const (
@@ -33,9 +34,9 @@ func freshnessGateGetenv(getenv func(string) string) func(string) string {
 	}
 }
 
-// applyFreshnessCompute reads ESHU_API_FRESHNESS_COMPUTE once at boot and
-// wires the PG-only Wave 2B freshness local-compute lane (#226, #227,
-// #228) with zero Neo4j dependencies.
+// applyFreshnessCompute wires the PG-only Wave 2B freshness local-compute
+// lane (#226, #227, #228) with zero Neo4j dependencies when its reader
+// DSN is present.
 func applyFreshnessCompute(srv *api.Server, getenv func(string) string, apiKey string, source freshnessReaderSource, log *slog.Logger) error {
 	return applyFreshnessComputeUnified(srv, getenv, apiKey, source, nil, log)
 }
@@ -44,35 +45,31 @@ func applyFreshnessComputeUnified(srv *api.Server, getenv func(string) string, a
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	on := api.FreshnessComputeEnabled(getenv)
-	srv.WithFreshnessCompute(on)
-	if !on {
+	if !envPresent(getenv, freshnessread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	if profile := strings.TrimSpace(getenv(g2PureQueryProfileEnv)); profile != "" && profile != string(freshnessQueryProfile) {
-		return fmt.Errorf("eshu-api: %s (%s=%q): freshness compute only supports the %s profile",
-			api.FreshnessComputeEnvVar, g2PureQueryProfileEnv, profile, freshnessQueryProfile)
+		return fmt.Errorf("eshu-api: freshness compute (%s=%q): freshness compute only supports the %s profile",
+			g2PureQueryProfileEnv, profile, freshnessQueryProfile)
 	}
 	if !laneEnforcementConfigured(unified, apiKey) {
-		log.Error("freshness compute is on but the lane is unconfigured",
-			"flag", api.FreshnessComputeEnvVar,
+		log.Error("freshness compute lane is unconfigured",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
 	reader, missing, err := freshnessLaneReader(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: freshness compute (%s): %w", api.FreshnessComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: freshness compute: %w", err)
 	}
-	dbReady := len(missing) == 0
+	dbReady := len(missing) == 0 && reader != nil
 	if !dbReady {
-		log.Error("freshness compute is on but the reader pool is unconfigured; routes answer local 503",
-			"flag", api.FreshnessComputeEnvVar,
+		log.Error("freshness compute reader pool is unconfigured; routes answer local 503",
 			"missing", strings.Join(missing, ", "))
 	} else {
-		mux, err := buildFreshnessMuxUnified(unified, getenv, apiKey, reader.DB, reader.Instruments, log, api.FreshnessComputeEnvVar)
+		mux, err := buildFreshnessMuxUnified(unified, getenv, apiKey, reader.DB, reader.Instruments, log, "freshness")
 		if err != nil {
 			return err
 		}
@@ -80,14 +77,13 @@ func applyFreshnessComputeUnified(srv *api.Server, getenv func(string) string, a
 	}
 	srv.WithFreshnessDBReady(dbReady)
 	log.Info("freshness compute lane wired",
-		"flag", api.FreshnessComputeEnvVar,
 		"db_ready", dbReady,
 		"library", dbReady,
 		"request_budget_ms", api.FreshnessRequestBudget.Milliseconds())
 	return nil
 }
 
-func buildFreshnessMuxUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildFreshnessMuxUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
@@ -102,7 +98,7 @@ func buildFreshnessMuxUnified(unified *unifiedAuthBoot, getenv func(string) stri
 		Profile:                   freshnessQueryProfile,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: freshness library mux: %w", flag, err)
+		return nil, fmt.Errorf("eshu-api: %s: freshness library mux: %w", lane, err)
 	}
 	return mux, nil
 }

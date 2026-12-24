@@ -97,7 +97,7 @@ func TestD3TerminatedMatchesUnconfigured503(t *testing.T) {
 					// (instrumented + key gate), so correlation echo,
 					// deprecation headers, and lane filing match the
 					// production relay path exactly.
-					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route.path))
+					relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route.path))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
@@ -105,7 +105,8 @@ func TestD3TerminatedMatchesUnconfigured503(t *testing.T) {
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+					nativeOK := strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || strings.Contains(string(nativeBody), "not configured")
+					if !nativeOK || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
 						t.Errorf("native=%q relay=%q, want both local unconfigured 503", nativeBody, relayBody)
 					}
 				})

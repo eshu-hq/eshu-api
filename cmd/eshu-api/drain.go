@@ -45,8 +45,8 @@ type readinessFlipper interface{ BeginDrain() }
 // auth_library_pools (the twelve auth library pools: session, audit,
 // admin_read, session_write, identity_login, identity_write,
 // admin_write, provider_write, provider_read, provider_probe,
-// saml_login, and oauth_login, opened only with ESHU_API_AUTH_COMPUTE on
-// and one of their DSNs set) closes last:
+// saml_login, and oauth_login, opened whenever any auth pool DSN is set)
+// closes last:
 // pools close in reverse open order and it opens first.
 // collector_failure_read_pool (the collector-failure reader pool) opens
 // only when a collector-failure read flag is on and

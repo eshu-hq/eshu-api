@@ -303,7 +303,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv,
-			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) {
 				t.Fatal("source must not run on chain error")
@@ -320,7 +320,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 		log, logs := jsonBootLog()
 		err = applyWorkItemEvidenceCompute(
 			api.NewServer("k"),
-			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) {
 				t.Fatal("source must not run when scoped chain is unenforced")
@@ -333,13 +333,13 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unenforced chain err = %v, want nil", err)
 		}
-		if !strings.Contains(logs.String(), "without auth enforcement") {
+		if !strings.Contains(logs.String(), "no auth enforcement") {
 			t.Fatalf("logs = %s, want auth enforcement error log", logs.String())
 		}
 
 		err = applyWorkItemEvidenceCompute(
 			api.NewServer("k"),
-			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) { return &workItemReader{DB: newStubSQLDB(t, 2)}, nil, nil },
 			&supplyChainChainSource{built: true, scoped: &coreserve.ScopedTokenAuth{EnforcementConfigured: true}},
@@ -354,10 +354,10 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 	t.Run("buildWorkItemMuxForFlag refuses nil db and nil scoped chain", func(t *testing.T) {
 		t.Parallel()
 		scoped := &coreserve.ScopedTokenAuth{EnforcementConfigured: true}
-		if _, err := buildWorkItemMuxForFlag(scoped, envMap(nil), "k", nil, nil, nil, api.WorkItemEvidenceComputeEnvVar); err == nil || !strings.Contains(err.Error(), "reader pool is nil") {
+		if _, err := buildWorkItemMuxForFlag(scoped, envMap(nil), "k", nil, nil, nil, "work-item-evidence"); err == nil || !strings.Contains(err.Error(), "reader pool is nil") {
 			t.Fatalf("nil db err = %v, want reader pool is nil", err)
 		}
-		if _, err := buildWorkItemMuxForFlag(nil, envMap(nil), "k", newStubSQLDB(t, 2), nil, nil, api.WorkItemEvidenceComputeEnvVar); err == nil || !strings.Contains(err.Error(), "scoped-token chain is nil") {
+		if _, err := buildWorkItemMuxForFlag(nil, envMap(nil), "k", newStubSQLDB(t, 2), nil, nil, "work-item-evidence"); err == nil || !strings.Contains(err.Error(), "scoped-token chain is nil") {
 			t.Fatalf("nil scoped err = %v, want scoped-token chain is nil", err)
 		}
 	})

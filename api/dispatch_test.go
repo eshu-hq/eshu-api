@@ -11,8 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu-api/internal/readclient"
+	"time"
 )
 
 // stubCore records what the dispatch forwarded and answers a fixed
@@ -144,13 +143,14 @@ func TestDispatch_UnconfiguredRoutesFailClosed(t *testing.T) {
 }
 
 // TestDispatch_TimeoutMatchesReadContract pins the baseline dispatch
-// budget constant to the read-contract timeout bound.
+// budget constant (dispatchTimeout = 30s; paired with the retired 256*1024
+// byte response budget).
 func TestDispatch_TimeoutMatchesReadContract(t *testing.T) {
 	t.Parallel()
 
-	if dispatchTimeout != readclient.DefaultTimeout {
-		t.Fatalf("dispatchTimeout = %v, want the read-contract bound %v",
-			dispatchTimeout, readclient.DefaultTimeout)
+	const wantDispatchTimeout = 30 * time.Second
+	if dispatchTimeout != wantDispatchTimeout {
+		t.Fatalf("dispatchTimeout = %v, want %v", dispatchTimeout, wantDispatchTimeout)
 	}
 }
 

@@ -137,7 +137,7 @@ func TestEntityScopedEmptyGrantFailClosed401(t *testing.T) {
 				}
 				_ = refusal
 				entry := waveEntryFor(t, leg.key)
-				if got := tel.snapshot().dispatches[entry.Family][viaRelay]; got != nil {
+				if got := tel.snapshot().dispatches[entry.Family][viaFallback]; got != nil {
 					t.Errorf("family %q relay dispatches = %v, want nil", entry.Family, got)
 				}
 			})
@@ -194,7 +194,7 @@ func TestEntityContextForeignBearerFailClosed401(t *testing.T) {
 				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches["entities"][viaRelay]; got != nil {
+			if got := snap.dispatches["entities"][viaFallback]; got != nil {
 				t.Errorf("entities relay dispatches = %v, want nil", got)
 			}
 		})
@@ -234,7 +234,7 @@ func TestEntityContextTerminatedNatively(t *testing.T) {
 				t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 			}
 			snap := tel.snapshot()
-			if snap.dispatches["entities"][viaRelay] != nil {
+			if snap.dispatches["entities"][viaFallback] != nil {
 				t.Errorf("entities dispatches = %v, want no relay lane row", snap.dispatches["entities"])
 			}
 			if got := snap.dispatches["entities"][viaNative][outcomeLocal503]; got != 1 {
@@ -277,7 +277,7 @@ func TestEntityInvestigationsTerminatedNatively(t *testing.T) {
 				t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 			}
 			snap := tel.snapshot()
-			if snap.dispatches["service_intel"][viaRelay] != nil {
+			if snap.dispatches["service_intel"][viaFallback] != nil {
 				t.Errorf("service_intel dispatches = %v, want no relay lane row", snap.dispatches["service_intel"])
 			}
 			if got := snap.dispatches["service_intel"][viaNative][outcomeLocal503]; got != 1 {

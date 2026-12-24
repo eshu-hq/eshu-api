@@ -74,7 +74,7 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			path:   "/api/v0/code/flow/cfg-summary",
 			family: "code_flow",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(h)
+				srv.WithCodeFlowCfgSummaryHandler(h)
 			},
 		},
 		{
@@ -83,7 +83,7 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			path:   "/api/v0/metrics/timeseries",
 			family: "metrics",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithWaveCompute(WaveLaneMetrics, true).WithWaveComputeHandler(WaveLaneMetrics, h)
+				srv.WithWaveComputeHandler(WaveLaneMetrics, h)
 			},
 		},
 		{
@@ -92,7 +92,7 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			path:   statusIngestersPath,
 			family: "status",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithStatusCompute(true).WithStatusLibrary(h).WithStatusStoreReady(true)
+				srv.WithStatusLibrary(h).WithStatusStoreReady(true)
 			},
 		},
 		{
@@ -102,7 +102,6 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			family: "recovery",
 			mount: func(srv *Server, h http.Handler) {
 				srv.WithAdminMutationAuthContext(func(ctx context.Context) context.Context { return ctx }).
-					WithAdminMutationCompute(AdminMutationReplay, true).
 					WithAdminMutationHandler(AdminMutationReplay, h)
 			},
 		},

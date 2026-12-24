@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestSupplyChainGateGetenvPassesOnlyTheTwoGates pins arbiter A1:
@@ -44,7 +45,7 @@ func TestSupplyChainGateGetenvPassesOnlyTheTwoGates(t *testing.T) {
 		if got := get("ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"); got != tc.winners {
 			t.Errorf("%s: winners gate = %q, want the forwarded value %q", tc.name, got, tc.winners)
 		}
-		for _, key := range []string{"ESHU_API_KEY", "ESHU_GOVERNANCE_MODE", "ESHU_API_SUPPLY_CHAIN_COMPUTE", "ESHU_ANYTHING_ELSE"} {
+		for _, key := range []string{"ESHU_API_KEY", "ESHU_GOVERNANCE_MODE", "ESHU_QUERY_PROFILE", "ESHU_ANYTHING_ELSE"} {
 			if got := get(key); got != "" {
 				t.Errorf("%s: %s = %q, want blank for every non-gate key", tc.name, key, got)
 			}
@@ -99,7 +100,7 @@ func TestApplySupplyChainComputeWinnersReadPosture(t *testing.T) {
 			t.Cleanup(func() { _ = db.Close() })
 			src := &countingSupplySource{reader: &supplyChainReader{DB: db}}
 			srv := api.NewServer("key")
-			vars := map[string]string{api.SupplyChainComputeEnvVar: "true"}
+			vars := map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"}
 			if winners.env != "" {
 				vars[supplyChainWinnersGateEnv] = winners.env
 			}

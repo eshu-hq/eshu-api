@@ -46,7 +46,7 @@ import (
 // classes still relay explicitly through relationshipReadGate,
 // exactly as on the terminated path.
 
-// CodeRelationshipsComputeEnvVar lives with the other 23 code dark-lane
+// code-relationships compute lives with the other 23 code dark-lane
 // flag literals in api/code_stores_compute.go (epic #69 canonical
 // list); this lane references that literal and owns only its
 // setters, handler builder, and terminals below.
@@ -70,20 +70,6 @@ const codeRelationshipsBudgetMessage = "eshu-api: the code relationships compute
 // body for the unconfigured lane: flag ON with no handler mounted
 // answers it and never forwards.
 const codeRelationshipsUnconfiguredMessage = "eshu-api: code relationships compute is not configured"
-
-// CodeRelationshipsComputeEnabled reports whether the relationships
-// compute flag is on for this process. Default off.
-func CodeRelationshipsComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeRelationshipsComputeEnvVar)
-}
-
-// WithCodeRelationshipsCompute switches the relationships compute
-// flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeRelationshipsCompute(on bool) *Server {
-	s.codeRelationshipsCompute = on
-	return s
-}
 
 // WithCodeRelationshipsHandler attaches h as the flag-ON local
 // handler (the coreserve mount BuildCodeRelationshipsHandler
@@ -113,19 +99,6 @@ func BuildCodeRelationshipsHandler(backend coreserve.GraphBackend, deps coreserv
 		return nil, err
 	}
 	return mux, nil
-}
-
-// serveCodeRelationshipsRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeRelationshipsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeRelationshipsCompute {
-		s.serveCodeRelationshipsLocal(w, r)
-		return
-	}
-	s.serveRelationshipTerminated(w, r)
 }
 
 // serveCodeRelationshipsLocal terminates one shared-key

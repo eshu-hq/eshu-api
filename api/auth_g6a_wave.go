@@ -4,8 +4,7 @@
 package api
 
 // Auth-G6a L1 (eshu-hq/eshu-api#594, G6/G7 ruling sections 1 and 9): the
-// six admin identity and sign-in-policy write routes switch on the SINGLE
-// G1-G7 compute flag (AuthComputeEnvVar) through the G6 seam
+// six admin identity and sign-in-policy write routes route through the G6 seam
 // (api/auth_g6_seam.go) at the two sites they register at:
 //
 //   - the admin-identity loop (api/router_auth.go): #357 POST

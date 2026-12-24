@@ -15,7 +15,7 @@ import (
 
 // The replay lane (eshu-hq/eshu-api#331): POST /api/v0/admin/replay served
 // locally by core's own handler through coreserve v0.3.0, dark by default
-// behind ESHU_API_ADMIN_MUTATION_REPLAY_COMPUTE. Design record:
+// behind the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/331-replay.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationReplay, wireReplay)

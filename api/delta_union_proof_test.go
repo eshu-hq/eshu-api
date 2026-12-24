@@ -133,7 +133,7 @@ func deltaUnionProductionStore(t *testing.T) apilibadmin.DeltaUnionStore {
 func TestDeltaUnionProofRead(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).
+	srv := NewServer(skeletonTestKey).
 		WithDeltaUnionStore(deltaUnionProductionStore(t), 2)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -163,7 +163,7 @@ func TestDeltaUnionProofRead(t *testing.T) {
 func TestDeltaUnionProofFlow(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).
+	srv := NewServer(skeletonTestKey).
 		WithDeltaUnionStore(deltaUnionProductionStore(t), 2)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

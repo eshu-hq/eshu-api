@@ -16,7 +16,7 @@ import (
 // The workflow_retire_unclaimed lane (eshu-hq/eshu-api#336): POST
 // /api/v0/admin/workflow-retire-unclaimed served locally by core's own
 // handler through coreserve v0.3.0, dark by default behind
-// ESHU_API_ADMIN_MUTATION_WORKFLOW_RETIRE_UNCLAIMED_COMPUTE. Design record:
+// the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/336-workflow-retire-unclaimed.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationWorkflowRetireUnclaimed, wireWorkflowRetireUnclaimed)

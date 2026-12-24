@@ -96,7 +96,7 @@ func loadDrainConfig(getenv func(string) string) (drainConfig, error) {
 	if err != nil {
 		return drainConfig{}, err
 	}
-	if api.AdminMutationLongWriteEnabled(getenv) {
+	if adminMutationLongWriteConfigured(getenv) {
 		if budget < minLongAdminMutationDrainBudget {
 			return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is below the %s floor required for long admin mutations (read %s + write %s + finalize %s)",
 				drainBudgetEnvVar, budget, minLongAdminMutationDrainBudget, serverReadTimeout, api.AdminMutationLongWriteDeadline, ledgerFinalizeBudget)

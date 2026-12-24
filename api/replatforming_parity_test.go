@@ -42,6 +42,7 @@ func (replatformingFakeConn) Prepare(string) (driver.Stmt, error) {
 }
 func (replatformingFakeConn) Close() error              { return nil }
 func (replatformingFakeConn) Begin() (driver.Tx, error) { return nil, errors.New("no transactions") }
+
 func (replatformingFakeConn) CheckNamedValue(*driver.NamedValue) error {
 	return nil
 }
@@ -158,7 +159,6 @@ func TestReplatformingDifferentialParity(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithReplatformingCompute(true).
 		WithReplatformingLibrary(library).
 		WithReplatformingDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -251,7 +251,6 @@ func TestReplatformingLocalTelemetryOutcomes(t *testing.T) {
 			tel := NewTelemetry(slog.New(slog.NewTextHandler(&logs, nil)))
 			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithReplatformingCompute(true).
 				WithReplatformingLibrary(lib).
 				WithReplatformingDBReady(dbReady)
 			if budget > 0 {

@@ -9,78 +9,29 @@ import (
 	"time"
 )
 
-const (
-	// CollectorExtractionReadinessComputeEnvVar enables the storeless local
-	// compute lane for GET /api/v0/collector-extraction-readiness (#206) and
-	// GET /api/v0/collector-extraction-readiness/{family} (#207). Default is off.
-	CollectorExtractionReadinessComputeEnvVar = "ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE"
-)
-
-// CollectorExtractionReadinessComputeEnabled reports whether
-// ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE is enabled ("1" or "true",
-// trimmed, case-insensitive). Default is off.
-func CollectorExtractionReadinessComputeEnabled(getenv func(string) string) bool {
-	return g2ComputeFlagEnabled(getenv, CollectorExtractionReadinessComputeEnvVar)
-}
-
 type collectorExtractionReadinessComputeHost struct {
-	enabled bool
 	library http.Handler
 }
 
-// WithCollectorExtractionReadinessCompute toggles the storeless local compute
-// lane for GET /api/v0/collector-extraction-readiness (#206) and
-// GET /api/v0/collector-extraction-readiness/{family} (#207).
-func (s *Server) WithCollectorExtractionReadinessCompute(on bool) *Server {
-	s.collectorExtractionReadiness.enabled = on
-	return s
-}
-
 // WithCollectorExtractionReadinessLibrary supplies the storeless compute
-// handler for the collector-extraction-readiness routes when the feature flag
-// is enabled.
+// handler for the collector-extraction-readiness routes.
 func (s *Server) WithCollectorExtractionReadinessLibrary(h http.Handler) *Server {
 	s.collectorExtractionReadiness.library = h
 	return s
 }
 
-// collectorExtractionReadinessWaveTerminal returns the routed handler for the
-// storeless collector-extraction-readiness legs (#206, #207) while keeping
-// flag-off paths byte-identical to g2TerminatedHandler, and returns nil for
-// every other G2 row.
+// collectorExtractionReadinessWaveTerminal returns the local handler for the
+// storeless collector-extraction-readiness legs (#206, #207), and returns nil
+// for every other G2 row.
 func (s *Server) collectorExtractionReadinessWaveTerminal(entry g2Route) http.HandlerFunc {
 	switch entry.Path {
 	case g2CollectorExtractionReadinessPath:
-		return s.serveCollectorExtractionReadinessListRouted
+		return s.serveCollectorExtractionReadinessListLocal
 	case g2CollectorExtractionReadinessFamPath:
-		return s.serveCollectorExtractionReadinessFamilyRouted
+		return s.serveCollectorExtractionReadinessFamilyLocal
 	default:
 		return nil
 	}
-}
-
-// serveCollectorExtractionReadinessListRouted is the flag switch behind
-// g2ReadGate for #206: OFF runs serveG2TerminatedAs byte-for-byte; ON runs the
-// storeless local lane. Kept textually separate from the local handler so the
-// zero-core census certifies the local closure core-free.
-func (s *Server) serveCollectorExtractionReadinessListRouted(w http.ResponseWriter, r *http.Request) {
-	if s.collectorExtractionReadiness.enabled {
-		s.serveCollectorExtractionReadinessListLocal(w, r)
-		return
-	}
-	s.serveG2TerminatedAs(w, r, true)
-}
-
-// serveCollectorExtractionReadinessFamilyRouted is the flag switch behind
-// g2ReadGate for #207: OFF runs serveG2TerminatedAs byte-for-byte; ON runs the
-// storeless local lane. Kept textually separate from the local handler so the
-// zero-core census certifies the local closure core-free.
-func (s *Server) serveCollectorExtractionReadinessFamilyRouted(w http.ResponseWriter, r *http.Request) {
-	if s.collectorExtractionReadiness.enabled {
-		s.serveCollectorExtractionReadinessFamilyLocal(w, r)
-		return
-	}
-	s.serveG2TerminatedAs(w, r, true)
 }
 
 func (s *Server) serveCollectorExtractionReadinessListLocal(w http.ResponseWriter, r *http.Request) {

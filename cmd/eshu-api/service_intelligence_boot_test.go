@@ -27,45 +27,46 @@ import (
 
 func serviceIntelEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[api.ServiceIntelligenceReportComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
+	if _, ok := vars[servicesread.DSNEnv]; !ok {
+		vars[servicesread.DSNEnv] = servicesReaderDSN
+	}
+	if _, ok := vars[supplyread.DSNEnv]; !ok {
+		vars[supplyread.DSNEnv] = supplyReaderDSN
+	}
 	return vars
 }
 
-func TestApplyServiceIntelligenceReportComputeOffAndConfigRefusals(t *testing.T) {
+func TestApplyServiceIntelligenceReportComputeAbsentStoresAndConfigRefusals(t *testing.T) {
 	t.Parallel()
 
-	t.Run("flag OFF reads only dedicated flag and opens nothing", func(t *testing.T) {
+	t.Run("absent stores reads only presence keys and opens nothing", func(t *testing.T) {
 		t.Parallel()
 
-		for _, val := range []string{"", "false", "0", "yes"} {
-			var mu sync.Mutex
-			var seen []string
-			getenv := func(k string) string {
-				mu.Lock()
-				seen = append(seen, k)
-				mu.Unlock()
-				if k == api.ServiceIntelligenceReportComputeEnvVar {
-					return val
-				}
-				return "true" // must not affect #280
-			}
-			b := &boot{api: api.NewServer("key")}
-			graph := newGraphReadRuntime(b, getenv)
-			graph.openSource = func(graphread.Config) (*graphread.Source, error) {
-				t.Fatalf("flag OFF opened graph")
-				return nil, nil
-			}
-			svcSrc := &countingServicesSource{}
-			scSrc := &countingSupplySource{}
-			if err := applyServiceIntelligenceReportComputeWith(b, b.api, getenv, "key", graph, svcSrc.source, scSrc.source, nil); err != nil {
-				t.Fatalf("flag=%q: err = %v, want nil", val, err)
-			}
-			if svcSrc.calls != 0 || scSrc.calls.Load() != 0 {
-				t.Fatalf("flag=%q opened stores: svc=%d sc=%d", val, svcSrc.calls, scSrc.calls.Load())
-			}
-			if len(seen) != 1 || seen[0] != api.ServiceIntelligenceReportComputeEnvVar {
-				t.Fatalf("flag=%q read env keys %v, want only [%s]", val, seen, api.ServiceIntelligenceReportComputeEnvVar)
+		var mu sync.Mutex
+		var seen []string
+		getenv := func(k string) string {
+			mu.Lock()
+			seen = append(seen, k)
+			mu.Unlock()
+			return ""
+		}
+		b := &boot{api: api.NewServer("key")}
+		graph := newGraphReadRuntime(b, getenv)
+		graph.openSource = func(graphread.Config) (*graphread.Source, error) {
+			t.Fatalf("absent stores opened graph")
+			return nil, nil
+		}
+		svcSrc := &countingServicesSource{}
+		scSrc := &countingSupplySource{}
+		if err := applyServiceIntelligenceReportComputeWith(b, b.api, getenv, "key", graph, svcSrc.source, scSrc.source, nil); err != nil {
+			t.Fatalf("absent stores: err = %v, want nil", err)
+		}
+		if svcSrc.calls != 0 || scSrc.calls.Load() != 0 {
+			t.Fatalf("absent stores opened stores: svc=%d sc=%d", svcSrc.calls, scSrc.calls.Load())
+		}
+		for _, k := range seen {
+			if k != graphread.EnvURI && k != servicesread.DSNEnv && k != supplyread.DSNEnv {
+				t.Fatalf("absent stores read unexpected env key %q (seen=%v)", k, seen)
 			}
 		}
 	})
@@ -172,7 +173,10 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 				scSrc:   nil,
 			},
 		} {
-			vars := map[string]string{api.ServiceIntelligenceReportComputeEnvVar: "true"}
+			vars := map[string]string{
+				servicesread.DSNEnv: servicesReaderDSN,
+				supplyread.DSNEnv:   supplyReaderDSN,
+			}
 			if tc.withNeo {
 				vars = serviceIntelEnv(nil)
 			}
@@ -218,7 +222,7 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 		}
 	})
 
-	t.Run("services_read + supply_read > 124 refuses even with ESHU_API_SUPPLY_CHAIN_COMPUTE OFF", func(t *testing.T) {
+	t.Run("services_read + supply_read > 124 refuses at primary-line budget", func(t *testing.T) {
 		t.Parallel()
 
 		bootFor := func(t *testing.T, svcMax, scMax int, extraWave5 []primaryLineTerm) error {
@@ -229,11 +233,10 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 			vars := map[string]string{
-				api.ServiceIntelligenceReportComputeEnvVar: "true",
-				servicesread.DSNEnv:                        servicesReaderDSN,
-				servicesread.MaxConnsEnv:                   strconv.Itoa(svcMax),
-				supplyread.DSNEnv:                          supplyReaderDSN,
-				supplyread.MaxConnsEnv:                     strconv.Itoa(scMax),
+				servicesread.DSNEnv:      servicesReaderDSN,
+				servicesread.MaxConnsEnv: strconv.Itoa(svcMax),
+				supplyread.DSNEnv:        supplyReaderDSN,
+				supplyread.MaxConnsEnv:   strconv.Itoa(scMax),
 			}
 			svcRT := newServicesReaderRuntime(b, srv, bootEnv(vars), log)
 			svcRT.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
@@ -356,9 +359,9 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 		}
 	})
 
-	// Verify applyWave5Lanes routes #280 flag via os.Getenv.
-	t.Run("applyWave5Lanes rejects invalid profile when #280 flag ON", func(t *testing.T) {
-		t.Setenv(api.ServiceIntelligenceReportComputeEnvVar, "true")
+	// Verify applyWave5Lanes rejects invalid profile when #280 stores are configured.
+	t.Run("applyWave5Lanes rejects invalid profile when #280 stores configured", func(t *testing.T) {
+		t.Setenv(servicesread.DSNEnv, servicesReaderDSN)
 		t.Setenv(g2PureQueryProfileEnv, "staging")
 		s := newServer("key", slog.New(slog.DiscardHandler))
 		apiSrv := api.NewServer("key")

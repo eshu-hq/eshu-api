@@ -69,18 +69,14 @@ const codeVisualizeBootMutationBody = `{"cypher_query":"CREATE (n:Node) RETURN n
 func TestApplyCodeVisualizeComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeVisualizeComputeEnvVar:     "",
-		api.CodeCypherComputeEnvVar:        "true",
-		api.CodeFlowTaintPathComputeEnvVar: "true",
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &codeVisualizeCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeVisualizeCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeVisualizeComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -104,7 +100,7 @@ func TestApplyCodeVisualizeComputeOnWiresHandler(t *testing.T) {
 		stores:  &codeStores{graph: openLazyCodeGraphForBoot(t)},
 	}
 	srv := api.NewServer("key")
-	if err := applyCodeVisualizeCompute(srv, bootEnv(map[string]string{api.CodeVisualizeComputeEnvVar: "true"}), src.source, nil); err != nil {
+	if err := applyCodeVisualizeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
 	if src.calls.Load() == 0 {
@@ -139,7 +135,7 @@ func TestApplyCodeVisualizeComputeWithMissingPiecesDegradesToLocal503(t *testing
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeVisualizeCompute(srv, bootEnv(map[string]string{api.CodeVisualizeComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeVisualizeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -166,8 +162,8 @@ func TestApplyCodeVisualizeComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid shared stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeVisualizeCompute(srv, bootEnv(map[string]string{api.CodeVisualizeComputeEnvVar: "1"}), (&codeVisualizeCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeVisualizeComputeEnvVar) {
+	err := applyCodeVisualizeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&codeVisualizeCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }

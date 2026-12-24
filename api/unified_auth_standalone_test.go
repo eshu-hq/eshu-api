@@ -118,6 +118,35 @@ func (standaloneAuthProviderStore) GetSignInPolicy(context.Context, string) (cor
 	return coreserve.SignInPolicy{}, nil
 }
 
+func TestUnifiedAuthEnabled(t *testing.T) {
+	t.Parallel()
+	if UnifiedAuthEnabled(nil) {
+		t.Fatal("nil getenv must return false")
+	}
+	for _, tc := range []struct {
+		val  string
+		want bool
+	}{
+		{"", false},
+		{"0", false},
+		{"false", false},
+		{"yes", false},
+		{"1", true},
+		{"true", true},
+		{" TRUE ", true},
+	} {
+		got := UnifiedAuthEnabled(func(k string) string {
+			if k == UnifiedAuthEnvVar {
+				return tc.val
+			}
+			return ""
+		})
+		if got != tc.want {
+			t.Errorf("UnifiedAuthEnabled(%q) = %v, want %v", tc.val, got, tc.want)
+		}
+	}
+}
+
 func (standaloneAuthProviderStore) GetPublicRequireSSO(context.Context, string) (bool, error) {
 	return false, nil
 }
@@ -205,7 +234,6 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithTelemetry(nil).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(deps).
-		WithAuthCompute(true).
 		WithAuthProviderStore(authProviders).
 		WithAuthG2Library(wrappedLibrary).
 		WithAuthG3Library(wrappedLibrary).
@@ -213,42 +241,25 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithAuthG6aLibrary(wrappedLibrary).
 		WithAuthG6bLibrary(wrappedLibrary).
 		WithDeadLetterStore(store).
-		WithWorkItemStore(store).
-		WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 100).
-		WithCollectorFailuresCompute(true).WithCollectorFailureStore(store).
-		WithCollectorAcksCompute(true).WithCollectorAckStore(store).
-		WithAdminMutationCompute(AdminMutationRecoverGenerations, true).
-		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).
-		WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).
-		WithStatusCompute(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
-		WithRepositoriesCompute(true).WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).
-		WithImpactCompute(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).
-		WithDependenciesCompute(true).WithDependenciesLibrary(wrappedLibrary).WithDependenciesGraphReady(true).
-		WithComponentExtensionsCompute(true).WithComponentExtensionsLibrary(wrappedLibrary).
-		WithSurfaceInventoryCompute(true).WithSurfaceInventoryLibrary(wrappedLibrary).
-		WithFreshnessCompute(true).WithFreshnessComputeLibrary(wrappedLibrary).WithFreshnessDBReady(true).
-		WithEntitiesCompute(true).WithEntitiesLibrary(wrappedLibrary).WithEntitiesGraphReady(true).WithEntitiesDBReady(true).
-		WithCompareCompute(true).WithCompareLibrary(wrappedLibrary).WithCompareGraphReady(true).WithCompareDBReady(true).
-		WithWaveCompute(WaveLaneCloudRuntimeDrift, true).WithWaveComputeHandler(WaveLaneCloudRuntimeDrift, wrappedLibrary).WithWaveComputeReady(WaveLaneCloudRuntimeDrift, true).
-		WithWaveCompute(WaveLaneInvestigationsSupplyChainImpact, true).WithWaveComputeHandler(WaveLaneInvestigationsSupplyChainImpact, wrappedLibrary).WithWaveComputeReady(WaveLaneInvestigationsSupplyChainImpact, true).
-		WithWaveCompute(WaveLaneRelationshipsCatalog, true).WithWaveComputeHandler(WaveLaneRelationshipsCatalog, wrappedLibrary).WithWaveComputeReady(WaveLaneRelationshipsCatalog, true).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
-		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).
-		WithAskCompute(true).WithAskHandler(echoMux).
-		WithServiceReportCompute(true).WithServiceReportLibrary(echoMux).
-		WithContentComputeFlags(func(string) string { return "1" }).WithContentLibrary(wrappedLibrary).
-		WithCodeBundlesCompute(true).WithCodeBundlesHandler(echoMux).
-		WithCodeCypherCompute(true).WithCodeCypherHandler(echoMux).
-		WithCodeCallChainCompute(true).WithCodeCallChainHandler(echoMux).
-		WithDeadCodeCompute(true).WithDeadCodeHandler(echoMux).
-		WithCodeSecretsCompute(true).WithCodeSecretsHandler(echoMux).
-		WithCodeLanguageQueryCompute(true).WithCodeLanguageQueryHandler(echoMux).
-		WithCodeSearchCompute(true).WithCodeSearchHandler(echoMux).
-		WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(echoMux).
-		WithCodeTopicsInvestigateCompute(true).WithCodeTopicsInvestigateHandler(echoMux).
-		WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(echoMux)
+		WithWorkItemStore(store).WithDeltaUnionStore(store, 100).WithCollectorFailureStore(store).WithCollectorAckStore(store).
+		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
+		WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
+		WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).WithDependenciesLibrary(wrappedLibrary).WithDependenciesGraphReady(true).WithComponentExtensionsLibrary(wrappedLibrary).WithSurfaceInventoryLibrary(wrappedLibrary).WithFreshnessComputeLibrary(wrappedLibrary).WithFreshnessDBReady(true).WithEntitiesLibrary(wrappedLibrary).WithEntitiesGraphReady(true).WithEntitiesDBReady(true).WithCompareLibrary(wrappedLibrary).WithCompareGraphReady(true).WithCompareDBReady(true).
+		WithWaveComputeHandler(WaveLaneCloudRuntimeDrift, wrappedLibrary).WithWaveComputeReady(WaveLaneCloudRuntimeDrift, true).
+		WithWaveComputeHandler(WaveLaneInvestigationsSupplyChainImpact, wrappedLibrary).WithWaveComputeReady(WaveLaneInvestigationsSupplyChainImpact, true).
+		WithWaveComputeHandler(WaveLaneRelationshipsCatalog, wrappedLibrary).WithWaveComputeReady(WaveLaneRelationshipsCatalog, true).
+		WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).WithCapabilitiesLibrary(wrappedLibrary).WithAskHandler(echoMux).WithServiceReportLibrary(echoMux).
+		WithContentLibrary(wrappedLibrary).
+		WithCodeBundlesHandler(echoMux).
+		WithCodeCypherHandler(echoMux).
+		WithCodeCallChainHandler(echoMux).
+		WithDeadCodeHandler(echoMux).
+		WithCodeSecretsHandler(echoMux).
+		WithCodeLanguageQueryHandler(echoMux).
+		WithCodeSearchHandler(echoMux).
+		WithCodeDivergenceFindingsHandler(echoMux).
+		WithCodeTopicsInvestigateHandler(echoMux).
+		WithCodeFlowCfgSummaryHandler(echoMux)
 
 	h := srv.Handler(DefaultV0Sunset)
 

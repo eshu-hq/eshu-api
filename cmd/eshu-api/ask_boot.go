@@ -19,8 +19,8 @@ import (
 // Ask boot (epic #69, issue #338, census docs/decisions/ask-census.md).
 // POST /api/v0/ask is an orchestrated read-only agent endpoint with zero
 // direct PostgreSQL handles, zero direct Neo4j handles, and zero
-// poolbudget terms. When ESHU_API_ASK_COMPUTE is ON, boot builds core's
-// Ask handler via coreserve.BuildAsk with:
+// poolbudget terms. Boot builds core's Ask handler via
+// coreserve.BuildAsk with:
 //   - a deferred InProcessHandler resolved to Server.Handler once built,
 //   - an allowlisted + collision-guarded askGateGetenv exposing only the
 //     5 static Ask keys plus at most 1 safe credential Handle env var.
@@ -126,22 +126,17 @@ func (d *deferredHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // askBootBuild holds the single coreserve.BuildAsk construction shared
 // between the status answer-narration lane (#282, CoreServeDeps.NarrationPosture)
 // and the Ask compute lane (#338, POST /api/v0/ask). Built once before
-// status_boot whenever either ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE
-// is ON; nil when both flags are OFF.
+// status_boot.
 type askBootBuild struct {
 	result   coreserve.AskResult
 	deferred *deferredHandler
 	built    bool
 }
 
-// buildAskOnceWith constructs coreserve.BuildAsk at most once at boot
-// when either ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is
-// enabled. When both flags are OFF, it skips BuildAsk completely and
-// returns nil.
+// buildAskOnceWith constructs coreserve.BuildAsk once at boot so the
+// status answer-narration lane (#282) and the Ask lane (#338) share one
+// construction.
 func buildAskOnceWith(getenv func(string) string, apiKey string, log *slog.Logger, builder func(coreserve.AskDeps) coreserve.AskResult) *askBootBuild {
-	if !api.StatusComputeEnabled(getenv) && !api.AskComputeEnabled(getenv) {
-		return nil
-	}
 	return buildAskDirect(getenv, apiKey, log, builder)
 }
 
@@ -167,39 +162,26 @@ func buildAskDirect(getenv func(string) string, apiKey string, log *slog.Logger,
 	}
 }
 
-// applyAskCompute reads ESHU_API_ASK_COMPUTE once at boot and wires the
-// local Ask lane when ON:
-//   - OFF (default): reads ONLY ESHU_API_ASK_COMPUTE, builds nothing,
-//     returns nil, and leaves POST /api/v0/ask on serveLeafBTerminated.
-//   - ON: builds core's Ask handler via coreserve.BuildAsk using
-//     askGateGetenv and a deferredHandler, attaches res.Handler even
-//     when ESHU_ASK_ENABLED is unset/false (default-off 503 parity),
-//     and returns the deferredHandler for the caller to bind to
-//     Server.Handler once built.
+// applyAskCompute wires the local Ask lane unconditionally at boot:
+// builds core's Ask handler via coreserve.BuildAsk using askGateGetenv
+// and a deferredHandler, attaches res.Handler even when
+// ESHU_ASK_ENABLED is unset/false (default-off 503 parity), and returns
+// the deferredHandler for the caller to bind to Server.Handler once
+// built.
 func applyAskCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) *deferredHandler {
 	return applyAskComputeBuilt(srv, getenv, apiKey, nil, nil, log)
 }
 
 // applyAskComputeBuilt wires the local Ask lane from a prebuilt
-// askBootBuild (constructed once before status_boot when either
-// ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is ON).
-//   - When ESHU_API_ASK_COMPUTE is OFF: leaves POST /api/v0/ask relaying
-//     to core (srv.WithAskCompute(false)) and returns nil even when built
-//     is non-nil (for example STATUS=1, ASK=0).
-//   - When ESHU_API_ASK_COMPUTE is ON: mounts built.result.Handler
-//     without rebuilding, or builds once via buildAskDirect using builder
-//     (defaulting to coreserve.BuildAsk only when builder is nil) if built
-//     is nil.
+// askBootBuild (constructed once before status_boot): mounts
+// built.result.Handler without rebuilding, or builds once via
+// buildAskDirect using builder (defaulting to coreserve.BuildAsk only
+// when builder is nil) if built is nil.
 func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) *deferredHandler {
 	return applyAskComputeBuiltUnified(srv, getenv, apiKey, built, builder, nil, log)
 }
 
 func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, unified *unifiedAuthBoot, log *slog.Logger) *deferredHandler {
-	on := api.AskComputeEnabled(getenv)
-	srv.WithAskCompute(on)
-	if !on {
-		return nil
-	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -208,7 +190,7 @@ func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, ap
 	}
 	srv.WithAskHandler(built.result.Handler)
 	log.Info("ask compute lane wired",
-		"flag", api.AskComputeEnvVar,
+		"lane", "ask",
 		"adapter_ready", built.result.AdapterReady(),
 		"socket_write_timeout_ms", api.AskSocketWriteTimeout.Milliseconds())
 	return built.deferred
@@ -240,7 +222,7 @@ func askGateGetenv(getenv func(string) string, log *slog.Logger) func(string) st
 		handle, rejHandle, rej := resolveAllowedAskCredentialHandle(raw)
 		if rej && log != nil {
 			log.Warn("ask: credential_source.handle rejected by collision guard",
-				"flag", api.AskComputeEnvVar)
+				"lane", "ask")
 		}
 		allowedHandle = handle
 		rejectedHandle = rejHandle

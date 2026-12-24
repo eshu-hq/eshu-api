@@ -75,20 +75,6 @@ const codeDivergenceFindingsBudgetMessage = "eshu-api: the code-divergence findi
 // expiry 503 carries.
 const codeDivergenceFindingsBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
 
-// CodeDivergenceFindingsComputeEnabled reports whether the
-// findings compute flag is on for this process. Default off.
-func CodeDivergenceFindingsComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeDivergenceFindingsComputeEnvVar)
-}
-
-// WithCodeDivergenceFindingsCompute switches the findings compute
-// flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeDivergenceFindingsCompute(on bool) *Server {
-	s.codeDivergenceFindingsCompute = on
-	return s
-}
-
 // WithCodeDivergenceFindingsHandler attaches h as the flag-ON
 // local findings handler (the coreserve mount the boot builds over
 // the graph and content pools) and returns the server for
@@ -136,20 +122,6 @@ func NewCodeDivergenceFindingsHandler(db *sql.DB, graphBackend coreserve.GraphBa
 // lane tests exercise the same mount through the short name.
 func newCodeDivergenceFindingsHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
 	return NewCodeDivergenceFindingsHandler(db, graphBackend, neo4j)
-}
-
-// serveCodeDivergenceFindingsRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. Each of
-// findings, investigate, and report takes its own flag switch
-// behind the untouched gate. The two branches stay textually
-// separate so the census can certify the ON lane core-free while
-// the OFF lane keeps its documented forward.
-func (s *Server) serveCodeDivergenceFindingsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeDivergenceFindingsCompute {
-		s.serveCodeDivergenceFindingsLocal(w, r)
-		return
-	}
-	s.serveCodeDivergenceTerminated(w, r)
 }
 
 // serveCodeDivergenceFindingsLocal terminates one shared-key

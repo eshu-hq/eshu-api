@@ -450,11 +450,10 @@ func TestSupplyChainImpactLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		env := supplyLiveEnv(db.roleDSN(reader, "auto"), nil)
-		env[api.SupplyChainComputeEnvVar] = ""
+		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
 		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
-			t.Fatal("flag off opened the reader pool")
+			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range impactTargetsLive() {
 			got := bootScannerIdentical(b.handler, "key", target, "")

@@ -276,7 +276,6 @@ func TestWorkloadsZeroCoreTripwireAndAuthMatrix(t *testing.T) {
 
 	// Budget expiry 503 with Retry-After: 1.
 	timeoutSrv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneWorkloadsContext, true).
 		WithWaveComputeRequestBudget(WaveLaneWorkloadsContext, 10*time.Millisecond).
 		WithWaveComputeHandler(WaveLaneWorkloadsContext, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			<-r.Context().Done()
@@ -311,8 +310,8 @@ func TestWorkloadsZeroCoreTripwireAndAuthMatrix(t *testing.T) {
 		t.Errorf("sibling = %d %s, want 503 unconfigured", sibRec.Code, sibRec.Body.String())
 	}
 
-	// Positive control: flag OFF fails closed locally 503.
-	srv.WithWaveCompute(WaveLaneWorkloadsContext, false).WithWaveCompute(WaveLaneWorkloadsStory, false)
+	// Positive control: unready fails closed locally 503.
+	srv.WithWaveComputeReady(WaveLaneWorkloadsContext, false).WithWaveComputeReady(WaveLaneWorkloadsStory, false)
 	for _, p := range paths {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, authedRequest(http.MethodGet, p))

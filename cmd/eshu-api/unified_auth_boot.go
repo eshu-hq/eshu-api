@@ -123,9 +123,6 @@ func applyUnifiedAuthBoot(b *boot, srv *api.Server, getenv func(string) string, 
 	if !unifiedOn {
 		return nil
 	}
-	if !api.AuthComputeEnabled(getenv) {
-		return fmt.Errorf("eshu-api: %s on requires %s=1", api.UnifiedAuthEnvVar, api.AuthComputeEnvVar)
-	}
 	unified := newUnifiedAuthBoot(lib, apiKey, log)
 	if unified == nil {
 		return fmt.Errorf("eshu-api: %s on: unified auth chain was not initialized", api.UnifiedAuthEnvVar)

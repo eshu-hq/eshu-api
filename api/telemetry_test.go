@@ -245,9 +245,7 @@ func TestTelemetry_RequestCountsPerFamily(t *testing.T) {
 		_, _ = io.WriteString(w, `{"ok":true}`)
 	})
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(okHandler).
-		WithSupplyChainSuppressionCompute(true).
 		WithSupplyChainSuppressionWriteReady(true).
 		WithSupplyChainSuppressionLibrary(okHandler)
 	tel := NewTelemetry(discardLogger())
@@ -273,7 +271,6 @@ func TestTelemetry_StatusClasses(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusTeapot)
 			_, _ = io.WriteString(w, `{"teapot":true}`)
@@ -341,7 +338,6 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey).
-			WithCapabilitiesCompute(true).
 			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusOK)
 				_, _ = io.WriteString(w, `{}`)
@@ -357,7 +353,6 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey).
-			WithCapabilitiesCompute(true).
 			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Retry-After", "30")
 				w.WriteHeader(http.StatusServiceUnavailable)
@@ -378,7 +373,6 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey).
-			WithCapabilitiesCompute(true).
 			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				_, _ = io.WriteString(w, `{}`)
@@ -425,7 +419,6 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey).
-			WithSupplyChainSuppressionCompute(true).
 			WithSupplyChainSuppressionWriteReady(true).
 			WithSupplyChainSuppressionLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusCreated)
@@ -471,14 +464,14 @@ func TestTelemetry_AuthorizerAllowDeny(t *testing.T) {
 	tel := NewTelemetry(discardLogger())
 	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
-	srv.Handler(DefaultV0Sunset).ServeHTTP(httptest.NewRecorder(), authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"))
+	srv.Handler(DefaultV0Sunset).ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/status/ingesters"))
 
 	snap := tel.snapshot()
-	if got := snap.authorizer["suppression"]["allow"]; got != 1 {
-		t.Errorf("authorizer[suppression][allow] = %d, want 1", got)
+	if got := snap.authorizer["status"]["allow"]; got != 1 {
+		t.Errorf("authorizer[status][allow] = %d, want 1", got)
 	}
-	if got := snap.authorizer["suppression"]["deny"]; got != 0 {
-		t.Errorf("authorizer[suppression][deny] = %d, want 0 on the allow path", got)
+	if got := snap.authorizer["status"]["deny"]; got != 0 {
+		t.Errorf("authorizer[status][deny] = %d, want 0 on the allow path", got)
 	}
 }
 

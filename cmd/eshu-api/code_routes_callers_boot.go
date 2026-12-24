@@ -28,32 +28,30 @@ import (
 // unconfigured (the dest local 503, never a forward), the same
 // nil-reader refusal api/codeRouteCallersHandler pins.
 func applyCodeRouteCallersCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeRouteCallersComputeEnabled(getenv)
-	srv.WithCodeRouteCallersCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "code-graph routes-callers compute ("+api.CodeRoutesCallersComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "code-graph routes-callers compute"); err != nil {
 		return err
 	}
 	handler, missing, err := codeRouteCallersStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-graph routes-callers compute (%s): %w", api.CodeRoutesCallersComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-graph routes-callers compute: %w", err)
 	}
 	if handler != nil {
 		srv.WithCodeRouteCallersHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code-graph routes-callers compute is on but the lane is unconfigured",
-			"flag", api.CodeRoutesCallersComputeEnvVar,
+		log.Error("code-graph routes-callers compute lane is unconfigured",
+			"lane", "code_routes_callers",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code-graph routes-callers compute lane wired",
-		"flag", api.CodeRoutesCallersComputeEnvVar,
+		"lane", "code_routes_callers",
 		"request_budget_ms", api.CodeRouteCallersRequestBudget.Milliseconds())
 	return nil
 }

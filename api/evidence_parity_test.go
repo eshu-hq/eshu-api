@@ -221,16 +221,12 @@ func evidenceCitationValidBody() string {
 
 func wireAllEvidenceLanes(srv *Server, pgMux, bundleMux http.Handler) *Server {
 	return srv.
-		WithWaveCompute(WaveLaneEvidenceAdmissionDecisions, true).
 		WithWaveComputeHandler(WaveLaneEvidenceAdmissionDecisions, pgMux).
 		WithWaveComputeReady(WaveLaneEvidenceAdmissionDecisions, true).
-		WithWaveCompute(WaveLaneEvidenceBundle, true).
 		WithWaveComputeHandler(WaveLaneEvidenceBundle, bundleMux).
 		WithWaveComputeReady(WaveLaneEvidenceBundle, true).
-		WithWaveCompute(WaveLaneEvidenceRelationships, true).
 		WithWaveComputeHandler(WaveLaneEvidenceRelationships, pgMux).
 		WithWaveComputeReady(WaveLaneEvidenceRelationships, true).
-		WithWaveCompute(WaveLaneEvidenceCitations, true).
 		WithWaveComputeHandler(WaveLaneEvidenceCitations, pgMux).
 		WithWaveComputeReady(WaveLaneEvidenceCitations, true)
 }

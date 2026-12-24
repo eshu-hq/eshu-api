@@ -38,8 +38,7 @@ func BenchmarkImpactL7LocalRead(b *testing.B) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(b, mux)
 			b.Cleanup(upstream.Close)
-			handler := NewServer(skeletonTestKey).
-				WithImpactCompute(true).WithImpactGraphReady(true).WithImpactDBReady(true).
+			handler := NewServer(skeletonTestKey).WithImpactGraphReady(true).WithImpactDBReady(true).
 				WithImpactLibrary(&countingLibrary{body: `{"local":true}`}).Handler(DefaultV0Sunset)
 			if rec := quartetBenchPost(b, handler, leg.path, leg.body); rec.Code != http.StatusOK || core.hits != 0 {
 				b.Fatalf("warmup local = %d with %d core hits, want the local 200", rec.Code, core.hits)

@@ -142,12 +142,12 @@ func TestAuthG5SeamEmptySetsAreByteIdentical(t *testing.T) {
 			}
 		}
 	}
-	for _, flag := range []bool{false, true} {
+	{
 		_ = newCountingCore(t)
 		libA, libB := &recordingLibrary{}, &recordingLibrary{}
-		withLib := NewServer(skeletonTestKey).WithAuthCompute(flag).
+		withLib := NewServer(skeletonTestKey).
 			WithAuthG5aLibrary(libA).WithAuthG5bLibrary(libB)
-		plain := NewServer(skeletonTestKey).WithAuthCompute(flag)
+		plain := NewServer(skeletonTestKey)
 		mux := plain.routes()
 		withLibHandler, plainHandler := withLib.Handler(""), plain.Handler("")
 		probed := 0
@@ -172,55 +172,45 @@ func TestAuthG5SeamEmptySetsAreByteIdentical(t *testing.T) {
 					want := g5Serve(plainHandler, method, probe, c.apply)
 					probed++
 					if got.Code != want.Code || got.Body.String() != want.Body.String() {
-						t.Errorf("flag %v %s %s [%s] = %d %q, want the pre-seam answer %d %q",
-							flag, method, probe, c.name, got.Code, got.Body.String(), want.Code, want.Body.String())
+						t.Errorf("%s %s [%s] = %d %q, want the pre-seam answer %d %q",
+							method, probe, c.name, got.Code, got.Body.String(), want.Code, want.Body.String())
 					}
 					if g, w := g2HeadersSansDate(got.Header()), g2HeadersSansDate(want.Header()); g != w {
-						t.Errorf("flag %v %s %s [%s] headers = %s, want the pre-seam %s", flag, method, probe, c.name, g, w)
+						t.Errorf("%s %s [%s] headers = %s, want the pre-seam %s", method, probe, c.name, g, w)
 					}
 				}
 			}
 		}
 		if probed == 0 {
-			t.Fatalf("flag %v: no route probed", flag)
+			t.Fatal("no route probed")
 		}
 		if served := append(libA.served(), libB.served()...); len(served) != 0 {
-			t.Fatalf("flag %v: a G5 library served %v, want none while the G5 sets are empty", flag, served)
+			t.Fatalf("a G5 library served %v, want none while the G5 sets are empty", served)
 		}
 	}
 }
 
-// TestAuthG5RoutedSwitch pins the switch every G5 route will ride, the
-// positive pair of the neutrality test: flag off serves legacy and never
-// the library; flag on serves the attached library through the write lane
-// and never legacy; flag on with no library answers the G1 local 503.
+// TestAuthG5RoutedSwitch pins the switch every G5 route rides: serves the
+// attached library through the write lane; with no library answers the G1
+// local 503.
 func TestAuthG5RoutedSwitch(t *testing.T) {
 	core := newCountingCore(t)
-	legacy := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
 	serve := func(srv *Server, library *http.Handler) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		srv.serveAuthG5Routed(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/local/login", nil), legacy, library)
+		srv.serveAuthG5Routed(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/local/login", nil), library)
 		return rec
 	}
 
 	lib := &recordingLibrary{}
-	off := NewServer(skeletonTestKey).WithAuthG5aLibrary(lib)
-	if rec := serve(off, &off.authG5aLibrary); rec.Code != http.StatusTeapot {
-		t.Errorf("flag off = %d, want the legacy %d", rec.Code, http.StatusTeapot)
-	}
-	if served := lib.served(); len(served) != 0 {
-		t.Errorf("flag off: library served %v, want none", served)
-	}
-
-	on := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG5bLibrary(lib)
+	on := NewServer(skeletonTestKey).WithAuthG5bLibrary(lib)
 	if rec := serve(on, &on.authG5bLibrary); rec.Code != http.StatusAccepted || rec.Body.String() != g2LibraryBody {
-		t.Errorf("flag on with library = %d %q, want the library %d %q", rec.Code, rec.Body.String(), http.StatusAccepted, g2LibraryBody)
+		t.Errorf("with library = %d %q, want the library %d %q", rec.Code, rec.Body.String(), http.StatusAccepted, g2LibraryBody)
 	}
 	if served := lib.served(); len(served) != 1 {
-		t.Errorf("flag on: library served %v, want one call", served)
+		t.Errorf("library served %v, want one call", served)
 	}
 
-	unset := NewServer(skeletonTestKey).WithAuthCompute(true)
+	unset := NewServer(skeletonTestKey)
 	for name, field := range map[string]*http.Handler{"G5a": &unset.authG5aLibrary, "G5b": &unset.authG5bLibrary} {
 		rec := serve(unset, field)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "auth compute store is not configured") {
@@ -275,7 +265,7 @@ func TestAuthG5SeamIsAtEveryRegistrationSite(t *testing.T) {
 
 	core := newCountingCore(t)
 	libA, libB := &laneLibrary{}, &laneLibrary{}
-	h := NewServer(skeletonTestKey).WithAuthCompute(true).
+	h := NewServer(skeletonTestKey).
 		WithAuthG5aLibrary(libA).WithAuthG5bLibrary(libB).Handler("")
 	noCred := func(*http.Request) {}
 

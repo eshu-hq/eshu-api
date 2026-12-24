@@ -65,19 +65,16 @@ func TestBootFailureClosesOpenedPool(t *testing.T) {
 		// The auth reader pool fails to open (nothing listens on port 1).
 		"auth store open fails": func(t *testing.T) {
 			t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-			t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 		},
 		// The auth compute lane refuses a bogus bootstrap mode.
 		"auth compute refuses": func(t *testing.T) {
 			t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-			t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
 			t.Setenv(api.BootstrapModeEnvVar, "bogus")
 		},
 	}
 	for name, setup := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-			t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 			setup(t)
 			pool := &closeCountPool{}
 			srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -100,7 +97,6 @@ func TestBootFailureClosesOpenedPool(t *testing.T) {
 func TestBootNoPoolsMountedHandsBackServer(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want a boot", err)

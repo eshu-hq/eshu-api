@@ -26,33 +26,28 @@ func bootServeAcks(srv *api.Server) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestApplyCollectorAcksComputeOffReadsOnlyTheFlag pins the dark
-// default: with the flag off only the flag is read, the reader source is
-// never called, and the call forwards to core.
-func TestApplyCollectorAcksComputeOffReadsOnlyTheFlag(t *testing.T) {
+// TestApplyCollectorAcksComputeAbsentDSNSkipsSource pins DERIVED-1:
+// when the reader DSN is absent (even with stray MAX_CONNS), the reader
+// source is never called and calls answer the apilib not-configured 503.
+func TestApplyCollectorAcksComputeAbsentDSNSkipsSource(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CollectorAcksQueryComputeEnvVar: "", failureread.DSNEnv: readerDSN}}
+	env := &recordingEnv{vars: map[string]string{failureread.DSNEnv: "", failureread.MaxConnsEnv: "4"}}
 	src := &countingSource{}
 	srv := api.NewServer("key")
 	if err := applyCollectorAcksCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF = %v", err)
-	}
-	for _, key := range env.read {
-		if key != api.CollectorAcksQueryComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
-		}
+		t.Fatalf("absent DSN = %v", err)
 	}
 	rec := bootServeAcks(srv)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "collector terminal failure acknowledgement is not configured") || src.calls.Load() != 0 {
+		t.Errorf("absent DSN = %d %q (source calls %d), want local not-configured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
 // TestApplyCollectorAcksComputeWithMissingReaderStaysUnconfigured pins the
-// half-configured lane: ON with a missing piece (or no source, or a source
-// that returns nothing) boots, logs one error naming the pieces, and
-// answers the apilib not-configured 503 without forwarding.
+// half-configured lane: with DSN present and a missing piece (or no source,
+// or a source that returns nothing) boot succeeds, logs one error naming the
+// pieces, and answers the apilib not-configured 503.
 func TestApplyCollectorAcksComputeWithMissingReaderStaysUnconfigured(t *testing.T) {
 	t.Parallel()
 
@@ -68,8 +63,8 @@ func TestApplyCollectorAcksComputeWithMissingReaderStaysUnconfigured(t *testing.
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCollectorAcksCompute(srv, bootEnv(map[string]string{api.CollectorAcksQueryComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-				t.Fatalf("ON = %v, want a boot", err)
+			if err := applyCollectorAcksCompute(srv, bootEnv(map[string]string{failureread.DSNEnv: readerDSN}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+				t.Fatalf("apply = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
 				t.Errorf("logs = %s, want one error naming %q", logs.String(), tc.want)
@@ -89,20 +84,20 @@ func TestApplyCollectorAcksComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid reader configuration")
 	srv := api.NewServer("key")
-	err := applyCollectorAcksCompute(srv, bootEnv(map[string]string{api.CollectorAcksQueryComputeEnvVar: "1"}), (&countingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CollectorAcksQueryComputeEnvVar) {
-		t.Fatalf("err = %v, want the source error naming the flag", err)
+	err := applyCollectorAcksCompute(srv, bootEnv(map[string]string{failureread.DSNEnv: readerDSN}), (&countingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "collector-acks compute") {
+		t.Fatalf("err = %v, want the wrapped source error", err)
 	}
 }
 
-// TestApplyCollectorAcksComputeWiresStore pins the wired lane: ON with the
-// reader answers locally through core's reader and never forwards.
+// TestApplyCollectorAcksComputeWiresStore pins the wired lane: with the
+// reader wired, answers locally through core's reader.
 func TestApplyCollectorAcksComputeWiresStore(t *testing.T) {
 	t.Parallel()
 
 	store, db := emptyReaderStore(t)
 	srv := api.NewServer("key")
-	if err := applyCollectorAcksCompute(srv, bootEnv(map[string]string{api.CollectorAcksQueryComputeEnvVar: "1"}), (&countingSource{store: store}).source, nil); err != nil {
+	if err := applyCollectorAcksCompute(srv, bootEnv(map[string]string{failureread.DSNEnv: readerDSN}), (&countingSource{store: store}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeAcks(srv)
@@ -112,10 +107,8 @@ func TestApplyCollectorAcksComputeWiresStore(t *testing.T) {
 }
 
 // TestHandlerCollectorAcksOnWithoutReaderBoots pins the handler wiring:
-// flag ON with no admin reader mounted still boots, and the lane answers
-// the not-configured 503 instead of forwarding.
+// with no reader mounted boot succeeds and the lane answers 503.
 func TestHandlerCollectorAcksOnWithoutReaderBoots(t *testing.T) {
-	t.Setenv(api.CollectorAcksQueryComputeEnvVar, "true")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv(failureread.DSNEnv, "")
 	t.Setenv(failureread.MaxConnsEnv, "")

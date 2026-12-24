@@ -126,27 +126,18 @@ func TestV0912ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 
 	// DB intentionally unready (WithImpactDBReady(false)) to prove needsDB=false.
 	armedGraphOnly := NewServer(skeletonTestKey).
-		WithImpactCompute(true).
 		WithImpactLibrary(countedLib).
 		WithImpactGraphReady(true).
 		WithImpactDBReady(false).
 		Handler(DefaultV0Sunset)
 
-	off := NewServer(skeletonTestKey).
-		WithImpactCompute(false).
-		WithImpactLibrary(countedLib).
-		WithImpactGraphReady(true).
-		Handler(DefaultV0Sunset)
-
 	unreadyGraph := NewServer(skeletonTestKey).
-		WithImpactCompute(true).
 		WithImpactLibrary(countedLib).
 		WithImpactGraphReady(false).
 		WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 
 	unwiredLib := NewServer(skeletonTestKey).
-		WithImpactCompute(true).
 		WithImpactGraphReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -192,16 +183,7 @@ func TestV0912ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 			}
 		}
 
-		// Flag OFF -> local 503 on exact path and trailing-slash twin, zero library contact.
-		for _, target := range []string{rt.path, rt.path + "/"} {
-			rec := v0912DoReq(off, rt.method, target, rt.body, skeletonTestKey, "")
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("flag OFF %s %s = %d, want 503", rt.method, target, rec.Code)
-			}
-			assertBackendUnavailable(t, rec)
-		}
-
-		// Flag ON + graph unready or library nil -> local 503 before touching library.
+		// Graph unready or library nil -> local 503 before touching library.
 		for _, unready := range []struct {
 			label string
 			h     http.Handler
@@ -264,7 +246,6 @@ func TestV0912ReadRoutes_CoreserveParity(t *testing.T) {
 	graph := &v0912FakeGraph{}
 	coreMux, _ := v0912RealCoreMux(t, graph, nil)
 	armed := NewServer(skeletonTestKey).
-		WithImpactCompute(true).
 		WithImpactLibrary(coreMux).
 		WithImpactGraphReady(true).
 		Handler(DefaultV0Sunset)
@@ -384,7 +365,6 @@ func TestV0912ReadRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 	armed := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithImpactCompute(true).
 		WithImpactLibrary(coreMux).
 		WithImpactGraphReady(true).
 		Handler(DefaultV0Sunset)

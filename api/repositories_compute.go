@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -57,30 +55,19 @@ import (
 //
 // The catalog row shares the repositories family and library mux
 // (graph QueryRunner + probed repositories reader pool), but flips
-// behind its own independent ESHU_API_CATALOG_COMPUTE flag (issue
+// behind its own independent catalog compute lane flag (issue
 // #198, api/repositories_compute_catalog.go). Either flag may be on
 // without flipping the other's routes.
 
 // repositoriesLane holds the shared repositories and catalog compute
 // state on Server (embedded so api/server.go stays under its 500-line
-// cap). Zero value keeps both flags off (byte-identical core forwards).
+// cap).
 type repositoriesLane struct {
-	repositoriesCompute    bool
-	catalogCompute         bool
 	repositoriesLibrary    http.Handler
 	repositoriesGraphReady bool
 	repositoriesDBReady    bool
 	repositoriesBudget     time.Duration
 }
-
-// RepositoriesComputeEnvVar is the repositories compute flag. Read
-// once at boot by cmd/eshu-api; unset or any other value keeps
-// the family on its core forwards. "1" or "true" (trimmed,
-// case-insensitive) switches the flipped routes' shared-key
-// class to local computation. It is deliberately not any other
-// family's flag: rollback for the whole family is this one
-// boolean, with no data migration.
-const RepositoriesComputeEnvVar = "ESHU_API_REPOSITORIES_COMPUTE"
 
 // RepositoriesRequestBudget bounds one local repositories library
 // call end to end. It equals the relay dispatch timeout and stays
@@ -105,30 +92,7 @@ func (s *Server) repositoriesRequestBudget() time.Duration {
 	return RepositoriesRequestBudget
 }
 
-// RepositoriesComputeEnabled reports whether the repositories compute
-// flag is switched on for this process. Default off: today's
-// behavior.
-func RepositoriesComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(RepositoriesComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithRepositoriesCompute switches the repositories compute flag on
-// this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithRepositoriesCompute(on bool) *Server {
-	s.repositoriesCompute = on
-	return s
-}
-
-// WithRepositoriesLibrary attaches h as the flag-ON library handler
+// WithRepositoriesLibrary attaches h as the local library handler
 // for the flipped repositories routes and returns the server for
 // chaining. A nil h is the unconfigured lane: flag-ON calls answer
 // the local 503 and never forward. Tests attach fakes.
@@ -183,29 +147,29 @@ func (s *Server) WithRepositoriesDBReady(ready bool) *Server {
 func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
 	case repositoriesCatalogPath:
-		return s.serveRepositoriesCatalogRouted
+		return s.serveRepositoriesCatalogLocal
 	case repositoriesListPath:
-		return s.serveRepositoriesListRouted
+		return s.serveRepositoriesListLocal
 	case repositoriesFreshnessPath:
-		return s.serveRepositoriesFreshnessRouted
+		return s.serveRepositoriesFreshnessLocal
 	case repositoriesBranchesPath:
-		return s.serveRepositoriesBranchesRouted
+		return s.serveRepositoriesBranchesLocal
 	case repositoriesByLanguagePath:
-		return s.serveRepositoriesByLanguageRouted
+		return s.serveRepositoriesByLanguageLocal
 	case repositoriesByLanguageCountPath:
-		return s.serveRepositoriesByLanguageCountRouted
+		return s.serveRepositoriesByLanguageCountLocal
 	case repositoriesLanguageInventoryPath:
-		return s.serveRepositoriesLanguageInventoryRouted
+		return s.serveRepositoriesLanguageInventoryLocal
 	case repositoriesTreePath:
-		return s.serveRepositoriesTreeRouted
+		return s.serveRepositoriesTreeLocal
 	case repositoriesContentPath:
-		return s.serveRepositoriesContentRouted
+		return s.serveRepositoriesContentLocal
 	case repositoriesCoveragePath:
-		return s.serveRepositoriesCoverageRouted
+		return s.serveRepositoriesCoverageLocal
 	case repositoriesStatsPath:
-		return s.serveRepositoriesStatsRouted
+		return s.serveRepositoriesStatsLocal
 	case repositoriesContextPath:
-		return s.serveRepositoriesContextRouted
+		return s.serveRepositoriesContextLocal
 	default:
 		return s.serveD4Terminated
 	}

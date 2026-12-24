@@ -19,6 +19,7 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -26,8 +27,8 @@ import (
 // (GET /api/v0/images) and #232 (GET /api/v0/images/tag-history) with zero
 // PostgreSQL. It seeds disposable ContainerImage and
 // ContainerImageTagObservation nodes (including a null-first_observed_at tail
-// row), boots the real binary (srv.build) with ESHU_API_IMAGES_COMPUTE=1 and
-// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE=1, and proves:
+// row), boots the real binary (srv.build) with images compute lane and
+// images-tag-history compute lane, and proves:
 //   - #231 returns 200 plain & envelope with seeded rows, 400 on bad limit,
 //     404 on trailing slash, and emits "images graph read" Neo4j spans
 //   - #232 returns 200 plain & envelope, keyset cursor pagination across
@@ -99,32 +100,28 @@ DETACH DELETE n`, params)
 
 	clearOtherFlags := func(t *testing.T) {
 		t.Helper()
-		for _, lane := range api.WaveComputeLanes() {
-			t.Setenv(api.WaveComputeEnvVar(lane), "")
-		}
 		for _, k := range []string{
-			api.ImpactComputeEnvVar, api.RepositoriesComputeEnvVar, api.StatusComputeEnvVar,
-			api.DeltaUnionComputeEnvVar, api.SecretsIAMComputeEnvVar, api.IaCComputeEnvVar,
-			api.DocumentationComputeEnvVar, api.PackageRegistryComputeEnvVar, api.GraphEntitiesComputeEnvVar,
 			g2PureQueryProfileEnv,
 		} {
 			t.Setenv(k, "")
 		}
 	}
 
-	buildWith := func(t *testing.T, coreURL, flag string) (*boot, *bytes.Buffer) {
+	buildWith := func(t *testing.T, coreURL, configured string) (*boot, *bytes.Buffer) {
 		t.Helper()
 		clearOtherFlags(t)
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			t.Setenv(k, v)
+		if configured != "" {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				t.Setenv(k, v)
+			}
+		} else {
+			t.Setenv(graphread.EnvURI, "")
 		}
-		t.Setenv(api.ImagesComputeEnvVar, flag)
-		t.Setenv(api.ImagesTagHistoryComputeEnvVar, flag)
 		var logs bytes.Buffer
 		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
-			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
+			t.Fatalf("build(configured=%q): %v\nlogs:\n%s", configured, err, logs.String())
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 		return b, &logs

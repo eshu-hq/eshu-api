@@ -40,16 +40,13 @@ const qualityInspectBootBadBody = `{"check":`
 func TestApplyCodeQualityInspectComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeQualityInspectComputeEnvVar: "",
-		api.CodeFlowTaintPathComputeEnvVar:  "true",
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	srv := api.NewServer("key")
 	if err := applyCodeQualityInspectCompute(srv, env.get, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeQualityInspectComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -68,7 +65,7 @@ func TestApplyCodeQualityInspectComputeOnWithoutStoresBoots(t *testing.T) {
 
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
-	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "true"}), nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), "no source in this build") {
@@ -93,8 +90,8 @@ func TestApplyCodeQualityInspectComputeRefusesOnSourceError(t *testing.T) {
 	boom := errors.New("invalid code stores configuration")
 	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true, err: boom}
-	err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "1"}), rt, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeQualityInspectComputeEnvVar) {
+	err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), rt, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -109,7 +106,7 @@ func TestApplyCodeQualityInspectComputeWithNilStoresDegrades(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true}
-	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "1"}), rt, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), rt, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), "source returned none") {
@@ -131,7 +128,7 @@ func TestApplyCodeQualityInspectComputeWithNilGraphDegrades(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true, handler: http.NewServeMux(), stores: &codeStores{}}
-	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "true"}), rt, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), rt, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), "mount returned none") {
@@ -167,7 +164,7 @@ func TestApplyCodeQualityInspectComputeWiresHandler(t *testing.T) {
 	}
 	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true, handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
-	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "1"}), rt, nil); err != nil {
+	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), rt, nil); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	rec := bootServeQualityInspect(srv, qualityInspectBootBadBody)

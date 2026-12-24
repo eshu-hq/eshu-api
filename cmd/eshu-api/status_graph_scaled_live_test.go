@@ -26,8 +26,6 @@ import (
 	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Scaled-measurement graph cardinality: Repository volume with an
@@ -82,8 +80,7 @@ func measureStatusGraphScaled(t *testing.T, db *retireLiveDB, reader liveRole, r
 
 	relayCore := httptest.NewServer(reference)
 	defer relayCore.Close()
-	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), gates)
-	offEnv[api.StatusComputeEnvVar] = ""
+	offEnv := statusLiveEnv("", nil)
 	relay, _ := bootRetireLane(t, offEnv)
 	if relay.statusReader.db != nil {
 		t.Fatal("scaled relay arm opened the reader pool with the flag off")

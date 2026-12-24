@@ -44,8 +44,8 @@ func newContentSearchSides(t *testing.T, h *contentLive, embedder string) *conte
 	t.Helper()
 	s := &contentSearchSides{h: h, off: map[string]*contentDest{}, on: map[string]*contentDest{}}
 	for _, route := range []string{contentFilesSearchPrefix, contentEntitiesSearchPrefix} {
-		s.off[route] = h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: embedder, contentFlagOf(route): "false"}})
-		s.on[route] = h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: embedder, contentFlagOf(route): "true"}, coreDown: true})
+		s.off[route] = h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: embedder}, noDSN: true})
+		s.on[route] = h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: embedder}, coreDown: true})
 	}
 	return s
 }
@@ -289,7 +289,7 @@ func assertContentSearchRevoked(t *testing.T, h *contentLive, canary *spanCanary
 	} {
 		own := *h
 		own.role = h.db.createLoginRole(t, "cs"+strconv.Itoa(i), contentread.Grants())
-		on := own.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
+		on := own.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 		before, _, _ := on.serve(contentLivePost(c.route, c.body))
 		if before.status != http.StatusOK {
 			t.Fatalf("POST %s before the revoke = %d %s", c.route, before.status, before.body)

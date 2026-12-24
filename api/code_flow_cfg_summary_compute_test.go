@@ -21,73 +21,6 @@ import (
 	"time"
 )
 
-// TestCodeFlowCfgSummaryComputeFlagParses pins the flag forms: "1"
-// or "true" in any case and padding switch it on; anything else,
-// including the sibling compute flags, leaves it off.
-func TestCodeFlowCfgSummaryComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeFlowCfgSummaryComputeEnvVar != "ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeFlowCfgSummaryComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeFlowCfgSummaryComputeEnabled(func(key string) string {
-			if key == CodeFlowCfgSummaryComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{AuthComputeEnvVar, DeltaUnionComputeEnvVar, CollectorFailuresQueryComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeFlowCfgSummaryComputeEnabled(only) {
-			t.Errorf("%s must not enable the cfg-summary lane", sibling)
-		}
-	}
-	t.Setenv(CodeFlowCfgSummaryComputeEnvVar, "")
-	if CodeFlowCfgSummaryComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
-// TestCodeFlowCfgSummaryOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeFlowCfgSummaryOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	srv, production, core := codeFlowCfgServer(t, handler, nil)
-	srv.WithCodeFlowCfgSummaryCompute(false)
-
-	off := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowParityBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeFlowCfgSummaryCompute(true)
-	if on := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeFlowCfgSummaryCompute(false)
-	back := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowParityBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
-	}
-}
-
 // TestCodeFlowCfgSummaryCensus is the static half of the zero-core
 // claim: the ON closure reaches no core sink for the shared-key
 // class.
@@ -223,7 +156,7 @@ func TestCodeFlowCfgSummaryOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	srv := NewServer(skeletonTestKey).WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(handler)
+	srv := NewServer(skeletonTestKey).WithCodeFlowCfgSummaryHandler(handler)
 	rec = serveCodeFlowCfg(srv.Handler(DefaultV0Sunset), codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
@@ -407,7 +340,7 @@ func TestCodeFlowCfgSummaryOnFilesLocalOutcome(t *testing.T) {
 	if got := snap.dispatches["code_flow"][viaNative][outcomeLocalOK]; got != 1 {
 		t.Errorf("code_flow native local_ok = %d, want 1", got)
 	}
-	if got := snap.dispatches["code_flow"][viaNative][outcomeCoreOK]; got != 0 {
+	if got := snap.dispatches["code_flow"][viaNative]["core_ok"]; got != 0 {
 		t.Errorf("code_flow native core_ok = %d, want 0", got)
 	}
 }

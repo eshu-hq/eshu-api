@@ -36,37 +36,12 @@ func compextReq(path, key string) *http.Request {
 	return req
 }
 
-func TestComponentExtensionsBootFlagOffReadsOnlyFlag(t *testing.T) {
+func TestComponentExtensionsBootNilGetenvWiresCleanly(t *testing.T) {
 	t.Parallel()
 
-	var readKeys []string
-	getenv := func(k string) string {
-		readKeys = append(readKeys, k)
-		return ""
-	}
-	var logs bytes.Buffer
-
-	srv := api.NewServer("secret-key")
-	b := &boot{api: srv}
-	if err := applyComponentExtensionsComputeWith(b, srv, getenv, "secret-key", slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-		t.Fatalf("applyComponentExtensionsComputeWith(OFF): %v", err)
-	}
-	if len(readKeys) != 1 || readKeys[0] != api.ComponentExtensionsComputeEnvVar {
-		t.Fatalf("readKeys = %v, want only [%s]", readKeys, api.ComponentExtensionsComputeEnvVar)
-	}
-	if logs.Len() != 0 || len(b.closers()) != 0 || b.wave5Telemetry != nil {
-		t.Fatalf("flag OFF mutated state: logs=%q closers=%d wave5Tel=%v", logs.String(), len(b.closers()), b.wave5Telemetry)
-	}
-
-	// Nil getenv also stays OFF cleanly.
-	if err := applyComponentExtensionsCompute(srv, nil, "secret-key", nil); err != nil {
+	// Nil getenv wires cleanly without error.
+	if err := applyComponentExtensionsCompute(api.NewServer("secret-key"), nil, "secret-key", nil); err != nil {
 		t.Fatalf("applyComponentExtensionsCompute(nil getenv): %v", err)
-	}
-
-	rec := httptest.NewRecorder()
-	srv.Handler("").ServeHTTP(rec, compextReq("/api/v0/component-extensions", "secret-key"))
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Fatalf("flag-off status = %d Retry-After=%q, want local 503 with empty Retry-After", rec.Code, rec.Header().Get("Retry-After"))
 	}
 }
 
@@ -95,8 +70,7 @@ func TestComponentExtensionsBootRefusesAllTenPolicyEnvVars(t *testing.T) {
 			srv := api.NewServer("secret-key")
 			b := &boot{api: srv}
 			err := applyComponentExtensionsComputeWith(b, srv, compextBootEnv(map[string]string{
-				api.ComponentExtensionsComputeEnvVar: "1",
-				envVar:                               "  configured-value  ",
+				envVar: "  configured-value  ",
 			}), "secret-key", nil)
 			if err == nil {
 				t.Fatalf("expected boot refusal when %s is set", envVar)
@@ -115,7 +89,7 @@ func TestComponentExtensionsBootRefusesAllTenPolicyEnvVars(t *testing.T) {
 
 	t.Run("whitespace_only_policy_vars_allowed", func(t *testing.T) {
 		t.Parallel()
-		env := map[string]string{api.ComponentExtensionsComputeEnvVar: "true"}
+		env := map[string]string{}
 		for _, envVar := range wantVars {
 			env[envVar] = "  \t\n "
 		}
@@ -134,8 +108,7 @@ func TestComponentExtensionsBootQueryProfileGuard(t *testing.T) {
 			t.Parallel()
 			srv := api.NewServer("secret-key")
 			err := applyComponentExtensionsCompute(srv, compextBootEnv(map[string]string{
-				api.ComponentExtensionsComputeEnvVar: "1",
-				g2PureQueryProfileEnv:                invalid,
+				g2PureQueryProfileEnv: invalid,
 			}), "secret-key", nil)
 			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), invalid) {
 				t.Fatalf("invalid profile %q err = %v, want refusal naming var and value", invalid, err)
@@ -147,8 +120,7 @@ func TestComponentExtensionsBootQueryProfileGuard(t *testing.T) {
 			t.Parallel()
 			srv := api.NewServer("secret-key")
 			err := applyComponentExtensionsCompute(srv, compextBootEnv(map[string]string{
-				api.ComponentExtensionsComputeEnvVar: " True ",
-				g2PureQueryProfileEnv:                valid,
+				g2PureQueryProfileEnv: valid,
 			}), "secret-key", nil)
 			if err != nil {
 				t.Fatalf("valid profile %q err = %v, want nil", valid, err)
@@ -171,9 +143,7 @@ func TestComponentExtensionsBootComponentHomeWiringAndEmptyAPIKey(t *testing.T) 
 
 		var logs bytes.Buffer
 		srv := api.NewServer("secret-key")
-		err := applyComponentExtensionsCompute(srv, compextBootEnv(map[string]string{
-			api.ComponentExtensionsComputeEnvVar: "1",
-		}), "secret-key", slog.New(slog.NewJSONHandler(&logs, nil)))
+		err := applyComponentExtensionsCompute(srv, compextBootEnv(nil), "secret-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		if err != nil {
 			t.Fatalf("applyComponentExtensionsCompute: %v", err)
 		}
@@ -209,8 +179,7 @@ func TestComponentExtensionsBootComponentHomeWiringAndEmptyAPIKey(t *testing.T) 
 		var logs bytes.Buffer
 		srv := api.NewServer("secret-key")
 		err := applyComponentExtensionsCompute(srv, compextBootEnv(map[string]string{
-			api.ComponentExtensionsComputeEnvVar: "true",
-			componentHomeEnvVar:                  "  " + home + "  ",
+			componentHomeEnvVar: "  " + home + "  ",
 		}), "secret-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		if err != nil {
 			t.Fatalf("applyComponentExtensionsCompute: %v", err)
@@ -246,9 +215,7 @@ func TestComponentExtensionsBootComponentHomeWiringAndEmptyAPIKey(t *testing.T) 
 
 		srv := api.NewServer("auth-key")
 		b := &boot{api: srv}
-		err := applyComponentExtensionsComputeWith(b, srv, compextBootEnv(map[string]string{
-			api.ComponentExtensionsComputeEnvVar: "1",
-		}), "", slog.New(slog.NewJSONHandler(&logs, nil)))
+		err := applyComponentExtensionsComputeWith(b, srv, compextBootEnv(nil), "", slog.New(slog.NewJSONHandler(&logs, nil)))
 		if err != nil {
 			t.Fatalf("applyComponentExtensionsComputeWith(empty key): %v", err)
 		}
@@ -283,7 +250,6 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 		t.Cleanup(core.Close)
 
 		home := t.TempDir()
-		t.Setenv(api.ComponentExtensionsComputeEnvVar, "1")
 		t.Setenv(componentHomeEnvVar, home)
 
 		s := newServer("secret-key", slog.New(slog.DiscardHandler))
@@ -294,8 +260,8 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 
 		closers := b.closers()
-		if len(closers) != 1 || closers[0].name != otelProvidersCloser || b.wave5Telemetry == nil {
-			t.Fatalf("closers=%v wave5Tel=%v, want single %s closer", closers, b.wave5Telemetry, otelProvidersCloser)
+		if len(closers) != 1 || closers[0].name != otelProvidersCloser {
+			t.Fatalf("closers=%v, want single %s closer", closers, otelProvidersCloser)
 		}
 		rec := httptest.NewRecorder()
 		b.handler.ServeHTTP(rec, compextReq("/api/v0/component-extensions", "secret-key"))
@@ -316,9 +282,7 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 
 		srv := api.NewServer("secret-key")
 		b := &boot{api: srv, servicesReader: &servicesReaderRuntime{tel: priorTel}}
-		err = applyComponentExtensionsComputeWith(b, srv, compextBootEnv(map[string]string{
-			api.ComponentExtensionsComputeEnvVar: "1",
-		}), "secret-key", slog.New(slog.DiscardHandler))
+		err = applyComponentExtensionsComputeWith(b, srv, compextBootEnv(nil), "secret-key", slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatalf("applyComponentExtensionsComputeWith(reuse): %v", err)
 		}
@@ -336,9 +300,7 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 
 		srv := api.NewServer("secret-key")
 		b := &boot{api: srv}
-		err := applyComponentExtensionsComputeWith(b, srv, compextBootEnv(map[string]string{
-			api.ComponentExtensionsComputeEnvVar: "1",
-		}), "secret-key", nil)
+		err := applyComponentExtensionsComputeWith(b, srv, compextBootEnv(nil), "secret-key", nil)
 		if err == nil || !strings.Contains(err.Error(), "otel boom") {
 			t.Fatalf("err = %v, want otel boom", err)
 		}
@@ -353,9 +315,7 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 
 		srv := api.NewServer("secret-key")
 		b := &boot{api: srv}
-		err := applyComponentExtensionsComputeWith(b, srv, compextBootEnv(map[string]string{
-			api.ComponentExtensionsComputeEnvVar: "1",
-		}), "secret-key", slog.New(slog.DiscardHandler))
+		err := applyComponentExtensionsComputeWith(b, srv, compextBootEnv(nil), "secret-key", slog.New(slog.DiscardHandler))
 		if err == nil || !strings.Contains(err.Error(), "mux boom") {
 			t.Fatalf("err = %v, want mux boom", err)
 		}
@@ -365,7 +325,6 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 	})
 
 	t.Run("applyWave5Lanes_propagates_boot_refusal", func(t *testing.T) {
-		t.Setenv(api.ComponentExtensionsComputeEnvVar, "1")
 		t.Setenv("ESHU_COMPONENT_TRUST_MODE", "allowlist")
 
 		s := newServer("secret-key", slog.New(slog.DiscardHandler))

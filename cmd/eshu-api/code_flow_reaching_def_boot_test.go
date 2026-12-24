@@ -34,10 +34,7 @@ func TestApplyCodeFlowReachingDefComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		api.CodeFlowReachingDefComputeEnvVar: "",
-		api.CodeFlowCfgSummaryComputeEnvVar:  "true",
-		api.CodeFlowPdgSummaryComputeEnvVar:  "true",
-		codeflowread.DSNEnv:                  readerDSN,
+		codeflowread.DSNEnv: "",
 	}}
 	src := &cfgCountingSource{}
 	srv := api.NewServer("key")
@@ -45,7 +42,7 @@ func TestApplyCodeFlowReachingDefComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeFlowReachingDefComputeEnvVar {
+		if key != codeflowread.DSNEnv {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -70,7 +67,7 @@ func TestApplyCodeFlowReachingDefComputeOnServesLocally(t *testing.T) {
 	defer core.Close()
 	handler, _ := cfgScriptedHandler(t)
 	src := &cfgCountingSource{handler: handler}
-	env := &recordingEnv{vars: map[string]string{api.CodeFlowReachingDefComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowReachingDefCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
@@ -102,7 +99,7 @@ func TestApplyCodeFlowReachingDefComputeWithMissingReaderServesCore503(t *testin
 	}))
 	defer core.Close()
 	src := &cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + codeflowread.DSNEnv + ")"}}
-	env := &recordingEnv{vars: map[string]string{api.CodeFlowReachingDefComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowReachingDefCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)

@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/codeownersread"
 	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
@@ -26,7 +27,7 @@ import (
 
 // TestCompareCombinedLive is the dual-store live proof for
 // POST /api/v0/compare/environments (#399): the real binary boot
-// (srv.build) with ESHU_API_COMPARE_COMPUTE=true serves from a
+// (srv.build) with compare compute lane serves from a
 // disposable PostgreSQL (a least-privilege role holding ONLY
 // compareread.Grants()) and a disposable Neo4j (seeded Workload,
 // WorkloadInstance, and CloudResource nodes), with zero core-origin
@@ -66,37 +67,28 @@ func TestCompareCombinedLive(t *testing.T) {
 	seedCompareLiveGraph(ctx, t, raw, repoID, workloadID, workloadName, suffix)
 
 	makeEnv := func(on bool) map[string]string {
-		flagVal := ""
+		dsn := ""
 		if on {
-			flagVal = "true"
+			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			api.CompareComputeEnvVar:       flagVal,
-			compareread.DSNEnv:             db.roleDSN(role, "auto"),
-			compareread.MaxConnsEnv:        "",
-			api.CodeownersComputeEnvVar:    "",
-			codeownersread.DSNEnv:          "",
-			api.DocumentationComputeEnvVar: "",
-			api.SecretsIAMComputeEnvVar:    "",
-			api.IaCComputeEnvVar:           "",
-			api.IaCDeadComputeEnvVar:       "",
-			findingsread.DSNEnv:            "",
-			api.ImpactComputeEnvVar:        "",
-			impactread.DSNEnv:              "",
-			api.StatusComputeEnvVar:        "",
-			statusread.DSNEnv:              "",
-			api.SupplyChainComputeEnvVar:   "",
-			supplyread.DSNEnv:              "",
-			api.DeltaUnionComputeEnvVar:    "",
-			"ESHU_API_AUTH_COMPUTE":        "",
-			"ESHU_API_ADMIN_READ_DSN":      "",
-			"ESHU_API_AUTH_READ_DSN":       "",
-			ackFlag:                        "",
-			retireFlag:                     "",
-			scopedTokensFileEnv:            "",
+			compareread.DSNEnv:        dsn,
+			compareread.MaxConnsEnv:   "",
+			codeownersread.DSNEnv:     "",
+			findingsread.DSNEnv:       "",
+			impactread.DSNEnv:         "",
+			statusread.DSNEnv:         "",
+			supplyread.DSNEnv:         "",
+			"ESHU_API_ADMIN_READ_DSN": "",
+			"ESHU_API_AUTH_READ_DSN":  "",
+			scopedTokensFileEnv:       "",
 		}
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			env[k] = v
+		if on {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				env[k] = v
+			}
+		} else {
+			env[graphread.EnvURI] = ""
 		}
 		return env
 	}

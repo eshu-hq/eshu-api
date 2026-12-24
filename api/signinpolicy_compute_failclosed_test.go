@@ -33,7 +33,6 @@ func TestSignInPolicyCompute_StoreAbsentFailsClosed(t *testing.T) {
 			"/api/v0/auth/sign-in-policy",
 		} {
 			srv := NewServer(skeletonTestKey)
-			srv.WithAuthCompute(true)
 
 			rec := &RecordingStoreSpans{}
 			handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -73,7 +72,7 @@ func TestSignInPolicyCompute_StoreErrorFailsClosed(t *testing.T) {
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
+		srv.WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
 
 		rec := &RecordingStoreSpans{}
 		handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -100,7 +99,7 @@ func TestSignInPolicyCompute_StoreErrorFailsClosed(t *testing.T) {
 
 	// Caller cancel closes the same way.
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
+	srv.WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil).WithContext(canceled)
@@ -127,7 +126,7 @@ func TestSignInPolicyCompute_ReaderMissingFailsClosed(t *testing.T) {
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{})
+		srv.WithAuthProviderStore(&listOnlyStore{})
 
 		rec := &RecordingStoreSpans{}
 		handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -149,7 +148,7 @@ func TestSignInPolicyCompute_ReaderMissingFailsClosed(t *testing.T) {
 	// Reader-less store plus empty tenant: still the 200 zero
 	// default with zero core, store, and span contact.
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{})
+	srv.WithAuthProviderStore(&listOnlyStore{})
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 	recorder := httptest.NewRecorder()

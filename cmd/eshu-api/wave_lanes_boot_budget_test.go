@@ -96,7 +96,7 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 					}), nil, nil
 				},
 			}
-			env := bootEnv(map[string]string{api.CloudRuntimeDriftComputeEnvVar: "1"})
+			env := bootEnv(nil)
 			err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{
 				Boot:   b,
 				Server: srv,
@@ -105,10 +105,10 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 			if err == nil {
 				t.Fatalf("applyWaveComputeLanes with lazy %s overflow succeeded, want refusal", tc.name)
 			}
-			if !strings.Contains(err.Error(), api.CloudRuntimeDriftComputeEnvVar) ||
+			if !strings.Contains(err.Error(), string(api.WaveLaneCloudRuntimeDrift)) ||
 				!strings.Contains(err.Error(), tc.termName) ||
 				!strings.Contains(err.Error(), "evidence reader") {
-				t.Fatalf("error = %v, want refusal naming flag, %q, and evidence reader", err, tc.termName)
+				t.Fatalf("error = %v, want refusal naming lane, %q, and evidence reader", err, tc.termName)
 			}
 		})
 	}
@@ -125,7 +125,7 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 				return nil, []string{"probe failed"}, nil
 			},
 		}
-		env := bootEnv(map[string]string{api.EvidenceBundleComputeEnvVar: "true"})
+		env := bootEnv(nil)
 		err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{
 			Boot:   b,
 			Server: srv,

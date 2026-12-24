@@ -13,7 +13,7 @@ package api
 // /api/v0/aws/runtime-drift/findings (PG-only). The documentation
 // routes flip on their D4 entries (documentation_lane_test.go) and
 // the six IaC routes (including POST /api/v0/iac/dead behind
-// ESHU_API_IAC_DEAD_COMPUTE) inside RequireAuth
+// iac-dead compute lane) inside RequireAuth
 // (iac_compute_pattern_test.go).
 
 import (
@@ -32,57 +32,6 @@ var secretsIAMFlippedPaths = []string{
 	"/api/v0/secrets-iam/posture-gaps",
 	"/api/v0/secrets-iam/privilege-posture-observations",
 	"/api/v0/secrets-iam/secret-access-paths",
-}
-
-// TestFindingsFlagsParseLikeSiblings pins each flag's parse: "1" or
-// "true" (trimmed, any case) is on, anything else is off, and the
-// six flags are independent.
-func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
-	t.Parallel()
-
-	names := map[string]func(FindingsFlags) bool{
-		DocumentationComputeEnvVar:   func(f FindingsFlags) bool { return f.Documentation },
-		SecretsIAMComputeEnvVar:      func(f FindingsFlags) bool { return f.SecretsIAM },
-		IaCComputeEnvVar:             func(f FindingsFlags) bool { return f.IaC },
-		IaCDeadComputeEnvVar:         func(f FindingsFlags) bool { return f.IaCDead },
-		TerraformDriftComputeEnvVar:  func(f FindingsFlags) bool { return f.TerraformDrift },
-		AWSRuntimeDriftComputeEnvVar: func(f FindingsFlags) bool { return f.AWSRuntimeDrift },
-	}
-	want := map[string]string{
-		DocumentationComputeEnvVar:   "ESHU_API_DOCUMENTATION_COMPUTE",
-		SecretsIAMComputeEnvVar:      "ESHU_API_SECRETS_IAM_COMPUTE",
-		IaCComputeEnvVar:             "ESHU_API_IAC_COMPUTE",
-		IaCDeadComputeEnvVar:         "ESHU_API_IAC_DEAD_COMPUTE",
-		TerraformDriftComputeEnvVar:  "ESHU_API_TERRAFORM_DRIFT_COMPUTE",
-		AWSRuntimeDriftComputeEnvVar: "ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE",
-	}
-	for name, get := range names {
-		if name != want[name] {
-			t.Errorf("flag name %q drifted", name)
-		}
-		for value, on := range map[string]bool{"1": true, "true": true, " TRUE ": true, "True": true, "": false, "0": false, "yes": false, "on": false, "false": false} {
-			flags := FindingsFlagsFromEnv(func(k string) string {
-				if k == name {
-					return value
-				}
-				return ""
-			})
-			if get(flags) != on {
-				t.Errorf("%s=%q: on = %v, want %v", name, value, get(flags), on)
-			}
-			if flags.Any() != on {
-				t.Errorf("%s=%q: Any = %v, want %v", name, value, flags.Any(), on)
-			}
-			for other, getOther := range names {
-				if other != name && getOther(flags) {
-					t.Errorf("%s=%q switched %s on too", name, value, other)
-				}
-			}
-		}
-	}
-	if FindingsFlagsFromEnv(func(string) string { return "" }).Any() {
-		t.Error("an empty environment must leave every findings flag off")
-	}
 }
 
 // TestFindingsSelectorFlipsExactlyTheFiveRoutes (historical name kept
@@ -170,7 +119,7 @@ func TestFindingsLocalGate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			library := &countingLibrary{body: `{"local":true}`}
-			srv := NewServer(skeletonTestKey).WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsDBReady(tc.dbReady)
+			srv := NewServer(skeletonTestKey).WithFindingsDBReady(tc.dbReady)
 			if tc.library {
 				srv.WithFindingsLibrary(library)
 			}
@@ -207,7 +156,6 @@ func TestFindingsOnOriginFreeLocal200(t *testing.T) {
 	for _, target := range targets {
 		library := &countingLibrary{body: `{"local":true}`}
 		srv := NewServer(skeletonTestKey).
-			WithFindingsFlags(FindingsFlags{Documentation: true, SecretsIAM: true}).
 			WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, target))
@@ -301,38 +249,14 @@ func TestFindingsDispatchOutcomes(t *testing.T) {
 	}
 }
 
-// TestFindingsFlagOffAnswersLocal503 is the flag-OFF
-// control: a ready library attached and every findings flag off, the
-// shared-key call answers the terminated local 503 (reason
-// unconfigured, zero core hits) and the library is never touched.
-func TestFindingsFlagOffAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	for _, p := range secretsIAMFlippedPaths {
-		library := &countingLibrary{body: `{"local":true}`}
-		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-		upstream := newLingerServer(t, core.handler())
-		t.Cleanup(upstream.Close)
-		srv := NewServer(skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
-		rec := httptest.NewRecorder()
-		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, p+"?scope_id=S&limit=10"))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s: OFF = %d %q, want local 503 unconfigured", p, rec.Code, rec.Body.String())
-		}
-		if core.hits != 0 || library.callCount() != 0 {
-			t.Errorf("%s: core=%d library=%d, want 0/0", p, core.hits, library.callCount())
-		}
-	}
-}
-
-// TestFindingsWiringsDefaultOff pins the zero-value server: every flag
-// off, no library, no readiness, the sibling budget.
+// TestFindingsWiringsDefaultOff pins the zero-value server:
+// no library, no readiness, the sibling budget.
 func TestFindingsWiringsDefaultOff(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
-	if srv.findingsFlags.Any() || srv.findingsLibrary != nil || srv.findingsDBReady || srv.findingsGraphReady {
-		t.Fatalf("zero-value findings lane = %+v, want all off", srv.findingsLanes)
+	if srv.findingsLibrary != nil || srv.findingsDBReady || srv.findingsGraphReady {
+		t.Fatalf("zero-value findings lane = %+v, want unconfigured", srv.findingsLanes)
 	}
 	if got := srv.findingsRequestBudget(); got != FindingsRequestBudget {
 		t.Fatalf("budget = %v, want %v", got, FindingsRequestBudget)

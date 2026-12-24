@@ -15,7 +15,7 @@ import (
 
 // The skip lane (eshu-hq/eshu-api#334): POST /api/v0/admin/skip served
 // locally by core's own handler through coreserve v0.4.1, dark by default
-// behind ESHU_API_ADMIN_MUTATION_SKIP_COMPUTE. Design record:
+// behind the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/334-skip.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationSkip, wireSkip)

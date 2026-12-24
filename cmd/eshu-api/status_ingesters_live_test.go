@@ -31,18 +31,13 @@ import (
 // both start blanked so an ambient value cannot leak into a leg.
 func statusLiveEnv(dsn string, gates map[string]string) map[string]string {
 	env := map[string]string{
-		api.StatusComputeEnvVar:      "true",
-		statusread.DSNEnv:            dsn,
-		statusread.MaxConnsEnv:       "",
-		statusSummaryReadEnv:         "",
-		statusSummaryStaleEnv:        "",
-		api.SupplyChainComputeEnvVar: "",
-		supplyread.DSNEnv:            "",
-		"ESHU_API_AUTH_COMPUTE":      "",
-		"ESHU_API_ADMIN_READ_DSN":    "",
-		"ESHU_API_AUTH_READ_DSN":     "",
-		ackFlag:                      "",
-		retireFlag:                   "",
+		statusread.DSNEnv:         dsn,
+		statusread.MaxConnsEnv:    "",
+		statusSummaryReadEnv:      "",
+		statusSummaryStaleEnv:     "",
+		supplyread.DSNEnv:         "",
+		"ESHU_API_ADMIN_READ_DSN": "",
+		"ESHU_API_AUTH_READ_DSN":  "",
 	}
 	for k, v := range gates {
 		env[k] = v
@@ -150,7 +145,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 			short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
 			weak := db.createLoginRole(t, "stw", slices.Concat(short, probeRows))
 			b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
-			if strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
+			if strings.Contains(logs.String(), `"msg":"status compute lane wired","lane":"status","store_ready":true`) {
 				t.Errorf("drop %s.%s: lane wired store-ready; logs:\n%s", drop.table, drop.column, logs.String())
 			}
 			rec := bootScannerIdentical(b.handler, "key", "/api/v0/status/ingesters", "")
@@ -194,7 +189,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 			t.Errorf("list dead store = %d %q, want the static 200", rec.Code, rec.Body.String())
 		}
 	})
-	t.Run("off rollback", func(t *testing.T) {
+	t.Run("unset dsn serves static locally without opening pool", func(t *testing.T) {
 		var coreHits atomic.Int64
 		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			coreHits.Add(1)
@@ -202,16 +197,15 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		env := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
-		env[api.StatusComputeEnvVar] = ""
+		env := statusLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
 		if b.statusReader.db != nil || slices.Contains(closerNames(b), statusReadPoolCloser) {
-			t.Fatal("flag off opened the reader pool")
+			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range []string{"/api/v0/status/ingesters", "/api/v0/ingesters"} {
 			got := bootScannerIdentical(b.handler, "key", target, "")
-			if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "unconfigured") || coreHits.Load() != 0 {
-				t.Errorf("OFF %s = %d %s hits %d, want fail-closed 503 unconfigured / 0", target, got.Code, got.Body.String(), coreHits.Load())
+			if got.Code != http.StatusOK || coreHits.Load() != 0 {
+				t.Errorf("unset DSN %s = %d %s hits %d, want static local 200 / 0", target, got.Code, got.Body.String(), coreHits.Load())
 			}
 		}
 	})
@@ -220,7 +214,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 func requireStatusIngestersMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string, gates map[string]string) {
 	t.Helper()
 	b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, mode), gates))
-	if !strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
+	if !strings.Contains(logs.String(), `"msg":"status compute lane wired","lane":"status","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
 	roleDB, err := sql.Open("pgx", db.roleDSN(reader, mode))

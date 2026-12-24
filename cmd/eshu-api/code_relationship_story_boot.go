@@ -27,9 +27,7 @@ import (
 // 503 when a piece is missing; invalid stores configuration
 // refuses the boot.
 func applyCodeRelationshipStoryCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeRelationshipStoryComputeEnabled(getenv)
-	srv.WithCodeRelationshipStoryCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -37,19 +35,19 @@ func applyCodeRelationshipStoryCompute(srv *api.Server, getenv func(string) stri
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code relationship-story compute (%s): %w", api.CodeRelationshipStoryComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code relationship-story compute: %w", err)
 	}
 	if handler := codeRelationshipStoryLaneHandler(stores); handler != nil {
 		srv.WithCodeRelationshipStoryHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code relationship-story compute is on but the lane is unconfigured",
-			"flag", api.CodeRelationshipStoryComputeEnvVar,
+		log.Error("code relationship-story compute lane is unconfigured",
+			"lane", "code_relationship_story",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code relationship-story compute lane wired",
-		"flag", api.CodeRelationshipStoryComputeEnvVar,
+		"lane", "code_relationship_story",
 		"request_budget_ms", api.CodeRelationshipStoryRequestBudget.Milliseconds())
 	return nil
 }

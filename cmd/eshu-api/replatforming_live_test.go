@@ -51,20 +51,22 @@ func TestReplatformingLive(t *testing.T) {
 
 	roleDSN := db.roleDSN(role, "auto")
 	b, logs := bootRetireLane(t, map[string]string{
-		api.ReplatformingComputeEnvVar: "1",
-		replatformingread.DSNEnv:       roleDSN,
-		g2PureQueryProfileEnv:          "production",
-		"ESHU_GRAPH_READ_URI":          "bolt://127.0.0.1:1",
-		"ESHU_NEO4J_URI":               "bolt://127.0.0.1:1",
+		replatformingread.DSNEnv:  roleDSN,
+		g2PureQueryProfileEnv:     "production",
+		"ESHU_API_GRAPH_READ_URI": "",
+		"ESHU_NEO4J_URI":          "",
 	})
 	if b.graphRead != nil && (b.graphRead.loadBuilt || b.graphRead.openBuilt || b.graphRead.source != nil) {
 		t.Fatalf("boot touched graphRead (load=%v open=%v): replatforming must stay PG-only",
 			b.graphRead.loadBuilt, b.graphRead.openBuilt)
 	}
+	if b.codeStores != nil && b.codeStores.built {
+		t.Fatalf("boot touched codeStores: replatforming must stay PG-only")
+	}
 	if b.replatformingReader == nil || b.replatformingReader.db == nil {
 		t.Fatalf("replatformingReader pool did not open; logs=%s", logs.String())
 	}
-	for _, want := range []string{"replatforming schema probe passed", `"db_ready":true`, api.ReplatformingComputeEnvVar} {
+	for _, want := range []string{"replatforming schema probe passed", `"db_ready":true`} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("boot logs missing %q:\n%s", want, logs.String())
 		}
@@ -315,8 +317,7 @@ func TestReplatformingLive(t *testing.T) {
 		// Missing column in full boot fails closed 503 with zero core hits and no nil-DB panic.
 		partialRole := db.createLoginRole(t, "miss", allGrants[:2]) // omits ingestion_scopes
 		pb, _ := bootRetireLane(t, map[string]string{
-			api.ReplatformingComputeEnvVar: "1",
-			replatformingread.DSNEnv:       db.roleDSN(partialRole, "auto"),
+			replatformingread.DSNEnv: db.roleDSN(partialRole, "auto"),
 		})
 		before := coreHits.Load()
 		rec := serve(pb.api.Handler(api.DefaultV0Sunset), http.MethodPost, "/api/v0/replatforming/ownership-packets", `{"account_id":"123456789012"}`, "", "Bearer key", "")
@@ -326,14 +327,13 @@ func TestReplatformingLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off fails closed locally on all four routes", func(t *testing.T) {
+	t.Run("absent DSN fails closed locally on all four routes", func(t *testing.T) {
 		before := coreHits.Load()
 		offBoot, _ := bootRetireLane(t, map[string]string{
-			api.ReplatformingComputeEnvVar: "0",
-			replatformingread.DSNEnv:       roleDSN,
+			replatformingread.DSNEnv: "",
 		})
 		if offBoot.replatformingReader != nil && offBoot.replatformingReader.db != nil {
-			t.Fatal("flag OFF opened replatforming reader pool")
+			t.Fatal("absent DSN opened replatforming reader pool")
 		}
 		h := offBoot.api.Handler(api.DefaultV0Sunset)
 		for _, tc := range []struct{ method, target, body string }{

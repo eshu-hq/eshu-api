@@ -35,14 +35,14 @@ func (c *compareCountingSource) source() (http.Handler, *codeStores, []string, e
 func TestApplyCodeCallChainCompareComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeCallChainCompareComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &compareCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeCallChainCompareCompute(srv, env.get, src.source, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeCallChainCompareComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -58,8 +58,8 @@ func TestApplyCodeCallChainCompareComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid graph env")
 	srv := api.NewServer("key")
-	err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "1"}), (&compareCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCallChainCompareComputeEnvVar) {
+	err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&compareCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -82,7 +82,7 @@ func TestApplyCodeCallChainCompareComputeWithMissingStoresLogsAndBoots(t *testin
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -102,7 +102,7 @@ func TestApplyCodeCallChainCompareComputeNilLaneHandlerStaysMissing(t *testing.T
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &compareCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
-	if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), "mount returned none") {

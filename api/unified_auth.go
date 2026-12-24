@@ -6,6 +6,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -128,10 +130,20 @@ func MemoizeUnifiedAuthDeps(deps coreserve.CoreServeDeps) coreserve.CoreServeDep
 // tests keep their exact shared-key/relay behavior.
 const UnifiedAuthEnvVar = "ESHU_API_UNIFIED_AUTH"
 
+// parseBoolEnvFlag reports whether getenv(envVar) is "1" or "true"
+// (trimmed, case-insensitive). A nil getenv defaults to os.Getenv.
+func parseBoolEnvFlag(getenv func(string) string, envVar string) bool {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	v := strings.ToLower(strings.TrimSpace(getenv(envVar)))
+	return v == "1" || v == "true"
+}
+
 // UnifiedAuthEnabled reports whether getenv enables P5 unified auth
-// ("1" or "true", trimmed, case-insensitive). A nil getenv reads empty.
+// ("1" or "true", trimmed, case-insensitive). A nil getenv reads os.Getenv.
 func UnifiedAuthEnabled(getenv func(string) string) bool {
-	return parseW8bComputeFlag(getenv, UnifiedAuthEnvVar)
+	return parseBoolEnvFlag(getenv, UnifiedAuthEnvVar)
 }
 
 // WithUnifiedAuth enables or disables P5 unified authentication and

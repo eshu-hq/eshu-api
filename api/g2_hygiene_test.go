@@ -28,7 +28,7 @@ import (
 func TestG2Term_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"g2_terminate.go", "g2_wave.go"} {
+	for _, file := range []string{"g2_terminate.go", "routes_catalog.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

@@ -49,7 +49,6 @@ func TestAnswerQualityScoreDifferentialParity(t *testing.T) {
 	tel := NewTelemetry(nil)
 	localSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, localMux).
 		WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
@@ -58,7 +57,6 @@ func TestAnswerQualityScoreDifferentialParity(t *testing.T) {
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
 	offHandler := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneAnswerQualityScore, false).
 		Handler(DefaultV0Sunset)
 
 	validBody := mustMarshalAnswerQuality(t, answerQualitySampleEvidenceMap())

@@ -108,7 +108,6 @@ func TestAnswerQualityScoreZeroEgressTripwire(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, answerQualityScoreMux(t)).
 		WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
 	h := srv.Handler(DefaultV0Sunset)
@@ -146,8 +145,8 @@ func TestAnswerQualityScoreZeroEgressTripwire(t *testing.T) {
 	if got := snap.dispatches[fam][viaNative][outcomeLocalOK]; got != 3 {
 		t.Errorf("viaNative outcomeLocalOK (%s) = %d, want 3", fam, got)
 	}
-	if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("viaRelay outcomeCoreOK (%s) = %d, want 0", fam, got)
+	if got := snap.dispatches[fam][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("viaFallback core_ok (%s) = %d, want 0", fam, got)
 	}
 }
 
@@ -159,7 +158,6 @@ func TestAnswerQualityScoreAuthMatrixAndTelemetry(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, answerQualityScoreMux(t)).
 		WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
 	h := srv.Handler(DefaultV0Sunset)
@@ -207,7 +205,6 @@ func TestAnswerQualityScoreAuthMatrixAndTelemetry(t *testing.T) {
 	}
 
 	emptySrv := NewServer("").
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, answerQualityScoreMux(t)).
 		WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
 	emptyRec := httptest.NewRecorder()
@@ -246,8 +243,8 @@ func TestAnswerQualityScoreAuthMatrixAndTelemetry(t *testing.T) {
 	if got := snap.dispatches[fam][viaNative][outcomeDenied]; got != 1 {
 		t.Errorf("viaNative outcomeDenied = %d, want 1", got)
 	}
-	if len(snap.dispatches[fam][viaRelay]) != 0 {
-		t.Errorf("viaRelay = %v, want empty in standalone mode", snap.dispatches[fam][viaRelay])
+	if len(snap.dispatches[fam][viaFallback]) != 0 {
+		t.Errorf("viaFallback = %v, want empty in standalone mode", snap.dispatches[fam][viaFallback])
 	}
 	if got := snap.authorizer[fam][decisionAllow]; got != 1 {
 		t.Errorf("authorizer allow = %d, want 1", got)
@@ -268,8 +265,7 @@ func TestAnswerQualityScoreFailClosed503BudgetAndPanicContainment(t *testing.T) 
 
 	// 1. Unwired lane fails closed with local 503 and no Retry-After.
 	unwiredSrv := NewServer(skeletonTestKey).
-		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true)
+		WithTelemetry(tel)
 	unwiredRec := httptest.NewRecorder()
 	unwiredSrv.Handler(DefaultV0Sunset).ServeHTTP(unwiredRec, answerQualityScoreReq(answerQualityScoreTestPath, validBody, "Bearer "+skeletonTestKey, ""))
 	if unwiredRec.Code != http.StatusServiceUnavailable || unwiredRec.Header().Get("Retry-After") != "" ||
@@ -280,7 +276,6 @@ func TestAnswerQualityScoreFailClosed503BudgetAndPanicContainment(t *testing.T) 
 	// 2. Unready lane fails closed with local 503 and no Retry-After.
 	unreadySrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, answerQualityScoreMux(t)).
 		WithWaveComputeReady(WaveLaneAnswerQualityScore, false)
 	unreadyRec := httptest.NewRecorder()
@@ -293,7 +288,6 @@ func TestAnswerQualityScoreFailClosed503BudgetAndPanicContainment(t *testing.T) 
 	// 3. Budget expiry answers 503 with Retry-After: 1 and reason: timeout.
 	budgetSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeRequestBudget(WaveLaneAnswerQualityScore, 5*time.Millisecond).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			<-r.Context().Done()
@@ -309,7 +303,6 @@ func TestAnswerQualityScoreFailClosed503BudgetAndPanicContainment(t *testing.T) 
 	const panicSecret = "s3cr3t-aq-panic-canary"
 	panicSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			panic(panicSecret)
 		}))
@@ -329,7 +322,6 @@ func TestAnswerQualityScoreFailClosed503BudgetAndPanicContainment(t *testing.T) 
 	// 5. Post-write panic re-panics http.ErrAbortHandler and increments counter.
 	postPanicSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			panic("post-write-boom")
@@ -351,7 +343,6 @@ func TestAnswerQualityScoreFailClosed503BudgetAndPanicContainment(t *testing.T) 
 	abortTel := NewTelemetry(nil)
 	abortSrv := NewServer(skeletonTestKey).
 		WithTelemetry(abortTel).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			panic(http.ErrAbortHandler)
 		}))
@@ -389,30 +380,30 @@ func TestAnswerQualityScoreToggleAndRollback(t *testing.T) {
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithWaveComputeHandler(WaveLaneAnswerQualityScore, answerQualityScoreMux(t)).
-		WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
+		WithWaveComputeReady(WaveLaneAnswerQualityScore, false)
 	h := srv.Handler(DefaultV0Sunset)
 
-	// Default OFF fails closed locally with zero core calls.
+	// Unready fails closed locally with zero core calls.
 	recOff := httptest.NewRecorder()
 	h.ServeHTTP(recOff, answerQualityScoreReq(answerQualityScoreTestPath, validBody, "Bearer "+skeletonTestKey, ""))
 	if recOff.Code != http.StatusServiceUnavailable || !strings.Contains(recOff.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
-		t.Fatalf("default OFF = %d %s hits=%d", recOff.Code, recOff.Body.String(), coreHits.Load())
+		t.Fatalf("unready = %d %s hits=%d", recOff.Code, recOff.Body.String(), coreHits.Load())
 	}
 
-	// Toggle ON serves locally with zero core calls.
-	srv.WithWaveCompute(WaveLaneAnswerQualityScore, true)
+	// Ready serves locally with zero core calls.
+	srv.WithWaveComputeReady(WaveLaneAnswerQualityScore, true)
 	recOn := httptest.NewRecorder()
 	h.ServeHTTP(recOn, answerQualityScoreReq(answerQualityScoreTestPath, validBody, "Bearer "+skeletonTestKey, ""))
 	if recOn.Code != http.StatusOK || !strings.Contains(recOn.Body.String(), `"version":"answer-quality-scorecard/v1"`) || coreHits.Load() != 0 {
-		t.Fatalf("ON = %d %s hits=%d", recOn.Code, recOn.Body.String(), coreHits.Load())
+		t.Fatalf("ready = %d %s hits=%d", recOn.Code, recOn.Body.String(), coreHits.Load())
 	}
 
-	// Rollback OFF returns fail-closed local 503.
-	srv.WithWaveCompute(WaveLaneAnswerQualityScore, false)
+	// Unready again returns fail-closed local 503.
+	srv.WithWaveComputeReady(WaveLaneAnswerQualityScore, false)
 	recRollback := httptest.NewRecorder()
 	h.ServeHTTP(recRollback, answerQualityScoreReq(answerQualityScoreTestPath, validBody, "Bearer "+skeletonTestKey, ""))
 	if recRollback.Code != http.StatusServiceUnavailable || !strings.Contains(recRollback.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
-		t.Fatalf("rollback OFF = %d %s hits=%d", recRollback.Code, recRollback.Body.String(), coreHits.Load())
+		t.Fatalf("rollback unready = %d %s hits=%d", recRollback.Code, recRollback.Body.String(), coreHits.Load())
 	}
 
 	fam := classifyFamily(answerQualityScoreTestPath)

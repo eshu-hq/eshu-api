@@ -101,8 +101,8 @@ func TestNVDBaselineTripCloseLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := nvdBaselineTripCloseBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminNVDBaselineTripClose)
-	if err == nil || !strings.Contains(err.Error(), "nvd-baseline-trip-close manifest") || !strings.Contains(err.Error(), nvdBaselineTripCloseFlag) {
-		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest and %s", err, nvdBaselineTripCloseFlag)
+	if err == nil || !strings.Contains(err.Error(), "nvd-baseline-trip-close manifest") {
+		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
 }
 

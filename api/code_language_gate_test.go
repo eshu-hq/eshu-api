@@ -137,8 +137,8 @@ func TestCodeLanguageWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 				t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 			}
 			for fam, lanes := range tel.snapshot().dispatches {
-				if lanes[viaRelay] != nil {
-					t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaRelay])
+				if lanes[viaFallback] != nil {
+					t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaFallback])
 				}
 			}
 		})
@@ -275,7 +275,7 @@ func TestCodeLanguageTerminated_DeadCore503SingleAttempt(t *testing.T) {
 func TestCodeLanguageTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"code_language_terminate.go", "code_language_wave.go"} {
+	for _, file := range []string{"code_language_terminate.go", "routes_code_analysis.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

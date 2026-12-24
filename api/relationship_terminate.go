@@ -84,13 +84,6 @@ func (s *Server) serveRelationshipTerminatedAs(w http.ResponseWriter, r *http.Re
 		"eshu-api: local compute lane is not configured")
 }
 
-// serveRelationshipTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveRelationshipTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveRelationshipTerminatedAs(w, r, true)
-}
-
 // relationshipReadGate fronts the 2 G-b routes. A valid shared key
 // terminates (next); a request carrying any other credential — a
 // non-key bearer naming a foreign credential class (scoped token,

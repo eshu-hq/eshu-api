@@ -27,9 +27,7 @@ import (
 // when a piece is missing; invalid stores configuration refuses
 // the boot.
 func applyCodeDeadCodeInvestigateCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.DeadCodeInvestigateComputeEnabled(getenv)
-	srv.WithDeadCodeInvestigateCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -37,7 +35,7 @@ func applyCodeDeadCodeInvestigateCompute(srv *api.Server, getenv func(string) st
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code dead-code investigate compute (%s): %w", api.DeadCodeInvestigateComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code dead-code investigate compute: %w", err)
 	}
 	if len(missing) == 0 && (stores == nil || stores.contentDB == nil) {
 		missing = []string{"code stores (dead-code investigate content pool missing)"}
@@ -50,20 +48,20 @@ func applyCodeDeadCodeInvestigateCompute(srv *api.Server, getenv func(string) st
 		// dereferences a nil content store instead of failing
 		// closed, so a nil-content mount is never built. The
 		// boot continues.
-		log.Error("code dead-code investigate compute is on but the lane is unconfigured",
-			"flag", api.DeadCodeInvestigateComputeEnvVar,
+		log.Error("code dead-code investigate compute lane is unconfigured",
+			"lane", "code_dead_code_investigate",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	handler, err := buildCodeDeadCodeInvestigateHandler(stores)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code dead-code investigate compute (%s): %w", api.DeadCodeInvestigateComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code dead-code investigate compute: %w", err)
 	}
 	if handler != nil {
 		srv.WithDeadCodeInvestigateHandler(handler)
 	}
 	log.Info("code dead-code investigate compute lane wired",
-		"flag", api.DeadCodeInvestigateComputeEnvVar,
+		"lane", "code_dead_code_investigate",
 		"request_budget_ms", api.DeadCodeInvestigateRequestBudget.Milliseconds())
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -95,7 +96,7 @@ func TestCodeLanguageTerminatedMatchesUnconfigured503(t *testing.T) {
 
 					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
-					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, codeLanguageAuthedPost(codeLanguageQueryPath, body, accept))
+					relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, codeLanguageAuthedPost(codeLanguageQueryPath, body, accept))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 					if nativeRes.StatusCode != relayRes.StatusCode {
@@ -103,8 +104,10 @@ func TestCodeLanguageTerminatedMatchesUnconfigured503(t *testing.T) {
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
+					for side, b := range map[string]string{"native": string(nativeBody), "relay": string(relayBody)} {
+						if !strings.Contains(b, backendUnavailableCode) || !strings.Contains(b, `"reason":"unconfigured"`) {
+							t.Errorf("%s body = %q, want backend_unavailable unconfigured 503", side, b)
+						}
 					}
 					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
 						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {

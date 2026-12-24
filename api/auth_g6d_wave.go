@@ -4,8 +4,7 @@
 package api
 
 // Auth-G6d L1 (eshu-hq/eshu-api#603, G6/G7 ruling sections 1, 4 and 9):
-// the two provider-config probe routes switch on the SINGLE G1-G7 compute
-// flag (AuthComputeEnvVar) through the G6 seam (api/auth_g6_seam.go) at
+// the two provider-config probe routes route through the G6 seam (api/auth_g6_seam.go) at
 // the provider-config loop they register in (api/router_auth.go):
 //
 //   - #343 POST .../provider-configs/{provider_config_id}/enable;

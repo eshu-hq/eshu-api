@@ -8,7 +8,7 @@
 // pinned coreserve.NewCoreServeMux as CoreServeDeps.DB, which builds core's
 // CatalogHandler from it with Graph nil. No boot wiring lives here: the
 // boot step is cmd/eshu-api/servicecatalog_boot.go. It opens this pool
-// only when ESHU_API_SERVICE_CATALOG_COMPUTE is on, ESHU_QUERY_PROFILE is
+// only when service-catalog compute lane is on, ESHU_QUERY_PROFILE is
 // blank or production, a shared key is configured, and the DSN is set.
 // Before opening it, the boot checks the seventeenth primary-line poolbudget
 // term (after the work-item evidence reader, validating the 61-of-124

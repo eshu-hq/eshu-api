@@ -70,7 +70,7 @@ func askDefaultOffHandler() http.Handler {
 	}).Handler
 }
 
-func askServer(t testing.TB, askHandler http.Handler, on bool, tel *Telemetry) (*Server, http.Handler, *stubCore) {
+func askServer(t testing.TB, askHandler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -79,7 +79,6 @@ func askServer(t testing.TB, askHandler http.Handler, on bool, tel *Telemetry) (
 	t.Cleanup(upstream.Close)
 
 	srv := NewServer(skeletonTestKey).
-		WithAskCompute(on).
 		WithAskHandler(askHandler)
 	if tel != nil {
 		srv.WithTelemetry(tel)
@@ -123,7 +122,7 @@ func assertAskParity(t *testing.T, name string, got, want *httptest.ResponseReco
 }
 
 // TestAskDefaultOffParityVsStandaloneMux pins default-off parity when
-// ESHU_API_ASK_COMPUTE=1 and ESHU_ASK_ENABLED is unset: the local lane
+// ask compute lane and ESHU_ASK_ENABLED is unset: the local lane
 // returns core's exact 503 unavailable JSON byte-identically with zero
 // core contact (including SSE Accept, trailing slash 404, and v1 alias).
 func TestAskDefaultOffParityVsStandaloneMux(t *testing.T) {
@@ -157,13 +156,7 @@ func TestAskDefaultOffParityVsStandaloneMux(t *testing.T) {
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, askH)), DefaultV0Sunset)
 
 	for _, tc := range cases {
-		srv.WithAskCompute(false)
-		off := serveAskIdentical(handler, tc.target, tc.body, tc.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s off: status = %d %q, want local 503 unconfigured", tc.name, off.Code, off.Body.String())
-		}
 		want := serveAskIdentical(standalone, tc.target, tc.body, tc.accept)
-		srv.WithAskCompute(true)
 		got := serveAskIdentical(handler, tc.target, tc.body, tc.accept)
 		if got.Code != tc.wantStatus {
 			t.Errorf("%s: status = %d, want %d (body=%q)", tc.name, got.Code, tc.wantStatus, got.Body.String())
@@ -293,8 +286,8 @@ func wireEnabledAskServer(t testing.TB, llmURL string, tel *Telemetry) (*Server,
 		t.Fatal("BuildAsk.AdapterReady() = false, want true")
 	}
 
-	srv, _, core := askServer(t, res.Handler, true, tel)
-	srv.WithCapabilitiesCompute(true).WithCapabilitiesLibrary(capabilitiesLibraryMux(t))
+	srv, _, core := askServer(t, res.Handler, tel)
+	srv.WithCapabilitiesLibrary(capabilitiesLibraryMux(t))
 	h := srv.Handler(DefaultV0Sunset)
 	deferred.target.Store(&h)
 	return srv, h, core
@@ -437,42 +430,5 @@ func TestAskLongTurnExceedsServerWriteTimeout(t *testing.T) {
 	}
 	if core.hits != 0 {
 		t.Errorf("core.hits = %d, want 0", core.hits)
-	}
-}
-
-// TestAskComputeEnabled pins flag parsing: default OFF, trimmed
-// case-insensitive "1" and "true" ON, everything else OFF.
-func TestAskComputeEnabled(t *testing.T) {
-	t.Setenv(AskComputeEnvVar, "1")
-	if !AskComputeEnabled(nil) {
-		t.Error("AskComputeEnabled(nil) = false with env=1, want true")
-	}
-
-	cases := []struct {
-		raw  string
-		want bool
-	}{
-		{"", false},
-		{"0", false},
-		{"false", false},
-		{"FALSE", false},
-		{"yes", false},
-		{"on", false},
-		{"1", true},
-		{" 1 ", true},
-		{"true", true},
-		{"TRUE", true},
-		{" True\t", true},
-	}
-	for _, tc := range cases {
-		got := AskComputeEnabled(func(k string) string {
-			if k == AskComputeEnvVar {
-				return tc.raw
-			}
-			return "1"
-		})
-		if got != tc.want {
-			t.Errorf("AskComputeEnabled(%q) = %v, want %v", tc.raw, got, tc.want)
-		}
 	}
 }

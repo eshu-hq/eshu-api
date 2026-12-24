@@ -46,7 +46,6 @@ func (s *defaultTenantBootStore) GetSignInPolicy(_ context.Context, tenantID str
 // environment.
 func TestAuthComputeBootWiresDefaultTenant(t *testing.T) {
 	srv, _, _, err := g2Apply(t, map[string]string{
-		api.AuthComputeEnvVar:       "true",
 		api.AuthDefaultTenantEnvVar: " acme ",
 	}, nil)
 	if err != nil {

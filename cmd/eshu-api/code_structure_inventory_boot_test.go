@@ -122,14 +122,14 @@ func (r *structureInventoryScriptedRows) Next(dest []driver.Value) error {
 func TestApplyCodeStructureInventoryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeStructureInventoryComputeEnvVar: "", codecontentread.DSNEnv: readerDSN}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &structureInventoryCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeStructureInventoryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeStructureInventoryComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -159,7 +159,7 @@ func TestApplyCodeStructureInventoryComputeWithMissingStoresServesCore503(t *tes
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeStructureInventoryCompute(srv, bootEnv(map[string]string{api.CodeStructureInventoryComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeStructureInventoryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -183,8 +183,8 @@ func TestApplyCodeStructureInventoryComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeStructureInventoryCompute(srv, bootEnv(map[string]string{api.CodeStructureInventoryComputeEnvVar: "1"}), (&structureInventoryCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeStructureInventoryComputeEnvVar) {
+	err := applyCodeStructureInventoryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&structureInventoryCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -200,7 +200,7 @@ func TestApplyCodeStructureInventoryComputeWiresHandler(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	srv := api.NewServer("key")
 	src := &structureInventoryCountingSource{stores: &codeStores{contentDB: db}}
-	if err := applyCodeStructureInventoryCompute(srv, bootEnv(map[string]string{api.CodeStructureInventoryComputeEnvVar: "1"}), src.source, nil); err != nil {
+	if err := applyCodeStructureInventoryCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatal(err)
 	}
 	if src.calls.Load() != 1 {

@@ -49,7 +49,7 @@ func TestAskDefaultOffUsesNoDefaultClient(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	_, handler, core := askServer(t, askDefaultOffHandler(), true, NewTelemetry(nil))
+	_, handler, core := askServer(t, askDefaultOffHandler(), NewTelemetry(nil))
 
 	for _, tc := range []struct {
 		target     string
@@ -79,7 +79,7 @@ func TestAskPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	localH := &countingLibrary{body: `{"local":true}`}
-	_, handler, core := askServer(t, localH, true, NewTelemetry(nil))
+	_, handler, core := askServer(t, localH, NewTelemetry(nil))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/ask", strings.NewReader(`{"question":"hi"}`))
 	req.Header.Set("Authorization", "Bearer scoped-token-abc")
@@ -104,7 +104,7 @@ func TestAskFlagOnAuthMatrixFailClosed401(t *testing.T) {
 
 			tel := NewTelemetry(nil)
 			localH := &countingLibrary{body: `{"local":true}`}
-			_, handler, core := askServer(t, localH, true, tel)
+			_, handler, core := askServer(t, localH, tel)
 
 			serve := func(headers map[string]string) *httptest.ResponseRecorder {
 				req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(`{"question":"hi"}`))
@@ -142,7 +142,7 @@ func TestAskFlagOnAuthMatrixFailClosed401(t *testing.T) {
 				t.Errorf("local calls = %d, want 0: gate judges before terminal", got)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches["ask"][viaRelay][outcomeCoreOK]; got != 0 {
+			if got := snap.dispatches["ask"][viaFallback]["core_ok"]; got != 0 {
 				t.Errorf("relay core_ok = %d, want 0", got)
 			}
 		})
@@ -157,7 +157,6 @@ func TestAskEmptyAPIKeyFailsClosed(t *testing.T) {
 
 	localH := &countingLibrary{body: `{"local":true}`}
 	srv := NewServer("").
-		WithAskCompute(true).
 		WithAskHandler(localH)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -192,7 +191,6 @@ func TestAskFailClosed503(t *testing.T) {
 		localH := &countingLibrary{body: `{"local":true}`}
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithAskCompute(true).
 			WithAskHandler(localH)
 
 		rec := serveAskIdentical(srv.Handler(DefaultV0Sunset), "/api/v0/ask", `{"question":"hi"}`, "")
@@ -208,7 +206,7 @@ func TestAskFailClosed503(t *testing.T) {
 	t.Run("nil ask handler", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
-		_, handler, core := askServer(t, nil, true, tel)
+		_, handler, core := askServer(t, nil, tel)
 
 		rec := serveAskIdentical(handler, "/api/v0/ask", `{"question":"hi"}`, "")
 		if rec.Code != http.StatusServiceUnavailable {
@@ -233,7 +231,7 @@ func TestAskFailClosed503(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
 		localH := &countingLibrary{body: `{"local":true}`}
-		srv, _, core := askServer(t, localH, true, tel)
+		srv, _, core := askServer(t, localH, tel)
 
 		req := authedRequest(http.MethodPost, "/api/v0/ask")
 		rec := httptest.NewRecorder()
@@ -265,7 +263,7 @@ func TestAskFailClosed503(t *testing.T) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"state":"unavailable"}`))
 		})
-		srv, _, core := askServer(t, retryH, true, tel)
+		srv, _, core := askServer(t, retryH, tel)
 
 		req := authedRequest(http.MethodPost, "/api/v0/ask")
 		rec := httptest.NewRecorder()
@@ -282,29 +280,6 @@ func TestAskFailClosed503(t *testing.T) {
 			t.Errorf("native local_retryable_503 = %d, want 1", got)
 		}
 	})
-}
-
-// TestAskFlagOffIdentity pins the dark default: with flag OFF (even
-// when an Ask handler is attached), shared-key calls fail closed locally
-// with 503 ("reason":"unconfigured") and never touch the Ask handler.
-func TestAskFlagOffIdentity(t *testing.T) {
-	t.Parallel()
-
-	tel := NewTelemetry(nil)
-	localH := &countingLibrary{body: `{"local":true}`}
-	_, handler, core := askServer(t, localH, false, tel)
-
-	rec := serveAskIdentical(handler, "/api/v0/ask", `{"question":"hi"}`, "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
-		t.Fatalf("OFF serve = %d %q, want local 503 unconfigured", rec.Code, rec.Body.String())
-	}
-	if localH.callCount() != 0 || core.hits != 0 {
-		t.Errorf("local=%d core=%d, want 0/0", localH.callCount(), core.hits)
-	}
-	snap := tel.snapshot()
-	if got := snap.dispatches["ask"][viaNative][outcomeLocal503]; got != 1 {
-		t.Errorf("native local_503 = %d, want 1", got)
-	}
 }
 
 func assertBoundedDeadline(t *testing.T, label string, got, before, after time.Time, timeout time.Duration) {
@@ -344,7 +319,7 @@ func TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound(t *testing.T) {
 			}
 		})
 
-		srv, _, core := askServer(t, h, true, NewTelemetry(nil))
+		srv, _, core := askServer(t, h, NewTelemetry(nil))
 		srv.WithAskWriteTimeout(timeout)
 
 		before := time.Now()
@@ -383,7 +358,7 @@ func TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound(t *testing.T) {
 			exitLen = len(dw.deadlines)
 		})
 
-		srv, _, core := askServer(t, h, true, NewTelemetry(nil))
+		srv, _, core := askServer(t, h, NewTelemetry(nil))
 		srv.WithAskWriteTimeout(timeout)
 
 		before := time.Now()

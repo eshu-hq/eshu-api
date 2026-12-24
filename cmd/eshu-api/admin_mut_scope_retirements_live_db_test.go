@@ -104,14 +104,10 @@ func srTombstones(t *testing.T, db *retireLiveDB, scope string) int {
 // off.
 func srLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		scopeRetirementsFlag:              "true",
-		retireFlag:                        "",
-		repositoryRetirementsFlag:         "",
 		scopeRetirementsWriterDSNEnv:      writerDSN,
 		scopeRetirementsWriterMaxConnsEnv: "",
 		scopeRetirementsAuditDSNEnv:       auditDSN,
 		scopeRetirementsAuditMaxConnsEnv:  "",
-		"ESHU_API_AUTH_COMPUTE":           "",
 		"ESHU_API_ADMIN_READ_DSN":         "",
 		"ESHU_API_AUTH_READ_DSN":          "",
 	}

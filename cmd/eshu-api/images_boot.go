@@ -56,8 +56,7 @@ func init() {
 type imagesMuxBuilder func(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
 
 // imagesLaneRuntime memoizes one Neo4j-only coreserve mux per *boot so
-// enabling both ESHU_API_IMAGES_COMPUTE and
-// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE builds a single shared mux.
+// both images routes share a single mux.
 type imagesLaneRuntime struct {
 	buildMux imagesMuxBuilder
 
@@ -112,6 +111,9 @@ func wireImagesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	log := deps.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
+	}
+	if !envPresent(getenv, graphread.EnvURI) {
+		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil
 	}
 	if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",

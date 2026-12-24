@@ -107,7 +107,7 @@ func TestImpactScopedEmptyGrantFailClosed401(t *testing.T) {
 					t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 				}
 				_ = refusal
-				if got := tel.snapshot().dispatches["impact"][viaRelay]; got != nil {
+				if got := tel.snapshot().dispatches["impact"][viaFallback]; got != nil {
 					t.Errorf("impact relay dispatches = %v, want nil", got)
 				}
 			})
@@ -162,7 +162,7 @@ func TestImpactAdapterTerminatedNatively(t *testing.T) {
 					t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 				}
 				snap := tel.snapshot()
-				if snap.dispatches["impact"][viaRelay] != nil {
+				if snap.dispatches["impact"][viaFallback] != nil {
 					t.Errorf("impact dispatches = %v, want no relay lane row", snap.dispatches["impact"])
 				}
 				if got := snap.dispatches["impact"][viaNative][outcomeLocal503]; got != 1 {

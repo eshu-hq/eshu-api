@@ -42,79 +42,11 @@ func statusServer(t testing.TB, library http.Handler, storeReady bool, tel *Tele
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(storeReady)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusStoreReady(storeReady)
 	if library != nil {
 		srv.WithStatusLibrary(library)
 	}
 	return srv, srv.Handler(DefaultV0Sunset), core
-}
-
-// TestStatusComputeFlagParsesLikeSiblings pins the flag forms:
-// "1"/"true" in any case and padding switch it on; anything else,
-// including the sibling lanes' own variables, leaves it off.
-func TestStatusComputeFlagParsesLikeSiblings(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if StatusComputeEnvVar != "ESHU_API_STATUS_COMPUTE" {
-		t.Fatalf("flag name = %q", StatusComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := StatusComputeEnabled(func(key string) string {
-			if key == StatusComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	others := func(key string) string {
-		if key == SupplyChainComputeEnvVar || key == AuthComputeEnvVar {
-			return "true"
-		}
-		return ""
-	}
-	if StatusComputeEnabled(others) {
-		t.Error("the supply-chain and auth compute flags must not enable the status lane")
-	}
-	t.Setenv(StatusComputeEnvVar, "")
-	if StatusComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
-// TestStatusIngestersOffRollbackAnswersLocal503 pins the OFF lane
-// per spelling and the OFF rollback after ON.
-func TestStatusIngestersOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core := statusServer(t, library, true, nil)
-	srv.WithStatusCompute(false)
-	for _, target := range ingestersTargets {
-		before := core.hits
-		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(true)
-	for _, target := range ingestersTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != before {
-			t.Errorf("ON %s = %d %q with core hits +%d, want a local 200 and no core hit", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(false)
-	for _, target := range ingestersTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
 }
 
 // TestStatusIngestersOnRoutingAndZeroCore pins ON routing on every
@@ -250,7 +182,7 @@ func TestStatusIngestersOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(skeletonTestKey).WithStatusCompute(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithStatusLibrary(library)
 	rec := serveScanner(srv.Handler(DefaultV0Sunset), "/api/v0/status/ingesters", "")
 	if rec.Code != http.StatusOK || rec.Body.String() != library.body {
 		t.Errorf("status = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
@@ -267,7 +199,7 @@ func TestStatusIngestersOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/status/ingesters")
 		req.Header.Set("Accept", accept)
@@ -330,7 +262,7 @@ func TestStatusIngestersOnGateMatrix(t *testing.T) {
 }
 
 // TestStatusOnWiresLandedLeavesOnly pins that with
-// ESHU_API_STATUS_COMPUTE ON (all 13 D6 and W8a status leaves now
+// status compute lane ON (all 13 D6 and W8a status leaves now
 // landed), non-status D6/W8a siblings keep their untouched core
 // forwards and never reach the status library.
 func TestStatusOnWiresLandedLeavesOnly(t *testing.T) {

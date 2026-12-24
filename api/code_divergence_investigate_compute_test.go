@@ -25,56 +25,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestCodeDivergenceInvestigateComputeFlagParses pins the flag
-// forms and that no sibling flag enables this lane.
-func TestCodeDivergenceInvestigateComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeDivergenceInvestigateComputeEnvVar != "ESHU_API_CODE_DIVERGENCE_INVESTIGATE_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeDivergenceInvestigateComputeEnvVar)
-	}
-	if CodeDivergenceInvestigateComputeEnvVar == "ESHU_API_CODE_DIVERGENCE_FINDINGS_COMPUTE" {
-		t.Fatal("investigate flag must be the parallel investigate literal, not the #380 findings literal")
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeDivergenceInvestigateComputeEnabled(func(key string) string {
-			if key == CodeDivergenceInvestigateComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	siblings := []string{
-		CodeFlowCfgSummaryComputeEnvVar,
-		CodeFlowPdgSummaryComputeEnvVar,
-		CodeFlowReachingDefComputeEnvVar,
-		CodeFlowTaintPathComputeEnvVar,
-		// The #380 findings lane is untouched here: findings must
-		// not enable investigate.
-		CodeDivergenceFindingsComputeEnvVar,
-	}
-	for _, sibling := range siblings {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeDivergenceInvestigateComputeEnabled(only) {
-			t.Errorf("%s must not enable the divergence-investigate lane", sibling)
-		}
-	}
-	t.Setenv(CodeDivergenceInvestigateComputeEnvVar, "")
-	if CodeDivergenceInvestigateComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
 // TestCodeDivergenceInvestigateCensus is the static half of the
 // zero-core claim for the investigate ON lane.
 func TestCodeDivergenceInvestigateCensus(t *testing.T) {
@@ -124,35 +74,6 @@ func TestCodeDivergenceInvestigateOnServesLocally(t *testing.T) {
 	slash := serveCodeDivergenceInvestigate(production, codeDivergenceInvestigatePath+"/", codeDivergenceInvestigateCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestCodeDivergenceInvestigateOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeDivergenceInvestigateOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeDivergenceInvestigateScriptedHandler(t, nil)
-	srv, production, core := codeDivergenceInvestigateServer(t, handler, nil)
-	srv.WithCodeDivergenceInvestigateCompute(false)
-
-	body := codeDivergenceInvestigateBodies[0]
-	off := serveCodeDivergenceInvestigate(production, codeDivergenceInvestigatePath, body, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeDivergenceInvestigateCompute(true)
-	if on := serveCodeDivergenceInvestigate(production, codeDivergenceInvestigatePath, codeDivergenceInvestigateCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeDivergenceInvestigateCompute(false)
-	back := serveCodeDivergenceInvestigate(production, codeDivergenceInvestigatePath, body, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
 

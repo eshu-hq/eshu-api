@@ -8,8 +8,7 @@ import "net/http"
 // Auth-G5 seam (eshu-hq/eshu-api#580, G5 ruling section 10, L1-prep): the
 // fifteen self-service credential and first-run routes split into two
 // waves by SQL privilege, each served by its own library mux over its own
-// pool, and both switch on the SINGLE G1-G7 compute flag
-// (AuthComputeEnvVar) through this one seam:
+// pool through this one seam:
 //
 //   - G5a (api/auth_g5a_wave.go, the identity_login pool): login, password
 //     rotate, break-glass session, TOTP begin and confirm;
@@ -81,19 +80,12 @@ func (s *Server) authG5Seam(route string, legacy http.Handler) http.Handler {
 		return legacy
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.serveAuthG5Routed(w, r, legacy, library)
+		s.serveAuthG5Routed(w, r, library)
 	})
 }
 
-// serveAuthG5Routed is the flag switch for the G5 routes: flag OFF hands
-// the request to the untouched legacy lane; flag ON serves the wave's
-// library through the write lane (every G5 route is a POST). The two
-// branches stay textually separate so the census can certify the ON lane
-// core-free.
-func (s *Server) serveAuthG5Routed(w http.ResponseWriter, r *http.Request, legacy http.Handler, library *http.Handler) {
-	if s.authCompute {
-		s.serveAuthLibraryWrite(w, r, *library)
-		return
-	}
-	legacy.ServeHTTP(w, r)
+// serveAuthG5Routed serves the G5 routes from the wave's library through
+// the write lane (every G5 route is a POST).
+func (s *Server) serveAuthG5Routed(w http.ResponseWriter, r *http.Request, library *http.Handler) {
+	s.serveAuthLibraryWrite(w, r, *library)
 }

@@ -18,7 +18,7 @@ import (
 // TestIaCResourcesCombinedLive is the IaC lane's dual-store live proof
 // (eshu-hq/eshu-api#230, #411–#414) on the shared findings harness
 // (findings_combined_live_harness_test.go): the real binary build with
-// ESHU_API_IAC_COMPUTE on, a disposable PostgreSQL where the findings
+// iac compute lane on, a disposable PostgreSQL where the findings
 // role holds only findingsread.Grants, and a disposable Neo4j with
 // seeded Terraform nodes. The boot probes the role compatible and opens
 // the shared graph source, so every statement of the five routes runs
@@ -51,7 +51,7 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 	h := newFindingsCombinedLive(t, base, neoURI)
 	seedIaCLive(t, h.db)
 	seedIaCLiveGraph(t, h)
-	b, logs := h.boot(t, api.FindingsFlags{IaC: true, IaCDead: true})
+	b, logs := h.boot(t, true)
 	for _, want := range []string{`"graph_ready":true`, `"db_ready":true`, "findings schema probe passed"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("IaC boot lacks %s; logs:\n%s", want, logs.String())
@@ -203,9 +203,9 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 		requireIaCColumnNecessity(t, db, role, handler)
 	})
 
-	t.Run("flag off fails closed locally", func(t *testing.T) {
+	t.Run("unconfigured fails closed locally", func(t *testing.T) {
 		before := h.coreHits.Load()
-		off, _ := h.boot(t, api.FindingsFlags{})
+		off, _ := h.boot(t, false)
 		for _, tc := range []iacLiveTarget{iacLiveTargets()[0], iacLiveTargets()[len(iacLiveTargets())-1]} {
 			rec := iacLiveServe(t, db, off.handler, tc)
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {

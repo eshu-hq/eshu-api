@@ -26,7 +26,7 @@ import (
 func TestContentPointReadsTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"content_terminate.go", "content_wave.go"} {
+	for _, file := range []string{"content_terminate.go", "routes_content.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
@@ -95,7 +95,6 @@ func TestContentPointReadsTermNative_BodyHygiene(t *testing.T) {
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 	srv := NewServer(skeletonTestKey).
-		WithContentComputeFlags(func(string) string { return "true" }).
 		WithContentLibrary(core.handler())
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)

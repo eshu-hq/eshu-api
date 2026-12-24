@@ -91,14 +91,9 @@ type libraryAuth struct {
 // the boot opened (nil when none). With the flag on it attaches every
 // wave library mux the boot built to srv.
 func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
-	authCompute := api.AuthComputeEnabled(getenv)
-	srv.WithAuthCompute(authCompute)
-	if !authCompute {
-		return nil, nil
-	}
-	// The flag-ON providers lane resolves an empty tenant_id against the
+	// The providers lane resolves an empty tenant_id against the
 	// same ESHU_DEFAULT_TENANT_ID core reads (#12774); blank keeps
-	// "default". Flag off never reads it.
+	// "default".
 	srv.WithAuthDefaultTenantID(getenv(api.AuthDefaultTenantEnvVar))
 	unified := api.UnifiedAuthEnabled(getenv)
 	srv.WithUnifiedAuth(unified)
@@ -189,9 +184,12 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // until their L1 leaves land. Every error names the compute flag and never
 // a DSN.
 func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	cookieSecure, err := coreserve.ValidateCookieSecureMode(getenv(coreserve.CookieSecureModeEnv))
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: library auth cookie mode: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: library auth cookie mode: %w", err)
 	}
 	// Validate ESHU_AUTH_SAML_ENABLED before any BuildAuthWiring: core
 	// parses it too (when the probe getenv does not hide it) and wraps the
@@ -202,7 +200,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	}
 	tel, err := telemetryBuilder(getenv, log)
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: otel providers: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: otel providers: %w", err)
 	}
 	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
 		// The SAML provider list and the OAuth activation variables are
@@ -220,7 +218,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	})
 	if err != nil {
 		tel.shutdown(context.Background())
-		return nil, fmt.Errorf("eshu-api: %s on: library auth wiring: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: library auth wiring: %w", err)
 	}
 	lib := &libraryAuth{
 		wiring:        wiring,
@@ -255,7 +253,6 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		message = "library auth wiring built; " + strings.Join(mounted, ", ") + " routes are mounted"
 	}
 	attrs := []any{
-		"flag", api.AuthComputeEnvVar,
 		"auth_keyring", keyringState,
 		"cookie_secure_mode", string(cookieSecure),
 		"bootstrap_mode", bootstrapMode,

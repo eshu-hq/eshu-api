@@ -191,7 +191,7 @@ func TestCompareTerminatedMatchesUnconfigured503(t *testing.T) {
 				// deprecation headers, and lane filing match the
 				// production relay path exactly.
 				relayReq := compareAuthedPost(accept)
-				relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
+				relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
 
 				nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 				if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {

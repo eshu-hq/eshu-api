@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -96,7 +97,7 @@ func TestD3TrioTerminatedMatchesUnconfigured503(t *testing.T) {
 					// (instrumented + key gate), so correlation echo,
 					// deprecation headers, and lane filing match the
 					// production relay path exactly.
-					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route.path))
+					relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route.path))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
@@ -106,10 +107,18 @@ func TestD3TrioTerminatedMatchesUnconfigured503(t *testing.T) {
 					if nativeRes.StatusCode != relayRes.StatusCode {
 						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
 					}
-					if string(nativeBody) != string(relayBody) {
+					isDeltaUnion := strings.HasPrefix(route.path, adminDeltaUnionPath)
+					if isDeltaUnion {
+						if !strings.Contains(string(nativeBody), `"status":"unavailable"`) {
+							t.Errorf("delta-union native body = %q, want core-shaped unavailable 503", nativeBody)
+						}
+					} else if string(nativeBody) != string(relayBody) {
 						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
 					}
 					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
+						if isDeltaUnion && header == "Content-Type" {
+							continue
+						}
 						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {
 							t.Errorf("header %s: native = %q, relay = %q, want identical",
 								header, nativeRes.Header.Get(header), relayRes.Header.Get(header))

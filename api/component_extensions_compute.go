@@ -7,42 +7,25 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
 
-// Component extensions flag-gated local compute (epic #69, issues #210
+// Component extensions local compute (epic #69, issues #210
 // GET /api/v0/component-extensions and #211
 // GET /api/v0/component-extensions/{component_id}/diagnostics): both
 // routes keep their frozen Wave-1b entries in api/compext_wave.go behind
-// the untouched compextReadGate, and compextWaveTerminal dispatches
-// through serveComponentExtensionsRouted.
-//
-// Flag OFF (default) is byte-for-byte today's behavior: the terminal
-// runs serveCompextTerminated (the core forward), and the library is
-// never touched. Flag ON serves the shared-key class locally through
-// the pinned coreserve library mux (NewCoreServeMux with DB: nil,
-// Graph: nil, ComponentHome from ESHU_COMPONENT_HOME, zero
-// ComponentPolicy, Profile: production, built by
-// cmd/eshu-api/component_extensions_boot.go) with zero core-origin HTTP
-// calls, zero PostgreSQL pools, zero Neo4j handles, and zero poolbudget
-// cost. ON never falls back to core: an unconfigured origin or missing
-// library answers the local 503 (no Retry-After). Foreign credential
-// classes (non-key Bearer, session cookie) keep relaying explicitly
-// through compextReadGate; credential-less, junk-cookie, and empty-key
-// callers keep taking dest 401 with zero core contact.
-
-// ComponentExtensionsComputeEnvVar is the component-extensions local
-// compute flag. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps both routes on their core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to local
-// computation. Rollback is unsetting this flag.
-const ComponentExtensionsComputeEnvVar = "ESHU_API_COMPONENT_EXTENSIONS_COMPUTE"
+// compextReadGate, and serve locally through the pinned coreserve
+// library mux (NewCoreServeMux with DB: nil, Graph: nil, ComponentHome
+// from ESHU_COMPONENT_HOME, zero ComponentPolicy, Profile: production,
+// built by cmd/eshu-api/component_extensions_boot.go) with zero
+// core-origin HTTP calls, zero PostgreSQL pools, zero Neo4j handles,
+// and zero poolbudget cost. A missing library answers the local 503
+// (no Retry-After).
 
 // ComponentExtensionsRequestBudget bounds one local component-extensions
-// library call end to end. It equals the relay dispatch timeout and
-// stays under the server write timeout (45 s).
+// library call end to end. It equals the dispatch timeout and stays
+// under the server write timeout (45 s).
 const ComponentExtensionsRequestBudget = 30 * time.Second
 
 // componentExtensionsBudgetRetryAfter is the Retry-After the expiry 503
@@ -69,27 +52,10 @@ func componentExtensionsPanicRoute(path string) string {
 }
 
 // componentExtensionsLane holds the component-extensions compute lane
-// state on Server. The zero value is OFF: the core forward, byte for
-// byte.
+// state on Server.
 type componentExtensionsLane struct {
-	compute bool
 	library http.Handler
 	budget  time.Duration
-}
-
-// ComponentExtensionsComputeEnabled reports whether
-// ESHU_API_COMPONENT_EXTENSIONS_COMPUTE is switched on for this process.
-// Default off.
-func ComponentExtensionsComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(ComponentExtensionsComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) componentExtensionsRequestBudget() time.Duration {
@@ -99,18 +65,9 @@ func (s *Server) componentExtensionsRequestBudget() time.Duration {
 	return ComponentExtensionsRequestBudget
 }
 
-// WithComponentExtensionsCompute switches the component-extensions
-// compute flag on this server and returns the server for chaining.
-// Default is off.
-func (s *Server) WithComponentExtensionsCompute(on bool) *Server {
-	s.componentExtensions.compute = on
-	return s
-}
-
-// WithComponentExtensionsLibrary attaches h as the flag-ON library
-// handler for the two component-extensions routes and returns the server
-// for chaining. A nil h is the unconfigured lane: flag-ON calls answer
-// the local 503 and never forward.
+// WithComponentExtensionsLibrary attaches h as the library handler for
+// the two component-extensions routes and returns the server for
+// chaining. A nil h is the unconfigured lane: calls answer local 503.
 func (s *Server) WithComponentExtensionsLibrary(h http.Handler) *Server {
 	s.componentExtensions.library = h
 	return s
@@ -124,18 +81,10 @@ func (s *Server) WithComponentExtensionsRequestBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveComponentExtensionsRouted is the flag switch behind
-// compextWaveTerminal: OFF delegates directly to
-// serveCompextTerminated; ON enters the local compute lane with zero
-// core-origin path. The two branches stay textually separate so the
-// zero-core census certifies Server.serveComponentExtensionsLocal
-// core-free while the OFF lane keeps its documented forward.
+// serveComponentExtensionsRouted routes the component-extensions paths
+// directly to the local compute lane.
 func (s *Server) serveComponentExtensionsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.componentExtensions.compute {
-		s.serveComponentExtensionsLocal(w, r)
-		return
-	}
-	s.serveCompextTerminated(w, r)
+	s.serveComponentExtensionsLocal(w, r)
 }
 
 // serveComponentExtensionsLocal terminates one shared-key

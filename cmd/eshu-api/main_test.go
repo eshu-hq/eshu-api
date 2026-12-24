@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -267,24 +268,23 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 	}
 }
 
-// TestHandlerAuthComputeFlagOffFailsClosedLocally pins P8 zero-relay
-// when the auth compute flag is unset and no store DSN is mounted: the
-// providers route answers the local fail-closed 503.
+// TestHandlerAuthUnconfiguredFailsClosedLocally pins standalone zero-relay
+// when no auth store DSN is mounted: the providers route answers the local
+// fail-closed 503.
 func TestHandlerAuthComputeFlagOffFailsClosedLocally(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("build() error = %v, want no error without the flag or a store DSN", err)
+		t.Fatalf("build() error = %v, want no error without a store DSN", err)
 	}
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
 	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag-OFF providers = %d, want fail-closed 503", rec.Code)
+		t.Fatalf("unconfigured providers = %d, want fail-closed 503", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
 		t.Fatalf("body = %q, want backend_unavailable", rec.Body.String())
@@ -292,10 +292,9 @@ func TestHandlerAuthComputeFlagOffFailsClosedLocally(t *testing.T) {
 }
 
 // TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed pins the
-// fail-closed wiring at the binary: with the flag ON and no store
-// DSN, the providers route answers the local 503.
+// fail-closed wiring at the binary: with DEK set and no store DSN,
+// the providers route answers the local 503.
 func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
@@ -309,7 +308,7 @@ func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
 	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag-ON without store = %d, want fail-closed 503", rec.Code)
+		t.Fatalf("without store = %d, want fail-closed 503", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
 		t.Fatalf("body = %q, want backend_unavailable", rec.Body.String())
@@ -320,7 +319,6 @@ func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
 // a mounted but unreachable auth reader DSN refuses the boot instead
 // of serving a half-wired compute lane.
 func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
@@ -350,5 +348,97 @@ func TestInitDefaultLoggerSetsJSONDefault(t *testing.T) {
 	}
 	if decoded["msg"] != "default json check" || decoded["component"] != "test" || decoded["level"] != "INFO" {
 		t.Fatalf("decoded JSON log = %#v, want msg/component/level fields", decoded)
+	}
+}
+
+// TestRunWithMinimalKeyOnlyBootsAndServesLocal503 pins the standalone
+// quickstart posture (#888): with only ESHU_API_KEY and no store DSNs,
+// /health answers 200 and a store-backed /api/v0/* route answers local 503.
+func TestRunWithMinimalKeyOnlyBootsAndServesLocal503(t *testing.T) {
+	t.Setenv("ESHU_API_KEY", "quickstart-key")
+	t.Setenv("ESHU_API_CICD_READ_DSN", "")
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+
+	srv := newServer("quickstart-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler, err := testHandler(t, srv)
+	if err != nil {
+		t.Fatalf("build() error = %v, want clean boot with no DSNs", err)
+	}
+
+	healthRec := httptest.NewRecorder()
+	handler.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("GET /health = %d, want 200", healthRec.Code)
+	}
+
+	apiReq := httptest.NewRequest(http.MethodGet, "/api/v0/ci-cd/run-correlations", nil)
+	apiReq.Header.Set("Authorization", "Bearer quickstart-key")
+	apiRec := httptest.NewRecorder()
+	handler.ServeHTTP(apiRec, apiReq)
+	if apiRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /api/v0/ci-cd/run-correlations = %d, want lane-local 503", apiRec.Code)
+	}
+	if !strings.Contains(apiRec.Body.String(), "backend_unavailable") {
+		t.Errorf("body = %q, want backend_unavailable", apiRec.Body.String())
+	}
+}
+
+// TestRunWithWarnsOnRemovedComputeFlagsOnValue pins #888: a retired compute
+// flag set to 1/true logs a single structured WARN naming removed_flags and
+// continues booting to the listener.
+func TestRunWithWarnsOnRemovedComputeFlagsOnValue(t *testing.T) {
+	t.Setenv("ESHU_API_CICD_COMPUTE", "1")
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	var listened bool
+	err := runWith([]string{"--addr", "127.0.0.1:0"}, logger, func(string, string) (net.Listener, error) {
+		listened = true
+		return nil, fmt.Errorf("stop before serve")
+	})
+	if err == nil || !strings.Contains(err.Error(), "stop before serve") {
+		t.Fatalf("runWith() error = %v, want stub listen error", err)
+	}
+	if !listened {
+		t.Fatal("runWith() did not reach listener on removed-flag on-value")
+	}
+	out := buf.String()
+	if !strings.Contains(out, `"level":"WARN"`) || !strings.Contains(out, `"removed_flags":"ESHU_API_CICD_COMPUTE"`) {
+		t.Errorf("logs missing WARN with removed_flags ESHU_API_CICD_COMPUTE:\n%s", out)
+	}
+}
+
+// TestRunWithRefusesRemovedComputeFlagsOffValue pins #888: any retired compute
+// flag set to a non-empty off value (e.g. 0/false) refuses boot before
+// listening and names every offending variable without echoing secret values.
+func TestRunWithRefusesRemovedComputeFlagsOffValue(t *testing.T) {
+	t.Setenv("ESHU_API_CICD_COMPUTE", "0")
+	t.Setenv("ESHU_API_ASK_COMPUTE", "false")
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	var listened bool
+	err := runWith([]string{"--addr", "127.0.0.1:0"}, logger, func(string, string) (net.Listener, error) {
+		listened = true
+		return nil, fmt.Errorf("should not reach listen")
+	})
+	if listened {
+		t.Fatal("runWith() called listen despite removed compute flag set to off value")
+	}
+	if err == nil {
+		t.Fatal("runWith() error = nil, want boot refusal for off-value removed compute flags")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"removed compute flags still set to off values",
+		"ESHU_API_ASK_COMPUTE",
+		"ESHU_API_CICD_COMPUTE",
+		"#888",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error = %q, want substring %q", msg, want)
+		}
 	}
 }

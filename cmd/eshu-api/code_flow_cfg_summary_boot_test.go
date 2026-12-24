@@ -92,14 +92,14 @@ func cfgScriptedHandler(t *testing.T) (http.Handler, *cfgScriptedDB) {
 func TestApplyCodeFlowCfgSummaryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeFlowCfgSummaryComputeEnvVar: "", codeflowread.DSNEnv: readerDSN}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: ""}}
 	src := &cfgCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowCfgSummaryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeFlowCfgSummaryComputeEnvVar {
+		if key != codeflowread.DSNEnv {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -132,7 +132,7 @@ func TestApplyCodeFlowCfgSummaryComputeWithMissingReaderServesCore503(t *testing
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{api.CodeFlowCfgSummaryComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{codeflowread.DSNEnv: readerDSN}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -156,8 +156,8 @@ func TestApplyCodeFlowCfgSummaryComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid reader configuration")
 	srv := api.NewServer("key")
-	err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{api.CodeFlowCfgSummaryComputeEnvVar: "1"}), (&cfgCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeFlowCfgSummaryComputeEnvVar) {
+	err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{codeflowread.DSNEnv: readerDSN}), (&cfgCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "code-flow") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -170,7 +170,7 @@ func TestApplyCodeFlowCfgSummaryComputeWiresHandler(t *testing.T) {
 
 	handler, db := cfgScriptedHandler(t)
 	srv := api.NewServer("key")
-	if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{api.CodeFlowCfgSummaryComputeEnvVar: "1"}), (&cfgCountingSource{handler: handler}).source, nil); err != nil {
+	if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{codeflowread.DSNEnv: readerDSN}), (&cfgCountingSource{handler: handler}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeCfgSummary(srv, `{"repo_id":"repository:r1"}`)
@@ -183,7 +183,6 @@ func TestApplyCodeFlowCfgSummaryComputeWiresHandler(t *testing.T) {
 // handler wiring: flag ON with no reader DSN still boots, and the
 // lane answers core's 503 instead of forwarding.
 func TestHandlerCodeFlowCfgSummaryOnWithoutReaderBoots(t *testing.T) {
-	t.Setenv(api.CodeFlowCfgSummaryComputeEnvVar, "true")
 	t.Setenv(codeflowread.DSNEnv, "")
 	t.Setenv(codeflowread.MaxConnsEnv, "")
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -196,7 +195,7 @@ func TestHandlerCodeFlowCfgSummaryOnWithoutReaderBoots(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "code-flow store is unavailable") {
-		t.Errorf("%d %s, want core's local 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "code-flow cfg-summary compute is not configured") {
+		t.Errorf("%d %s, want the local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }

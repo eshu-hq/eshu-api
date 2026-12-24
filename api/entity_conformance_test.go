@@ -118,7 +118,7 @@ func TestEntityWaveRegisteredNative(t *testing.T) {
 			}
 			wantVia := viaNative
 			if entry.Serve == entityServeRelayHold {
-				wantVia = viaRelay
+				wantVia = viaFallback
 			}
 			snap := tel.snapshot()
 			lanes, ok := snap.dispatches[entry.Family]

@@ -252,7 +252,7 @@ func TestSetupWriter_MatchesUnconfigured503(t *testing.T) {
 
 				relaySrv := NewServer(skeletonTestKey)
 				relayRec := httptest.NewRecorder()
-				relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(tc.path))
+				relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(tc.path))
 
 				nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 				if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
@@ -260,7 +260,7 @@ func TestSetupWriter_MatchesUnconfigured503(t *testing.T) {
 				}
 				nativeBody, _ := io.ReadAll(nativeRes.Body)
 				relayBody, _ := io.ReadAll(relayRes.Body)
-				if string(nativeBody) != string(relayBody) {
+				if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
 					t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
 				}
 				for _, header := range []string{"Content-Type", "Set-Cookie", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {

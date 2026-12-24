@@ -55,15 +55,9 @@ func TestContentEntityPagesLive(t *testing.T) {
 	}
 	canary := recordCanarySpans(t)
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
-	flags := func(value string) map[string]string {
-		return map[string]string{
-			contentEmbedderEnv: "hash",
-			api.ContentDockerfileInstallsSearchComputeEnvVar: value,
-			api.ContentPHPConfigSearchComputeEnvVar:          value,
-		}
-	}
-	off := h.dest(t, contentDestOptions{env: flags("false")})
-	on := h.dest(t, contentDestOptions{env: flags("true"), coreDown: true})
+	embedderEnv := map[string]string{contentEmbedderEnv: "hash"}
+	off := h.dest(t, contentDestOptions{env: embedderEnv, noDSN: true})
+	on := h.dest(t, contentDestOptions{env: embedderEnv, coreDown: true})
 
 	var cursors []string
 	for _, walk := range contentPageWalks {

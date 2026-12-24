@@ -64,8 +64,8 @@ func TestD6WaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 					t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 				}
 				for fam, lanes := range tel.snapshot().dispatches {
-					if lanes[viaRelay] != nil {
-						t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaRelay])
+					if lanes[viaFallback] != nil {
+						t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaFallback])
 					}
 				}
 			}

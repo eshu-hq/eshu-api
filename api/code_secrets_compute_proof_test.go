@@ -46,7 +46,6 @@ func TestCodeSecretsProofRead(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeSecretsCompute(true).
 		WithCodeSecretsHandler(codeSecretsProofHandler(t))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

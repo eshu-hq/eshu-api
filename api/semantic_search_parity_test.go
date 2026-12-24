@@ -68,9 +68,8 @@ func TestSemanticSearchParityWithCoreServeMux(t *testing.T) {
 	core := httptest.NewServer(mux)
 	defer core.Close()
 
-	fwd := NewServer(skeletonTestKey).WithSemanticSearchCompute(false)
+	fwd := NewServer(skeletonTestKey)
 	local := NewServer(skeletonTestKey).
-		WithSemanticSearchCompute(true).
 		WithSemanticSearchDBReady(true).
 		WithSemanticSearchLibrary(mux)
 
@@ -119,8 +118,8 @@ func TestSemanticSearchParityWithCoreServeMux(t *testing.T) {
 					t.Fatalf("local vs ref body mismatch for %s / %s / %s:\nlocal: %s\nref:   %s",
 						path, body, accept, recLoc.Body.String(), recRef.Body.String())
 				}
-				if recFwd.Code != http.StatusServiceUnavailable || !strings.Contains(recFwd.Body.String(), `"reason":"unconfigured"`) {
-					t.Fatalf("path=%s body=%s accept=%s off status=%d %q, want local 503 unconfigured", path, body, accept, recFwd.Code, recFwd.Body.String())
+				if recFwd.Code != http.StatusServiceUnavailable {
+					t.Fatalf("path=%s body=%s accept=%s unconfigured status=%d %q, want local 503", path, body, accept, recFwd.Code, recFwd.Body.String())
 				}
 				if got, want := recLoc.Header().Get("Content-Type"), recRef.Header().Get("Content-Type"); got != want {
 					t.Fatalf("Content-Type local=%q ref=%q", got, want)

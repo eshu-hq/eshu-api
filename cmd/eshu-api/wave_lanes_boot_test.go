@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"testing"
 
@@ -51,44 +50,10 @@ func waveBootReq(method, path, body, auth string) *http.Request {
 	return req
 }
 
-func TestWaveComputeBootOffReadsOnlyFlags(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{"UNRELATED_VAR": "ignored"}}
-	wirers := map[api.WaveComputeLane]waveLaneWirer{}
-	var wantFlags []string
-	for _, lane := range api.WaveComputeLanes() {
-		wantFlags = append(wantFlags, api.WaveComputeEnvVar(lane))
-		wirers[lane] = func(waveLaneBootDeps) (http.Handler, []string, error) {
-			t.Errorf("wirer for %s called while flag is off", lane)
-			return nil, nil, nil
-		}
-	}
-	srv := api.NewServer("key")
-	if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Getenv: env.get}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
-	}
-	gotFlags := append([]string(nil), env.read...)
-	sort.Strings(gotFlags)
-	sort.Strings(wantFlags)
-	if strings.Join(gotFlags, ",") != strings.Join(wantFlags, ",") {
-		t.Fatalf("env reads = %v, want only the 7 wave flags %v", gotFlags, wantFlags)
-	}
-	handler := srv.Handler(api.DefaultV0Sunset)
-	for _, tc := range waveBootRoutes {
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, waveBootReq(tc.method, tc.path, tc.body, "Bearer key"))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s %s = %d %q, want local unconfigured 503", tc.method, tc.path, rec.Code, rec.Body.String())
-		}
-	}
-}
-
 func TestWaveComputeBootWirerHooks(t *testing.T) {
 	t.Parallel()
 
-	flag := api.KubernetesComputeEnvVar
-	envOn := bootEnv(map[string]string{flag: "true", "SECRET_DSN": "postgres://u:hunter2@h/db"})
+	envOn := bootEnv(map[string]string{"SECRET_DSN": "postgres://u:hunter2@h/db"})
 
 	t.Run("no wirer leaves lane unconfigured 503", func(t *testing.T) {
 		t.Parallel()
@@ -97,8 +62,8 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{}, waveLaneBootDeps{Getenv: envOn, Log: log}); err != nil {
 			t.Fatalf("boot error = %v", err)
 		}
-		if !strings.Contains(buf.String(), `"level":"ERROR"`) || !strings.Contains(buf.String(), flag) {
-			t.Errorf("logs = %s, want error naming %s", buf.String(), flag)
+		if !strings.Contains(buf.String(), `"level":"ERROR"`) || !strings.Contains(buf.String(), string(api.WaveLaneKubernetes)) {
+			t.Errorf("logs = %s, want error naming %s", buf.String(), api.WaveLaneKubernetes)
 		}
 		rec := httptest.NewRecorder()
 		srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, waveBootReq(http.MethodGet, "/api/v0/kubernetes/correlations", "", "Bearer key"))
@@ -146,8 +111,8 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 			},
 		}
 		err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Getenv: envOn})
-		if err == nil || !strings.Contains(err.Error(), flag) || strings.Contains(err.Error(), "hunter2") {
-			t.Fatalf("err = %v, want refusal naming %s without env secrets", err, flag)
+		if err == nil || !strings.Contains(err.Error(), string(api.WaveLaneKubernetes)) || strings.Contains(err.Error(), "hunter2") {
+			t.Fatalf("err = %v, want refusal naming %s without env secrets", err, api.WaveLaneKubernetes)
 		}
 	})
 
@@ -166,8 +131,8 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 		if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Getenv: envOn, Log: log}); err != nil {
 			t.Fatalf("boot error = %v", err)
 		}
-		if !strings.Contains(buf.String(), `"msg":"wave compute lane wired"`) || strings.Contains(buf.String(), `"level":"ERROR"`) {
-			t.Errorf("logs = %s, want info wired log and no error", buf.String())
+		if !strings.Contains(buf.String(), `"msg":"wave compute lane wired"`) {
+			t.Errorf("logs = %s, want info wired log", buf.String())
 		}
 		rec := httptest.NewRecorder()
 		srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, waveBootReq(http.MethodGet, "/api/v0/kubernetes/correlations", "", "Bearer key"))
@@ -223,7 +188,6 @@ func TestWaveComputeBootRegisterGuards(t *testing.T) {
 }
 
 func TestHandlerWaveComputeBinaryBuildErrorRefusesBoot(t *testing.T) {
-	t.Setenv(api.KubernetesComputeEnvVar, "1")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
@@ -239,54 +203,48 @@ func TestHandlerWaveComputeBinaryBuildErrorRefusesBoot(t *testing.T) {
 		}
 	}()
 
-	if _, err := newServer("key", nil).build(); err == nil || !strings.Contains(err.Error(), api.KubernetesComputeEnvVar) {
-		t.Fatalf("build() error = %v, want refusal naming %s", err, api.KubernetesComputeEnvVar)
+	if _, err := newServer("key", nil).build(); err == nil || !strings.Contains(err.Error(), string(api.WaveLaneKubernetes)) {
+		t.Fatalf("build() error = %v, want refusal naming %s", err, api.WaveLaneKubernetes)
 	}
 }
 
 func TestHandlerWaveComputeBinaryBuildOutcome(t *testing.T) {
 	for _, tc := range waveBootRoutes {
-		for _, flagVal := range []string{"1", "true"} {
-			t.Run(string(tc.lane)+"="+flagVal, func(t *testing.T) {
-				for _, lane := range api.WaveComputeLanes() {
-					t.Setenv(api.WaveComputeEnvVar(lane), "")
-				}
-				t.Setenv(api.WaveComputeEnvVar(tc.lane), flagVal)
-				t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-				t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-				t.Setenv("ESHU_QUERY_PROFILE", "")
-				t.Setenv("ESHU_COLLECTOR_INSTANCES_JSON", "")
-				t.Setenv("ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID", "")
+		t.Run(string(tc.lane), func(t *testing.T) {
+			t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+			t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+			t.Setenv("ESHU_QUERY_PROFILE", "")
+			t.Setenv("ESHU_COLLECTOR_INSTANCES_JSON", "")
+			t.Setenv("ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID", "")
 
-				handler, err := testHandler(t, newServer("key", nil))
-				if err != nil {
-					t.Fatalf("build() error = %v", err)
-				}
+			handler, err := testHandler(t, newServer("key", nil))
+			if err != nil {
+				t.Fatalf("build() error = %v", err)
+			}
 
-				rec := httptest.NewRecorder()
-				handler.ServeHTTP(rec, waveBootReq(tc.method, tc.path, tc.body, "Bearer key"))
-				if tc.stateless {
-					if rec.Code != http.StatusOK {
-						t.Fatalf("%s=%s stateless lane shared-key = %d %q, want 200 local response (0 core hits)", api.WaveComputeEnvVar(tc.lane), flagVal, rec.Code, rec.Body.String())
-					}
-				} else if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					t.Fatalf("%s=%s shared-key = %d %q, want fail-closed 503", api.WaveComputeEnvVar(tc.lane), flagVal, rec.Code, rec.Body.String())
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, waveBootReq(tc.method, tc.path, tc.body, "Bearer key"))
+			if tc.stateless {
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s stateless lane shared-key = %d %q, want 200 local response (0 core hits)", tc.lane, rec.Code, rec.Body.String())
 				}
+			} else if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("%s shared-key = %d %q, want fail-closed 503", tc.lane, rec.Code, rec.Body.String())
+			}
 
-				unauthRec := httptest.NewRecorder()
-				handler.ServeHTTP(unauthRec, waveBootReq(tc.method, tc.path, tc.body, ""))
-				if unauthRec.Code != http.StatusUnauthorized {
-					t.Fatalf("%s=%s keyless = %d, want 401", api.WaveComputeEnvVar(tc.lane), flagVal, unauthRec.Code)
-				}
+			unauthRec := httptest.NewRecorder()
+			handler.ServeHTTP(unauthRec, waveBootReq(tc.method, tc.path, tc.body, ""))
+			if unauthRec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s keyless = %d, want 401", tc.lane, unauthRec.Code)
+			}
 
-				// Without unified auth, foreign credential fails closed with 401.
-				foreignRec := httptest.NewRecorder()
-				handler.ServeHTTP(foreignRec, waveBootReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
-				if foreignRec.Code != http.StatusUnauthorized {
-					t.Fatalf("%s=%s foreign bearer = %d %q, want 401", api.WaveComputeEnvVar(tc.lane), flagVal, foreignRec.Code, foreignRec.Body.String())
-				}
-			})
-		}
+			// Without unified auth, foreign credential fails closed with 401.
+			foreignRec := httptest.NewRecorder()
+			handler.ServeHTTP(foreignRec, waveBootReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
+			if foreignRec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s foreign bearer = %d %q, want 401", tc.lane, foreignRec.Code, foreignRec.Body.String())
+			}
+		})
 	}
 }
 

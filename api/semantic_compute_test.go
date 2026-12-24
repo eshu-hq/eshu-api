@@ -160,12 +160,10 @@ func withSemanticV1Rewrite(next http.Handler) http.Handler {
 
 func wireSemanticLocalServer(coreURL string, lib http.Handler, on, ready bool) *Server {
 	return NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneSemanticCodeHints, on).
 		WithWaveComputeHandler(WaveLaneSemanticCodeHints, lib).
-		WithWaveComputeReady(WaveLaneSemanticCodeHints, ready).
-		WithWaveCompute(WaveLaneSemanticDocumentationObservations, on).
+		WithWaveComputeReady(WaveLaneSemanticCodeHints, on && ready).
 		WithWaveComputeHandler(WaveLaneSemanticDocumentationObservations, lib).
-		WithWaveComputeReady(WaveLaneSemanticDocumentationObservations, ready)
+		WithWaveComputeReady(WaveLaneSemanticDocumentationObservations, on && ready)
 }
 
 func serveSemanticReq(h http.Handler, target, auth, accept string) *httptest.ResponseRecorder {
@@ -336,7 +334,7 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 		if junkRec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s junk cookie = %d, want 401", tc.lane, junkRec.Code)
 		}
-		emptyKeySrv := NewServer("").WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, lib).WithWaveComputeReady(tc.lane, true)
+		emptyKeySrv := NewServer("").WithWaveComputeHandler(tc.lane, lib).WithWaveComputeReady(tc.lane, true)
 		if rec := serveSemanticReq(emptyKeySrv.Handler(DefaultV0Sunset), tc.path, "Bearer "+skeletonTestKey, ""); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s empty apiKey = %d, want 401", tc.lane, rec.Code)
 		}
@@ -349,7 +347,7 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 		}
 
 		// Unready / nil handler fails closed 503 locally (never 501 / empty 200).
-		unreadyH := NewServer(skeletonTestKey).WithWaveCompute(tc.lane, true).WithWaveComputeReady(tc.lane, false).Handler(DefaultV0Sunset)
+		unreadyH := NewServer(skeletonTestKey).WithWaveComputeReady(tc.lane, false).Handler(DefaultV0Sunset)
 		u503 := serveSemanticReq(unreadyH, tc.path, "Bearer "+skeletonTestKey, "")
 		if u503.Code != http.StatusServiceUnavailable || !strings.Contains(u503.Body.String(), `"reason":"unconfigured"`) {
 			t.Fatalf("%s unready 503 = %d %s", tc.lane, u503.Code, u503.Body.String())
@@ -357,7 +355,6 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 
 		// Silent slow handler triggers 503 Retry-After: 1 timeout.
 		slowSrv := NewServer(skeletonTestKey).
-			WithWaveCompute(tc.lane, true).
 			WithWaveComputeRequestBudget(tc.lane, 15*time.Millisecond).
 			WithWaveComputeReady(tc.lane, true).
 			WithWaveComputeHandler(tc.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
@@ -391,7 +388,6 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 	// Stalled DB query expires request budget inside coreserve cleanly, matching standalone coreserve 500 with zero core calls.
 	stallMux := newSemanticTestCoreMux(t, &semanticScriptedWorld{stall: true})
 	stallSrv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneSemanticCodeHints, true).
 		WithWaveComputeRequestBudget(WaveLaneSemanticCodeHints, 20*time.Millisecond).
 		WithWaveComputeReady(WaveLaneSemanticCodeHints, true).
 		WithWaveComputeHandler(WaveLaneSemanticCodeHints, stallMux)

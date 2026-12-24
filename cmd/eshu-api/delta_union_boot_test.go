@@ -54,15 +54,22 @@ func (e *recordingEnv) keys() map[string]bool {
 // backend. The URI never resolves: Open does not dial.
 func graphEnv(extra map[string]string) map[string]string {
 	vars := map[string]string{
-		api.DeltaUnionComputeEnvVar: "true",
-		graphBackendEnvVar:          "neo4j",
-		graphread.EnvURI:            "bolt://127.0.0.1:1",
-		graphread.EnvUsername:       "reader",
-		graphread.EnvPassword:       "pw",
-		graphread.EnvDatabase:       "neo4j",
+		graphBackendEnvVar:    "neo4j",
+		graphread.EnvURI:      "bolt://127.0.0.1:1",
+		graphread.EnvUsername: "reader",
+		graphread.EnvPassword: "pw",
+		graphread.EnvDatabase: "neo4j",
 	}
 	for k, v := range extra {
 		vars[k] = v
+	}
+	return vars
+}
+
+func deltaUnionEnv(extra map[string]string) map[string]string {
+	vars := graphEnv(extra)
+	if _, ok := vars[deltaunionread.DSNEnv]; !ok {
+		vars[deltaunionread.DSNEnv] = "postgres://delta:1/x"
 	}
 	return vars
 }
@@ -113,31 +120,23 @@ func bootServe(srv *api.Server) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestApplyDeltaUnionComputeOffReadsOnlyTheFlag pins the dark default:
-// with the flag off nothing is wired, the dedicated reader source is
-// never called, and no graph, dedicated-DSN, or shared-DSN variable is
-// even read, so a mounted credential changes nothing.
-func TestApplyDeltaUnionComputeOffReadsOnlyTheFlag(t *testing.T) {
+// TestApplyDeltaUnionComputeAbsentInputsSkipsSource pins DERIVED-1:
+// when neither graph URI nor dedicated DSN is set, nothing is opened
+// and the reader source is never called even if stray MAX_CONNS exists.
+func TestApplyDeltaUnionComputeAbsentInputsSkipsSource(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: graphEnv(map[string]string{
-		api.DeltaUnionComputeEnvVar: "",
-		"ESHU_API_ADMIN_READ_DSN":   "postgres://shared:5768/x",
-		deltaunionread.DSNEnv:       "postgres://delta:1/x",
-		deltaunionread.MaxConnsEnv:  "5",
-	})}
+	env := &recordingEnv{vars: map[string]string{
+		"ESHU_API_ADMIN_READ_DSN":  "postgres://shared:5768/x",
+		deltaunionread.MaxConnsEnv: "5",
+	}}
 	srv := api.NewServer("key")
 	var calls atomic.Int32
 	if err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(&calls, nil, 0, nil, nil), newGraphReadRuntime(&boot{}, env.get), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v, want no error", err)
-	}
-	for key := range env.keys() {
-		if key != api.DeltaUnionComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
-		}
+		t.Fatalf("absent inputs: err = %v, want no error", err)
 	}
 	if calls.Load() != 0 {
-		t.Errorf("OFF called the reader source %d times, want 0", calls.Load())
+		t.Errorf("absent inputs called the reader source %d times, want 0", calls.Load())
 	}
 }
 
@@ -176,7 +175,7 @@ func TestApplyDeltaUnionComputeMissingHalfStaysUnconfigured(t *testing.T) {
 	}{
 		{
 			"no graph",
-			map[string]string{api.DeltaUnionComputeEnvVar: "1"},
+			map[string]string{deltaunionread.DSNEnv: "postgres://delta:1/x"},
 			fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 3, nil, nil), graphread.EnvURI,
 		},
 		{
@@ -217,8 +216,8 @@ func TestApplyDeltaUnionComputeNeverRepinsTheSharedReader(t *testing.T) {
 	if env.keys()["ESHU_API_ADMIN_READ_DSN"] {
 		t.Error("the shared admin DSN was read; the lane must never re-pin it")
 	}
-	if calls.Load() != 1 {
-		t.Errorf("source calls = %d, want exactly one", calls.Load())
+	if calls.Load() != 0 {
+		t.Errorf("source calls = %d, want 0 when dedicated DSN is absent", calls.Load())
 	}
 	if rec := bootServe(srv); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("wired = %d %s, want the unconfigured 503 (no fallback to the shared pool)", rec.Code, rec.Body.String())
@@ -233,7 +232,7 @@ func TestApplyDeltaUnionComputeNeverRepinsTheSharedReader(t *testing.T) {
 func TestApplyDeltaUnionComputeWiresTheDedicatedStore(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: graphEnv(nil)}
+	env := &recordingEnv{vars: deltaUnionEnv(nil)}
 	srv := api.NewServer("key")
 	store := adminread.NewStoreFromPool(emptyDeltaPool{})
 	graph := newGraphReadRuntime(&boot{}, env.get)
@@ -264,12 +263,12 @@ func TestApplyDeltaUnionComputeRefusals(t *testing.T) {
 		vars   map[string]string
 		want   string
 	}{
-		"invalid dedicated config": {fakeDeltaSource(nil, nil, 0, nil, fmt.Errorf("deltaunionread: %s must be an integer from 2 to 1000", deltaunionread.MaxConnsEnv)), graphEnv(nil), deltaunionread.MaxConnsEnv},
-		"primary-line overflow":    {fakeDeltaSource(nil, nil, 0, nil, boom), graphEnv(nil), "primary-line pool budget"},
-		"reader pool too small":    {fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 2, nil, nil), graphEnv(nil), "delta-union reader pool 2 must exceed the admission 2"},
+		"invalid dedicated config": {fakeDeltaSource(nil, nil, 0, nil, fmt.Errorf("deltaunionread: %s must be an integer from 2 to 1000", deltaunionread.MaxConnsEnv)), deltaUnionEnv(nil), deltaunionread.MaxConnsEnv},
+		"primary-line overflow":    {fakeDeltaSource(nil, nil, 0, nil, boom), deltaUnionEnv(nil), "primary-line pool budget"},
+		"reader pool too small":    {fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 2, nil, nil), deltaUnionEnv(nil), "delta-union reader pool 2 must exceed the admission 2"},
 		"graph cap too small": {
 			fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 5, nil, nil),
-			graphEnv(map[string]string{graphread.EnvMaxConns: "1"}), "admission",
+			deltaUnionEnv(map[string]string{graphread.EnvMaxConns: "1"}), "admission",
 		},
 	} {
 		srv := api.NewServer("key")
@@ -289,7 +288,7 @@ func TestApplyDeltaUnionComputeRefusesWithoutSource(t *testing.T) {
 
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
-	get := bootEnv(graphEnv(nil))
+	get := bootEnv(deltaUnionEnv(nil))
 	if err := applyDeltaUnionCompute(srv, get, nil, newGraphReadRuntime(&boot{}, get), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with no runner opened", err)
 	}
@@ -302,17 +301,15 @@ func TestApplyDeltaUnionComputeRefusesWithoutSource(t *testing.T) {
 func TestApplyDeltaUnionComputeNilLogger(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.DeltaUnionComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{deltaunionread.DSNEnv: "postgres://delta:1/x"})
 	if err := applyDeltaUnionCompute(api.NewServer("k"), get, nil, newGraphReadRuntime(&boot{}, get), nil); err != nil {
 		t.Errorf("nil logger: err = %v", err)
 	}
 }
 
 // TestHandlerDeltaUnionOnWithoutReaderBoots pins the handler wiring:
-// flag ON with neither half mounted still boots (the lane stays
-// unconfigured), so a graph or reader gap never blocks the API.
+// with neither half mounted boot succeeds and the lane stays unconfigured.
 func TestHandlerDeltaUnionOnWithoutReaderBoots(t *testing.T) {
-	t.Setenv(api.DeltaUnionComputeEnvVar, "true")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv(deltaunionread.DSNEnv, "")
 	t.Setenv(deltaunionread.MaxConnsEnv, "")
@@ -324,14 +321,11 @@ func TestHandlerDeltaUnionOnWithoutReaderBoots(t *testing.T) {
 }
 
 // TestBuildRefusesInvalidDeltaUnionReaderConfiguration pins the boot
-// refusal: flag ON with a dedicated ceiling but no dedicated DSN
-// refuses the build and opens nothing.
+// refusal: a dedicated DSN with an invalid ceiling refuses the build.
 func TestBuildRefusesInvalidDeltaUnionReaderConfiguration(t *testing.T) {
-	t.Setenv(api.DeltaUnionComputeEnvVar, "true")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
-	t.Setenv(deltaunionread.DSNEnv, "")
-	t.Setenv(deltaunionread.MaxConnsEnv, "4")
+	t.Setenv(deltaunionread.DSNEnv, "postgres://delta:5768/db?sslmode=disable")
+	t.Setenv(deltaunionread.MaxConnsEnv, "many")
 	t.Setenv(graphread.EnvURI, "")
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := srv.build()
@@ -344,9 +338,7 @@ func TestBuildRefusesInvalidDeltaUnionReaderConfiguration(t *testing.T) {
 // ceiling past the primary share refuses the build even though the pool
 // opens lazily.
 func TestBuildRefusesDeltaUnionPrimaryLineOverflow(t *testing.T) {
-	t.Setenv(api.DeltaUnionComputeEnvVar, "true")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv(deltaunionread.DSNEnv, "postgres://delta:5768/db?sslmode=disable")
 	t.Setenv(deltaunionread.MaxConnsEnv, "125")
 	t.Setenv(graphBackendEnvVar, "neo4j")

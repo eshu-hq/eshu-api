@@ -48,7 +48,7 @@ func envMap(m map[string]string) func(string) string {
 func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 	t.Parallel()
 
-	t.Run("flag OFF skips source, chains, and mux builder", func(t *testing.T) {
+	t.Run("absent DSN skips source, chains, and mux builder", func(t *testing.T) {
 		t.Parallel()
 		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
@@ -56,18 +56,18 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 			envMap(map[string]string{contentQueryProfileEnv: "invalid-profile"}),
 			"k",
 			func() (*workItemReader, []string, error) {
-				t.Fatal("source should not be called when flag is OFF")
+				t.Fatal("source should not be called when DSN is absent")
 				return nil, nil, nil
 			},
 			&supplyChainChainSource{},
 			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
-				t.Fatal("mux builder should not be called when flag is OFF")
+				t.Fatal("mux builder should not be called when DSN is absent")
 				return nil, nil
 			},
 			slog.New(slog.DiscardHandler),
 		)
 		if err != nil {
-			t.Fatalf("flag OFF error = %v, want nil", err)
+			t.Fatalf("absent DSN error = %v, want nil", err)
 		}
 	})
 
@@ -77,8 +77,8 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
-				api.WorkItemEvidenceComputeEnvVar: "1",
-				contentQueryProfileEnv:            "development",
+				workitemread.DSNEnv:    "postgres://ro@localhost/eshu",
+				contentQueryProfileEnv: "development",
 			}),
 			"k",
 			func() (*workItemReader, []string, error) {
@@ -99,7 +99,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv,
-			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "true"}),
+			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) {
 				return nil, []string{"reader pool (ESHU_API_WORK_ITEMS_READ_DSN)"}, nil
@@ -122,7 +122,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("")
 		err := applyWorkItemEvidenceCompute(
 			srv,
-			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"",
 			func() (*workItemReader, []string, error) {
 				t.Fatal("reader source must not open when auth enforcement is unconfigured")
@@ -148,8 +148,8 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
-				api.WorkItemEvidenceComputeEnvVar: "1",
-				scopedTokensFileEnv:               tokenFile,
+				workitemread.DSNEnv: "postgres://ro@localhost/eshu",
+				scopedTokensFileEnv: tokenFile,
 			}),
 			"",
 			func() (*workItemReader, []string, error) {
@@ -187,7 +187,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv1 := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv1,
-			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) { return nil, nil, errSourceBoom },
 			&supplyChainChainSource{},
@@ -204,7 +204,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv2 := api.NewServer("k")
 		err = applyWorkItemEvidenceCompute(
 			srv2,
-			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) { return &workItemReader{DB: db}, nil, nil },
 			&supplyChainChainSource{},
@@ -240,8 +240,8 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		err = applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
-				api.WorkItemEvidenceComputeEnvVar: "1",
-				contentQueryProfileEnv:            "production",
+				workitemread.DSNEnv:    "postgres://ro@localhost/eshu",
+				contentQueryProfileEnv: "production",
 			}),
 			"test-api-key",
 			func() (*workItemReader, []string, error) {

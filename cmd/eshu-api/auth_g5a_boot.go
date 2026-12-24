@@ -84,7 +84,7 @@ func buildAuthG5a(lib *libraryAuth, in authLibraryInputs) error {
 	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
 		authwrite.IdentityLogin: authG5aIdentityLoginPoolLabel,
 	}); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.g5a = mux
 	return nil
@@ -97,11 +97,11 @@ func authG5aMuxClass(lib *libraryAuth, in authLibraryInputs, db *sql.DB) (authMu
 	audit, haveAudit := in.pools.DB(authwrite.Audit)
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
-		return authMuxClass{}, fmt.Errorf("eshu-api: %s on: the auth-G5a governance audit store needs the counted audit pool appender", api.AuthComputeEnvVar)
+		return authMuxClass{}, fmt.Errorf("eshu-api: auth: the auth-G5a governance audit store needs the counted audit pool appender")
 	}
 	store, err := newAuthG4AuditStore(coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
 	if err != nil {
-		return authMuxClass{}, fmt.Errorf("eshu-api: %s on: auth-G5a: %w", api.AuthComputeEnvVar, err)
+		return authMuxClass{}, fmt.Errorf("eshu-api: auth: auth-G5a: %w", err)
 	}
 	return authMuxClass{wave: "auth-G5a", db: db, audit: store}, nil
 }
@@ -139,7 +139,7 @@ func authG5aAbsent(in authLibraryInputs, haveIdentityLogin bool) []string {
 func warnAuthG5aUnmounted(log *slog.Logger, absent []string) {
 	log.Warn(authG5aUnmountedPrefix+": the identity_login, session, and audit auth library DSNs and an auth enforcement source are required"+
 		"; "+strings.Join(api.AuthG5aRoutes(), ", ")+" answer the local 503",
-		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
+		"absent", strings.Join(absent, ","))
 }
 
 // authG5aUnmountedPrefix opens the G5a unmounted WARN message.

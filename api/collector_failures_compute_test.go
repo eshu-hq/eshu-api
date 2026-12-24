@@ -26,73 +26,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
-// TestCollectorFailuresComputeFlagParses pins the flag forms: "1" or
-// "true" in any case and padding switch it on; anything else, including
-// the sibling compute flags, leaves it off.
-func TestCollectorFailuresComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CollectorFailuresQueryComputeEnvVar != "ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE" {
-		t.Fatalf("flag name = %q", CollectorFailuresQueryComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CollectorFailuresQueryComputeEnabled(func(key string) string {
-			if key == CollectorFailuresQueryComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CollectorFailuresQueryComputeEnabled(only) {
-			t.Errorf("%s must not enable the collector-failures lane", sibling)
-		}
-	}
-	t.Setenv(CollectorFailuresQueryComputeEnvVar, "")
-	if CollectorFailuresQueryComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
-// TestCollectorFailuresOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCollectorFailuresOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	store := &fakeCollectorFailureStore{page: collectorFailuresTestPage()}
-	srv, handler, core := collectorFailuresServer(t, store, nil)
-	srv.WithCollectorFailuresCompute(false)
-
-	off := serveCollectorFailures(handler, adminCollectorFailuresQueryPath, collectorFailuresBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Fatalf("OFF = %d %q (core hits %d), want fail-closed local 503", off.Code, off.Body.String(), core.hits)
-	}
-
-	srv.WithCollectorFailuresCompute(true)
-	if on := serveCollectorFailures(handler, adminCollectorFailuresQueryPath, collectorFailuresBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit", on.Code, core.hits)
-	}
-
-	srv.WithCollectorFailuresCompute(false)
-	back := serveCollectorFailures(handler, adminCollectorFailuresQueryPath, collectorFailuresBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || store.callCount() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, store calls %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits, store.callCount())
-	}
-}
-
 // TestCollectorFailuresCensus is the static half of the zero-core
 // claim: the ON closure reaches no core sink for the shared-key class.
 func TestCollectorFailuresCensus(t *testing.T) {
@@ -258,7 +191,7 @@ func TestCollectorFailuresOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeCollectorFailureStore{page: collectorFailuresTestPage()}
-	srv := NewServer(skeletonTestKey).WithCollectorFailuresCompute(true).WithCollectorFailureStore(store)
+	srv := NewServer(skeletonTestKey).WithCollectorFailureStore(store)
 	rec := serveCollectorFailures(srv.Handler(DefaultV0Sunset), adminCollectorFailuresQueryPath, collectorFailuresBody, "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())

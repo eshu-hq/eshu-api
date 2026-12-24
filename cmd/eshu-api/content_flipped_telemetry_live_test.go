@@ -46,7 +46,7 @@ func TestContentFlippedTelemetryLive(t *testing.T) {
 		}
 		flipped++
 		t.Run(c.route, func(t *testing.T) {
-			on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
+			on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 			earlier := canary.ended(t, on.rt.tel)
 			before := contentSpanCounts(earlier, c.route)
 			bodies := append([]string{firstContentCase(t, c, http.StatusOK).body}, c.canary...)

@@ -14,7 +14,6 @@ import (
 
 type goal69WaveSeamCase struct {
 	lane          WaveComputeLane
-	envVar        string
 	method        string
 	concretePath  string
 	v1Path        string
@@ -26,175 +25,113 @@ type goal69WaveSeamCase struct {
 
 var goal69WaveSeamCases = []goal69WaveSeamCase{
 	{
-		lane: WaveLaneCloudInventory, envVar: CloudInventoryComputeEnvVar,
+		lane:   WaveLaneCloudInventory,
 		method: http.MethodGet, concretePath: "/api/v0/cloud/inventory", v1Path: "/api/v1/cloud/inventory",
 		authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage,
 		unconfMessage: "eshu-api: cloud inventory compute is not configured",
 	},
 	{
-		lane: WaveLaneCloudResources, envVar: CloudResourcesComputeEnvVar,
+		lane:   WaveLaneCloudResources,
 		method: http.MethodGet, concretePath: "/api/v0/cloud/resources", v1Path: "/api/v1/cloud/resources",
 		authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: cloud resources compute is not configured",
 	},
 	{
-		lane: WaveLaneCloudSSMHostInventory, envVar: CloudSSMHostInventoryComputeEnvVar,
+		lane:   WaveLaneCloudSSMHostInventory,
 		method: http.MethodGet, concretePath: "/api/v0/cloud/ssm-host-inventory", v1Path: "/api/v1/cloud/ssm-host-inventory",
 		authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage,
 		unconfMessage: "eshu-api: cloud ssm host inventory compute is not configured",
 	},
 	{
-		lane: WaveLaneCloudRuntimeDrift, envVar: CloudRuntimeDriftComputeEnvVar,
+		lane:   WaveLaneCloudRuntimeDrift,
 		method: http.MethodPost, concretePath: "/api/v0/cloud/runtime-drift/findings", v1Path: "/api/v1/cloud/runtime-drift/findings",
 		body: `{"provider":"aws"}`, authorize: authorizeDriftSharedKey, denyMessage: driftFamilyDenyMessage,
 		unconfMessage: "eshu-api: cloud runtime drift compute is not configured",
 	},
 	{
-		lane: WaveLaneEvidenceAdmissionDecisions, envVar: EvidenceAdmissionDecisionsComputeEnvVar,
+		lane:   WaveLaneEvidenceAdmissionDecisions,
 		method: http.MethodGet, concretePath: "/api/v0/evidence/admission-decisions", v1Path: "/api/v1/evidence/admission-decisions",
 		authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: evidence admission decisions compute is not configured",
 	},
 	{
-		lane: WaveLaneEvidenceBundle, envVar: EvidenceBundleComputeEnvVar,
+		lane:   WaveLaneEvidenceBundle,
 		method: http.MethodGet, concretePath: "/api/v0/evidence/bundle", v1Path: "/api/v1/evidence/bundle",
 		authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: evidence bundle compute is not configured",
 	},
 	{
-		lane: WaveLaneEvidenceRelationships, envVar: EvidenceRelationshipsComputeEnvVar,
+		lane:   WaveLaneEvidenceRelationships,
 		method: http.MethodGet, concretePath: "/api/v0/evidence/relationships/rel-42", v1Path: "/api/v1/evidence/relationships/rel-42",
 		authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: evidence relationships compute is not configured",
 	},
 	{
-		lane: WaveLaneEvidenceCitations, envVar: EvidenceCitationsComputeEnvVar,
+		lane:   WaveLaneEvidenceCitations,
 		method: http.MethodPost, concretePath: "/api/v0/evidence/citations", v1Path: "/api/v1/evidence/citations",
 		body: `{"handles":[]}`, authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: evidence citations compute is not configured",
 	},
 	{
-		lane: WaveLaneInfraResourcesCount, envVar: InfraResourcesCountComputeEnvVar,
+		lane:   WaveLaneInfraResourcesCount,
 		method: http.MethodGet, concretePath: "/api/v0/infra/resources/count", v1Path: "/api/v1/infra/resources/count",
 		authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: infra resources count compute is not configured",
 	},
 	{
-		lane: WaveLaneInfraResourcesInventory, envVar: InfraResourcesInventoryComputeEnvVar,
+		lane:   WaveLaneInfraResourcesInventory,
 		method: http.MethodGet, concretePath: "/api/v0/infra/resources/inventory", v1Path: "/api/v1/infra/resources/inventory",
 		authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: infra resources inventory compute is not configured",
 	},
 	{
-		lane: WaveLaneInfraRelationships, envVar: InfraRelationshipsComputeEnvVar,
+		lane:   WaveLaneInfraRelationships,
 		method: http.MethodPost, concretePath: "/api/v0/infra/relationships", v1Path: "/api/v1/infra/relationships",
 		body: `{"repo_id":"r1"}`, authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: infra relationships compute is not configured",
 	},
 	{
-		lane: WaveLaneInfraResourcesSearch, envVar: InfraResourcesSearchComputeEnvVar,
+		lane:   WaveLaneInfraResourcesSearch,
 		method: http.MethodPost, concretePath: "/api/v0/infra/resources/search", v1Path: "/api/v1/infra/resources/search",
 		body: `{"query":"vpc"}`, authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: infra resources search compute is not configured",
 	},
 	{
-		lane: WaveLaneInvestigationsDeployableUnit, envVar: InvestigationsDeployableUnitComputeEnvVar,
+		lane:   WaveLaneInvestigationsDeployableUnit,
 		method: http.MethodGet, concretePath: "/api/v0/investigations/deployable-unit/packet", v1Path: "/api/v1/investigations/deployable-unit/packet",
 		authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 		unconfMessage: "eshu-api: investigations deployable unit compute is not configured",
 	},
 	{
-		lane: WaveLaneInvestigationsDrift, envVar: InvestigationsDriftComputeEnvVar,
+		lane:   WaveLaneInvestigationsDrift,
 		method: http.MethodGet, concretePath: "/api/v0/investigations/drift/packet", v1Path: "/api/v1/investigations/drift/packet",
 		authorize: authorizeDriftSharedKey, denyMessage: driftFamilyDenyMessage,
 		unconfMessage: "eshu-api: investigations drift compute is not configured",
 	},
 	{
-		lane: WaveLaneInvestigationsServices, envVar: InvestigationsServicesComputeEnvVar,
+		lane:   WaveLaneInvestigationsServices,
 		method: http.MethodGet, concretePath: "/api/v0/investigations/services/orders", v1Path: "/api/v1/investigations/services/orders",
 		authorize: authorizeEntitySharedKey, denyMessage: entityFamilyDenyMessage,
 		unconfMessage: "eshu-api: investigations services compute is not configured",
 	},
 	{
-		lane: WaveLaneInvestigationsSupplyChainImpact, envVar: InvestigationsSupplyChainImpactComputeEnvVar,
+		lane:   WaveLaneInvestigationsSupplyChainImpact,
 		method: http.MethodGet, concretePath: "/api/v0/investigations/supply-chain/impact/packet", v1Path: "/api/v1/investigations/supply-chain/impact/packet",
 		authorize: authorizePacketSharedKey, denyMessage: packetFamilyDenyMessage,
 		unconfMessage: "eshu-api: investigations supply chain impact compute is not configured",
 	},
 }
 
-func TestGoal69WaveSeams_FlagsAndParsing(t *testing.T) {
+func TestGoal69WaveSeams_UnwiredFailClosedAndAuthBoundaries(t *testing.T) {
 	t.Parallel()
 	if len(goal69WaveSeamCases) != 16 {
 		t.Fatalf("goal69WaveSeamCases len = %d, want 16", len(goal69WaveSeamCases))
 	}
 	for _, tc := range goal69WaveSeamCases {
-		if got := WaveComputeEnvVar(tc.lane); got != tc.envVar {
-			t.Errorf("lane %s envVar = %q, want %q", tc.lane, got, tc.envVar)
-		}
-		for val, want := range map[string]bool{
-			"": false, "0": false, "false": false, "yes": false, "on": false,
-			"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-		} {
-			getenv := func(k string) string {
-				if k == tc.envVar {
-					return val
-				}
-				return ""
-			}
-			if got := WaveComputeEnabled(tc.lane, getenv); got != want {
-				t.Errorf("%s=%q: WaveComputeEnabled = %v, want %v", tc.envVar, val, got, want)
-			}
-		}
-		if WaveComputeEnabled(tc.lane, nil) {
-			t.Errorf("%s with nil getenv must default OFF", tc.envVar)
-		}
-	}
-}
-
-func TestGoal69WaveSeams_FlagOffAnswersLocal503(t *testing.T) {
-	t.Parallel()
-	for _, tc := range goal69WaveSeamCases {
-		t.Run(string(tc.lane), func(t *testing.T) {
-			t.Parallel()
-			var localHits atomic.Int64
-			local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				localHits.Add(1)
-				w.WriteHeader(http.StatusTeapot)
-			})
-			tel := NewTelemetry(nil)
-			srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-				WithWaveCompute(tc.lane, false).
-				WithWaveComputeHandler(tc.lane, local).
-				WithWaveComputeReady(tc.lane, true)
-			h := srv.Handler(DefaultV0Sunset)
-
-			for _, path := range []string{tc.concretePath, tc.concretePath + "/", tc.v1Path} {
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, waveReq(tc.method, path, tc.body, "Bearer "+skeletonTestKey, ""))
-				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					t.Fatalf("OFF %s: got %d %q, want fail-closed local 503", path, rec.Code, rec.Body.String())
-				}
-			}
-			if localHits.Load() != 0 {
-				t.Fatalf("OFF hits local=%d, want 0", localHits.Load())
-			}
-			fam := classifyFamily(tc.concretePath)
-			if got := tel.snapshot().dispatches[fam][viaNative][outcomeLocal503]; got != 3 {
-				t.Errorf("OFF native local_503 (%s) = %d, want 3", fam, got)
-			}
-		})
-	}
-}
-
-func TestGoal69WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testing.T) {
-	t.Parallel()
-	for _, tc := range goal69WaveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
 			tel := NewTelemetry(nil)
-			srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-				WithWaveCompute(tc.lane, true)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			h := srv.Handler(DefaultV0Sunset)
 
 			// 1. Keyless and junk cookie return 401 with zero core hits.
@@ -278,8 +215,8 @@ func TestGoal69WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testing.T) 
 				t.Errorf("authorizer allow (%s) = %d, want 4", fam, got)
 			}
 
-			// 4. Empty apiKey still returns 401 when flag is ON.
-			emptySrv := NewServer("").WithWaveCompute(tc.lane, true)
+			// 4. Empty apiKey still returns 401.
+			emptySrv := NewServer("")
 			rec := httptest.NewRecorder()
 			emptySrv.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
 			if rec.Code != http.StatusUnauthorized {
@@ -304,7 +241,6 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 			})
 
 			srv := NewServer(skeletonTestKey).
-				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, local)
 			h := srv.Handler(DefaultV0Sunset)
 
@@ -320,7 +256,7 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 			}
 
 			// Unready lane and deny branch fail closed without touching handler.
-			unready := NewServer(skeletonTestKey).WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, local).WithWaveComputeReady(tc.lane, false)
+			unready := NewServer(skeletonTestKey).WithWaveComputeHandler(tc.lane, local).WithWaveComputeReady(tc.lane, false)
 			rec := httptest.NewRecorder()
 			unready.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
@@ -339,11 +275,8 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 		})
 	}
 
-	// Non-target sibling routes fail closed locally even when all Wave flags are ON.
+	// Non-target sibling routes fail closed locally.
 	allOn := NewServer(skeletonTestKey)
-	for _, lane := range WaveComputeLanes() {
-		allOn.WithWaveCompute(lane, true)
-	}
 	handler := allOn.Handler(DefaultV0Sunset)
 	siblings := []struct{ method, path, body string }{
 		{http.MethodGet, "/api/v0/ecosystem/overview", ""},

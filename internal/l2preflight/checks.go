@@ -6,7 +6,7 @@ package l2preflight
 import "errors"
 
 // The variables the matrix reads. They mirror the eshu-api boot constants
-// (api.AuthComputeEnvVar, authread.AuthReadDSNEnv, authwrite.SessionDSNEnv,
+// (authread.AuthReadDSNEnv, authwrite.SessionDSNEnv,
 // AuditDSNEnv, AdminReadDSNEnv, SessionWriteDSNEnv and IdentityLoginDSNEnv,
 // and the cmd/eshu-api
 // names); the package keeps its own
@@ -16,7 +16,6 @@ const (
 	envResourceURI   = "ESHU_AUTH_RESOURCE_URI"
 	envScopedTokens  = "ESHU_SCOPED_TOKENS_FILE"
 	envAPIKey        = "ESHU_API_KEY"
-	envAuthCompute   = "ESHU_API_AUTH_COMPUTE"
 	envReadDSN       = "ESHU_API_AUTH_READ_DSN"
 	envSessionDSN    = "ESHU_API_AUTH_SESSION_DSN"
 	envAuditDSN      = "ESHU_API_AUTH_AUDIT_DSN"
@@ -59,22 +58,22 @@ const envOAuthLogin = "ESHU_API_AUTH_OAUTH_LOGIN_DSN"
 // the whole flag-on boot, so the wiring must be built before a roll.
 const envSAMLLogin = "ESHU_API_AUTH_SAML_LOGIN_DSN"
 
-// flagDSNs are the DSNs a truthy flag needs in the same change: the G1
-// reader, both G2 pools, the G3 admin_read pool, the G4 session_write pool
-// (eshu-hq/eshu-api#569), the G5a identity_login pool (eshu-hq/eshu-api#581),
-// the G5b identity_write pool (eshu-hq/eshu-api#582), the G6a admin_write
-// pool (eshu-hq/eshu-api#594), the G6b provider_write pool
+// authDSNs are the eleven auth DSNs that must be wired together whenever
+// an eshu-api render configures any of them: the G1 reader, both G2 pools,
+// the G3 admin_read pool, the G4 session_write pool (eshu-hq/eshu-api#569),
+// the G5a identity_login pool (eshu-hq/eshu-api#581), the G5b
+// identity_write pool (eshu-hq/eshu-api#582), the G6a admin_write pool
+// (eshu-hq/eshu-api#594), the G6b provider_write pool
 // (eshu-hq/eshu-api#597), the G6c provider_read pool
 // (eshu-hq/eshu-api#600) and the G7a saml_login pool
-// (eshu-hq/eshu-api#606). With the flag on,
-// each wave whose DSN is unset answers its routes with the local 503, never
-// the relay, so an absent DSN is a FAIL. The admin_read, session_write,
-// identity_login, identity_write, admin_write, provider_write,
-// provider_read and saml_login DSNs must
-// also be primary-pinned (target_session_attrs=read-write); the boot's pool
-// pin refuses a standby on connect (authwrite.Open), and the preflight never
+// (eshu-hq/eshu-api#606). Each wave whose DSN is unset answers its routes
+// with the local 503, so partial auth DSN wiring is a FAIL. The
+// admin_read, session_write, identity_login, identity_write, admin_write,
+// provider_write, provider_read and saml_login DSNs must also be
+// primary-pinned (target_session_attrs=read-write); the boot's pool pin
+// refuses a standby on connect (authwrite.Open), and the preflight never
 // reads a DSN's value, so it checks presence only.
-var flagDSNs = []string{
+var authDSNs = []string{
 	envReadDSN, envSessionDSN, envAuditDSN, envAdminReadDSN, envSessionWrite,
 	envIdentityLogin, envIdentityWrite, envAdminWrite, envProviderWrite,
 	envProviderRead, envSAMLLogin,
@@ -99,7 +98,7 @@ func Check(render *Render, core, dest Target) (Report, error) {
 	rows = append(rows, render.checkResourceURI(c), render.checkResourceURI(d))
 	rows = append(rows, render.checkScopedTokens(c, d)...)
 	rows = append(rows, render.checkAPIKey(d))
-	rows = append(rows, render.checkFlagDSNs(d)...)
+	rows = append(rows, render.checkAuthDSNs(d)...)
 	rows = append(rows, render.checkEgressPolicy(d)...)
 	rows = append(rows, render.checkEnvFrom(c)...)
 	rows = append(rows, render.checkEnvFrom(d)...)
@@ -149,29 +148,40 @@ func (r *Render) checkAPIKey(d side) Row {
 	}
 }
 
-// checkFlagDSNs (d): one row for the flag, one per DSN. A DSN row fails
-// when the flag is on and the DSN is unset or empty.
-func (r *Render) checkFlagDSNs(d side) []Row {
-	flag := r.lookup(d, envAuthCompute)
-	on := flag.truthy()
-	rows := make([]Row, 0, 1+len(flagDSNs))
-	switch on {
-	case yes:
-		rows = append(rows, row(CheckFlagDSNs, envAuthCompute, d, flag, Pass, "on"))
-	case no:
-		rows = append(rows, row(CheckFlagDSNs, envAuthCompute, d, flag, Pass, "off"))
-	default:
-		rows = append(rows, row(CheckFlagDSNs, envAuthCompute, d, flag, Unknown, "value_unknown"))
-	}
-	for _, name := range flagDSNs {
+// checkAuthDSNs (d): one row per auth DSN. When none of the eleven auth
+// DSNs is configured (all definitively absent or empty), every row passes
+// with reason "all_absent". Once at least one auth DSN is present, every
+// remaining auth DSN must also be set (partial wiring fails closed). When
+// none is confirmed set but at least one cannot be decided, rows stay
+// UNKNOWN rather than passing.
+func (r *Render) checkAuthDSNs(d side) []Row {
+	bindings := make([]binding, len(authDSNs))
+	anySet := false
+	anyUnknown := false
+	for i, name := range authDSNs {
 		b := r.lookup(d, name)
-		switch on {
-		case no:
-			rows = append(rows, row(CheckFlagDSNs, name, d, b, Pass, "flag_off"))
+		bindings[i] = b
+		switch b.set() {
+		case yes:
+			anySet = true
 		case maybe:
-			rows = append(rows, row(CheckFlagDSNs, name, d, b, Unknown, "flag_unknown"))
+			anyUnknown = true
+		}
+	}
+	rows := make([]Row, 0, len(authDSNs))
+	for i, name := range authDSNs {
+		b := bindings[i]
+		switch {
+		case anySet:
+			rows = append(rows, setRow(CheckAuthDSNs, name, d, b))
+		case anyUnknown:
+			if b.set() == maybe {
+				rows = append(rows, row(CheckAuthDSNs, name, d, b, Unknown, "presence_unknown"))
+			} else {
+				rows = append(rows, row(CheckAuthDSNs, name, d, b, Unknown, "auth_dsns_unknown"))
+			}
 		default:
-			rows = append(rows, setRow(CheckFlagDSNs, name, d, b))
+			rows = append(rows, row(CheckAuthDSNs, name, d, b, Pass, "all_absent"))
 		}
 	}
 	return rows

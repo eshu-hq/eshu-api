@@ -244,7 +244,7 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	srv := NewServer(skeletonTestKey).
-		WithIncidentCompute(true).WithIncidentHandler(library).WithIncidentReady(true)
+		WithIncidentHandler(library).WithIncidentReady(true)
 	onHandler := srv.Handler(DefaultV0Sunset)
 	standalone := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -278,12 +278,12 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 		}
 		assertIncidentParity(t, tc.name+"/standalone", got, want)
 
-		fwdSrv.WithIncidentCompute(false)
+		fwdSrv.WithIncidentReady(false)
 		offRec := serveRepositoriesIdentical(fwdHandler, tc.target, tc.accept)
 		if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", tc.name, offRec.Code, offRec.Body.String())
+			t.Errorf("%s: unready status = %d %q, want local 503 unconfigured", tc.name, offRec.Code, offRec.Body.String())
 		}
-		fwdSrv.WithIncidentCompute(true)
+		fwdSrv.WithIncidentReady(true)
 		localRec := serveRepositoriesIdentical(fwdHandler, tc.target, tc.accept)
 		if hits := coreHits.callCount(); hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.name, hits)
@@ -348,7 +348,7 @@ func TestIncidentsParityAndShapes(t *testing.T) {
 	}
 
 	// 503 fail-closed when ON + unready/unwired with zero core calls.
-	unreadySrv := NewServer(skeletonTestKey).WithIncidentCompute(true).WithIncidentReady(false)
+	unreadySrv := NewServer(skeletonTestKey).WithIncidentReady(false)
 	rec503 := serveRepositoriesIdentical(unreadySrv.Handler(DefaultV0Sunset), "/api/v0/incidents/PRUN123/context", "")
 	if rec503.Code != http.StatusServiceUnavailable {
 		t.Errorf("unready status = %d, want 503", rec503.Code)
@@ -370,7 +370,7 @@ func TestIncidentsOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	srv := NewServer(skeletonTestKey).
-		WithIncidentCompute(true).WithIncidentHandler(library).WithIncidentReady(true)
+		WithIncidentHandler(library).WithIncidentReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -402,7 +402,7 @@ func BenchmarkIncidentContextLocalVsOff(b *testing.B) {
 		upstream := newLingerServer(b, mux)
 		b.Cleanup(upstream.Close)
 		srv := NewServer(skeletonTestKey).
-			WithIncidentCompute(true).WithIncidentHandler(library).WithIncidentReady(true)
+			WithIncidentHandler(library).WithIncidentReady(true)
 		handler := srv.Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest(http.MethodGet, path))

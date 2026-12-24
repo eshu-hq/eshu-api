@@ -32,8 +32,8 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
@@ -81,54 +81,41 @@ func (h *findingsCombinedLive) seedGraph(t *testing.T, create, cleanup string, p
 	t.Cleanup(func() { statusGraphExec(h.ctx, t, h.raw, cleanup, params) })
 }
 
-// env is the full boot environment: the six findings flags as given,
-// the role's DSN, the real graph's read set, and every sibling lane
-// that could otherwise open a pool or ask the graph cleared.
-func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {
-	on := func(b bool) string {
-		if b {
-			return "true"
-		}
-		return ""
-	}
+// env is the full boot environment: the findings role's DSN and real
+// graph read set when configured, or empty when testing unconfigured
+// fail-closed behavior.
+func (h *findingsCombinedLive) env(configured bool) map[string]string {
+	dsn := ""
 	maxConns := ""
-	if flags.IaCDead {
+	if configured {
+		dsn = h.db.roleDSN(h.role, "auto")
 		maxConns = "4"
 	}
 	env := map[string]string{
-		api.DocumentationComputeEnvVar:   on(flags.Documentation),
-		api.SecretsIAMComputeEnvVar:      on(flags.SecretsIAM),
-		api.IaCComputeEnvVar:             on(flags.IaC),
-		api.IaCDeadComputeEnvVar:         on(flags.IaCDead),
-		api.TerraformDriftComputeEnvVar:  on(flags.TerraformDrift),
-		api.AWSRuntimeDriftComputeEnvVar: on(flags.AWSRuntimeDrift),
-		findingsread.DSNEnv:              h.db.roleDSN(h.role, "auto"),
-		findingsread.MaxConnsEnv:         maxConns,
-		api.ImpactComputeEnvVar:          "",
-		impactread.DSNEnv:                "",
-		api.StatusComputeEnvVar:          "",
-		statusread.DSNEnv:                "",
-		api.SupplyChainComputeEnvVar:     "",
-		supplyread.DSNEnv:                "",
-		api.DeltaUnionComputeEnvVar:      "",
-		"ESHU_API_AUTH_COMPUTE":          "",
-		"ESHU_API_ADMIN_READ_DSN":        "",
-		"ESHU_API_AUTH_READ_DSN":         "",
-		ackFlag:                          "",
-		retireFlag:                       "",
-		scopedTokensFileEnv:              "",
+		findingsread.DSNEnv:       dsn,
+		findingsread.MaxConnsEnv:  maxConns,
+		impactread.DSNEnv:         "",
+		statusread.DSNEnv:         "",
+		supplyread.DSNEnv:         "",
+		"ESHU_API_ADMIN_READ_DSN": "",
+		"ESHU_API_AUTH_READ_DSN":  "",
+		scopedTokensFileEnv:       "",
 	}
-	for k, v := range statusGraphGates(h.neoURI, h.neoUser, h.neoPass) {
-		env[k] = v
+	if configured {
+		for k, v := range statusGraphGates(h.neoURI, h.neoUser, h.neoPass) {
+			env[k] = v
+		}
+	} else {
+		env[graphread.EnvURI] = ""
 	}
 	return env
 }
 
-// boot builds the real binary with flags against the counting core.
+// boot builds the real binary against the counting core.
 // Not parallel-safe: it sets the process environment through t.Setenv.
-func (h *findingsCombinedLive) boot(t *testing.T, flags api.FindingsFlags) (*boot, *bytes.Buffer) {
+func (h *findingsCombinedLive) boot(t *testing.T, configured bool) (*boot, *bytes.Buffer) {
 	t.Helper()
-	return bootRetireLane(t, h.env(flags))
+	return bootRetireLane(t, h.env(configured))
 }
 
 // get sends one shared-key GET through b's full handler.
