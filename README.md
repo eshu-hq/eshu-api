@@ -88,7 +88,5 @@ lines.
 
 ## Contributing, security, and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the local checks. There's no
-`SECURITY.md` or `LICENSE` file here; source files carry an
-`SPDX-License-Identifier: MIT` header. If you find a security issue,
-please tell the maintainers privately rather than opening a public issue.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the local checks. The license is MIT; see [LICENSE](LICENSE). Source files also carry an `SPDX-License-Identifier: MIT`
+header. Report security problems privately through [GitHub Private Vulnerability Reporting](https://github.com/eshu-hq/eshu/security/advisories/new); see the [organization security policy](https://github.com/eshu-hq/.github/blob/main/SECURITY.md). Do not open a public issue for a vulnerability.
