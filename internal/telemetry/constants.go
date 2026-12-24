@@ -7,11 +7,14 @@ import "fmt"
 
 // Metric dimension keys not yet hoisted into runtimecontract/telemetrycontract.
 const (
+	MetricDimensionCaller        = "caller"
 	MetricDimensionCoverageState = "coverage_state"
 	MetricDimensionInvariant     = "invariant"
 	MetricDimensionMetadataPath  = "metadata_path"
+	MetricDimensionModelKey      = "model_key"
 	MetricDimensionResolvedBy    = "resolved_by"
 	MetricDimensionSearchPath    = "search_path"
+	MetricDimensionSourceSystem  = "source_system"
 )
 
 // Closed admin replay-ledger operation and outcome labels.

@@ -27,7 +27,7 @@ SATELLITE_PKGS := . ./api/... ./cmd/... ./openapi/... \
 
 MOVED_PKGS := ./internal/adminmut/... ./internal/auth ./internal/authhttp \
   ./internal/authsafe ./internal/capabilitycatalog ./internal/clock \
-  ./internal/environment ./internal/failureclass ./internal/githublogin \
+  ./internal/environment ./internal/factmeta ./internal/failureclass ./internal/githublogin \
   ./internal/invariant ./internal/nvdtrip ./internal/oidcbearer \
   ./internal/oidclogin ./internal/pgstore/... ./internal/query/... \
   ./internal/queue ./internal/recovery ./internal/redact \

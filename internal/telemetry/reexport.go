@@ -58,6 +58,7 @@ const (
 	InstrumentationScopeName = telemetrycontract.InstrumentationScopeName
 
 	EventAuthIdentityStoreUnavailable = telemetrycontract.EventAuthIdentityStoreUnavailable
+	EventPostgresDeadClientBound      = telemetrycontract.EventPostgresDeadClientBound
 	EventPostgresStoreError           = telemetrycontract.EventPostgresStoreError
 
 	LogKeyCollectorKind                 = telemetrycontract.LogKeyCollectorKind
@@ -69,6 +70,8 @@ const (
 	LogKeyGraphReadStatementFingerprint = telemetrycontract.LogKeyGraphReadStatementFingerprint
 	LogKeyGraphReadStatementHead        = telemetrycontract.LogKeyGraphReadStatementHead
 	LogKeyOutcome                       = telemetrycontract.LogKeyOutcome
+	LogKeyPartitionKey                  = telemetrycontract.LogKeyPartitionKey
+	LogKeyPipelinePhase                 = telemetrycontract.LogKeyPipelinePhase
 	LogKeyPostgresStoreError            = telemetrycontract.LogKeyPostgresStoreError
 	LogKeyPostgresStoreOperation        = telemetrycontract.LogKeyPostgresStoreOperation
 	LogKeyPostgresStoreSQLState         = telemetrycontract.LogKeyPostgresStoreSQLState
@@ -76,10 +79,13 @@ const (
 	LogKeyQuotaCollectorKind            = telemetrycontract.LogKeyQuotaCollectorKind
 	LogKeyQuotaKind                     = telemetrycontract.LogKeyQuotaKind
 	LogKeyQuotaLimit                    = telemetrycontract.LogKeyQuotaLimit
+	LogKeyRequestID                     = telemetrycontract.LogKeyRequestID
 	LogKeyResourceFingerprint           = telemetrycontract.LogKeyResourceFingerprint
 	LogKeyResourceIdentityKind          = telemetrycontract.LogKeyResourceIdentityKind
 	LogKeyResourceType                  = telemetrycontract.LogKeyResourceType
 	LogKeyScopeID                       = telemetrycontract.LogKeyScopeID
+	LogKeyScopeKind                     = telemetrycontract.LogKeyScopeKind
+	LogKeySourceSystem                  = telemetrycontract.LogKeySourceSystem
 
 	MetricDimensionAction              = telemetrycontract.MetricDimensionAction
 	MetricDimensionBranch              = telemetrycontract.MetricDimensionBranch
@@ -87,6 +93,7 @@ const (
 	MetricDimensionCollectorKind       = telemetrycontract.MetricDimensionCollectorKind
 	MetricDimensionDecision            = telemetrycontract.MetricDimensionDecision
 	MetricDimensionDomain              = telemetrycontract.MetricDimensionDomain
+	MetricDimensionEventKind           = telemetrycontract.MetricDimensionEventKind
 	MetricDimensionFailureClass        = telemetrycontract.MetricDimensionFailureClass
 	MetricDimensionKind                = telemetrycontract.MetricDimensionKind
 	MetricDimensionNodeLabel           = telemetrycontract.MetricDimensionNodeLabel
@@ -95,6 +102,7 @@ const (
 	MetricDimensionOwnershipFamily     = telemetrycontract.MetricDimensionOwnershipFamily
 	MetricDimensionPack                = telemetrycontract.MetricDimensionPack
 	MetricDimensionPatternClass        = telemetrycontract.MetricDimensionPatternClass
+	MetricDimensionProvider            = telemetrycontract.MetricDimensionProvider
 	MetricDimensionQuotaKind           = telemetrycontract.MetricDimensionQuotaKind
 	MetricDimensionRead                = telemetrycontract.MetricDimensionRead
 	MetricDimensionReason              = telemetrycontract.MetricDimensionReason
@@ -102,12 +110,15 @@ const (
 	MetricDimensionRoute               = telemetrycontract.MetricDimensionRoute
 	MetricDimensionScopeClass          = telemetrycontract.MetricDimensionScopeClass
 	MetricDimensionSource              = telemetrycontract.MetricDimensionSource
+	MetricDimensionStatus              = telemetrycontract.MetricDimensionStatus
 	MetricDimensionStatusClass         = telemetrycontract.MetricDimensionStatusClass
 	MetricDimensionTable               = telemetrycontract.MetricDimensionTable
 
-	PhaseEmission  = telemetrycontract.PhaseEmission
-	PhaseQuery     = telemetrycontract.PhaseQuery
-	PhaseReduction = telemetrycontract.PhaseReduction
+	PhaseEmission   = telemetrycontract.PhaseEmission
+	PhaseParsing    = telemetrycontract.PhaseParsing
+	PhaseProjection = telemetrycontract.PhaseProjection
+	PhaseQuery      = telemetrycontract.PhaseQuery
+	PhaseReduction  = telemetrycontract.PhaseReduction
 
 	QuotaKindGenerationsPerHour = telemetrycontract.QuotaKindGenerationsPerHour
 
@@ -268,6 +279,7 @@ const (
 	SpanQuerySecurityTrustedAdvisorSummary          = telemetrycontract.SpanQuerySecurityTrustedAdvisorSummary
 	SpanQuerySemanticEvidence                       = telemetrycontract.SpanQuerySemanticEvidence
 	SpanQuerySemanticSearch                         = telemetrycontract.SpanQuerySemanticSearch
+	SpanQuerySemanticSearchPersistedIndex           = telemetrycontract.SpanQuerySemanticSearchPersistedIndex
 	SpanQuerySemanticSearchVectorReady              = telemetrycontract.SpanQuerySemanticSearchVectorReady
 	SpanQueryServiceCatalogCorrelations             = telemetrycontract.SpanQueryServiceCatalogCorrelations
 	SpanQuerySupplyChainImpactAggregate             = telemetrycontract.SpanQuerySupplyChainImpactAggregate
