@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -46,7 +46,7 @@ func TestFindingsReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the findings reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()...)
 	role := db.createLoginRole(t, "fr", grants)
 	seedFindingsLive(t, db)
 
@@ -149,7 +149,7 @@ func TestFindingsReaderLive(t *testing.T) {
 	})
 
 	t.Run("revoked column probes incompatible", func(t *testing.T) {
-		short := withoutColumn(grants, "scope_generations", coreserve.AdminMutationPrivilegeSelect, "status")
+		short := withoutColumn(grants, "scope_generations", adminmut.PrivilegeSelect, "status")
 		weakRole := db.createLoginRole(t, "fv", short)
 		roleDB, err := sql.Open("pgx", db.roleDSN(weakRole, "auto"))
 		if err != nil {
@@ -407,7 +407,7 @@ func requireFindingsColumnNecessity(t *testing.T, db *retireLiveDB, role liveRol
 	}
 	swept := 0
 	for _, g := range laneGrants(t, "findings_secrets") {
-		if g.Kind != coreserve.AdminMutationObjectTable {
+		if g.Kind != adminmut.ObjectTable {
 			continue
 		}
 		for _, column := range g.Columns {

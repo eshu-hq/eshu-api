@@ -18,16 +18,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // contentWithheldPiece is one manifest piece withheld from a role:
 // probeName is how the probe names it.
 type contentWithheldPiece struct {
 	probeName string
-	short     []coreserve.AdminMutationGrant
+	short     []adminmut.Grant
 }
 
 // contentWithheldPieces lists every column, function, and the schema
@@ -38,13 +38,13 @@ func contentWithheldPieces(t *testing.T) []contentWithheldPiece {
 	var out []contentWithheldPiece
 	for _, g := range laneGrants(t, "content") {
 		switch g.Kind {
-		case coreserve.AdminMutationObjectTable:
+		case adminmut.ObjectTable:
 			for _, column := range g.Columns {
-				out = append(out, contentWithheldPiece{g.Table + "." + column + " SELECT", withoutColumn(grants, g.Table, coreserve.AdminMutationPrivilegeSelect, column)})
+				out = append(out, contentWithheldPiece{g.Table + "." + column + " SELECT", withoutColumn(grants, g.Table, adminmut.PrivilegeSelect, column)})
 			}
-		case coreserve.AdminMutationObjectFunction:
+		case adminmut.ObjectFunction:
 			out = append(out, contentWithheldPiece{"function " + g.Table, withoutGrantRow(grants, g)})
-		case coreserve.AdminMutationObjectSchema:
+		case adminmut.ObjectSchema:
 			out = append(out, contentWithheldPiece{"schema " + g.Schema, withoutGrantRow(grants, g)})
 		}
 	}

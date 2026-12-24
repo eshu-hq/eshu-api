@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // requireSupplyShadowJSONBDomain pins the namespace half of the
@@ -28,7 +28,7 @@ import (
 func requireSupplyShadowJSONBDomain(t *testing.T, base string) {
 	t.Helper()
 	db := newRetireLiveDB(t, base)
-	reader := db.createLoginRole(t, "scs", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
+	reader := db.createLoginRole(t, "scs", slices.Concat(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()))
 	db.exec(t, `CREATE DOMAIN public.jsonb AS text`)
 	// Views, trigger WHEN clauses, extended statistics, and
 	// indexes built over the payload column block the retype (at

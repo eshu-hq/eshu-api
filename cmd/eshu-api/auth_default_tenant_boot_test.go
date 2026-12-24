@@ -11,9 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // defaultTenantBootStore records the tenant the providers lane gates
@@ -25,18 +24,18 @@ type defaultTenantBootStore struct {
 	gateTenants []string
 }
 
-func (s *defaultTenantBootStore) ListLoginProviders(_ context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+func (s *defaultTenantBootStore) ListLoginProviders(_ context.Context, tenantID string) ([]authhttp.AuthProviderItem, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.listTenants = append(s.listTenants, tenantID)
-	return []coreserve.AuthProviderItem{}, nil
+	return []authhttp.AuthProviderItem{}, nil
 }
 
-func (s *defaultTenantBootStore) GetSignInPolicy(_ context.Context, tenantID string) (coreserve.SignInPolicy, error) {
+func (s *defaultTenantBootStore) GetSignInPolicy(_ context.Context, tenantID string) (authhttp.SignInPolicy, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gateTenants = append(s.gateTenants, tenantID)
-	return coreserve.SignInPolicy{}, nil
+	return authhttp.SignInPolicy{}, nil
 }
 
 // TestAuthComputeBootWiresDefaultTenant pins the boot read of

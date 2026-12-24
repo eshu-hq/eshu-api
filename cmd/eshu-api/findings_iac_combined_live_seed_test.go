@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // Seeded identifiers for TestIaCResourcesCombinedLive. The content scope
@@ -270,7 +270,7 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 	}
 	swept := 0
 	for _, g := range laneGrants(t, "findings_iac") {
-		if g.Kind != coreserve.AdminMutationObjectTable {
+		if g.Kind != adminmut.ObjectTable {
 			continue
 		}
 		for _, column := range g.Columns {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // #857 providers-lane policy and default-tenant legs (core #12774
@@ -114,7 +114,7 @@ func TestProvidersCompute_PolicyFailureFailsClosed(t *testing.T) {
 		errSrv := NewServer(skeletonTestKey)
 		errSrv.WithAuthProviderStore(errStore)
 
-		listOnly := &listOnlyStore{items: []coreserve.AuthProviderItem{parityProviderItem}}
+		listOnly := &listOnlyStore{items: []authhttp.AuthProviderItem{parityProviderItem}}
 		missingSrv := NewServer(skeletonTestKey)
 		missingSrv.WithAuthProviderStore(listOnly)
 
@@ -192,14 +192,14 @@ type pagedComputeStore struct {
 	pageArgs [][2]int
 }
 
-func (p *pagedComputeStore) ListLoginProvidersPage(ctx context.Context, tenantID string, limit, offset int) ([]coreserve.AuthProviderItem, bool, error) {
+func (p *pagedComputeStore) ListLoginProvidersPage(ctx context.Context, tenantID string, limit, offset int) ([]authhttp.AuthProviderItem, bool, error) {
 	items, err := p.ListLoginProviders(ctx, tenantID)
 	p.pageArgs = append(p.pageArgs, [2]int{limit, offset})
 	if err != nil {
 		return nil, false, err
 	}
 	if offset >= len(items) {
-		return []coreserve.AuthProviderItem{}, false, nil
+		return []authhttp.AuthProviderItem{}, false, nil
 	}
 	end := min(offset+limit, len(items))
 	return items[offset:end], end < len(items), nil

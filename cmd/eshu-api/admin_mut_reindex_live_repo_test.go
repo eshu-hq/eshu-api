@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // requireReindexLaneRepoParity drives the Tier-1 repository-scope proof
@@ -255,12 +256,12 @@ func referenceReindexMux(t *testing.T, db *retireLiveDB, writer, audit liveRole)
 	}
 	t.Cleanup(func() { _ = adb.Close() })
 	mux := http.NewServeMux()
-	appender := coreserve.NewGovernanceAuditAppender(coreserve.NewGovernanceAuditStore(adb, nil, nil))
-	if err := coreserve.MountAdminReindex(mux, coreserve.AdminMutationDeps{DB: wdb, Audit: appender}); err != nil {
+	appender := authhttp.CoreGovernanceAuditAppender(authhttp.CoreGovernanceAuditStore(adb, nil, nil))
+	if err := adminmut.MountReindex(mux, adminmut.Deps{DB: wdb, Audit: appender}); err != nil {
 		t.Fatalf("reference mount: %v", err)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mux.ServeHTTP(w, r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context())))
+		mux.ServeHTTP(w, r.WithContext(authhttp.ContextWithSharedAuthContext(r.Context())))
 	})
 }
 
@@ -269,7 +270,7 @@ func referenceReindexMux(t *testing.T, db *retireLiveDB, writer, audit liveRole)
 // core's 500 with no role name or password in the body, no audit row is
 // written, and the lane counter and the store error log carry the
 // failure.
-func requireReindexLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
+func requireReindexLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, audit liveRole) {
 	t.Helper()
 	for _, tc := range []struct {
 		name, revoke, detail string

@@ -15,9 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // g5aLoginErrorRows counts the identity_authentication rows a failed
@@ -77,9 +76,9 @@ func TestFixture_AuthG5aAuditSurvivesExpiredRequest(t *testing.T) {
 	audit, _ := pools.AuditDB()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	trap, _, err := buildAuthLibraryMux(lib, authLibraryInputs{
-		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: coreserve.CookieSecureAuto,
+		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: authhttp.CookieSecureAuto,
 		bootstrapMode: "generated", pools: pools, log: log,
-	}, lib.chain, authMuxClass{wave: "trap", db: loginDB, audit: coreserve.NewGovernanceAuditStore(audit, nil, log)})
+	}, lib.chain, authMuxClass{wave: "trap", db: loginDB, audit: authhttp.CoreGovernanceAuditStore(audit, nil, log)})
 	if err != nil {
 		t.Fatalf("build the raw-store control mux: %v", err)
 	}

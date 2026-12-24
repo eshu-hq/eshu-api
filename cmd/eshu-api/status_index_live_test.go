@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -64,7 +64,7 @@ func TestStatusIndexLive(t *testing.T) {
 	})
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	reader := db.createLoginRole(t, "stix", slices.Concat(manifest, probeRows))
 	seedStatusRetirementsLive(t, db)
 	_, raw, graphCtx := seedStatusGraphLive(t, neoURI, neoUser, neoPass)

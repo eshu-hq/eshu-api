@@ -15,7 +15,10 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -72,7 +75,7 @@ type ackAuditRecorder struct {
 	reasons []string
 }
 
-func (r *ackAuditRecorder) Append(_ context.Context, events []coreserve.GovernanceAuditEvent) error {
+func (r *ackAuditRecorder) Append(_ context.Context, events []governanceaudit.Event) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, e := range events {
@@ -96,7 +99,7 @@ func ackRecordingRuntime(t *testing.T, srv *api.Server, getenv func(string) stri
 	rt := passingRuntime(t, srv, getenv)
 	log, logs := bootLog()
 	rt.log = log
-	rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return rec }
+	rt.newAuditAppender = func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender { return rec }
 	return rt, rec, logs
 }
 
@@ -174,14 +177,14 @@ func TestCollectorFailuresAcknowledgeLaneOffAnswersLocal503(t *testing.T) {
 func TestCollectorFailuresAcknowledgeLaneOnInjectsSharedPrincipal(t *testing.T) {
 	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, ackLaneEnv(nil))
-	var seen coreserve.AuthContext
+	var seen queryauth.AuthContext
 	var seenOK bool
-	var got coreserve.AdminMutationDeps
+	var got adminmut.Deps
 	prev := mountCollectorFailuresAcknowledge
-	mountCollectorFailuresAcknowledge = func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	mountCollectorFailuresAcknowledge = func(mux *http.ServeMux, deps adminmut.Deps) error {
 		got = deps
 		mux.HandleFunc("POST "+ackPath, func(w http.ResponseWriter, r *http.Request) {
-			seen, seenOK = coreserve.AuthContextFromContext(r.Context())
+			seen, seenOK = queryauth.AuthContextFromContext(r.Context())
 			w.WriteHeader(http.StatusAccepted)
 		})
 		return nil
@@ -191,7 +194,7 @@ func TestCollectorFailuresAcknowledgeLaneOnInjectsSharedPrincipal(t *testing.T) 
 	if rec := ackServe(h, ackPath, ackBody); rec.Code != http.StatusAccepted {
 		t.Fatalf("ON = %d %q, want the mounted handler", rec.Code, rec.Body.String())
 	}
-	if !seenOK || seen.Mode != coreserve.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
+	if !seenOK || seen.Mode != queryauth.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
 		t.Fatalf("auth context = %+v (ok %v), want Mode shared, SubjectClass shared_token, AllScopes", seen, seenOK)
 	}
 	writer, _ := rt.writer(api.AdminMutationCollectorFailuresAcknowledge)
@@ -200,14 +203,14 @@ func TestCollectorFailuresAcknowledgeLaneOnInjectsSharedPrincipal(t *testing.T) 
 	}
 
 	// A mount error is a missing piece: the lane answers the local 503.
-	mountCollectorFailuresAcknowledge = func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
+	mountCollectorFailuresAcknowledge = func(*http.ServeMux, adminmut.Deps) error { return errors.New("mount refused") }
 	srv2 := api.NewServer("key")
 	rt2, _, logs := ackRecordingRuntime(t, srv2, ackLaneEnv(nil))
 	h2 := laneHandler(t, srv2, rt2, ackWithFlag(ackLaneEnv(nil), "1"))
 	if rec := ackServe(h2, ackPath, ackBody); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 		t.Fatalf("mount error = %d %q, want the local unconfigured 503", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(logs.String(), "operation mount (coreserve.MountAdminCollectorFailuresAcknowledge failed)") {
+	if !strings.Contains(logs.String(), "operation mount (adminmut.MountCollectorFailuresAcknowledge failed)") {
 		t.Fatalf("logs = %s, want the mount piece", logs.String())
 	}
 }
@@ -243,7 +246,7 @@ func TestCollectorFailuresAcknowledgeLaneOnUnconfigured(t *testing.T) {
 				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
 			}
 			if tc.noAppender {
-				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
+				rt.newAuditAppender = func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender { return nil }
 			}
 			h := laneHandler(t, srv, rt, ackWithFlag(getenv, "true"))
 			rec := ackServe(h, ackPath, ackBody)
@@ -308,8 +311,8 @@ func TestCollectorFailuresAcknowledgeWirerDirectSeams(t *testing.T) {
 	}
 	deps := adminMutationBootDeps{
 		Writer: func(api.AdminMutationOp) (*sql.DB, []string) { return nil, []string{"writer pool"} },
-		Audit:  func() (coreserve.GovernanceAuditAppender, []string) { return nil, nil },
-		Probe: func(context.Context, string, *sql.DB, []coreserve.AdminMutationGrant) []string {
+		Audit:  func() (authhttp.GovernanceAuditAppender, []string) { return nil, nil },
+		Probe: func(context.Context, string, *sql.DB, []adminmut.Grant) []string {
 			t.Error("no writer pool: the writer probe must not run")
 			return nil
 		},
@@ -363,14 +366,14 @@ func TestCollectorFailuresAcknowledgeManifestPin(t *testing.T) {
 	// TestAdminMutationOperationNamesAgree.
 	names := []string{
 		string(api.AdminMutationCollectorFailuresAcknowledge),
-		string(coreserve.AdminMutationCollectorFailuresAcknowledge),
+		string(adminmut.CollectorFailuresAcknowledge),
 	}
 	for _, n := range names {
 		if n != "collector_failures_acknowledge" {
 			t.Fatalf("operation names (api, coreserve) = %q, want one name", names)
 		}
 	}
-	m, ok := adminMutationManifest(coreserve.AdminMutationCollectorFailuresAcknowledge)
+	m, ok := adminMutationManifest(adminmut.CollectorFailuresAcknowledge)
 	if !ok {
 		t.Fatal("the pinned coreserve registry lists no collector_failures_acknowledge manifest")
 	}

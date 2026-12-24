@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestAdminMutationReindexLive is the #329 lane's live least-privilege
@@ -38,15 +38,15 @@ func TestAdminMutationReindexLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the reindex lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationReindex)
+	manifest, ok := adminMutationManifest(adminmut.Reindex)
 	if !ok {
 		t.Fatal("coreserve lists no reindex manifest")
 	}
-	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
+	if _, ok := adminMutationManifest(adminmut.Replay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("reindex manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "reindex_w", pgpools.AdminWriteGrants(false))
 	replayWriter := db.createLoginRole(t, "reindex_rw", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "reindex_a", pgpools.AuditWriteGrants())

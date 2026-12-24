@@ -3,6 +3,8 @@
 
 package telemetry
 
+import "fmt"
+
 // Metric dimension keys not yet hoisted into runtimecontract/telemetrycontract.
 const (
 	MetricDimensionCoverageState = "coverage_state"
@@ -15,9 +17,13 @@ const (
 // Closed admin replay-ledger operation and outcome labels.
 const (
 	AdminReplayLedgerOperationAcknowledge        = "acknowledge"
+	AdminReplayLedgerOperationBackfill           = "backfill"
+	AdminReplayLedgerOperationDeadLetter         = "dead_letter"
 	AdminReplayLedgerOperationRecoverGenerations = "recover_generations"
+	AdminReplayLedgerOperationReindex            = "reindex"
 	AdminReplayLedgerOperationReopen             = "reopen"
 	AdminReplayLedgerOperationReplay             = "replay"
+	AdminReplayLedgerOperationSkip               = "skip"
 
 	AdminReplayLedgerOutcomeClaimed          = "claimed"
 	AdminReplayLedgerOutcomeDuplicate        = "duplicate"
@@ -133,6 +139,30 @@ const (
 	RequeueReasonRecoveryRedrive    RequeueReason = "recovery_redrive"
 	RequeueReasonRetouchNewEvidence RequeueReason = "retouch_new_evidence"
 )
+
+// Validate reports whether r is one of the closed reducer requeue reasons.
+func (r RequeueReason) Validate() error {
+	switch r {
+	case RequeueReasonAdminReopen,
+		RequeueReasonAdminReplay,
+		RequeueReasonCrossScopeReplay,
+		RequeueReasonFanoutHolder,
+		RequeueReasonRecoveryRedrive,
+		RequeueReasonRetouchNewEvidence:
+		return nil
+	default:
+		return fmt.Errorf("unknown requeue reason %q", string(r))
+	}
+}
+
+// SQLLiteral returns the validated single-quoted SQL literal for r, panicking
+// on any unknown value so call sites cannot inject arbitrary SQL.
+func (r RequeueReason) SQLLiteral() string {
+	if err := r.Validate(); err != nil {
+		panic(err)
+	}
+	return "'" + string(r) + "'"
+}
 
 // Closed runtime-declaration query operation and outcome labels.
 const (

@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -25,7 +26,7 @@ func init() {
 // mountWorkflowRetireUnclaimed is core's per-route mount. It is a
 // variable so a hermetic test can observe the mount inputs; production
 // never reassigns it.
-var mountWorkflowRetireUnclaimed = coreserve.MountAdminWorkflowRetireUnclaimed
+var mountWorkflowRetireUnclaimed = adminmut.MountWorkflowRetireUnclaimed
 
 // wireWorkflowRetireUnclaimed builds the lane handler: core's mount, behind
 // core's RequireSharedPrincipal guard, over the lane's writer pool, the
@@ -39,7 +40,7 @@ var mountWorkflowRetireUnclaimed = coreserve.MountAdminWorkflowRetireUnclaimed
 // manifest missing from the pinned coreserve registry refuses the boot.
 func wireWorkflowRetireUnclaimed(deps adminMutationBootDeps) (http.Handler, []string, error) {
 	const op = api.AdminMutationWorkflowRetireUnclaimed
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationWorkflowRetireUnclaimed)
+	manifest, ok := adminMutationManifest(adminmut.WorkflowRetireUnclaimed)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no workflow_retire_unclaimed manifest")
 	}
@@ -58,13 +59,13 @@ func wireWorkflowRetireUnclaimed(deps adminMutationBootDeps) (http.Handler, []st
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mountWorkflowRetireUnclaimed(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminWorkflowRetireUnclaimed failed)"}, nil
+	if err := mountWorkflowRetireUnclaimed(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountWorkflowRetireUnclaimed failed)"}, nil
 	}
 	return mux, nil, nil
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // pagedProviderStore is the method set the pinned coreserve
@@ -17,7 +17,7 @@ import (
 // lower-bound page shape core serves, one without it falls back to the
 // exact in-memory page shape.
 type pagedProviderStore interface {
-	ListLoginProvidersPage(ctx context.Context, tenantID string, limit, offset int) ([]coreserve.AuthProviderItem, bool, error)
+	ListLoginProvidersPage(ctx context.Context, tenantID string, limit, offset int) ([]authhttp.AuthProviderItem, bool, error)
 }
 
 var _ pagedProviderStore = (*Store)(nil)
@@ -39,7 +39,7 @@ func TestStore_ProjectsOperatorBranding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListLoginProvidersPage error = %v", err)
 	}
-	want := []coreserve.AuthProviderItem{
+	want := []authhttp.AuthProviderItem{
 		{ProviderConfigID: "p-oidc", DisplayLabel: "Acme SSO", ProviderKind: "oidc", IconHint: "okta"},
 		{ProviderConfigID: "p-saml", DisplayLabel: "Single sign-on (SAML)", ProviderKind: "saml", IconHint: "saml"},
 		{ProviderConfigID: "p-gh", DisplayLabel: "GitHub", ProviderKind: "github", IconHint: "github"},

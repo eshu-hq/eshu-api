@@ -11,18 +11,18 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // requireDeadLetterLaneFailsClosed boots the lane with one piece wrong at a
 // time. Every case keeps the lane off the database and off core: a local
 // 503 (or, for a shared login, a refused boot), no row changed, no ledger
 // row, no audit row, and the missing piece in the boot log.
-func requireDeadLetterLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireDeadLetterLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "dead_letter_short",
-		slices.Concat(withoutColumn(grants, "fact_work_items", coreserve.AdminMutationPrivilegeUpdate, "failure_details"), probeRows))
-	noProbe := db.createLoginRole(t, "dead_letter_noprobe", coreserve.GovernanceAuditAppendGrants())
+		slices.Concat(withoutColumn(grants, "fact_work_items", adminmut.PrivilegeUpdate, "failure_details"), probeRows))
+	noProbe := db.createLoginRole(t, "dead_letter_noprobe", adminmut.AuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{
@@ -78,7 +78,7 @@ func requireDeadLetterLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, pr
 // retry answers 409. Every 500 carries core's fixed body with no role name
 // or password, no audit row is written, and the lane counter and the store
 // error log carry the failure.
-func requireDeadLetterLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
+func requireDeadLetterLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, audit liveRole) {
 	t.Helper()
 	for _, tc := range []struct {
 		name, revoke, detail string

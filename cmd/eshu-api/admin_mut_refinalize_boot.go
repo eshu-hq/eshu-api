@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,15 +25,15 @@ func init() {
 // refinalizeManifestFunc is the shape of adminMutationManifest: core's
 // registry row for an operation, or false when the pinned coreserve lists
 // none.
-type refinalizeManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type refinalizeManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
-// refinalizeMountFunc is the shape of coreserve.MountAdminRefinalize.
-type refinalizeMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// refinalizeMountFunc is the shape of adminmut.MountRefinalize.
+type refinalizeMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireRefinalize is the production refinalize wirer: wireRefinalizeWith
 // over core's registry and core's mount.
 func wireRefinalize(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireRefinalizeWith(deps, adminMutationManifest, coreserve.MountAdminRefinalize)
+	return wireRefinalizeWith(deps, adminMutationManifest, adminmut.MountRefinalize)
 }
 
 // wireRefinalizeWith builds the refinalize lane handler: mount's routes,
@@ -49,7 +50,7 @@ func wireRefinalize(deps adminMutationBootDeps) (http.Handler, []string, error) 
 // refuses the boot.
 func wireRefinalizeWith(deps adminMutationBootDeps, manifestOf refinalizeManifestFunc, mount refinalizeMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationRefinalize
-	manifest, ok := manifestOf(coreserve.AdminMutationRefinalize)
+	manifest, ok := manifestOf(adminmut.Refinalize)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no refinalize manifest")
 	}
@@ -63,13 +64,13 @@ func wireRefinalizeWith(deps adminMutationBootDeps, manifestOf refinalizeManifes
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminRefinalize failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountRefinalize failed)"}, nil
 	}
 	return mux, nil, nil
 }

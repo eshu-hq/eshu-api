@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -47,7 +47,7 @@ func TestIaCDeadLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the dead-IaC live proof needs PostgreSQL")
 	}
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "id", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
+	role := db.createLoginRole(t, "id", slices.Concat(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()))
 	seedIaCDeadLive(t, db)
 	roleDSN := documentationLiveRoleDSN(db, role, "UTC")
 

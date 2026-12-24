@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -37,12 +37,12 @@ func TestAdminMutationReplayLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the replay lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationReplay)
+	manifest, ok := adminMutationManifest(adminmut.Replay)
 	if !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("replay manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "replay_w", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "replay_a", pgpools.AuditWriteGrants())
 

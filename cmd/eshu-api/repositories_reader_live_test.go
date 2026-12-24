@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -35,7 +35,7 @@ func TestRepositoriesReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the repositories reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()...)
 	role := db.createLoginRole(t, "rr", grants)
 
 	t.Run("runtime probes compatible and serves a reader", func(t *testing.T) {
@@ -142,7 +142,7 @@ func TestRepositoriesReaderLive(t *testing.T) {
 	})
 
 	t.Run("revoked column probes incompatible", func(t *testing.T) {
-		short := withoutColumn(grants, "content_files", coreserve.AdminMutationPrivilegeSelect, "content")
+		short := withoutColumn(grants, "content_files", adminmut.PrivilegeSelect, "content")
 		weakRole := db.createLoginRole(t, "rv", short)
 		roleDB, err := sql.Open("pgx", db.roleDSN(weakRole, "auto"))
 		if err != nil {

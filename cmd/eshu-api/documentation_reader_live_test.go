@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -52,7 +52,7 @@ func TestDocumentationReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the documentation reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()...)
 	role := db.createLoginRole(t, "dr", grants)
 	seedDocumentationLive(t, db)
 
@@ -193,7 +193,7 @@ func requireDocumentationColumnNecessity(t *testing.T, db *retireLiveDB, role li
 	}
 	swept := 0
 	for _, g := range laneGrants(t, "findings_doc") {
-		if g.Kind != coreserve.AdminMutationObjectTable {
+		if g.Kind != adminmut.ObjectTable {
 			continue
 		}
 		for _, column := range g.Columns {

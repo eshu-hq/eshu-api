@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // G1 #196 differential proof (Refs eshu-hq/eshu-api#196): flag-OFF
@@ -149,15 +149,15 @@ type interplayStore struct {
 	requireSSO bool
 }
 
-func (s *interplayStore) ListLoginProviders(_ context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+func (s *interplayStore) ListLoginProviders(_ context.Context, tenantID string) ([]authhttp.AuthProviderItem, error) {
 	if tenantID == "" {
 		return nil, nil
 	}
-	return []coreserve.AuthProviderItem{parityProviderItem}, nil
+	return []authhttp.AuthProviderItem{parityProviderItem}, nil
 }
 
-func (s *interplayStore) GetSignInPolicy(_ context.Context, _ string) (coreserve.SignInPolicy, error) {
-	return coreserve.SignInPolicy{RequireSSO: s.requireSSO}, nil
+func (s *interplayStore) GetSignInPolicy(_ context.Context, _ string) (authhttp.SignInPolicy, error) {
+	return authhttp.SignInPolicy{RequireSSO: s.requireSSO}, nil
 }
 
 func (s *interplayStore) GetPublicRequireSSO(ctx context.Context, _ string) (bool, error) {

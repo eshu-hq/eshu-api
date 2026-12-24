@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -44,12 +44,12 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the acknowledge lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationCollectorFailuresAcknowledge)
+	manifest, ok := adminMutationManifest(adminmut.CollectorFailuresAcknowledge)
 	if !ok {
 		t.Fatal("coreserve lists no collector_failures_acknowledge manifest")
 	}
 	t.Logf("acknowledge manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "ack_w", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "ack_a", pgpools.AuditWriteGrants())
 

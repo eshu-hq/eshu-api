@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/auth"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
 )
 
 // bootInject stands in for core's shared auth context injector.
@@ -277,10 +277,10 @@ type adminMutationCountingSessionResolver struct {
 	calls atomic.Int32
 }
 
-func (r *adminMutationCountingSessionResolver) ResolveBrowserSession(_ context.Context, _, _ string, _ bool, _ time.Time) (coreserve.AuthContext, bool, error) {
+func (r *adminMutationCountingSessionResolver) ResolveBrowserSession(_ context.Context, _, _ string, _ bool, _ time.Time) (queryauth.AuthContext, bool, error) {
 	r.calls.Add(1)
-	return coreserve.AuthContext{
-		Mode:        coreserve.AuthModeBrowserSession,
+	return queryauth.AuthContext{
+		Mode:        queryauth.AuthModeBrowserSession,
 		TenantID:    "tenant-1",
 		WorkspaceID: "ws-1",
 		AllScopes:   true,
@@ -289,7 +289,7 @@ func (r *adminMutationCountingSessionResolver) ResolveBrowserSession(_ context.C
 
 // TestAdminMutationUnifiedAuthResolvesOnce pins the single-gate invariant on
 // admin mutations under ESHU_API_UNIFIED_AUTH: route-level requireAuthGate
-// runs coreserve.WrapCoreAuth once, so the browser-session resolver is called
+// runs WrapCoreAuth once, so the browser-session resolver is called
 // exactly once per request instead of twice.
 func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 	t.Parallel()
@@ -298,15 +298,15 @@ func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 	unified := &unifiedAuthBoot{
 		apiKey:   "key",
 		sessions: resolver,
-		scoped: coreserve.ScopedTokenAuth{
+		scoped: auth.ScopedTokenChain{
 			EnforcementConfigured: true,
 		},
 	}
-	var handlerSawMode coreserve.AuthMode
+	var handlerSawMode queryauth.AuthMode
 	wirers := map[api.AdminMutationOp]adminMutationWirer{
 		api.AdminMutationReplay: func(_ adminMutationBootDeps) (http.Handler, []string, error) {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if authCtx, ok := coreserve.AuthContextFromContext(r.Context()); ok {
+				if authCtx, ok := queryauth.AuthContextFromContext(r.Context()); ok {
 					handlerSawMode = authCtx.Mode
 				}
 				w.WriteHeader(http.StatusOK)
@@ -315,7 +315,7 @@ func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 	}
 	srv := api.NewServer("key").
 		WithUnifiedAuth(true).
-		WithUnifiedAuthDeps(unified.coreServeDeps())
+		WithLocalUnifiedAuthDeps(unified.localAuthDeps())
 	if err := applyAdminMutationLanes(srv, replayOn(nil).get, wirers, adminMutationBootDeps{UnifiedAuth: unified}, nil); err != nil {
 		t.Fatalf("applyAdminMutationLanes error = %v", err)
 	}
@@ -330,7 +330,7 @@ func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 	if got := resolver.calls.Load(); got != 1 {
 		t.Fatalf("ResolveBrowserSession called %d times, want exactly 1", got)
 	}
-	if handlerSawMode != coreserve.AuthModeBrowserSession {
-		t.Fatalf("handler AuthContext.Mode = %q, want %q", handlerSawMode, coreserve.AuthModeBrowserSession)
+	if handlerSawMode != queryauth.AuthModeBrowserSession {
+		t.Fatalf("handler AuthContext.Mode = %q, want %q", handlerSawMode, queryauth.AuthModeBrowserSession)
 	}
 }

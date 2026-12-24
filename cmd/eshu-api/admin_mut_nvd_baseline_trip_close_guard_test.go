@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -29,9 +29,9 @@ func nvdBaselineTripCloseGuardRig(t *testing.T) (http.Handler, *api.Server, *ato
 	srv := api.NewServer("key")
 	getenv := nvdBaselineTripCloseEnv("true", nil)
 	h, err := nvdBaselineTripCloseBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest,
-		func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+		func(mux *http.ServeMux, deps adminmut.Deps) error {
 			deps.DB = db
-			return coreserve.MountAdminNVDBaselineTripClose(mux, deps)
+			return adminmut.MountNVDBaselineTripClose(mux, deps)
 		})
 	if err != nil {
 		t.Fatalf("boot error = %v", err)
@@ -78,7 +78,7 @@ func TestNVDBaselineTripCloseLaneMountKeepsCoreGuard(t *testing.T) {
 	}
 
 	bare := http.NewServeMux()
-	if err := coreserve.MountAdminNVDBaselineTripClose(bare, coreserve.AdminMutationDeps{}); err != nil {
+	if err := adminmut.MountNVDBaselineTripClose(bare, adminmut.Deps{}); err != nil {
 		t.Fatalf("bare mount = %v, want core's POST mount", err)
 	}
 	putRec := httptest.NewRecorder()
@@ -97,10 +97,10 @@ func TestNVDBaselineTripCloseLaneRegistryMissRefusesBoot(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := nvdBaselineTripCloseEnv("true", nil)
-	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
-		return coreserve.AdminMutationOperation{}, false
+	miss := func(adminmut.OperationID) (adminmut.Operation, bool) {
+		return adminmut.Operation{}, false
 	}
-	_, err := nvdBaselineTripCloseBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminNVDBaselineTripClose)
+	_, err := nvdBaselineTripCloseBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, adminmut.MountNVDBaselineTripClose)
 	if err == nil || !strings.Contains(err.Error(), "nvd-baseline-trip-close manifest") {
 		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
@@ -115,10 +115,10 @@ func TestNVDBaselineTripCloseLaneRegistryMissRefusesBoot(t *testing.T) {
 func TestNVDBaselineTripCloseLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
-	if string(api.AdminMutationNVDBaselineTripClose) != string(coreserve.AdminMutationNVDBaselineTripClose) {
-		t.Fatalf("api op %q != coreserve op %q", api.AdminMutationNVDBaselineTripClose, coreserve.AdminMutationNVDBaselineTripClose)
+	if string(api.AdminMutationNVDBaselineTripClose) != string(adminmut.NVDBaselineTripClose) {
+		t.Fatalf("api op %q != coreserve op %q", api.AdminMutationNVDBaselineTripClose, adminmut.NVDBaselineTripClose)
 	}
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationNVDBaselineTripClose)
+	manifest, ok := adminMutationManifest(adminmut.NVDBaselineTripClose)
 	if !ok {
 		t.Fatal("coreserve lists no nvd_baseline_trip_close operation")
 	}
@@ -130,7 +130,7 @@ func TestNVDBaselineTripCloseLaneOperationNamesAgree(t *testing.T) {
 	}
 	units := 0
 	for _, g := range manifest.Grants {
-		if g.Privilege == coreserve.AdminMutationPrivilegeInsert || g.Privilege == coreserve.AdminMutationPrivilegeDelete {
+		if g.Privilege == adminmut.PrivilegeInsert || g.Privilege == adminmut.PrivilegeDelete {
 			t.Fatalf("manifest carries forbidden %s grant on %q, want zero INSERT/DELETE grants", g.Privilege, g.Table)
 		}
 		for _, forbidden := range []string{"admin_replay_requests", "governance_audit_events"} {

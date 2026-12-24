@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -91,7 +91,7 @@ func authG5aMuxClass(lib *libraryAuth, in authLibraryInputs, db *sql.DB) (authMu
 	if !haveAudit || !counted {
 		return authMuxClass{}, fmt.Errorf("eshu-api: auth: the auth-G5a governance audit store needs the counted audit pool appender")
 	}
-	store, err := newAuthG4AuditStore(coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
+	store, err := newAuthG4AuditStore(authhttp.CoreGovernanceAuditStore(audit, lib.telemetry.localInstruments, in.log), shared)
 	if err != nil {
 		return authMuxClass{}, fmt.Errorf("eshu-api: auth: auth-G5a: %w", err)
 	}

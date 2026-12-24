@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,15 +25,15 @@ func init() {
 // skipManifestFunc is the shape of adminMutationManifest: core's
 // registry row for an operation, or false when the pinned coreserve lists
 // none.
-type skipManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type skipManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
-// skipMountFunc is the shape of coreserve.MountAdminSkip.
-type skipMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// skipMountFunc is the shape of adminmut.MountSkip.
+type skipMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireSkip is the production skip wirer: wireSkipWith over core's
 // registry and core's mount.
 func wireSkip(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireSkipWith(deps, adminMutationManifest, coreserve.MountAdminSkip)
+	return wireSkipWith(deps, adminMutationManifest, adminmut.MountSkip)
 }
 
 // wireSkipWith builds the skip lane handler: mount's routes, behind
@@ -47,7 +48,7 @@ func wireSkip(deps adminMutationBootDeps) (http.Handler, []string, error) {
 // manifest missing from the pinned coreserve registry refuses the boot.
 func wireSkipWith(deps adminMutationBootDeps, manifestOf skipManifestFunc, mount skipMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationSkip
-	manifest, ok := manifestOf(coreserve.AdminMutationSkip)
+	manifest, ok := manifestOf(adminmut.Skip)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no skip manifest")
 	}
@@ -66,13 +67,13 @@ func wireSkipWith(deps adminMutationBootDeps, manifestOf skipManifestFunc, mount
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminSkip failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountSkip failed)"}, nil
 	}
 	return mux, nil, nil
 }

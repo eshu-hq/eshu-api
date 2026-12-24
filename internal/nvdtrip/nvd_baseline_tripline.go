@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package nvdtrip
+
+import (
+	"fmt"
+	"time"
+)
+
+// NVD baseline trip-line thresholds (eshu-hq/eshu#10728, ruling decision 3;
+// pacing design section 5; configurable override in eshu-hq/eshu#13252). The
+// QA baseline run obeys the same governed trip line as the window-path enable:
+// the kill switch opens on more than the active trip rate (default 15k
+// NVD-proxy dirty rows/h, overridable via derive_nvd_baseline.trip_rate_per_hour
+// up to NVDBaselineMaxTripRatePerHour) in 2 consecutive hourly samples, or the
+// operator pages on an oldest-dirty age past 96h; re-enable needs the age
+// under 48h for 6 hourly samples since the trip opened (Close refuses
+// earlier, eshu-hq/eshu#10760). The #10706 bars (p95 <= 15s, watermark
+// <= 60s) stay soak bars, and nothing here pauses or serializes OSV/GHSA.
+const (
+	// NVDBaselineTripRatePerHour is the NVD-proxy dirty-row rate that
+	// counts a hot hour. The line is exclusive: exactly this rate is not
+	// hot, so the trip cannot flap on the boundary.
+	NVDBaselineTripRatePerHour = 15000
+	// NVDBaselineTripConsecutiveHours is the run of hot hourly samples
+	// that opens the trip.
+	NVDBaselineTripConsecutiveHours = 2
+	// NVDBaselineTripPageAge is the oldest-dirty age that pages the
+	// operator. It never opens the trip by itself (no auto-flip): the
+	// operator compares against the pre-enable baseline before acting.
+	NVDBaselineTripPageAge = 96 * time.Hour
+	// NVDBaselineTripReEnableAge is the oldest-dirty age a quiet hour must
+	// stay under toward re-enable eligibility.
+	NVDBaselineTripReEnableAge = 48 * time.Hour
+	// NVDBaselineTripReEnableSamples is the run of quiet hourly samples
+	// that marks the lane safe to re-enable.
+	NVDBaselineTripReEnableSamples = 6
+	// NVDBaselineSoftQuietRatePerHour is the CVE-keyed inflow an hourly
+	// sample may carry and still count toward the pace streak: half the
+	// trip rate, inclusive (eshu-hq/eshu#10814, pace ruling decision 8).
+	NVDBaselineSoftQuietRatePerHour = NVDBaselineTripRatePerHour / 2
+	// NVDBaselineMaxTripRatePerHour bounds the optional per-run
+	// trip_rate_per_hour override so a misconfiguration cannot disable the
+	// kill switch (eshu-hq/eshu#13252).
+	NVDBaselineMaxTripRatePerHour = 500000
+	// NVDBaselineHoldPaused is the hold reason emitted when an operator pauses
+	// the NVD baseline run through the admin control route.
+	NVDBaselineHoldPaused = "baseline_paused"
+)
+
+// NVDBaselineDerivation carries the trip-rate configuration parsed from a
+// vulnerability baseline derivation request.
+type NVDBaselineDerivation struct {
+	TripRatePerHour int64 `json:"trip_rate_per_hour,omitempty"`
+}
+
+// ResolveNVDBaselineTripRate validates and resolves
+// derive_nvd_baseline.trip_rate_per_hour (eshu-hq/eshu#13252): omitted or zero
+// returns NVDBaselineTripRatePerHour, values above
+// NVDBaselineMaxTripRatePerHour clamp to the ceiling, and negative values fail
+// closed.
+func ResolveNVDBaselineTripRate(derivation NVDBaselineDerivation) (int64, error) {
+	switch {
+	case derivation.TripRatePerHour < 0:
+		return 0, fmt.Errorf("nvd baseline trip_rate_per_hour %d must not be negative", derivation.TripRatePerHour)
+	case derivation.TripRatePerHour == 0:
+		return NVDBaselineTripRatePerHour, nil
+	case derivation.TripRatePerHour > NVDBaselineMaxTripRatePerHour:
+		return NVDBaselineMaxTripRatePerHour, nil
+	}
+	return derivation.TripRatePerHour, nil
+}
+
+func resolveNVDBaselineTripRate(rate int64) (tripRate, softQuiet int64) {
+	switch {
+	case rate <= 0:
+		return NVDBaselineTripRatePerHour, NVDBaselineSoftQuietRatePerHour
+	case rate > NVDBaselineMaxTripRatePerHour:
+		tripRate = NVDBaselineMaxTripRatePerHour
+	default:
+		tripRate = rate
+	}
+	return tripRate, tripRate / 2
+}
+
+// NVDBaselineTripSample is one hourly trip-line observation: the NVD-proxy
+// dirty-row rate (CVE-% rows captured in the trailing hour) and the age of
+// the oldest pending dirty row. The sampler reads both in one round trip;
+// the caller samples hourly, so consecutive samples are consecutive hours.
+// TripRatePerHour optionally overrides NVDBaselineTripRatePerHour for this
+// observation (0 uses the default; soft-quiet scales to TripRatePerHour/2).
+type NVDBaselineTripSample struct {
+	At                    time.Time
+	DirtyProxyRowsPerHour int64
+	OldestDirtyAge        time.Duration
+	TripRatePerHour       int64
+}
+
+// NVDBaselineTripState is the latch the trip line holds across hourly
+// samples. Open means hold baseline planning and keep the feed transport
+// off; Page means the oldest-dirty age paged and still needs draining;
+// ReEnableEligible means six quiet hours in a row since the trip opened,
+// so the operator may re-enable. The trip latches open until Close: a
+// cool hour resets the hot streak but never flips the switch back by
+// itself.
+//
+// The state itself is a plain value and Observe and Close are pure. The
+// durable copy is the NVDBaselineTripLatch in nvd_baseline_trip_latch.go: a
+// row per baseline run that ObserveNVDBaselineTrip and CloseNVDBaselineTrip
+// fold into through a guarded write, and LoadNVDBaselineTripLatch reads
+// back before a plan (eshu-hq/eshu#10768, closing the #10760 F10 limit). A
+// restart no longer drops an open trip. Wiring the load, the hourly loop,
+// and the recorders into the service is the #10746 enable lane.
+type NVDBaselineTripState struct {
+	Open             bool
+	ConsecutiveHigh  int
+	Page             bool
+	ReEnableSamples  int
+	ReEnableEligible bool
+	// SoftQuietStreak counts consecutive hourly samples with CVE-keyed
+	// inflow at or under the active soft-quiet threshold (half the active
+	// trip rate, default NVDBaselineSoftQuietRatePerHour) and an oldest
+	// dirty age at or under NVDBaselineTripPageAge, folded while the trip is
+	// shut. Any other sample, and any sample that leaves the trip open,
+	// resets it to 0; so does a missed hour (ObserveNVDBaselineTrip) and an
+	// operator Close. The pace halves the chunk interval once per step, down
+	// to its floor (eshu-hq/eshu#10814, arbiter ruling of 2026-11-17). It is
+	// uncapped here: the planner that reads it saturates the exponent.
+	SoftQuietStreak int
+}
+
+// Observe folds one hourly sample into the trip state.
+//
+// Re-enable eligibility counts only quiet hours since the trip opened
+// (eshu-hq/eshu#10760). A quiet hour is a sample with oldest-dirty age
+// under 48h, as the ruling words it; the hourly rate is not part of the
+// test, so a hot-rate hour with a young backlog still counts. The sample
+// that opens the trip resets the quiet counters, quiet or not, and a
+// sample at or past the re-enable age takes eligibility back, so a flag
+// earned before a trip, or before a fresh backlog, can never carry across
+// to Close.
+//
+// The gate counts samples, not elapsed time: the sample timestamp is not
+// read, so a missed or duplicate hourly sample still counts as a
+// consecutive hour. Observe stays pure; ObserveNVDBaselineTrip handles gaps
+// and replays before it calls Observe (eshu-hq/eshu#10768).
+func (s NVDBaselineTripState) Observe(sample NVDBaselineTripSample) NVDBaselineTripState {
+	wasOpen := s.Open
+	tripRate, softQuietRate := resolveNVDBaselineTripRate(sample.TripRatePerHour)
+	if sample.DirtyProxyRowsPerHour > tripRate {
+		s.ConsecutiveHigh++
+		if s.ConsecutiveHigh >= NVDBaselineTripConsecutiveHours {
+			s.Open = true
+		}
+	} else {
+		s.ConsecutiveHigh = 0
+	}
+	if sample.OldestDirtyAge > NVDBaselineTripPageAge {
+		s.Page = true
+	}
+	if sample.OldestDirtyAge < NVDBaselineTripReEnableAge {
+		s.ReEnableSamples++
+		if s.ReEnableSamples >= NVDBaselineTripReEnableSamples {
+			s.ReEnableEligible = true
+		}
+		s.Page = false
+	} else {
+		s.ReEnableSamples = 0
+		s.ReEnableEligible = false
+	}
+	if s.Open && !wasOpen {
+		s.ReEnableSamples = 0
+		s.ReEnableEligible = false
+	}
+	if !s.Open &&
+		sample.DirtyProxyRowsPerHour <= softQuietRate &&
+		sample.OldestDirtyAge <= NVDBaselineTripPageAge {
+		s.SoftQuietStreak++
+	} else {
+		s.SoftQuietStreak = 0
+	}
+	return s
+}
+
+// NVDBaselineTripCloseResult says what a Close call did, so the caller
+// records exactly one transition per outcome and never counts a shut trip
+// as closed.
+type NVDBaselineTripCloseResult int
+
+const (
+	// NVDBaselineTripCloseNothing means the trip was not open: there was
+	// nothing to close or refuse, and no transition is recorded. It is the
+	// zero value, so a caller that ignores the result records nothing.
+	NVDBaselineTripCloseNothing NVDBaselineTripCloseResult = iota
+	// NVDBaselineTripCloseCleared means an eligible open trip was cleared:
+	// record telemetry.NVDBaselineTripClosed.
+	NVDBaselineTripCloseCleared
+	// NVDBaselineTripCloseRefused means an open trip was closed before six
+	// quiet hourly samples followed it: record
+	// telemetry.NVDBaselineTripCloseRefused.
+	NVDBaselineTripCloseRefused
+)
+
+// String names the result for logs and test failures.
+func (r NVDBaselineTripCloseResult) String() string {
+	switch r {
+	case NVDBaselineTripCloseNothing:
+		return "nothing"
+	case NVDBaselineTripCloseCleared:
+		return "cleared"
+	case NVDBaselineTripCloseRefused:
+		return "refused"
+	default:
+		return "unknown"
+	}
+}
+
+// Close clears an eligible trip: the operator re-enables after observing
+// six quiet hourly samples since the trip opened. The result separates the
+// three cases: a cleared trip returns the zero latch, an open trip closed
+// early is refused and returned unchanged (a premature re-enable cannot slip
+// through), and a trip that is not open returns unchanged with nothing to
+// close or refuse.
+func (s NVDBaselineTripState) Close() (NVDBaselineTripState, NVDBaselineTripCloseResult) {
+	if !s.Open {
+		return s, NVDBaselineTripCloseNothing
+	}
+	if !s.ReEnableEligible {
+		return s, NVDBaselineTripCloseRefused
+	}
+	return NVDBaselineTripState{}, NVDBaselineTripCloseCleared
+}

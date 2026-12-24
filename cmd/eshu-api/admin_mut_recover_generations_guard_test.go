@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -29,9 +29,9 @@ func recoverGenerationsGuardRig(t *testing.T) (http.Handler, *api.Server, *atomi
 	srv := api.NewServer("key")
 	getenv := recoverGenerationsEnv("true", nil)
 	h, err := recoverGenerationsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest,
-		func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+		func(mux *http.ServeMux, deps adminmut.Deps) error {
 			deps.DB = db
-			return coreserve.MountAdminRecoverGenerations(mux, deps)
+			return adminmut.MountRecoverGenerations(mux, deps)
 		})
 	if err != nil {
 		t.Fatalf("boot error = %v", err)

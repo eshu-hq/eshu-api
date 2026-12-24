@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -252,11 +252,11 @@ func requireReindexLaneDenials(t *testing.T, db *retireLiveDB, writer, audit liv
 // time. Every case keeps the lane off the database and off core: a local
 // 503 (or, for a shared login, a refused boot), no row changed, no ledger
 // row, no audit row, and the missing piece in the boot log.
-func requireReindexLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireReindexLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "reindex_short",
-		slices.Concat(withoutColumn(grants, "ingestion_scopes", coreserve.AdminMutationPrivilegeSelect, "payload"), probeRows))
-	noProbe := db.createLoginRole(t, "reindex_noprobe", coreserve.GovernanceAuditAppendGrants())
+		slices.Concat(withoutColumn(grants, "ingestion_scopes", adminmut.PrivilegeSelect, "payload"), probeRows))
+	noProbe := db.createLoginRole(t, "reindex_noprobe", adminmut.AuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{

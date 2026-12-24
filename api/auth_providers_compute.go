@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // G1 auth compute leaf (Refs eshu-hq/eshu-api#191, epic
@@ -36,7 +36,7 @@ import (
 // for chaining. A nil store is the unconfigured lane: calls answer
 // the local 503. The binary wires this from ESHU_API_AUTH_READ_DSN;
 // tests attach fakes.
-func (s *Server) WithAuthProviderStore(store coreserve.AuthProviderStore) *Server {
+func (s *Server) WithAuthProviderStore(store authhttp.AuthProviderStore) *Server {
 	s.authProviders = store
 	return s
 }
@@ -100,7 +100,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 			"eshu-api: auth compute store is not configured")
 		return
 	}
-	policyPort, ok := store.(coreserve.SignInPolicyReadStore)
+	policyPort, ok := store.(authhttp.SignInPolicyReadStore)
 	if !ok {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
@@ -108,7 +108,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	policy := &failClosedPolicy{inner: policyPort}
-	handler := &coreserve.AuthProviderListHandler{
+	handler := &authhttp.AuthProviderListHandler{
 		Store:           store,
 		Policy:          policy,
 		DefaultTenantID: resolveAuthDefaultTenantID(s.authDefaultTenantID),

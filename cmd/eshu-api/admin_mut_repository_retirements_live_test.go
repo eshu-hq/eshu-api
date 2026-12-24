@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestAdminMutationRepositoryRetirementsLive is the #333 lane's live
@@ -36,12 +36,12 @@ func TestAdminMutationRepositoryRetirementsLive(t *testing.T) {
 		t.Fatalf("scratch server_version_num = %s, want >= 180000: the D5 guard refuses older servers", v)
 	}
 	db.exec(t, `ALTER DATABASE `+db.name+` SET deadlock_timeout = '10s'`)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationRepositoryRetirements)
+	manifest, ok := adminMutationManifest(adminmut.RepositoryRetirements)
 	if !ok {
 		t.Fatal("coreserve lists no repository_retirements manifest")
 	}
 	t.Logf("retirements manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "rr_w", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "rr_a", pgpools.AuditWriteGrants())
 

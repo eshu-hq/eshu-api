@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
 // TestAuthG5aAuditAppendSurvivesExpiredRequest pins the G5a wiring's
@@ -55,7 +55,7 @@ func TestAuthG5aAuditAppendSurvivesExpiredRequest(t *testing.T) {
 	expired, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
 	<-expired.Done()
-	if err := store.Append(expired, make([]coreserve.GovernanceAuditEvent, 1)); err != nil {
+	if err := store.Append(expired, make([]governanceaudit.Event, 1)); err != nil {
 		t.Fatalf("Append on an expired request = %v", err)
 	}
 	if inner.appends != 1 || inner.ctxErr != nil {
@@ -66,7 +66,7 @@ func TestAuthG5aAuditAppendSurvivesExpiredRequest(t *testing.T) {
 	}
 	before := auditCounter(t, lib, "error")
 	inner.err = errors.New("audit pool saturated")
-	if err := store.Append(expired, make([]coreserve.GovernanceAuditEvent, 3)); err == nil {
+	if err := store.Append(expired, make([]governanceaudit.Event, 3)); err == nil {
 		t.Fatal("failed append = nil, want the inner error")
 	}
 	if got := auditCounter(t, lib, "error"); got != before+3 {

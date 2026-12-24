@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
@@ -54,7 +54,7 @@ func emptyReaderStore(t *testing.T) (*failureread.Store, *emptyRowsDB) {
 	e := &emptyRowsDB{}
 	db := sql.OpenDB(e)
 	t.Cleanup(func() { _ = db.Close() })
-	return failureread.NewStore(db, failureread.AdaptCoreReader(coreserve.NewCollectorFailureReader(db))), e
+	return failureread.NewStore(db, adminmut.NewCollectorFailureReader(db)), e
 }
 
 // countingSource answers store, missing, and err and counts its calls.

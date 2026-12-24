@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,15 +25,15 @@ func init() {
 // backfillManifestFunc is the shape of adminMutationManifest: core's
 // registry row for an operation, or false when the pinned coreserve lists
 // none.
-type backfillManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type backfillManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
-// backfillMountFunc is the shape of coreserve.MountAdminBackfill.
-type backfillMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// backfillMountFunc is the shape of adminmut.MountBackfill.
+type backfillMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireBackfill is the production backfill wirer: wireBackfillWith over
 // core's registry and core's mount.
 func wireBackfill(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireBackfillWith(deps, adminMutationManifest, coreserve.MountAdminBackfill)
+	return wireBackfillWith(deps, adminMutationManifest, adminmut.MountBackfill)
 }
 
 // wireBackfillWith builds the backfill lane handler: mount's routes, behind
@@ -47,7 +48,7 @@ func wireBackfill(deps adminMutationBootDeps) (http.Handler, []string, error) {
 // manifest missing from the pinned coreserve registry refuses the boot.
 func wireBackfillWith(deps adminMutationBootDeps, manifestOf backfillManifestFunc, mount backfillMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationBackfill
-	manifest, ok := manifestOf(coreserve.AdminMutationBackfill)
+	manifest, ok := manifestOf(adminmut.Backfill)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no backfill manifest")
 	}
@@ -66,13 +67,13 @@ func wireBackfillWith(deps adminMutationBootDeps, manifestOf backfillManifestFun
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminBackfill failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountBackfill failed)"}, nil
 	}
 	return mux, nil, nil
 }

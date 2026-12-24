@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,15 +25,15 @@ func init() {
 // reindexManifestFunc is the shape of adminMutationManifest: core's
 // registry row for an operation, or false when the pinned coreserve lists
 // none.
-type reindexManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type reindexManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
-// reindexMountFunc is the shape of coreserve.MountAdminReindex.
-type reindexMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// reindexMountFunc is the shape of adminmut.MountReindex.
+type reindexMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireReindex is the production reindex wirer: wireReindexWith over core's
 // registry and core's mount.
 func wireReindex(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireReindexWith(deps, adminMutationManifest, coreserve.MountAdminReindex)
+	return wireReindexWith(deps, adminMutationManifest, adminmut.MountReindex)
 }
 
 // wireReindexWith builds the reindex lane handler: mount's routes, behind
@@ -47,7 +48,7 @@ func wireReindex(deps adminMutationBootDeps) (http.Handler, []string, error) {
 // manifest missing from the pinned coreserve registry refuses the boot.
 func wireReindexWith(deps adminMutationBootDeps, manifestOf reindexManifestFunc, mount reindexMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationReindex
-	manifest, ok := manifestOf(coreserve.AdminMutationReindex)
+	manifest, ok := manifestOf(adminmut.Reindex)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no reindex manifest")
 	}
@@ -66,13 +67,13 @@ func wireReindexWith(deps adminMutationBootDeps, manifestOf reindexManifestFunc,
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminReindex failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountReindex failed)"}, nil
 	}
 	return mux, nil, nil
 }

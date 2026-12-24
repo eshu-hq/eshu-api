@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestAdminMutationRecoverGenerationsLive is the #327 lane's live
@@ -38,18 +38,18 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the recover-generations lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationRecoverGenerations)
+	manifest, ok := adminMutationManifest(adminmut.RecoverGenerations)
 	if !ok {
 		t.Fatal("coreserve lists no recover-generations manifest")
 	}
-	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
+	if _, ok := adminMutationManifest(adminmut.Replay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
-	if _, ok := adminMutationManifest(coreserve.AdminMutationReopen); !ok {
+	if _, ok := adminMutationManifest(adminmut.Reopen); !ok {
 		t.Fatal("coreserve lists no reopen manifest")
 	}
 	t.Logf("recover-generations manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "recover_w", pgpools.AdminWriteGrants(false))
 	replayWriter := db.createLoginRole(t, "recover_rw", pgpools.AdminWriteGrants(false))
 	reopenWriter := db.createLoginRole(t, "recover_ow", pgpools.AdminWriteGrants(false))
@@ -125,13 +125,13 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 // changed, no ledger row, no audit row, and the missing piece in the boot
 // log. Unlike #328, an absent audit pool or appender fails closed here:
 // the operation audits.
-func requireRecoverGenerationsLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireRecoverGenerationsLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "recover_short", slices.Concat(
-		slices.DeleteFunc(slices.Clone(grants), func(g coreserve.AdminMutationGrant) bool {
-			return g.Table == "fact_work_items" && g.Privilege == coreserve.AdminMutationPrivilegeDelete
+		slices.DeleteFunc(slices.Clone(grants), func(g adminmut.Grant) bool {
+			return g.Table == "fact_work_items" && g.Privilege == adminmut.PrivilegeDelete
 		}), probeRows))
-	noProbe := db.createLoginRole(t, "recover_noprobe", coreserve.GovernanceAuditAppendGrants())
+	noProbe := db.createLoginRole(t, "recover_noprobe", adminmut.AuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{
@@ -192,7 +192,7 @@ func requireRecoverGenerationsLaneFailsClosed(t *testing.T, db *retireLiveDB, gr
 // same 500. Every request answers core's 500 with no role name, password,
 // or SQL in the body, no audit row is appended, and the lane counter and
 // the store error log carry the failure.
-func requireRecoverGenerationsLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
+func requireRecoverGenerationsLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, audit liveRole) {
 	t.Helper()
 	for _, tc := range []struct {
 		name, revoke, detail string

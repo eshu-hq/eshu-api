@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // Verdict is the closed boot-probe outcome vocabulary.
@@ -70,13 +70,13 @@ type probeSpec struct {
 // rows, and sequence rows, and appends the forbidden checks. A
 // table grant with no columns becomes one table-level quadruple
 // (column "") judged with has_table_privilege.
-func buildProbeSpec(grants []coreserve.AdminMutationGrant, forbidden []forbiddenCheck, arbiters []string) probeSpec {
+func buildProbeSpec(grants []adminmut.Grant, forbidden []forbiddenCheck, arbiters []string) probeSpec {
 	var s probeSpec
 	schemas := map[string]bool{}
 	tables := map[string]bool{}
 	for _, g := range grants {
 		switch g.Kind {
-		case coreserve.AdminMutationObjectTable:
+		case adminmut.ObjectTable:
 			schemas[g.Schema] = true
 			tables[g.Schema+"\x00"+g.Table] = true
 			if len(g.Columns) == 0 {
@@ -91,16 +91,16 @@ func buildProbeSpec(grants []coreserve.AdminMutationGrant, forbidden []forbidden
 				s.columns = append(s.columns, c)
 				s.privileges = append(s.privileges, string(g.Privilege))
 			}
-		case coreserve.AdminMutationObjectFunction:
+		case adminmut.ObjectFunction:
 			schemas[g.Schema] = true
 			s.funcSchemas = append(s.funcSchemas, g.Schema)
 			s.funcNames = append(s.funcNames, g.Table)
 			s.funcArgs = append(s.funcArgs, strings.Join(g.Columns, ", "))
-		case coreserve.AdminMutationObjectSequence:
+		case adminmut.ObjectSequence:
 			schemas[g.Schema] = true
 			s.seqSchemas = append(s.seqSchemas, g.Schema)
 			s.seqNames = append(s.seqNames, g.Table)
-		case coreserve.AdminMutationObjectSchema:
+		case adminmut.ObjectSchema:
 		}
 	}
 	for _, f := range forbidden {

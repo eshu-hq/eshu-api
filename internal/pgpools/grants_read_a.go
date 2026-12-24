@@ -3,10 +3,10 @@
 
 package pgpools
 
-import coreserve "github.com/eshu-hq/eshu/go/coreserve"
+import "github.com/eshu-hq/eshu-api/internal/adminmut"
 
 // readGrantsA is part 1 of the unified SELECT-only read census.
-var readGrantsA = []coreserve.AdminMutationGrant{
+var readGrantsA = []adminmut.Grant{
 	schemaGrant("eshu_security"),
 	tableGrant("eshu_security", "role_policy_state", privSelect, "active,database_identity,database_oid,policy_revision,singleton"),
 	funcGrant("public", "eshu_content_substring_indexes_valid", ""),

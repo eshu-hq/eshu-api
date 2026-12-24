@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // G1 #191 differential proof (Refs eshu-hq/eshu-api#191): flag-OFF
@@ -239,7 +239,7 @@ func TestProvidersCompute_PolicyPortMissingFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthProviderStore(&listOnlyStore{items: []coreserve.AuthProviderItem{parityProviderItem}})
+	srv.WithAuthProviderStore(&listOnlyStore{items: []authhttp.AuthProviderItem{parityProviderItem}})
 
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec,

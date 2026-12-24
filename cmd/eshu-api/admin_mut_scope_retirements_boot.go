@@ -11,7 +11,8 @@ import (
 	"net/http"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -32,11 +33,11 @@ func init() {
 // scopeRetirementsManifestFunc is the shape of adminMutationManifest:
 // core's registry row for an operation, or false when the pinned
 // coreserve lists none.
-type scopeRetirementsManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type scopeRetirementsManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
 // scopeRetirementsMountFunc is the shape of
-// coreserve.MountAdminScopeRetirements.
-type scopeRetirementsMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// adminmut.MountScopeRetirements.
+type scopeRetirementsMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // scopeRetirementsVersionFunc reads the writer database's
 // server_version_num. The production seam runs one bounded catalog
@@ -69,7 +70,7 @@ func scopeRetirementsServerVersion(ctx context.Context, db *sql.DB) (int, error)
 // wireScopeRetirementsWith over core's registry, core's mount, and the
 // production version seam.
 func wireScopeRetirements(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireScopeRetirementsWith(deps, adminMutationManifest, coreserve.MountAdminScopeRetirements, scopeRetirementsServerVersion)
+	return wireScopeRetirementsWith(deps, adminMutationManifest, adminmut.MountScopeRetirements, scopeRetirementsServerVersion)
 }
 
 // wireScopeRetirementsWith builds the scope-retirements lane handler:
@@ -88,7 +89,7 @@ func wireScopeRetirements(deps adminMutationBootDeps) (http.Handler, []string, e
 // registry refuses the boot.
 func wireScopeRetirementsWith(deps adminMutationBootDeps, manifestOf scopeRetirementsManifestFunc, mount scopeRetirementsMountFunc, serverVersion scopeRetirementsVersionFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationScopeRetirements
-	manifest, ok := manifestOf(coreserve.AdminMutationScopeRetirements)
+	manifest, ok := manifestOf(adminmut.ScopeRetirements)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no scope-retirements manifest")
 	}
@@ -111,13 +112,13 @@ func wireScopeRetirementsWith(deps adminMutationBootDeps, manifestOf scopeRetire
 	if err != nil || version < scopeRetirementsMinServerVersion {
 		return nil, []string{fmt.Sprintf("postgresql 18 (writer server_version_num %d, want >= %d)", version, scopeRetirementsMinServerVersion)}, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminScopeRetirements failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountScopeRetirements failed)"}, nil
 	}
 	return mux, nil, nil
 }

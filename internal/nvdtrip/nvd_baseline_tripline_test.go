@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package nvdtrip
+
+import (
+	"testing"
+	"time"
+)
+
+// TestNVDBaselineTripOpensOnTwoConsecutiveHighHours is the kill-switch
+// cell: >15k NVD-proxy dirty rows/h in 2 consecutive hourly samples opens
+// the trip, while a single hot hour only arms the count.
+func TestNVDBaselineTripOpensOnTwoConsecutiveHighHours(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	var state NVDBaselineTripState
+	state = state.Observe(NVDBaselineTripSample{At: now, DirtyProxyRowsPerHour: 16000})
+	if state.Open {
+		t.Fatal("trip Open = true after one hot hour, want armed but closed")
+	}
+	if state.ConsecutiveHigh != 1 {
+		t.Fatalf("ConsecutiveHigh = %d, want 1", state.ConsecutiveHigh)
+	}
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(time.Hour), DirtyProxyRowsPerHour: 15500})
+	if !state.Open {
+		t.Fatal("trip Open = false after two hot hours, want open")
+	}
+	cool := state.Observe(NVDBaselineTripSample{At: now.Add(2 * time.Hour), DirtyProxyRowsPerHour: 100})
+	if cool.ConsecutiveHigh != 0 {
+		t.Fatalf("cool hour ConsecutiveHigh = %d, want the streak reset", cool.ConsecutiveHigh)
+	}
+	if !cool.Open {
+		t.Fatal("trip Open = false after the cool hour, want latched until the operator re-enables")
+	}
+}
+
+// TestNVDBaselineTripStaysShutAtTheThreshold pins the boundary: exactly
+// 15k/h never counts hot, so the trip cannot flap on the line.
+func TestNVDBaselineTripStaysShutAtTheThreshold(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	var state NVDBaselineTripState
+	for i := 0; i < 3; i++ {
+		state = state.Observe(NVDBaselineTripSample{At: now.Add(time.Duration(i) * time.Hour), DirtyProxyRowsPerHour: NVDBaselineTripRatePerHour})
+	}
+	if state.Open {
+		t.Fatalf("trip Open = true at exactly %d/h, want shut", NVDBaselineTripRatePerHour)
+	}
+}
+
+// TestNVDBaselineOldestDirtyPagesWithoutAutoFlip is the page cell: an
+// oldest-dirty age past 96h raises the page, but never opens the trip by
+// itself — the operator flips the switch, not the age.
+func TestNVDBaselineOldestDirtyPagesWithoutAutoFlip(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	var state NVDBaselineTripState
+	paged := state.Observe(NVDBaselineTripSample{At: now, OldestDirtyAge: 100 * time.Hour})
+	if !paged.Page {
+		t.Fatal("Page = false past 96h oldest-dirty, want paged")
+	}
+	if paged.Open {
+		t.Fatal("trip Open = true on age alone, want page without auto-flip")
+	}
+	atLine := state.Observe(NVDBaselineTripSample{At: now, OldestDirtyAge: NVDBaselineTripPageAge})
+	if atLine.Page {
+		t.Fatalf("Page = true at exactly %v, want the line exclusive", NVDBaselineTripPageAge)
+	}
+}
+
+// TestNVDBaselineReEnableNeedsSixQuietHours proves re-enable eligibility:
+// 6 consecutive hourly samples with oldest-dirty under 48h mark the lane
+// safe to re-enable, a mid-streak backlog resets the count, and Close
+// clears the trip only once eligible.
+func TestNVDBaselineReEnableNeedsSixQuietHours(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	state := NVDBaselineTripState{Open: true, Page: true}
+	for i := 0; i < 5; i++ {
+		state = state.Observe(NVDBaselineTripSample{At: now.Add(time.Duration(i) * time.Hour), OldestDirtyAge: time.Hour})
+	}
+	if state.ReEnableEligible {
+		t.Fatal("ReEnableEligible = true after 5 quiet hours, want 6")
+	}
+	broken := state.Observe(NVDBaselineTripSample{At: now.Add(5 * time.Hour), OldestDirtyAge: 72 * time.Hour})
+	if broken.ReEnableEligible {
+		t.Fatal("ReEnableEligible = true after a mid-streak backlog, want the streak reset")
+	}
+	if broken.ReEnableSamples != 0 {
+		t.Fatalf("ReEnableSamples = %d after the backlog, want 0", broken.ReEnableSamples)
+	}
+	quiet := broken
+	for i := 0; i < 6; i++ {
+		quiet = quiet.Observe(NVDBaselineTripSample{At: now.Add(time.Duration(6+i) * time.Hour), OldestDirtyAge: time.Hour})
+	}
+	if !quiet.ReEnableEligible {
+		t.Fatal("ReEnableEligible = false after 6 quiet hours, want eligible")
+	}
+	if quiet.Page {
+		t.Fatal("Page = true after the backlog drained under 48h, want cleared")
+	}
+	early, result := state.Close()
+	if result != NVDBaselineTripCloseRefused || !early.Open {
+		t.Fatalf("Close() = %+v, %v on an ineligible trip, want it latched and refused", early, result)
+	}
+	closed, result := quiet.Close()
+	if result != NVDBaselineTripCloseCleared || closed != (NVDBaselineTripState{}) {
+		t.Fatalf("Close() = %+v, %v, want the zero latch once eligible", closed, result)
+	}
+}
+
+// TestNVDBaselineCloseNeedsSixFreshQuietHoursSinceTheTripOpened is the F1
+// probe (eshu-hq/eshu#10760): eligibility earned before a trip must not
+// survive the trip. Six quiet hours mark the lane eligible, then two hot
+// hours with an old backlog open and page the trip; closing right then has
+// no quiet hour behind it and must be refused until six fresh quiet
+// samples have followed the trip.
+func TestNVDBaselineCloseNeedsSixFreshQuietHoursSinceTheTripOpened(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	hour := 0
+	next := func(rate int64, age time.Duration) NVDBaselineTripSample {
+		sample := NVDBaselineTripSample{At: now.Add(time.Duration(hour) * time.Hour), DirtyProxyRowsPerHour: rate, OldestDirtyAge: age}
+		hour++
+		return sample
+	}
+	var state NVDBaselineTripState
+	for i := 0; i < NVDBaselineTripReEnableSamples; i++ {
+		state = state.Observe(next(0, time.Hour))
+	}
+	if !state.ReEnableEligible {
+		t.Fatal("setup: ReEnableEligible = false after six quiet hours")
+	}
+	state = state.Observe(next(20000, 100*time.Hour))
+	state = state.Observe(next(20000, 100*time.Hour))
+	if !state.Open || !state.Page {
+		t.Fatalf("setup: state = %+v, want an open, paged trip", state)
+	}
+	if state.ReEnableEligible || state.ReEnableSamples != 0 {
+		t.Fatalf("opening the trip left ReEnableEligible=%v ReEnableSamples=%d, want both reset", state.ReEnableEligible, state.ReEnableSamples)
+	}
+	if early, result := state.Close(); result != NVDBaselineTripCloseRefused || !early.Open {
+		t.Fatal("Close() cleared a trip with no quiet hour since it opened, want it refused")
+	}
+	for i := 0; i < NVDBaselineTripReEnableSamples-1; i++ {
+		state = state.Observe(next(0, time.Hour))
+	}
+	if early, result := state.Close(); result != NVDBaselineTripCloseRefused || !early.Open {
+		t.Fatal("Close() cleared the trip after five fresh quiet hours, want six")
+	}
+	state = state.Observe(next(0, time.Hour))
+	if closed, result := state.Close(); result != NVDBaselineTripCloseCleared || closed.Open {
+		t.Fatalf("Close() = %+v, %v after six fresh quiet hours, want the trip cleared", closed, result)
+	}
+}
+
+// TestNVDBaselineBacklogAfterEligibilityWithdrawsIt pins the second half of
+// F1: a sample at or past the re-enable age while the trip is open takes
+// eligibility back, so a lane that read eligible and then re-backlogged
+// cannot be closed on the stale flag.
+func TestNVDBaselineBacklogAfterEligibilityWithdrawsIt(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	state := NVDBaselineTripState{Open: true}
+	for i := 0; i < NVDBaselineTripReEnableSamples; i++ {
+		state = state.Observe(NVDBaselineTripSample{At: now.Add(time.Duration(i) * time.Hour), OldestDirtyAge: time.Hour})
+	}
+	if !state.ReEnableEligible {
+		t.Fatal("setup: ReEnableEligible = false after six quiet hours")
+	}
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(7 * time.Hour), OldestDirtyAge: NVDBaselineTripReEnableAge})
+	if state.ReEnableEligible {
+		t.Fatal("ReEnableEligible = true after a sample at the re-enable age, want it withdrawn")
+	}
+	if early, result := state.Close(); result != NVDBaselineTripCloseRefused || !early.Open {
+		t.Fatal("Close() cleared a re-backlogged trip on a stale eligible flag")
+	}
+}
+
+// TestNVDBaselineCloseClearsToTheZeroState pins what a successful close
+// leaves behind: the zero latch, so eligibility never outlives the trip it
+// cleared.
+func TestNVDBaselineCloseClearsToTheZeroState(t *testing.T) {
+	t.Parallel()
+
+	eligible := NVDBaselineTripState{Open: true, Page: false, ReEnableSamples: 6, ReEnableEligible: true}
+	if closed, result := eligible.Close(); result != NVDBaselineTripCloseCleared || closed != (NVDBaselineTripState{}) {
+		t.Fatalf("Close() = %+v, %v, want the zero state", closed, result)
+	}
+}
+
+// TestNVDBaselineOpeningSampleDoesNotCountAsQuiet pins the boundary of the
+// reset: the hour that opens the trip is the trip's own hour, so even with a
+// young backlog it does not count toward the six quiet hours that follow.
+func TestNVDBaselineOpeningSampleDoesNotCountAsQuiet(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	var state NVDBaselineTripState
+	state = state.Observe(NVDBaselineTripSample{At: now, DirtyProxyRowsPerHour: 20000, OldestDirtyAge: time.Hour})
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(time.Hour), DirtyProxyRowsPerHour: 20000, OldestDirtyAge: time.Hour})
+	if !state.Open {
+		t.Fatal("setup: trip did not open on two hot hours")
+	}
+	if state.ReEnableSamples != 0 || state.ReEnableEligible {
+		t.Fatalf("state = %+v, want the opening hour excluded from the quiet count", state)
+	}
+}
+
+// TestNVDBaselineCloseResultSeparatesClearedRefusedAndNothing pins the
+// three Close outcomes a caller must tell apart (eshu-hq/eshu#10760): a
+// closed transition is recorded only for a cleared trip, close_refused only
+// for an open trip closed too early, and a shut trip is neither, so a
+// caller that records by result cannot over-count closed transitions.
+func TestNVDBaselineCloseResultSeparatesClearedRefusedAndNothing(t *testing.T) {
+	t.Parallel()
+
+	armed := NVDBaselineTripState{ConsecutiveHigh: 1}
+	got, result := armed.Close()
+	if result != NVDBaselineTripCloseNothing || got != armed {
+		t.Fatalf("Close() on a shut trip = %+v, %v, want it unchanged with %v", got, result, NVDBaselineTripCloseNothing)
+	}
+	open := NVDBaselineTripState{Open: true, ReEnableSamples: 3}
+	if got, result := open.Close(); result != NVDBaselineTripCloseRefused || got != open {
+		t.Fatalf("Close() on an open, ineligible trip = %+v, %v, want it unchanged with %v", got, result, NVDBaselineTripCloseRefused)
+	}
+	eligible := NVDBaselineTripState{Open: true, ReEnableSamples: 6, ReEnableEligible: true}
+	if got, result := eligible.Close(); result != NVDBaselineTripCloseCleared || got != (NVDBaselineTripState{}) {
+		t.Fatalf("Close() on an eligible trip = %+v, %v, want the zero latch with %v", got, result, NVDBaselineTripCloseCleared)
+	}
+}
+
+// TestNVDBaselineTripHonorsCustomTripRateAndSoftQuietThreshold proves a
+// configured trip_rate_per_hour scales both the hot-hour threshold and the
+// soft-quiet pace threshold (half the trip rate), clamps at
+// NVDBaselineMaxTripRatePerHour, and falls back to the 15k/h default when
+// zero or negative (eshu-hq/eshu#13252).
+func TestNVDBaselineTripHonorsCustomTripRateAndSoftQuietThreshold(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 23, 22, 0, 0, 0, time.UTC)
+
+	// Under a 200k/h threshold, 96k/h (<= 100k/h soft-quiet) stays shut and
+	// increments SoftQuietStreak; 100,001/h resets SoftQuietStreak without
+	// arming ConsecutiveHigh; 200,000/h is exclusive; two 200,001/h hours open.
+	var state NVDBaselineTripState
+	state = state.Observe(NVDBaselineTripSample{At: now, DirtyProxyRowsPerHour: 96000, TripRatePerHour: 200000})
+	if state.Open || state.ConsecutiveHigh != 0 || state.SoftQuietStreak != 1 {
+		t.Fatalf("at 96k/200k state = %+v, want shut, ConsecutiveHigh=0, SoftQuietStreak=1", state)
+	}
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(time.Hour), DirtyProxyRowsPerHour: 100000, TripRatePerHour: 200000})
+	if state.Open || state.ConsecutiveHigh != 0 || state.SoftQuietStreak != 2 {
+		t.Fatalf("at 100k/200k (soft-quiet boundary) state = %+v, want SoftQuietStreak=2", state)
+	}
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(2 * time.Hour), DirtyProxyRowsPerHour: 100001, TripRatePerHour: 200000})
+	if state.Open || state.ConsecutiveHigh != 0 || state.SoftQuietStreak != 0 {
+		t.Fatalf("at 100,001/200k state = %+v, want shut, ConsecutiveHigh=0, SoftQuietStreak=0", state)
+	}
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(3 * time.Hour), DirtyProxyRowsPerHour: 200000, TripRatePerHour: 200000})
+	if state.Open || state.ConsecutiveHigh != 0 {
+		t.Fatalf("at exact 200k boundary state = %+v, want shut and ConsecutiveHigh=0", state)
+	}
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(4 * time.Hour), DirtyProxyRowsPerHour: 200001, TripRatePerHour: 200000})
+	if state.Open || state.ConsecutiveHigh != 1 {
+		t.Fatalf("first hot hour at 200,001/200k state = %+v, want armed (ConsecutiveHigh=1)", state)
+	}
+	state = state.Observe(NVDBaselineTripSample{At: now.Add(5 * time.Hour), DirtyProxyRowsPerHour: 200001, TripRatePerHour: 200000})
+	if !state.Open || state.ConsecutiveHigh != 2 {
+		t.Fatalf("second hot hour at 200,001/200k state = %+v, want open", state)
+	}
+
+	// Odd trip_rate_per_hour floors soft-quiet via integer division (200001/2 == 100000).
+	var odd NVDBaselineTripState
+	odd = odd.Observe(NVDBaselineTripSample{At: now, DirtyProxyRowsPerHour: 100000, TripRatePerHour: 200001})
+	if odd.SoftQuietStreak != 1 {
+		t.Fatalf("at 100,000/200,001 state = %+v, want SoftQuietStreak=1", odd)
+	}
+	odd = odd.Observe(NVDBaselineTripSample{At: now.Add(time.Hour), DirtyProxyRowsPerHour: 100001, TripRatePerHour: 200001})
+	if odd.SoftQuietStreak != 0 || odd.ConsecutiveHigh != 0 {
+		t.Fatalf("at 100,001/200,001 state = %+v, want SoftQuietStreak=0 and ConsecutiveHigh=0", odd)
+	}
+
+	// Values above NVDBaselineMaxTripRatePerHour clamp both the hot threshold
+	// and the soft-quiet threshold to the ceiling so a misconfiguration cannot
+	// disable the kill switch or widen soft-quiet past NVDBaselineMaxTripRatePerHour/2.
+	var clamped NVDBaselineTripState
+	clamped = clamped.Observe(NVDBaselineTripSample{
+		At:                    now,
+		DirtyProxyRowsPerHour: NVDBaselineMaxTripRatePerHour / 2,
+		TripRatePerHour:       NVDBaselineMaxTripRatePerHour * 10,
+	})
+	if clamped.SoftQuietStreak != 1 {
+		t.Fatalf("at clamped soft-quiet boundary state = %+v, want SoftQuietStreak=1", clamped)
+	}
+	clamped = clamped.Observe(NVDBaselineTripSample{
+		At:                    now.Add(time.Hour),
+		DirtyProxyRowsPerHour: NVDBaselineMaxTripRatePerHour/2 + 1,
+		TripRatePerHour:       NVDBaselineMaxTripRatePerHour * 10,
+	})
+	if clamped.SoftQuietStreak != 0 || clamped.ConsecutiveHigh != 0 {
+		t.Fatalf("just above clamped soft-quiet state = %+v, want SoftQuietStreak=0 and ConsecutiveHigh=0", clamped)
+	}
+	clamped = clamped.Observe(NVDBaselineTripSample{
+		At:                    now.Add(2 * time.Hour),
+		DirtyProxyRowsPerHour: NVDBaselineMaxTripRatePerHour + 1,
+		TripRatePerHour:       NVDBaselineMaxTripRatePerHour * 10,
+	})
+	clamped = clamped.Observe(NVDBaselineTripSample{
+		At:                    now.Add(3 * time.Hour),
+		DirtyProxyRowsPerHour: NVDBaselineMaxTripRatePerHour + 1,
+		TripRatePerHour:       NVDBaselineMaxTripRatePerHour * 10,
+	})
+	if !clamped.Open {
+		t.Fatalf("above ceiling state = %+v, want open at %d/h", clamped, NVDBaselineMaxTripRatePerHour+1)
+	}
+
+	// Zero or negative TripRatePerHour falls back to the 15k/h default.
+	var fallback NVDBaselineTripState
+	fallback = fallback.Observe(NVDBaselineTripSample{At: now, DirtyProxyRowsPerHour: NVDBaselineTripRatePerHour + 1, TripRatePerHour: -10})
+	if fallback.ConsecutiveHigh != 1 {
+		t.Fatalf("negative TripRatePerHour state = %+v, want default 15k/h threshold", fallback)
+	}
+}
+
+// TestResolveNVDBaselineTripRate pins the boundary matrix of
+// ResolveNVDBaselineTripRate: default at 0, fail-closed negative, exact
+// pass-through up to NVDBaselineMaxTripRatePerHour, and clamping above it.
+func TestResolveNVDBaselineTripRate(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		in      int64
+		want    int64
+		wantErr bool
+	}{
+		"default zero":     {in: 0, want: NVDBaselineTripRatePerHour},
+		"custom mid":       {in: 200000, want: 200000},
+		"exact ceiling":    {in: NVDBaselineMaxTripRatePerHour, want: NVDBaselineMaxTripRatePerHour},
+		"above ceiling":    {in: NVDBaselineMaxTripRatePerHour + 1, want: NVDBaselineMaxTripRatePerHour},
+		"negative refused": {in: -1, wantErr: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ResolveNVDBaselineTripRate(NVDBaselineDerivation{TripRatePerHour: tc.in})
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("ResolveNVDBaselineTripRate(%d) error = nil, want refusal", tc.in)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ResolveNVDBaselineTripRate(%d) error = %v", tc.in, err)
+			}
+			if got != tc.want {
+				t.Fatalf("ResolveNVDBaselineTripRate(%d) = %d, want %d", tc.in, got, tc.want)
+			}
+		})
+	}
+}

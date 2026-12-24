@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -40,7 +40,7 @@ func TestImpactReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the impact reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()...)
 	role := db.createLoginRole(t, "ir", grants)
 
 	t.Run("runtime probes compatible and serves a reader", func(t *testing.T) {

@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -281,7 +281,7 @@ func TestSupplyChainAdvisoryLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	reader := db.createLoginRole(t, "scr", slices.Concat(manifest, probeRows))
 	seedSupplyLive(t, db)
 
@@ -336,7 +336,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 		// A role missing one census column probes incompatible at
 		// boot: the advisory routes answer the local 503 while the
 		// static contract still serves, never a forward.
-		short := slices.DeleteFunc(slices.Clone(manifest), func(g coreserve.AdminMutationGrant) bool {
+		short := slices.DeleteFunc(slices.Clone(manifest), func(g adminmut.Grant) bool {
 			return g.Table == "fact_records"
 		})
 		for i, g := range manifest {

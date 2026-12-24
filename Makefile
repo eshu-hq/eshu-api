@@ -8,9 +8,32 @@
 # marker keeps the module toolchain from loading parity evidence as build
 # inputs.
 
-# Measured total after the coverage-90 increment (eshu-hq/eshu-api#1): 96.5%
-# of statements, past the 90% finish line. The floor may only rise.
-COVERAGE_FLOOR ?= 96.5
+# Split coverage floors (eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling):
+# - COVERAGE_FLOOR is the combined repo-wide floor checked by `lanes`
+#   (go-collector-ci.yml) and `scripts/check-coverage-split.sh`.
+# - SATELLITE_COVERAGE_FLOOR preserves the original 96.5% guarantee on all
+#   pre-Wave-2 satellite packages (immutable / may only rise).
+# - MOVED_COVERAGE_FLOOR is the monotonic ratchet on packages ported from
+#   eshu/go under #890.
+COVERAGE_FLOOR ?= 83.5
+SATELLITE_COVERAGE_FLOOR ?= 96.5
+MOVED_COVERAGE_FLOOR ?= 75.5
+
+SATELLITE_PKGS := . ./api/... ./cmd/... ./openapi/... \
+  ./internal/adminapi ./internal/adminread ./internal/authbrand ./internal/authread \
+  ./internal/failureread ./internal/graphread ./internal/idpegress ./internal/l2preflight \
+  ./internal/otelsdk ./internal/pgbootstrap ./internal/pgpools ./internal/poolbudget \
+  ./internal/samlkeys ./internal/storespans ./internal/telemetry
+
+MOVED_PKGS := ./internal/adminmut/... ./internal/auth ./internal/authhttp \
+  ./internal/authsafe ./internal/capabilitycatalog ./internal/clock \
+  ./internal/environment ./internal/failureclass ./internal/githublogin \
+  ./internal/invariant ./internal/nvdtrip ./internal/oidcbearer \
+  ./internal/oidclogin ./internal/pgstore/... ./internal/query/... \
+  ./internal/queue ./internal/recovery ./internal/redact \
+  ./internal/samlauth ./internal/scopedtoken ./internal/secretcrypto \
+  ./internal/semanticguard ./internal/semanticpolicy ./internal/semanticprofile \
+  ./internal/semanticqueue ./internal/testutil/... ./internal/totp
 
 .PHONY: ci parity lint test race pre-pr pre-push verify pr-status
 
@@ -51,7 +74,5 @@ test:
 
 race:
 	@set -e; if [ -f go.mod ]; then \
-	  go test ./... -race -count=1 -covermode=atomic -coverprofile=coverage.out; \
-	  go tool cover -func=coverage.out; \
-	  total=$$(go tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/, "", $$3); print $$3}'); echo "statement coverage total=$${total}% floor=$(COVERAGE_FLOOR)%"; awk -v t="$$total" -v f="$(COVERAGE_FLOOR)" 'BEGIN { if (t + 0 < f + 0) { print "FAIL: coverage below floor"; exit 1 } }'; \
+	  bash scripts/check-coverage-split.sh; \
 	else echo "race: no go.mod yet, dormant (Refs eshu-hq/eshu-api#1)"; fi

@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestAdminMutationRefinalizeLive is the #328 lane's live least-privilege
@@ -36,12 +36,12 @@ func TestAdminMutationRefinalizeLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the refinalize lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationRefinalize)
+	manifest, ok := adminMutationManifest(adminmut.Refinalize)
 	if !ok {
 		t.Fatal("coreserve lists no refinalize manifest")
 	}
 	t.Logf("refinalize manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "refinalize_w", pgpools.AdminWriteGrants(true))
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {

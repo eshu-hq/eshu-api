@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // reasonErr carries a closed connect reason the way adminwrite's
@@ -23,8 +23,8 @@ func (e reasonErr) Error() string  { return "connect failed for sentinel-host.in
 func (e reasonErr) Reason() string { return e.reason }
 
 // fixedProbe answers every call with report and err.
-func fixedProbe(report coreserve.AdminMutationSchemaReport, err error) adminMutationProbeFunc {
-	return func(context.Context, *sql.DB, []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
+func fixedProbe(report adminmut.SchemaReport, err error) adminMutationProbeFunc {
+	return func(context.Context, *sql.DB, []adminmut.Grant) (adminmut.SchemaReport, error) {
 		return report, err
 	}
 }
@@ -36,25 +36,25 @@ func fixedProbe(report coreserve.AdminMutationSchemaReport, err error) adminMuta
 func TestAdminMutationProbePolicy(t *testing.T) {
 	t.Parallel()
 
-	compatible := coreserve.AdminMutationSchemaReport{LedgerRead: true, MigrationsExpected: 398}
-	unknown := coreserve.AdminMutationSchemaReport{
+	compatible := adminmut.SchemaReport{LedgerRead: true, MigrationsExpected: 398}
+	unknown := adminmut.SchemaReport{
 		LedgerRead: true, MigrationsExpected: 398, MigrationsUnrecognized: 2,
-		Findings: []coreserve.AdminMutationSchemaFinding{
-			{Kind: coreserve.AdminMutationFindingMigrationUnrecognized, Migration: "399_new.sql"},
-			{Kind: coreserve.AdminMutationFindingMigrationUnrecognized, Migration: "400_new.sql"},
+		Findings: []adminmut.SchemaFinding{
+			{Kind: adminmut.FindingMigrationUnrecognized, Migration: "399_new.sql"},
+			{Kind: adminmut.FindingMigrationUnrecognized, Migration: "400_new.sql"},
 		},
 	}
-	incompatible := coreserve.AdminMutationSchemaReport{
+	incompatible := adminmut.SchemaReport{
 		LedgerRead: true, MigrationsExpected: 398,
-		Findings: []coreserve.AdminMutationSchemaFinding{
-			{Kind: coreserve.AdminMutationFindingPrivilegeMissing, Schema: "public", Relation: "workflow_work_items", Column: "status"},
-			{Kind: coreserve.AdminMutationFindingPrivilegeMissing, Schema: "public", Relation: "workflow_work_items", Column: "updated_at"},
-			{Kind: coreserve.AdminMutationFindingMigrationMissing, Migration: "372_x.sql"},
+		Findings: []adminmut.SchemaFinding{
+			{Kind: adminmut.FindingPrivilegeMissing, Schema: "public", Relation: "workflow_work_items", Column: "status"},
+			{Kind: adminmut.FindingPrivilegeMissing, Schema: "public", Relation: "workflow_work_items", Column: "updated_at"},
+			{Kind: adminmut.FindingMigrationMissing, Migration: "372_x.sql"},
 		},
 	}
-	waitForDeadline := func(ctx context.Context, _ *sql.DB, _ []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
+	waitForDeadline := func(ctx context.Context, _ *sql.DB, _ []adminmut.Grant) (adminmut.SchemaReport, error) {
 		<-ctx.Done()
-		return coreserve.AdminMutationSchemaReport{}, fmt.Errorf("probe: %w", ctx.Err())
+		return adminmut.SchemaReport{}, fmt.Errorf("probe: %w", ctx.Err())
 	}
 	cases := []struct {
 		name        string
@@ -65,10 +65,10 @@ func TestAdminMutationProbePolicy(t *testing.T) {
 		{"compatible", fixedProbe(compatible, nil), "", `"level":"INFO"`},
 		{"unknown", fixedProbe(unknown, nil), "unknown (database is ahead of the pinned core: migration_unrecognized=2)", `"level":"WARN"`},
 		{"incompatible", fixedProbe(incompatible, nil), "incompatible (migration_missing=1, privilege_missing=2)", `"level":"WARN"`},
-		{"ledger not read", fixedProbe(coreserve.AdminMutationSchemaReport{}, nil), "incompatible (ledger_unread)", `"level":"WARN"`},
-		{"input refused", fixedProbe(coreserve.AdminMutationSchemaReport{}, fmt.Errorf("x: %w", coreserve.ErrAdminMutationSchemaProbeInput)), "failed (reason=input)", `"level":"WARN"`},
-		{"connect failure", fixedProbe(coreserve.AdminMutationSchemaReport{}, fmt.Errorf("probe: %w", reasonErr{"auth"})), "failed (reason=connect_auth)", `"level":"WARN"`},
-		{"driver failure", fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("statement failed on sentinel-host.invalid")), "failed (reason=failed)", `"level":"WARN"`},
+		{"ledger not read", fixedProbe(adminmut.SchemaReport{}, nil), "incompatible (ledger_unread)", `"level":"WARN"`},
+		{"input refused", fixedProbe(adminmut.SchemaReport{}, fmt.Errorf("x: %w", adminmut.ErrSchemaProbeInput)), "failed (reason=input)", `"level":"WARN"`},
+		{"connect failure", fixedProbe(adminmut.SchemaReport{}, fmt.Errorf("probe: %w", reasonErr{"auth"})), "failed (reason=connect_auth)", `"level":"WARN"`},
+		{"driver failure", fixedProbe(adminmut.SchemaReport{}, errors.New("statement failed on sentinel-host.invalid")), "failed (reason=failed)", `"level":"WARN"`},
 		{"timeout", waitForDeadline, "failed (reason=timeout)", `"level":"WARN"`},
 	}
 	for _, tc := range cases {
@@ -101,9 +101,9 @@ func TestAdminMutationProbeUnknownCarriesCounts(t *testing.T) {
 	t.Parallel()
 
 	log, buf := bootLog()
-	report := coreserve.AdminMutationSchemaReport{
+	report := adminmut.SchemaReport{
 		LedgerRead: true, MigrationsExpected: 398, MigrationsUnrecognized: 3, MigrationsChanged: 1,
-		Findings: []coreserve.AdminMutationSchemaFinding{{Kind: coreserve.AdminMutationFindingMigrationChanged, Migration: "1.sql"}},
+		Findings: []adminmut.SchemaFinding{{Kind: adminmut.FindingMigrationChanged, Migration: "1.sql"}},
 	}
 	missing := probeAdminMutationRole(context.Background(), fixedProbe(report, nil), time.Second, log, "audit", nil, nil)
 	if len(missing) != 1 || !strings.Contains(missing[0], "unknown (database is ahead of the pinned core: migration_changed=1)") {
@@ -123,10 +123,10 @@ func TestAdminMutationProbeIncompatibleFloorCarriesCount(t *testing.T) {
 	t.Parallel()
 
 	log, buf := bootLog()
-	report := coreserve.AdminMutationSchemaReport{
+	report := adminmut.SchemaReport{
 		LedgerRead: true, MigrationsExpected: 590,
-		Findings: []coreserve.AdminMutationSchemaFinding{
-			{Kind: coreserve.AdminMutationFindingIncompatibleFloor, Migration: "999_breaking_floor.sql"},
+		Findings: []adminmut.SchemaFinding{
+			{Kind: adminmut.FindingIncompatibleFloor, Migration: "999_breaking_floor.sql"},
 		},
 	}
 	missing := probeAdminMutationRole(context.Background(), fixedProbe(report, nil), time.Second, log, "replay writer", nil, nil)

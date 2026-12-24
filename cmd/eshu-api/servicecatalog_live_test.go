@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -165,7 +167,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	// - Bypassing Probe: `fact_records.source_uri` silently degrades to `local_descriptors.state == "unavailable"`!
 	// - All other 13 columns fail with HTTP 500 when querying non-canonical `repository_id=org/demo-service`.
 	for _, g := range laneGrants(t, "servicecatalog") {
-		if g.Kind != coreserve.AdminMutationObjectTable {
+		if g.Kind != adminmut.ObjectTable {
 			continue
 		}
 		for _, col := range g.Columns {

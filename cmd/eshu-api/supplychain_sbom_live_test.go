@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -212,7 +212,7 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 	t.Cleanup(func() { t.Logf("TestSupplyChainSBOMLive wall: %s", time.Since(start).Round(time.Millisecond)) })
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	reader := db.createLoginRole(t, "sbm", slices.Concat(manifest, probeRows))
 	seedSBOMLive(t, db)
 
@@ -233,7 +233,7 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 			{"fact_records", "source_confidence"},
 			{"container_image_identity_current_supports", "digest"},
 		} {
-			short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
+			short := withoutColumn(manifest, drop.table, adminmut.PrivilegeSelect, drop.column)
 			weak := db.createLoginRole(t, "sbw", slices.Concat(short, probeRows))
 			b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
 			if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {

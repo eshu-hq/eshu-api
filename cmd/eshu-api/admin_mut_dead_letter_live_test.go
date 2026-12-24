@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -39,15 +39,15 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the dead-letter lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationDeadLetter)
+	manifest, ok := adminMutationManifest(adminmut.DeadLetter)
 	if !ok {
 		t.Fatal("coreserve lists no dead_letter manifest")
 	}
-	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
+	if _, ok := adminMutationManifest(adminmut.Replay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("dead_letter manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "dead_letter_w", pgpools.AdminWriteGrants(false))
 	replayWriter := db.createLoginRole(t, "dead_letter_rw", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "dead_letter_a", pgpools.AuditWriteGrants())

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -188,7 +190,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 
 	// 5. Full per-column necessity sweep: each dropped column fails Probe AND causes 42501 / 500 when queried.
 	for _, g := range laneGrants(t, "workitem") {
-		if g.Kind != coreserve.AdminMutationObjectTable {
+		if g.Kind != adminmut.ObjectTable {
 			continue
 		}
 		for _, col := range g.Columns {

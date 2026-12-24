@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -57,8 +59,8 @@ func runV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T, base, neoURI, us
 	t.Cleanup(cancel)
 
 	db := newRetireLiveDB(t, base)
-	impactRole := db.createLoginRole(t, "k8i", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
-	reposRole := db.createLoginRole(t, "k8r", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
+	impactRole := db.createLoginRole(t, "k8i", slices.Concat(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()))
+	reposRole := db.createLoginRole(t, "k8r", slices.Concat(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()))
 	svcRole := db.createLoginRole(t, "k8s", pgpools.ReadGrants())
 	raw, err := neo4j.NewDriverWithContext(neoURI, neo4j.BasicAuth(user, pass, ""))
 	if err != nil {

@@ -11,9 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -118,7 +120,7 @@ func TestAdminMutationPrepareReusesLibraryTelemetry(t *testing.T) {
 	if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	if rt.tel != tel || rt.instruments() != tel.instruments {
+	if rt.tel != tel || rt.instruments() != tel.localInstruments {
 		t.Fatal("the lane must reuse the library telemetry")
 	}
 	if got := strings.Join(closerNames(b), ","); got != before || got != otelProvidersCloser {
@@ -251,7 +253,7 @@ func TestAdminMutationAuditAppender(t *testing.T) {
 			rt, _, _ := newTestRuntime(t, laneEnv(nil))
 			stores := 0
 			realStore := rt.newAuditStore
-			rt.newAuditStore = func(db *sql.DB, inst *coreserve.Instruments, log *slog.Logger) coreserve.GovernanceAuditSummaryReader {
+			rt.newAuditStore = func(db *sql.DB, inst *localtelemetry.Instruments, log *slog.Logger) authhttp.GovernanceAuditSummaryReader {
 				stores++
 				if tc.noStore {
 					return nil
@@ -259,7 +261,7 @@ func TestAdminMutationAuditAppender(t *testing.T) {
 				return realStore(db, inst, log)
 			}
 			if tc.noAppender {
-				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
+				rt.newAuditAppender = func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender { return nil }
 			}
 			if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
 				t.Fatalf("prepare: %v", err)
@@ -288,7 +290,7 @@ func TestAdminMutationAuditAppender(t *testing.T) {
 func TestAdminMutationOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationWorkflowRetireUnclaimed)
+	manifest, ok := adminMutationManifest(adminmut.WorkflowRetireUnclaimed)
 	if !ok {
 		t.Fatal("coreserve lists no workflow_retire_unclaimed operation")
 	}
@@ -302,7 +304,7 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 		t.Fatal("an unknown id must have no manifest")
 	}
 	for _, op := range api.AdminMutationOps() {
-		if _, ok := adminMutationManifest(coreserve.AdminMutationOperationID(op)); !ok {
+		if _, ok := adminMutationManifest(adminmut.OperationID(op)); !ok {
 			t.Fatalf("api op %s has no coreserve manifest row", op)
 		}
 	}
@@ -311,7 +313,7 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 	// families: the 11th row is repository_retirements (#333), the 12th is
 	// scope_retirements (#878), and the 13th is nvd_baseline_trip_close
 	// (#11135).
-	registry := coreserve.AdminMutationOperations()
+	registry := adminmut.Operations()
 	if len(registry) != 13 {
 		t.Fatalf("coreserve registry has %d rows, want 13 (v0.9.29)", len(registry))
 	}
@@ -324,7 +326,7 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 			t.Fatalf("row %d differs: coreserve %q host %q", i, row.ID, hostOps[i])
 		}
 	}
-	retirements, ok := adminMutationManifest(coreserve.AdminMutationRepositoryRetirements)
+	retirements, ok := adminMutationManifest(adminmut.RepositoryRetirements)
 	if !ok {
 		t.Fatal("coreserve lists no repository_retirements operation")
 	}

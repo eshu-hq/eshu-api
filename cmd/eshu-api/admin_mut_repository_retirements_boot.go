@@ -11,7 +11,8 @@ import (
 	"net/http"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -28,11 +29,11 @@ func init() {
 // repositoryRetirementsManifestFunc is the shape of
 // adminMutationManifest: core's registry row for an operation, or false
 // when the pinned coreserve lists none.
-type repositoryRetirementsManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type repositoryRetirementsManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
 // repositoryRetirementsMountFunc is the shape of
-// coreserve.MountAdminRepositoryRetirements.
-type repositoryRetirementsMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// adminmut.MountRepositoryRetirements.
+type repositoryRetirementsMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // repositoryRetirementsVersionFunc reads the writer database's
 // server_version_num. The production seam runs one bounded catalog
@@ -66,7 +67,7 @@ func repositoryRetirementsServerVersion(ctx context.Context, db *sql.DB) (int, e
 // wirer: wireRepositoryRetirementsWith over core's registry, core's
 // mount, and the production version seam.
 func wireRepositoryRetirements(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireRepositoryRetirementsWith(deps, adminMutationManifest, coreserve.MountAdminRepositoryRetirements, repositoryRetirementsServerVersion)
+	return wireRepositoryRetirementsWith(deps, adminMutationManifest, adminmut.MountRepositoryRetirements, repositoryRetirementsServerVersion)
 }
 
 // wireRepositoryRetirementsWith builds the repository-retirements lane
@@ -85,7 +86,7 @@ func wireRepositoryRetirements(deps adminMutationBootDeps) (http.Handler, []stri
 // the boot.
 func wireRepositoryRetirementsWith(deps adminMutationBootDeps, manifestOf repositoryRetirementsManifestFunc, mount repositoryRetirementsMountFunc, serverVersion repositoryRetirementsVersionFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationRepositoryRetirements
-	manifest, ok := manifestOf(coreserve.AdminMutationRepositoryRetirements)
+	manifest, ok := manifestOf(adminmut.RepositoryRetirements)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no repository-retirements manifest")
 	}
@@ -108,13 +109,13 @@ func wireRepositoryRetirementsWith(deps adminMutationBootDeps, manifestOf reposi
 	if err != nil || version < repositoryRetirementsMinServerVersion {
 		return nil, []string{fmt.Sprintf("postgresql 18 (writer server_version_num %d, want >= %d)", version, repositoryRetirementsMinServerVersion)}, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminRepositoryRetirements failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountRepositoryRetirements failed)"}, nil
 	}
 	return mux, nil, nil
 }

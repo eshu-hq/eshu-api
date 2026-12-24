@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
@@ -54,7 +54,7 @@ func requireCohesiveReadGrantsLive(t *testing.T, db *retireLiveDB, lane, prefix 
 	// revoke, probe (exactly the revoked column missing), re-grant,
 	// probe compatible again.
 	for _, g := range laneGrants(t, lane) {
-		if g.Kind != coreserve.AdminMutationObjectTable {
+		if g.Kind != adminmut.ObjectTable {
 			continue
 		}
 		for _, col := range g.Columns {

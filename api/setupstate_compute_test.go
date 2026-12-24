@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // G1 #195 RED tests: the flag-ON setup-state lane must serve the
@@ -44,8 +44,8 @@ func seededSetupStateStore(needed bool) *setupStateFakeStore {
 	return &setupStateFakeStore{needed: needed}
 }
 
-func (f *setupStateFakeStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.AuthProviderItem, error) {
-	return []coreserve.AuthProviderItem{}, nil
+func (f *setupStateFakeStore) ListLoginProviders(_ context.Context, _ string) ([]authhttp.AuthProviderItem, error) {
+	return []authhttp.AuthProviderItem{}, nil
 }
 
 func (f *setupStateFakeStore) SetupNeeded(ctx context.Context) (bool, error) {
@@ -70,8 +70,8 @@ func (f *setupStateFakeStore) Calls() int {
 // silence on the failure path.
 type setupErrStore struct{ err error }
 
-func (s *setupErrStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.AuthProviderItem, error) {
-	return []coreserve.AuthProviderItem{}, nil
+func (s *setupErrStore) ListLoginProviders(_ context.Context, _ string) ([]authhttp.AuthProviderItem, error) {
+	return []authhttp.AuthProviderItem{}, nil
 }
 
 func (s *setupErrStore) SetupNeeded(_ context.Context) (bool, error) {

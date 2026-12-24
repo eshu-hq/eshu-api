@@ -13,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -177,14 +179,14 @@ func TestRepositoryRetirementsLaneOnInjectsSharedPrincipal(t *testing.T) {
 	getenv := repositoryRetirementsEnv("1", nil)
 	rt := passingRuntime(t, srv, getenv)
 	var (
-		seen   coreserve.AuthContext
+		seen   queryauth.AuthContext
 		seenOK bool
-		got    coreserve.AdminMutationDeps
+		got    adminmut.Deps
 	)
-	h, err := repositoryRetirementsBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	h, err := repositoryRetirementsBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps adminmut.Deps) error {
 		got = deps
 		mux.HandleFunc("POST "+repositoryRetirementsPath, func(w http.ResponseWriter, r *http.Request) {
-			seen, seenOK = coreserve.AuthContextFromContext(r.Context())
+			seen, seenOK = queryauth.AuthContextFromContext(r.Context())
 			w.WriteHeader(http.StatusAccepted)
 		})
 		return nil
@@ -195,7 +197,7 @@ func TestRepositoryRetirementsLaneOnInjectsSharedPrincipal(t *testing.T) {
 	if rec := retireServe(h, repositoryRetirementsPath, repositoryRetirementsBody); rec.Code != http.StatusAccepted {
 		t.Fatalf("ON = %d %q, want the mounted handler", rec.Code, rec.Body.String())
 	}
-	if !seenOK || seen.Mode != coreserve.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
+	if !seenOK || seen.Mode != queryauth.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
 		t.Fatalf("auth context = %+v (ok %v), want Mode shared, SubjectClass shared_token, AllScopes", seen, seenOK)
 	}
 	writer, _ := rt.writer(api.AdminMutationRepositoryRetirements)
@@ -210,7 +212,7 @@ func TestRepositoryRetirementsLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestRepositoryRetirementsLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
+	refused := func(*http.ServeMux, adminmut.Deps) error { return errors.New("mount refused") }
 	newVersion := func(v int, err error) repositoryRetirementsVersionFunc {
 		return func(context.Context, *sql.DB) (int, error) { return v, err }
 	}
@@ -228,7 +230,7 @@ func TestRepositoryRetirementsLaneOnUnconfigured(t *testing.T) {
 		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
 		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
 		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
-		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminRepositoryRetirements failed)"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (adminmut.MountRepositoryRetirements failed)"},
 		{name: "pg17 version guard", version: newVersion(170000, nil), wantMissing: "postgresql 18"},
 		{name: "version read error", version: newVersion(0, errors.New("boom")), wantMissing: "postgresql 18"},
 	}
@@ -244,11 +246,11 @@ func TestRepositoryRetirementsLaneOnUnconfigured(t *testing.T) {
 				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
 			}
 			if tc.noAppender {
-				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
+				rt.newAuditAppender = func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender { return nil }
 			}
 			mount := tc.mount
 			if mount == nil {
-				mount = coreserve.MountAdminRepositoryRetirements
+				mount = adminmut.MountRepositoryRetirements
 			}
 			version := tc.version
 			if version == nil {
@@ -287,7 +289,7 @@ func TestRepositoryRetirementsLaneVersionGuard(t *testing.T) {
 			t.Parallel()
 			srv := api.NewServer("key")
 			getenv := repositoryRetirementsEnv("true", nil)
-			h, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, coreserve.MountAdminRepositoryRetirements, tc.version)
+			h, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, adminmut.MountRepositoryRetirements, tc.version)
 			if err != nil {
 				t.Fatalf("boot error = %v, want nil", err)
 			}
@@ -312,7 +314,7 @@ func TestRepositoryRetirementsLaneCrossWiredMountFails(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := repositoryRetirementsEnv("true", nil)
-	h, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, coreserve.MountAdminSkip, func(context.Context, *sql.DB) (int, error) { return 180007, nil })
+	h, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, adminmut.MountSkip, func(context.Context, *sql.DB) (int, error) { return 180007, nil })
 	if err != nil {
 		t.Fatalf("boot error = %v, want nil", err)
 	}
@@ -376,8 +378,8 @@ func TestRepositoryRetirementsLaneWirerDirectSeams(t *testing.T) {
 	}
 	deps := adminMutationBootDeps{
 		Writer: func(api.AdminMutationOp) (*sql.DB, []string) { return nil, []string{"writer pool"} },
-		Audit:  func() (coreserve.GovernanceAuditAppender, []string) { return nil, nil },
-		Probe: func(context.Context, string, *sql.DB, []coreserve.AdminMutationGrant) []string {
+		Audit:  func() (authhttp.GovernanceAuditAppender, []string) { return nil, nil },
+		Probe: func(context.Context, string, *sql.DB, []adminmut.Grant) []string {
 			t.Error("no writer pool: the writer probe must not run")
 			return nil
 		},

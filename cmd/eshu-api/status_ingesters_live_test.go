@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -100,7 +100,7 @@ func TestStatusIngestersLive(t *testing.T) {
 	})
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	reader := db.createLoginRole(t, "sti", slices.Concat(manifest, probeRows))
 	seedStatusIngestersLive(t, db)
 
@@ -139,7 +139,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 			{"semantic_extraction_jobs", "budget_metadata"},
 			{"aws_scan_status", "status"},
 		} {
-			short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
+			short := withoutColumn(manifest, drop.table, adminmut.PrivilegeSelect, drop.column)
 			weak := db.createLoginRole(t, "stw", slices.Concat(short, probeRows))
 			b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
 			if strings.Contains(logs.String(), `"msg":"status compute lane wired","lane":"status","store_ready":true`) {

@@ -101,9 +101,8 @@ import (
 	"fmt"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/internal/authbrand"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -195,7 +194,7 @@ const (
 // shape, the way the core adapter's unpaged read does. The pinned
 // handler prefers ListLoginProvidersPage; this method keeps the
 // coreserve.AuthProviderStore port satisfied.
-func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]authhttp.AuthProviderItem, error) {
 	items, _, err := s.ListLoginProvidersPage(ctx, tenantID, maxProviderPageLimit, 0)
 	return items, err
 }
@@ -215,7 +214,7 @@ func (s *Store) ListLoginProvidersPage(
 	ctx context.Context,
 	tenantID string,
 	limit, offset int,
-) ([]coreserve.AuthProviderItem, bool, error) {
+) ([]authhttp.AuthProviderItem, bool, error) {
 	if s == nil || s.pool == nil {
 		return nil, false, fmt.Errorf("authread: store is not configured")
 	}
@@ -254,7 +253,7 @@ func (s *Store) ListLoginProvidersPage(
 		items = items[:limit]
 	}
 	if items == nil {
-		items = []coreserve.AuthProviderItem{}
+		items = []authhttp.AuthProviderItem{}
 	}
 	return items, truncated, nil
 }
@@ -276,8 +275,8 @@ type providerRows interface {
 // that passes today's rules is kept, anything else falls back to the
 // generic protocol label and icon, so a row edited outside the admin
 // API cannot push unsafe text onto the anonymous login page.
-func scanProviderRows(rows providerRows) ([]coreserve.AuthProviderItem, error) {
-	var items []coreserve.AuthProviderItem
+func scanProviderRows(rows providerRows) ([]authhttp.AuthProviderItem, error) {
+	var items []authhttp.AuthProviderItem
 	for rows.Next() {
 		var id, kind, label, preset string
 		if err := rows.Scan(&id, &kind, &label, &preset); err != nil {
@@ -299,12 +298,12 @@ func scanProviderRows(rows providerRows) ([]coreserve.AuthProviderItem, error) {
 // brand_preset) row to the auth-safe item. Only the three
 // login-facing kinds project; every other kind reports false and
 // stays off the pre-auth surface.
-func projectProviderItem(id, kind, label, preset string) (coreserve.AuthProviderItem, bool) {
+func projectProviderItem(id, kind, label, preset string) (authhttp.AuthProviderItem, bool) {
 	displayLabel := authbrand.DisplayLabel(kind, label)
 	if displayLabel == "" {
-		return coreserve.AuthProviderItem{}, false
+		return authhttp.AuthProviderItem{}, false
 	}
-	return coreserve.AuthProviderItem{
+	return authhttp.AuthProviderItem{
 		ProviderConfigID: id,
 		DisplayLabel:     displayLabel,
 		ProviderKind:     strings.TrimPrefix(canonicalProviderKind(kind), "external_"),

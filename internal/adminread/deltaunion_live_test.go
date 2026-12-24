@@ -13,11 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // deltaUnionLiveSchema is the core column shape of the two tables the
@@ -80,14 +81,14 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
 func deltaUnionReaderGrants(t *testing.T, role string) []string {
 	t.Helper()
 
-	grants := []coreserve.AdminMutationGrant{
-		{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
+	grants := []adminmut.Grant{
+		{Kind: adminmut.ObjectSchema, Schema: "public", Privilege: adminmut.PrivilegeUsage},
 		{
-			Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+			Kind: adminmut.ObjectTable, Schema: "public", Table: "scope_generations", Privilege: adminmut.PrivilegeSelect,
 			Columns: []string{"activated_at", "delta_baseline_commit_sha", "delta_union_base_commit_sha", "generation_id", "ingested_at", "is_delta", "scope_id", "source_commit_sha", "status"},
 		},
 		{
-			Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
+			Kind: adminmut.ObjectTable, Schema: "public", Table: "fact_records", Privilege: adminmut.PrivilegeSelect,
 			Columns: []string{"fact_kind", "generation_id", "is_tombstone", "payload", "scope_id", "stable_fact_key"},
 		},
 	}

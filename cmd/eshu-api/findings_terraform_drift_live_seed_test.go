@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -246,7 +246,7 @@ func requireTDLiveLeastPrivilege(t *testing.T, db *retireLiveDB, role liveRole) 
 	var writeChecks []string
 	var readChecks []string
 	for _, row := range laneGrants(t, "findings_iac") {
-		if row.Kind != coreserve.AdminMutationObjectTable {
+		if row.Kind != adminmut.ObjectTable {
 			continue
 		}
 		if row.Table != "fact_records" && row.Table != "ingestion_scopes" {

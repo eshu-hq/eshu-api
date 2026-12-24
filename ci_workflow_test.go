@@ -28,6 +28,10 @@ const actionlintSHA256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc3
 // separate job because the reusable cannot express scripts/check-parity.sh.
 const parityGate = "github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && (needs.changes.outputs.parity == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))"
 
+// satelliteCoverageGate is the required split-coverage lane's `if:`
+// (eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling).
+const satelliteCoverageGate = "github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))"
+
 // retiredGates pins every run-* input to the exact expression the retired
 // inline lane used as its `if:`. A flipped or widened gate turns the suite
 // red, so lane selection cannot go dark (or wide) unnoticed.
@@ -46,9 +50,11 @@ var retiredGates = map[string]string{
 // toolPins are the tool versions the retired lanes pinned, plus the lane
 // settings that must survive the move.
 var toolPins = map[string]string{
-	"module":                 "eshu-api",
-	"go-version-file":        "go.mod",
-	"coverage-floor":         "96.5",
+	"module":          "eshu-api",
+	"go-version-file": "go.mod",
+	// Combined repo-wide floor per eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling;
+	// SATELLITE_COVERAGE_FLOOR stays pinned at 96.5% by TestSatelliteCoverageFloorPinned.
+	"coverage-floor":         "83.5",
 	"cgo-cflags":             "'-std=gnu17'",
 	"golangci-lint-version":  "v2.12.2",
 	"govulncheck-version":    "v1.9.0",
@@ -64,13 +70,14 @@ var toolPins = map[string]string{
 }
 
 var (
-	jobHeader    = regexp.MustCompile(`^  ([A-Za-z][A-Za-z0-9_-]*):\s*$`)
-	withInput    = regexp.MustCompile(`^      ([a-z][a-z0-9-]*): (.+)$`)
-	needsLine    = regexp.MustCompile(`(?m)^    needs: \[(.*)\]\s*$`)
-	usesLine     = regexp.MustCompile(`(?m)^\s*(?:- )?uses: (\S+)(.*)$`)
-	pinnedAction = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[0-9a-f]{40}$`)
-	secretUse    = regexp.MustCompile(`secrets\.([A-Za-z0-9_]+)`)
-	floorLine    = regexp.MustCompile(`(?m)^COVERAGE_FLOOR\s*\??=\s*["']?([0-9.]+)["']?`)
+	jobHeader          = regexp.MustCompile(`^  ([A-Za-z][A-Za-z0-9_-]*):\s*$`)
+	withInput          = regexp.MustCompile(`^      ([a-z][a-z0-9-]*): (.+)$`)
+	needsLine          = regexp.MustCompile(`(?m)^    needs: \[(.*)\]\s*$`)
+	usesLine           = regexp.MustCompile(`(?m)^\s*(?:- )?uses: (\S+)(.*)$`)
+	pinnedAction       = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[0-9a-f]{40}$`)
+	secretUse          = regexp.MustCompile(`secrets\.([A-Za-z0-9_]+)`)
+	floorLine          = regexp.MustCompile(`(?m)^COVERAGE_FLOOR\s*\??=\s*["']?([0-9.]+)["']?`)
+	satelliteFloorLine = regexp.MustCompile(`(?m)^SATELLITE_COVERAGE_FLOOR\s*\?=\s*96\.5\s*$`)
 )
 
 func readFile(t *testing.T, path string) string {
@@ -215,7 +222,7 @@ func TestCallerKeepsFrozenJobNames(t *testing.T) {
 	t.Parallel()
 
 	got, _ := jobBlocks(t)
-	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
+	want := []string{"changes", "parity", "satellite-coverage", "lanes", "coreserve-consumer", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("ci.yml jobs = %v, want exactly %v", got, want)
 	}
@@ -298,6 +305,36 @@ func TestParityStaysSeparate(t *testing.T) {
 	}
 }
 
+// TestSatelliteCoverageStaysSeparate pins the split-coverage gate job
+// mandated by the eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling.
+func TestSatelliteCoverageStaysSeparate(t *testing.T) {
+	t.Parallel()
+
+	body := block(t, "satellite-coverage")
+	if !strings.Contains(body, "\n    needs: [changes]\n") {
+		t.Error("satellite-coverage must need [changes]")
+	}
+	if !strings.Contains(body, "\n    if: "+satelliteCoverageGate+"\n") {
+		t.Errorf("satellite-coverage gate drifted from %q", satelliteCoverageGate)
+	}
+	if !strings.Contains(body, "run: bash scripts/check-coverage-split-selftest.sh") {
+		t.Error("satellite-coverage no longer runs scripts/check-coverage-split-selftest.sh")
+	}
+	if !strings.Contains(body, "run: bash scripts/check-coverage-split.sh") {
+		t.Error("satellite-coverage no longer runs scripts/check-coverage-split.sh")
+	}
+}
+
+// TestSatelliteCoverageFloorPinned proves Makefile never lowers the immutable
+// 96.5% satellite coverage floor (eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling).
+func TestSatelliteCoverageFloorPinned(t *testing.T) {
+	t.Parallel()
+
+	if !satelliteFloorLine.MatchString(readFile(t, "Makefile")) {
+		t.Error("Makefile must keep SATELLITE_COVERAGE_FLOOR ?= 96.5")
+	}
+}
+
 // aggregatorProblems returns every way run breaks the ci-complete contract:
 // compare each job's result (whole-object comparison never matches and a
 // bare needs.*.result array breaks green runs), fail failed and cancelled
@@ -333,7 +370,7 @@ func TestCICompleteAggregatesEveryLane(t *testing.T) {
 	for _, name := range strings.Split(m[1], ",") {
 		needed[strings.TrimSpace(name)] = true
 	}
-	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
+	for _, name := range []string{"changes", "parity", "satellite-coverage", "lanes", "coreserve-consumer", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
 		if !needed[name] {
 			t.Errorf("ci-complete needs %q missing: its failure would not fail the required context", name)
 		}

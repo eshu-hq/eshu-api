@@ -7,18 +7,18 @@ import (
 	"slices"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // Privilege spellings used by the grant data files. They alias the
 // coreserve vocabulary so the census rows stay one line each.
 const (
-	privUsage   = coreserve.AdminMutationPrivilegeUsage
-	privSelect  = coreserve.AdminMutationPrivilegeSelect
-	privInsert  = coreserve.AdminMutationPrivilegeInsert
-	privUpdate  = coreserve.AdminMutationPrivilegeUpdate
-	privDelete  = coreserve.AdminMutationPrivilegeDelete
-	privExecute = coreserve.AdminMutationPrivilegeExecute
+	privUsage   = adminmut.PrivilegeUsage
+	privSelect  = adminmut.PrivilegeSelect
+	privInsert  = adminmut.PrivilegeInsert
+	privUpdate  = adminmut.PrivilegeUpdate
+	privDelete  = adminmut.PrivilegeDelete
+	privExecute = adminmut.PrivilegeExecute
 )
 
 // parseCols splits a comma-separated column list. An empty csv means
@@ -30,22 +30,22 @@ func parseCols(csv string) []string {
 	return strings.Split(csv, ",")
 }
 
-func schemaGrant(schema string) coreserve.AdminMutationGrant {
-	return coreserve.AdminMutationGrant{Kind: coreserve.AdminMutationObjectSchema, Schema: schema, Privilege: privUsage}
+func schemaGrant(schema string) adminmut.Grant {
+	return adminmut.Grant{Kind: adminmut.ObjectSchema, Schema: schema, Privilege: privUsage}
 }
 
-func tableGrant(schema, table string, priv coreserve.AdminMutationPrivilege, cols string) coreserve.AdminMutationGrant {
-	return coreserve.AdminMutationGrant{Kind: coreserve.AdminMutationObjectTable, Schema: schema, Table: table, Privilege: priv, Columns: parseCols(cols)}
+func tableGrant(schema, table string, priv adminmut.Privilege, cols string) adminmut.Grant {
+	return adminmut.Grant{Kind: adminmut.ObjectTable, Schema: schema, Table: table, Privilege: priv, Columns: parseCols(cols)}
 }
 
-func funcGrant(schema, fn, args string) coreserve.AdminMutationGrant {
-	return coreserve.AdminMutationGrant{Kind: coreserve.AdminMutationObjectFunction, Schema: schema, Table: fn, Privilege: privExecute, Columns: parseCols(args)}
+func funcGrant(schema, fn, args string) adminmut.Grant {
+	return adminmut.Grant{Kind: adminmut.ObjectFunction, Schema: schema, Table: fn, Privilege: privExecute, Columns: parseCols(args)}
 }
 
 // cloneGrants deep-copies grants so a caller cannot mutate the
 // census. Columns slices are copied; nil stays nil.
-func cloneGrants(in []coreserve.AdminMutationGrant) []coreserve.AdminMutationGrant {
-	out := make([]coreserve.AdminMutationGrant, len(in))
+func cloneGrants(in []adminmut.Grant) []adminmut.Grant {
+	out := make([]adminmut.Grant, len(in))
 	for i, g := range in {
 		out[i] = g
 		out[i].Columns = append([]string(nil), g.Columns...)
@@ -60,15 +60,15 @@ func cloneGrants(in []coreserve.AdminMutationGrant) []coreserve.AdminMutationGra
 // trigger): columns union and sort, rows sort deterministically.
 // Trigger and RetiredBy of the first row for a key are kept; merged
 // rows in this package never differ on them for one key.
-func mergeGrants(lists ...[]coreserve.AdminMutationGrant) []coreserve.AdminMutationGrant {
+func mergeGrants(lists ...[]adminmut.Grant) []adminmut.Grant {
 	type key struct {
-		kind      coreserve.AdminMutationObjectKind
+		kind      adminmut.ObjectKind
 		schema    string
 		table     string
-		privilege coreserve.AdminMutationPrivilege
+		privilege adminmut.Privilege
 		trigger   string
 	}
-	byKey := map[key]*coreserve.AdminMutationGrant{}
+	byKey := map[key]*adminmut.Grant{}
 	var order []key
 	for _, list := range lists {
 		for _, g := range list {
@@ -91,13 +91,13 @@ func mergeGrants(lists ...[]coreserve.AdminMutationGrant) []coreserve.AdminMutat
 			}
 		}
 	}
-	out := make([]coreserve.AdminMutationGrant, 0, len(order))
+	out := make([]adminmut.Grant, 0, len(order))
 	for _, k := range order {
 		g := *byKey[k]
 		slices.Sort(g.Columns)
 		out = append(out, g)
 	}
-	slices.SortFunc(out, func(a, b coreserve.AdminMutationGrant) int {
+	slices.SortFunc(out, func(a, b adminmut.Grant) int {
 		return slices.Compare([]string{a.Schema, string(a.Kind), a.Table, string(a.Privilege), a.Trigger},
 			[]string{b.Schema, string(b.Kind), b.Table, string(b.Privilege), b.Trigger})
 	})
@@ -110,7 +110,7 @@ func mergeGrants(lists ...[]coreserve.AdminMutationGrant) []coreserve.AdminMutat
 // and the coreserve code-flow, code-content, collector-failure, and
 // security-findings manifests). It carries zero write privileges.
 // The result is a deep copy.
-func ReadGrants() []coreserve.AdminMutationGrant {
+func ReadGrants() []adminmut.Grant {
 	return mergeGrants(readGrantsA, readGrantsB)
 }
 
@@ -121,9 +121,9 @@ func ReadGrants() []coreserve.AdminMutationGrant {
 // never carries UPDATE or DELETE on governance_audit_events, and
 // DELETE appears only on identity_local_auth_attempts. The result
 // is a deep copy.
-func AuthWriteGrants(includeAudit bool) []coreserve.AdminMutationGrant {
+func AuthWriteGrants(includeAudit bool) []adminmut.Grant {
 	if includeAudit {
-		return mergeGrants(authWriteGrantsBase, coreserve.GovernanceAuditAppendGrants())
+		return mergeGrants(authWriteGrantsBase, adminmut.AuditAppendGrants())
 	}
 	return mergeGrants(authWriteGrantsBase)
 }
@@ -136,14 +136,14 @@ func AuthWriteGrants(includeAudit bool) []coreserve.AdminMutationGrant {
 // governance_audit_events. The result is a deep copy built from the
 // live coreserve manifests, so trigger-scoped rows keep their exact
 // shape.
-func AdminWriteGrants(includeAudit bool) []coreserve.AdminMutationGrant {
-	lists := make([][]coreserve.AdminMutationGrant, 0, 16)
-	for _, op := range coreserve.AdminMutationOperations() {
+func AdminWriteGrants(includeAudit bool) []adminmut.Grant {
+	lists := make([][]adminmut.Grant, 0, 16)
+	for _, op := range adminmut.Operations() {
 		lists = append(lists, op.Grants)
 	}
-	lists = append(lists, supplyWriteGrantsData, coreserve.AdminMutationSchemaProbeGrants())
+	lists = append(lists, supplyWriteGrantsData, adminmut.SchemaProbeGrants())
 	if includeAudit {
-		lists = append(lists, coreserve.GovernanceAuditAppendGrants())
+		lists = append(lists, adminmut.AuditAppendGrants())
 	}
 	return mergeGrants(lists...)
 }
@@ -152,14 +152,14 @@ func AdminWriteGrants(includeAudit bool) []coreserve.AdminMutationGrant {
 // USAGE, the append-only governance audit INSERT and event_id
 // SELECT, and the schema-probe ledger read. Nothing else. The
 // result is a deep copy.
-func AuditWriteGrants() []coreserve.AdminMutationGrant {
-	return mergeGrants(coreserve.GovernanceAuditAppendGrants(), coreserve.AdminMutationSchemaProbeGrants())
+func AuditWriteGrants() []adminmut.Grant {
+	return mergeGrants(adminmut.AuditAppendGrants(), adminmut.SchemaProbeGrants())
 }
 
 // grantsFor returns the census a probe or render judges for role.
 // includeAudit folds the audit INSERT into the writer censuses; it
 // is ignored for Read and AuditWrite. An invalid role yields nil.
-func grantsFor(role Role, includeAudit bool) []coreserve.AdminMutationGrant {
+func grantsFor(role Role, includeAudit bool) []adminmut.Grant {
 	switch role {
 	case Read:
 		return ReadGrants()

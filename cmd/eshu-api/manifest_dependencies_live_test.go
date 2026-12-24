@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 const manifestLiveKey = "manifest-live-shared-key"
@@ -215,7 +215,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 		}
 		for _, g := range laneGrants(t, "manifest") {
 			switch g.Kind {
-			case coreserve.AdminMutationObjectSchema:
+			case adminmut.ObjectSchema:
 				short := withoutGrantRow(grants, g)
 				r := db.createLoginRole(t, "mn", short)
 				pool := openManifestRolePool(t, db.roleDSN(r, "auto"))
@@ -224,7 +224,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 					t.Fatalf("without schema %s: buildManifestMux: %v", g.Schema, err)
 				}
 				assertManifestPieceDenied(t, pool, mux, "schema "+g.Schema, corpusPaths)
-			case coreserve.AdminMutationObjectTable:
+			case adminmut.ObjectTable:
 				for _, col := range g.Columns {
 					piece := g.Table + "." + col + " SELECT"
 					db.exec(t, fmt.Sprintf(`REVOKE SELECT (%q) ON TABLE %q.%q FROM %q`, col, g.Schema, g.Table, sweepRole.name))

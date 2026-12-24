@@ -9,6 +9,9 @@ run for real; no workflow change was needed to activate them.
 
 `ci` is a thin caller. Its jobs are `changes` (path classifier, runs on
 every event), `parity` (this repo's own `scripts/check-parity.sh` lane),
+`satellite-coverage` (the `#890` split-coverage lane running
+`scripts/check-coverage-split-selftest.sh` and `scripts/check-coverage-split.sh`
+against the three floors in `Makefile`),
 `lanes` (the shared lane bodies, run from the pinned
 `eshu-hq/.github` `go-collector-ci.yml` reusable at an exact commit SHA),
 `coreserve-consumer` (the external-consumer proof module),
@@ -123,11 +126,11 @@ drift unnoticed.
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
+| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `satellite-coverage`, `gosec`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
 | Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/internal/provenance.md`, the parity scripts, `Dockerfile`) | `test`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
-| Shell scripts (`**/*.sh`) | `shell` (the parity scripts also run the fixtures and parity rows) |
+| Shell scripts (`**/*.sh`) | `shell`, `satellite-coverage` (the parity scripts also run the fixtures and parity rows) |
 | Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/internal/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
-| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`live-postgres-content`/`live-postgres-search`/`live-postgres-w8bnarrow-pg`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
+| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`satellite-coverage`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`live-postgres-content`/`live-postgres-search`/`live-postgres-w8bnarrow-pg`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
 | `Dockerfile` | `image` (build only, no push: the runner's linux/amd64, then linux/arm64 cross-compiled from the amd64 build stage), plus the fixtures row (`dockerfile_test.go` reads it) |
 | `.dockerignore` | `image` |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
@@ -192,7 +195,7 @@ docker run -d --rm --name eshu-api-pg -e POSTGRES_PASSWORD=liveproof \
   -p 127.0.0.1:5432:5432 postgres:18-alpine
 ESHU_TEST_PG_DSN='postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable' \
 CGO_CFLAGS=-std=gnu17 go test -race -p 1 -count=1 -run Live -v \
-  ./cmd/eshu-api/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/
+  ./cmd/eshu-api/ ./internal/adminmut/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/
 docker rm -f eshu-api-pg
 ```
 
@@ -256,11 +259,33 @@ runs standalone and leaves the tree as it found it.
 - **No hidden debt**: lint runs on the whole repo, no `--new-from-rev`, no
   baselines. Exclusions in `.golangci.yml` need a reason and a linked open
   issue on the same lines.
-- Coverage: the `race` lane uploads a coverprofile (14-day retention),
-  posts the last 30 `go tool cover -func` lines to the job summary, and
-  fails below the `coverage-floor` input in `ci.yml`, which sits at the
-  measured total (past the 90% finish line), matches `COVERAGE_FLOOR` in
-  the `Makefile`, and may only rise.
+- Coverage (`eshu-hq/eshu-api#890` split-coverage rule): the `race` lane
+  uploads a coverprofile (14-day retention), posts the last 30
+  `go tool cover -func` lines to the job summary, and fails below the
+  combined `coverage-floor` input in `ci.yml`, which matches `COVERAGE_FLOOR`
+  in the `Makefile` (pinned by `TestCoverageFloorParity`). During `#890`
+  core-code migration waves that port DB-backed core packages from `eshu/go`
+  into `eshu-api`, the required `satellite-coverage` CI lane (and local
+  `make race` via `scripts/check-coverage-split.sh` +
+  `scripts/check-coverage-split-selftest.sh`) enforces a fail-closed package
+  partition (`SATELLITE_PKGS ∪ MOVED_PKGS == universe`) and three floors
+  declared in `Makefile`:
+  - `SATELLITE_COVERAGE_FLOOR ?= 96.5`: immutable / may only rise, pinned by
+    `TestSatelliteCoverageFloorPinned`, preserving the pre-Wave-2 96.5% floor
+    on all original satellite packages (`SATELLITE_PKGS`).
+  - `MOVED_COVERAGE_FLOOR`: monotonic floor on packages ported from `eshu/go`
+    under `#890` (`MOVED_PKGS`), whose DB-backed paths are exercised in the
+    required fail-on-skip `live-postgres*` and `auth-g*` CI lanes rather than
+    unit-only `-race` runs.
+  - `COVERAGE_FLOOR` (combined repo-wide floor): may be recalibrated only by
+    a reviewed `#890` migration wave PR while `SATELLITE_COVERAGE_FLOOR`
+    remains `>= 96.5%` and the partition is complete; once `#890` completes
+    porting DB-backed core packages, combined `COVERAGE_FLOOR` returns to
+    monotonic may-only-rise. Committed exception record: approved by
+    arbiter-eshu (independent Muse arbiter ruling, 2026-12-24), scope
+    `eshu-hq/eshu-api#890` core-code migration waves only, expiry/ratchet:
+    combined `COVERAGE_FLOOR` returns to monotonic may-only-rise upon `#890`
+    closure while `SATELLITE_COVERAGE_FLOOR` stays pinned `>= 96.5%`.
 - Fork PRs run the required lanes on a read-only token with no secrets.
 - A test that reads `ESHU_TEST_PG_DSN` reads it inside a top-level `Test`
   function whose name contains `Live`, in a package exactly one of the
@@ -280,8 +305,11 @@ runs standalone and leaves the tree as it found it.
   `Test` function and lives in `live-postgres-status` (status family)
   or `live-impact` (the combined impact proof).
 
-Dependabot (gomod and github-actions) is configured. The coverage ratchet
-is live at the measured total and may only rise. Moving to the reusable
+Dependabot (gomod and github-actions) is configured. Under the `#890`
+split-coverage rule above, `SATELLITE_COVERAGE_FLOOR` stays pinned at
+`96.5%` and may only rise, while `MOVED_COVERAGE_FLOOR` and combined
+`COVERAGE_FLOOR` ratchet monotonically once `#890` completes porting
+DB-backed core packages. Moving to the reusable
 changed a few lane details (gosec findings ride a run artifact instead of
 the Security tab, scheduled scans no longer file an issue, and scheduled
 gosec findings fail the lane); the full list is in the `ci.yml` header.

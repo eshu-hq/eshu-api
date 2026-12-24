@@ -15,6 +15,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/auth"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -79,7 +80,7 @@ func TestBootDefensiveCoverageBranches(t *testing.T) {
 	t.Run("semanticBoot unified builder and absent DSN", func(t *testing.T) {
 		u := &unifiedAuthBoot{
 			apiKey: "key",
-			scoped: coreserve.ScopedTokenAuth{EnforcementConfigured: true},
+			scoped: auth.ScopedTokenChain{EnforcementConfigured: true},
 		}
 		builder := semanticMuxBuilderWithUnified(u)
 		h, err := builder(bootEnv(nil), "key", statusFakePool(t, 2), nil, discardLog())
@@ -104,7 +105,7 @@ func TestBootDefensiveCoverageBranches(t *testing.T) {
 		}
 		u := &unifiedAuthBoot{
 			apiKey: "key",
-			scoped: coreserve.ScopedTokenAuth{EnforcementConfigured: true},
+			scoped: auth.ScopedTokenChain{EnforcementConfigured: true},
 		}
 		rt := imagesRuntimeFor(waveLaneBootDeps{
 			Boot: &boot{unifiedAuth: u},

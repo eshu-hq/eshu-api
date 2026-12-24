@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -30,9 +30,9 @@ func scopeRetirementsGuardRig(t *testing.T) (http.Handler, *api.Server, *atomic.
 	getenv := scopeRetirementsEnv("true", nil)
 	version := func(context.Context, *sql.DB) (int, error) { return 180007, nil }
 	h, err := scopeRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest,
-		func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+		func(mux *http.ServeMux, deps adminmut.Deps) error {
 			deps.DB = db
-			return coreserve.MountAdminScopeRetirements(mux, deps)
+			return adminmut.MountScopeRetirements(mux, deps)
 		}, version)
 	if err != nil {
 		t.Fatalf("boot error = %v", err)
@@ -79,7 +79,7 @@ func TestScopeRetirementsLaneMountKeepsCoreGuard(t *testing.T) {
 		t.Fatalf("validation contacted the store %d times, want 0: the 400 must precede the store", connects2.Load())
 	}
 	bare := http.NewServeMux()
-	if err := coreserve.MountAdminScopeRetirements(bare, coreserve.AdminMutationDeps{}); err != nil {
+	if err := adminmut.MountScopeRetirements(bare, adminmut.Deps{}); err != nil {
 		t.Fatalf("bare mount = %v, want core's POST+GET mount", err)
 	}
 	putRec := httptest.NewRecorder()
@@ -98,10 +98,10 @@ func TestScopeRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := scopeRetirementsEnv("true", nil)
-	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
-		return coreserve.AdminMutationOperation{}, false
+	miss := func(adminmut.OperationID) (adminmut.Operation, bool) {
+		return adminmut.Operation{}, false
 	}
-	_, err := scopeRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminScopeRetirements, scopeRetirementsServerVersion)
+	_, err := scopeRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, adminmut.MountScopeRetirements, scopeRetirementsServerVersion)
 	if err == nil || !strings.Contains(err.Error(), "scope-retirements manifest") {
 		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
@@ -115,10 +115,10 @@ func TestScopeRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 func TestScopeRetirementsLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
-	if string(api.AdminMutationScopeRetirements) != string(coreserve.AdminMutationScopeRetirements) {
-		t.Fatalf("api op %q != coreserve op %q", api.AdminMutationScopeRetirements, coreserve.AdminMutationScopeRetirements)
+	if string(api.AdminMutationScopeRetirements) != string(adminmut.ScopeRetirements) {
+		t.Fatalf("api op %q != coreserve op %q", api.AdminMutationScopeRetirements, adminmut.ScopeRetirements)
 	}
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationScopeRetirements)
+	manifest, ok := adminMutationManifest(adminmut.ScopeRetirements)
 	if !ok {
 		t.Fatal("coreserve lists no scope_retirements operation")
 	}
@@ -129,7 +129,7 @@ func TestScopeRetirementsLaneOperationNamesAgree(t *testing.T) {
 		t.Fatalf("scope retirements manifest has %d grants, want 17", len(manifest.Grants))
 	}
 	for _, g := range manifest.Grants {
-		if g.Privilege == coreserve.AdminMutationPrivilegeDelete {
+		if g.Privilege == adminmut.PrivilegeDelete {
 			t.Fatalf("manifest carries a DELETE grant on %q, want zero DELETE grants: Postgres purge runs in the reducer runner", g.Table)
 		}
 		for _, forbidden := range []string{"admin_replay_requests", "governance_audit_events"} {

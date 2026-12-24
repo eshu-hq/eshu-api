@@ -3,10 +3,10 @@
 
 package pgpools
 
-import coreserve "github.com/eshu-hq/eshu/go/coreserve"
+import "github.com/eshu-hq/eshu-api/internal/adminmut"
 
 // authWriteGrantsBase is the unified auth census without audit INSERT.
-var authWriteGrantsBase = []coreserve.AdminMutationGrant{
+var authWriteGrantsBase = []adminmut.Grant{
 	schemaGrant("public"),
 	tableGrant("public", "browser_sessions", privInsert, "absolute_expires_at,all_scopes,allowed_permission_data_classes,allowed_permission_features,allowed_repository_ids,allowed_scope_ids,created_at,csrf_token_hash,external_auth_stale_after,external_auth_validated_at,external_group_hashes,external_provider_config_id,external_subject_id_hash,idle_expires_at,issued_at,last_seen_at,permission_catalog_enforced,policy_revision_hash,revoked_at,role_ids,session_hash,subject_class,subject_id_hash,tenant_id,updated_at,workspace_id"),
 	tableGrant("public", "browser_sessions", privSelect, "absolute_expires_at,all_scopes,allowed_permission_data_classes,allowed_permission_features,allowed_repository_ids,allowed_scope_ids,csrf_token_hash,external_auth_stale_after,external_auth_validated_at,external_group_hashes,external_provider_config_id,external_subject_id_hash,idle_expires_at,issued_at,last_seen_at,permission_catalog_enforced,policy_revision_hash,revoked_at,role_ids,session_hash,subject_class,subject_id_hash,tenant_id,updated_at,workspace_id"),

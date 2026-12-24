@@ -21,6 +21,8 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/auth"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
 )
 
 type bootCountingScopedResolver struct {
@@ -28,17 +30,17 @@ type bootCountingScopedResolver struct {
 	token string
 }
 
-func (r *bootCountingScopedResolver) ResolveScopedToken(_ context.Context, cred string) (coreserve.AuthContext, bool, error) {
+func (r *bootCountingScopedResolver) ResolveScopedToken(_ context.Context, cred string) (queryauth.AuthContext, bool, error) {
 	r.calls.Add(1)
 	if cred == r.token {
-		return coreserve.AuthContext{
-			Mode:        coreserve.AuthModeScoped,
+		return queryauth.AuthContext{
+			Mode:        queryauth.AuthModeScoped,
 			TenantID:    "t-boot-once",
 			WorkspaceID: "w-boot-once",
 			AllScopes:   true,
 		}, true, nil
 	}
-	return coreserve.AuthContext{}, false, nil
+	return queryauth.AuthContext{}, false, nil
 }
 
 type bootCountingSessionResolver struct {
@@ -47,17 +49,17 @@ type bootCountingSessionResolver struct {
 	csrfHash    string
 }
 
-func (r *bootCountingSessionResolver) ResolveBrowserSession(_ context.Context, sessionHash, csrfHash string, requireCSRF bool, _ time.Time) (coreserve.AuthContext, bool, error) {
+func (r *bootCountingSessionResolver) ResolveBrowserSession(_ context.Context, sessionHash, csrfHash string, requireCSRF bool, _ time.Time) (queryauth.AuthContext, bool, error) {
 	r.calls.Add(1)
 	if sessionHash == r.sessionHash && (!requireCSRF || csrfHash == r.csrfHash) {
-		return coreserve.AuthContext{
-			Mode:        coreserve.AuthModeBrowserSession,
+		return queryauth.AuthContext{
+			Mode:        queryauth.AuthModeBrowserSession,
 			TenantID:    "t-boot-once",
 			WorkspaceID: "w-boot-once",
 			AllScopes:   true,
 		}, true, nil
 	}
-	return coreserve.AuthContext{}, false, nil
+	return queryauth.AuthContext{}, false, nil
 }
 
 // TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies proves the boot wirers for
@@ -79,7 +81,7 @@ func TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies(t *testing.T) {
 	}
 	unified := &unifiedAuthBoot{
 		apiKey: sharedKey,
-		scoped: coreserve.ScopedTokenAuth{
+		scoped: auth.ScopedTokenChain{
 			Resolver:              scopedRes,
 			EnforcementConfigured: true,
 		},
@@ -89,7 +91,7 @@ func TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies(t *testing.T) {
 	srv := api.NewServer(sharedKey).
 		WithTelemetry(nil).
 		WithUnifiedAuth(true).
-		WithUnifiedAuthDeps(unified.coreServeDeps())
+		WithLocalUnifiedAuthDeps(unified.localAuthDeps())
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	getenv := func(k string) string {

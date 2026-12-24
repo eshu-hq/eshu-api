@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -227,7 +227,7 @@ func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 	})
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	reader := db.createLoginRole(t, "sea", slices.Concat(manifest, probeRows))
 	seedSecurityAlertsLive(t, db)
 
@@ -270,7 +270,7 @@ func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 			{"security_alert_unread_repositories", "repository"},
 			{"fact_work_items", "domain"},
 		} {
-			short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
+			short := withoutColumn(manifest, drop.table, adminmut.PrivilegeSelect, drop.column)
 			weak := db.createLoginRole(t, "sew", slices.Concat(short, probeRows))
 			b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
 			if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {

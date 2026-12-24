@@ -8,7 +8,9 @@ import (
 	"errors"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
+
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // authG4AuditAppendTimeout bounds one G4 wiring audit append. It is core's
@@ -40,17 +42,17 @@ const authG4AuditAppendTimeout = 500 * time.Millisecond
 // (core: internal/query/serve_adapters_core.go coreRecoveryAuditAppender),
 // so the decorator must implement both methods.
 type authG4AuditStore struct {
-	store   coreserve.GovernanceAuditSummaryReader
+	store   authhttp.GovernanceAuditSummaryReader
 	counted *countingAuditAppender
 }
 
 // newAuthG4AuditStore wraps the audit-pool store. shared is the chain's
 // counted appender, whose counter the decorator reuses.
-func newAuthG4AuditStore(store coreserve.GovernanceAuditSummaryReader, shared *countingAuditAppender) (*authG4AuditStore, error) {
+func newAuthG4AuditStore(store authhttp.GovernanceAuditSummaryReader, shared *countingAuditAppender) (*authG4AuditStore, error) {
 	if store == nil {
 		return nil, errors.New("auth-G4 governance audit store is nil")
 	}
-	appender := coreserve.NewGovernanceAuditAppender(store)
+	appender := authhttp.CoreGovernanceAuditAppender(store)
 	if appender == nil {
 		return nil, errors.New("auth-G4 governance audit store has no append surface")
 	}
@@ -65,14 +67,14 @@ func newAuthG4AuditStore(store coreserve.GovernanceAuditSummaryReader, shared *c
 	}, nil
 }
 
-// Summary implements coreserve.GovernanceAuditSummaryReader.
-func (s *authG4AuditStore) Summary(ctx context.Context) (coreserve.GovernanceAuditSummary, error) {
+// Summary implements authhttp.GovernanceAuditSummaryReader.
+func (s *authG4AuditStore) Summary(ctx context.Context) (governanceaudit.Summary, error) {
 	return s.store.Summary(ctx) //nolint:wrapcheck // decorator: callers get the store's error unchanged.
 }
 
-// Append implements coreserve.GovernanceAuditAppender on a context the
+// Append implements authhttp.GovernanceAuditAppender on a context the
 // request's end cannot cancel, bounded by authG4AuditAppendTimeout.
-func (s *authG4AuditStore) Append(ctx context.Context, events []coreserve.GovernanceAuditEvent) error {
+func (s *authG4AuditStore) Append(ctx context.Context, events []governanceaudit.Event) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), authG4AuditAppendTimeout)
 	defer cancel()
 	return s.counted.Append(ctx, events)

@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -39,15 +39,15 @@ func TestAdminMutationBackfillLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the backfill lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationBackfill)
+	manifest, ok := adminMutationManifest(adminmut.Backfill)
 	if !ok {
 		t.Fatal("coreserve lists no backfill manifest")
 	}
-	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
+	if _, ok := adminMutationManifest(adminmut.Replay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("backfill manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "backfill_w", pgpools.AdminWriteGrants(false))
 	replayWriter := db.createLoginRole(t, "backfill_rw", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "backfill_a", pgpools.AuditWriteGrants())
