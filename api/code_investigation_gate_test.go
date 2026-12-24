@@ -349,7 +349,7 @@ func TestCodeInvestigationTerminated_DeadCore503SingleAttempt(t *testing.T) {
 func TestCodeInvestigationTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"code_investigation_terminate.go", "code_investigation_wave.go"} {
+	for _, file := range []string{"code_investigation_terminate.go", "routes_code_analysis.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

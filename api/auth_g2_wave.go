@@ -51,13 +51,6 @@ var authG2RouteSet = func() map[string]bool {
 	return set
 }()
 
-// registerAuthG2Wave registers nothing: the three G2 patterns are d8
-// gated routes, so the d8 loop already registers them and their twins,
-// and a second registration would panic. The wave rides the d8 loop
-// through authG2Seam instead. Not the satellite G2 reads lane
-// (api/g2_wave.go).
-func (s *Server) registerAuthG2Wave(*http.ServeMux) {}
-
 // authG2RouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens; the wave owns
 // testdata/route_table_auth_g2.golden.

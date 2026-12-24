@@ -23,7 +23,7 @@ import (
 func TestW8bNarrowTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"w8bnarrow_terminate.go", "w8bnarrow_wave.go"} {
+	for _, file := range []string{"w8bnarrow_terminate.go", "routes_services.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

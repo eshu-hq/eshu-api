@@ -5,30 +5,14 @@ package api
 
 import "net/http"
 
-// Fleet observability and PagerDuty read routes mirrored at go/coreserve
-// v0.9.18 (Refs eshu-hq/eshu#12237, #12238): seven GETs mounted behind
-// existing compute flags with zero new environment flags and zero new
-// PostgreSQL pools:
-//
-//   - GET /api/v0/observability/dashboards,
-//     GET /api/v0/observability/rules, and
-//     GET /api/v0/observability/signals (family "observability") mount
-//     on WaveLaneObservability over the shared correlations library mux
-//     (observability_assets_current plus optional graphread QueryRunner
-//     for repo/workload/service bindings).
-//   - GET /api/v0/incidents,
-//     GET /api/v0/incidents/services,
-//     GET /api/v0/incidents/escalation-policies, and
-//     GET /api/v0/incidents/oncall (family "incidents") mount on
-//     WaveLaneIncident over the incident library mux (incidents_current
-//     and pagerduty_entities_current plus optional graphread QueryRunner
-//     for cross-domain enrichment).
-//
-// Keeping these entries in their own table leaves the frozen W8b-narrow
-// and v0911..v0914 tables untouched while participating in
-// route_table.golden and spec_scope bijection proofs.
+// Live Kubernetes, fleet observability, and incident/PagerDuty route
+// registration (formerly coreserve v0.9.14 Kubernetes and v0.9.18 routes).
 
 const (
+	kubernetesResourcesPath        = "/api/v0/kubernetes/resources"
+	kubernetesResourcesSummaryPath = "/api/v0/kubernetes/resources/summary"
+	kubernetesTopologyPath         = "/api/v0/kubernetes/topology/{object_id}"
+
 	observabilityDashboardsPath = "/api/v0/observability/dashboards"
 	observabilityRulesPath      = "/api/v0/observability/rules"
 	observabilitySignalsPath    = "/api/v0/observability/signals"
@@ -37,6 +21,12 @@ const (
 	incidentsEscalationPath     = "/api/v0/incidents/escalation-policies"
 	incidentsOnCallPath         = "/api/v0/incidents/oncall"
 )
+
+var v0914KubernetesReadRoutes = []v0914ReadRoute{
+	{Method: http.MethodGet, Path: kubernetesResourcesPath, Family: "kubernetes"},
+	{Method: http.MethodGet, Path: kubernetesResourcesSummaryPath, Family: "kubernetes"},
+	{Method: http.MethodGet, Path: kubernetesTopologyPath, Family: "kubernetes"},
+}
 
 var v0918ObservabilityReadRoutes = []v0914ReadRoute{
 	{Method: http.MethodGet, Path: observabilityDashboardsPath, Family: "observability"},
@@ -51,11 +41,21 @@ var v0918IncidentReadRoutes = []v0914ReadRoute{
 	{Method: http.MethodGet, Path: incidentsOnCallPath, Family: "incidents"},
 }
 
-// registerV0918ReadRoutes mounts the v0.9.18 fleet observability and
-// incident/PagerDuty read routes (each with its trailing-slash twin)
-// ahead of the /api/ catch-all fallback, behind the W8b-narrow gate
-// used by the observability and incident lanes.
-func (s *Server) registerV0918ReadRoutes(mux *http.ServeMux) {
+// registerInfraRoutes mounts live Kubernetes, fleet observability, and
+// incident/PagerDuty routes ahead of the /api/ catch-all fallback.
+func (s *Server) registerInfraRoutes(mux *http.ServeMux) {
+	k8sTerminal := s.waveComputeSwitch(
+		mustWaveComputeLaneIndex(WaveLaneKubernetes),
+		authorizeW8bNarrowSharedKey,
+		w8bNarrowFamilyDenyMessage,
+	)
+	k8sGated := s.instrumented(viaNative, s.w8bNarrowReadGate(k8sTerminal))
+	for _, entry := range v0914KubernetesReadRoutes {
+		pattern := entry.Method + " " + entry.Path
+		mux.Handle(pattern, k8sGated)
+		mux.Handle(pattern+"/", k8sGated)
+	}
+
 	obsTerminal := s.waveComputeSwitch(
 		mustWaveComputeLaneIndex(WaveLaneObservability),
 		authorizeW8bNarrowSharedKey,

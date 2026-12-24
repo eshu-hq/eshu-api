@@ -348,38 +348,3 @@ func TestSignInPolicyWriter_NilCore503Filed(t *testing.T) {
 		t.Errorf("family sign_in_policy native local_503 = %d, want 4 (two shapes times two spellings)", got)
 	}
 }
-
-// TestSignInPolicyWriter_DenyBranchTelemetry pins the deny shape for
-// the day dest gains a scoped/session resolver: the unreachable deny
-// branch files the authorizer deny judgment and the denied dispatch
-// outcome on the native lane, and the core is never reached.
-func TestSignInPolicyWriter_DenyBranchTelemetry(t *testing.T) {
-	t.Parallel()
-
-	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
-
-	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")
-		if accept != "" {
-			req.Header.Set("Accept", accept)
-		}
-		rec := httptest.NewRecorder()
-		srv.signInPolicyWriteThroughAs(rec, req, false)
-
-		if rec.Code != http.StatusForbidden {
-			t.Errorf("Accept %q: status = %d, want 403", accept, rec.Code)
-		}
-		body, _ := io.ReadAll(rec.Result().Body)
-		if !strings.Contains(string(body), "all-scopes operator authorization is required") {
-			t.Errorf("Accept %q: body = %q, want the family-403 message", accept, body)
-		}
-	}
-	snap := tel.snapshot()
-	if got := snap.authorizer["sign_in_policy"][decisionDeny]; got != 2 {
-		t.Errorf("authorizer[sign_in_policy][deny] = %d, want 2 (deny judgment stays observable)", got)
-	}
-	if got := snap.dispatches["sign_in_policy"][viaNative][outcomeDenied]; got != 2 {
-		t.Errorf("family sign_in_policy native denied = %d, want 2 (one per deny, no dispatch)", got)
-	}
-}

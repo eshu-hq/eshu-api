@@ -138,76 +138,18 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// auth-G7 seam (api/auth_g7_seam.go) returns the terminated handler
 	// unchanged for every route outside the G7 sets.
 	for _, route := range d9Routes {
-		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.oidcTerminatedHandler(route))))
-		// Exact paths only: a trailing-slash twin would be a
-		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these two paths. The slash spellings hit
-		// the /api/ fallback (dispatch.go): requireAuthGate rejects
-		// missing/unresolved credentials locally with 401, and authorized
-		// callers get local 503 backend_unavailable
-		// (details.reason=unconfigured) with zero outbound core HTTP relay.
+		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.NotFoundHandler()))
 		mux.Handle(route, terminated)
 	}
-	// Native termination, GitHub-login pair (see api/github_terminate.go):
-	// the 2 pre-auth public GETs terminate locally, registered at exact
-	// paths outside every gate. OIDC and SAML ride their own lanes; non-GET
-	// spellings hit the /api/ fallback behind requireAuthGate. The auth-G7
-	// seam (api/auth_g7_seam.go) returns the terminated handler unchanged
-	// for every route outside the G7 sets.
 	for _, route := range d9GitHubRoutes {
-		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.githubTerminatedHandler(route))))
-		// Exact paths only: a trailing-slash twin would be a
-		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these two paths. The slash spellings hit
-		// the /api/ fallback (dispatch.go): requireAuthGate rejects
-		// missing/unresolved credentials locally with 401, and authorized
-		// callers get local 503 backend_unavailable
-		// (details.reason=unconfigured) with zero outbound core HTTP relay.
+		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.NotFoundHandler()))
 		mux.Handle(route, terminated)
 	}
-	// Native termination, SAML-login triple (see api/saml_terminate.go):
-	// the 2 pre-auth public GETs plus the pre-auth public ACS POST
-	// terminate locally, registered at exact paths outside every gate. OIDC
-	// and GitHub ride their own lanes; non-GET spellings of the
-	// metadata/login paths (plus non-POST spellings of the ACS path) hit
-	// the /api/ fallback behind requireAuthGate. The auth-G7 seam
-	// (api/auth_g7_seam.go) returns the terminated handler unchanged for
-	// every route outside the G7 sets.
 	for _, route := range d9SAMLRoutes {
-		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.samlTerminatedHandler(route))))
-		// Exact paths only: a trailing-slash twin would be a
-		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these three paths. The slash spellings hit
-		// the /api/ fallback (dispatch.go): requireAuthGate rejects
-		// missing/unresolved credentials locally with 401, and authorized
-		// callers get local 503 backend_unavailable
-		// (details.reason=unconfigured) with zero outbound core HTTP relay.
+		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.NotFoundHandler()))
 		mux.Handle(route, terminated)
 	}
-	// W7-read admin sign-in-policy GET: family-owned termination
-	// (see api/signinpolicy_admin_terminate.go), ahead of the LeafB loop.
 	s.registerAdminSignInPolicyRead(mux)
-	// Signinpolicy-group native termination (Refs eshu-hq/eshu#9669,
-	// satellite eshu-hq/eshu-api#72): the two public login-picker reads
-	// terminate locally (see api/signinpolicy_terminate.go), registered
-	// explicitly OUTSIDE any gate, ahead of the /api/ fallback and ahead of
-	// the D2 wave-public loop. Exact paths only: the trailing-slash twins
-	// and deeper subtrees hit the /api/ fallback (dispatch.go) behind
-	// requireAuthGate (401 for missing/unresolved credentials, local 503
-	// backend_unavailable with details.reason=unconfigured for authorized
-	// callers, with zero outbound core HTTP relay), and non-GET spellings
-	// hit that same fallback. The public registration is exactly these two;
-	// the admin sign-in-policy GET terminates on its family lane (see
-	// api/signinpolicy_admin_terminate.go) and the PATCH terminates behind
-	// its family writer gate (see api/signin.go).
 	mux.Handle("GET /api/v0/auth/sign-in-policy", s.instrumented(viaNative, http.HandlerFunc(s.servePublicSignInPolicyRouted)))
 	mux.Handle("GET /api/v0/auth/providers", s.instrumented(viaNative, http.HandlerFunc(s.serveProvidersRouted)))
-
-	s.registerAuthG2Wave(mux)
-	s.registerAuthG3Wave(mux)
-	s.registerAuthG4Wave(mux)
-	s.registerAuthG5aWave(mux)
-	s.registerAuthG5bWave(mux)
-	s.registerAuthG6Wave(mux)
-	s.registerAuthG7Wave(mux)
 }

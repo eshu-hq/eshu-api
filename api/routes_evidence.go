@@ -8,36 +8,27 @@ import (
 	"strings"
 )
 
-// Goal 5 Wave 3 search and read-model routes mirrored at go/coreserve
-// v0.9.22 (parent dabf57564bb7, Refs eshu-hq/eshu#12262, #12263, #12264):
-// four bounded GETs mounted on the existing secrets/IAM, documentation,
-// and work-items compute lanes with zero new PostgreSQL pools:
-//
-//   - GET /api/v0/vault/inventory (family "secrets_iam"): keyset pages
-//     over vault_inventory_current (closed non-secret structural rows;
-//     zero secret values, tokens, leases, credentials, raw IAM ARNs, or
-//     raw ServiceAccount names), served by coreserve's secrets handler on
-//     s.findingsLibrary behind w8aReadGate (PG-only, no graph leg).
-//   - GET /api/v0/documentation/search (family "documentation"): bounded
-//     search over active documentation facts reusing repository access
-//     grants, served by coreserve's documentation handler on
-//     s.findingsLibrary behind d4ReadGate (PG-only, no graph leg).
-//   - GET /api/v0/work-items and GET /api/v0/work-items/{work_item_key}
-//     (family "work_items"): keyset list and single-item detail over
-//     work_items_current with scoped repository grant binding, served by
-//     coreserve's workitem handler on s.workItemEvidenceHandler behind
-//     w8bNarrowReadGate (PG-only, no graph leg).
-//
-// Keeping these entries in their own tables leaves the frozen D4, W8a,
-// and W8b-narrow wave tables untouched while participating in
-// route_table.golden, d5_wiring_test, and spec_scope bijection proofs.
+// Ownership resolution, ecosystem dependency-graph, Vault inventory,
+// documentation search, and work-item read-model route registration
+// (formerly coreserve v0.9.19, v0.9.20 ecosystem-dependency-graph, and
+// v0.9.22 Goal 5 route files).
 
 const (
-	vaultInventoryPath      = "/api/v0/vault/inventory"
-	documentationSearchPath = "/api/v0/documentation/search"
-	workItemsListPath       = "/api/v0/work-items"
-	workItemDetailPath      = "/api/v0/work-items/{work_item_key}"
+	ownershipResolvePath         = "/api/v0/ownership/resolve"
+	ecosystemDependencyGraphPath = "/api/v0/ecosystem/dependency-graph"
+	vaultInventoryPath           = "/api/v0/vault/inventory"
+	documentationSearchPath      = "/api/v0/documentation/search"
+	workItemsListPath            = "/api/v0/work-items"
+	workItemDetailPath           = "/api/v0/work-items/{work_item_key}"
 )
+
+var v0919ReadRoutes = []v0914ReadRoute{
+	{Method: http.MethodPost, Path: ownershipResolvePath, Family: "codeowners"},
+}
+
+var v0920EcosystemDependencyGraphRoutes = []v0914ReadRoute{
+	{Method: http.MethodGet, Path: ecosystemDependencyGraphPath, Family: "infra"},
+}
 
 var v0922Goal5VaultRoutes = []v0914ReadRoute{
 	{Method: http.MethodGet, Path: vaultInventoryPath, Family: "secrets_iam"},
@@ -52,8 +43,6 @@ var v0922Goal5WorkItemRoutes = []v0914ReadRoute{
 	{Method: http.MethodGet, Path: workItemDetailPath, Family: "work_items"},
 }
 
-// v0922Goal5ReadSpecKeys claims the four Goal 5 GET paths for the D5
-// reverse-wiring proof (api/d5_wiring_test.go).
 var v0922Goal5ReadSpecKeys = []string{
 	vaultInventoryPath,
 	documentationSearchPath,
@@ -61,22 +50,38 @@ var v0922Goal5ReadSpecKeys = []string{
 	workItemDetailPath,
 }
 
-// registerV0922Goal5Routes mounts the Goal 5 Vault inventory,
-// documentation search, and Jira work-items read-model routes ahead of
-// the /api/ catch-all fallback.
-func (s *Server) registerV0922Goal5Routes(mux *http.ServeMux) {
+// registerEvidenceRoutes mounts ownership resolution, ecosystem
+// dependency-graph, Vault inventory, documentation search, and work-items
+// read-model routes ahead of the /api/ catch-all fallback.
+func (s *Server) registerEvidenceRoutes(mux *http.ServeMux) {
+	ownGated := s.instrumented(viaNative, s.w8bNarrowReadGate(http.HandlerFunc(s.serveOwnershipResolveRouted)))
+	for _, entry := range v0919ReadRoutes {
+		pattern := entry.Method + " " + entry.Path
+		mux.Handle(pattern, ownGated)
+		mux.Handle(pattern+"/", ownGated)
+	}
+
+	ecoGated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveEcosystemRouted)))
+	for _, entry := range v0920EcosystemDependencyGraphRoutes {
+		pattern := entry.Method + " " + entry.Path
+		mux.Handle(pattern, ecoGated)
+		mux.Handle(pattern+"/", ecoGated)
+	}
+
 	vaultGated := s.instrumented(viaNative, s.w8aReadGate(http.HandlerFunc(s.serveVaultInventoryLocal)))
 	for _, entry := range v0922Goal5VaultRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, vaultGated)
 		mux.Handle(pattern+"/", vaultGated)
 	}
+
 	docGated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveDocumentationSearchLocal)))
 	for _, entry := range v0922Goal5DocumentationRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, docGated)
 		mux.Handle(pattern+"/", docGated)
 	}
+
 	workItemsListGated := s.instrumented(viaNative, s.w8bNarrowReadGate(http.HandlerFunc(s.serveWorkItemsListRouted)))
 	mux.Handle(http.MethodGet+" "+workItemsListPath, workItemsListGated)
 	// Exact trailing-slash match avoids a Go 1.22+ ServeMux subtree
@@ -87,6 +92,14 @@ func (s *Server) registerV0922Goal5Routes(mux *http.ServeMux) {
 	workItemDetailGated := s.instrumented(viaNative, s.w8bNarrowReadGate(http.HandlerFunc(s.serveWorkItemDetailRouted)))
 	mux.Handle(http.MethodGet+" "+workItemDetailPath, workItemDetailGated)
 	mux.Handle(http.MethodGet+" "+workItemDetailPath+"/", workItemDetailGated)
+}
+
+func (s *Server) serveOwnershipResolveRouted(w http.ResponseWriter, r *http.Request) {
+	s.serveOwnershipResolveLocal(w, r)
+}
+
+func (s *Server) serveOwnershipResolveLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveCodeownersOwnershipLocalAs(w, r, true)
 }
 
 func (s *Server) serveVaultInventoryLocal(w http.ResponseWriter, r *http.Request) {

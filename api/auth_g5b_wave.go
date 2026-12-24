@@ -3,8 +3,6 @@
 
 package api
 
-import "net/http"
-
 // Auth-G5b L1 (eshu-hq/eshu-api#582, G5 ruling sections 1 and 10): the
 // eleven operator and first-run routes route through the G5 seam (api/auth_g5_seam.go) at the
 // three loops they register in (api/router_auth.go):
@@ -38,13 +36,6 @@ import "net/http"
 // Only these eleven patterns reach the G5b library
 // (TestAuthG5bFlagOnMountsNoOtherRoute), and no pattern is in two waves
 // (TestAuthG5NoRouteInTwoWaves).
-
-// registerAuthG5bWave registers nothing: the eleven G5b patterns are
-// entries of the setup, authenticated setup, d8 gated, and d8 public
-// tables, whose loops already register them (and their twins), and a
-// second registration would panic. The wave rides those loops through
-// authG5Seam instead.
-func (s *Server) registerAuthG5bWave(*http.ServeMux) {}
 
 // authG5bRouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens; the wave owns

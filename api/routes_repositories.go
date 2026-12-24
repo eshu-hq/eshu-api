@@ -3,62 +3,22 @@
 
 package api
 
-// D4 Native-next reads termination (Refs eshu-hq/eshu#9669, part of
-// #6707). This file owns the frozen wave table: the 46 routes across
-// the 8 Native-next families the satellite terminates after the D3
-// admin/identity/recovery reads lane (the repositories story GET
-// terminated in the W5 story lane — see the d4Wave comment below). It mirrors
-// the CUTOVER_OWNERSHIP rows for CICD, Documentation, Infra,
-// PackageRegistry, Repositories, Evidence, InvestigationWorkflows,
-// and Playbooks (Compare terminated in its gap-04 lane); a wave change
-// moves the
-// ownership map, the spec fragments, and this mirror together. The
-// behavior lives in d4_terminate.go; the proofs in
-// d4_conformance_test.go and the per-family suites.
-//
-// Production binding (post-P8, ADR-0002 Phase P8 `#818`): dest owns
-// each route (caller gate, family authorizer, response mapping) and
-// answers locally — no versioned core read port, no forwarded
-// credential, no negotiation headers, and no core-side backstop
-// re-judging any call. The shared-key (AllScopes) class terminates on
-// the local terminal; credential classes dest cannot resolve fail
-// closed at the wave gate (the gate 401, zero core contact); and
-// credential-less callers keep the standing dest 401. That binding is
-// the terminated leg. The flag-on local terminals
-// (the repositories rows, api/repositories_compute.go, and the six
-// documentation GETs, api/findings_documentation.go) run core's library
-// handlers inside eshu-api over dest store handles instead.
-// Termination claims stay provisional until the arbiter re-reviews the
-// D0 evidence (blocker B1); the contract record is
-// contracts/d4-native-next.md.
-//
-// Transport pin: CoreReadContractsVersion v0 (contracts/upstream/
-// api_boundary.go at the provenance pin) covers every D4 family — all
-// 45 rows are `read`-channel rows on reader ports only (the story GET
-// terminated in the W5 story lane under its own versioned pin)
-// (db.ReadStore, graph GraphQuery, ContentStore) per the ownership map,
-// so no per-family admission alias is minted or needed here. The
-// minting rule forbids inventing one.
+import "net/http"
 
-// D4 satellite serve kind. Every D4 route is wave-gated: unified-auth
-// or shared-key callers serve locally; unauthenticated or invalid callers
-// receive 401.
-const d4ServeGated = "gated"
+// Repository, catalog, CI/CD, documentation, package-registry, evidence,
+// story, impact-packet, compare, and working-context route registration
+// (formerly D4, W5 story/packet, gap-04 compare, and v0.9.20 working-context).
 
-// d4SlashSkip holds the wave paths whose trailing-slash spelling must
-// NOT double-register on the native route. Go 1.22+ ServeMux panics
-// when a literal trailing-slash subtree (e.g.
-// "GET /api/v0/documentation/findings/count/") overlaps a wildcard
-// sibling (e.g.
-// "GET /api/v0/documentation/findings/{finding_id}/evidence-packet")
-// without subsuming it — unlike the list-slash + wildcard-child pairs
-// the earlier lanes register, which nest cleanly. The four entries
-// below are exactly that shape: the skip avoids the duplicate
-// registration panic, and the slash spellings still terminate natively
-// under the parent list-subtree registration (findings/, repositories/)
-// — still the never-split rule, still core bytes. TestD4SlashSkipPinned
-// pins the set; TestD4ConflictLiterals_TrailingSlashStaysNative pins
-// the parent-subtree serving.
+const (
+	d4ServeGated      = "gated"
+	storyServeGated   = "gated"
+	packetServeGated  = "gated"
+	compareServeGated = "gated"
+)
+
+// d4SlashSkip holds literal paths whose trailing-slash subtree would conflict
+// with a wildcard sibling in Go 1.22+ ServeMux. Their slash spellings still
+// resolve natively under the parent list-subtree registration.
 var d4SlashSkip = map[string]bool{
 	"GET /api/v0/documentation/findings/count":     true,
 	"GET /api/v0/documentation/findings/inventory": true,
@@ -66,10 +26,6 @@ var d4SlashSkip = map[string]bool{
 	"GET /api/v0/repositories/language-inventory":  true,
 }
 
-// d4Route is one frozen D4 wave entry: the exact cross-repo surface
-// this lane terminates. Method+Path+Family mirror the CUTOVER rows;
-// Serve tells the router how this lane serves it; Fragment names the
-// Decision 5(c) fragment that carries the route's spec entry.
 type d4Route struct {
 	Method   string
 	Path     string
@@ -78,18 +34,6 @@ type d4Route struct {
 	Fragment string
 }
 
-// d4Wave is the frozen D4 termination target: 46 routes across the 8
-// Native-next families (CICD, Documentation, Infra, PackageRegistry,
-// Repositories, Evidence, InvestigationWorkflows, Playbooks), the 46th
-// being the by-language count read core split out at the coreserve
-// v0.9.22 sync. The
-// repositories story GET terminated natively in the W5 story lane
-// under its own versioned pin (minting a whole-Repositories pin to
-// cover it here would retroactively widen D4, which stays forbidden),
-// so it is not a wave route: the story parity corpus carries it as a
-// terminated leg instead.
-// TestD4WaveFrozen pins it entry by entry; a wave change moves the
-// ownership map, the fragments, and this mirror together.
 var d4Wave = []d4Route{
 	{Method: "GET", Path: "/api/v0/catalog", Family: "repositories", Serve: d4ServeGated, Fragment: "paths/repository/routes.go"},
 	{Method: "GET", Path: "/api/v0/ci-cd/run-correlations", Family: "cicd", Serve: d4ServeGated, Fragment: "paths/cicd/routes.go"},
@@ -137,4 +81,100 @@ var d4Wave = []d4Route{
 	{Method: "POST", Path: "/api/v0/query-playbooks/resolve", Family: "playbooks", Serve: d4ServeGated, Fragment: "paths/catalog/playbooks.go"},
 	{Method: "POST", Path: "/api/v0/relationships/catalog", Family: "infra", Serve: d4ServeGated, Fragment: "paths/infrastructure/relationships.go"},
 	{Method: "POST", Path: "/api/v0/relationships/edges", Family: "infra", Serve: d4ServeGated, Fragment: "paths/infrastructure/relationships.go"},
+}
+
+type storyRoute struct {
+	Method   string
+	Path     string
+	Family   string
+	Serve    string
+	Fragment string
+}
+
+var storyWave = []storyRoute{
+	{Method: "GET", Path: "/api/v0/repositories/{repo_id}/story", Family: "repositories", Serve: storyServeGated, Fragment: "go/internal/query/openapi/paths/repository/routes.go"},
+}
+
+type packetRoute struct {
+	Method   string
+	Path     string
+	Family   string
+	Serve    string
+	Fragment string
+}
+
+var packetWave = []packetRoute{
+	{Method: "GET", Path: "/api/v0/investigations/supply-chain/impact/packet", Family: "supply_chain", Serve: packetServeGated, Fragment: "go/internal/query/openapi/paths/evidence/investigations.go"},
+}
+
+type compareRoute struct {
+	Method   string
+	Path     string
+	Family   string
+	Serve    string
+	Fragment string
+}
+
+var compareWave = []compareRoute{
+	{Method: "POST", Path: "/api/v0/compare/environments", Family: "compare", Serve: compareServeGated, Fragment: "go/internal/query/openapi/paths/status/compare.go"},
+}
+
+const repositoriesWorkingContextPath = "/api/v0/repositories/{repo_id}/working-context"
+
+var v0920WorkingContextRoutes = []v0914ReadRoute{
+	{Method: http.MethodGet, Path: repositoriesWorkingContextPath, Family: "repositories"},
+}
+
+// registerRepositoryRoutes mounts the core repository, catalog, documentation,
+// package-registry, evidence, story, impact-packet, compare, and
+// working-context routes.
+func (s *Server) registerRepositoryRoutes(mux *http.ServeMux) {
+	for _, entry := range d4Wave {
+		pattern := entry.Method + " " + entry.Path
+		gated := s.instrumented(viaNative, s.d4ReadGate(s.d4FamilyTerminal(entry)))
+		mux.Handle(pattern, gated)
+		if !d4SlashSkip[pattern] {
+			mux.Handle(pattern+"/", gated)
+		}
+	}
+	for _, entry := range storyWave {
+		pattern := entry.Method + " " + entry.Path
+		gated := s.instrumented(viaNative, s.storyReadGate(http.HandlerFunc(s.serveRepositoriesStoryLocal)))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
+	for _, entry := range packetWave {
+		pattern := entry.Method + " " + entry.Path
+		terminal := s.waveComputeTerminal(entry.Method, entry.Path, http.NotFound,
+			authorizePacketSharedKey, packetFamilyDenyMessage)
+		gated := s.instrumented(viaNative, s.packetReadGate(http.HandlerFunc(terminal)))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
+	for _, entry := range compareWave {
+		pattern := entry.Method + " " + entry.Path
+		gated := s.instrumented(viaNative, s.compareReadGate(s.compareWaveTerminal(entry)))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
+	wcGated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveRepositoriesWorkingContextLocal)))
+	for _, entry := range v0920WorkingContextRoutes {
+		pattern := entry.Method + " " + entry.Path
+		mux.Handle(pattern, wcGated)
+		mux.Handle(pattern+"/", wcGated)
+	}
+}
+
+func (s *Server) compareWaveTerminal(entry compareRoute) http.HandlerFunc {
+	if entry.Path == compareEnvironmentsPath {
+		return s.serveCompareEnvironmentsRouted
+	}
+	return http.NotFound
+}
+
+// serveRepositoriesWorkingContextLocal serves GET
+// /api/v0/repositories/{repo_id}/working-context locally over the shared
+// repositories library mux with needsDB=false (graph-only).
+func (s *Server) serveRepositoriesWorkingContextLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveRepositoriesLocalAs(w, r, true, false)
 }

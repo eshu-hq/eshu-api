@@ -68,12 +68,6 @@ var authG4RouteSet = func() map[string]bool {
 	return set
 }()
 
-// registerAuthG4Wave registers nothing: the seven G4 patterns are d8 gated
-// routes, so the d8 loop already registers them and their twins, and a
-// second registration would panic. The wave rides the d8 loop through
-// authG4Seam instead.
-func (s *Server) registerAuthG4Wave(*http.ServeMux) {}
-
 // authG4RouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens; the wave owns
 // testdata/route_table_auth_g4.golden.

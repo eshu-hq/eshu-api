@@ -348,7 +348,7 @@ func TestRelationshipTerminated_DeadCore503SingleAttempt(t *testing.T) {
 func TestRelationshipTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"relationship_terminate.go", "relationship_wave.go"} {
+	for _, file := range []string{"relationship_terminate.go", "routes_code.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

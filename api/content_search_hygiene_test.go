@@ -26,7 +26,7 @@ import (
 func TestContentSearchTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"content_search_terminate.go", "content_search_wave.go"} {
+	for _, file := range []string{"content_search_terminate.go", "routes_content.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

@@ -26,7 +26,7 @@ import (
 func TestFreshnessTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"freshness_terminate.go", "freshness_wave.go"} {
+	for _, file := range []string{"freshness_terminate.go", "routes_status.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

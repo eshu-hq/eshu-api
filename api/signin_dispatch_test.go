@@ -56,35 +56,6 @@ func TestSignInPolicyNative_AuthorizerRejectsNonAllScopes(t *testing.T) {
 	}
 }
 
-// TestSignInPolicyNative_DenyBranchShapePinned pins the deny shape for
-// the day dest gains a scoped/session resolver: a non-AllScopes identity
-// is denied with the documented shape and the core is never reached, in
-// both negotiated shapes. The branch is unreachable on the live route
-// today (the route passes true; the live 403s are core's), so this pins
-// the contract, not a live path.
-func TestSignInPolicyNative_DenyBranchShapePinned(t *testing.T) {
-	t.Parallel()
-
-	srv := NewServer(skeletonTestKey)
-
-	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")
-		if accept != "" {
-			req.Header.Set("Accept", accept)
-		}
-		rec := httptest.NewRecorder()
-		srv.signInPolicyWriteThroughAs(rec, req, false)
-
-		if rec.Code != http.StatusForbidden {
-			t.Errorf("Accept %q: status = %d, want 403", accept, rec.Code)
-		}
-		body, _ := io.ReadAll(rec.Result().Body)
-		if !strings.Contains(string(body), "all-scopes operator authorization is required") {
-			t.Errorf("Accept %q: body = %q, want the family-403 message", accept, body)
-		}
-	}
-}
-
 // TestSignInPolicyNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
 // fail-closed behavior on the native lane: requests answer local 503
 // (reason unconfigured) with zero core hits.

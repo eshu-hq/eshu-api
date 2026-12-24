@@ -5,30 +5,24 @@ package api
 
 import "net/http"
 
-// Epic #12229 and #12308 read routes mirrored at go/coreserve v0.9.11
-// (parent fe7412f880ed): six read routes mounted behind existing
-// compute lanes with zero new environment flags or PostgreSQL pools.
-//
-//   - GET /api/v0/repositories/{repo_id}/deployed-infrastructure
-//     (#12222/#12368, trace_repo_to_infrastructure): serves over
-//     s.repositoriesLibrary (needsDB=true, graph + repositoriesread
-//     ContentReader).
-//   - POST /api/v0/deployment-config/query (#12308,
-//     listDeploymentConfigInventory): serves over s.repositoriesLibrary
-//     (needsDB=true, needsGraph=true, graph + repositoriesread
-//     pgdeployconfig / ContentReader).
-//   - GET /api/v0/cloud/dns-records (#12224, list_dns_records) and
-//     GET /api/v0/cloud/resources/summary (#12223/#12269): serve on
-//     WaveLaneCloudResources over the shared dual-store cloud library
-//     mux (cloudread + Neo4j).
-//   - GET /api/v0/terraform/providers and GET /api/v0/terraform/modules
-//     (#12225/#12342, list_terraform_providers / list_terraform_modules):
-//     serve over s.findingsLibrary (needsDB=true, needsGraph=false,
-//     findingsread Postgres catalog tables).
-//
-// Keeping these entries in their own table preserves the frozen D4,
-// story, Wave 2, and W3 IaC wave tables untouched while participating
-// in route_table.golden and spec_scope bijection proofs.
+// Cloud runtime-drift, DNS, resource-summary, deployment-config, and
+// Terraform catalog route registration (formerly Wave-4 drift and
+// coreserve v0.9.11 route files).
+
+const driftServeGated = "gated"
+
+type driftRoute struct {
+	Method   string
+	Path     string
+	Family   string
+	Serve    string
+	Fragment string
+}
+
+var driftWave = []driftRoute{
+	{Method: "POST", Path: "/api/v0/cloud/runtime-drift/findings", Family: "iac", Serve: driftServeGated, Fragment: "go/internal/query/openapi/paths/cloud/runtime_drift.go"},
+	{Method: "GET", Path: "/api/v0/investigations/drift/packet", Family: "evidence", Serve: driftServeGated, Fragment: "go/internal/query/openapi/paths/evidence/investigations.go"},
+}
 
 const (
 	repositoriesDeployedInfraPath = "/api/v0/repositories/{repo_id}/deployed-infrastructure"
@@ -54,16 +48,19 @@ var v0911ReadRoutes = []v0911ReadRoute{
 	{Method: http.MethodGet, Path: terraformProvidersPath, Family: "terraform"},
 }
 
-// registerV0911ReadRoutes mounts the epic #12229 read routes and #12308
-// deployment-config query route (with trailing-slash twins) ahead of the
-// /api/ catch-all fallback. The resources/summary slash twin is the one
-// exception (the d4SlashSkip shape, api/d4_wave.go): at v0.9.24 the
-// wildcard sibling GET /api/v0/cloud/resources/{id}/relationships
-// (api/coreserve_v0924_routes.go) overlaps the summary slash subtree
-// without subsuming it, which panics ServeMux registration. The summary
-// slash spelling still terminates natively under the parent
-// /cloud/resources/ list-subtree registration on the same cloud lane.
-func (s *Server) registerV0911ReadRoutes(mux *http.ServeMux) {
+// registerCloudRoutes mounts cloud runtime-drift, cloud DNS/summary,
+// deployed-infrastructure, deployment-config query, and Terraform catalog
+// routes. The resources/summary route omits its trailing-slash twin to avoid
+// a ServeMux conflict with /api/v0/cloud/resources/{id}/relationships.
+func (s *Server) registerCloudRoutes(mux *http.ServeMux) {
+	for _, entry := range driftWave {
+		pattern := entry.Method + " " + entry.Path
+		terminal := s.waveComputeTerminal(entry.Method, entry.Path, http.NotFound,
+			authorizeDriftSharedKey, driftFamilyDenyMessage)
+		gated := s.instrumented(viaNative, s.driftReadGate(http.HandlerFunc(terminal)))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
 	for _, entry := range v0911ReadRoutes {
 		pattern := entry.Method + " " + entry.Path
 		gated := s.instrumented(viaNative, s.requireAuthGate(s.v0911ReadTerminal(entry)))

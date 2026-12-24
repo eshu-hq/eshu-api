@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -28,14 +26,6 @@ type w8bPGConfig struct {
 	dbReady        bool
 	budget         time.Duration
 	unreadyMessage string
-}
-
-func parseW8bComputeFlag(getenv func(string) string, envVar string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	v := strings.ToLower(strings.TrimSpace(getenv(envVar)))
-	return v == "1" || v == "true"
 }
 
 func (s *Server) serveW8bPGLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, cfg w8bPGConfig) {

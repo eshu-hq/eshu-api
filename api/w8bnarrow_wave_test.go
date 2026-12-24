@@ -160,20 +160,20 @@ func TestW8bNarrowRegisterUsesWaveTerminal(t *testing.T) {
 	t.Parallel()
 
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "w8bnarrow_wave.go", nil, 0)
+	file, err := parser.ParseFile(fset, "routes_services.go", nil, 0)
 	if err != nil {
-		t.Fatalf("parse w8bnarrow_wave.go: %v", err)
+		t.Fatalf("parse routes_services.go: %v", err)
 	}
 	var regFn *ast.FuncDecl
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Name.Name == "registerW8bNarrowWave" {
+		if ok && fn.Name.Name == "registerServiceRoutes" {
 			regFn = fn
 			break
 		}
 	}
 	if regFn == nil || regFn.Body == nil {
-		t.Fatal("registerW8bNarrowWave not found in w8bnarrow_wave.go")
+		t.Fatal("registerServiceRoutes not found in routes_services.go")
 	}
 
 	var sawTerminalCall, sawDirectServe bool

@@ -252,27 +252,27 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 	}
 }
 
-// TestLeafBRegisterUsesWaveTerminal pins that Server.routes() wires the
-// gated leafbWave loop through leafbWaveTerminal rather than calling
+// TestLeafBRegisterUsesWaveTerminal pins that Server.registerCatalogRoutes()
+// wires the gated leafbWave loop through leafbWaveTerminal rather than calling
 // serveLeafBTerminated directly.
 func TestLeafBRegisterUsesWaveTerminal(t *testing.T) {
 	t.Parallel()
 
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "router.go", nil, 0)
+	file, err := parser.ParseFile(fset, "routes_catalog.go", nil, 0)
 	if err != nil {
-		t.Fatalf("parse router.go: %v", err)
+		t.Fatalf("parse routes_catalog.go: %v", err)
 	}
 	var routesFn *ast.FuncDecl
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Name.Name == "routes" {
+		if ok && fn.Name.Name == "registerCatalogRoutes" {
 			routesFn = fn
 			break
 		}
 	}
 	if routesFn == nil || routesFn.Body == nil {
-		t.Fatal("routes() not found in router.go")
+		t.Fatal("registerCatalogRoutes() not found in routes_catalog.go")
 	}
 
 	var sawTerminalCall, sawDirectServe bool
@@ -290,9 +290,9 @@ func TestLeafBRegisterUsesWaveTerminal(t *testing.T) {
 		return true
 	})
 	if !sawTerminalCall {
-		t.Error("routes() does not call leafbWaveTerminal")
+		t.Error("registerCatalogRoutes() does not call leafbWaveTerminal")
 	}
 	if sawDirectServe {
-		t.Error("routes() references serveLeafBTerminated directly instead of leafbWaveTerminal")
+		t.Error("registerCatalogRoutes() references serveLeafBTerminated directly instead of leafbWaveTerminal")
 	}
 }

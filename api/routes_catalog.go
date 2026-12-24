@@ -3,54 +3,19 @@
 
 package api
 
-// D2 Leaf B Native-now termination (Refs eshu-hq/eshu#9669, part of
-// #6707). This file owns the frozen wave table: the 18 routes across
-// the 8 Native-now families the satellite terminates first for
-// CoreReadContracts v0. It mirrors eshu's nativeNowWave
-// (go/cmd/api/read_transport_conformance.go at the provenance pin)
-// entry by entry; a wave change moves the eshu spec, the eshu skeleton
-// table, and this mirror together. The behavior lives in
-// leafb_terminate.go (wave-family rows live in their own family lane);
-// the proofs in leafb_conformance_test.go and the per-family suites.
-//
-// Production binding (carried from the D0 shim proof): dest owns each
-// route (caller gate, family authorizer, response mapping) and calls
-// the versioned core read API as its port transport — bounded client,
-// forwarded credential and negotiation headers, no retry, no
-// table/queue handles dest-side. Authz stays atomic core-side: dest
-// allows only the shared-key (AllScopes) identity it can construct and
-// core re-judges every forwarded call as backstop (tenant scope,
-// permission catalog, governance mode). Termination claims stay
-// provisional until the arbiter re-reviews the D0 evidence (blocker
-// B1); the contract record is contracts/leafb-native-now.md.
+import "net/http"
 
-// Satellite serve kinds for the frozen wave. Wave-gated routes
-// terminate for shared-key callers and relay explicitly for credential
-// classes dest cannot resolve (scoped tokens, OIDC bearers, browser
-// sessions — core judges, dest invents nothing). Wave-public routes
-// are core-public pre-auth and carry no gate. Landed routes keep their
-// existing serving and join the wave for frozenness only: /health
-// stays the public probe. Wave-family rows
-// terminated in their own family lane (own gate, own record) and are
-// skipped by the gated loop below.
+// Catalog, CLI-support, ask, service-intelligence, and G2 read route
+// registration (formerly the Leaf B and G2 waves, eshu#9669).
+
 const (
 	leafbServeGated  = "wave-gated"
 	leafbServePublic = "wave-public"
 	leafbServeLanded = "landed"
-	// leafbServeFamily marks a census row whose route terminated in
-	// its own family lane (own gate, own authorizer, own record):
-	// the LeafB gated loop skips it, and the family registration
-	// ahead of the generic proxy serves it. The row stays in this
-	// table so the mirror of the eshu nativeNowWave stays entry by
-	// entry.
 	leafbServeFamily = "wave-family"
 )
 
-// leafbRoute is one frozen Native-now wave entry: the exact cross-repo
-// surface this lane terminates. Method+Path+Family mirror the eshu
-// nativeNowWave entry; Serve tells the router how this lane serves it;
-// Fragment names the Decision 5(c) fragment carrying the route's spec
-// entry (or the mux-level marker for non-contract routes).
+// leafbRoute describes one core catalog/ask/cli-support/auth-read entry.
 type leafbRoute struct {
 	Method   string
 	Path     string
@@ -59,12 +24,6 @@ type leafbRoute struct {
 	Fragment string
 }
 
-// leafbWave is the frozen first termination target: 18 routes across
-// the 8 Native-now families (APIRouter, Capabilities, CLISupport, Ask,
-// ServiceIntelHTTP, AuthProviders, SignInPolicyReads,
-// AdminProviderConfigReads). TestLeafBWaveFrozen pins it entry by
-// entry; a wave change moves the spec, the skeleton table, and this
-// mirror together.
 var leafbWave = []leafbRoute{
 	{Method: "GET", Path: "/api/v0/openapi.json", Family: "api_router", Serve: leafbServePublic, Fragment: "paths/status/routes.go"},
 	{Method: "GET", Path: "/health", Family: "api_router", Serve: leafbServeLanded, Fragment: "<mux-health>"},
@@ -84,4 +43,56 @@ var leafbWave = []leafbRoute{
 	{Method: "GET", Path: "/api/v0/auth/admin/provider-configs", Family: "provider_config", Serve: leafbServeGated, Fragment: "paths/auth/admin_provider_configs.go"},
 	{Method: "GET", Path: "/api/v0/auth/admin/provider-configs/{provider_config_id}", Family: "provider_config", Serve: leafbServeGated, Fragment: "paths/auth/admin_provider_configs.go"},
 	{Method: "GET", Path: "/api/v0/auth/admin/provider-configs/{provider_config_id}/revisions", Family: "provider_config", Serve: leafbServeGated, Fragment: "paths/auth/admin_provider_configs.go"},
+}
+
+const g2ServeGated = "gated"
+
+const (
+	g2CollectorExtractionReadinessPath    = "/api/v0/collector-extraction-readiness"
+	g2CollectorExtractionReadinessFamPath = "/api/v0/collector-extraction-readiness/{family}"
+	g2FactSchemaVersionsPath              = "/api/v0/fact-schema-versions"
+	g2FactSchemaVersionKindPath           = "/api/v0/fact-schema-versions/{fact_kind}"
+	g2SurfaceInventoryPath                = "/api/v0/surface-inventory"
+	g2VisualizationsDerivePath            = "/api/v0/visualizations/derive"
+	g2RepositoryManifestDependenciesPath  = "/api/v0/repository/manifest-dependencies"
+)
+
+// g2Route describes one extraction-readiness, schema, surface-inventory,
+// visualization, or manifest-dependencies read entry.
+type g2Route struct {
+	Method   string
+	Path     string
+	Family   string
+	Serve    string
+	Fragment string
+}
+
+var g2Wave = []g2Route{
+	{Method: "GET", Path: g2CollectorExtractionReadinessPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/status/collector_extraction_readiness.go"},
+	{Method: "GET", Path: g2CollectorExtractionReadinessFamPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/status/collector_extraction_readiness.go"},
+	{Method: "GET", Path: g2FactSchemaVersionsPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/status/fact_schema_version.go"},
+	{Method: "GET", Path: g2FactSchemaVersionKindPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/status/fact_schema_version.go"},
+	{Method: "GET", Path: g2SurfaceInventoryPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/catalog/surface_inventory.go"},
+	{Method: "POST", Path: g2VisualizationsDerivePath, Family: "other", Serve: g2ServeGated, Fragment: "paths/evidence/visualization_packets.go"},
+	{Method: "GET", Path: g2RepositoryManifestDependenciesPath, Family: "other", Serve: g2ServeGated, Fragment: "paths/repository/manifest_dependencies.go"},
+}
+
+// registerCatalogRoutes mounts the gated catalog, CLI-support, ask,
+// provider-config read, and G2 read routes, each with its trailing-slash twin.
+func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
+	for _, entry := range leafbWave {
+		if entry.Serve != leafbServeGated {
+			continue
+		}
+		pattern := entry.Method + " " + entry.Path
+		gated := s.instrumented(viaNative, s.authG6Seam(pattern, s.leafbWaveGate(http.HandlerFunc(s.leafbWaveTerminal(entry)))))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
+	for _, entry := range g2Wave {
+		pattern := entry.Method + " " + entry.Path
+		gated := s.instrumented(viaNative, s.g2ReadGate(http.HandlerFunc(s.g2WaveTerminal(entry))))
+		mux.Handle(pattern, gated)
+		mux.Handle(pattern+"/", gated)
+	}
 }

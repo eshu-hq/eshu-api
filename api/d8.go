@@ -105,42 +105,6 @@ var d8SlashSkip = map[string]bool{
 	"POST /api/v0/auth/local/invitations/accept": true,
 }
 
-// d8WriteThroughAs runs the D8 family authorizer check and, when allowed,
-// fails closed locally with 503 backend_unavailable
-// (details.reason=unconfigured) because no local auth compute lane handled the
-// request. Zero outbound core HTTP relay exists after ADR-0002 Phase P8.
-func (s *Server) d8WriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	// The family authorizer judgment counts on both branches, so the
-	// deny branch stays observable from dest signals. A deny never
-	// reaches the fallback 503: it files the denied outcome on viaNative.
-	family := classifyFamily(r.URL.Path)
-	if !authorizeD8(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			d8FamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-		"eshu-api: local compute lane is not configured")
-}
-
-// d8FamilyDenyMessage is the single deny shape for the D8 lane when the
-// family authorizer refuses a non-all-scopes caller.
-const d8FamilyDenyMessage = "all-scopes authorization is required"
-
-// authorizeD8 reports whether an identity carrying allScopes may call
-// the D8 fallback terminal.
-func authorizeD8(allScopes bool) bool {
-	return allScopes
-}
-
 // d8Gate fronts the 18 authed D8 routes via requireAuthGate: configured
 // credentials resolve locally and unresolved or missing credentials (including
 // junk cookies) are rejected locally with 401. An empty configured enforcement

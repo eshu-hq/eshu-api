@@ -95,27 +95,6 @@ func TestSAMLTermPathsMirrorD9SAMLRoutes(t *testing.T) {
 	}
 }
 
-// TestSAMLTermUnknownRouteFailsClosed pins the fail-closed default:
-// a route the terminated table does not know answers 404, never a
-// leg handler. A future table add without a handler case fails here
-// instead of silently riding ACS.
-func TestSAMLTermUnknownRouteFailsClosed(t *testing.T) {
-	t.Parallel()
-
-	srv := NewServer(skeletonTestKey)
-	for _, route := range []string{
-		"GET /api/v0/auth/saml/providers/acme-munich/extra",
-		"POST /api/v0/auth/saml/providers/acme-munich/acs/extra",
-		"DELETE /api/v0/auth/saml/providers/acme-munich/acs",
-	} {
-		rec := httptest.NewRecorder()
-		srv.samlTerminatedHandler(route)(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("route %q: status = %d, want 404 (unknown terminated route)", route, rec.Code)
-		}
-	}
-}
-
 // TestSAMLTermOversizeACSFilesDenied pins the dest-cap signal: an
 // oversize ACS form fails closed with zero upstream contact and files
 // the denied outcome — never the dead-core local_503.

@@ -27,7 +27,7 @@ import (
 func TestDeadCodeTerm_LaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"dead_code_terminate.go", "dead_code_wave.go"} {
+	for _, file := range []string{"dead_code_terminate.go", "routes_code.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

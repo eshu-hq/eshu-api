@@ -100,21 +100,11 @@ func TestGitHubTerminated_CallbackSynthesizesSession(t *testing.T) {
 	}
 }
 
-// TestGitHubTerminated_PathsAreTerminatedPair pins the terminated
-// pair through the lane-owned handler selector: the login route maps
-// to the login start leg and every other d9GitHubRoutes entry maps to
-// the callback leg. githubTerminatedHandler does not exist yet, so
-// this file must fail to compile before the lane lands.
+// TestGitHubTerminated_PathsAreTerminatedPair pins that the login and
+// callback route paths remain distinct.
 func TestGitHubTerminated_PathsAreTerminatedPair(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(skeletonTestKey)
-	if srv.githubTerminatedHandler(d9GitHubLogin) == nil {
-		t.Fatal("login route handler is nil")
-	}
-	if srv.githubTerminatedHandler(d9GitHubCallback) == nil {
-		t.Fatal("callback route handler is nil")
-	}
 	if githubLoginPath == githubCallbackPath {
 		t.Fatal("terminated pair paths must differ")
 	}

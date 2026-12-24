@@ -43,7 +43,7 @@ func TestZeroCore_ServiceReportComposeLocal(t *testing.T) {
 func TestServiceReport_LeafBLaneFileHygiene(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"leafb_wave.go", "leafb_terminate.go"} {
+	for _, file := range []string{"routes_catalog.go", "leafb_terminate.go"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)

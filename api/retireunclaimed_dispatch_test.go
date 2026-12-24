@@ -44,59 +44,6 @@ func TestRetireUnclaimedNative_UnauthenticatedIs401(t *testing.T) {
 	}
 }
 
-// TestRetireUnclaimedNative_AuthorizerRejectsNonAllScopes pins the
-// family 403 the dest authorizer adds: a non-AllScopes identity never
-// reaches the core. Dest has no scoped/session resolver, so the deny
-// branch is unreachable in production (the shared key maps to AllScopes
-// in core, which re-judges admin scope as backstop); the test pins the
-// documented shape, not a live path.
-func TestRetireUnclaimedNative_AuthorizerRejectsNonAllScopes(t *testing.T) {
-	t.Parallel()
-
-	if !authorizeRetireUnclaimedAdmin(true) {
-		t.Errorf("authorizeRetireUnclaimedAdmin(true) = deny, want allow (shared key is AllScopes)")
-	}
-	if authorizeRetireUnclaimedAdmin(false) {
-		t.Errorf("authorizeRetireUnclaimedAdmin(false) = allow, want deny (family 403)")
-	}
-}
-
-// TestRetireUnclaimedNative_DenyBranchShapePinned pins the deny shape
-// for the day dest gains a scoped/session resolver: a non-AllScopes
-// identity is denied with the documented shape and the core is never
-// reached, in both negotiated shapes. The branch is unreachable on the
-// live route today (the route passes true; the live 403s are core's),
-// so this pins the contract, not a live path.
-func TestRetireUnclaimedNative_DenyBranchShapePinned(t *testing.T) {
-	t.Parallel()
-
-	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
-
-	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		req := authedRequest(http.MethodPost, "/api/v0/admin/workflow-retire-unclaimed")
-		if accept != "" {
-			req.Header.Set("Accept", accept)
-		}
-		rec := httptest.NewRecorder()
-		srv.retireUnclaimedWriteThroughAs(rec, req, false)
-
-		if rec.Code != http.StatusForbidden {
-			t.Errorf("Accept %q: status = %d, want 403", accept, rec.Code)
-		}
-		body, _ := io.ReadAll(rec.Result().Body)
-		if !strings.Contains(string(body), "all-scopes operator authorization is required") {
-			t.Errorf("Accept %q: body = %q, want the family-403 message", accept, body)
-		}
-	}
-	if got := tel.snapshot().dispatches["retire_unclaimed"][viaNative][outcomeDenied]; got != 2 {
-		t.Errorf("retire_unclaimed native denied = %d, want 2 (one per deny, no dispatch)", got)
-	}
-	if got := tel.snapshot().authorizer["retire_unclaimed"][decisionDeny]; got != 2 {
-		t.Errorf("authorizer[retire_unclaimed][deny] = %d, want 2 (deny judgment stays observable)", got)
-	}
-}
-
 // TestRetireUnclaimedNative_UnconfiguredAnswersLocal503 pins post-P8 unconfigured
 // fail-closed behavior on the native lane: requests answer local 503
 // (reason unconfigured) with zero core hits.

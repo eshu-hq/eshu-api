@@ -65,12 +65,6 @@ var authG3RouteSet = func() map[string]bool {
 	return set
 }()
 
-// registerAuthG3Wave registers nothing: the nine G3 patterns and their
-// twins are registered by the d3 loop and the admin sign-in-policy
-// registrar, and a second registration would panic. The wave rides those
-// registrations through authG3Seam instead.
-func (s *Server) registerAuthG3Wave(*http.ServeMux) {}
-
 // authG3RouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens; the wave owns
 // testdata/route_table_auth_g3.golden.
