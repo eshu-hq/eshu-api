@@ -4,6 +4,7 @@ go 1.26.12
 
 require (
 	github.com/beevik/etree v1.8.1
+	github.com/crewjam/saml v0.5.2
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0-rc.1
 	github.com/eshu-hq/eshu/go/coreserve v0.9.29
 	github.com/jackc/pgx/v5 v5.13.0
@@ -18,6 +19,8 @@ require (
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
+	golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (
@@ -31,7 +34,6 @@ require (
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coreos/go-oidc/v3 v3.19.0 // indirect
-	github.com/crewjam/saml v0.5.2 // indirect
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.5 // indirect
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.30 // indirect
@@ -89,10 +91,8 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
-	golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

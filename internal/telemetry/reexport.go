@@ -58,6 +58,7 @@ const (
 	InstrumentationScopeName = telemetrycontract.InstrumentationScopeName
 
 	EventAuthIdentityStoreUnavailable = telemetrycontract.EventAuthIdentityStoreUnavailable
+	EventPostgresStoreError           = telemetrycontract.EventPostgresStoreError
 
 	LogKeyCollectorKind                 = telemetrycontract.LogKeyCollectorKind
 	LogKeyDomain                        = telemetrycontract.LogKeyDomain
@@ -68,6 +69,10 @@ const (
 	LogKeyGraphReadStatementFingerprint = telemetrycontract.LogKeyGraphReadStatementFingerprint
 	LogKeyGraphReadStatementHead        = telemetrycontract.LogKeyGraphReadStatementHead
 	LogKeyOutcome                       = telemetrycontract.LogKeyOutcome
+	LogKeyPostgresStoreError            = telemetrycontract.LogKeyPostgresStoreError
+	LogKeyPostgresStoreOperation        = telemetrycontract.LogKeyPostgresStoreOperation
+	LogKeyPostgresStoreSQLState         = telemetrycontract.LogKeyPostgresStoreSQLState
+	LogKeyPostgresStoreStatementHead    = telemetrycontract.LogKeyPostgresStoreStatementHead
 	LogKeyQuotaCollectorKind            = telemetrycontract.LogKeyQuotaCollectorKind
 	LogKeyQuotaKind                     = telemetrycontract.LogKeyQuotaKind
 	LogKeyQuotaLimit                    = telemetrycontract.LogKeyQuotaLimit

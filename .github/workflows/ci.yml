@@ -463,6 +463,28 @@ jobs:
       - name: Parity gate apilib self-test
         run: bash scripts/check-parity-selftest.sh
 
+  satellite-coverage:
+    # eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling: proves fail-closed partition
+    # completeness (SATELLITE_PKGS ∪ MOVED_PKGS == universe) and enforces all
+    # three coverage floors read from Makefile (preserving SATELLITE_COVERAGE_FLOOR
+    # >= 96.5% on pre-Wave-2 satellite packages) in one single race test run.
+    needs: [changes]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Split coverage gate self-test
+        run: bash scripts/check-coverage-split-selftest.sh
+      - name: Split coverage gate (satellite >= 96.5%, moved, combined)
+        env:
+          CGO_CFLAGS: -std=gnu17
+        run: bash scripts/check-coverage-split.sh
+
   lanes:
     name: lanes
     needs: [changes]
@@ -472,10 +494,12 @@ jobs:
     with:
       module: eshu-api
       go-version-file: go.mod
-      # Measured after the coverage-90 increment (#1): 96.5% of statements,
-      # past the 90% finish line. May only rise; pinned equal to the
-      # Makefile by TestCoverageFloorParity.
-      coverage-floor: 96.5
+      # Combined repo-wide coverage floor per eshu-hq/eshu-api#890 Wave 2
+      # Arbiter Ruling: lowered ONLY for newly ported core packages while
+      # `satellite-coverage` preserves SATELLITE_COVERAGE_FLOOR >= 96.5% on
+      # all pre-Wave-2 satellite packages. Pinned equal to Makefile by
+      # TestCoverageFloorParity.
+      coverage-floor: 91.6
       # The module closure compiles vendored tree-sitter C (via pinned
       # go/coreserve) that collides with the C23 generic bsearch on newer
       # runners (Refs eshu-hq/eshu-api#191); pin the pre-C23 standard the
@@ -1962,7 +1986,7 @@ jobs:
           done
 
   ci-complete:
-    needs: [changes, parity, lanes, coreserve-consumer, live-postgres, live-postgres-supplychain, live-postgres-supplychain-impact, live-postgres-supplychain-sweeps, live-postgres-status, live-impact, live-postgres-content, live-postgres-search, live-postgres-w8bnarrow-pg, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures, auth-g7b-fixtures, live-neo4j]
+    needs: [changes, parity, satellite-coverage, lanes, coreserve-consumer, live-postgres, live-postgres-supplychain, live-postgres-supplychain-impact, live-postgres-supplychain-sweeps, live-postgres-status, live-impact, live-postgres-content, live-postgres-search, live-postgres-w8bnarrow-pg, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures, auth-g7b-fixtures, live-neo4j]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
