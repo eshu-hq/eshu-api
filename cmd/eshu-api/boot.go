@@ -50,7 +50,7 @@ func (s *server) build() (*boot, error) {
 	// The G1 providers compute lane (satellite eshu-hq/eshu-api#191)
 	// reads through its own reader-role PG store when
 	// ESHU_API_AUTH_READ_DSN mounts it; unset keeps the unconfigured
-	// lane (flag-ON calls answer the local 503, never a forward).
+	// lane (calls answer the local 503, never a forward).
 	// The pool is separate from the admin reader pool so anonymous
 	// pre-auth traffic can never borrow admin lane connections, and
 	// the two stay jointly budgeted under the ceiling below.
@@ -70,7 +70,7 @@ func (s *server) build() (*boot, error) {
 		}
 	}
 	// The auth library pools (#512) load, budget-check, and open lazily
-	// with the compute flag on; flag off reads nothing else.
+	// when any auth pool DSN is present; with no DSN set nothing opens.
 	authPools, err := openAuthPools(os.Getenv, s.log)
 	if err != nil {
 		return fail(err)
@@ -101,8 +101,9 @@ func (s *server) build() (*boot, error) {
 		b.opened("auth_read", func(context.Context) { opened.Close() })
 		srv.WithAuthProviderStore(opened)
 	}
-	// With both auth library pools open, the flag-ON step also mounts
-	// the auth-G2 library mux on the G2 seam (#514).
+	// Builds the standalone auth library wiring unconditionally; when
+	// the required auth library pools are open it mounts the auth wave
+	// muxes (including auth-G2 on the G2 seam, #514).
 	lib, err := applyAuthComputeWith(srv, os.Getenv, s.apiKey, authPools, s.log)
 	if err != nil {
 		return fail(err)
@@ -114,18 +115,18 @@ func (s *server) build() (*boot, error) {
 	if err := applyUnifiedAuthBoot(b, srv, os.Getenv, s.apiKey, lib, s.log); err != nil {
 		return fail(err)
 	}
-	// The admin mutation lanes (#497 S3) ride dark behind one flag per
-	// operation. ON lanes run core's own handler locally over their
-	// writer and audit pools with core's shared auth context injected
+	// The admin mutation lanes (#497 S3) wire unconditionally at boot,
+	// running core's own handler locally over their writer and audit
+	// pools when configured with core's shared auth context injected
 	// (#336, cmd/eshu-api/admin_mutation_pools.go).
 	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, b.adminMutationDeps(srv, os.Getenv, s.log), s.log); err != nil {
 		return fail(err)
 	}
-	// The delta-union lane (#169 R2b) rides dark behind its own flag
-	// and composes the dedicated delta-union reader with the graph
-	// runner. It runs after the mutation lanes, whose pools it budgets
-	// with, and before the collector-failure reader, which sums its
-	// demand.
+	// The delta-union lane (#169 R2b) wires when its reader DSN or graph
+	// URI is set and composes the dedicated delta-union reader with the
+	// graph runner. It runs after the mutation lanes, whose pools it
+	// budgets with, and before the collector-failure reader, which sums
+	// its demand.
 	delta := newDeltaUnionReaderRuntime(b, srv, os.Getenv, s.log)
 	b.deltaUnionReader = delta
 	// The shared graph source (graph_read_boot.go) is built once
@@ -136,10 +137,10 @@ func (s *server) build() (*boot, error) {
 	if err := applyDeltaUnionCompute(srv, os.Getenv, delta.source, graph, s.log); err != nil {
 		return fail(err)
 	}
-	// The collector-failures (#322) and acknowledgements (#321) query lanes
-	// ride dark behind their own flags. ON lanes serve through core's
-	// collector-failure reader on its own primary-pinned reader pool,
-	// opened once for both and only when a flag is on
+	// The collector-failures (#322) and acknowledgements (#321) query
+	// lanes wire when the collector-failure reader DSN is set, serving
+	// through core's collector-failure reader on its own primary-pinned
+	// reader pool opened once for both
 	// (cmd/eshu-api/collector_failure_reader_boot.go). It runs after the
 	// mutation lanes, whose pools it budgets with and whose telemetry it
 	// reuses.
@@ -152,41 +153,41 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// The supply-chain lane (L-SCAN pilot #311; L-ADV #295/#296/#310)
-	// rides dark behind its own flag. ON builds the coreserve library
-	// mux once — over the supply-chain reader pool when its runtime
-	// probed one ready, store-free otherwise — and the shared-key
-	// class serves locally (cmd/eshu-api/supplychain_boot.go,
+	// wires unconditionally: it builds the coreserve library mux once —
+	// over the supply-chain reader pool when its DSN is set and probed
+	// ready, store-free otherwise — and serves locally
+	// (cmd/eshu-api/supplychain_boot.go,
 	// cmd/eshu-api/supplychain_reader_boot.go). It runs after the
-	// collector-failure reader, whose pool it budgets with, and
-	// before the suppression writer, which sums its demand.
+	// collector-failure reader, whose pool it budgets with, and before
+	// the suppression writer, which sums its demand.
 	supplyReaders := newSupplyChainReaderRuntime(b, srv, os.Getenv, s.log)
 	b.supplyChainReader = supplyReaders
 	// One scoped-token chain serves the supply-chain muxes (the
 	// read mux here and the suppression writer mux below) and the
-	// status mux further down: the first ON lane builds it, the
-	// later lanes reuse the identical result.
+	// status mux further down: the first lane that needs it builds it,
+	// and later lanes reuse the identical result.
 	supplyChains := &supplyChainChainSource{unified: b.unifiedAuth}
 	if err := applySupplyChainComputeWithGraph(srv, os.Getenv, s.apiKey, graph, supplyReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
-	// The suppression writer lane (L-SUPPRESS #443, P6) rides dark
-	// behind its own flag, invoked unconditionally after the read
-	// lane — never nested inside it. ON builds the second,
-	// suppression-only library mux over the writer pool its
-	// runtime probed ready (cmd/eshu-api/supplychain_suppression_boot.go,
+	// The suppression writer lane (L-SUPPRESS #443, P6) wires when its
+	// writer DSN is set, invoked independently after the read lane —
+	// never nested inside it. When configured it builds the second,
+	// suppression-only library mux over the writer pool its runtime
+	// probed ready (cmd/eshu-api/supplychain_suppression_boot.go,
 	// cmd/eshu-api/supplychain_suppression_writer_boot.go); it runs
-	// before the code-flow reader, whose joint check sums its
-	// demand.
+	// before the code-flow reader, whose joint check sums its demand.
 	suppressionWriters := newSupplyChainSuppressionWriterRuntime(b, srv, os.Getenv, s.log)
 	b.supplyChainSuppressionWriter = suppressionWriters
 	if err := applySupplyChainSuppressionCompute(srv, os.Getenv, s.apiKey, suppressionWriters.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
-	// The code-flow lanes (#383 cfg-summary, #384 pdg-summary, #385 reaching-def, #386 taint-path) ride
-	// dark behind their own flags. ON serves through core's flow mounts on their
-	// shared primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
-	// It runs after the supply-chain lanes, whose pools it budgets
-	// with, and before the status reader, which sums its demand.
+	// The code-flow lanes (#383 cfg-summary, #384 pdg-summary, #385
+	// reaching-def, #386 taint-path) wire when the code-flow reader DSN
+	// is set, serving through core's flow mounts on their shared
+	// primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
+	// It runs after the supply-chain lanes, whose pools it budgets with,
+	// and before the status reader, which sums its demand.
 	codeFlowReaders := newCodeFlowReaderRuntime(b, srv, os.Getenv, s.log)
 	b.codeFlowReader = codeFlowReaders
 	if err := applyCodeFlowCfgSummaryCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
@@ -201,179 +202,138 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeFlowTaintPathCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The shared code stores (epic #69) ride dark behind the 24
-	// code dark-lane flags. Any ON opens the graph handle and the
-	// content pool once (cmd/eshu-api/code_stores_boot.go); OFF
-	// everywhere opens nothing. It runs after the code-flow lanes,
-	// whose pool its joint check budgets with, and before the
-	// status reader, whose joint check sums its demand into its
-	// own prefix of the primary line; the compare lane's check is
-	// the final full-sum validation.
+	// The shared code stores (epic #69) wire when either the
+	// code-content DSN or a Neo4j URI is set, opening the graph handle
+	// and the content pool once (cmd/eshu-api/code_stores_boot.go); when
+	// neither is set nothing opens and the code lanes below stay
+	// unconfigured (local 503). It runs after the code-flow lanes, whose
+	// pool its joint check budgets with, and before the status reader,
+	// whose joint check sums its demand into its own prefix of the
+	// primary line; the compare lane's check is the final full-sum
+	// validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// Dead-code scan (#377) and cross-repo (#378) lanes: local serve when ON, terminated local 503 when OFF.
+	// Dead-code scan (#377) and cross-repo (#378) lanes over the shared stores.
 	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #371 bundles lane (dark): ON serves locally, OFF keeps the terminated local 503.
+	// #371 bundles lane over the shared stores.
 	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #382 divergence-report lane (dark): ON mounts core's route over the
-	// shared graph backend + content reader; runs after shared stores.
+	// #382 divergence-report lane over the shared graph backend and content reader.
 	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
-	// #389 quality-inspect lane (dark): ON mounts core's route over the
-	// shared graph + content readers; runs after shared stores, before
-	// the status reader whose joint check sums content demand.
+	// #389 quality-inspect lane over the shared graph and content readers.
 	if err := applyCodeQualityInspectCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
-	// #393 search lane (dark): ON serves locally via core's mount over the
-	// shared stores (threads the env hybrid ranker); OFF keeps the terminated local 503.
+	// #393 search lane over the shared stores (threads the env hybrid ranker).
 	if err := applyCodeSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// Dead-code investigate lane (#379): local serve when ON, terminated local 503 when OFF.
+	// #379 dead-code investigate lane over the shared stores.
 	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #372 call-chain lane (dark): ON mounts core's route over the
-	// shared graph + content pool; runs before the status reader.
+	// #372 call-chain lane over the shared graph and content pool.
 	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #388 language-query lane (dark): ON mounts core's route over the
-	// shared content reader; runs after shared stores, before status reader.
+	// #388 language-query lane over the shared content reader.
 	if err := applyCodeLanguageQueryCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
-	// The code-topics-investigate lane (#397) rides dark behind its own flag
-	// over the shared stores (cmd/eshu-api/code_topics_investigate_boot.go).
+	// #397 code-topics-investigate lane over the shared stores
+	// (cmd/eshu-api/code_topics_investigate_boot.go).
 	if err := applyCodeTopicsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The visualize lane (#398) rides dark behind its own flag. ON
-	// serves through core's visualize mount on the shared stores
-	// graph opened above (cmd/eshu-api/code_visualize_boot.go).
+	// #398 visualize lane over the shared stores graph
+	// (cmd/eshu-api/code_visualize_boot.go).
 	if err := applyCodeVisualizeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The structure-inventory lane (#395) rides dark behind its own
-	// flag over the shared stores above
-	// (cmd/eshu-api/code_structure_inventory_boot.go): OFF keeps
-	// the terminated local 503; ON serves locally through core mount on
-	// the content pool. It runs right after the stores it mounts
-	// over, and before the status reader.
+	// #395 structure-inventory lane over the shared content pool
+	// (cmd/eshu-api/code_structure_inventory_boot.go).
 	if err := applyCodeStructureInventoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The symbol-search lane (#396) rides dark behind its own
-	// flag. ON serves locally through core's symbol-search mount
-	// built over the shared stores above
-	// (cmd/eshu-api/code_symbol_search_boot.go), threading the
-	// optional hybrid ranker from the environment; OFF keeps the
-	// terminated local 503 and opens nothing further.
+	// #396 symbol-search lane over the shared stores
+	// (cmd/eshu-api/code_symbol_search_boot.go), threading the optional
+	// hybrid ranker from the environment.
 	if err := applyCodeSymbolSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The cypher lane (#376) rides dark behind its own flag. ON serves
-	// through core's cypher mount on the shared stores graph opened
-	// above (cmd/eshu-api/code_cypher_boot.go).
+	// #376 cypher lane over the shared stores graph
+	// (cmd/eshu-api/code_cypher_boot.go).
 	if err := applyCodeCypherCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The relationships lane (#390) rides dark behind its own flag. ON
-	// serves locally through core's relationships mount built over the
-	// shared stores above (cmd/eshu-api/code_relationships_boot.go); OFF
-	// keeps the terminated local 503 and opens nothing further.
+	// #390 relationships lane over the shared stores
+	// (cmd/eshu-api/code_relationships_boot.go).
 	if err := applyCodeRelationshipsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The relationship-story lane (#391) rides dark behind its own
-	// flag. ON serves locally through core's relationship-story
-	// mount built over the shared stores above
-	// (cmd/eshu-api/code_relationship_story_boot.go); OFF returns nil
-	// with no lane wired, so the routes fall through to the dispatch
-	// catch-all local 503, and opens nothing further.
+	// #391 relationship-story lane over the shared stores
+	// (cmd/eshu-api/code_relationship_story_boot.go).
 	if err := applyCodeRelationshipStoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #375 complexity lane (dark): ON serves via core's mount over the
-	// shared graph + content reader; OFF returns nil with no lane wired,
-	// so the routes fall through to the dispatch catch-all local 503.
+	// #375 complexity lane over the shared graph and content reader.
 	if err := applyCodeComplexityCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #373 call-chain compare lane (dark): ON serves locally via the
-	// pinned compare mount; runs after shared stores, before status.
+	// #373 call-chain compare lane over the shared stores.
 	if err := applyCodeCallChainCompareCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The imports-investigate lane (#387) rides dark behind its own
-	// flag over the shared stores above: ON mounts core's
-	// imports-investigate route over the already-opened graph handle
-	// plus the guarded content pool, or answers the dest local 503
-	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand into its own prefix of the
-	// primary line.
+	// #387 imports-investigate lane over the shared graph and content
+	// pool (answers local 503 if a piece is missing).
 	if err := applyCodeImportsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The call-graph-metrics lane (#374) rides dark behind its own
-	// flag over the shared stores above: ON mounts core's
-	// call-graph-metrics route over the already-opened graph handle
-	// plus the guarded content pool, or answers the dest local 503
-	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand into its own prefix of the
-	// primary line.
+	// #374 call-graph-metrics lane over the shared graph and content
+	// pool (answers local 503 if a piece is missing).
 	if err := applyCodeCallGraphMetricsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	if err := applyCodeDivergenceInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The routes-callers lane (#392) rides dark behind its own
-	// flag over the shared stores above: ON mounts core's
-	// routes-callers route over the already-opened graph handle
-	// plus the guarded content pool, or answers the dest local 503
-	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand into its own prefix of the
-	// primary line.
+	// #392 routes-callers lane over the shared graph and content pool
+	// (answers local 503 if a piece is missing).
 	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
-	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the compare lane's twenty-two-term check is final).
+	// #394 secrets lane over the shared content reader (before the
+	// status reader's nine-term prefix; compare's twenty-two-term check
+	// is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #380 divergence-findings lane (dark): ON serves findings locally; OFF
-	// returns nil with no lane wired, so the routes fall through to the
-	// dispatch catch-all local 503.
+	// #380 divergence-findings lane over the shared stores.
 	if err := applyCodeDivergenceFindingsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The status lane (#289 pilot) rides dark behind its own flag.
-	// ON builds the coreserve library mux once — over the status
-	// reader pool when its runtime probed one ready, store-free
-	// otherwise — and the shared-key class serves locally
-	// (cmd/eshu-api/status_boot.go,
-	// cmd/eshu-api/status_reader_boot.go). It runs before the
-	// impact, repositories, findings, package-registry, content,
-	// semantic search, work-item evidence, service-catalog, Wave 2
+	// The status lane (#289 pilot) wires unconditionally: it builds the
+	// coreserve library mux once — over the status reader pool when its
+	// DSN is set and probed ready, store-free otherwise — and serves
+	// locally (cmd/eshu-api/status_boot.go,
+	// cmd/eshu-api/status_reader_boot.go). It runs before the impact,
+	// repositories, findings, package-registry, content, semantic search,
+	// work-item evidence, service-catalog, Wave 2
 	// manifest/correlations/incident, codeowners, and compare readers, so
 	// its joint primary-line check validates its nine-term prefix; the
-	// compare lane's check below is the final twenty-two-term
-	// full-sum validation.
+	// compare lane's check below is the final twenty-two-term full-sum
+	// validation.
 	// Build core's Ask wiring once before status_boot: status_boot
 	// consumes NarrationPosture (#282) and applyPostWaveLanes mounts
 	// Handler (#338).
@@ -395,18 +355,18 @@ func (s *server) build() (*boot, error) {
 	if err := s.applyD4FamilyLanes(b, srv, graph, supplyChains); err != nil {
 		return fail(err)
 	}
-	// The dependencies lane (#212) rides dark behind its own flag over
+	// The dependencies lane (#212) wires when the graph URI is set, over
 	// the shared graph source with zero Postgres pools
 	// (cmd/eshu-api/dependencies_boot.go).
 	if err := applyDependenciesCompute(srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
-	// The content lane (#400-#406) rides dark behind seven flags; any
-	// ON wires the lane, and with a valid embedder and query profile, a
-	// shared key and a set DSN it opens the content reader pool, the
-	// fourteenth primary-line term (fourteen-term prefix), after the
-	// package-registry reader and before the semantic search, work-item
-	// evidence, service-catalog, Wave 2, codeowners, and compare readers
+	// The content lane (#400-#406) wires when its reader DSN is set; with
+	// a valid embedder, query profile, and enforcement source it opens
+	// the content reader pool, the fourteenth primary-line term
+	// (fourteen-term prefix), after the package-registry reader and
+	// before the semantic search, work-item evidence, service-catalog,
+	// Wave 2, codeowners, and compare readers
 	// (cmd/eshu-api/content_boot.go, cmd/eshu-api/content_reader_boot.go).
 	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyContentComputeUnified(srv, os.Getenv, s.apiKey, b.contentReader.source, contentMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
@@ -419,14 +379,15 @@ func (s *server) build() (*boot, error) {
 	if err := applySemanticSearchComputeUnified(srv, os.Getenv, s.apiKey, b.searchReader.source, searchMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
 		return fail(err)
 	}
-	// The graph-entities lane (#229) rides dark behind its own flag
+	// The graph-entities lane (#229) wires when the graph URI is set
 	// (cmd/eshu-api/graph_entities_boot.go): Neo4j-only over the shared
 	// graph source (zero PG, zero poolbudget delta).
 	if err := applyGraphEntitiesCompute(srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
-	// The work-items evidence (#313) and service-catalog (#276) lanes ride
-	// dark behind their own flags (16th and 17th primary-line terms).
+	// The work-items evidence (#313) and service-catalog (#276) lanes
+	// wire when their reader DSNs are set (16th and 17th primary-line
+	// terms).
 	b.workItemReader = newWorkItemReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyWorkItemEvidenceCompute(srv, os.Getenv, s.apiKey, b.workItemReader.source, supplyChains, workItemMuxWithUnified(b.unifiedAuth), s.log); err != nil {
 		return fail(err)
@@ -441,10 +402,10 @@ func (s *server) build() (*boot, error) {
 	// memoized runtime later in applyPostWaveLanes.
 	b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
 	// The Wave 2 route lanes (#268, #440, #244, #246, #233, #245, #431)
-	// ride dark behind per-route flags. ON with no leaf wirer leaves the
-	// handler nil and fail-closed at the seam (local 503, zero core
-	// calls); leaves register via registerWaveLaneWirer without editing
-	// boot.go (cmd/eshu-api/wave_lanes_boot.go).
+	// wire unconditionally at boot. Missing dependencies or no leaf wirer
+	// leave the handler nil and fail-closed at the seam (local 503, zero
+	// core calls); leaves register via registerWaveLaneWirer without
+	// editing boot.go (cmd/eshu-api/wave_lanes_boot.go).
 	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 		Boot:         b,
 		Server:       srv,

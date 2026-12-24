@@ -29,6 +29,17 @@ var openAuthWritePools func(authwrite.Config) (*authwrite.Pools, error)
 // twelve auth pools configured.
 const adminWritePerReplica = 0
 
+// anyAuthPoolDSNPresent reports whether any of the twelve auth library
+// pool DSNs (authwrite.All()) is set in getenv.
+func anyAuthPoolDSNPresent(getenv func(string) string) bool {
+	for _, pool := range authwrite.All() {
+		if envPresent(getenv, pool.DSNEnv()) {
+			return true
+		}
+	}
+	return false
+}
+
 // openAuthPools loads and opens the twelve auth library pools: session,
 // audit, admin_read, session_write, identity_login, identity_write,
 // admin_write, provider_write, provider_read, provider_probe, saml_login,
@@ -45,21 +56,13 @@ const adminWritePerReplica = 0
 // leaves mount the admin identity writes, provider config writes, reads,
 // and probes, and the SAML and OAuth logins on them.
 //
-//   - Flag off (the default): reads only the compute flag and returns
-//     nil.
+//   - No auth pool DSN present (anyAuthPoolDSNPresent returns false):
+//     skips config loading so stray *_MAX_CONNS env vars do not refuse
+//     boot, and returns nil.
 //   - Otherwise: loads the config (an unset DSN leaves that pool absent),
 //     validates the joint primary-line budget, and opens the configured
 //     pools lazily (no dial). It logs one info line, and returns nil
 //     when no pool is configured.
-func anyAuthPoolDSNPresent(getenv func(string) string) bool {
-	for _, pool := range authwrite.All() {
-		if envPresent(getenv, pool.DSNEnv()) {
-			return true
-		}
-	}
-	return false
-}
-
 func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Pools, error) {
 	if !anyAuthPoolDSNPresent(getenv) {
 		return nil, nil
