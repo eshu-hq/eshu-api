@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
@@ -48,8 +50,8 @@ func TestAdminMutationNVDBaselineTripCloseLive(t *testing.T) {
 	t.Logf("nvd_baseline_trip_close manifest: %s %s, %d grant rows, %d units, audits %v",
 		manifest.Method, manifest.Path, len(manifest.Grants), units, manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "nvd_w", slices.Concat(manifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "nvd_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "nvd_w", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "nvd_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -62,7 +64,7 @@ func TestAdminMutationNVDBaselineTripCloseLive(t *testing.T) {
 	})
 
 	t.Run("fails closed", func(t *testing.T) {
-		requireNVDLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireNVDLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
@@ -176,7 +178,7 @@ func requireNVDLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"nvd_baseline_trip_close"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 2 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	before := db.auditReasons(t)
@@ -298,17 +300,17 @@ func requireNVDLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows
 	}{
 		{
 			"single UPDATE(open) unit removed at provision", db.roleDSN(shortCol, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the nvd_baseline_trip_close writer role: incompatible",
+			"schema probe for the admin_write role: incompatible",
 		},
 		{
 			"latch table grants removed at provision", db.roleDSN(shortTable, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the nvd_baseline_trip_close writer role: incompatible",
+			"schema probe for the admin_write role: incompatible",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the nvd_baseline_trip_close writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + nvdBaselineTripCloseAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + nvdBaselineTripCloseWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {

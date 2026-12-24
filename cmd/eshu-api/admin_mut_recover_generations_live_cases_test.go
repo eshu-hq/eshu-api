@@ -33,8 +33,8 @@ func requireRecoverGenerationsLaneServes(t *testing.T, db *retireLiveDB, writer,
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 3 {
-		t.Fatalf("probe passed %d times, want the recover-generations writer, the replay writer and audit; logs:\n%s", n, logs.String())
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
+		t.Fatalf("probe passed %d times, want the cohesive writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationRecoverGenerations)
 	auditDB, _ := b.pgPools.AuditOrAdminWrite()
@@ -195,7 +195,7 @@ func requireRecoverGenerationsLaneServes(t *testing.T, db *retireLiveDB, writer,
 		// lane, so it files no lane series.
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="recover_generations"`, `result="rejected"`}, 11},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="recover_generations"`, `result="failed"`}, 0},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_recover_generations"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 		{"eshu_dp_recovery_scopes_skipped_total", nil, 2},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {

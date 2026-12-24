@@ -10,11 +10,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -43,15 +44,14 @@ func TestAdminMutationReopenLive(t *testing.T) {
 	if !ok {
 		t.Fatal("coreserve lists no reopen manifest")
 	}
-	replayManifest, ok := adminMutationManifest(coreserve.AdminMutationReplay)
-	if !ok {
+	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("reopen manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "reopen_w", slices.Concat(manifest.Grants, probeRows))
-	replayWriter := db.createLoginRole(t, "reopen_rw", slices.Concat(replayManifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "reopen_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "reopen_w", pgpools.AdminWriteGrants(false))
+	replayWriter := db.createLoginRole(t, "reopen_rw", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "reopen_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -64,11 +64,11 @@ func TestAdminMutationReopenLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireReopenLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireReopenLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		requireReopenLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireReopenLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("scope fence", func(t *testing.T) {
@@ -188,8 +188,8 @@ func requireReopenLaneServes(t *testing.T, db *retireLiveDB, writer, replayWrite
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 3 {
-		t.Fatalf("probe passed %d times, want the reopen writer, the replay writer and audit; logs:\n%s", n, logs.String())
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
+		t.Fatalf("probe passed %d times, want the cohesive writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationReopen)
 	auditDB, _ := b.pgPools.AuditOrAdminWrite()
@@ -341,7 +341,7 @@ VALUES ($1, 'repository', 'git', $2, 'git', $2, $3, $3, 'active', '{}'::jsonb)`,
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="reopen"`, `result="ok"`}, 7},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="reopen"`, `result="rejected"`}, 11},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="reopen"`, `result="failed"`}, 0},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_reopen"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {
 			t.Errorf("%s%v = %v, want %v", m.name, m.labels, got, m.want)

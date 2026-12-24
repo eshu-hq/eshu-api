@@ -11,11 +11,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -47,9 +48,10 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 	if !ok {
 		t.Fatal("coreserve lists no collector_failures_acknowledge manifest")
 	}
+	t.Logf("acknowledge manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "ack_w", slices.Concat(manifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "ack_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "ack_w", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "ack_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -62,7 +64,7 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireAckLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireAckLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
@@ -116,7 +118,7 @@ func requireAckLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"collector_failures_acknowledge"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 2 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationCollectorFailuresAcknowledge)
@@ -249,7 +251,7 @@ AND (actor_class <> 'shared_token' OR event_type <> 'admin_recovery_action' OR d
 		`eshu_api_admin_mutation_lane_total{|operation="collector_failures_acknowledge",result="ok"}`:       4,
 		`eshu_api_admin_mutation_lane_total{|operation="collector_failures_acknowledge",result="rejected"}`: 14,
 		`eshu_api_admin_mutation_lane_total{|operation="collector_failures_acknowledge",result="failed"}`:   1,
-		`eshu_api_db_pool_max_open_connections{|pool="admin_mutation_collector_failures_acknowledge"`:       2,
+		`eshu_api_db_pool_max_open_connections{|pool="pg_admin_write"`:                                      4,
 	} {
 		name, label, _ := strings.Cut(series, "|")
 		if got := ackMetric(rec.Body.String(), name, label); got != want {

@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -42,15 +43,14 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 	if !ok {
 		t.Fatal("coreserve lists no dead_letter manifest")
 	}
-	replayManifest, ok := adminMutationManifest(coreserve.AdminMutationReplay)
-	if !ok {
+	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("dead_letter manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "dead_letter_w", slices.Concat(manifest.Grants, probeRows))
-	replayWriter := db.createLoginRole(t, "dead_letter_rw", slices.Concat(replayManifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "dead_letter_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "dead_letter_w", pgpools.AdminWriteGrants(false))
+	replayWriter := db.createLoginRole(t, "dead_letter_rw", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "dead_letter_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -64,16 +64,9 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 		}
 		for _, stmt := range []string{
 			`SELECT payload FROM fact_work_items`,
-			`SELECT last_requeue_reason FROM fact_work_items`,
 			`SELECT * FROM fact_work_items`,
 			`UPDATE fact_work_items SET domain = 'x'`,
-			`UPDATE fact_work_items SET attempt_count = 0`,
-			`DELETE FROM fact_work_items`,
-			`INSERT INTO fact_work_items (work_item_id) VALUES ('denied')`,
 			`TRUNCATE fact_work_items`,
-			`SELECT scope_id FROM ingestion_scopes`,
-			`SELECT generation_id FROM scope_generations`,
-			`INSERT INTO fact_replay_events (replay_event_id) VALUES ('denied')`,
 			`SELECT completed_at FROM admin_replay_requests`,
 			`DELETE FROM admin_replay_requests`,
 			`SELECT event_id FROM governance_audit_events`,
@@ -96,11 +89,11 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireDeadLetterLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireDeadLetterLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		requireDeadLetterLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireDeadLetterLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
@@ -144,8 +137,8 @@ func requireDeadLetterLaneServes(t *testing.T, db *retireLiveDB, writer, replayW
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 3 {
-		t.Fatalf("probe passed %d times, want the dead-letter writer, the replay writer and audit; logs:\n%s", n, logs.String())
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
+		t.Fatalf("probe passed %d times, want the cohesive writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationDeadLetter)
 	auditDB, _ := b.pgPools.AuditOrAdminWrite()
@@ -298,7 +291,7 @@ func requireDeadLetterLaneServes(t *testing.T, db *retireLiveDB, writer, replayW
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="dead_letter"`, `result="ok"`}, 6},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="dead_letter"`, `result="rejected"`}, 6},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="dead_letter"`, `result="failed"`}, 0},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_dead_letter"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {
 			t.Errorf("%s%v = %v, want %v", m.name, m.labels, got, m.want)

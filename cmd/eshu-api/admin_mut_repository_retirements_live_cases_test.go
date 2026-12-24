@@ -80,7 +80,7 @@ func requireRRLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole,
 	if got := replayMetric(t, b.handler, "eshu_api_admin_mutation_lane_total", `operation="repository_retirements"`, `result="ok"`); got < 1 {
 		t.Fatalf("lane ok counter = %v, want >= 1", got)
 	}
-	if got := replayMetric(t, b.handler, "eshu_api_db_pool_max_open_connections", `pool="admin_mutation_repository_retirements"`); got != 2 {
+	if got := replayMetric(t, b.handler, "eshu_api_db_pool_max_open_connections", `pool="pg_admin_write"`); got != 4 {
 		t.Fatalf("pool gauge = %v, want the default ceiling 2", got)
 	}
 	if got := replayMetric(t, b.handler, "eshu_dp_repository_retirements_total", `outcome="accepted"`); got != 1 {

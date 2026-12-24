@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
@@ -45,8 +47,8 @@ func TestAdminMutationScopeRetirementsLive(t *testing.T) {
 	}
 	t.Logf("scope retirements manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "sr_w", slices.Concat(manifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "sr_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "sr_w", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "sr_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -59,7 +61,7 @@ func TestAdminMutationScopeRetirementsLive(t *testing.T) {
 	})
 
 	t.Run("fails closed", func(t *testing.T) {
-		requireSRLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireSRLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
@@ -89,7 +91,7 @@ func requireSRLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole,
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"scope_retirements"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 2 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	s := srSeedScope(t, db, "s1-"+p)
@@ -237,17 +239,17 @@ func requireSRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows 
 	}{
 		{
 			"sequence unit removed at provision", db.roleDSN(shortSeq, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the scope_retirements writer role: incompatible",
+			"schema probe for the admin_write role: incompatible",
 		},
 		{
 			"tombstone unit removed at provision", db.roleDSN(shortTomb, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the scope_retirements writer role: incompatible",
+			"schema probe for the admin_write role: incompatible",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the scope_retirements writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + scopeRetirementsAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + scopeRetirementsWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {

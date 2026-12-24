@@ -29,17 +29,17 @@ func requireReopenLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 	}{
 		{
 			"fence unit revoked", db.roleDSN(short, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the reopen writer role: incompatible (privilege_missing=1)",
+			"schema probe for the admin_write role: incompatible (missing: ingestion_scopes.ingested_at UPDATE)",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the reopen writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
 		{
 			"audit role without probe rows", db.roleDSN(writer, "auto"), db.roleDSN(noProbe, "auto"),
-			"schema probe for the audit role: incompatible",
+			"schema probe for the audit_write role: incompatible",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + retireAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + reopenWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {
