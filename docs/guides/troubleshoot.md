@@ -7,8 +7,12 @@ meet, roughly in the order you'll meet them.
 
 Unknown flags (including removed `--core-base-url`) fail closed during
 startup with exit code `1` before listening. Invalid compute or database
-configuration fails closed the same way. Check your flags and env vars
-against [Reference: configuration](../reference/configuration.md).
+configuration fails closed the same way — including any legacy per-lane
+Postgres DSN still set after `#889`: boot refuses it and names the
+cohesive replacement (`ESHU_API_READ_DSN`, `ESHU_API_AUTH_WRITE_DSN`,
+`ESHU_API_ADMIN_WRITE_DSN`, or `ESHU_API_AUDIT_WRITE_DSN`). Check your
+flags and env vars against
+[Reference: configuration](../reference/configuration.md).
 
 ## 2. It's up, but every gated `/api/*` call is `401`
 
@@ -26,8 +30,11 @@ Check `details.reason` and `Retry-After`:
 
 - **No `Retry-After` and `details.reason: "unconfigured"`** — that
   route's local lane is missing required store configuration (check the
-  corresponding DSN and graph env vars; the legacy `ESHU_API_*_COMPUTE`
-  flags were removed in `#888`).
+  cohesive DSN for its pool and the graph env vars; the legacy
+  `ESHU_API_*_COMPUTE` flags were removed in `#888` and the per-lane
+  DSNs in `#889`). A configured pool whose login lacks a grant its
+  census needs also lands here — compare the role against
+  [Postgres roles](../reference/postgres-roles.md).
 - **Carries `Retry-After: 1`** — a local compute budget expired before
   writing headers.
 

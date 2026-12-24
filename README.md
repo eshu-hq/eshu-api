@@ -64,8 +64,9 @@ curl -s http://localhost:8080/readyz
 ```
 
 `/readyz` answers `{"service":"eshu-api","probe":"readyz","status":"ok"}`
-(or pings the `auth_session` and `auth_audit` pools when
-`ESHU_API_UNIFIED_AUTH=1` is wired) and `/health` lists the contract
+(or pings the cohesive auth pools — the auth writer, plus the audit
+pool when one is configured — when `ESHU_API_UNIFIED_AUTH=1` is wired)
+and `/health` lists the contract
 versions this build serves. Both probes work without a token. Most
 `/api/*` calls need a valid Bearer token or session cookie (when
 `ESHU_API_UNIFIED_AUTH=1`), though setup, login, and docs routes stay

@@ -64,10 +64,9 @@ phases:
    closed; handlers get 5 s to return. The process logs
    `eshu-api drain forced` with the counts and exits `1`.
 4. When OTEL providers are wired by active lanes, they flush first,
-   within 2 s. Then every opened backing pool (graph reader,
-   delta-union reader, collector-failure reader, admin mutation
-   writers, auth reader, admin reader, auth library pools) closes,
-   all within 5 s in total.
+   within 2 s. Then every opened backing pool (the graph reader and
+   the cohesive Postgres pools — read, auth writer, admin writer, and
+   the optional audit writer) closes, all within 5 s in total.
 
 The worst case with the defaults is 5 s readiness delay + 60 s budget
 + 5 s forced settle + 5 s pool close = 75 s. Set the pod's

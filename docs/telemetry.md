@@ -79,77 +79,39 @@ collectors.
 | `target_info` | `service_name`, `service_namespace` | Always `1` while the providers run. A scrape with the flag on and no `target_info` means the tail is missing. |
 | `eshu_dp_*` | as core defines them, scope `eshu/go/data-plane` | The coreserve library's own series, from the same instruments core-api registers. At zero traffic only `eshu_dp_supply_chain_impact_winners_resweep_in_flight_age_seconds` shows, with one `0` row per `path` (`audit`, `full`, `keyed`): `NewInstruments` registers that gauge for every binary, and it stays `0` here because eshu-api runs no resweep. Library store calls add `eshu_dp_postgres_query_duration_seconds` with `operation` and `store`. |
 | `eshu_api_metrics_gather_errors_total` | none beyond the constant labels | Tail families a scrape could not gather. It starts at `0`. When it rises, the healthy families are still served and one ERROR line, `eshu-api metrics scrape dropped OTEL families that failed to gather`, names the failing family (`error_count`, `error`, capped at 2048 bytes). |
-| `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. `in_use` at `max_open` means callers are queueing. |
+| `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. Since `#889` the `pool` label is one of the four cohesive labels `pg_read`, `pg_auth_write`, `pg_admin_write`, `pg_audit_write`, one series per configured role. `in_use` at `max_open` means callers are queueing. |
 | `eshu_api_db_pool_waits_total`, `eshu_api_db_pool_wait_duration_seconds_total` | `pool` | Cumulative waits for a free connection and the seconds spent waiting. A rising `rate()` is pool starvation. |
-| `eshu_api_db_pool_connect_failures_total` | `pool`, `reason` (`canceled`, `timeout`, `superuser`, `not_primary`, `read_only`, `auth`, `refused`, `dns`, `unavailable`) | Failed pool connects, counted once per dial at the pool's connector, the background opener's dials included. Registered with a `0` row for every `pool` and `reason` (18 series for the two auth-G2 pools, 27 with the auth-G3 admin read pool, 27 with the auth-G4 session write pool instead, 36 with both), so the first failure is an `increase()`. `refused` is a typed `ECONNREFUSED` (nothing listens at the address), `dns` a typed lookup failure, `auth` SQLSTATE class 28, and `superuser`, `not_primary`, `read_only` the primary-pin refusals; `unavailable` is every other failure, a TLS refusal included. Query-time errors, such as a revoked grant (`42501`), are not connect failures and do not move it. Present only when the G2 reads are mounted; the admin read pool's rows only when the G3 reads are mounted too, and the session write pool's only when the G4 routes are mounted. The identity login pool adds nine more rows (`pool="auth_library_identity_login"`) only when the auth-G5a routes are mounted (`eshu-hq/eshu-api#581`), and the identity write pool nine more (`pool="auth_library_identity_write"`) only when the auth-G5b routes are mounted (`eshu-hq/eshu-api#582`). The admin write pool adds nine more (`pool="auth_library_admin_write"`) only when the auth-G6a routes are mounted (`eshu-hq/eshu-api#594`). The provider write pool adds nine more (`pool="auth_library_provider_write"`) only when the auth-G6b routes are mounted (`eshu-hq/eshu-api#597`). The provider read pool adds nine more rows (`pool="auth_library_provider_read"`) only when the auth-G6c provider-config reads are mounted (`eshu-hq/eshu-api#600`), and the provider probe pool nine more (`pool="auth_library_provider_probe"`) only when the auth-G6d routes are mounted (`eshu-hq/eshu-api#603`). The SAML login pool adds nine more (`pool="auth_library_saml_login"`) only when the auth-G7a routes are mounted (`eshu-hq/eshu-api#606`). |
+| `eshu_api_db_pool_connect_failures_total` | `pool`, `reason` (`canceled`, `timeout`, `superuser`, `not_primary`, `read_only`, `auth`, `refused`, `dns`, `unavailable`) | Failed pool connects, counted once per dial at the pool's connector, the background opener's dials included. Registered with a `0` row for every configured pool and `reason` (nine series per pool, up to 36 with all four cohesive pools), so the first failure is an `increase()`. `refused` is a typed `ECONNREFUSED` (nothing listens at the address), `dns` a typed lookup failure, `auth` SQLSTATE class 28, and `superuser`, `not_primary`, `read_only` the primary-pin refusals; `unavailable` is every other failure, a TLS refusal included. Query-time errors, such as a revoked grant (`42501`), are not connect failures and do not move it. Present for each cohesive pool whose DSN is configured (`pg_read`, `pg_auth_write`, `pg_admin_write`, and `pg_audit_write` when the optional audit pool is set). |
 | `eshu_api_auth_audit_events_total` | `result` (`ok`, `error`) | Governance audit events the auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a, auth-G6b, auth-G6d and auth-G7a libraries appended through the audit pool (one counter: every mux shares the counted appender, and the auth-G4 wiring's token lifecycle rows the auth-G5a wiring's credential rows, the auth-G5b wiring's identity rows, the auth-G6a wiring's admin identity and sign-in-policy rows, the auth-G6b wiring's provider-config rows and the auth-G6d wiring's enable and test-connection rows count on it through the one audit decorator). Both results start at `0`. The library drops append errors, so a rising `error` rate is lost audit rows; each failed batch also logs `eshu-api auth audit append failed; the library dropped the events` at WARN with `events` and `reason` (`canceled`, `deadline`, `other`), never the driver text. Present only when the G2 reads are mounted. |
 
 
 `pool` is a code constant matching `^[a-z][a-z0-9_]*$`, registered once
-per pool. With the auth-G2 reads mounted (`eshu-hq/eshu-api#514`) the
-session and audit pools register as `auth_library_session` and
-`auth_library_audit`; otherwise no pool registers. With the auth-G3 admin
-reads mounted too (`eshu-hq/eshu-api#557`) the admin read pool registers
-as `auth_library_admin_read`. With the auth-G4 session and token
-lifecycle routes mounted (`eshu-hq/eshu-api#569`) the session write pool
-(`eshu-hq/eshu-api#568`) registers as `auth_library_session_write`. With
-the auth-G5a self-service credential routes mounted (`eshu-hq/eshu-api#581`)
-the identity login pool (`eshu-hq/eshu-api#579`) registers as
-`auth_library_identity_login`, and with the auth-G5b operator and first-run
-routes mounted (`eshu-hq/eshu-api#582`) the identity write pool registers as
-`auth_library_identity_write`. With the auth-G6a admin identity and
-sign-in-policy writes mounted (`eshu-hq/eshu-api#594`) the admin write
-pool registers as `auth_library_admin_write`, and with the auth-G6b
-provider-config writes mounted (`eshu-hq/eshu-api#597`) the provider
-write pool registers as `auth_library_provider_write`, and with the
-auth-G6c provider-config reads mounted (`eshu-hq/eshu-api#600`) the
-provider read pool registers as `auth_library_provider_read`. With the
-auth-G6d provider-config enable and test-connection mounted
-(`eshu-hq/eshu-api#603`) the provider probe pool registers as
-`auth_library_provider_probe`, and with the auth-G7a SAML routes mounted
-(`eshu-hq/eshu-api#606`) the SAML login pool registers as
-`auth_library_saml_login`; a pool whose routes are not mounted registers
-no series. The OAuth login pool (`eshu-hq/eshu-api#592`) is reserved the
-label `auth_library_oauth_login`; no series carries it until the
-auth-G7b routes mount on it, so this build emits nothing new for it. An
-admin mutation lane turned ON with a
-wirer (`eshu-hq/eshu-api#336`, `workflow_retire_unclaimed` first) registers
-one writer pool per ON lane as `admin_mutation_<operation>` (for example
-`admin_mutation_workflow_retire_unclaimed`) and the separate governance
-audit pool as `admin_mutation_audit`; with every lane OFF none registers.
-The replay lane (`eshu-hq/eshu-api#331`) registers `admin_mutation_replay`,
-and core's handler emits `eshu_dp_reducer_requeue_total{reason="admin_replay"}`
-and `eshu_dp_superseded_generation_fence_total` on the lane instruments.
+per pool. Since `#889` every Postgres pool registers under one of the
+four cohesive labels: the read pool as `pg_read`, the auth library's
+one writer (sessions, identity, providers, SAML/OAuth login) as
+`pg_auth_write`, every admin mutation lane's shared writer as
+`pg_admin_write`, and the optional append-only audit pool as
+`pg_audit_write`. A role whose DSN is unset registers no series. The
+per-lane labels this page used to enumerate (`auth_library_*`,
+`admin_mutation_<operation>`, and the `*_read` reader labels) are
+retired with the per-lane pools; admin mutation lanes still count
+requests per operation on
+`eshu_api_admin_mutation_lane_total{operation=...}` over the shared
+`pg_admin_write` pool.
 
-With the `collector_failures_acknowledge` lane on (`eshu-hq/eshu-api#320`),
-eshu-api emits `eshu_dp_collector_terminal_failure_acknowledgements_total`
-(`outcome` `acknowledged`, `duplicate`, `refused`) and its writer pool
-registers as `admin_mutation_collector_failures_acknowledge`.
+The lanes' core series are unchanged by the pool consolidation:
+`collector_failures_acknowledge` (`#320`) emits
+`eshu_dp_collector_terminal_failure_acknowledgements_total`
+(`outcome` `acknowledged`, `duplicate`, `refused`); replay (`#331`)
+and reopen (`#330`) emit `eshu_dp_reducer_requeue_total` with
+`reason="admin_replay"` / `reason="admin_reopen"` (replay also
+`eshu_dp_superseded_generation_fence_total`); refinalize (`#328`)
+and recover-generations (`#327`) emit
+`eshu_dp_recovery_scopes_skipped_total`; repository-retirements
+(`#333`) emits `eshu_dp_repository_retirements_total` (by trigger
+outcome) and `eshu_dp_repository_retirements_purged_total`; reindex
+(`#329`) emits no `eshu_dp_*` series on the lane instruments.
 
-The reopen lane (`eshu-hq/eshu-api#330`) registers `admin_mutation_reopen`,
-and core's store emits `eshu_dp_reducer_requeue_total{reason="admin_reopen"}`
-on the lane instruments.
-
-The skip lane (`eshu-hq/eshu-api#334`) registers `admin_mutation_skip`,
-and the lane files `eshu_api_admin_mutation_lane_total{operation="skip"}`
-per request on the lane instruments.
-The reindex lane (`eshu-hq/eshu-api#329`) registers `admin_mutation_reindex`;
-core's handler emits no `eshu_dp_*` series on the lane instruments, only the
-host's `eshu_api_admin_mutation_lane_total{operation="reindex"}`.
-The refinalize lane (`eshu-hq/eshu-api#328`) registers
-`admin_mutation_refinalize`; core's handler emits
-`eshu_dp_recovery_scopes_skipped_total` on the lane instruments beside the
-host's `eshu_api_admin_mutation_lane_total{operation="refinalize"}`.
-The recover-generations lane (`eshu-hq/eshu-api#327`) registers
-`admin_mutation_recover_generations`; core's handler emits
-`eshu_dp_recovery_scopes_skipped_total` on the lane instruments beside the
-host's `eshu_api_admin_mutation_lane_total{operation="recover_generations"}`.
-The repository-retirements lane (`eshu-hq/eshu-api#333`) registers
-`admin_mutation_repository_retirements`; core's handler emits
-`eshu_dp_repository_retirements_total` (by trigger outcome) and
-`eshu_dp_repository_retirements_purged_total` on the lane instruments
-beside the host's
-`eshu_api_admin_mutation_lane_total{operation="repository_retirements"}`.
 The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
 flag on) registers as `collector_failure_read`, adds 2 at the default
 ceiling to the same joint primary-line check, and reuses the auth
@@ -449,7 +411,7 @@ further lane adds its own, with 98 the ceiling the joint check admits
 next to the twelve auth pools. Re-census before enabling primary-line
 pools on another cluster or after changing standing-fleet pool maxima;
 capture the live `max_connections` and standing fleet, the backends
-per role, the auth audit pool wait (`eshu_api_db_pool_wait_duration_seconds_total{pool="auth_library_audit"}`),
+per role, the auth audit pool wait (`eshu_api_db_pool_wait_duration_seconds_total{pool="pg_audit_write"}`),
 and login p99 with pod CPU throttling at 10 logins/s
 ([configuration](reference/configuration.md)). A pool closed during
 the drain keeps reporting its final counts.
@@ -1066,13 +1028,10 @@ three, since no request was forced.
 `second_signal`), `forced_requests` (in flight when the forced close
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
-timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `impact_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `freshness_read_pool`, `entity_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
-within the 5 s bound. `auth_library_pools` is the auth library session,
-audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
-and one of their DSNs set; it closes last, because pools close in reverse open order and
-it opens first. `admin_mutation_pools` is the admin mutation writer and
-audit pools, opened only for an ON lane with a wirer.
+timed out` (error) carries `pool` (`otel_providers`, `pg_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `impact_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `freshness_read_pool`, `entity_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+within the 5 s bound. `pg_pools` is the one closer for every cohesive
+Postgres pool (`#889`): read, auth writer, admin writer, and the
+optional audit writer close together, in reverse open order.
 `collector_failure_read_pool` is the collector-failure reader pool, opened
 only when a collector-failure read flag is on and
 `ESHU_API_COLLECTOR_FAILURE_READ_DSN` is set. `delta_union_read_pool`
