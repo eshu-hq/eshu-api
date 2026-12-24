@@ -35,6 +35,7 @@ func requireRRLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer,
 		{"scope_generations", "trigger_kind"},
 		{"admin_replay_requests", "idempotency_key"},
 		{"fact_records", "fact_id"},
+		{"content_files", "repo_id"},
 	} {
 		columnPresent(c[0], c[1])
 	}
@@ -45,6 +46,8 @@ func requireRRLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer,
 		t.Fatalf("positive control: writer reading granted fact_records.scope_id = SQLSTATE %q", got)
 	}
 	for _, stmt := range []string{
+		`DELETE FROM ingestion_scopes`,
+		`DELETE FROM content_files`,
 		`DELETE FROM repository_retirements`,
 		`UPDATE repository_retirements SET readmitted_at = NOW()`,
 		`SELECT event_id FROM governance_audit_events`,
@@ -83,8 +86,8 @@ func requireRRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows 
 	t.Helper()
 	shortSeq := db.createLoginRole(t, "rr_shortseq",
 		slices.Concat(withoutGrants(grants, "container_image_identity_activation_epoch_seq"), probeRows))
-	shortPurge := db.createLoginRole(t, "rr_shortpurge",
-		slices.Concat(withoutGrants(grants, "content_files"), probeRows))
+	shortFenceDelete := db.createLoginRole(t, "rr_shortfencedel",
+		slices.Concat(withoutGrants(grants, "repository_reindex_requests"), probeRows))
 	noProbe := db.createLoginRole(t, "rr_noprobe", coreserve.GovernanceAuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
@@ -94,7 +97,7 @@ func requireRRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows 
 			"schema probe for the admin_write role: incompatible",
 		},
 		{
-			"one purge delete unit removed", db.roleDSN(shortPurge, "auto"), db.roleDSN(audit, "auto"),
+			"fence reindex delete unit removed", db.roleDSN(shortFenceDelete, "auto"), db.roleDSN(audit, "auto"),
 			"schema probe for the admin_write role: incompatible",
 		},
 		{
@@ -154,49 +157,50 @@ func withoutGrants(grants []coreserve.AdminMutationGrant, table string) []corese
 	return out
 }
 
-// requireRRLaneRevokedAfterBoot proves the L6 leg: revoking one purge
-// DELETE after a passing boot probe answers core's fixed 500 with
-// SQLSTATE 42501 only in the logs (never the role, password, SQL, or
-// grants in the body), the durable state is exactly the committed
-// steps (mark and fence survive while the failed purge tx rolls back),
-// a retry answers the same 500, and re-grant plus same-key re-POST
-// converges to the full end state.
+// requireRRLaneRevokedAfterBoot proves the L6 leg: revoking the single
+// fence DELETE (repository_reindex_requests) after a passing boot probe
+// answers core's fixed 500 with SQLSTATE 42501 only in the logs (never
+// the role, password, SQL, or grants in the body), the durable state is
+// exactly the committed step (mark survives while the failed fence tx
+// rolls back), a retry answers the same 500, and re-grant plus same-key
+// re-POST converges to the fenced retiring handoff state.
 func requireRRLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
 	t.Helper()
 	writer := db.createLoginRole(t, "rr_rev", slices.Concat(grants, probeRows))
 	b, logs := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	seed := rrSeedRepo(t, db, "rv1")
-	db.exec(t, fmt.Sprintf(`REVOKE DELETE ON content_files FROM %s`, writer.name))
+	db.exec(t, fmt.Sprintf(`REVOKE DELETE ON repository_reindex_requests FROM %s`, writer.name))
 	a := rrPost(b.handler, rrRequest([]string{seed.scope}, seed.key))
 	if a.code != http.StatusInternalServerError || !strings.Contains(a.raw, "retirement request failed") {
 		t.Fatalf("after revoke = %d %s, want core's fixed 500", a.code, a.raw)
 	}
-	for _, leaked := range []string{writer.name, writer.password, "content_files", "DELETE", "42501"} {
+	for _, leaked := range []string{writer.name, writer.password, "repository_reindex_requests", "DELETE", "42501"} {
 		if strings.Contains(a.raw, leaked) {
 			t.Fatalf("500 body leaks %q: %s", leaked, a.raw)
 		}
 	}
-	state, _, _ := rrTombstone(t, db, seed.repo)
-	if state == "complete" {
-		t.Fatal("revoked tombstone completed: the failed purge tx must roll back")
+	state, phase, fenced, _ := rrTombstone(t, db, seed.repo)
+	if state != "pending" || phase != "fenced" || fenced {
+		t.Fatalf("revoked tombstone = %q/%q fenced=%v, want pending/fenced unfenced after fence tx rollback", state, phase, fenced)
 	}
-	if n := db.count(t, `SELECT count(*) FROM content_files WHERE repo_id = $1`, seed.repo); n != 1 {
-		t.Fatalf("content row = %d, want 1: the failed purge tx rolled back", n)
+	if n := db.count(t, `SELECT count(*) FROM repository_reindex_requests WHERE scope_id = $1`, seed.scope); n != 1 {
+		t.Fatalf("reindex request row = %d, want 1: the failed fence tx rolled back", n)
+	}
+	if n := db.count(t, `SELECT count(*) FROM scope_generations WHERE scope_id = $1 AND status = 'superseded'`, seed.scope); n != 0 {
+		t.Fatalf("superseded generations = %d, want 0: the failed fence tx rolled back", n)
 	}
 	if retry := rrPost(b.handler, rrRequest([]string{seed.scope}, seed.key)); retry.code != http.StatusInternalServerError {
 		t.Fatalf("retry = %d %s, want the same 500", retry.code, retry.raw)
 	}
-	db.exec(t, fmt.Sprintf(`GRANT DELETE ON content_files TO %s`, writer.name))
+	db.exec(t, fmt.Sprintf(`GRANT DELETE ON repository_reindex_requests TO %s`, writer.name))
 	resumed := rrPost(b.handler, rrRequest([]string{seed.scope}, seed.key))
 	if resumed.code != http.StatusAccepted {
 		t.Fatalf("resume = %d %s, want 202", resumed.code, resumed.raw)
 	}
-	if entry := rrEntry(t, resumed); entry["outcome"] != "completed" {
-		t.Fatalf("resumed entry = %v, want completed", entry)
+	if entry := rrEntry(t, resumed); entry["outcome"] != "retiring" || !resumed.duplicate() {
+		t.Fatalf("resumed entry = %v duplicate=%v, want retiring duplicate", entry, resumed.duplicate())
 	}
-	if n := db.count(t, `SELECT count(*) FROM content_files WHERE repo_id = $1`, seed.repo); n != 0 {
-		t.Fatalf("content row survived the resume: %d rows", n)
-	}
+	rrRequireFencedRetiring(t, db, seed)
 	if got := replayMetric(t, b.handler, "eshu_api_admin_mutation_lane_total", `operation="repository_retirements"`, `result="failed"`); got < 1 {
 		t.Fatalf("lane failed counter = %v, want >= 1", got)
 	}

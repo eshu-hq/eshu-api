@@ -16,7 +16,7 @@ import (
 // Helpers of TestAdminMutationRepositoryRetirementsLive. The fixture SQL
 // below seeds rows and builds roles only; the statements the lane runs
 // are core's own, behind the mounted handler. The seed shapes follow
-// core's repository_retirements_purge_live_test.go seed at the pinned
+// core's repository_retirements_fixture_test.go seed at the pinned
 // parent, adapted to git default-branch scopes
 // (git-repository-scope:repository:r_<hex>) so the handler's catalog
 // resolve accepts them.
@@ -30,13 +30,11 @@ type rrSeed struct {
 }
 
 // rrSeedRepo plants one scratch repository: a git default-branch scope
-// with one active generation, one failed reducer row (the fence
-// supersedes it; the scope delete cascades it), content/infra/ref rows
-// (explicit leftover deletes), relationship rows (scope-keyed and
-// generation-keyed leftover deletes), one security-alert key row (the
-// factkeys sidecar prune), one supply-chain asset dirty-trigger row
-// (the asset_scope_id delete the v0.8.1 parent added), and grant
-// rows (the scope-delete cascade), all under prefix.
+// with one active generation, one failed reducer row, one reindex
+// request (deleted by the fence), and content/infra/ref, relationship,
+// security-alert, supply-chain, and grant rows (all left intact by the
+// API mark+fence handoff for the background reducer retirement runner),
+// all under prefix.
 func rrSeedRepo(t *testing.T, db *retireLiveDB, prefix string) rrSeed {
 	t.Helper()
 	now := time.Now().UTC()
@@ -170,16 +168,67 @@ func rrEntry(t *testing.T, a skipAnswer) map[string]any {
 	return entry
 }
 
-// rrTombstone reads the tombstone row for repo: state, phase, and the
-// rows_deleted ledger rendered as text (the ledger is a JSONB merge of
-// per-step counts, not a scalar).
-func rrTombstone(t *testing.T, db *retireLiveDB, repo string) (state, phase, ledger string) {
+// rrTombstone reads the tombstone row for repo: state, phase, whether
+// fenced_at is set, and graph_scope_ids rendered as text.
+func rrTombstone(t *testing.T, db *retireLiveDB, repo string) (state, phase string, fenced bool, graphScopeIDs string) {
 	t.Helper()
-	if err := db.admin.QueryRow(db.ctx, `SELECT state, phase, rows_deleted::text FROM repository_retirements
-WHERE repo_id = $1 AND readmitted_at IS NULL`, repo).Scan(&state, &phase, &ledger); err != nil {
+	if err := db.admin.QueryRow(db.ctx, `SELECT state, phase, fenced_at IS NOT NULL, coalesce(graph_scope_ids::text, '')
+FROM repository_retirements
+WHERE repo_id = $1 AND readmitted_at IS NULL`, repo).Scan(&state, &phase, &fenced, &graphScopeIDs); err != nil {
 		t.Fatalf("read tombstone for %s: %v", repo, err)
 	}
-	return state, phase, ledger
+	return state, phase, fenced, graphScopeIDs
+}
+
+// rrRequireFencedRetiring fails unless the S5 mark+fence handoff state
+// holds for s: one pending/fenced tombstone with fenced_at set and
+// graph_scope_ids capturing s.scope, ingestion_scopes intact with
+// active_generation_id NULL, the active generation superseded,
+// repository_reindex_requests deleted, and every other seeded row still
+// intact (nothing purged inline by the API).
+func rrRequireFencedRetiring(t *testing.T, db *retireLiveDB, s rrSeed) {
+	t.Helper()
+	if n := rrTombstones(t, db, s.repo); n != 1 {
+		t.Fatalf("tombstones for %s = %d, want exactly 1", s.repo, n)
+	}
+	state, phase, fenced, graphScopeIDs := rrTombstone(t, db, s.repo)
+	if state != "pending" || phase != "fenced" {
+		t.Fatalf("tombstone state/phase = %q/%q, want pending/fenced", state, phase)
+	}
+	if !fenced {
+		t.Fatalf("tombstone of %s has fenced_at NULL after 202 retiring", s.repo)
+	}
+	if !strings.Contains(graphScopeIDs, s.scope) {
+		t.Fatalf("graph_scope_ids %q does not capture %q", graphScopeIDs, s.scope)
+	}
+	if n := db.count(t, `SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1 AND active_generation_id IS NULL`, s.scope); n != 1 {
+		t.Fatalf("fenced ingestion_scopes with active_generation_id NULL = %d, want 1", n)
+	}
+	if n := db.count(t, `SELECT count(*) FROM scope_generations WHERE scope_id = $1 AND status = 'superseded'`, s.scope); n != 1 {
+		t.Fatalf("superseded scope_generations = %d, want 1", n)
+	}
+	if n := db.count(t, `SELECT count(*) FROM repository_reindex_requests WHERE scope_id = $1`, s.scope); n != 0 {
+		t.Fatalf("repository_reindex_requests rows left = %d, want 0 after fence", n)
+	}
+	for table, tc := range map[string]struct{ query, arg string }{
+		"ingestion_scopes":                         {`SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1`, s.scope},
+		"scope_generations":                        {`SELECT count(*) FROM scope_generations WHERE scope_id = $1`, s.scope},
+		"fact_work_items":                          {`SELECT count(*) FROM fact_work_items WHERE scope_id = $1`, s.scope},
+		"content_files":                            {`SELECT count(*) FROM content_files WHERE repo_id = $1`, s.repo},
+		"content_entities":                         {`SELECT count(*) FROM content_entities WHERE repo_id = $1`, s.repo},
+		"infra_resource_entities":                  {`SELECT count(*) FROM infra_resource_entities WHERE repo_id = $1`, s.repo},
+		"repository_refs":                          {`SELECT count(*) FROM repository_refs WHERE repo_id = $1`, s.repo},
+		"relationship_generations":                 {`SELECT count(*) FROM relationship_generations WHERE scope = $1`, s.scope},
+		"relationship_evidence_facts":              {`SELECT count(*) FROM relationship_evidence_facts WHERE generation_id = $1`, s.relGen},
+		"relationship_candidates":                  {`SELECT count(*) FROM relationship_candidates WHERE generation_id = $1`, s.relGen},
+		"security_alert_reconciliation_keys":       {`SELECT count(*) FROM security_alert_reconciliation_keys WHERE scope_id = $1`, s.scope},
+		"tenant_scope_grants":                      {`SELECT count(*) FROM tenant_scope_grants WHERE scope_id = $1`, s.scope},
+		"supply_chain_impact_asset_dirty_triggers": {`SELECT count(*) FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, s.scope},
+	} {
+		if n := db.count(t, tc.query, tc.arg); n != 1 {
+			t.Fatalf("%s rows = %d, want 1: the API handoff must purge nothing inline", table, n)
+		}
+	}
 }
 
 // rrTombstones counts open plus completed tombstone rows for repo.

@@ -21,25 +21,25 @@ func TestRRContentionConvergeContract(t *testing.T) {
 		after rrRowSnap
 	}
 	designed := map[string]func() conv{
-		"no row opens and completes": func() conv {
+		"no row opens and retires": func() conv {
 			return conv{
 				rrRepoExpect{kind: rrNoRow, key: "o-key-b"},
 				202,
-				rrAcceptedBody("o-key-b", false, rrE(rrM3, "rr_n3", "completed")), rrDoneSnap("rr_n3"),
+				rrAcceptedBody("o-key-b", false, rrE(rrM3, "rr_n3", "retiring")), rrRetiringSnap("rr_n3"),
 			}
 		},
-		"open row resumes and completes": func() conv {
+		"marked row resumes and retires": func() conv {
 			return conv{
-				rrRepoExpect{kind: rrOpenRow, id: "rr_a1", key: "o-key-b"},
+				rrRepoExpect{kind: rrMarkedRow, id: "rr_a1", key: "o-key-b"},
 				202,
-				rrAcceptedBody("o-key-b", true, rrE(rrM3, "rr_a1", "completed")), rrDoneSnap("rr_a1"),
+				rrAcceptedBody("o-key-b", true, rrE(rrM3, "rr_a1", "retiring")), rrRetiringSnap("rr_a1"),
 			}
 		},
-		"completed re-POST is the terminal 400": func() conv {
+		"retiring row replays duplicate": func() conv {
 			return conv{
-				rrRepoExpect{kind: rrCompleteRow, id: "rr_b3", key: "o-key-b"},
-				400,
-				rrUnresolvedBody(rrM3.scope), rrDoneSnap("rr_b3"),
+				rrRepoExpect{kind: rrRetiringRow, id: "rr_b3", key: "o-key-b"},
+				202,
+				rrAcceptedBody("o-key-b", true, rrE(rrM3, "rr_b3", "retiring")), rrRetiringSnap("rr_b3"),
 			}
 		},
 	}
@@ -49,28 +49,28 @@ func TestRRContentionConvergeContract(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	open, none, done := "open row resumes and completes", "no row opens and completes", "completed re-POST is the terminal 400"
+	marked, none, retiring := "marked row resumes and retires", "no row opens and retires", "retiring row replays duplicate"
 	mutants := []struct {
 		name, base, want string
 		mutate           func(*conv)
 	}{
-		{"resume names a new row", open, "resumed retirement_id", func(c *conv) {
+		{"resume names a new row", marked, "resumed retirement_id", func(c *conv) {
 			rrEntriesOf(c.body)[0]["retirement_id"], c.after.id = "rr_new", "rr_new"
 		}},
-		{"resume reports fresh", open, "duplicate = false", func(c *conv) { c.body["duplicate"] = false }},
+		{"resume reports fresh", marked, "duplicate = false", func(c *conv) { c.body["duplicate"] = false }},
+		{"retiring replay reports fresh", retiring, "duplicate = false", func(c *conv) { c.body["duplicate"] = false }},
+		{"retiring replay names a new row", retiring, "resumed retirement_id", func(c *conv) {
+			rrEntriesOf(c.body)[0]["retirement_id"], c.after.id = "rr_new", "rr_new"
+		}},
 		{"fresh open reports duplicate", none, "duplicate = true", func(c *conv) { c.body["duplicate"] = true }},
-		{"converge 202 blocked", none, "want completed", func(c *conv) { rrEntriesOf(c.body)[0] = rrE(rrM3, "rr_n3", "blocked") }},
-		{"converge 202 but the row stayed open", none, "want completed tombstone", func(c *conv) { c.after = rrOpenSnap("rr_n3") }},
-		{"converge 202 but the scope survived", open, "want completed tombstone", func(c *conv) { c.after.scope = true }},
-		{"converge names another repo", none, "entry 0 names", func(c *conv) { rrEntriesOf(c.body)[0] = rrE(rrM2, "rr_n3", "completed") }},
+		{"converge 202 completed", none, "want retiring", func(c *conv) { rrEntriesOf(c.body)[0] = rrE(rrM3, "rr_n3", "completed") }},
+		{"converge 202 blocked", none, "want retiring", func(c *conv) { rrEntriesOf(c.body)[0] = rrE(rrM3, "rr_n3", "blocked") }},
+		{"converge 202 but the row stayed unfenced", none, "want fenced retiring tombstone", func(c *conv) { c.after = rrMarkedSnap("rr_n3") }},
+		{"converge 202 but the scope was purged", marked, "want fenced retiring tombstone", func(c *conv) { c.after.scope = false }},
+		{"converge names another repo", none, "entry 0 names", func(c *conv) { rrEntriesOf(c.body)[0] = rrE(rrM2, "rr_n3", "retiring") }},
 		{"converge non-202", none, "want 202", func(c *conv) { c.code = 500 }},
-		{"completed re-POST replays 202", done, "terminal 400", func(c *conv) {
-			c.code, c.body = 202, rrAcceptedBody("o-key-b", true, rrE(rrM3, "rr_b3", "completed"))
-		}},
-		{"completed re-POST opened a row", done, "want completed tombstone rr_b3", func(c *conv) { c.after = rrOpenSnap("rr_x") }},
-		{"completed re-POST 400 for another cause", done, "unresolved-selector refusal", func(c *conv) {
-			c.body["detail"] = "idempotency_key is required to make retirement safe under retries"
-		}},
+		{"converge status not accepted", none, "converge status", func(c *conv) { c.body["status"] = "done" }},
+		{"retiring replay 400", retiring, "want 202", func(c *conv) { c.code = 400 }},
 	}
 	for _, m := range mutants {
 		c := designed[m.base]()
@@ -91,18 +91,16 @@ func TestRRContentionBurstContract(t *testing.T) {
 	}
 	designed := func() burst {
 		return burst{
-			codes: []int{202, 500, 202, 400, 409, 202, 500},
+			codes: []int{202, 500, 409, 202, 500},
 			bodies: []map[string]any{
-				rrAcceptedBody("c-key", false, rrE(s, "rr_c", "completed")),
+				rrAcceptedBody("c-key", false, rrE(s, "rr_c", "retiring")),
 				rrFailureBody(500, "c-key", true, rrDetailFailed, rrE(s, "rr_own", "refused")),
-				rrAcceptedBody("c-key", true, rrE(s, "rr_c", "blocked")),
-				rrUnresolvedBody(s.scope),
 				rrFailureBody(409, "c-key", true, rrDetailFenceRefused+"lock_timeout", rrE(s, "rr_own2", "refused")),
-				rrAcceptedBody("c-key", true, rrE(s, "rr_c", "completed")),
+				rrAcceptedBody("c-key", true, rrE(s, "rr_c", "retiring")),
 				// A same-key mark that lost the insert race (measured).
 				rrFailureBody(500, "c-key", false, rrDetailFailed, rrE(s, "rr_lost", "failed")),
 			},
-			final: rrDoneSnap("rr_c"),
+			final: rrRetiringSnap("rr_c"),
 		}
 	}
 	run := func(b burst) error {
@@ -110,7 +108,7 @@ func TestRRContentionBurstContract(t *testing.T) {
 		for i := range answers {
 			answers[i] = rrAnswer(b.codes[i], b.bodies[i])
 		}
-		_, _, err := rrCheckBurst(s, answers, b.final)
+		_, err := rrCheckBurst(s, answers, b.final)
 		return err
 	}
 	if err := run(designed()); err != nil {
@@ -120,26 +118,29 @@ func TestRRContentionBurstContract(t *testing.T) {
 		name, want string
 		mutate     func(*burst)
 	}{
-		{"two answers opened the row", "exactly the one", func(b *burst) { b.bodies[5]["duplicate"] = false }},
+		{"two answers opened the row", "exactly the one", func(b *burst) { b.bodies[3]["duplicate"] = false }},
 		{"fresh refusal that is not the opener", "neither the opener nor a lost mark", func(b *burst) { b.bodies[1]["duplicate"] = false }},
-		{"fresh 409 that is not the opener", "neither the opener nor a lost mark", func(b *burst) { b.bodies[4]["duplicate"] = false }},
+		{"fresh 409 that is not the opener", "neither the opener nor a lost mark", func(b *burst) { b.bodies[2]["duplicate"] = false }},
 		{"no answer opened the row", "exactly the one", func(b *burst) { b.bodies[0]["duplicate"] = true }},
-		{"202 names another tombstone", "the one tombstone", func(b *burst) { rrEntriesOf(b.bodies[5])[0]["retirement_id"] = "rr_other" }},
-		{"202 blocked terminal_not_reached", "blocked_reason", func(b *burst) { rrEntriesOf(b.bodies[2])[0]["blocked_reason"] = "terminal_not_reached" }},
-		{"no completion", "at least 1", func(b *burst) {
-			rrEntriesOf(b.bodies[0])[0] = rrE(s, "rr_c", "blocked")
-			rrEntriesOf(b.bodies[5])[0] = rrE(s, "rr_c", "blocked")
+		{"202 names another tombstone", "the one tombstone", func(b *burst) { rrEntriesOf(b.bodies[3])[0]["retirement_id"] = "rr_other" }},
+		{"202 outcome completed", "want retiring", func(b *burst) { rrEntriesOf(b.bodies[3])[0]["outcome"] = "completed" }},
+		{"202 outcome blocked", "want retiring", func(b *burst) { rrEntriesOf(b.bodies[3])[0]["outcome"] = "blocked" }},
+		{"202 status not accepted", "burst 202 status", func(b *burst) { b.bodies[0]["status"] = "done" }},
+		{"no retiring 202", "at least 1", func(b *burst) {
+			b.codes[0], b.bodies[0] = 500, rrFailureBody(500, "c-key", false, rrDetailFailed, rrE(s, "rr_c", "refused"))
+			b.codes[3], b.bodies[3] = 500, rrFailureBody(500, "c-key", true, rrDetailFailed, rrE(s, "rr_c", "refused"))
 		}},
 		{"500 with backend text", "fixed failure", func(b *burst) { b.bodies[1]["detail"] = "pq: deadlock detected" }},
-		{"500 outcome completed", "want one of", func(b *burst) { rrEntriesOf(b.bodies[1])[0]["outcome"] = "completed" }},
-		{"409 unbounded reason", "bounded fence refusal", func(b *burst) { b.bodies[4]["detail"] = rrDetailFenceRefused + "pq: canceling" }},
-		{"409 outcome failed", "want one of", func(b *burst) { rrEntriesOf(b.bodies[4])[0]["outcome"] = "failed" }},
-		{"final row not complete", "want completed tombstone", func(b *burst) { b.final = rrOpenSnap("rr_c") }},
-		{"undesigned status", "want 202/400/409/500", func(b *burst) { b.codes[1] = 503 }},
+		{"500 outcome retiring", "want one of", func(b *burst) { rrEntriesOf(b.bodies[1])[0]["outcome"] = "retiring" }},
+		{"409 unbounded reason", "bounded fence refusal", func(b *burst) { b.bodies[2]["detail"] = rrDetailFenceRefused + "pq: canceling" }},
+		{"409 outcome failed", "want one of", func(b *burst) { rrEntriesOf(b.bodies[2])[0]["outcome"] = "failed" }},
+		{"final row unfenced", "want fenced retiring tombstone", func(b *burst) { b.final = rrMarkedSnap("rr_c") }},
+		{"final row scope purged", "want fenced retiring tombstone", func(b *burst) { b.final.scope = false }},
+		{"undesigned status 400", "want 202/409/500", func(b *burst) { b.codes[1] = 400 }},
+		{"undesigned status 503", "want 202/409/500", func(b *burst) { b.codes[1] = 503 }},
 		{"202 with two entries", "one entry per requested", func(b *burst) {
-			b.bodies[0]["retirements"] = append(rrEntriesOf(b.bodies[0]), rrE(s, "rr_c", "completed"))
+			b.bodies[0]["retirements"] = append(rrEntriesOf(b.bodies[0]), rrE(s, "rr_c", "retiring"))
 		}},
-		{"400 names another selector", "names no remaining request selector", func(b *burst) { b.bodies[3] = rrUnresolvedBody("other") }},
 		{"failure body names another key", "idempotency_key", func(b *burst) { b.bodies[1]["idempotency_key"] = "x" }},
 	}
 	for _, m := range mutants {

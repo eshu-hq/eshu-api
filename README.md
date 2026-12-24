@@ -28,8 +28,9 @@ canonical source of truth for HTTP/API and MCP wire shapes:
 
 - HTTP API envelopes, truth, freshness, and profiles live in
   `go/internal/query/querycontract`.
-- MCP shapes live in `go/internal/mcp/contract/` and
-  `go/internal/mcp/result/shape/`.
+- Core retired `go/internal/mcp`; core read-only tool snapshot and
+  result shapes now live in `go/internal/query/toolcatalog` and
+  `go/internal/query/resultshape`.
 
 The sibling repos mirror or consume those shapes; none of them defines
 them:

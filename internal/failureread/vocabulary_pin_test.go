@@ -23,9 +23,10 @@ import (
 )
 
 // The pins below are the vocabulary and window core's reader applies at
-// coreserve v0.9.20 (parent github.com/eshu-hq/eshu/go 764a2ee1976d;
-// terminal_failure_classes.go unchanged since v0.6.2, collector_kind.go
-// adds cloudflare per #12336). They
+// coreserve v0.9.29 (parent github.com/eshu-hq/eshu/go 495ec0002259;
+// terminal_failure_classes.go updated only its AWS source comment for the
+// extracted eshu-collector-aws-cloud satellite in #13255-#13257 with zero
+// vocabulary change; collector_kind.go unchanged since v0.9.20). They
 // replace the retired differential oracle (the satellite's own copy of
 // the bounding rules): the tests drive Store over core's real reader on
 // the scripted driver and compare every answer to these literals, so a
@@ -95,7 +96,7 @@ var (
 	// pinnedSources is the sha256 of each core file that defines the
 	// vocabulary, relative to the parent module root.
 	pinnedSources = map[string]string{
-		"internal/status/collector/terminal_failure_classes.go": "4e3902bf2ab5cb4c5db9784521bc281238b915d32addcfab25e88d9f21c62511",
+		"internal/status/collector/terminal_failure_classes.go": "2ca5d0fb6170db05ba02bb21775b11685cc3d470f7af1e0fcd8b8a8d4e6287c8",
 		"internal/scope/collector_kind.go":                      "86e1a4dcdc4fd400ed0f5f428d9003957431986a3584a028c4db28d4650149c8",
 	}
 )

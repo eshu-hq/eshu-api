@@ -78,6 +78,7 @@ var authWriteGrantsBase = []coreserve.AdminMutationGrant{
 	tableGrant("public", "identity_users", privInsert, "created_at,disabled_at,profile_handle_hash,status,subject_id_hash,tombstoned_at,updated_at,user_id"),
 	tableGrant("public", "identity_users", privSelect, "disabled_at,status,subject_id_hash,tombstoned_at,user_id"),
 	tableGrant("public", "identity_users", privUpdate, "disabled_at,profile_handle_hash,status,subject_id_hash,updated_at"),
+	tableGrant("public", "tenant_scope_grants", privSelect, "effective_at,expires_at,subject_class,tenant_id,tombstoned_at,workspace_id"),
 	tableGrant("public", "tenants", privInsert, "created_at,display_handle_hash,policy_revision_hash,status,tenant_id,tombstoned_at,updated_at"),
 	tableGrant("public", "tenants", privSelect, "display_handle_hash,policy_revision_hash,status,tenant_id,tombstoned_at,updated_at"),
 	tableGrant("public", "tenants", privUpdate, "display_handle_hash,policy_revision_hash,status,tombstoned_at,updated_at"),

@@ -55,6 +55,7 @@ func probeAdminMutationRole(ctx context.Context, probe adminMutationProbeFunc, t
 		"migrations_missing", report.MigrationsMissing,
 		"migrations_changed", report.MigrationsChanged,
 		"migrations_unrecognized", report.MigrationsUnrecognized,
+		"migrations_floor", adminMutationIncompatibleFloorCount(report),
 		"findings", len(report.Findings),
 		"duration_ms", elapsed.Milliseconds(),
 	}
@@ -69,6 +70,18 @@ func probeAdminMutationRole(ctx context.Context, probe adminMutationProbeFunc, t
 		log.Warn("admin mutation schema probe incompatible", attrs...)
 		return []string{fmt.Sprintf("schema probe for the %s role: incompatible (%s)", role, adminMutationFindingCounts(report))}
 	}
+}
+
+// adminMutationIncompatibleFloorCount counts explicit incompatible-floor
+// marker findings reported by ProbeAdminMutationSchema (eshu#13259).
+func adminMutationIncompatibleFloorCount(report coreserve.AdminMutationSchemaReport) int {
+	n := 0
+	for _, f := range report.Findings {
+		if f.Kind == coreserve.AdminMutationFindingIncompatibleFloor {
+			n++
+		}
+	}
+	return n
 }
 
 // adminMutationFindingCounts renders the finding kinds with their counts in

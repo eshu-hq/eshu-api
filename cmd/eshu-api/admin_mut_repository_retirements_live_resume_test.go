@@ -10,14 +10,14 @@ import (
 	"testing"
 )
 
-// requireRRLaneResumeFenceInterrupt proves the L3(i) leg: a fence-stage
+// requireRRLaneResumeFenceInterrupt proves the L3 leg: a fence-stage
 // interrupt (sequence USAGE revoked after boot, so the fence's
 // active-pointer null fires the epoch trigger as a role that can no
-// longer burn the epoch) fails the request with the tombstone open, a
-// different key answers 409 Conflict with outcome "refused" while open
-// (coreserve v0.9.0, eshu-hq/eshu#12148), and restoring the grant lets
-// the same key resume to a completed duplicate with exactly one
-// tombstone.
+// longer burn the epoch) fails the request with the tombstone open and
+// unfenced, a different key answers 409 Conflict with outcome "refused"
+// while open (coreserve v0.9.0, eshu-hq/eshu#12148), and restoring the
+// grant lets the same key resume to a retiring duplicate with exactly
+// one fenced tombstone and all seeded rows intact.
 func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
 	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
@@ -34,11 +34,11 @@ func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, a
 		t.Fatalf("fence interrupt = %d %s, want core's 500", interrupted.code, interrupted.raw)
 	}
 	if entry := rrEntry(t, interrupted); entry["outcome"] != "refused" {
-		t.Fatalf("interrupted entry = %v, want refused (the fence error refuses before any purge)", entry)
+		t.Fatalf("interrupted entry = %v, want refused (the fence error refuses the handoff)", entry)
 	}
-	state, _, _ := rrTombstone(t, db, s.repo)
-	if state == "complete" {
-		t.Fatalf("interrupted tombstone = %q, want an open row", state)
+	state, phase, fenced, _ := rrTombstone(t, db, s.repo)
+	if state != "pending" || phase != "fenced" || fenced {
+		t.Fatalf("interrupted tombstone = %q/%q fenced=%v, want pending/fenced unfenced", state, phase, fenced)
 	}
 	if n := rrTombstones(t, db, s.repo); n != 1 {
 		t.Fatalf("tombstones after interrupt = %d, want exactly 1", n)
@@ -52,9 +52,8 @@ func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, a
 	if clash.code != http.StatusConflict {
 		t.Fatalf("different key while open = %d %s, want 409 Conflict", clash.code, clash.raw)
 	}
-	const wantConflictDetail = "repository retirement refused: a retirement is already open for this repository under a different idempotency key"
-	if gotDetail, _ := clash.body["detail"].(string); gotDetail != wantConflictDetail {
-		t.Fatalf("clash detail = %q, want %q (raw: %s)", gotDetail, wantConflictDetail, clash.raw)
+	if gotDetail, _ := clash.body["detail"].(string); gotDetail != rrDetailConflict {
+		t.Fatalf("clash detail = %q, want %q (raw: %s)", gotDetail, rrDetailConflict, clash.raw)
 	}
 	if strings.Contains(clash.raw, "postgres store") {
 		t.Fatalf("clash body leaked boundederr wrapper text: %s", clash.raw)
@@ -71,114 +70,20 @@ func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, a
 		t.Fatalf("resume = %d %s, want 202", resumed.code, resumed.raw)
 	}
 	entry := rrEntry(t, resumed)
-	if entry["outcome"] != "completed" || !resumed.duplicate() {
-		t.Fatalf("resumed entry = %v duplicate=%v, want completed duplicate", entry, resumed.duplicate())
+	if entry["outcome"] != "retiring" || !resumed.duplicate() {
+		t.Fatalf("resumed entry = %v duplicate=%v, want retiring duplicate", entry, resumed.duplicate())
 	}
-	if n := rrTombstones(t, db, s.repo); n != 1 {
-		t.Fatalf("tombstones after resume = %d, want exactly 1", n)
+	rrRequireFencedRetiring(t, db, s)
+	if delta := replayAuditDelta(before, db.auditReasons(t)); !replayAuditEqual(delta, map[string]int{"repository_retire_accepted": 2, "repository_retire_refused": 2, "repository_retire_retiring": 1}) {
+		t.Fatalf("audit delta = %v, want accepted x2, refused x2, retiring x1", delta)
 	}
-	if n := db.count(t, `SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1`, s.scope); n != 0 {
-		t.Fatalf("scope survived the resume: %d rows", n)
-	}
-	if delta := replayAuditDelta(before, db.auditReasons(t)); !replayAuditEqual(delta, map[string]int{"repository_retire_accepted": 2, "repository_retire_refused": 2, "repository_retire_completed": 1}) {
-		t.Fatalf("audit delta = %v, want accepted x2, refused x2, completed x1", delta)
-	}
-	t.Logf("resume/fence-interrupt: 500 refused while open, 409 refused on other key, completed duplicate after restore")
-}
-
-// requireRRLaneResumePurgeInterrupt proves the L3(ii) leg: a
-// purge-stage interrupt (DELETE on content_files revoked after boot)
-// fails the request with the tombstone open and the content rows still
-// present, and restoring the grant lets the same key resume to the
-// full L1 end state.
-func requireRRLaneResumePurgeInterrupt(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
-	t.Helper()
-	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
-	s := rrSeedRepo(t, db, "r2")
-	db.exec(t, fmt.Sprintf(`REVOKE DELETE ON content_files FROM %s`, writer.name))
-	t.Cleanup(func() {
-		db.exec(t, fmt.Sprintf(`GRANT DELETE ON content_files TO %s`, writer.name))
-	})
-	interrupted := rrPost(b.handler, rrRequest([]string{s.scope}, s.key))
-	if interrupted.code != http.StatusInternalServerError {
-		t.Fatalf("purge interrupt = %d %s, want core's 500", interrupted.code, interrupted.raw)
-	}
-	if strings.Contains(interrupted.raw, writer.name) || strings.Contains(interrupted.raw, writer.password) {
-		t.Fatalf("500 body leaks the role: %s", interrupted.raw)
-	}
-	if n := db.count(t, `SELECT count(*) FROM repository_retirements WHERE repo_id = $1 AND state = 'complete'`, s.repo); n != 0 {
-		t.Fatalf("interrupted tombstone completed: %d rows", n)
-	}
-	if n := db.count(t, `SELECT count(*) FROM content_files WHERE repo_id = $1`, s.repo); n != 1 {
-		t.Fatalf("content row = %d, want 1 still present after the failed purge tx rolled back", n)
-	}
-	db.exec(t, fmt.Sprintf(`GRANT DELETE ON content_files TO %s`, writer.name))
-	resumed := rrPost(b.handler, rrRequest([]string{s.scope}, s.key))
-	if resumed.code != http.StatusAccepted {
-		t.Fatalf("resume = %d %s, want 202", resumed.code, resumed.raw)
-	}
-	entry := rrEntry(t, resumed)
-	if entry["outcome"] != "completed" || !resumed.duplicate() {
-		t.Fatalf("resumed entry = %v duplicate=%v, want completed duplicate", entry, resumed.duplicate())
-	}
-	if n := db.count(t, `SELECT count(*) FROM content_files WHERE repo_id = $1`, s.repo); n != 0 {
-		t.Fatalf("content row survived the resume: %d rows", n)
-	}
-	if n := rrTombstones(t, db, s.repo); n != 1 {
-		t.Fatalf("tombstones after resume = %d, want exactly 1", n)
-	}
-	t.Logf("resume/purge-interrupt: 500 with content intact, completed duplicate after restore")
-}
-
-// requireRRLaneResumeBlocked proves the L3(iii) leg: while the repo's
-// infra derive advisory lock is held elsewhere, the purge answers 202
-// blocked/derive_lock_busy with nothing purged; after release the same
-// key completes. A scope row lock cannot be used here: the fence takes
-// the scope locks blocking-first in the same request, ahead of the
-// purge, so a held row lock stalls the fence instead of reaching the
-// purge's NOWAIT gate. The derive locks are session-level and touch
-// only the purge, so holding one reaches the designed exit.
-func requireRRLaneResumeBlocked(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
-	t.Helper()
-	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
-	s := rrSeedRepo(t, db, "r3")
-	holder, err := db.admin.Acquire(db.ctx)
-	if err != nil {
-		t.Fatalf("acquire holder: %v", err)
-	}
-	defer holder.Release()
-	if _, err := holder.Exec(db.ctx, `SELECT pg_advisory_lock(hashtextextended('infra_resource_entities:' || $1, 0))`, s.repo); err != nil {
-		t.Fatalf("hold derive lock: %v", err)
-	}
-	blocked := rrPost(b.handler, rrRequest([]string{s.scope}, s.key))
-	if blocked.code != http.StatusAccepted {
-		t.Fatalf("locked purge = %d %s, want 202 blocked", blocked.code, blocked.raw)
-	}
-	entry := rrEntry(t, blocked)
-	if entry["outcome"] != "blocked" || entry["blocked_reason"] != "derive_lock_busy" {
-		t.Fatalf("blocked entry = %v, want blocked/derive_lock_busy", entry)
-	}
-	if n := db.count(t, `SELECT count(*) FROM content_files WHERE repo_id = $1`, s.repo); n != 1 {
-		t.Fatalf("content row = %d, want 1 still present: a blocked purge writes nothing", n)
-	}
-	if _, err := holder.Exec(db.ctx, `SELECT pg_advisory_unlock(hashtextextended('infra_resource_entities:' || $1, 0))`, s.repo); err != nil {
-		t.Fatalf("release derive lock: %v", err)
-	}
-	holder.Release()
-	resumed := rrPost(b.handler, rrRequest([]string{s.scope}, s.key))
-	if resumed.code != http.StatusAccepted {
-		t.Fatalf("resume after unlock = %d %s, want 202", resumed.code, resumed.raw)
-	}
-	if entry := rrEntry(t, resumed); entry["outcome"] != "completed" {
-		t.Fatalf("resumed entry = %v, want completed", entry)
-	}
-	t.Logf("resume/blocked: 202 blocked/derive_lock_busy, then completed after release")
+	t.Logf("resume/fence-interrupt: 500 refused while open, 409 refused on other key, retiring duplicate after restore")
 }
 
 // requireRRLaneResumeFenceHeld proves the contention fence-hold leg:
 // while LOCK TABLE fact_work_items IN EXCLUSIVE MODE is held, a second
 // repository's retirement answers gracefully (never a deadlock), and
-// after release the same key converges.
+// after release the same key converges to retiring.
 func requireRRLaneResumeFenceHeld(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
 	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
@@ -197,8 +102,8 @@ func requireRRLaneResumeFenceHeld(t *testing.T, db *retireLiveDB, writer, audit 
 	}
 	held := rrPost(b.handler, rrRequest([]string{s.scope}, s.key))
 	if held.code == http.StatusAccepted {
-		if entry := rrEntry(t, held); entry["outcome"] != "blocked" && entry["outcome"] != "completed" {
-			t.Fatalf("held-fence entry = %v, want blocked or completed", entry)
+		if entry := rrEntry(t, held); entry["outcome"] != "retiring" {
+			t.Fatalf("held-fence entry = %v, want retiring", entry)
 		}
 	} else if held.code != http.StatusConflict && held.code != http.StatusInternalServerError {
 		t.Fatalf("held fence = %d %s, want a graceful 202/409/500, never a deadlock", held.code, held.raw)
@@ -214,11 +119,12 @@ func requireRRLaneResumeFenceHeld(t *testing.T, db *retireLiveDB, writer, audit 
 	if resumed.code != http.StatusAccepted {
 		t.Fatalf("resume after fence release = %d %s, want 202", resumed.code, resumed.raw)
 	}
-	if entry := rrEntry(t, resumed); entry["outcome"] != "completed" {
-		t.Fatalf("resumed entry = %v, want completed", entry)
+	if entry := rrEntry(t, resumed); entry["outcome"] != "retiring" {
+		t.Fatalf("resumed entry = %v, want retiring", entry)
 	}
+	rrRequireFencedRetiring(t, db, s)
 	if d := db.deadlocks(t) - before; d != 0 {
 		t.Fatalf("deadlocks during fence hold = %d, want 0", d)
 	}
-	t.Logf("resume/fence-held: graceful while held, completed after release, zero deadlocks")
+	t.Logf("resume/fence-held: graceful while held, retiring after release, zero deadlocks")
 }

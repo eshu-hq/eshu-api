@@ -159,8 +159,13 @@ func TestAuthWriteGrantsInvariants(t *testing.T) {
 				t.Errorf("DELETE only on identity_local_auth_attempts: %+v", g)
 			}
 		}
-		if len(tables) != 30 {
-			t.Errorf("auth census spans %d tables, want 30: %v", len(tables), tables)
+		if len(tables) != 31 {
+			t.Errorf("auth census spans %d tables, want 31: %v", len(tables), tables)
+		}
+		for _, g := range grants {
+			if g.Table == "tenant_scope_grants" && g.Privilege != privSelect {
+				t.Errorf("tenant_scope_grants must stay SELECT-only in auth census: %+v", g)
+			}
 		}
 		for _, core := range AuthForbiddenCoreTables() {
 			if tables[core] {
@@ -185,11 +190,22 @@ func TestAuthWriteGrantsInvariants(t *testing.T) {
 		{coreserve.AdminMutationObjectTable, "public", "identity_provider_configs", privUpdate, "status"},
 		{coreserve.AdminMutationObjectTable, "public", "identity_saml_authn_requests", privInsert, "provider_config_id"},
 		{coreserve.AdminMutationObjectTable, "public", "identity_oidc_login_states", privSelect, "nonce_hash"},
+		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "effective_at"},
+		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "expires_at"},
+		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "subject_class"},
+		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "tenant_id"},
+		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "tombstoned_at"},
+		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "workspace_id"},
 		{coreserve.AdminMutationObjectTable, "public", "tenants", privSelect, "tenant_id"},
 		{coreserve.AdminMutationObjectTable, "public", "workspaces", privSelect, "workspace_id"},
 	} {
 		if !grantUnits(grants)[tc] {
 			t.Errorf("auth census missing spot unit %+v", tc)
+		}
+	}
+	for _, col := range []string{"scope_id", "grant_source", "policy_revision_hash"} {
+		if hasUnit(grants, "tenant_scope_grants", privSelect, col) {
+			t.Errorf("auth census must not grant tenant_scope_grants.%s", col)
 		}
 	}
 	if got := AuthForbiddenCoreTables(); !slices.IsSorted(got) || len(got) != 10 {

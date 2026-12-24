@@ -119,6 +119,28 @@ func TestAdminMutationProbeUnknownCarriesCounts(t *testing.T) {
 	}
 }
 
+func TestAdminMutationProbeIncompatibleFloorCarriesCount(t *testing.T) {
+	t.Parallel()
+
+	log, buf := bootLog()
+	report := coreserve.AdminMutationSchemaReport{
+		LedgerRead: true, MigrationsExpected: 590,
+		Findings: []coreserve.AdminMutationSchemaFinding{
+			{Kind: coreserve.AdminMutationFindingIncompatibleFloor, Migration: "999_breaking_floor.sql"},
+		},
+	}
+	missing := probeAdminMutationRole(context.Background(), fixedProbe(report, nil), time.Second, log, "replay writer", nil, nil)
+	if len(missing) != 1 || !strings.Contains(missing[0], "incompatible (incompatible_floor=1)") {
+		t.Fatalf("incompatible floor verdict must fail closed with one missing piece, missing = %v", missing)
+	}
+	logs := buf.String()
+	for _, want := range []string{`"level":"WARN"`, `"verdict":"incompatible"`, `"migrations_expected":590`, `"migrations_floor":1`} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("logs = %s, want %s", logs, want)
+		}
+	}
+}
+
 func TestAdminMutationProbeReasonCanceled(t *testing.T) {
 	t.Parallel()
 
