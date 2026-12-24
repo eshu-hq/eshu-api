@@ -134,3 +134,33 @@ func TestSafeResourceLogIdentityAndAttrs(t *testing.T) {
 		t.Fatal("empty terraform type should normalize to empty")
 	}
 }
+
+func TestRequeueReasonValidateAndSQLLiteral(t *testing.T) {
+	t.Parallel()
+
+	for _, reason := range []RequeueReason{
+		RequeueReasonAdminReopen,
+		RequeueReasonAdminReplay,
+		RequeueReasonCrossScopeReplay,
+		RequeueReasonFanoutHolder,
+		RequeueReasonRecoveryRedrive,
+		RequeueReasonRetouchNewEvidence,
+	} {
+		if err := reason.Validate(); err != nil {
+			t.Fatalf("Validate(%q) = %v, want nil", reason, err)
+		}
+		if got, want := reason.SQLLiteral(), "'"+string(reason)+"'"; got != want {
+			t.Fatalf("SQLLiteral(%q) = %q, want %q", reason, got, want)
+		}
+	}
+
+	if err := RequeueReason("bogus").Validate(); err == nil {
+		t.Fatal("Validate(bogus) = nil, want error")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("SQLLiteral(bogus) did not panic")
+		}
+	}()
+	_ = RequeueReason("bogus").SQLLiteral()
+}

@@ -25,15 +25,15 @@ SATELLITE_PKGS := . ./api/... ./cmd/... ./openapi/... \
   ./internal/otelsdk ./internal/pgbootstrap ./internal/pgpools ./internal/poolbudget \
   ./internal/samlkeys ./internal/storespans ./internal/telemetry
 
-MOVED_PKGS := ./internal/auth ./internal/authhttp ./internal/authsafe \
-  ./internal/capabilitycatalog ./internal/clock ./internal/environment \
-  ./internal/failureclass ./internal/githublogin ./internal/invariant \
-  ./internal/oidcbearer ./internal/oidclogin ./internal/pgstore/... \
-  ./internal/query/... ./internal/queue ./internal/recovery \
-  ./internal/redact ./internal/samlauth ./internal/scopedtoken \
-  ./internal/secretcrypto ./internal/semanticguard ./internal/semanticpolicy \
-  ./internal/semanticprofile ./internal/semanticqueue ./internal/testutil/... \
-  ./internal/totp
+MOVED_PKGS := ./internal/adminmut/... ./internal/auth ./internal/authhttp \
+  ./internal/authsafe ./internal/capabilitycatalog ./internal/clock \
+  ./internal/environment ./internal/failureclass ./internal/githublogin \
+  ./internal/invariant ./internal/nvdtrip ./internal/oidcbearer \
+  ./internal/oidclogin ./internal/pgstore/... ./internal/query/... \
+  ./internal/queue ./internal/recovery ./internal/redact \
+  ./internal/samlauth ./internal/scopedtoken ./internal/secretcrypto \
+  ./internal/semanticguard ./internal/semanticpolicy ./internal/semanticprofile \
+  ./internal/semanticqueue ./internal/testutil/... ./internal/totp
 
 .PHONY: ci parity lint test race pre-pr pre-push verify pr-status
 
