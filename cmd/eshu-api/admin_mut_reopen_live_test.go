@@ -84,10 +84,10 @@ func TestAdminMutationReopenLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := reopenSeed(t, db, "off", 0)
-		env := reopenLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
+		env := reopenLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := replayPost(b.handler, reopenPath, reopenRequest("off-key", "workload_materialization", seed.scope, nil))
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {

@@ -81,10 +81,10 @@ func TestAdminMutationReindexLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"status":"accepted"}`)
 		}))
 		defer core.Close()
-		env := reindexLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"), "")
+		env := reindexLaneEnv("", "", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := reindexPost(b.handler, reindexPath, reindexFleetBody())
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {

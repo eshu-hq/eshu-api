@@ -66,10 +66,10 @@ func TestAdminMutationNVDBaselineTripCloseLive(t *testing.T) {
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
-		env := nvdLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
+		env := nvdLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := nvdPost(b.handler, "run-off", "rollback proof", "oncall-alice")
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {

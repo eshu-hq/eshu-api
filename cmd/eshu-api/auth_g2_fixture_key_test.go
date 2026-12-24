@@ -17,15 +17,16 @@ import (
 )
 
 // TestFixture_AuthG2EmptyKeyNeverServesAValidCookie pins the A2 guard on
-// a live store: with the flag on, both G2 DSNs set, and an empty shared
-// key (no scoped-token file), a valid session cookie never gets 200 on
-// any G2 spelling. Flag off with the same empty key answers 401 (the D8
-// gate fails closed), so a flag-ON 200 would widen access on the flip.
+// a live store: with both G2 DSNs set and an empty shared key (no
+// scoped-token file), a valid session cookie never gets 200 on any G2
+// spelling; the lane refuses to mount the library and answers the G1
+// local 503 with zero audit rows. A bare empty-key server without pools
+// likewise answers the G1 local 503, never 200.
 //
 // Three controls keep it honest: a keyed dest serves that same cookie 200
 // (the cookie is valid), the library built with the empty key serves it
-// 200 too (the hazard the guard closes is real), and the flag-off lane
-// answers 401 with zero core contact.
+// 200 too (the hazard the guard closes is real), and the unmounted empty-key
+// server fails closed with 503 and zero core contact.
 func TestFixture_AuthG2EmptyKeyNeverServesAValidCookie(t *testing.T) {
 	f := newG2Fixture(t)
 	_, calls := failingCore(t)
@@ -47,16 +48,20 @@ func TestFixture_AuthG2EmptyKeyNeverServesAValidCookie(t *testing.T) {
 		for _, c := range []g2Case{valid, {name: "no_credential", apply: func(*http.Request) {}}} {
 			got := g2Do(t, empty, f.owner, path, c)
 			if got.status == http.StatusOK {
-				t.Errorf("flag on, empty key: GET %s [%s] = 200 %q, want never 200", path, c.name, got.body)
+				t.Errorf("empty key with pools: GET %s [%s] = 200 %q, want never 200", path, c.name, got.body)
 			}
 			if got.status != http.StatusServiceUnavailable {
-				t.Errorf("flag on, empty key: GET %s [%s] = %d %q, want the G1 local 503", path, c.name, got.status, got.body)
+				t.Errorf("empty key with pools: GET %s [%s] = %d %q, want the G1 local 503", path, c.name, got.status, got.body)
 			}
 			if len(got.audit) != 0 {
-				t.Errorf("flag on, empty key: GET %s [%s] appended audit rows %v, want none", path, c.name, got.audit)
+				t.Errorf("empty key with pools: GET %s [%s] appended audit rows %v, want none", path, c.name, got.audit)
 			}
-			if ctl := g2Do(t, off, f.owner, path, c); ctl.status != http.StatusUnauthorized {
-				t.Errorf("flag off, empty key: GET %s [%s] = %d, want the D8 401", path, c.name, ctl.status)
+			ctl := g2Do(t, off, f.owner, path, c)
+			if ctl.status != http.StatusServiceUnavailable {
+				t.Errorf("unmounted, empty key: GET %s [%s] = %d, want the G1 local 503", path, c.name, ctl.status)
+			}
+			if len(ctl.audit) != 0 {
+				t.Errorf("unmounted, empty key: GET %s [%s] appended audit rows %v, want none", path, c.name, ctl.audit)
 			}
 		}
 	}

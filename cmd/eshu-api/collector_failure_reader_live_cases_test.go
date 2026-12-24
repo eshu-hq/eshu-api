@@ -166,7 +166,7 @@ func requireReaderFailsClosed(t *testing.T, db *retireLiveDB, manifest, probeRow
 			"superuser login", db.dsn("", "", map[string]string{"sslmode": "disable"}),
 			"schema probe for the collector_failure reader role: failed (reason=connect_superuser)", nil,
 		},
-		{"dsn absent", "", "reader pool (" + failureread.DSNEnv + ")", nil},
+		{"dsn absent", "", "", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,8 +174,12 @@ func requireReaderFailsClosed(t *testing.T, db *retireLiveDB, manifest, probeRow
 				tc.before(t)
 			}
 			b, logs := bootRetireLane(t, readerLiveEnv(tc.dsn))
-			if n := strings.Count(logs.String(), tc.wantLog); n != 2 {
-				t.Fatalf("boot log names %q %d times, want once per ON lane:\n%s", tc.wantLog, n, logs.String())
+			if tc.wantLog != "" {
+				if n := strings.Count(logs.String(), tc.wantLog); n != 2 {
+					t.Fatalf("boot log names %q %d times, want once per ON lane:\n%s", tc.wantLog, n, logs.String())
+				}
+			} else if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), collectorFailureReadPoolCloser) {
+				t.Fatalf("absent DSN opened the reader pool; closers=%v", closerNames(b))
 			}
 			for _, path := range []string{readerFailuresPath, readerAcksPath} {
 				got := readerPost(b.handler, path, "key", readerFailuresBody("jira", "x", ""))

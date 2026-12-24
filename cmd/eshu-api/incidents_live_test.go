@@ -183,7 +183,7 @@ func TestIncidentContextLive(t *testing.T) {
 	}))
 	t.Cleanup(coreSrv.Close)
 
-	bootHandler := func(t *testing.T, on string) (http.Handler, *bytes.Buffer) {
+	bootHandler := func(t *testing.T, on string) (*boot, *bytes.Buffer) {
 		t.Helper()
 		if on == "1" {
 			t.Setenv(incidentread.DSNEnv, roleDSN)
@@ -197,10 +197,11 @@ func TestIncidentContextLive(t *testing.T) {
 			t.Fatalf("server.build(on=%s): %v\nlogs:\n%s", on, err, logs.String())
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, log) })
-		return b.handler, logs
+		return b, logs
 	}
 
-	onHandler, onLogs := bootHandler(t, "1")
+	onBoot, onLogs := bootHandler(t, "1")
+	onHandler := onBoot.handler
 	if !strings.Contains(onLogs.String(), `"lane":"incident"`) || !strings.Contains(onLogs.String(), "incident schema probe passed") {
 		t.Fatalf("expected incident lane wired in boot logs:\n%s", onLogs.String())
 	}
@@ -270,12 +271,20 @@ func TestIncidentContextLive(t *testing.T) {
 	})
 
 	t.Run("flag OFF rollback fails closed locally and opens no reader pool", func(t *testing.T) {
-		offHandler, offLogs := bootHandler(t, "0")
-		if strings.Contains(offLogs.String(), "incident_read") || strings.Contains(offLogs.String(), `"lane":"incident"`) {
-			t.Fatalf("flag OFF initialized incident lane:\n%s", offLogs.String())
+		offBoot, offLogs := bootHandler(t, "0")
+		if slices.Contains(closerNames(offBoot), incidentReadPoolCloser) {
+			t.Fatalf("absent DSN opened incident reader pool; closers=%v", closerNames(offBoot))
+		}
+		if strings.Contains(offLogs.String(), "incident reader pool configured") ||
+			strings.Contains(offLogs.String(), "incident schema probe") ||
+			strings.Contains(offLogs.String(), `"msg":"wave compute lane wired","lane":"incident"`) {
+			t.Fatalf("absent DSN wired incident lane:\n%s", offLogs.String())
+		}
+		if !strings.Contains(offLogs.String(), `"msg":"wave compute lane is unconfigured","lane":"incident"`) {
+			t.Fatalf("absent DSN missing unconfigured incident lane log:\n%s", offLogs.String())
 		}
 		before := coreHits.Load()
-		rec := serveReq(offHandler, "/api/v0/incidents/PLIVE123/context", "Bearer "+incidentLiveKey, "")
+		rec := serveReq(offBoot.handler, "/api/v0/incidents/PLIVE123/context", "Bearer "+incidentLiveKey, "")
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") || coreHits.Load() != before {
 			t.Fatalf("flag OFF = (%d %s, core=%d->%d), want fail-closed 503 unconfigured / 0", rec.Code, rec.Body.String(), before, coreHits.Load())
 		}

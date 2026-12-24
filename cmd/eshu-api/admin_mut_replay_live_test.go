@@ -100,10 +100,10 @@ func TestAdminMutationReplayLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := replaySeed(t, db, "off", 0)
-		env := replayLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
+		env := replayLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := replayPost(b.handler, replayPath, replayRequest("off-key", map[string]any{"work_item_ids": []string{seed.redFailed}}))
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {

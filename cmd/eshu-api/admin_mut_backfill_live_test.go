@@ -79,10 +79,10 @@ func TestAdminMutationBackfillLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := backfillSeed(t, db, "off")
-		env := backfillLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
+		env := backfillLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := backfillPost(b.handler, backfillPath, "", backfillRequest(seed.scope, seed.gen, "off"))
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {

@@ -74,8 +74,8 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 		}
 		for _, path := range []string{readerFailuresPath, readerAcksPath} {
 			got := readerPost(b.handler, path, "key", readerFailuresBody("jira", seed.live, ""))
-			if got.code != http.StatusServiceUnavailable || !strings.Contains(got.body, "unconfigured") || coreHits.Load() != 0 {
-				t.Fatalf("OFF %s = %+v with core hits %d, want fail-closed 503 unconfigured / 0 core hits", path, got, coreHits.Load())
+			if got.code != http.StatusServiceUnavailable || !strings.Contains(got.body, readerNotConfigured) || coreHits.Load() != 0 {
+				t.Fatalf("OFF %s = %+v with core hits %d, want apilib not-configured 503 / 0 core hits", path, got, coreHits.Load())
 			}
 		}
 	})

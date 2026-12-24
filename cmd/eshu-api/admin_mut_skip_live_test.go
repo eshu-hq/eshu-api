@@ -100,10 +100,10 @@ func TestAdminMutationSkipLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := skipSeed(t, db, "off", 0)
-		env := skipLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
+		env := skipLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		if a := skipPost(b.handler, skipPath, skipRequest(seed.scope)); a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
 			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())

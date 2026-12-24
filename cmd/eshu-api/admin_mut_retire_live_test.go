@@ -103,10 +103,10 @@ func TestAdminMutationWorkflowRetireUnclaimedLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"count":0,"items":[]}`)
 		}))
 		defer core.Close()
-		env := retireLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
+		env := retireLaneEnv("", "")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		if code, body := retirePost(b.handler, retirePath, "key", retireBody); code != http.StatusServiceUnavailable || !strings.Contains(body, "unconfigured") || coreHits.Load() != 0 {
 			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", code, body, coreHits.Load())

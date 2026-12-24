@@ -51,14 +51,17 @@ func TestReplatformingLive(t *testing.T) {
 
 	roleDSN := db.roleDSN(role, "auto")
 	b, logs := bootRetireLane(t, map[string]string{
-		replatformingread.DSNEnv: roleDSN,
-		g2PureQueryProfileEnv:    "production",
-		"ESHU_GRAPH_READ_URI":    "bolt://127.0.0.1:1",
-		"ESHU_NEO4J_URI":         "bolt://127.0.0.1:1",
+		replatformingread.DSNEnv:  roleDSN,
+		g2PureQueryProfileEnv:     "production",
+		"ESHU_API_GRAPH_READ_URI": "",
+		"ESHU_NEO4J_URI":          "",
 	})
 	if b.graphRead != nil && (b.graphRead.loadBuilt || b.graphRead.openBuilt || b.graphRead.source != nil) {
 		t.Fatalf("boot touched graphRead (load=%v open=%v): replatforming must stay PG-only",
 			b.graphRead.loadBuilt, b.graphRead.openBuilt)
+	}
+	if b.codeStores != nil && b.codeStores.built {
+		t.Fatalf("boot touched codeStores: replatforming must stay PG-only")
 	}
 	if b.replatformingReader == nil || b.replatformingReader.db == nil {
 		t.Fatalf("replatformingReader pool did not open; logs=%s", logs.String())

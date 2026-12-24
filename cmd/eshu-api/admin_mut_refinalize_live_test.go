@@ -74,10 +74,10 @@ func TestAdminMutationRefinalizeLive(t *testing.T) {
 		}))
 		defer core.Close()
 		seed := refinalizeSeed(t, db, "off")
-		env := refinalizeLaneEnv(db.roleDSN(writer, "auto"))
+		env := refinalizeLaneEnv("")
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
-			t.Fatal("flag off opened the lane pools")
+			t.Fatal("absent DSN opened the lane pools")
 		}
 		a := replayPost(b.handler, refinalizePath, refinalizeRequest(seed.scope))
 		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {

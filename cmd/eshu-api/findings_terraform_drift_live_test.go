@@ -188,8 +188,8 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 
 	t.Run("missing DSN and short grant probe fail closed 503", func(t *testing.T) {
 		bNoDSN, logsNoDSN := bootRetireLane(t, tdLiveEnv(true, ""))
-		if !strings.Contains(logsNoDSN.String(), `"db_ready":false`) {
-			t.Fatalf("missing DSN logs = %s, want db_ready=false", logsNoDSN.String())
+		if bNoDSN.findingsReader != nil && (bNoDSN.findingsReader.built || bNoDSN.findingsReader.db != nil) {
+			t.Fatalf("missing DSN opened findings reader pool; logs = %s", logsNoDSN.String())
 		}
 		rNoDSN := tdLivePost(bNoDSN.handler, tdLivePath, fmt.Sprintf(`{"scope_id":%q}`, tdLiveMainScope), "", nil, nil)
 		if rNoDSN.code != http.StatusServiceUnavailable || rNoDSN.retryAfter != "" {

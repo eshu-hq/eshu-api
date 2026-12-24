@@ -298,6 +298,15 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		return rec
 	}
 
+	serviceIntelWiredLine := func(logs string) string {
+		for _, line := range strings.Split(logs, "\n") {
+			if strings.Contains(line, `"msg":"service intelligence report compute lane wired"`) {
+				return line
+			}
+		}
+		return ""
+	}
+
 	for _, winners := range []bool{false, true} {
 		label := fmt.Sprintf("winners=%v", winners)
 		wantSC := "has 1 supply-chain impact finding(s)."
@@ -306,8 +315,8 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		}
 		t.Run(label, func(t *testing.T) {
 			b, logs := bootRetireLane(t, makeEnv(true, winners))
-			if !strings.Contains(logs.String(), `"library":true`) {
-				t.Fatalf("%s: boot not library=true; logs:\n%s", label, logs.String())
+			if line := serviceIntelWiredLine(logs.String()); !strings.Contains(line, `"library":true`) {
+				t.Fatalf("%s: service intelligence report boot not library=true (line=%q); logs:\n%s", label, line, logs.String())
 			}
 			refMux := refFor(winners)
 			cases := []struct {
@@ -351,8 +360,9 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		db.exec(t, fmt.Sprintf(`REVOKE SELECT (stable_fact_key) ON public.fact_records FROM "%s"`, svcRole.name))
 		defer db.exec(t, fmt.Sprintf(`GRANT SELECT (stable_fact_key) ON public.fact_records TO "%s"`, svcRole.name))
 		b, logs := bootRetireLane(t, makeEnv(true, false))
-		if strings.Contains(logs.String(), `"library":true`) || !strings.Contains(logs.String(), "stable_fact_key") {
-			t.Fatalf("135-col role should refuse library wiring naming stable_fact_key; logs:\n%s", logs.String())
+		line := serviceIntelWiredLine(logs.String())
+		if !strings.Contains(line, `"library":false`) || strings.Contains(line, `"library":true`) || !strings.Contains(logs.String(), "stable_fact_key") {
+			t.Fatalf("135-col role should refuse library wiring naming stable_fact_key (line=%q); logs:\n%s", line, logs.String())
 		}
 		if rec := getReq(b.handler, "/api/v0/services/"+seed.serviceName+"/intelligence-report", ""); rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("135-col degraded status = %d, want 503", rec.Code)
