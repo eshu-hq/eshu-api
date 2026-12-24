@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -40,15 +40,15 @@ func TestAdminMutationReopenLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the reopen lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationReopen)
+	manifest, ok := adminMutationManifest(adminmut.Reopen)
 	if !ok {
 		t.Fatal("coreserve lists no reopen manifest")
 	}
-	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
+	if _, ok := adminMutationManifest(adminmut.Replay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("reopen manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "reopen_w", pgpools.AdminWriteGrants(false))
 	replayWriter := db.createLoginRole(t, "reopen_rw", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "reopen_a", pgpools.AuditWriteGrants())

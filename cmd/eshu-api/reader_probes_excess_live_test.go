@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // allProbeLanes are the cohesive pgpools probes (#889): the unified
@@ -36,10 +36,10 @@ func probeLaneByName(t *testing.T, name string) readerProbeLane {
 // firstCensusTable returns the first ordinary census table of grants
 // (skipping the security-invoker view) with its first census column:
 // the object the excess grants below are aimed at.
-func firstCensusTable(t *testing.T, grants []coreserve.AdminMutationGrant) (schema, table, column string) {
+func firstCensusTable(t *testing.T, grants []adminmut.Grant) (schema, table, column string) {
 	t.Helper()
 	for _, g := range grants {
-		if g.Kind != coreserve.AdminMutationObjectTable || len(g.Columns) == 0 {
+		if g.Kind != adminmut.ObjectTable || len(g.Columns) == 0 {
 			continue
 		}
 		if g.Table == "container_image_identity_current_supports" {
@@ -65,7 +65,7 @@ func tableDisplay(schema, table string) string {
 // excessRole builds a login role holding exactly grants plus the
 // extra statements (with {role}, {qtable}, {column}, and
 // {schema} substituted), and returns it.
-func excessRole(t *testing.T, db *retireLiveDB, prefix string, grants []coreserve.AdminMutationGrant, schema, table, column string, extra ...string) liveRole {
+func excessRole(t *testing.T, db *retireLiveDB, prefix string, grants []adminmut.Grant, schema, table, column string, extra ...string) liveRole {
 	t.Helper()
 	r := db.createLoginRole(t, prefix, grants)
 	for _, stmt := range extra {
@@ -328,24 +328,24 @@ func assertOwnerExcess(t *testing.T, db *retireLiveDB, lane readerProbeLane, sch
 // a column no census INSERT or UPDATE row names, read from the live
 // catalog: the writer-variant excess target. fact_records is fully
 // censused for writes, so the search cannot assume the first table.
-func tableWithNonCensusColumn(t *testing.T, db *retireLiveDB, grants []coreserve.AdminMutationGrant) (schema, table, column string) {
+func tableWithNonCensusColumn(t *testing.T, db *retireLiveDB, grants []adminmut.Grant) (schema, table, column string) {
 	t.Helper()
 	seen := map[string]bool{}
 	deleteCensus := map[string]bool{}
 	for _, g := range grants {
-		if g.Privilege == coreserve.AdminMutationPrivilegeDelete {
+		if g.Privilege == adminmut.PrivilegeDelete {
 			deleteCensus[g.Schema+"."+g.Table] = true
 		}
 	}
 	for _, g := range grants {
-		if g.Kind != coreserve.AdminMutationObjectTable || seen[g.Schema+"."+g.Table] || deleteCensus[g.Schema+"."+g.Table] {
+		if g.Kind != adminmut.ObjectTable || seen[g.Schema+"."+g.Table] || deleteCensus[g.Schema+"."+g.Table] {
 			continue
 		}
 		seen[g.Schema+"."+g.Table] = true
 		censused := map[string]bool{}
 		for _, cg := range grants {
-			if cg.Kind == coreserve.AdminMutationObjectTable && cg.Schema == g.Schema && cg.Table == g.Table &&
-				(cg.Privilege == coreserve.AdminMutationPrivilegeInsert || cg.Privilege == coreserve.AdminMutationPrivilegeUpdate) {
+			if cg.Kind == adminmut.ObjectTable && cg.Schema == g.Schema && cg.Table == g.Table &&
+				(cg.Privilege == adminmut.PrivilegeInsert || cg.Privilege == adminmut.PrivilegeUpdate) {
 				for _, c := range cg.Columns {
 					censused[c] = true
 				}

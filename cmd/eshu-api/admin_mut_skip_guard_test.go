@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -27,9 +27,9 @@ func skipGuardRig(t *testing.T) (http.Handler, *api.Server, *atomic.Int64) {
 	srv := api.NewServer("key")
 	getenv := skipEnv("true", nil)
 	h, err := skipBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest,
-		func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+		func(mux *http.ServeMux, deps adminmut.Deps) error {
 			deps.DB = db
-			return coreserve.MountAdminSkip(mux, deps)
+			return adminmut.MountSkip(mux, deps)
 		})
 	if err != nil {
 		t.Fatalf("boot error = %v", err)

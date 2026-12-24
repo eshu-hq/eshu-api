@@ -20,9 +20,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 const (
@@ -53,11 +53,11 @@ func TestAdminMutationWorkflowRetireUnclaimedLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the retire lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationWorkflowRetireUnclaimed)
+	manifest, ok := adminMutationManifest(adminmut.WorkflowRetireUnclaimed)
 	if !ok {
 		t.Fatal("coreserve lists no workflow_retire_unclaimed manifest")
 	}
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "retire_w", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "retire_a", pgpools.AuditWriteGrants())
 

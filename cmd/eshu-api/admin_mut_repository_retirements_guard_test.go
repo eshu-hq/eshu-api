@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -88,9 +88,9 @@ func repositoryRetirementsGuardRig(t *testing.T) (http.Handler, *api.Server, *at
 	getenv := repositoryRetirementsEnv("true", nil)
 	version := func(context.Context, *sql.DB) (int, error) { return 180007, nil }
 	h, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest,
-		func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+		func(mux *http.ServeMux, deps adminmut.Deps) error {
 			deps.DB = db
-			return coreserve.MountAdminRepositoryRetirements(mux, deps)
+			return adminmut.MountRepositoryRetirements(mux, deps)
 		}, version)
 	if err != nil {
 		t.Fatalf("boot error = %v", err)
@@ -132,7 +132,7 @@ func TestRepositoryRetirementsLaneMountKeepsCoreGuard(t *testing.T) {
 		t.Fatalf("validation contacted the store %d times, want 0: the 400 must precede the store", connects2.Load())
 	}
 	bare := http.NewServeMux()
-	if err := coreserve.MountAdminRepositoryRetirements(bare, coreserve.AdminMutationDeps{}); err != nil {
+	if err := adminmut.MountRepositoryRetirements(bare, adminmut.Deps{}); err != nil {
 		t.Fatalf("bare mount = %v, want core's POST-only mount", err)
 	}
 	getRec := httptest.NewRecorder()
@@ -151,10 +151,10 @@ func TestRepositoryRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := repositoryRetirementsEnv("true", nil)
-	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
-		return coreserve.AdminMutationOperation{}, false
+	miss := func(adminmut.OperationID) (adminmut.Operation, bool) {
+		return adminmut.Operation{}, false
 	}
-	_, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminRepositoryRetirements, repositoryRetirementsServerVersion)
+	_, err := repositoryRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, adminmut.MountRepositoryRetirements, repositoryRetirementsServerVersion)
 	if err == nil || !strings.Contains(err.Error(), "repository-retirements manifest") {
 		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
@@ -171,10 +171,10 @@ func TestRepositoryRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
-	if string(api.AdminMutationRepositoryRetirements) != string(coreserve.AdminMutationRepositoryRetirements) {
-		t.Fatalf("api op %q != coreserve op %q", api.AdminMutationRepositoryRetirements, coreserve.AdminMutationRepositoryRetirements)
+	if string(api.AdminMutationRepositoryRetirements) != string(adminmut.RepositoryRetirements) {
+		t.Fatalf("api op %q != coreserve op %q", api.AdminMutationRepositoryRetirements, adminmut.RepositoryRetirements)
 	}
-	if manifest, ok := adminMutationManifest(coreserve.AdminMutationRepositoryRetirements); !ok {
+	if manifest, ok := adminMutationManifest(adminmut.RepositoryRetirements); !ok {
 		t.Fatal("coreserve lists no repository_retirements operation")
 	} else {
 		if manifest.Method != "POST" || manifest.Path != "/api/v0/admin/repository-retirements" || !manifest.Audits {

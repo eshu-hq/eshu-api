@@ -12,18 +12,18 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // requireReopenLaneFailsClosed boots the lane with one piece wrong at a
 // time. Every case keeps the lane off the database and off core: a local
 // 503 (or, for a shared login, a refused boot), no row changed, no ledger
 // row, no audit row, and the missing piece in the boot log.
-func requireReopenLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireReopenLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "reopen_short",
-		slices.Concat(withoutColumn(grants, "ingestion_scopes", coreserve.AdminMutationPrivilegeUpdate, "ingested_at"), probeRows))
-	noProbe := db.createLoginRole(t, "reopen_noprobe", coreserve.GovernanceAuditAppendGrants())
+		slices.Concat(withoutColumn(grants, "ingestion_scopes", adminmut.PrivilegeUpdate, "ingested_at"), probeRows))
+	noProbe := db.createLoginRole(t, "reopen_noprobe", adminmut.AuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{
@@ -79,7 +79,7 @@ func requireReopenLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 // A failure after the claim strands the key in_progress, so a retry answers
 // 409; a failure in the resolve before the claim consumes nothing, so a
 // retry answers the same 500.
-func requireReopenLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
+func requireReopenLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, audit liveRole) {
 	t.Helper()
 	for _, tc := range []struct {
 		name, revoke, domain, detail string

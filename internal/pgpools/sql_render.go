@@ -10,7 +10,7 @@ import (
 // RenderRoleSQL renders the deterministic GRANT statements that
 // provision roleName for role, one per line, each terminated with a
 // semicolon, in census order. Rendering goes through
-// coreserve.AdminMutationGrant.Statement, so no GRANT text is
+// adminmut.Grant.Statement, so no GRANT text is
 // authored here. includeAudit folds the audit INSERT into the
 // writer roles exactly as AuthWriteGrants and AdminWriteGrants do.
 //

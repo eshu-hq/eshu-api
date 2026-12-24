@@ -44,6 +44,9 @@ const (
 	// trip_rate_per_hour override so a misconfiguration cannot disable the
 	// kill switch (eshu-hq/eshu#13252).
 	NVDBaselineMaxTripRatePerHour = 500000
+	// NVDBaselineHoldPaused is the hold reason emitted when an operator pauses
+	// the NVD baseline run through the admin control route.
+	NVDBaselineHoldPaused = "baseline_paused"
 )
 
 // NVDBaselineDerivation carries the trip-rate configuration parsed from a

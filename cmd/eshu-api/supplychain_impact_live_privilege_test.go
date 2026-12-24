@@ -14,9 +14,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // requireImpactLeastPrivilege proves the shared reader role holds
@@ -27,7 +27,7 @@ import (
 func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 	t.Helper()
 	for _, g := range pgpools.ReadGrants() {
-		if g.Table == "" || g.Kind != coreserve.AdminMutationObjectTable || len(g.Columns) == 0 {
+		if g.Table == "" || g.Kind != adminmut.ObjectTable || len(g.Columns) == 0 {
 			continue
 		}
 		var cols []string
@@ -207,7 +207,7 @@ func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB) {
 	db.exec(t, `UPDATE supply_chain_impact_winners_materialization SET materialized_at = now() + interval '1 hour'`)
 	columns := impactNecessityColumns(t)
 	exempt := requireImpactNecessityExemptionsCurrent(t, columns)
-	grants := slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants())
+	grants := slices.Concat(pgpools.ReadGrants(), adminmut.SchemaProbeGrants())
 	shards := impactNecessityShards(columns, impactNecessityShardCount())
 	t.Logf("column necessity sweep: %d census columns in %d shards (%d planner-eliminated exemptions)", len(columns), len(shards), exempt)
 	// Hints are shared across shards: round-robin dealing splits

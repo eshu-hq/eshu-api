@@ -20,7 +20,7 @@ import (
 	"slices"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
@@ -28,12 +28,12 @@ import (
 // suppCensusTriple is one (table, column, privilege) census unit.
 type suppCensusTriple struct {
 	table     string
-	privilege coreserve.AdminMutationPrivilege
+	privilege adminmut.Privilege
 	column    string
 }
 
 // suppCensusTriples flattens the manifest to its census units.
-func suppCensusTriples(manifest []coreserve.AdminMutationGrant) []suppCensusTriple {
+func suppCensusTriples(manifest []adminmut.Grant) []suppCensusTriple {
 	var out []suppCensusTriple
 	for _, g := range manifest {
 		for _, c := range g.Columns {
@@ -48,7 +48,7 @@ func suppCensusTriples(manifest []coreserve.AdminMutationGrant) []suppCensusTrip
 // full manifest loses exactly one triple at a time (revoke, probe,
 // re-grant — one role for the whole sweep so the leg stays lean),
 // and each probe must file not-compatible naming that triple.
-func requireSuppressionProbeSweep(t *testing.T, db *retireLiveDB, manifest []coreserve.AdminMutationGrant) {
+func requireSuppressionProbeSweep(t *testing.T, db *retireLiveDB, manifest []adminmut.Grant) {
 	t.Helper()
 	weak := db.createLoginRole(t, "spw", pgpools.AdminWriteGrants(true))
 	roleDB, err := sql.Open("pgx", db.roleDSN(weak, "auto"))
@@ -62,8 +62,8 @@ func requireSuppressionProbeSweep(t *testing.T, db *retireLiveDB, manifest []cor
 	for _, triple := range suppCensusTriples(manifest) {
 		db.exec(t, fmt.Sprintf(`REVOKE %s (%s) ON TABLE "public".%q FROM "%s"`, triple.privilege, triple.column, triple.table, weak.name))
 		report, err := pgpools.ProbeAdminWrite(context.Background(), roleDB, true)
-		stmt, gerr := (coreserve.AdminMutationGrant{
-			Kind:      coreserve.AdminMutationObjectTable,
+		stmt, gerr := (adminmut.Grant{
+			Kind:      adminmut.ObjectTable,
 			Schema:    "public",
 			Table:     triple.table,
 			Privilege: triple.privilege,
@@ -94,11 +94,11 @@ func requireSuppressionProbeSweep(t *testing.T, db *retireLiveDB, manifest []cor
 // least one step (never the full 201/200/201 sequence). Each
 // triple is re-granted before the next, and a final full-role
 // upsert proves the sweep left the role whole.
-func requireSuppressionExecutionSweep(t *testing.T, db *retireLiveDB, writer liveRole, manifest []coreserve.AdminMutationGrant, handler http.Handler) {
+func requireSuppressionExecutionSweep(t *testing.T, db *retireLiveDB, writer liveRole, manifest []adminmut.Grant, handler http.Handler) {
 	t.Helper()
 	grant := func(triple suppCensusTriple) {
-		stmt, err := (coreserve.AdminMutationGrant{
-			Kind:      coreserve.AdminMutationObjectTable,
+		stmt, err := (adminmut.Grant{
+			Kind:      adminmut.ObjectTable,
 			Schema:    "public",
 			Table:     triple.table,
 			Privilege: triple.privilege,

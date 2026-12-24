@@ -14,7 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -163,14 +165,14 @@ func TestRecoverGenerationsLaneOnInjectsSharedPrincipal(t *testing.T) {
 	getenv := recoverGenerationsEnv("1", nil)
 	rt := passingRuntime(t, srv, getenv)
 	var (
-		seen   coreserve.AuthContext
+		seen   queryauth.AuthContext
 		seenOK bool
-		got    coreserve.AdminMutationDeps
+		got    adminmut.Deps
 	)
-	h, err := recoverGenerationsBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	h, err := recoverGenerationsBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps adminmut.Deps) error {
 		got = deps
 		mux.HandleFunc("POST "+recoverGenerationsPath, func(w http.ResponseWriter, r *http.Request) {
-			seen, seenOK = coreserve.AuthContextFromContext(r.Context())
+			seen, seenOK = queryauth.AuthContextFromContext(r.Context())
 			w.WriteHeader(http.StatusAccepted)
 		})
 		return nil
@@ -181,7 +183,7 @@ func TestRecoverGenerationsLaneOnInjectsSharedPrincipal(t *testing.T) {
 	if rec := retireServe(h, recoverGenerationsPath, recoverGenerationsBody); rec.Code != http.StatusAccepted {
 		t.Fatalf("ON = %d %q, want the mounted handler", rec.Code, rec.Body.String())
 	}
-	if !seenOK || seen.Mode != coreserve.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
+	if !seenOK || seen.Mode != queryauth.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
 		t.Fatalf("auth context = %+v (ok %v), want Mode shared, SubjectClass shared_token, AllScopes", seen, seenOK)
 	}
 	writer, _ := rt.writer(api.AdminMutationRecoverGenerations)
@@ -196,7 +198,7 @@ func TestRecoverGenerationsLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestRecoverGenerationsLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
+	refused := func(*http.ServeMux, adminmut.Deps) error { return errors.New("mount refused") }
 	cases := []struct {
 		name        string
 		env         map[string]string
@@ -211,7 +213,7 @@ func TestRecoverGenerationsLaneOnUnconfigured(t *testing.T) {
 		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
 		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
 		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
-		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminRecoverGenerations failed)"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (adminmut.MountRecoverGenerations failed)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -225,11 +227,11 @@ func TestRecoverGenerationsLaneOnUnconfigured(t *testing.T) {
 				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
 			}
 			if tc.noAppender {
-				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
+				rt.newAuditAppender = func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender { return nil }
 			}
 			mount := tc.mount
 			if mount == nil {
-				mount = coreserve.MountAdminRecoverGenerations
+				mount = adminmut.MountRecoverGenerations
 			}
 			h, err := recoverGenerationsBootWith(srv, rt, getenv, adminMutationManifest, mount)
 			if err != nil {
@@ -252,7 +254,7 @@ func TestRecoverGenerationsLaneCrossWiredMountFails(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := recoverGenerationsEnv("true", nil)
-	h, err := recoverGenerationsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, coreserve.MountAdminRefinalize)
+	h, err := recoverGenerationsBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, adminmut.MountRefinalize)
 	if err != nil {
 		t.Fatalf("boot error = %v", err)
 	}
@@ -269,10 +271,10 @@ func TestRecoverGenerationsLaneRegistryMissRefusesBoot(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := recoverGenerationsEnv("true", nil)
-	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
-		return coreserve.AdminMutationOperation{}, false
+	miss := func(adminmut.OperationID) (adminmut.Operation, bool) {
+		return adminmut.Operation{}, false
 	}
-	_, err := recoverGenerationsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminRecoverGenerations)
+	_, err := recoverGenerationsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, adminmut.MountRecoverGenerations)
 	want := "eshu-api: admin mutation recover_generations: the pinned coreserve registry lists no recover_generations manifest"
 	if err == nil || err.Error() != want {
 		t.Fatalf("registry miss = %v, want %q", err, want)
@@ -288,10 +290,10 @@ func TestRecoverGenerationsLaneRegistryMissRefusesBoot(t *testing.T) {
 func TestRecoverGenerationsLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
-	if string(api.AdminMutationRecoverGenerations) != "recover_generations" || string(coreserve.AdminMutationRecoverGenerations) != "recover_generations" {
-		t.Fatalf("operation names = %q %q, want recover_generations recover_generations", string(api.AdminMutationRecoverGenerations), string(coreserve.AdminMutationRecoverGenerations))
+	if string(api.AdminMutationRecoverGenerations) != "recover_generations" || string(adminmut.RecoverGenerations) != "recover_generations" {
+		t.Fatalf("operation names = %q %q, want recover_generations recover_generations", string(api.AdminMutationRecoverGenerations), string(adminmut.RecoverGenerations))
 	}
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationRecoverGenerations)
+	manifest, ok := adminMutationManifest(adminmut.RecoverGenerations)
 	if !ok {
 		t.Fatal("coreserve lists no recover-generations manifest")
 	}
@@ -301,7 +303,7 @@ func TestRecoverGenerationsLaneOperationNamesAgree(t *testing.T) {
 	}
 	var deletes []string
 	for _, g := range manifest.Grants {
-		if g.Privilege != coreserve.AdminMutationPrivilegeDelete {
+		if g.Privilege != adminmut.PrivilegeDelete {
 			continue
 		}
 		deletes = append(deletes, g.Table)
@@ -371,8 +373,8 @@ func TestRecoverGenerationsLaneWirerDirectSeams(t *testing.T) {
 	}
 	deps := adminMutationBootDeps{
 		Writer: func(api.AdminMutationOp) (*sql.DB, []string) { return nil, []string{"writer pool"} },
-		Audit:  func() (coreserve.GovernanceAuditAppender, []string) { return nil, nil },
-		Probe: func(context.Context, string, *sql.DB, []coreserve.AdminMutationGrant) []string {
+		Audit:  func() (authhttp.GovernanceAuditAppender, []string) { return nil, nil },
+		Probe: func(context.Context, string, *sql.DB, []adminmut.Grant) []string {
 			t.Error("no writer pool: the writer probe must not run")
 			return nil
 		},
@@ -389,16 +391,16 @@ func TestRecoverGenerationsLaneWirerDirectSeams(t *testing.T) {
 	d := rt.deps()
 	d.Instruments = nil
 	var probedRole string
-	var probedGrants []coreserve.AdminMutationGrant
+	var probedGrants []adminmut.Grant
 	probe := d.Probe
-	d.Probe = func(ctx context.Context, role string, db *sql.DB, grants []coreserve.AdminMutationGrant) []string {
+	d.Probe = func(ctx context.Context, role string, db *sql.DB, grants []adminmut.Grant) []string {
 		probedRole, probedGrants = role, grants
 		return probe(ctx, role, db, grants)
 	}
 	if h, missing, err := wireRecoverGenerations(d); err != nil || h == nil || len(missing) != 0 {
 		t.Fatalf("nil instruments seam = %v %v %v, want a mounted lane", h, missing, err)
 	}
-	manifest, _ := adminMutationManifest(coreserve.AdminMutationRecoverGenerations)
+	manifest, _ := adminMutationManifest(adminmut.RecoverGenerations)
 	if probedRole != "recover_generations writer" || !reflect.DeepEqual(probedGrants, manifest.Grants) {
 		t.Fatalf("writer probe = %q over %d rows, want the recover_generations writer against core's recover-generations manifest (%d rows)", probedRole, len(probedGrants), len(manifest.Grants))
 	}

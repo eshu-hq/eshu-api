@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // readerCase is one request of the reader matrix and a sanity check of
@@ -139,10 +139,10 @@ func requireReaderFailsClosed(t *testing.T, db *retireLiveDB) {
 	t.Helper()
 	grants := pgpools.ReadGrants()
 	short := db.createLoginRole(t, "cfr_short",
-		withoutColumn(grants, "collector_terminal_failure_acknowledgements", coreserve.AdminMutationPrivilegeSelect, "reason"))
-	noInstances := withoutGrantRow(grants, coreserve.AdminMutationGrant{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_instances",
-		Privilege: coreserve.AdminMutationPrivilegeSelect,
+		withoutColumn(grants, "collector_terminal_failure_acknowledgements", adminmut.PrivilegeSelect, "reason"))
+	noInstances := withoutGrantRow(grants, adminmut.Grant{
+		Kind: adminmut.ObjectTable, Schema: "public", Table: "collector_instances",
+		Privilege: adminmut.PrivilegeSelect,
 	})
 	noTable := db.createLoginRole(t, "cfr_notbl", noInstances)
 	cases := []struct {

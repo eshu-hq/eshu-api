@@ -8,8 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/failureread"
@@ -57,7 +58,7 @@ func newCollectorFailureReaderRuntime(b *boot, srv *api.Server, getenv func(stri
 	return &collectorFailureReaderRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
 		newReader: func(db *sql.DB) apilibadmin.TerminalFailureReadStore {
-			return failureread.AdaptCoreReader(coreserve.NewCollectorFailureReader(db))
+			return adminmut.NewCollectorFailureReader(db)
 		},
 		buildTelemetry: telemetryBuilder,
 	}

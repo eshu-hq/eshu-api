@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -226,7 +226,7 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	reader := db.createLoginRole(t, "cic", slices.Concat(manifest, probeRows))
 	seedContainerLive(t, db)
 
@@ -249,7 +249,7 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 		requireContainerColumnNecessity(t, db, reader)
 	})
 	t.Run("negative grant probe", func(t *testing.T) {
-		short := withoutColumn(manifest, "container_image_identity_supports", coreserve.AdminMutationPrivilegeSelect, "digest")
+		short := withoutColumn(manifest, "container_image_identity_supports", adminmut.PrivilegeSelect, "digest")
 		weak := db.createLoginRole(t, "ciw", slices.Concat(short, probeRows))
 		b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
 		if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {

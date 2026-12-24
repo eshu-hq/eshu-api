@@ -13,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -149,14 +151,14 @@ func TestReplayLaneOnInjectsSharedPrincipal(t *testing.T) {
 	getenv := replayEnv("1", nil)
 	rt := passingRuntime(t, srv, getenv)
 	var (
-		seen   coreserve.AuthContext
+		seen   queryauth.AuthContext
 		seenOK bool
-		got    coreserve.AdminMutationDeps
+		got    adminmut.Deps
 	)
-	h, err := replayBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	h, err := replayBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps adminmut.Deps) error {
 		got = deps
 		mux.HandleFunc("POST "+replayPath, func(w http.ResponseWriter, r *http.Request) {
-			seen, seenOK = coreserve.AuthContextFromContext(r.Context())
+			seen, seenOK = queryauth.AuthContextFromContext(r.Context())
 			w.WriteHeader(http.StatusAccepted)
 		})
 		return nil
@@ -167,7 +169,7 @@ func TestReplayLaneOnInjectsSharedPrincipal(t *testing.T) {
 	if rec := retireServe(h, replayPath, replayBody); rec.Code != http.StatusAccepted {
 		t.Fatalf("ON = %d %q, want the mounted handler", rec.Code, rec.Body.String())
 	}
-	if !seenOK || seen.Mode != coreserve.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
+	if !seenOK || seen.Mode != queryauth.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
 		t.Fatalf("auth context = %+v (ok %v), want Mode shared, SubjectClass shared_token, AllScopes", seen, seenOK)
 	}
 	writer, _ := rt.writer(api.AdminMutationReplay)
@@ -182,7 +184,7 @@ func TestReplayLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestReplayLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
+	refused := func(*http.ServeMux, adminmut.Deps) error { return errors.New("mount refused") }
 	cases := []struct {
 		name        string
 		env         map[string]string
@@ -196,7 +198,7 @@ func TestReplayLaneOnUnconfigured(t *testing.T) {
 		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
 		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
 		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
-		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminReplay failed)"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (adminmut.MountReplay failed)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -210,11 +212,11 @@ func TestReplayLaneOnUnconfigured(t *testing.T) {
 				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
 			}
 			if tc.noAppender {
-				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
+				rt.newAuditAppender = func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender { return nil }
 			}
 			mount := tc.mount
 			if mount == nil {
-				mount = coreserve.MountAdminReplay
+				mount = adminmut.MountReplay
 			}
 			h, err := replayBootWith(srv, rt, getenv, adminMutationManifest, mount)
 			if err != nil {
@@ -236,10 +238,10 @@ func TestReplayLaneRegistryMissRefusesBoot(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := replayEnv("true", nil)
-	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
-		return coreserve.AdminMutationOperation{}, false
+	miss := func(adminmut.OperationID) (adminmut.Operation, bool) {
+		return adminmut.Operation{}, false
 	}
-	_, err := replayBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminReplay)
+	_, err := replayBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, adminmut.MountReplay)
 	if err == nil || !strings.Contains(err.Error(), "replay manifest") {
 		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
@@ -298,8 +300,8 @@ func TestReplayLaneWirerDirectSeams(t *testing.T) {
 	}
 	deps := adminMutationBootDeps{
 		Writer: func(api.AdminMutationOp) (*sql.DB, []string) { return nil, []string{"writer pool"} },
-		Audit:  func() (coreserve.GovernanceAuditAppender, []string) { return nil, nil },
-		Probe: func(context.Context, string, *sql.DB, []coreserve.AdminMutationGrant) []string {
+		Audit:  func() (authhttp.GovernanceAuditAppender, []string) { return nil, nil },
+		Probe: func(context.Context, string, *sql.DB, []adminmut.Grant) []string {
 			t.Error("no writer pool: the writer probe must not run")
 			return nil
 		},

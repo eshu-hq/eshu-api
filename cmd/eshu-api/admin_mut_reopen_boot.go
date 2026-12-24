@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,15 +25,15 @@ func init() {
 // reopenManifestFunc is the shape of adminMutationManifest: core's
 // registry row for an operation, or false when the pinned coreserve lists
 // none.
-type reopenManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type reopenManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
-// reopenMountFunc is the shape of coreserve.MountAdminReopen.
-type reopenMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// reopenMountFunc is the shape of adminmut.MountReopen.
+type reopenMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireReopen is the production reopen wirer: wireReopenWith over core's
 // registry and core's mount.
 func wireReopen(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireReopenWith(deps, adminMutationManifest, coreserve.MountAdminReopen)
+	return wireReopenWith(deps, adminMutationManifest, adminmut.MountReopen)
 }
 
 // wireReopenWith builds the reopen lane handler: mount's routes, behind
@@ -47,7 +48,7 @@ func wireReopen(deps adminMutationBootDeps) (http.Handler, []string, error) {
 // manifest missing from the pinned coreserve registry refuses the boot.
 func wireReopenWith(deps adminMutationBootDeps, manifestOf reopenManifestFunc, mount reopenMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationReopen
-	manifest, ok := manifestOf(coreserve.AdminMutationReopen)
+	manifest, ok := manifestOf(adminmut.Reopen)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no reopen manifest")
 	}
@@ -66,13 +67,13 @@ func wireReopenWith(deps adminMutationBootDeps, manifestOf reopenManifestFunc, m
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminReopen failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountReopen failed)"}, nil
 	}
 	return mux, nil, nil
 }

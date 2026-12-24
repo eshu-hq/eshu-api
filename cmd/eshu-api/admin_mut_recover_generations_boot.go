@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -25,16 +26,16 @@ func init() {
 // recoverGenerationsManifestFunc is the shape of adminMutationManifest:
 // core's registry row for an operation, or false when the pinned coreserve
 // lists none.
-type recoverGenerationsManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type recoverGenerationsManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
 // recoverGenerationsMountFunc is the shape of
-// coreserve.MountAdminRecoverGenerations.
-type recoverGenerationsMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// adminmut.MountRecoverGenerations.
+type recoverGenerationsMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireRecoverGenerations is the production recover-generations wirer:
 // wireRecoverGenerationsWith over core's registry and core's mount.
 func wireRecoverGenerations(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireRecoverGenerationsWith(deps, adminMutationManifest, coreserve.MountAdminRecoverGenerations)
+	return wireRecoverGenerationsWith(deps, adminMutationManifest, adminmut.MountRecoverGenerations)
 }
 
 // wireRecoverGenerationsWith builds the recover-generations lane handler:
@@ -50,7 +51,7 @@ func wireRecoverGenerations(deps adminMutationBootDeps) (http.Handler, []string,
 // refuses the boot.
 func wireRecoverGenerationsWith(deps adminMutationBootDeps, manifestOf recoverGenerationsManifestFunc, mount recoverGenerationsMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationRecoverGenerations
-	manifest, ok := manifestOf(coreserve.AdminMutationRecoverGenerations)
+	manifest, ok := manifestOf(adminmut.RecoverGenerations)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no recover_generations manifest")
 	}
@@ -69,13 +70,13 @@ func wireRecoverGenerationsWith(deps adminMutationBootDeps, manifestOf recoverGe
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminRecoverGenerations failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountRecoverGenerations failed)"}, nil
 	}
 	return mux, nil, nil
 }

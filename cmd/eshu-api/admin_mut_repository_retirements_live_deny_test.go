@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // requireRRLaneDeniedOutsideManifests proves the L4 leg: every access
@@ -82,13 +82,13 @@ func requireRRLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer,
 // row, no audit row, and the missing piece in the boot log. The D5
 // guard's live leg rests on the hermetic seam: no PG17 server exists
 // here, so no live 17 run is claimed.
-func requireRRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireRRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	shortSeq := db.createLoginRole(t, "rr_shortseq",
 		slices.Concat(withoutGrants(grants, "container_image_identity_activation_epoch_seq"), probeRows))
 	shortFenceDelete := db.createLoginRole(t, "rr_shortfencedel",
 		slices.Concat(withoutGrants(grants, "repository_reindex_requests"), probeRows))
-	noProbe := db.createLoginRole(t, "rr_noprobe", coreserve.GovernanceAuditAppendGrants())
+	noProbe := db.createLoginRole(t, "rr_noprobe", adminmut.AuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{
@@ -146,8 +146,8 @@ func requireRRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows 
 // withoutGrants returns grants minus every row naming table, whatever
 // its privilege or kind: dropping a whole table unit, which is how the
 // L5 provision cases remove one manifest unit.
-func withoutGrants(grants []coreserve.AdminMutationGrant, table string) []coreserve.AdminMutationGrant {
-	out := make([]coreserve.AdminMutationGrant, 0, len(grants))
+func withoutGrants(grants []adminmut.Grant, table string) []adminmut.Grant {
+	out := make([]adminmut.Grant, 0, len(grants))
 	for _, g := range grants {
 		if g.Table == table {
 			continue
@@ -164,7 +164,7 @@ func withoutGrants(grants []coreserve.AdminMutationGrant, table string) []corese
 // exactly the committed step (mark survives while the failed fence tx
 // rolls back), a retry answers the same 500, and re-grant plus same-key
 // re-POST converges to the fenced retiring handoff state.
-func requireRRLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
+func requireRRLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, audit liveRole) {
 	t.Helper()
 	writer := db.createLoginRole(t, "rr_rev", slices.Concat(grants, probeRows))
 	b, logs := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))

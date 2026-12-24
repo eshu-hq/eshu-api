@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -37,12 +37,12 @@ func TestAdminMutationSkipLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the skip lane proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationSkip)
+	manifest, ok := adminMutationManifest(adminmut.Skip)
 	if !ok {
 		t.Fatal("coreserve lists no skip manifest")
 	}
 	t.Logf("skip manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "skip_w", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "skip_a", pgpools.AuditWriteGrants())
 

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -69,9 +71,9 @@ func TestContentReaderLive(t *testing.T) {
 			for _, g := range grants {
 				var q string
 				switch g.Kind {
-				case coreserve.AdminMutationObjectTable:
+				case adminmut.ObjectTable:
 					q = "SELECT " + strings.Join(g.Columns, ", ") + " FROM " + g.Schema + "." + g.Table
-				case coreserve.AdminMutationObjectFunction:
+				case adminmut.ObjectFunction:
 					q = "SELECT " + g.Schema + "." + g.Table + "()"
 				default:
 					continue
@@ -89,15 +91,15 @@ func TestContentReaderLive(t *testing.T) {
 	t.Run("each withheld column or function is 42501 and probes incompatible", func(t *testing.T) {
 		for _, g := range laneGrants(t, "content") {
 			switch g.Kind {
-			case coreserve.AdminMutationObjectTable:
+			case adminmut.ObjectTable:
 				for _, column := range g.Columns {
-					short := withoutColumn(grants, g.Table, coreserve.AdminMutationPrivilegeSelect, column)
+					short := withoutColumn(grants, g.Table, adminmut.PrivilegeSelect, column)
 					assertContentWithheld(t, db, short, "SELECT "+column+" FROM "+g.Schema+"."+g.Table, g.Table+"."+column+" SELECT")
 				}
-			case coreserve.AdminMutationObjectFunction:
+			case adminmut.ObjectFunction:
 				short := withoutGrantRow(grants, g)
 				assertContentWithheld(t, db, short, "SELECT "+g.Schema+"."+g.Table+"()", "function "+g.Table)
-			case coreserve.AdminMutationObjectSchema:
+			case adminmut.ObjectSchema:
 				short := withoutGrantRow(grants, g)
 				assertContentWithheld(t, db, short, "SELECT repo_id FROM public.content_files", "schema public")
 			}
@@ -202,7 +204,7 @@ func contentRuntimeSource(t *testing.T, dsn string) (*contentReader, []string) {
 
 // assertContentWithheld builds a role from short, runs q as it (42501
 // expected), and probes it (incompatible naming exactly want).
-func assertContentWithheld(t *testing.T, db *retireLiveDB, short []coreserve.AdminMutationGrant, q, want string) {
+func assertContentWithheld(t *testing.T, db *retireLiveDB, short []adminmut.Grant, q, want string) {
 	t.Helper()
 	r := db.createLoginRole(t, "crn", short)
 	if got := db.sqlStateAs(t, r, q); got != sqlStateDenied {
@@ -216,8 +218,8 @@ func assertContentWithheld(t *testing.T, db *retireLiveDB, short []coreserve.Adm
 
 // withoutGrantRow returns grants minus every row equal in kind, schema,
 // table, and privilege to row.
-func withoutGrantRow(grants []coreserve.AdminMutationGrant, row coreserve.AdminMutationGrant) []coreserve.AdminMutationGrant {
-	return slices.DeleteFunc(slices.Clone(grants), func(g coreserve.AdminMutationGrant) bool {
+func withoutGrantRow(grants []adminmut.Grant, row adminmut.Grant) []adminmut.Grant {
+	return slices.DeleteFunc(slices.Clone(grants), func(g adminmut.Grant) bool {
 		return g.Kind == row.Kind && g.Schema == row.Schema && g.Table == row.Table && g.Privilege == row.Privilege
 	})
 }

@@ -9,20 +9,20 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // requireRetireLaneFailsClosed boots the lane with one piece wrong at a
 // time. Every case keeps the lane off the database and off core: a local
 // 503 (or, for a shared login, a refused boot), no row changed, and the
 // missing piece in the boot log.
-func requireRetireLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireRetireLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "retire_short",
-		withoutColumn(pgpools.AdminWriteGrants(false), "workflow_work_items", coreserve.AdminMutationPrivilegeUpdate, "last_failure_message"))
-	noProbe := db.createLoginRole(t, "retire_noprobe", coreserve.GovernanceAuditAppendGrants())
+		withoutColumn(pgpools.AdminWriteGrants(false), "workflow_work_items", adminmut.PrivilegeUpdate, "last_failure_message"))
+	noProbe := db.createLoginRole(t, "retire_noprobe", adminmut.AuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{

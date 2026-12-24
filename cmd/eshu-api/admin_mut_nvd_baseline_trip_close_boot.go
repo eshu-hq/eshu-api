@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -27,16 +28,16 @@ func init() {
 // nvdBaselineTripCloseManifestFunc is the shape of adminMutationManifest:
 // core's registry row for an operation, or false when the pinned coreserve
 // lists none.
-type nvdBaselineTripCloseManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type nvdBaselineTripCloseManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
 // nvdBaselineTripCloseMountFunc is the shape of
-// coreserve.MountAdminNVDBaselineTripClose.
-type nvdBaselineTripCloseMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// adminmut.MountNVDBaselineTripClose.
+type nvdBaselineTripCloseMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireNVDBaselineTripClose is the production nvd-baseline-trip-close
 // wirer: wireNVDBaselineTripCloseWith over core's registry and mount.
 func wireNVDBaselineTripClose(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireNVDBaselineTripCloseWith(deps, adminMutationManifest, coreserve.MountAdminNVDBaselineTripClose)
+	return wireNVDBaselineTripCloseWith(deps, adminMutationManifest, adminmut.MountNVDBaselineTripClose)
 }
 
 // wireNVDBaselineTripCloseWith builds the nvd-baseline-trip-close lane
@@ -52,7 +53,7 @@ func wireNVDBaselineTripClose(deps adminMutationBootDeps) (http.Handler, []strin
 // coreserve registry refuses the boot.
 func wireNVDBaselineTripCloseWith(deps adminMutationBootDeps, manifestOf nvdBaselineTripCloseManifestFunc, mount nvdBaselineTripCloseMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationNVDBaselineTripClose
-	manifest, ok := manifestOf(coreserve.AdminMutationNVDBaselineTripClose)
+	manifest, ok := manifestOf(adminmut.NVDBaselineTripClose)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no nvd-baseline-trip-close manifest")
 	}
@@ -71,13 +72,13 @@ func wireNVDBaselineTripCloseWith(deps adminMutationBootDeps, manifestOf nvdBase
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminNVDBaselineTripClose failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountNVDBaselineTripClose failed)"}, nil
 	}
 	return mux, nil, nil
 }

@@ -37,7 +37,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // statusSnapshotLiveInput is one matrix leg of a snapshot-core
@@ -228,10 +228,10 @@ func requireStatusLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole, gra
 // must refuse store-ready, every store-backed target must answer
 // the dest local 503 (never the library 500), and the static
 // ingesters list must keep its degraded 200.
-func requireStatusSnapshotColumnDrops(t *testing.T, db *retireLiveDB, manifest, probeRows []coreserve.AdminMutationGrant, drops []struct{ table, column string }, targets []string) {
+func requireStatusSnapshotColumnDrops(t *testing.T, db *retireLiveDB, manifest, probeRows []adminmut.Grant, drops []struct{ table, column string }, targets []string) {
 	t.Helper()
 	for _, drop := range drops {
-		short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
+		short := withoutColumn(manifest, drop.table, adminmut.PrivilegeSelect, drop.column)
 		weak := db.createLoginRole(t, "ssw", slices.Concat(short, probeRows))
 		b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
 		if strings.Contains(logs.String(), `"msg":"status compute lane wired","lane":"status","store_ready":true`) {

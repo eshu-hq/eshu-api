@@ -17,9 +17,13 @@ const (
 // Closed admin replay-ledger operation and outcome labels.
 const (
 	AdminReplayLedgerOperationAcknowledge        = "acknowledge"
+	AdminReplayLedgerOperationBackfill           = "backfill"
+	AdminReplayLedgerOperationDeadLetter         = "dead_letter"
 	AdminReplayLedgerOperationRecoverGenerations = "recover_generations"
+	AdminReplayLedgerOperationReindex            = "reindex"
 	AdminReplayLedgerOperationReopen             = "reopen"
 	AdminReplayLedgerOperationReplay             = "replay"
+	AdminReplayLedgerOperationSkip               = "skip"
 
 	AdminReplayLedgerOutcomeClaimed          = "claimed"
 	AdminReplayLedgerOutcomeDuplicate        = "duplicate"

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -33,7 +35,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the semantic evidence proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), adminmut.SchemaProbeGrants()...)
 	role := db.createLoginRole(t, "sem", grants)
 	roleDSN := documentationLiveRoleDSN(db, role, "UTC")
 	seedSemanticEvidenceLive(t, db)
@@ -208,7 +210,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.table+"."+tc.column, func(t *testing.T) {
-				less := db.createLoginRole(t, "less", withoutColumn(grants, tc.table, coreserve.AdminMutationPrivilegeSelect, tc.column))
+				less := db.createLoginRole(t, "less", withoutColumn(grants, tc.table, adminmut.PrivilegeSelect, tc.column))
 				pool, err := sql.Open("pgx", documentationLiveRoleDSN(db, less, "UTC"))
 				if err != nil {
 					t.Fatalf("open degraded pool: %v", err)

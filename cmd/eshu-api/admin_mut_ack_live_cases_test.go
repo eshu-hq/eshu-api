@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // ackTarget is one seeded terminal failure: an enabled security_alert
@@ -139,13 +139,13 @@ func requireAckLaneDenied(t *testing.T, db *retireLiveDB, writer, audit liveRole
 // Every case keeps the lane off the database and off core: a local 503
 // (or, for a shared login, a refused boot), no acknowledgement or ledger
 // row, no audit row, and the missing piece in the boot log.
-func requireAckLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireAckLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	noLedgerUpdate := db.createLoginRole(t, "ack_short",
-		slices.Concat(withoutColumn(grants, "admin_replay_requests", coreserve.AdminMutationPrivilegeUpdate, "completed_at"), probeRows))
+		slices.Concat(withoutColumn(grants, "admin_replay_requests", adminmut.PrivilegeUpdate, "completed_at"), probeRows))
 	noAckSelect := db.createLoginRole(t, "ack_short2",
-		slices.Concat(withoutColumn(grants, "collector_terminal_failure_acknowledgements", coreserve.AdminMutationPrivilegeSelect, "reason"), probeRows))
-	noProbe := db.createLoginRole(t, "ack_noprobe", coreserve.GovernanceAuditAppendGrants())
+		slices.Concat(withoutColumn(grants, "collector_terminal_failure_acknowledgements", adminmut.PrivilegeSelect, "reason"), probeRows))
+	noProbe := db.createLoginRole(t, "ack_noprobe", adminmut.AuditAppendGrants())
 	const (
 		incompatibleLedger = "schema probe for the admin_write role: incompatible (missing: admin_replay_requests.completed_at UPDATE)"
 		incompatibleSelect = "schema probe for the admin_write role: incompatible (missing: collector_terminal_failure_acknowledgements.reason SELECT)"

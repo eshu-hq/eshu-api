@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // createGroupRole creates a NOLOGIN group role dropped with the scratch database.
@@ -20,7 +20,7 @@ func createGroupRole(t *testing.T, db *retireLiveDB) string {
 }
 
 // grantAllTo renders every grant row onto role the way createLoginRole does.
-func grantAllTo(t *testing.T, db *retireLiveDB, role string, grants []coreserve.AdminMutationGrant) {
+func grantAllTo(t *testing.T, db *retireLiveDB, role string, grants []adminmut.Grant) {
 	t.Helper()
 	db.execGrants(t, role, grants)
 }
@@ -29,7 +29,7 @@ func grantAllTo(t *testing.T, db *retireLiveDB, role string, grants []coreserve.
 // WITH INHERIT FALSE; extra statements (with {{group}}, {{qtable}},
 // {{column}}, {{schema}} substituted) grant to the group, so every extra
 // privilege is membership-reachable but never session-effective.
-func groupExcessRole(t *testing.T, db *retireLiveDB, prefix string, grants []coreserve.AdminMutationGrant, schema, table, column string, extra ...string) (liveRole, string) {
+func groupExcessRole(t *testing.T, db *retireLiveDB, prefix string, grants []adminmut.Grant, schema, table, column string, extra ...string) (liveRole, string) {
 	t.Helper()
 	group := createGroupRole(t, db)
 	for _, stmt := range extra {

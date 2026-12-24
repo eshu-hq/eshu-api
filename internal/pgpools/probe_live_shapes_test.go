@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 func TestProbeLiveSchemaShapes(t *testing.T) {
@@ -45,7 +45,7 @@ func TestProbeLiveSchemaShapes(t *testing.T) {
 		// accept the masquerade. Runs last: the drop is not undone.
 		var cols []string
 		for _, g := range ReadGrants() {
-			if g.Table == "container_image_identity_current_supports" && g.Kind == coreserve.AdminMutationObjectTable {
+			if g.Table == "container_image_identity_current_supports" && g.Kind == adminmut.ObjectTable {
 				cols = append(cols, g.Columns...)
 			}
 		}

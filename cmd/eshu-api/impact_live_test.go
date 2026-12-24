@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestImpactCombinedLive is the impact lane's combined live
@@ -44,7 +44,7 @@ func TestImpactCombinedLive(t *testing.T) {
 		t.Logf("TestImpactCombinedLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	grants := slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants())
+	grants := slices.Concat(pgpools.ReadGrants(), adminmut.SchemaProbeGrants())
 	role := db.createLoginRole(t, "ic", grants)
 	seed := newImpactLiveSeed()
 	seedImpactContentLive(t, db, seed)

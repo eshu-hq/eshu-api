@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -110,17 +112,33 @@ func TestProbeAdminMutationSchemaAcceptsCodeReaderGrants(t *testing.T) {
 	db := sql.OpenDB(failingProbeDialer{err: dialErr})
 	t.Cleanup(func() { _ = db.Close() })
 
+	convertCoreServeGrants := func(in []coreserve.AdminMutationGrant) []adminmut.Grant {
+		out := make([]adminmut.Grant, len(in))
+		for i, g := range in {
+			out[i] = adminmut.Grant{
+				Kind:      adminmut.ObjectKind(g.Kind),
+				Schema:    g.Schema,
+				Table:     g.Table,
+				Privilege: adminmut.Privilege(g.Privilege),
+				Columns:   g.Columns,
+				Trigger:   g.Trigger,
+				RetiredBy: g.RetiredBy,
+			}
+		}
+		return out
+	}
+
 	for _, tc := range []struct {
 		name   string
-		grants []coreserve.AdminMutationGrant
+		grants []adminmut.Grant
 	}{
-		{name: "CodeFlowReadGrants", grants: coreserve.CodeFlowReadGrants()},
-		{name: "CodeContentReadGrants", grants: coreserve.CodeContentReadGrants()},
+		{name: "CodeFlowReadGrants", grants: convertCoreServeGrants(coreserve.CodeFlowReadGrants())},
+		{name: "CodeContentReadGrants", grants: convertCoreServeGrants(coreserve.CodeContentReadGrants())},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := coreserve.ProbeAdminMutationSchema(context.Background(), db, tc.grants)
-			if errors.Is(err, coreserve.ErrAdminMutationSchemaProbeInput) {
+			_, err := adminmut.ProbeSchema(context.Background(), db, tc.grants)
+			if errors.Is(err, adminmut.ErrSchemaProbeInput) {
 				t.Fatalf("ProbeAdminMutationSchema(%s) refused input: %v", tc.name, err)
 			}
 			if !errors.Is(err, dialErr) {
@@ -131,15 +149,15 @@ func TestProbeAdminMutationSchemaAcceptsCodeReaderGrants(t *testing.T) {
 
 	t.Run("unshaped grant fails before dial", func(t *testing.T) {
 		t.Parallel()
-		unshaped := []coreserve.AdminMutationGrant{{
-			Kind:      coreserve.AdminMutationObjectTable,
+		unshaped := []adminmut.Grant{{
+			Kind:      adminmut.ObjectTable,
 			Schema:    "public",
 			Table:     "no_such_probe_table",
-			Privilege: coreserve.AdminMutationPrivilegeSelect,
+			Privilege: adminmut.PrivilegeSelect,
 			Columns:   []string{"id"},
 		}}
-		_, err := coreserve.ProbeAdminMutationSchema(context.Background(), db, unshaped)
-		if !errors.Is(err, coreserve.ErrAdminMutationSchemaProbeInput) {
+		_, err := adminmut.ProbeSchema(context.Background(), db, unshaped)
+		if !errors.Is(err, adminmut.ErrSchemaProbeInput) {
 			t.Fatalf("ProbeAdminMutationSchema(unshaped) err = %v, want ErrAdminMutationSchemaProbeInput", err)
 		}
 		if errors.Is(err, dialErr) {

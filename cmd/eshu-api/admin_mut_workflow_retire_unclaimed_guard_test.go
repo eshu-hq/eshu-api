@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -32,13 +32,13 @@ func (c countingConnector) Driver() driver.Driver { return nil }
 // guardProofRig boots the configured ON lane with core's real mount over a
 // counting writer DB, and returns the served chain and the store-contact
 // counter. The mount seam is swapped, so callers do not run in parallel.
-func guardProofRig(t *testing.T, mount func(*http.ServeMux, coreserve.AdminMutationDeps) error) (*api.Server, *adminMutationRuntime, *atomic.Int64) {
+func guardProofRig(t *testing.T, mount func(*http.ServeMux, adminmut.Deps) error) (*api.Server, *adminMutationRuntime, *atomic.Int64) {
 	t.Helper()
 	var connects atomic.Int64
 	db := sql.OpenDB(countingConnector{&connects})
 	t.Cleanup(func() { _ = db.Close() })
 	prev := mountWorkflowRetireUnclaimed
-	mountWorkflowRetireUnclaimed = func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	mountWorkflowRetireUnclaimed = func(mux *http.ServeMux, deps adminmut.Deps) error {
 		deps.DB = db
 		return mount(mux, deps)
 	}
@@ -55,7 +55,7 @@ func guardProofRig(t *testing.T, mount func(*http.ServeMux, coreserve.AdminMutat
 // paired case injects the shared context and shows the same counting store
 // is reached, so a zero count is a real signal.
 func TestRetireUnclaimedLaneMountKeepsCoreGuard(t *testing.T) {
-	srv, rt, connects := guardProofRig(t, coreserve.MountAdminWorkflowRetireUnclaimed)
+	srv, rt, connects := guardProofRig(t, adminmut.MountWorkflowRetireUnclaimed)
 	h := laneHandler(t, srv, rt, withFlag(laneEnv(nil), "true"))
 	srv.WithAdminMutationAuthContext(func(ctx context.Context) context.Context { return ctx })
 
@@ -73,7 +73,7 @@ func TestRetireUnclaimedLaneMountKeepsCoreGuard(t *testing.T) {
 
 	// Positive pair: with the shared context the request passes the guard
 	// and reaches the store.
-	srv2, rt2, connects2 := guardProofRig(t, coreserve.MountAdminWorkflowRetireUnclaimed)
+	srv2, rt2, connects2 := guardProofRig(t, adminmut.MountWorkflowRetireUnclaimed)
 	h2 := laneHandler(t, srv2, rt2, withFlag(laneEnv(nil), "true"))
 	retireServe(h2, retirePath, retireBody)
 	if connects2.Load() == 0 {

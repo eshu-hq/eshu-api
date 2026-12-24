@@ -3,10 +3,10 @@
 
 package pgpools
 
-import coreserve "github.com/eshu-hq/eshu/go/coreserve"
+import "github.com/eshu-hq/eshu-api/internal/adminmut"
 
 // supplyWriteGrantsData is the supply-chain suppression census folded into AdminWrite.
-var supplyWriteGrantsData = []coreserve.AdminMutationGrant{
+var supplyWriteGrantsData = []adminmut.Grant{
 	schemaGrant("public"),
 	tableGrant("public", "fact_records", privInsert, "collector_kind,domain_family,fact_id,fact_kind,fencing_token,generation_id,ingested_at,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence,source_fact_key,source_record_id,source_system,source_uri,stable_fact_key"),
 	tableGrant("public", "fact_records", privSelect, "collector_kind,domain_family,fact_id,fact_kind,fencing_token,generation_id,ingested_at,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence,source_fact_key,source_record_id,source_system,source_uri,stable_fact_key"),

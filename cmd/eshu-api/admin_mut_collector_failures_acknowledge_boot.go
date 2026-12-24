@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -25,7 +26,7 @@ func init() {
 // mountCollectorFailuresAcknowledge is core's per-route mount. It is a
 // variable so a hermetic test can observe the mount inputs; production
 // never reassigns it.
-var mountCollectorFailuresAcknowledge = coreserve.MountAdminCollectorFailuresAcknowledge
+var mountCollectorFailuresAcknowledge = adminmut.MountCollectorFailuresAcknowledge
 
 // wireCollectorFailuresAcknowledge builds the lane handler: core's mount,
 // behind core's RequireSharedPrincipal guard, over the lane's writer pool,
@@ -41,7 +42,7 @@ var mountCollectorFailuresAcknowledge = coreserve.MountAdminCollectorFailuresAck
 // manifest missing from the pinned coreserve registry refuses the boot.
 func wireCollectorFailuresAcknowledge(deps adminMutationBootDeps) (http.Handler, []string, error) {
 	const op = api.AdminMutationCollectorFailuresAcknowledge
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationCollectorFailuresAcknowledge)
+	manifest, ok := adminMutationManifest(adminmut.CollectorFailuresAcknowledge)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no collector_failures_acknowledge manifest")
 	}
@@ -60,13 +61,13 @@ func wireCollectorFailuresAcknowledge(deps adminMutationBootDeps) (http.Handler,
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mountCollectorFailuresAcknowledge(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminCollectorFailuresAcknowledge failed)"}, nil
+	if err := mountCollectorFailuresAcknowledge(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountCollectorFailuresAcknowledge failed)"}, nil
 	}
 	return mux, nil, nil
 }

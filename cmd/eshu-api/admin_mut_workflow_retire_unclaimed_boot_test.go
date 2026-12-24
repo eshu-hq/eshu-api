@@ -15,7 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
@@ -227,14 +229,14 @@ func TestRetireUnclaimedLaneOnServesCoreHandlerLocally(t *testing.T) {
 func TestRetireUnclaimedLaneOnInjectsSharedPrincipal(t *testing.T) {
 	srv := api.NewServer("key")
 	rt := passingRuntime(t, srv, laneEnv(nil))
-	var seen coreserve.AuthContext
+	var seen queryauth.AuthContext
 	var seenOK bool
-	var got coreserve.AdminMutationDeps
+	var got adminmut.Deps
 	prev := mountWorkflowRetireUnclaimed
-	mountWorkflowRetireUnclaimed = func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	mountWorkflowRetireUnclaimed = func(mux *http.ServeMux, deps adminmut.Deps) error {
 		got = deps
 		mux.HandleFunc("POST "+retirePath, func(w http.ResponseWriter, r *http.Request) {
-			seen, seenOK = coreserve.AuthContextFromContext(r.Context())
+			seen, seenOK = queryauth.AuthContextFromContext(r.Context())
 			w.WriteHeader(http.StatusAccepted)
 		})
 		return nil
@@ -244,7 +246,7 @@ func TestRetireUnclaimedLaneOnInjectsSharedPrincipal(t *testing.T) {
 	if rec := retireServe(h, retirePath, retireBody); rec.Code != http.StatusAccepted {
 		t.Fatalf("ON = %d %q, want the mounted handler", rec.Code, rec.Body.String())
 	}
-	if !seenOK || seen.Mode != coreserve.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
+	if !seenOK || seen.Mode != queryauth.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
 		t.Fatalf("auth context = %+v (ok %v), want Mode shared, SubjectClass shared_token, AllScopes", seen, seenOK)
 	}
 	writer, _ := rt.writer(retireOp)
@@ -253,7 +255,7 @@ func TestRetireUnclaimedLaneOnInjectsSharedPrincipal(t *testing.T) {
 	}
 
 	// A mount error is a missing piece: the lane answers the local 503.
-	mountWorkflowRetireUnclaimed = func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
+	mountWorkflowRetireUnclaimed = func(*http.ServeMux, adminmut.Deps) error { return errors.New("mount refused") }
 	srv2 := api.NewServer("key")
 	h2 := laneHandler(t, srv2, passingRuntime(t, srv2, laneEnv(nil)), withFlag(laneEnv(nil), "1"))
 	if rec := retireServe(h2, retirePath, retireBody); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
@@ -292,7 +294,7 @@ func TestRetireUnclaimedLaneOnUnconfigured(t *testing.T) {
 				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
 			}
 			if tc.noAppender {
-				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
+				rt.newAuditAppender = func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender { return nil }
 			}
 			h := laneHandler(t, srv, rt, withFlag(getenv, "true"))
 			rec := retireServe(h, retirePath, retireBody)
@@ -356,8 +358,8 @@ func TestRetireUnclaimedWirerDirectSeams(t *testing.T) {
 	}
 	deps := adminMutationBootDeps{
 		Writer: func(api.AdminMutationOp) (*sql.DB, []string) { return nil, []string{"writer pool"} },
-		Audit:  func() (coreserve.GovernanceAuditAppender, []string) { return nil, nil },
-		Probe: func(context.Context, string, *sql.DB, []coreserve.AdminMutationGrant) []string {
+		Audit:  func() (authhttp.GovernanceAuditAppender, []string) { return nil, nil },
+		Probe: func(context.Context, string, *sql.DB, []adminmut.Grant) []string {
 			t.Error("no writer pool: the writer probe must not run")
 			return nil
 		},

@@ -17,7 +17,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -169,7 +170,7 @@ type liveRole struct {
 
 // execGrants renders every grant row onto role and applies them in one
 // multi-statement simple-protocol exec (one round-trip, one WAL commit).
-func (db *retireLiveDB) execGrants(t *testing.T, role string, grants []coreserve.AdminMutationGrant) {
+func (db *retireLiveDB) execGrants(t *testing.T, role string, grants []adminmut.Grant) {
 	t.Helper()
 	if len(grants) == 0 {
 		return
@@ -187,7 +188,7 @@ func (db *retireLiveDB) execGrants(t *testing.T, role string, grants []coreserve
 
 // createLoginRole creates a login role holding exactly the rendered rows of
 // grants, each from Grant.Statement, plus nothing else.
-func (db *retireLiveDB) createLoginRole(t *testing.T, prefix string, grants []coreserve.AdminMutationGrant) liveRole {
+func (db *retireLiveDB) createLoginRole(t *testing.T, prefix string, grants []adminmut.Grant) liveRole {
 	t.Helper()
 	r := liveRole{name: prefix + "_" + liveHex(t, 5), password: liveHex(t, 12)}
 	stmts := make([]string, 0, len(grants)+1)
@@ -346,8 +347,8 @@ func (db *retireLiveDB) sqlStateAs(t *testing.T, r liveRole, query string) strin
 
 // withoutColumn returns grants minus one column unit, dropping a row left
 // with no columns.
-func withoutColumn(grants []coreserve.AdminMutationGrant, table string, priv coreserve.AdminMutationPrivilege, column string) []coreserve.AdminMutationGrant {
-	out := make([]coreserve.AdminMutationGrant, 0, len(grants))
+func withoutColumn(grants []adminmut.Grant, table string, priv adminmut.Privilege, column string) []adminmut.Grant {
+	out := make([]adminmut.Grant, 0, len(grants))
 	for _, g := range grants {
 		if g.Table == table && g.Privilege == priv {
 			var cols []string

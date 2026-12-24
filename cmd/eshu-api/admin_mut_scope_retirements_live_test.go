@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestAdminMutationScopeRetirementsLive is the #878 lane's live
@@ -38,7 +38,7 @@ func TestAdminMutationScopeRetirementsLive(t *testing.T) {
 		t.Fatalf("scratch server_version_num = %s, want >= 180000: the D5 guard refuses older servers", v)
 	}
 	db.exec(t, `ALTER DATABASE `+db.name+` SET deadlock_timeout = '10s'`)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationScopeRetirements)
+	manifest, ok := adminMutationManifest(adminmut.ScopeRetirements)
 	if !ok {
 		t.Fatal("coreserve lists no scope_retirements manifest")
 	}
@@ -46,7 +46,7 @@ func TestAdminMutationScopeRetirementsLive(t *testing.T) {
 		t.Fatalf("scope retirements manifest has %d grants, want 17", len(manifest.Grants))
 	}
 	t.Logf("scope retirements manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "sr_w", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "sr_a", pgpools.AuditWriteGrants())
 
@@ -224,7 +224,7 @@ func requireSRLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer,
 // tombstone, no audit row, and the missing piece in the boot log. The
 // D5 guard's live leg rests on the hermetic seam: no PG17 server
 // exists here, so no live 17 run is claimed.
-func requireSRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireSRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	shortSeq := db.createLoginRole(t, "sr_shortseq",
 		slices.Concat(withoutGrants(grants, "container_image_identity_activation_epoch_seq"), probeRows))

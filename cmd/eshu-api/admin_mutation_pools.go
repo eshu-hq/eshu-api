@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
@@ -29,8 +31,8 @@ type adminMutationRuntime struct {
 	log    *slog.Logger
 
 	buildTelemetry   func(func(string) string, *slog.Logger) (*telemetry, error)
-	newAuditStore    func(*sql.DB, *coreserve.Instruments, *slog.Logger) coreserve.GovernanceAuditSummaryReader
-	newAuditAppender func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender
+	newAuditStore    func(*sql.DB, *localtelemetry.Instruments, *slog.Logger) authhttp.GovernanceAuditSummaryReader
+	newAuditAppender func(authhttp.GovernanceAuditSummaryReader) authhttp.GovernanceAuditAppender
 
 	// perReplicaConns is the admin writer (plus optional audit) pool
 	// demand, set by prepare from the cohesive pool ceilings.
@@ -42,7 +44,7 @@ type adminMutationRuntime struct {
 // adminMutationAudit is the memoized outcome of building the audit
 // appender: a working appender, or the missing pieces.
 type adminMutationAudit struct {
-	appender coreserve.GovernanceAuditAppender
+	appender authhttp.GovernanceAuditAppender
 	missing  []string
 }
 
@@ -54,8 +56,8 @@ func newAdminMutationRuntime(b *boot, srv *api.Server, getenv func(string) strin
 	return &adminMutationRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
 		buildTelemetry:   telemetryBuilder,
-		newAuditStore:    coreserve.NewGovernanceAuditStore,
-		newAuditAppender: coreserve.NewGovernanceAuditAppender,
+		newAuditStore:    authhttp.CoreGovernanceAuditStore,
+		newAuditAppender: authhttp.CoreGovernanceAuditAppender,
 	}
 }
 
@@ -73,7 +75,7 @@ func (rt *adminMutationRuntime) deps() adminMutationBootDeps {
 		Getenv:      rt.getenv,
 		Log:         rt.log,
 		UnifiedAuth: rt.b.unifiedAuthBoot(),
-		AuthContext: coreserve.ContextWithSharedAuthContext,
+		AuthContext: authhttp.ContextWithSharedAuthContext,
 		Prepare:     rt.prepare,
 		Writer:      rt.writer,
 		Audit:       rt.auditAppender,
@@ -99,7 +101,7 @@ func adminMutationLongWriteConfigured(getenv func(string) string) bool {
 // reports it as the lane's missing piece).
 func (rt *adminMutationRuntime) prepare(ops []api.AdminMutationOp) error {
 	for _, op := range ops {
-		if _, ok := adminMutationManifest(coreserve.AdminMutationOperationID(op)); !ok {
+		if _, ok := adminMutationManifest(adminmut.OperationID(op)); !ok {
 			return fmt.Errorf("no writer pool family for operation %s", op)
 		}
 	}
@@ -149,7 +151,7 @@ func (rt *adminMutationRuntime) laneTelemetry() (*telemetry, bool, error) {
 // writer returns the cohesive admin writer pool for op, or the
 // missing pieces naming its DSN variable.
 func (rt *adminMutationRuntime) writer(op api.AdminMutationOp) (*sql.DB, []string) {
-	if _, ok := adminMutationManifest(coreserve.AdminMutationOperationID(op)); !ok {
+	if _, ok := adminMutationManifest(adminmut.OperationID(op)); !ok {
 		return nil, []string{"writer pool (" + pgpools.AdminWriteDSNEnv + ")"}
 	}
 	return rt.b.pgAdminWrite()
@@ -157,18 +159,18 @@ func (rt *adminMutationRuntime) writer(op api.AdminMutationOp) (*sql.DB, []strin
 
 // instruments returns core's instruments on the lane telemetry, or nil
 // (emission off) when no pool opened.
-func (rt *adminMutationRuntime) instruments() *coreserve.Instruments {
+func (rt *adminMutationRuntime) instruments() *localtelemetry.Instruments {
 	if rt.tel == nil {
 		return nil
 	}
-	return rt.tel.instruments
+	return rt.tel.localInstruments
 }
 
 // probeRole reports the one cohesive AdminWrite boot probe verdict
 // (#889): the role was already probed once by openPGPools against
 // the union census, so a ready pool passes and an unready pool
 // returns its recorded missing pieces. No second probe runs.
-func (rt *adminMutationRuntime) probeRole(_ context.Context, _ string, _ *sql.DB, _ []coreserve.AdminMutationGrant) []string {
+func (rt *adminMutationRuntime) probeRole(_ context.Context, _ string, _ *sql.DB, _ []adminmut.Grant) []string {
 	_, missing := rt.b.pgAdminWrite()
 	return missing
 }
@@ -177,7 +179,7 @@ func (rt *adminMutationRuntime) probeRole(_ context.Context, _ string, _ *sql.DB
 // audit pool, built once per boot, or the missing pieces. It never
 // returns a typed-nil appender: a store without an append surface is a
 // missing piece.
-func (rt *adminMutationRuntime) auditAppender() (coreserve.GovernanceAuditAppender, []string) {
+func (rt *adminMutationRuntime) auditAppender() (authhttp.GovernanceAuditAppender, []string) {
 	if rt.audit == nil {
 		rt.audit = rt.buildAudit()
 	}
@@ -192,7 +194,7 @@ func (rt *adminMutationRuntime) buildAudit() *adminMutationAudit {
 		}
 		return &adminMutationAudit{missing: missing}
 	}
-	var appender coreserve.GovernanceAuditAppender
+	var appender authhttp.GovernanceAuditAppender
 	if store := rt.newAuditStore(db, rt.instruments(), rt.log); store != nil {
 		appender = rt.newAuditAppender(store)
 	}
@@ -203,11 +205,11 @@ func (rt *adminMutationRuntime) buildAudit() *adminMutationAudit {
 }
 
 // adminMutationManifest returns core's registry row for id.
-func adminMutationManifest(id coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
-	for _, op := range coreserve.AdminMutationOperations() {
+func adminMutationManifest(id adminmut.OperationID) (adminmut.Operation, bool) {
+	for _, op := range adminmut.Operations() {
 		if op.ID == id {
 			return op, true
 		}
 	}
-	return coreserve.AdminMutationOperation{}, false
+	return adminmut.Operation{}, false
 }

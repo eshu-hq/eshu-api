@@ -8,20 +8,20 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // grantUnit is one (object, privilege, column) atom. A columnless
 // row contributes the single unit with column "".
 type grantUnit struct {
-	kind      coreserve.AdminMutationObjectKind
+	kind      adminmut.ObjectKind
 	schema    string
 	table     string
-	privilege coreserve.AdminMutationPrivilege
+	privilege adminmut.Privilege
 	column    string
 }
 
-func grantUnits(grants []coreserve.AdminMutationGrant) map[grantUnit]bool {
+func grantUnits(grants []adminmut.Grant) map[grantUnit]bool {
 	out := map[grantUnit]bool{}
 	for _, g := range grants {
 		if len(g.Columns) == 0 {
@@ -35,7 +35,7 @@ func grantUnits(grants []coreserve.AdminMutationGrant) map[grantUnit]bool {
 	return out
 }
 
-func assertSubset(t *testing.T, where string, sub, super []coreserve.AdminMutationGrant) {
+func assertSubset(t *testing.T, where string, sub, super []adminmut.Grant) {
 	t.Helper()
 	units := grantUnits(super)
 	for u := range grantUnits(sub) {
@@ -48,7 +48,7 @@ func assertSubset(t *testing.T, where string, sub, super []coreserve.AdminMutati
 // assertCensusShape pins the invariants every census must hold:
 // sorted, deduplicated rows; sorted unique columns; every row
 // renders through Statement.
-func assertCensusShape(t *testing.T, where string, grants []coreserve.AdminMutationGrant) {
+func assertCensusShape(t *testing.T, where string, grants []adminmut.Grant) {
 	t.Helper()
 	keys := make([]string, len(grants))
 	for i, g := range grants {
@@ -68,7 +68,7 @@ func assertCensusShape(t *testing.T, where string, grants []coreserve.AdminMutat
 	}
 }
 
-func hasUnit(grants []coreserve.AdminMutationGrant, table string, priv coreserve.AdminMutationPrivilege, col string) bool {
+func hasUnit(grants []adminmut.Grant, table string, priv adminmut.Privilege, col string) bool {
 	for _, g := range grants {
 		if g.Table == table && g.Privilege == priv && slices.Contains(g.Columns, col) {
 			return true
@@ -93,14 +93,7 @@ func TestReadGrantsComplete(t *testing.T) {
 	if units := grantUnits(read); len(units) != 1373 {
 		t.Fatalf("ReadGrants units = %d, want the frozen 1373", len(units))
 	}
-	for name, grants := range map[string][]coreserve.AdminMutationGrant{
-		"coreserve CodeFlowReadGrants":                 coreserve.CodeFlowReadGrants(),
-		"coreserve CodeContentReadGrants":              coreserve.CodeContentReadGrants(),
-		"coreserve CollectorFailureReadGrants":         coreserve.CollectorFailureReadGrants(),
-		"coreserve SecurityFindingsCoverageReadGrants": coreserve.SecurityFindingsCoverageReadGrants(),
-	} {
-		assertSubset(t, name, grants, read)
-	}
+	assertSubset(t, "adminmut CollectorFailureReadGrants", adminmut.CollectorFailureReadGrants(), read)
 	// Least privilege: zero write privileges anywhere.
 	for _, g := range read {
 		switch g.Privilege {
@@ -185,19 +178,19 @@ func TestAuthWriteGrantsInvariants(t *testing.T) {
 	// a wave fails here even after the fixture SQL retires.
 	grants := AuthWriteGrants(false)
 	for _, tc := range []grantUnit{
-		{coreserve.AdminMutationObjectTable, "public", "browser_sessions", privInsert, "absolute_expires_at"},
-		{coreserve.AdminMutationObjectTable, "public", "identity_local_credentials", privSelect, "user_id"},
-		{coreserve.AdminMutationObjectTable, "public", "identity_provider_configs", privUpdate, "status"},
-		{coreserve.AdminMutationObjectTable, "public", "identity_saml_authn_requests", privInsert, "provider_config_id"},
-		{coreserve.AdminMutationObjectTable, "public", "identity_oidc_login_states", privSelect, "nonce_hash"},
-		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "effective_at"},
-		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "expires_at"},
-		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "subject_class"},
-		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "tenant_id"},
-		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "tombstoned_at"},
-		{coreserve.AdminMutationObjectTable, "public", "tenant_scope_grants", privSelect, "workspace_id"},
-		{coreserve.AdminMutationObjectTable, "public", "tenants", privSelect, "tenant_id"},
-		{coreserve.AdminMutationObjectTable, "public", "workspaces", privSelect, "workspace_id"},
+		{adminmut.ObjectTable, "public", "browser_sessions", privInsert, "absolute_expires_at"},
+		{adminmut.ObjectTable, "public", "identity_local_credentials", privSelect, "user_id"},
+		{adminmut.ObjectTable, "public", "identity_provider_configs", privUpdate, "status"},
+		{adminmut.ObjectTable, "public", "identity_saml_authn_requests", privInsert, "provider_config_id"},
+		{adminmut.ObjectTable, "public", "identity_oidc_login_states", privSelect, "nonce_hash"},
+		{adminmut.ObjectTable, "public", "tenant_scope_grants", privSelect, "effective_at"},
+		{adminmut.ObjectTable, "public", "tenant_scope_grants", privSelect, "expires_at"},
+		{adminmut.ObjectTable, "public", "tenant_scope_grants", privSelect, "subject_class"},
+		{adminmut.ObjectTable, "public", "tenant_scope_grants", privSelect, "tenant_id"},
+		{adminmut.ObjectTable, "public", "tenant_scope_grants", privSelect, "tombstoned_at"},
+		{adminmut.ObjectTable, "public", "tenant_scope_grants", privSelect, "workspace_id"},
+		{adminmut.ObjectTable, "public", "tenants", privSelect, "tenant_id"},
+		{adminmut.ObjectTable, "public", "workspaces", privSelect, "workspace_id"},
 	} {
 		if !grantUnits(grants)[tc] {
 			t.Errorf("auth census missing spot unit %+v", tc)
@@ -223,20 +216,20 @@ func TestAdminAndAuditGrantsInvariants(t *testing.T) {
 	for _, includeAudit := range []bool{false, true} {
 		grants := AdminWriteGrants(includeAudit)
 		assertCensusShape(t, "AdminWriteGrants", grants)
-		for _, op := range coreserve.AdminMutationOperations() {
+		for _, op := range adminmut.Operations() {
 			assertSubset(t, string(op.ID), op.Grants, grants)
 		}
 		assertSubset(t, "supplywrite census data", supplyWriteGrantsData, grants)
-		assertSubset(t, "schema probe", coreserve.AdminMutationSchemaProbeGrants(), grants)
+		assertSubset(t, "schema probe", adminmut.SchemaProbeGrants(), grants)
 		if includeAudit {
-			assertSubset(t, "audit append", coreserve.GovernanceAuditAppendGrants(), grants)
+			assertSubset(t, "audit append", adminmut.AuditAppendGrants(), grants)
 		} else if hasUnit(grants, "governance_audit_events", privInsert, "event_id") {
 			t.Error("includeAudit=false must not carry the audit INSERT")
 		}
 		// The activation-epoch sequence rides the census.
 		seq := false
 		for _, g := range grants {
-			if g.Kind == coreserve.AdminMutationObjectSequence && g.Table == "container_image_identity_activation_epoch_seq" {
+			if g.Kind == adminmut.ObjectSequence && g.Table == "container_image_identity_activation_epoch_seq" {
 				seq = true
 			}
 			if g.Table == "governance_audit_events" && (g.Privilege == privUpdate || g.Privilege == privDelete) {
@@ -257,8 +250,8 @@ func TestAdminAndAuditGrantsInvariants(t *testing.T) {
 	}
 	audit := AuditWriteGrants()
 	assertCensusShape(t, "AuditWriteGrants", audit)
-	assertSubset(t, "audit append", coreserve.GovernanceAuditAppendGrants(), audit)
-	assertSubset(t, "audit probe", coreserve.AdminMutationSchemaProbeGrants(), audit)
+	assertSubset(t, "audit append", adminmut.AuditAppendGrants(), audit)
+	assertSubset(t, "audit probe", adminmut.SchemaProbeGrants(), audit)
 	for _, g := range audit {
 		if g.Table != "" && g.Table != "governance_audit_events" && g.Table != "eshu_schema_migrations" {
 			t.Errorf("audit census touches %s", g.Table)
@@ -314,7 +307,7 @@ func TestGrantsDeepCopyAndRender(t *testing.T) {
 		t.Error("grantsFor invalid role must be nil")
 	}
 	// cloneGrants keeps nil column slices nil.
-	cloned := cloneGrants([]coreserve.AdminMutationGrant{{Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "t", Privilege: privDelete}})
+	cloned := cloneGrants([]adminmut.Grant{{Kind: adminmut.ObjectTable, Schema: "public", Table: "t", Privilege: privDelete}})
 	if cloned[0].Columns != nil {
 		t.Error("cloneGrants must preserve nil columns")
 	}

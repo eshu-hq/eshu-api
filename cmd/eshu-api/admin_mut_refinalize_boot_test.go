@@ -15,7 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -174,14 +176,14 @@ func TestRefinalizeLaneOnInjectsSharedPrincipal(t *testing.T) {
 	getenv := refinalizeEnv("1", nil)
 	rt := passingRuntime(t, srv, getenv)
 	var (
-		seen   coreserve.AuthContext
+		seen   queryauth.AuthContext
 		seenOK bool
-		got    coreserve.AdminMutationDeps
+		got    adminmut.Deps
 	)
-	h, err := refinalizeBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	h, err := refinalizeBootWith(srv, rt, getenv, adminMutationManifest, func(mux *http.ServeMux, deps adminmut.Deps) error {
 		got = deps
 		mux.HandleFunc("POST "+refinalizePath, func(w http.ResponseWriter, r *http.Request) {
-			seen, seenOK = coreserve.AuthContextFromContext(r.Context())
+			seen, seenOK = queryauth.AuthContextFromContext(r.Context())
 			w.WriteHeader(http.StatusAccepted)
 		})
 		return nil
@@ -192,7 +194,7 @@ func TestRefinalizeLaneOnInjectsSharedPrincipal(t *testing.T) {
 	if rec := retireServe(h, refinalizePath, refinalizeBody); rec.Code != http.StatusAccepted {
 		t.Fatalf("ON = %d %q, want the mounted handler", rec.Code, rec.Body.String())
 	}
-	if !seenOK || seen.Mode != coreserve.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
+	if !seenOK || seen.Mode != queryauth.AuthModeShared || seen.SubjectClass != "shared_token" || !seen.AllScopes {
 		t.Fatalf("auth context = %+v (ok %v), want Mode shared, SubjectClass shared_token, AllScopes", seen, seenOK)
 	}
 	writer, _ := rt.writer(api.AdminMutationRefinalize)
@@ -208,7 +210,7 @@ func TestRefinalizeLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestRefinalizeLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
+	refused := func(*http.ServeMux, adminmut.Deps) error { return errors.New("mount refused") }
 	cases := []struct {
 		name        string
 		env         map[string]string
@@ -219,7 +221,7 @@ func TestRefinalizeLaneOnUnconfigured(t *testing.T) {
 		{name: "writer dsn absent", env: map[string]string{refinalizeWriterDSNEnv: ""}, wantMissing: "writer pool (" + refinalizeWriterDSNEnv + ")"},
 		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
 		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
-		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminRefinalize failed)"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (adminmut.MountRefinalize failed)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,7 +236,7 @@ func TestRefinalizeLaneOnUnconfigured(t *testing.T) {
 			}
 			mount := tc.mount
 			if mount == nil {
-				mount = coreserve.MountAdminRefinalize
+				mount = adminmut.MountRefinalize
 			}
 			h, err := refinalizeBootWith(srv, rt, getenv, adminMutationManifest, mount)
 			if err != nil {
@@ -256,7 +258,7 @@ func TestRefinalizeLaneCrossWiredMountFails(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := refinalizeEnv("true", nil)
-	h, err := refinalizeBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, coreserve.MountAdminReopen)
+	h, err := refinalizeBootWith(srv, passingRuntime(t, srv, getenv), getenv, adminMutationManifest, adminmut.MountReopen)
 	if err != nil {
 		t.Fatalf("boot error = %v", err)
 	}
@@ -273,10 +275,10 @@ func TestRefinalizeLaneRegistryMissRefusesBoot(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := refinalizeEnv("true", nil)
-	miss := func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool) {
-		return coreserve.AdminMutationOperation{}, false
+	miss := func(adminmut.OperationID) (adminmut.Operation, bool) {
+		return adminmut.Operation{}, false
 	}
-	_, err := refinalizeBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminRefinalize)
+	_, err := refinalizeBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, adminmut.MountRefinalize)
 	want := "eshu-api: admin mutation refinalize: the pinned coreserve registry lists no refinalize manifest"
 	if err == nil || err.Error() != want {
 		t.Fatalf("registry miss = %v, want %q", err, want)
@@ -290,10 +292,10 @@ func TestRefinalizeLaneRegistryMissRefusesBoot(t *testing.T) {
 func TestRefinalizeLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
 
-	if string(api.AdminMutationRefinalize) != "refinalize" || string(coreserve.AdminMutationRefinalize) != "refinalize" {
-		t.Fatalf("operation names = %q %q, want refinalize refinalize", string(api.AdminMutationRefinalize), string(coreserve.AdminMutationRefinalize))
+	if string(api.AdminMutationRefinalize) != "refinalize" || string(adminmut.Refinalize) != "refinalize" {
+		t.Fatalf("operation names = %q %q, want refinalize refinalize", string(api.AdminMutationRefinalize), string(adminmut.Refinalize))
 	}
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationRefinalize)
+	manifest, ok := adminMutationManifest(adminmut.Refinalize)
 	if !ok {
 		t.Fatal("coreserve lists no refinalize manifest")
 	}
@@ -359,11 +361,11 @@ func TestRefinalizeLaneWirerDirectSeams(t *testing.T) {
 	auditCalls := new(atomic.Int64)
 	deps := adminMutationBootDeps{
 		Writer: func(api.AdminMutationOp) (*sql.DB, []string) { return nil, []string{"writer pool"} },
-		Audit: func() (coreserve.GovernanceAuditAppender, []string) {
+		Audit: func() (authhttp.GovernanceAuditAppender, []string) {
 			auditCalls.Add(1)
 			return nil, nil
 		},
-		Probe: func(context.Context, string, *sql.DB, []coreserve.AdminMutationGrant) []string {
+		Probe: func(context.Context, string, *sql.DB, []adminmut.Grant) []string {
 			t.Error("no writer pool: the writer probe must not run")
 			return nil
 		},
@@ -382,14 +384,14 @@ func TestRefinalizeLaneWirerDirectSeams(t *testing.T) {
 	}
 	d := rt.deps()
 	d.Instruments = nil
-	d.Audit = func() (coreserve.GovernanceAuditAppender, []string) {
+	d.Audit = func() (authhttp.GovernanceAuditAppender, []string) {
 		auditCalls.Add(1)
 		return nil, []string{"governance audit appender"}
 	}
 	var probedRole string
-	var probedGrants []coreserve.AdminMutationGrant
+	var probedGrants []adminmut.Grant
 	probe := d.Probe
-	d.Probe = func(ctx context.Context, role string, db *sql.DB, grants []coreserve.AdminMutationGrant) []string {
+	d.Probe = func(ctx context.Context, role string, db *sql.DB, grants []adminmut.Grant) []string {
 		probedRole, probedGrants = role, grants
 		return probe(ctx, role, db, grants)
 	}
@@ -399,7 +401,7 @@ func TestRefinalizeLaneWirerDirectSeams(t *testing.T) {
 	if got := auditCalls.Load(); got != 0 {
 		t.Fatalf("audit seam calls = %d, want 0: the wirer never consults audit", got)
 	}
-	manifest, _ := adminMutationManifest(coreserve.AdminMutationRefinalize)
+	manifest, _ := adminMutationManifest(adminmut.Refinalize)
 	if probedRole != "refinalize writer" || !reflect.DeepEqual(probedGrants, manifest.Grants) {
 		t.Fatalf("writer probe = %q over %d rows, want the refinalize writer against core's refinalize manifest (%d rows)", probedRole, len(probedGrants), len(manifest.Grants))
 	}

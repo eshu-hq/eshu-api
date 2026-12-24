@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestAdminMutationNVDBaselineTripCloseLive is the #11135 lane's live
@@ -36,7 +36,7 @@ func TestAdminMutationNVDBaselineTripCloseLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	db.exec(t, `ALTER DATABASE `+db.name+` SET deadlock_timeout = '10s'`)
-	manifest, ok := adminMutationManifest(coreserve.AdminMutationNVDBaselineTripClose)
+	manifest, ok := adminMutationManifest(adminmut.NVDBaselineTripClose)
 	if !ok {
 		t.Fatal("coreserve lists no nvd_baseline_trip_close manifest")
 	}
@@ -49,7 +49,7 @@ func TestAdminMutationNVDBaselineTripCloseLive(t *testing.T) {
 	}
 	t.Logf("nvd_baseline_trip_close manifest: %s %s, %d grant rows, %d units, audits %v",
 		manifest.Method, manifest.Path, len(manifest.Grants), units, manifest.Audits)
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	writer := db.createLoginRole(t, "nvd_w", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "nvd_a", pgpools.AuditWriteGrants())
 
@@ -143,7 +143,7 @@ func nvdLaneEnv(writerDSN, auditDSN string) map[string]string {
 	}
 }
 
-func nvdGrantUnits(grants []coreserve.AdminMutationGrant) int {
+func nvdGrantUnits(grants []adminmut.Grant) int {
 	units := 0
 	for _, g := range grants {
 		if len(g.Columns) == 0 {
@@ -155,8 +155,8 @@ func nvdGrantUnits(grants []coreserve.AdminMutationGrant) int {
 	return units
 }
 
-func withoutColumnGrant(grants []coreserve.AdminMutationGrant, table string, priv coreserve.AdminMutationPrivilege, col string) []coreserve.AdminMutationGrant {
-	out := make([]coreserve.AdminMutationGrant, 0, len(grants))
+func withoutColumnGrant(grants []adminmut.Grant, table string, priv adminmut.Privilege, col string) []adminmut.Grant {
+	out := make([]adminmut.Grant, 0, len(grants))
 	for _, g := range grants {
 		if g.Table == table && g.Privilege == priv {
 			var cols []string
@@ -286,10 +286,10 @@ func requireNVDLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer
 	}
 }
 
-func requireNVDLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireNVDLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	shortCol := db.createLoginRole(t, "nvd_shortcol",
-		slices.Concat(withoutColumnGrant(grants, "vulnerability_nvd_baseline_trip_latches", coreserve.AdminMutationPrivilegeUpdate, "open"), probeRows))
+		slices.Concat(withoutColumnGrant(grants, "vulnerability_nvd_baseline_trip_latches", adminmut.PrivilegeUpdate, "open"), probeRows))
 	shortTable := db.createLoginRole(t, "nvd_shorttbl",
 		slices.Concat(withoutGrants(grants, "vulnerability_nvd_baseline_trip_latches"), probeRows))
 	sampledAt := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)

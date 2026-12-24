@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // requireContainerSeededViewViolations executes the probe's one
@@ -34,7 +34,7 @@ func requireContainerSeededViewViolations(t *testing.T, base string) {
 	const named = "container_image_identity_current_supports"
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	reader := db.createLoginRole(t, "cis", slices.Concat(manifest, coreserve.AdminMutationSchemaProbeGrants()))
+	reader := db.createLoginRole(t, "cis", slices.Concat(manifest, adminmut.SchemaProbeGrants()))
 	pool, err := sql.Open("pgx", db.roleDSN(reader, "auto"))
 	if err != nil {
 		t.Fatalf("open reader pool: %v", err)
@@ -84,7 +84,7 @@ func requireContainerSeededViewViolations(t *testing.T, base string) {
 	// name. Column types are irrelevant to the probe (it judges
 	// presence, privilege, and shape; the one type check rides
 	// the payload columns, which this object has none of).
-	var viewGrant coreserve.AdminMutationGrant
+	var viewGrant adminmut.Grant
 	for _, g := range manifest {
 		if g.Table == named {
 			viewGrant = g

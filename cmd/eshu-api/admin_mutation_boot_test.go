@@ -16,8 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/auth"
 	queryauth "github.com/eshu-hq/eshu-api/internal/query/auth"
@@ -304,11 +302,11 @@ func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 			EnforcementConfigured: true,
 		},
 	}
-	var handlerSawMode coreserve.AuthMode
+	var handlerSawMode queryauth.AuthMode
 	wirers := map[api.AdminMutationOp]adminMutationWirer{
 		api.AdminMutationReplay: func(_ adminMutationBootDeps) (http.Handler, []string, error) {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if authCtx, ok := coreserve.AuthContextFromContext(r.Context()); ok {
+				if authCtx, ok := queryauth.AuthContextFromContext(r.Context()); ok {
 					handlerSawMode = authCtx.Mode
 				}
 				w.WriteHeader(http.StatusOK)
@@ -317,7 +315,7 @@ func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 	}
 	srv := api.NewServer("key").
 		WithUnifiedAuth(true).
-		WithUnifiedAuthDeps(unified.coreServeDeps())
+		WithLocalUnifiedAuthDeps(unified.localAuthDeps())
 	if err := applyAdminMutationLanes(srv, replayOn(nil).get, wirers, adminMutationBootDeps{UnifiedAuth: unified}, nil); err != nil {
 		t.Fatalf("applyAdminMutationLanes error = %v", err)
 	}
@@ -332,7 +330,7 @@ func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 	if got := resolver.calls.Load(); got != 1 {
 		t.Fatalf("ResolveBrowserSession called %d times, want exactly 1", got)
 	}
-	if handlerSawMode != coreserve.AuthModeBrowserSession {
-		t.Fatalf("handler AuthContext.Mode = %q, want %q", handlerSawMode, coreserve.AuthModeBrowserSession)
+	if handlerSawMode != queryauth.AuthModeBrowserSession {
+		t.Fatalf("handler AuthContext.Mode = %q, want %q", handlerSawMode, queryauth.AuthModeBrowserSession)
 	}
 }

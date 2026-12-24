@@ -14,21 +14,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/api"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // laneGrants returns the frozen grant census of one retired lane.
-func laneGrants(t *testing.T, name string) []coreserve.AdminMutationGrant {
+func laneGrants(t *testing.T, name string) []adminmut.Grant {
 	t.Helper()
 	data, ok := laneGrantsData[name]
 	if !ok {
 		t.Fatalf("no frozen lane grants for %q", name)
 	}
-	var out []coreserve.AdminMutationGrant
+	var out []adminmut.Grant
 	for line := range strings.Lines(data) {
 		line = strings.TrimRight(line, "\n")
 		line = strings.TrimRight(line, "\r")
@@ -39,11 +39,11 @@ func laneGrants(t *testing.T, name string) []coreserve.AdminMutationGrant {
 		if len(f) != 7 {
 			t.Fatalf("lane %s grant line %q has %d fields, want 7", name, line, len(f))
 		}
-		g := coreserve.AdminMutationGrant{
-			Kind:      coreserve.AdminMutationObjectKind(f[0]),
+		g := adminmut.Grant{
+			Kind:      adminmut.ObjectKind(f[0]),
 			Schema:    f[1],
 			Table:     f[2],
-			Privilege: coreserve.AdminMutationPrivilege(f[3]),
+			Privilege: adminmut.Privilege(f[3]),
 			Trigger:   f[4],
 			RetiredBy: f[5],
 		}

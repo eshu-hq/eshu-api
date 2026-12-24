@@ -15,10 +15,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -91,13 +92,13 @@ func TestCollectorFailureReaderSourceWithoutDSNIsMissing(t *testing.T) {
 func TestCollectorFailureReaderProbePolicyFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	unknown := coreserve.AdminMutationSchemaReport{
+	unknown := adminmut.SchemaReport{
 		LedgerRead: true, MigrationsUnrecognized: 1,
-		Findings: []coreserve.AdminMutationSchemaFinding{{Kind: coreserve.AdminMutationFindingMigrationUnrecognized}},
+		Findings: []adminmut.SchemaFinding{{Kind: adminmut.FindingMigrationUnrecognized}},
 	}
-	incompatible := coreserve.AdminMutationSchemaReport{
+	incompatible := adminmut.SchemaReport{
 		LedgerRead: true,
-		Findings:   []coreserve.AdminMutationSchemaFinding{{Kind: coreserve.AdminMutationFindingPrivilegeMissing}},
+		Findings:   []adminmut.SchemaFinding{{Kind: adminmut.FindingPrivilegeMissing}},
 	}
 	for name, tc := range map[string]struct {
 		probe adminMutationProbeFunc
@@ -105,9 +106,9 @@ func TestCollectorFailureReaderProbePolicyFailsClosed(t *testing.T) {
 	}{
 		"unknown":             {fixedProbe(unknown, nil), "unknown"},
 		"incompatible":        {fixedProbe(incompatible, nil), "incompatible"},
-		"input refused":       {fixedProbe(coreserve.AdminMutationSchemaReport{}, fmt.Errorf("x: %w", coreserve.ErrAdminMutationSchemaProbeInput)), "reason=input"},
-		"timeout":             {fixedProbe(coreserve.AdminMutationSchemaReport{}, context.DeadlineExceeded), "reason=timeout"},
-		"connect not primary": {fixedProbe(coreserve.AdminMutationSchemaReport{}, fmt.Errorf("probe: %w", reasonErr{"not_primary"})), "reason=connect_not_primary"},
+		"input refused":       {fixedProbe(adminmut.SchemaReport{}, fmt.Errorf("x: %w", adminmut.ErrSchemaProbeInput)), "reason=input"},
+		"timeout":             {fixedProbe(adminmut.SchemaReport{}, context.DeadlineExceeded), "reason=timeout"},
+		"connect not primary": {fixedProbe(adminmut.SchemaReport{}, fmt.Errorf("probe: %w", reasonErr{"not_primary"})), "reason=connect_not_primary"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

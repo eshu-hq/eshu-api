@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // readerProbeLane is one dest-owned boot probe judged live in this
@@ -24,7 +24,7 @@ import (
 type readerProbeLane struct {
 	name   string
 	prefix string
-	grants func() []coreserve.AdminMutationGrant
+	grants func() []adminmut.Grant
 	probe  func(context.Context, *sql.DB) (string, []string, error)
 }
 
@@ -37,7 +37,7 @@ func convertedProbeLanes() []readerProbeLane {
 			r, err := pgpools.ProbeRead(ctx, db)
 			return string(r.Verdict), r.Missing, err
 		}},
-		{name: "pgpools_admin_write", prefix: "pga", grants: func() []coreserve.AdminMutationGrant {
+		{name: "pgpools_admin_write", prefix: "pga", grants: func() []adminmut.Grant {
 			return pgpools.AdminWriteGrants(false)
 		}, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
 			r, err := pgpools.ProbeAdminWrite(ctx, db, false)
@@ -67,20 +67,20 @@ func probeAsRole(t *testing.T, db *retireLiveDB, lane readerProbeLane, r liveRol
 // already revoked the PUBLIC defaults on public; eshu_security
 // carries no PUBLIC usage in the migrated schema, and the
 // supplyread leg below proves it by naming both schemas).
-func withoutSchemaGrants(grants []coreserve.AdminMutationGrant) []coreserve.AdminMutationGrant {
-	return slices.DeleteFunc(slices.Clone(grants), func(g coreserve.AdminMutationGrant) bool {
-		return g.Kind == coreserve.AdminMutationObjectSchema
+func withoutSchemaGrants(grants []adminmut.Grant) []adminmut.Grant {
+	return slices.DeleteFunc(slices.Clone(grants), func(g adminmut.Grant) bool {
+		return g.Kind == adminmut.ObjectSchema
 	})
 }
 
 // censusSchemas lists the distinct schemas named by the schema rows
 // of grants, sorted: the "schema <name>" missing rows a no-USAGE
 // role must file.
-func censusSchemas(grants []coreserve.AdminMutationGrant) []string {
+func censusSchemas(grants []adminmut.Grant) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, g := range grants {
-		if g.Kind == coreserve.AdminMutationObjectSchema && !seen[g.Schema] {
+		if g.Kind == adminmut.ObjectSchema && !seen[g.Schema] {
 			seen[g.Schema] = true
 			out = append(out, g.Schema)
 		}

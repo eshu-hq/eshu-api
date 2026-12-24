@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -162,8 +162,8 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 	reference := supplyReferenceMux(t, ownerDB, nil)
 
 	t.Run("coreserve probe cannot judge the census", func(t *testing.T) {
-		_, err := coreserve.ProbeAdminMutationSchema(context.Background(), ownerDB, manifest)
-		if !errors.Is(err, coreserve.ErrAdminMutationSchemaProbeInput) {
+		_, err := adminmut.ProbeSchema(context.Background(), ownerDB, manifest)
+		if !errors.Is(err, adminmut.ErrSchemaProbeInput) {
 			t.Fatalf("ProbeAdminMutationSchema err = %v, want ErrAdminMutationSchemaProbeInput (the dest-owned probe's reason to exist)", err)
 		}
 	})

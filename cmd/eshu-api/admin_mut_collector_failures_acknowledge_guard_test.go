@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -27,9 +27,9 @@ func ackGuardRig(t *testing.T) (*api.Server, http.Handler, *atomic.Int64, *ackAu
 	db := sql.OpenDB(countingConnector{&connects})
 	t.Cleanup(func() { _ = db.Close() })
 	prev := mountCollectorFailuresAcknowledge
-	mountCollectorFailuresAcknowledge = func(mux *http.ServeMux, deps coreserve.AdminMutationDeps) error {
+	mountCollectorFailuresAcknowledge = func(mux *http.ServeMux, deps adminmut.Deps) error {
 		deps.DB = db
-		return coreserve.MountAdminCollectorFailuresAcknowledge(mux, deps)
+		return adminmut.MountCollectorFailuresAcknowledge(mux, deps)
 	}
 	t.Cleanup(func() { mountCollectorFailuresAcknowledge = prev })
 	srv := api.NewServer("key")

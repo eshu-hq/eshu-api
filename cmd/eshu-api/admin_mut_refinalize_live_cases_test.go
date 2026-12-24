@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -218,11 +218,11 @@ func requireRefinalizeLaneDenials(t *testing.T, db *retireLiveDB, writer liveRol
 // a time. Every case keeps the lane off the database: a local 503 (or, for
 // a shared login, a refused boot), no row changed, no ledger row, no audit
 // row, and the missing piece in the boot log.
-func requireRefinalizeLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer liveRole) {
+func requireRefinalizeLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "refinalize_short", slices.Concat(
-		slices.DeleteFunc(slices.Clone(grants), func(g coreserve.AdminMutationGrant) bool {
-			return g.Table == "fact_work_items" && g.Privilege == coreserve.AdminMutationPrivilegeDelete
+		slices.DeleteFunc(slices.Clone(grants), func(g adminmut.Grant) bool {
+			return g.Table == "fact_work_items" && g.Privilege == adminmut.PrivilegeDelete
 		}), probeRows))
 	cases := []struct {
 		name, writerDSN, wantLog string

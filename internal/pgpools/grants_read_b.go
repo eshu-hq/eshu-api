@@ -3,10 +3,10 @@
 
 package pgpools
 
-import coreserve "github.com/eshu-hq/eshu/go/coreserve"
+import "github.com/eshu-hq/eshu-api/internal/adminmut"
 
 // readGrantsB is part 2 of the unified SELECT-only read census.
-var readGrantsB = []coreserve.AdminMutationGrant{
+var readGrantsB = []adminmut.Grant{
 	tableGrant("public", "kubernetes_live_objects_current", privSelect, "api_version,argocd_app,cluster_id,desired_replicas,environment,generation_id,group_version_resource,hostnames,image_refs,kind,labels,lb_hostnames,name,namespace,node_instance_type,node_name,object_id,observed_at,owning_repo_id,pod_phase,ready_replicas,scope_id,service_account,workload_id"),
 	tableGrant("public", "observability_assets_current", privSelect, "asset_id,asset_kind,cluster_name,datasource_uids,environment,folder_title,labels,metadata_summary,name,namespace,observed_at,provider,provider_object_uid,referenced_metrics,sanitized_url,scope_id,service_name,severity,source_class,source_instance_id,state,tags,title"),
 	tableGrant("public", "package_manifest_consumption_key_backfill_markers", privSelect, "marker_name"),

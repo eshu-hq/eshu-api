@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -360,7 +360,7 @@ func TestSupplyChainImpactLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	manifest := pgpools.ReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
+	probeRows := adminmut.SchemaProbeGrants()
 	reader := db.createLoginRole(t, "sci", slices.Concat(manifest, probeRows))
 	seedImpactLive(t, db)
 	// Pin the winners watermark an hour ahead, as the necessity
@@ -418,7 +418,7 @@ func TestSupplyChainImpactLive(t *testing.T) {
 		requireImpactLeastPrivilege(t, db, reader)
 	})
 	t.Run("negative grant probe", func(t *testing.T) {
-		short := withoutColumn(manifest, "supply_chain_impact_canonical_winners", coreserve.AdminMutationPrivilegeSelect, "payload")
+		short := withoutColumn(manifest, "supply_chain_impact_canonical_winners", adminmut.PrivilegeSelect, "payload")
 		weak := db.createLoginRole(t, "siw", slices.Concat(short, probeRows))
 		b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
 		if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {

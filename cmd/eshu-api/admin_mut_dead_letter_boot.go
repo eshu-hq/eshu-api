@@ -8,7 +8,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,15 +25,15 @@ func init() {
 // deadLetterManifestFunc is the shape of adminMutationManifest: core's
 // registry row for an operation, or false when the pinned coreserve lists
 // none.
-type deadLetterManifestFunc func(coreserve.AdminMutationOperationID) (coreserve.AdminMutationOperation, bool)
+type deadLetterManifestFunc func(adminmut.OperationID) (adminmut.Operation, bool)
 
-// deadLetterMountFunc is the shape of coreserve.MountAdminDeadLetter.
-type deadLetterMountFunc func(*http.ServeMux, coreserve.AdminMutationDeps) error
+// deadLetterMountFunc is the shape of adminmut.MountDeadLetter.
+type deadLetterMountFunc func(*http.ServeMux, adminmut.Deps) error
 
 // wireDeadLetter is the production dead-letter wirer: wireDeadLetterWith
 // over core's registry and core's mount.
 func wireDeadLetter(deps adminMutationBootDeps) (http.Handler, []string, error) {
-	return wireDeadLetterWith(deps, adminMutationManifest, coreserve.MountAdminDeadLetter)
+	return wireDeadLetterWith(deps, adminMutationManifest, adminmut.MountDeadLetter)
 }
 
 // wireDeadLetterWith builds the dead-letter lane handler: mount's routes,
@@ -47,7 +48,7 @@ func wireDeadLetter(deps adminMutationBootDeps) (http.Handler, []string, error) 
 // manifest missing from the pinned coreserve registry refuses the boot.
 func wireDeadLetterWith(deps adminMutationBootDeps, manifestOf deadLetterManifestFunc, mount deadLetterMountFunc) (http.Handler, []string, error) {
 	const op = api.AdminMutationDeadLetter
-	manifest, ok := manifestOf(coreserve.AdminMutationDeadLetter)
+	manifest, ok := manifestOf(adminmut.DeadLetter)
 	if !ok {
 		return nil, nil, errors.New("the pinned coreserve registry lists no dead_letter manifest")
 	}
@@ -66,13 +67,13 @@ func wireDeadLetterWith(deps adminMutationBootDeps, manifestOf deadLetterManifes
 	if len(missing) > 0 {
 		return nil, missing, nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if deps.Instruments != nil {
 		instruments = deps.Instruments()
 	}
 	mux := http.NewServeMux()
-	if err := mount(mux, coreserve.AdminMutationDeps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
-		return nil, []string{"operation mount (coreserve.MountAdminDeadLetter failed)"}, nil
+	if err := mount(mux, adminmut.Deps{DB: db, Audit: appender, Instruments: instruments}); err != nil {
+		return nil, []string{"operation mount (adminmut.MountDeadLetter failed)"}, nil
 	}
 	return mux, nil, nil
 }

@@ -11,18 +11,18 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 )
 
 // requireReplayLaneFailsClosed boots the lane with one piece wrong at a
 // time. Every case keeps the lane off the database and off core: a local
 // 503 (or, for a shared login, a refused boot), no row changed, no ledger
 // row, no audit row, and the missing piece in the boot log.
-func requireReplayLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
+func requireReplayLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, writer, audit liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "replay_short",
-		slices.Concat(withoutColumn(grants, "fact_work_items", coreserve.AdminMutationPrivilegeUpdate, "last_requeue_reason"), probeRows))
-	noProbe := db.createLoginRole(t, "replay_noprobe", coreserve.GovernanceAuditAppendGrants())
+		slices.Concat(withoutColumn(grants, "fact_work_items", adminmut.PrivilegeUpdate, "last_requeue_reason"), probeRows))
+	noProbe := db.createLoginRole(t, "replay_noprobe", adminmut.AuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{
@@ -76,7 +76,7 @@ func requireReplayLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 // core's 500 with no role name or password in the body, the key strands
 // in_progress so a retry answers 409, no audit row is written, and the
 // lane counter and the store error log carry the failure.
-func requireReplayLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
+func requireReplayLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []adminmut.Grant, audit liveRole) {
 	t.Helper()
 	for _, tc := range []struct {
 		name, revoke, wantStatus string

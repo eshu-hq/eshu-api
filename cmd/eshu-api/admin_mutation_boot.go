@@ -12,7 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -38,9 +40,9 @@ type adminMutationBootDeps struct {
 	AuthContext func(context.Context) context.Context
 	Prepare     func([]api.AdminMutationOp) error
 	Writer      func(api.AdminMutationOp) (*sql.DB, []string)
-	Audit       func() (coreserve.GovernanceAuditAppender, []string)
-	Probe       func(ctx context.Context, role string, db *sql.DB, grants []coreserve.AdminMutationGrant) []string
-	Instruments func() *coreserve.Instruments
+	Audit       func() (authhttp.GovernanceAuditAppender, []string)
+	Probe       func(ctx context.Context, role string, db *sql.DB, grants []adminmut.Grant) []string
+	Instruments func() *localtelemetry.Instruments
 }
 
 // adminMutationWirer builds one operation's local handler. It returns

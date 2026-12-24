@@ -27,7 +27,7 @@ const (
 // TestCollectorFailureReaderLive is the #322/#321 reader lane's live proof
 // through the real build(): a scratch database bootstrapped by core at the
 // pinned parent and one login role R holding only
-// coreserve.CollectorFailureReadGrants plus the schema probe rows. In all
+// adminmut.CollectorFailureReadGrants plus the schema probe rows. In all
 // three plan_cache_mode values the served path (core's reader on the
 // dedicated pool) answers every case of the matrix with the status,
 // Content-Type, and normalized body bytes pinned in readerGoldens. It then
