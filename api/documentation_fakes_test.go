@@ -20,12 +20,13 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // documentationFakeDB is a database whose every statement answers zero

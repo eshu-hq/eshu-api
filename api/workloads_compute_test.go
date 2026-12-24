@@ -9,7 +9,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 

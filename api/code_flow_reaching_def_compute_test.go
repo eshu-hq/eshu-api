@@ -16,12 +16,13 @@ package api
 import (
 	"context"
 	"database/sql"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )

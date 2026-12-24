@@ -116,6 +116,16 @@ func TestRemovedRegistryIsComplete(t *testing.T) {
 	} {
 		delete(got, name)
 	}
+	// The adminread/authread/failureread variables lost their literal
+	// sources when Phase 2A (#889) deleted those packages' DSN
+	// configs; the registry still refuses them at boot.
+	for _, name := range []string{
+		"ESHU_API_ADMIN_READ_DSN", "ESHU_API_ADMIN_READ_MAX_CONNS",
+		"ESHU_API_AUTH_READ_DSN", "ESHU_API_AUTH_READ_MAX_CONNS",
+		"ESHU_API_COLLECTOR_FAILURE_READ_DSN", "ESHU_API_COLLECTOR_FAILURE_READ_MAX_CONNS",
+	} {
+		got[name] = true
+	}
 	for _, op := range adminwrite.Operations() {
 		got[op.DSNEnv()] = true
 		got[op.MaxConnsEnv()] = true

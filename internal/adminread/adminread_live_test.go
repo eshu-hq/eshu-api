@@ -6,12 +6,13 @@ package adminread
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 

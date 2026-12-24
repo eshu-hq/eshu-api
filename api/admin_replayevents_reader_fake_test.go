@@ -7,8 +7,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/adminread"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
