@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package failureread owns the collector-failure reader pool and the host
+// Package failureread owns the host
 // adapter around core's collector-failure reader (satellite
 // eshu-hq/eshu-api#322 and #321): the collector-failures query and the
 // acknowledgements query.
 //
 // The reader itself is core's: cmd/eshu-api builds it with
-// coreserve.NewCollectorFailureReader over the pool Open returns and hands
+// coreserve.NewCollectorFailureReader over the shared read pool and hands
 // it to NewStore. This package does not import coreserve. Core's reader
 // carries the window, the resolved and acknowledgement-cover predicates,
 // the list SQL, and the bounded failure-class vocabulary, so the satellite
@@ -17,15 +17,13 @@
 //
 // What the host adds, and this package owns:
 //
-//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
-//     through adminwrite.OpenPinnedWith, so the superuser, standby, and
-//     read-only refusals and the forced search_path=public have one
-//     implementation. Its role holds coreserve.CollectorFailureReadGrants
-//     (SELECT on named columns only) plus the schema probe rows. It is a
-//     separate pool from the admin read pool: that role holds the table
-//     grants of seven other lanes, and core's "one role per pool" rule
-//     keeps the reader's role to its own manifest. Connect errors are a
-//     ConnectError with fixed text and a closed reason.
+//   - The pool. The shared cohesive read pool (internal/pgpools, role
+//     Read, #889): one lazily connecting, primary-pinned *sql.DB whose
+//     superuser, standby, and read-only refusals and forced
+//     search_path=public have one implementation. Its role holds the
+//     union read grants (pgpools.ReadGrants, including
+//     coreserve.CollectorFailureReadGrants) and is judged once per boot
+//     by pgpools.ProbeRead.
 //   - The standby check. Core's README leaves it to the host: every read
 //     first runs SELECT pg_is_in_recovery() on the reader pool, because the
 //     connect-time pin alone misses a pooler that repoints an open

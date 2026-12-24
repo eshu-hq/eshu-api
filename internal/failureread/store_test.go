@@ -16,7 +16,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
-	"github.com/eshu-hq/eshu-api/internal/adminwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -163,7 +163,7 @@ func TestReadsRefuseAStandby(t *testing.T) {
 }
 
 func TestReadsMapTheNotPrimaryPinToReplica(t *testing.T) {
-	f := &fakeDB{connectErr: fmt.Errorf("connect: %w", adminwrite.ErrNotPrimary)}
+	f := &fakeDB{connectErr: fmt.Errorf("connect: %w", pgpools.ErrNotPrimary)}
 	s := newReaderStore(t, f)
 	_, err := s.ListTerminalFailures(context.Background(), failuresFilter())
 	requireReplica(t, err)
@@ -299,7 +299,7 @@ func TestPrimaryCheckRowsFailure(t *testing.T) {
 func TestCoreReadReachingAStandbyIsReplica(t *testing.T) {
 	f := &fakeDB{
 		answer:     script(map[string]fakeAnswer{stmtPrimary: primaryAnswer(false)}),
-		connectErr: fmt.Errorf("pin: %w", adminwrite.ErrNotPrimary), connectFrom: 2,
+		connectErr: fmt.Errorf("pin: %w", pgpools.ErrNotPrimary), connectFrom: 2,
 	}
 	db := f.sqlDB(t)
 	db.SetMaxIdleConns(0)

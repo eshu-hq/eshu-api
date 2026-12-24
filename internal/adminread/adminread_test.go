@@ -17,99 +17,6 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
 
-// TestLoadConfigFromEnvFailsClosed pins the bounded DSN config: an
-// empty DSN refuses to start, an explicit MaxConns must be a positive
-// integer inside the census budget, and the default keeps the
-// validated ceiling.
-func TestLoadConfigFromEnvFailsClosed(t *testing.T) {
-	t.Parallel()
-
-	getenv := func(vars map[string]string) func(string) string {
-		return func(key string) string { return vars[key] }
-	}
-
-	if _, err := LoadConfigFromEnv(getenv(nil)); err == nil {
-		t.Error("empty DSN: want a refusal, got nil")
-	}
-	if _, err := LoadConfigFromEnv(getenv(map[string]string{AdminReadDSNEnv: "  "})); err == nil {
-		t.Error("blank DSN: want a refusal, got nil")
-	}
-	for _, raw := range []string{"0", "-3", "many", "5.5"} {
-		vars := map[string]string{AdminReadDSNEnv: "postgres://reader:secret@db:5432/eshu", AdminReadMaxConnsEnv: raw}
-		if _, err := LoadConfigFromEnv(getenv(vars)); err == nil {
-			t.Errorf("MaxConns %q: want a refusal, got nil", raw)
-		}
-	}
-	vars := map[string]string{
-		AdminReadDSNEnv:      "postgres://reader:secret@db:5432/eshu",
-		AdminReadMaxConnsEnv: "1000",
-	}
-	if _, err := LoadConfigFromEnv(getenv(vars)); err == nil {
-		t.Error("oversized MaxConns: want a budget refusal, got nil")
-	}
-
-	cfg, err := LoadConfigFromEnv(getenv(map[string]string{AdminReadDSNEnv: "postgres://reader:secret@db:5432/eshu"}))
-	if err != nil {
-		t.Fatalf("default config: %v", err)
-	}
-	if cfg.MaxConns != DefaultMaxConns {
-		t.Errorf("default MaxConns = %d, want %d", cfg.MaxConns, DefaultMaxConns)
-	}
-	cfg, err = LoadConfigFromEnv(getenv(map[string]string{
-		AdminReadDSNEnv:      "postgres://reader:secret@db:5432/eshu",
-		AdminReadMaxConnsEnv: "3",
-	}))
-	if err != nil {
-		t.Fatalf("explicit MaxConns: %v", err)
-	}
-	if cfg.MaxConns != 3 {
-		t.Errorf("MaxConns = %d, want 3", cfg.MaxConns)
-	}
-}
-
-// TestNewStoreFailsClosed pins every non-live open failure: an
-// empty DSN, an oversized ceiling, an unparsable DSN, and an
-// unreachable host all refuse without a live database. The success
-// path is the live proof's (env-gated).
-func TestNewStoreFailsClosed(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment
-	// through t.Setenv, which parallel tests must not touch.
-	t.Setenv(AdminReadDSNEnv, "")
-	t.Setenv(AdminReadMaxConnsEnv, "")
-
-	ctx := context.Background()
-
-	if _, err := NewStore(ctx, Config{}); err == nil {
-		t.Error("empty DSN: want a refusal, got nil")
-	}
-	if _, err := NewStore(ctx, Config{DSN: "postgres://reader:secret@db:5432/eshu", MaxConns: 1000}); err == nil {
-		t.Error("oversized ceiling: want a budget refusal, got nil")
-	}
-	if _, err := NewStore(ctx, Config{DSN: "://missing-scheme-host"}); err == nil {
-		t.Error("unparsable DSN: want a refusal, got nil")
-	}
-	if _, err := NewStore(ctx, Config{DSN: "postgres://127.0.0.1:1/eshu?sslmode=disable"}); err == nil {
-		t.Error("unreachable host: want a refusal, got nil")
-	}
-	canceled, stop := context.WithCancel(ctx)
-	stop()
-	if _, err := NewStore(canceled, Config{DSN: "postgres://reader:secret@db:5432/eshu"}); err == nil {
-		t.Error("canceled open: want a refusal, got nil")
-	}
-	if _, err := LoadConfigFromEnv(nil); err == nil {
-		t.Error("nil getenv: want a refusal (no DSN in process env), got nil")
-	}
-
-	var nilStore *Store
-	nilStore.Close()
-	if _, err := nilStore.ListWorkItems(ctx, apilibadmin.WorkItemFilter{}); err == nil {
-		t.Error("nil store: want a not-configured error, got nil")
-	}
-	if _, err := (&Store{}).ListWorkItems(ctx, apilibadmin.WorkItemFilter{}); err == nil {
-		t.Error("closed store: want a not-configured error, got nil")
-	}
-}
-
 // TestScanWorkItemsRowsError pins the cursor-error leg: a failing
 // cursor surfaces instead of silent partial rows.
 func TestScanWorkItemsRowsError(t *testing.T) {
@@ -122,28 +29,6 @@ func TestScanWorkItemsRowsError(t *testing.T) {
 	ragged := &stubWorkItemRows{records: [][]any{{"only-one-column"}}}
 	if _, err := scanWorkItems(ragged); err == nil {
 		t.Error("ragged row: want a scan failure, got nil")
-	}
-}
-
-// TestReaderBudgetDefaultValidates pins the census-recorded replica
-// line: the default ceiling fits the server with room to spare, and
-// the formula rejects an unmeasured server.
-func TestReaderBudgetDefaultValidates(t *testing.T) {
-	t.Parallel()
-
-	budget := ReaderBudget(DefaultMaxConns)
-	if err := budget.Validate(); err != nil {
-		t.Fatalf("default budget: %v", err)
-	}
-	if got := budget.Total(); got != 20 {
-		t.Errorf("default budget total = %d, want 20 (5 x (1 + 1) + 0 + 10)", got)
-	}
-	if want := "PerReplicaMaxConns x (MaxReplicas + SurgeReplicas) + CoreAPIBudget + Headroom <= ServerMaxConnections"; budget.Formula() != want {
-		t.Errorf("budget formula = %q, want the pinned arithmetic", budget.Formula())
-	}
-	oversized := ReaderBudget(1000)
-	if err := oversized.Validate(); err == nil {
-		t.Error("oversized budget: want a refusal, got nil")
 	}
 }
 
@@ -273,7 +158,7 @@ type stubPool struct {
 	closed bool
 }
 
-func (p *stubPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (p *stubPool) Query(context.Context, string, ...any) (Rows, error) {
 	if p.err != nil {
 		return nil, p.err
 	}

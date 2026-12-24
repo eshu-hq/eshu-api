@@ -50,16 +50,16 @@
 //
 // Reader wiring (out-of-band, never in serving pods):
 //
-//	CREATE ROLE eshu_api_auth_read WITH LOGIN;
-//	GRANT CONNECT ON DATABASE <core> TO eshu_api_auth_read;
-//	GRANT USAGE ON SCHEMA public TO eshu_api_auth_read;
+//	CREATE ROLE eshu_api_read WITH LOGIN;
+//	GRANT CONNECT ON DATABASE <core> TO eshu_api_read;
+//	GRANT USAGE ON SCHEMA public TO eshu_api_read;
 //	GRANT SELECT (provider_config_id, provider_kind, tenant_id, status, tombstoned_at,
 //	    display_label, brand_preset)
-//	    ON identity_provider_configs TO eshu_api_auth_read;
+//	    ON identity_provider_configs TO eshu_api_read;
 //	GRANT SELECT (tenant_id, require_sso)
-//	    ON identity_sign_in_policies TO eshu_api_auth_read;
+//	    ON identity_sign_in_policies TO eshu_api_read;
 //	GRANT SELECT (tenant_id, workspace_id, setup_completed_at)
-//	    ON identity_bootstrap_credentials TO eshu_api_auth_read;
+//	    ON identity_bootstrap_credentials TO eshu_api_read;
 //
 // The grants are column-level, scoped to the columns the queries
 // reference. PostgreSQL requires SELECT privilege on every column a
@@ -79,7 +79,7 @@
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by
-// environment only (ESHU_API_AUTH_READ_DSN), never by flag. Any
+// environment only (ESHU_API_READ_DSN (internal/pgpools, role eshu_api_read)), never by flag. Any
 // future column that needs more than SELECT stops here and
 // escalates — this package never takes writer credentials.
 //
@@ -88,7 +88,7 @@
 // (MaxReplicas 1 + SurgeReplicas 1) + CoreAPIBudget 0 + Headroom 10
 // <= ServerMaxConnections 100. NewStore validates that arithmetic
 // and fails closed on any violation, so an oversized
-// ESHU_API_AUTH_READ_MAX_CONNS refuses to start instead of
+// ESHU_API_READ_MAX_CONNS refuses to start instead of
 // overrunning the server ceiling. The two reader pools (admin +
 // auth) are separately pooled, jointly budgeted: anonymous pre-auth
 // traffic must never borrow the admin lane's connections, and the
@@ -99,110 +99,21 @@ package authread
 import (
 	"context"
 	"fmt"
-	"os"
-	"strconv"
 	"strings"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/internal/authbrand"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
-// Environment inputs for the reader-role DSN config. The DSN
-// travels by environment only (secretKeyRef-mounted, never a flag or
-// a default); an empty value fails closed and the lane answers the
-// local 503 until the operator mounts it.
-const (
-	// AuthReadDSNEnv names the reader-role DSN variable.
-	AuthReadDSNEnv = "ESHU_API_AUTH_READ_DSN"
-	// AuthReadMaxConnsEnv optionally overrides the per-replica pool
-	// ceiling. Empty keeps DefaultMaxConns; any other value must
-	// parse to a positive integer inside the census budget.
-	AuthReadMaxConnsEnv = "ESHU_API_AUTH_READ_MAX_CONNS"
-)
-
-// DefaultMaxConns is the per-replica reader-pool ceiling, sized
-// with the admin reader (see the package doc): 5 x (1 + 1) + 0 + 10
-// = 20 <= 100 at ops-qa scale.
-const DefaultMaxConns = 5
-
-// Census-pinned replica-line budget inputs (ops-qa scale, carried
-// from the adminread lane): replicas=1, surge=1, no HPA; the lane
-// rides the read replica and keeps the same ops headroom of 10.
-const (
-	budgetServerMaxConns = 100
-	budgetCoreAPIBudget  = 0
-	budgetHeadroom       = 10
-	budgetMaxReplicas    = 1
-	budgetSurgeReplicas  = 1
-)
-
-// openTimeout bounds pool establishment at startup: a hanging
-// database must fail the boot fast, not stall the serving pod.
-const openTimeout = 5 * time.Second
-
-// Config is the bounded reader-role DSN config. DSN authenticates
-// as the SELECT-only role; MaxConns of 0 keeps DefaultMaxConns.
-type Config struct {
-	DSN      string
-	MaxConns int32
-}
-
-// LoadConfigFromEnv reads the reader-role DSN config from the
-// environment. An empty DSN fails closed; an explicit MaxConns must
-// parse to a positive integer inside the census budget — anything
-// else fails closed instead of starting an unbounded or oversized
-// pool.
-func LoadConfigFromEnv(getenv func(string) string) (Config, error) {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	dsn := strings.TrimSpace(getenv(AuthReadDSNEnv))
-	if dsn == "" {
-		return Config{}, fmt.Errorf("authread: credential %s unset, refusing to start", AuthReadDSNEnv)
-	}
-	maxConns := int32(DefaultMaxConns)
-	if raw := strings.TrimSpace(getenv(AuthReadMaxConnsEnv)); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed <= 0 {
-			return Config{}, fmt.Errorf("authread: %s = %q is not a positive integer, refusing to start", AuthReadMaxConnsEnv, raw)
-		}
-		maxConns = int32(parsed)
-	}
-	cfg := Config{DSN: dsn, MaxConns: maxConns}
-	if err := ReaderBudget(int(maxConns)).Validate(); err != nil {
-		return Config{}, fmt.Errorf("authread: %w", err)
-	}
-	return cfg, nil
-}
-
-// ReaderBudget builds the census-recorded replica-line budget for a
-// per-replica ceiling: the same global arithmetic poolbudget
-// Budget enforces, with the census-pinned inputs above.
-func ReaderBudget(maxConns int) poolbudget.Budget {
-	return poolbudget.Budget{
-		ServerMaxConnections: budgetServerMaxConns,
-		CoreAPIBudget:        budgetCoreAPIBudget,
-		Headroom:             budgetHeadroom,
-		MaxReplicas:          budgetMaxReplicas,
-		SurgeReplicas:        budgetSurgeReplicas,
-		PerReplicaMaxConns:   maxConns,
-	}
-}
-
-// Pool is the query surface Store reads through: *pgxpool.Pool in
-// production, fakes in unit tests. It mirrors the core reader seam:
+// Pool is the query surface Store reads through: the shared
+// cohesive read pool (NewStoreFromSQLDB, #889) in production, fakes in unit tests. It mirrors the core reader seam:
 // the store owns the SQL, the pool owns the wire. It is exported so
 // the zero-core proof can drive the real store read path over a
 // fake pool without a live database.
 type Pool interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Query(ctx context.Context, sql string, args ...any) (Rows, error)
 	Close()
 }
 
@@ -217,8 +128,8 @@ type Store struct {
 	kinds []string
 }
 
-// newStore binds an open pool. Production opens its pool through
-// NewStore; the zero-core proof binds a fake pool through
+// newStore binds an open pool. Production binds the shared read
+// pool through NewStoreFromSQLDB; the zero-core proof binds a fake pool through
 // NewStoreFromPool to prove the real read path without a live
 // database.
 func newStore(p Pool) *Store {
@@ -231,38 +142,6 @@ func newStore(p Pool) *Store {
 // read path, never from a fake AuthProviderStore.
 func NewStoreFromPool(p Pool) *Store {
 	return newStore(p)
-}
-
-// NewStore opens the reader pool and fails closed on any sizing,
-// parse, dial, or ping failure. The pool authenticates as the
-// SELECT-only role from cfg; MaxConns of 0 keeps DefaultMaxConns.
-func NewStore(ctx context.Context, cfg Config) (*Store, error) {
-	if strings.TrimSpace(cfg.DSN) == "" {
-		return nil, fmt.Errorf("authread: reader DSN is unset, refusing to start (set %s)", AuthReadDSNEnv)
-	}
-	maxConns := cfg.MaxConns
-	if maxConns == 0 {
-		maxConns = DefaultMaxConns
-	}
-	if err := ReaderBudget(int(maxConns)).Validate(); err != nil {
-		return nil, fmt.Errorf("authread: %w", err)
-	}
-	poolCfg, err := pgxpool.ParseConfig(cfg.DSN)
-	if err != nil {
-		return nil, fmt.Errorf("authread: parse reader DSN: %w", err)
-	}
-	poolCfg.MaxConns = maxConns
-	opened, err := pgxpool.NewWithConfig(ctx, poolCfg)
-	if err != nil {
-		return nil, fmt.Errorf("authread: open reader pool: %w", err)
-	}
-	openCtx, cancel := context.WithTimeout(ctx, openTimeout)
-	defer cancel()
-	if err := opened.Ping(openCtx); err != nil {
-		opened.Close()
-		return nil, fmt.Errorf("authread: ping reader pool: %w", err)
-	}
-	return newStore(opened), nil
 }
 
 // Close drains the reader pool. The binary holds the store for the

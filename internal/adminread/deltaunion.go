@@ -14,7 +14,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
-	"github.com/eshu-hq/eshu-api/internal/adminwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -316,7 +316,7 @@ func (s *Store) ReadDeltaUnionActive(ctx context.Context, scopeIDs []string) (ap
 func (s *Store) requirePrimary(ctx context.Context) error {
 	rows, err := s.pool.Query(ctx, deltaUnionPrimaryQuery)
 	if err != nil {
-		if errors.Is(err, adminwrite.ErrNotPrimary) {
+		if errors.Is(err, pgpools.ErrNotPrimary) {
 			return stepError(DeltaUnionStepPrimary, ErrDeltaUnionReplica)
 		}
 		return stepError(DeltaUnionStepPrimary, err)

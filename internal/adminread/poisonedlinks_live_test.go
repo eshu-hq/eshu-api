@@ -102,11 +102,8 @@ VALUES
 		t.Fatalf("seed cursor tables: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: scratchDSN, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open reader store: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, scratchDSN)
+	defer closeStore()
 
 	items, err := store.ListChangedSincePoisonedLinks(ctx, apilibadmin.ChangedSincePoisonedLinkFilter{})
 	if err != nil {

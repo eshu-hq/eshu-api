@@ -391,7 +391,7 @@ type stubDecisionPool struct {
 	closed bool
 }
 
-func (p *stubDecisionPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (p *stubDecisionPool) Query(context.Context, string, ...any) (Rows, error) {
 	if p.err != nil {
 		return nil, p.err
 	}

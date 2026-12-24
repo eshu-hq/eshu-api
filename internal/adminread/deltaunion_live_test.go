@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -98,7 +97,7 @@ func deltaUnionReaderGrants(t *testing.T, role string) []string {
 // production read runs under the reader grant.
 type connPool struct{ conn *pgxpool.Conn }
 
-func (p connPool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (p connPool) Query(ctx context.Context, sql string, args ...any) (Rows, error) {
 	return p.conn.Query(ctx, sql, args...)
 }
 

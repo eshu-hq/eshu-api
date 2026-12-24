@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/url"
 	"os"
 	"strings"
@@ -119,7 +120,7 @@ type fakeAuthPool struct {
 	args  []any
 }
 
-func (p *fakeAuthPool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (p *fakeAuthPool) Query(_ context.Context, sql string, args ...any) (Rows, error) {
 	p.query = sql
 	p.args = args
 	if p.err != nil {
@@ -245,53 +246,6 @@ func TestStore_NilPoolFailsClosed(t *testing.T) {
 	}
 }
 
-// TestConfig_Validation pins the env gate: empty DSN and bad
-// ceilings fail closed; the budget arithmetic fails oversized pools.
-func TestConfig_Validation(t *testing.T) {
-	t.Parallel()
-
-	if _, err := LoadConfigFromEnv(func(string) string { return "" }); err == nil {
-		t.Fatal("LoadConfigFromEnv with empty env = nil, want a refusal")
-	}
-	get := func(key string) string {
-		if key == AuthReadDSNEnv {
-			return "postgres://127.0.0.1:1/eshu?sslmode=disable"
-		}
-		if key == AuthReadMaxConnsEnv {
-			return "many"
-		}
-		return ""
-	}
-	if _, err := LoadConfigFromEnv(get); err == nil {
-		t.Fatal("LoadConfigFromEnv with bad ceiling = nil, want a refusal")
-	}
-	huge := func(key string) string {
-		if key == AuthReadDSNEnv {
-			return "postgres://127.0.0.1:1/eshu?sslmode=disable"
-		}
-		if key == AuthReadMaxConnsEnv {
-			return "1000"
-		}
-		return ""
-	}
-	if _, err := LoadConfigFromEnv(huge); err == nil {
-		t.Fatal("LoadConfigFromEnv with oversized ceiling = nil, want a budget refusal")
-	}
-	ok := func(key string) string {
-		if key == AuthReadDSNEnv {
-			return "postgres://127.0.0.1:1/eshu?sslmode=disable"
-		}
-		return ""
-	}
-	cfg, err := LoadConfigFromEnv(ok)
-	if err != nil {
-		t.Fatalf("LoadConfigFromEnv minimal = %v, want no error", err)
-	}
-	if cfg.MaxConns != DefaultMaxConns {
-		t.Fatalf("MaxConns = %d, want DefaultMaxConns %d", cfg.MaxConns, DefaultMaxConns)
-	}
-}
-
 // TestStore_LiveScratchProvesReadPath is the env-gated binary proof:
 // with a scratch-database DSN mounted, the real store reads live
 // rows through a real pool with the exact production SQL. It runs
@@ -347,11 +301,8 @@ func TestStore_LiveScratchProvesReadPath(t *testing.T) {
 		t.Fatalf("seed identity_provider_configs: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: dsn, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("NewStore on scratch: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, dsn)
+	defer closeStore()
 	items, err := store.ListLoginProviders(ctx, "live_t")
 	if err != nil {
 		t.Fatalf("ListLoginProviders on scratch: %v", err)
@@ -367,4 +318,32 @@ func TestStore_LiveScratchProvesReadPath(t *testing.T) {
 	if err != nil || len(page) != 1 || !truncated || page[0].ProviderConfigID != "live-oidc" {
 		t.Fatalf("live page(1, 0) = %+v truncated %v err %v, want [live-oidc] truncated", page, truncated, err)
 	}
+}
+
+// newLiveStore opens the cohesive read pool (#889) over dsn through
+// internal/pgpools and binds the store to it, mirroring production.
+// The returned close func closes the pools.
+func newLiveStore(t *testing.T, dsn string) (*Store, func()) {
+	t.Helper()
+	cfg, err := pgpools.LoadConfig(func(key string) string {
+		switch key {
+		case pgpools.ReadDSNEnv:
+			return dsn
+		case pgpools.ReadMaxConnsEnv:
+			return "4"
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatalf("pgpools.LoadConfig: %v", err)
+	}
+	pools, err := pgpools.Open(cfg, pgpools.OpenOptions{})
+	if err != nil {
+		t.Fatalf("pgpools.Open: %v", err)
+	}
+	db, ok := pools.DB(pgpools.Read)
+	if !ok {
+		t.Fatal("pgpools: read pool not configured")
+	}
+	return NewStoreFromSQLDB(db), func() { _ = pools.Close() }
 }

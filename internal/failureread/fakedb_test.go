@@ -61,7 +61,7 @@ func (f *fakeDB) log() []string {
 func (f *fakeDB) sqlDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := sql.OpenDB(f)
-	db.SetMaxOpenConns(DefaultMaxConns)
+	db.SetMaxOpenConns(2)
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }

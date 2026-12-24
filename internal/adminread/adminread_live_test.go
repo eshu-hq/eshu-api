@@ -6,6 +6,7 @@ package adminread
 import (
 	"context"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/url"
 	"os"
 	"strings"
@@ -91,11 +92,8 @@ VALUES
 		t.Fatalf("seed fact_work_items: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: scratchDSN, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open reader store: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, scratchDSN)
+	defer closeStore()
 
 	items, err := store.ListWorkItems(ctx, apilibadmin.WorkItemFilter{})
 	if err != nil {
@@ -280,11 +278,8 @@ VALUES
 		t.Fatalf("seed dead-letter tables: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: scratchDSN, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open reader store: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, scratchDSN)
+	defer closeStore()
 
 	items, err := store.ListDeadLetterWorkItems(ctx, apilibadmin.DeadLetterListFilter{})
 	if err != nil {
@@ -460,4 +455,32 @@ func rowIDs(items []apilibadmin.WorkItem) []string {
 		ids = append(ids, item.WorkItemID)
 	}
 	return ids
+}
+
+// newLiveStore opens the cohesive read pool (#889) over dsn through
+// internal/pgpools and binds the store to it, mirroring production.
+// The returned close func closes the pools.
+func newLiveStore(t *testing.T, dsn string) (*Store, func()) {
+	t.Helper()
+	cfg, err := pgpools.LoadConfig(func(key string) string {
+		switch key {
+		case pgpools.ReadDSNEnv:
+			return dsn
+		case pgpools.ReadMaxConnsEnv:
+			return "4"
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatalf("pgpools.LoadConfig: %v", err)
+	}
+	pools, err := pgpools.Open(cfg, pgpools.OpenOptions{})
+	if err != nil {
+		t.Fatalf("pgpools.Open: %v", err)
+	}
+	db, ok := pools.DB(pgpools.Read)
+	if !ok {
+		t.Fatal("pgpools: read pool not configured")
+	}
+	return NewStoreFromSQLDB(db), func() { _ = pools.Close() }
 }

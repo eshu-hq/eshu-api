@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
 
@@ -49,7 +47,7 @@ func (r *clonedFactRows) Scan(dest ...any) error {
 // scope over its base, the facts split between the two generations.
 type benchDeltaPool struct{ facts [][]any }
 
-func (p *benchDeltaPool) Query(_ context.Context, statement string, _ ...any) (pgx.Rows, error) {
+func (p *benchDeltaPool) Query(_ context.Context, statement string, _ ...any) (Rows, error) {
 	switch statement {
 	case deltaUnionPrimaryQuery:
 		return &deltaFakeRows{records: [][]any{{false}}}, nil

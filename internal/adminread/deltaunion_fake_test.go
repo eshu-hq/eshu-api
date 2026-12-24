@@ -43,7 +43,7 @@ type deltaFakePool struct {
 	factsHook func()
 }
 
-func (p *deltaFakePool) Query(_ context.Context, statement string, args ...any) (pgx.Rows, error) {
+func (p *deltaFakePool) Query(_ context.Context, statement string, args ...any) (Rows, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.calls = append(p.calls, deltaFakeCall{sql: statement, args: args})
