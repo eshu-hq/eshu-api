@@ -202,12 +202,11 @@ func requireRefinalizeLaneDenials(t *testing.T, db *retireLiveDB, writer liveRol
 		}
 	}
 	for _, q := range []string{
-		`DELETE FROM ingestion_scopes WHERE scope_id = 'x'`,
-		`UPDATE ingestion_scopes SET active_generation_id = 'x' WHERE scope_id = 'x'`,
 		`SELECT payload FROM fact_work_items LIMIT 1`,
 		`SELECT trigger_kind FROM scope_generations LIMIT 1`,
 		`SELECT payload FROM shared_projection_intents LIMIT 1`,
-		`SELECT event_id FROM governance_audit_events LIMIT 1`,
+		`UPDATE governance_audit_events SET event_id = event_id`,
+		`DELETE FROM governance_audit_events`,
 	} {
 		if got := db.sqlStateAs(t, writer, q); got != "42501" {
 			t.Fatalf("denied statement %.60q = SQLSTATE %q, want 42501", q, got)

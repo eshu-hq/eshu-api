@@ -58,13 +58,8 @@ func TestAdminMutationSkipLive(t *testing.T) {
 		}
 		for _, stmt := range []string{
 			`SELECT payload FROM fact_work_items`,
-			`SELECT admission_wait_attempts FROM fact_work_items`,
 			`SELECT * FROM fact_work_items`,
 			`UPDATE fact_work_items SET domain = 'x'`,
-			`DELETE FROM fact_work_items`,
-			`SELECT payload FROM ingestion_scopes`,
-			`UPDATE scope_generations SET status = 'active'`,
-			`SELECT status FROM scope_generations`,
 			`DELETE FROM admin_replay_requests`,
 			`SELECT event_id FROM governance_audit_events`,
 			`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,

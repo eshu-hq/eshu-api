@@ -45,15 +45,14 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
-	reopenManifest, ok := adminMutationManifest(coreserve.AdminMutationReopen)
-	if !ok {
+	if _, ok := adminMutationManifest(coreserve.AdminMutationReopen); !ok {
 		t.Fatal("coreserve lists no reopen manifest")
 	}
 	t.Logf("recover-generations manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	writer := db.createLoginRole(t, "recover_w", pgpools.AdminWriteGrants(false))
 	replayWriter := db.createLoginRole(t, "recover_rw", pgpools.AdminWriteGrants(false))
-	reopenWriter := db.createLoginRole(t, "recover_ow", slices.Concat(reopenManifest.Grants, probeRows))
+	reopenWriter := db.createLoginRole(t, "recover_ow", pgpools.AdminWriteGrants(false))
 	audit := db.createLoginRole(t, "recover_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {

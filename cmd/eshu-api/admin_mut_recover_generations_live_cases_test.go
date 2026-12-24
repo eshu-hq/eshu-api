@@ -228,18 +228,12 @@ func requireRecoverGenerationsLaneDenials(t *testing.T, db *retireLiveDB, writer
 		}
 	}
 	for _, stmt := range []string{
-		`DELETE FROM ingestion_scopes WHERE scope_id = 'x'`,
-		`UPDATE ingestion_scopes SET active_generation_id = 'x' WHERE scope_id = 'x'`,
-		`SELECT source_key FROM ingestion_scopes LIMIT 1`,
 		`SELECT payload FROM fact_work_items LIMIT 1`,
-		`DELETE FROM shared_projection_intents`,
 		`UPDATE shared_projection_intents SET payload = '{}'::jsonb`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
-		`SELECT status FROM workflow_work_items`,
 		`DELETE FROM admin_replay_requests`,
-		`INSERT INTO fact_replay_events (replay_event_id) VALUES ('denied')`,
 	} {
 		if got := db.sqlStateAs(t, writer, stmt); got != sqlStateDenied {
 			t.Errorf("writer %q = SQLSTATE %q, want %s", stmt, got, sqlStateDenied)

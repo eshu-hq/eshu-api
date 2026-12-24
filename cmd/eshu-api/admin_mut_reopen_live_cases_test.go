@@ -102,7 +102,7 @@ func requireReopenLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, p
 		},
 		// The fence FOR UPDATE on the scope row is refused.
 		{
-			"scope fence", `REVOKE UPDATE (ingested_at) ON ingestion_scopes FROM %s`, "workload_materialization",
+			"scope fence", `REVOKE UPDATE (active_generation_id, ingested_at, observed_at, status) ON ingestion_scopes FROM %s`, "workload_materialization",
 			"reopen failed", "in_progress", http.StatusConflict, "succeeded/-/false/3", 0,
 		},
 		// The reopen committed; only the ledger finalize is refused.
