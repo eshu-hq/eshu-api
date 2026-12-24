@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,11 +28,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
+
+	"github.com/eshu-hq/eshu-api/internal/pgbootstrap"
 )
 
 const (
-	liveCorebootstrapPkg   = "github.com/eshu-hq/eshu/go/coreserve/internal/corebootstrap"
-	liveCoreParentModule   = "github.com/eshu-hq/eshu/go"
 	liveProbeDeadline      = 5 * time.Minute
 	sqlStateLiveDeniedCode = "42501"
 )
@@ -63,13 +62,22 @@ func liveHex(t *testing.T, n int) string {
 	return hex.EncodeToString(buf)
 }
 
-// newLiveProbeDB creates and bootstraps a scratch database the way
-// the cmd live harness does: corebootstrap at the pinned parent.
+// newLiveProbeDB creates and bootstraps a scratch database via
+// internal/pgbootstrap (ESHU_TEST_PG_TEMPLATE_DB, ESHU_BOOTSTRAP_BIN, or
+// the isolated nested module at tools/corebootstrap).
 func newLiveProbeDB(t *testing.T, baseDSN string) *liveProbeDB {
 	t.Helper()
 	base, err := url.Parse(baseDSN)
 	if err != nil || (base.Scheme != "postgres" && base.Scheme != "postgresql") {
 		t.Fatalf("the test DSN is not a URL DSN: %v", err)
+	}
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootCfg, err := pgbootstrap.Resolve(root, os.Getenv)
+	if err != nil {
+		t.Fatalf("resolve pgbootstrap: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), liveProbeDeadline)
 	defer cancel()
@@ -79,7 +87,11 @@ func newLiveProbeDB(t *testing.T, baseDSN string) *liveProbeDB {
 	}
 	defer func() { _ = admin.Close() }()
 	name := "pgpools_live_" + liveHex(t, 6)
-	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+	createSQL, err := pgbootstrap.CreateDatabaseSQL(name, bootCfg)
+	if err != nil {
+		t.Fatalf("build create database SQL: %v", err)
+	}
+	if _, err := admin.ExecContext(ctx, createSQL); err != nil {
 		t.Fatalf("create scratch database: %v", err)
 	}
 	db := &liveProbeDB{base: base, name: name}
@@ -102,7 +114,7 @@ func newLiveProbeDB(t *testing.T, baseDSN string) *liveProbeDB {
 			}
 		}
 	})
-	db.bootstrap(t, ctx)
+	db.bootstrap(t, ctx, bootCfg)
 	owner, err := sql.Open("pgx", db.dsn("", ""))
 	if err != nil {
 		t.Fatalf("open owner pool: %v", err)
@@ -113,32 +125,10 @@ func newLiveProbeDB(t *testing.T, baseDSN string) *liveProbeDB {
 	return db
 }
 
-func (db *liveProbeDB) bootstrap(t *testing.T, ctx context.Context) {
+func (db *liveProbeDB) bootstrap(t *testing.T, ctx context.Context, cfg pgbootstrap.Config) {
 	t.Helper()
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatalf("the go command is required to run corebootstrap: %v", err)
-	}
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	list := exec.CommandContext(ctx, goBin, "list", "-m", "-f", "{{.Version}}", liveCoreParentModule)
-	list.Dir = root
-	list.Env = append(os.Environ(), "GOFLAGS=-mod=readonly")
-	pin, err := list.Output()
-	if err != nil {
-		t.Fatalf("resolve the pinned parent: %v", err)
-	}
-	run := exec.CommandContext(ctx, goBin, "run", liveCorebootstrapPkg, "-disposable")
-	run.Dir = root
-	run.Env = append(os.Environ(), "GOFLAGS=-mod=readonly", "ESHU_POSTGRES_DSN="+db.dsn("", ""))
-	out, err := run.CombinedOutput()
-	if err != nil {
-		t.Fatalf("corebootstrap: %v\n%s", err, out)
-	}
-	if want := "corebootstrap: applied core bootstrap parent=" + strings.TrimSpace(string(pin)); !strings.Contains(string(out), want) {
-		t.Fatalf("corebootstrap output = %q, want %q", out, want)
+	if _, err := pgbootstrap.Apply(ctx, cfg, db.dsn("", "")); err != nil {
+		t.Fatalf("bootstrap scratch database: %v", err)
 	}
 }
 

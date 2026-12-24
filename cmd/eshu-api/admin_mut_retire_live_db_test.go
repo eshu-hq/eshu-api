@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/eshu-hq/eshu-api/internal/pgbootstrap"
 )
 
 // Helpers of TestAdminMutationWorkflowRetireUnclaimedLive. The fixture
@@ -29,8 +30,6 @@ import (
 // runs are core's own, behind the mounted handler.
 
 const (
-	corebootstrapPkg   = "github.com/eshu-hq/eshu/go/coreserve/internal/corebootstrap"
-	coreParentModule   = "github.com/eshu-hq/eshu/go"
 	sqlStateDenied     = "42501"
 	retireLiveDeadline = 4 * time.Minute
 )
@@ -61,11 +60,11 @@ func liveHex(t *testing.T, n int) string {
 	return hex.EncodeToString(b)
 }
 
-// newRetireLiveDB creates a scratch database, applies core's bootstrap at
-// the pinned parent through corebootstrap (an internal command of the nested
-// coreserve module, reached by go run; not an export), checks the parent it reports equals this module's pin,
-// and revokes the default schema privileges from PUBLIC so every grant a
-// role holds comes from its manifest.
+// newRetireLiveDB creates a scratch database, applies core's bootstrap via
+// internal/pgbootstrap (ESHU_TEST_PG_TEMPLATE_DB, ESHU_BOOTSTRAP_BIN, or the
+// isolated nested module at tools/corebootstrap), and revokes the default
+// schema privileges from PUBLIC so every grant a role holds comes from its
+// manifest.
 func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), retireLiveDeadline)
@@ -74,13 +73,25 @@ func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
 	if err != nil || (base.Scheme != "postgres" && base.Scheme != "postgresql") {
 		t.Fatalf("fixture DSN is not a URL DSN: %v", err)
 	}
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootCfg, err := pgbootstrap.Resolve(root, os.Getenv)
+	if err != nil {
+		t.Fatalf("resolve pgbootstrap: %v", err)
+	}
 	server, err := pgx.Connect(ctx, baseDSN)
 	if err != nil {
 		t.Fatalf("connect fixture: %v", err)
 	}
 	defer func() { _ = server.Close(ctx) }()
 	name := "retire_live_" + liveHex(t, 6)
-	if _, err := server.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	createSQL, err := pgbootstrap.CreateDatabaseSQL(name, bootCfg)
+	if err != nil {
+		t.Fatalf("build create database SQL: %v", err)
+	}
+	if _, err := server.Exec(ctx, createSQL); err != nil {
 		t.Fatalf("create scratch database: %v", err)
 	}
 	db := &retireLiveDB{ctx: ctx, base: base, name: name}
@@ -103,7 +114,7 @@ func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
 			}
 		}
 	})
-	db.bootstrap(t)
+	db.bootstrap(t, bootCfg)
 	admin, err := pgxpool.New(ctx, db.dsn("", "", nil))
 	if err != nil {
 		t.Fatalf("open scratch pool: %v", err)
@@ -114,43 +125,18 @@ func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
 	return db
 }
 
-// bootstrap runs corebootstrap from this module, so the schema is the one
-// the pinned parent ships. corebootstrap is an internal command of the
-// coreserve module, not an export: its README names
-// scripts/run-coreserve-live-consumer.sh as its intended caller, so a later
-// coreserve tag could move it, and this go run would then fail loudly. The first run compiles the bootstrap closure
-// without -race; its wall time is logged for the cold-CI cost.
-func (db *retireLiveDB) bootstrap(t *testing.T) {
+// bootstrap applies the resolved schema bootstrap strategy to the scratch
+// database (no-op for ESHU_TEST_PG_TEMPLATE_DB, direct binary for
+// ESHU_BOOTSTRAP_BIN, or isolated tools/corebootstrap module by default).
+func (db *retireLiveDB) bootstrap(t *testing.T, cfg pgbootstrap.Config) {
 	t.Helper()
-	goBin, err := exec.LookPath("go")
+	res, err := pgbootstrap.Apply(db.ctx, cfg, db.dsn("", "", nil))
 	if err != nil {
-		t.Fatalf("the go command is required to run corebootstrap: %v", err)
+		t.Fatalf("bootstrap scratch database: %v", err)
 	}
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
+	if res.Mode == pgbootstrap.ModeCoreBootstrap {
+		t.Logf("corebootstrap at %s: %s wall (build and apply)", res.ParentVersion, res.Duration.Round(time.Millisecond))
 	}
-	list := exec.CommandContext(db.ctx, goBin, "list", "-m", "-f", "{{.Version}}", coreParentModule)
-	list.Dir = root
-	list.Env = append(os.Environ(), "GOFLAGS=-mod=readonly")
-	pin, err := list.Output()
-	if err != nil {
-		t.Fatalf("resolve the pinned parent: %v", err)
-	}
-	start := time.Now()
-	run := exec.CommandContext(db.ctx, goBin, "run", corebootstrapPkg, "-disposable")
-	run.Dir = root
-	run.Env = append(os.Environ(), "GOFLAGS=-mod=readonly", "ESHU_POSTGRES_DSN="+db.dsn("", "", nil))
-	out, err := run.CombinedOutput()
-	if err != nil {
-		// The output carries no DSN: corebootstrap never prints it.
-		t.Fatalf("corebootstrap: %v\n%s", err, out)
-	}
-	want := "corebootstrap: applied core bootstrap parent=" + strings.TrimSpace(string(pin))
-	if !strings.Contains(string(out), want) {
-		t.Fatalf("corebootstrap output = %q, want %q", out, want)
-	}
-	t.Logf("corebootstrap at %s: %s wall (build and apply)", strings.TrimSpace(string(pin)), time.Since(start).Round(time.Millisecond))
 }
 
 // dsn is the scratch database DSN as user (the fixture superuser when
