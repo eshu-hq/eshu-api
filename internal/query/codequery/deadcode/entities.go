@@ -59,9 +59,9 @@ func DeadCodeResultEntityIDs(results []map[string]any) []string {
 //     projection's source text, so incoming_entity_id comes back as the literal
 //     string "DISTINCT coalesce(e.uid, e.id)" and nothing is deduplicated.
 //     A WITH between the OPTIONAL MATCH and the RETURN is worse: every column
-//     comes back null. See docs/public/reference/nornicdb-pitfalls.md, and run
-//     the live_nornicdb_dead_code_incoming tests by hand before changing this
-//     -- no CI job builds that tag.
+//     comes back null. See docs/public/reference/nornicdb-pitfalls.md, and
+//     verify against upstream eshu's live dead-code incoming-probe proofs
+//     before changing this.
 //   - the source repository is an OPTIONAL MATCH here precisely because the
 //     grant is no longer a filter. A required MATCH would drop the rows this
 //     probe exists to report -- a source in a repository the caller was not

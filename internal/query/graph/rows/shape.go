@@ -57,34 +57,121 @@ func unwrapNeo4jDBTypeStruct(raw any, typeName string) (reflect.Value, bool) {
 	return rv, true
 }
 
-func graphNodeFromReflect(rv reflect.Value) GraphNode {
-	var labels []string
-	if f := rv.FieldByName("Labels"); f.IsValid() {
-		labels, _ = f.Interface().([]string)
+func reflectStringField(rv reflect.Value, name string) (string, bool) {
+	f := rv.FieldByName(name)
+	if !f.IsValid() || f.Kind() != reflect.String {
+		return "", false
 	}
-	var props map[string]any
-	if f := rv.FieldByName("Props"); f.IsValid() {
-		props, _ = f.Interface().(map[string]any)
-	}
-	return GraphNode{
-		ElementID: rv.FieldByName("ElementId").String(),
-		Labels:    labels,
-		Props:     props,
-	}
+	return f.String(), true
 }
 
-func graphRelationshipFromReflect(rv reflect.Value) GraphRelationship {
-	var props map[string]any
-	if f := rv.FieldByName("Props"); f.IsValid() {
-		props, _ = f.Interface().(map[string]any)
+func reflectStringSliceField(rv reflect.Value, name string) ([]string, bool) {
+	f := rv.FieldByName(name)
+	if !f.IsValid() || f.Kind() != reflect.Slice || !f.CanInterface() {
+		return nil, false
+	}
+	labels, ok := f.Interface().([]string)
+	if !ok {
+		return nil, false
+	}
+	return labels, true
+}
+
+func reflectPropsField(rv reflect.Value, name string) (map[string]any, bool) {
+	f := rv.FieldByName(name)
+	if !f.IsValid() || f.Kind() != reflect.Map || !f.CanInterface() {
+		return nil, false
+	}
+	props, ok := f.Interface().(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	return props, true
+}
+
+func graphNodeFromReflect(rv reflect.Value) (GraphNode, bool) {
+	if !rv.IsValid() || rv.Kind() != reflect.Struct {
+		return GraphNode{}, false
+	}
+	elementID, ok := reflectStringField(rv, "ElementId")
+	if !ok {
+		return GraphNode{}, false
+	}
+	labels, ok := reflectStringSliceField(rv, "Labels")
+	if !ok {
+		return GraphNode{}, false
+	}
+	props, ok := reflectPropsField(rv, "Props")
+	if !ok {
+		return GraphNode{}, false
+	}
+	return GraphNode{
+		ElementID: elementID,
+		Labels:    labels,
+		Props:     props,
+	}, true
+}
+
+func graphRelationshipFromReflect(rv reflect.Value) (GraphRelationship, bool) {
+	if !rv.IsValid() || rv.Kind() != reflect.Struct {
+		return GraphRelationship{}, false
+	}
+	elementID, ok := reflectStringField(rv, "ElementId")
+	if !ok {
+		return GraphRelationship{}, false
+	}
+	startElementID, ok := reflectStringField(rv, "StartElementId")
+	if !ok {
+		return GraphRelationship{}, false
+	}
+	endElementID, ok := reflectStringField(rv, "EndElementId")
+	if !ok {
+		return GraphRelationship{}, false
+	}
+	relType, ok := reflectStringField(rv, "Type")
+	if !ok {
+		return GraphRelationship{}, false
+	}
+	props, ok := reflectPropsField(rv, "Props")
+	if !ok {
+		return GraphRelationship{}, false
 	}
 	return GraphRelationship{
-		ElementID:      rv.FieldByName("ElementId").String(),
-		StartElementID: rv.FieldByName("StartElementId").String(),
-		EndElementID:   rv.FieldByName("EndElementId").String(),
-		Type:           rv.FieldByName("Type").String(),
+		ElementID:      elementID,
+		StartElementID: startElementID,
+		EndElementID:   endElementID,
+		Type:           relType,
 		Props:          props,
+	}, true
+}
+
+func graphPathFromReflect(rv reflect.Value) (GraphPath, bool) {
+	if !rv.IsValid() || rv.Kind() != reflect.Struct {
+		return GraphPath{}, false
 	}
+	nodesField := rv.FieldByName("Nodes")
+	relsField := rv.FieldByName("Relationships")
+	if !nodesField.IsValid() || nodesField.Kind() != reflect.Slice ||
+		!relsField.IsValid() || relsField.Kind() != reflect.Slice {
+		return GraphPath{}, false
+	}
+	nodes := make([]GraphNode, nodesField.Len())
+	for i := range nodes {
+		node, ok := graphNodeFromReflect(nodesField.Index(i))
+		if !ok {
+			return GraphPath{}, false
+		}
+		nodes[i] = node
+	}
+	rels := make([]GraphRelationship, relsField.Len())
+	for i := range rels {
+		rel, ok := graphRelationshipFromReflect(relsField.Index(i))
+		if !ok {
+			return GraphPath{}, false
+		}
+		rels[i] = rel
+	}
+	return GraphPath{Nodes: nodes, Relationships: rels}, true
 }
 
 // GraphNodeFromValue decodes a neo4j.Node or non-nil *neo4j.Node into a
@@ -95,7 +182,7 @@ func GraphNodeFromValue(raw any) (GraphNode, bool) {
 	if !ok {
 		return GraphNode{}, false
 	}
-	return graphNodeFromReflect(rv), true
+	return graphNodeFromReflect(rv)
 }
 
 // GraphNodeSlice converts a typed []neo4j.Node slice into []any so callers
@@ -127,7 +214,7 @@ func GraphRelationshipFromValue(raw any) (GraphRelationship, bool) {
 	if !ok {
 		return GraphRelationship{}, false
 	}
-	return graphRelationshipFromReflect(rv), true
+	return graphRelationshipFromReflect(rv)
 }
 
 // GraphPathFromValue decodes a neo4j.Path or non-nil *neo4j.Path into a
@@ -137,17 +224,7 @@ func GraphPathFromValue(raw any) (GraphPath, bool) {
 	if !ok {
 		return GraphPath{}, false
 	}
-	nodesField := rv.FieldByName("Nodes")
-	relsField := rv.FieldByName("Relationships")
-	nodes := make([]GraphNode, nodesField.Len())
-	for i := range nodes {
-		nodes[i] = graphNodeFromReflect(nodesField.Index(i))
-	}
-	rels := make([]GraphRelationship, relsField.Len())
-	for i := range rels {
-		rels[i] = graphRelationshipFromReflect(relsField.Index(i))
-	}
-	return GraphPath{Nodes: nodes, Relationships: rels}, true
+	return graphPathFromReflect(rv)
 }
 
 // GraphPathNodeProps returns one projected path node's property map.

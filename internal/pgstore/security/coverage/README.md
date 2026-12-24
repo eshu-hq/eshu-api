@@ -163,14 +163,8 @@ omissions.
 
 ## Verification
 
-- Unit tests: `cd go && go test -count=1 ./internal/storage/postgres/security/coverage/...`
-- Live PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` and QA-sized dataset timing proof:
-  `TestSecurityFindingsCoverageWarningsExplainLive` in
-  `go/internal/query/findings_coverage_live_test.go` (enrolled in the
-  `postgres-scheduled` `disposable_query` group; also runnable directly with
-  `ESHU_POSTGRES_DSN` or `ESHU_TEST_POSTGRES_DSN`).
-- Restricted-role proof: `TestSecurityFindingsCoverageWarningsRestrictedRoleLive`
-  in `go/internal/query/findings_coverage_grants_live_test.go` builds its
-  roles from `SecurityFindingsCoverageReadGrants` and proves the pre-fix
-  impactread column set and any single-column omission fail with
-  SQLSTATE 42501, while the full manifest keeps the index-backed plans.
+- Unit tests: `go test -count=1 ./internal/pgstore/security/coverage/...`
+- Live PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` and restricted-role proofs
+  for `SecurityFindingsCoverageReadGrants` remain in upstream `eshu`
+  (`go/internal/query/findings_coverage_live_test.go` and
+  `go/internal/query/findings_coverage_grants_live_test.go`).

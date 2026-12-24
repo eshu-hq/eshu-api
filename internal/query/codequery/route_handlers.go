@@ -37,10 +37,6 @@ type routeToCallerRequest = routes.Request
 // the same reason.
 type routeToCallerRoute = routes.Route
 
-// selectRouteToCallerRoute forwards to the routes leaf; the live test
-// names the pre-move spelling.
-var selectRouteToCallerRoute = routes.SelectRoute
-
 // splitRouteToCallerRelationships forwards to the routes leaf; the live
 // test names the pre-move spelling.
 func splitRouteToCallerRelationships(rows []map[string]any, limit int) ([]map[string]any, []map[string]any, bool) {

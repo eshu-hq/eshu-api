@@ -65,10 +65,9 @@ surface. The directory is over the dirgate file cap and is held at its `baseline
   503/504, any other backend read failure answers 500 with the fixed
   `selector.LookupFailureMessage` body and a span error (#7626), and an
   unmatched or ambiguous selector answers 400.
-- **Live proofs stay honest.** `live_nornicdb_reader_test.go` is the
-  test-only live-backend reader (no production read policy); the
-  `live_nornicdb_*` tag-gated files prove query text against a real
-  backend, not the policy layer.
+- **Live proofs stay in upstream core.** Backend-compatibility live proofs
+  against disposable graph instances remain in upstream `eshu`; `eshu-api`
+  keeps unit-level query-shape and handler tests here.
 
 ## Offset paging
 
