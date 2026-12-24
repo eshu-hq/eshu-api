@@ -15,6 +15,8 @@ const (
 	MetricDimensionResolvedBy    = "resolved_by"
 	MetricDimensionSearchPath    = "search_path"
 	MetricDimensionSourceSystem  = "source_system"
+
+	SpanTerraformStateDiscoveryResolve = "tfstate.discovery.resolve"
 )
 
 // Closed admin replay-ledger operation and outcome labels.

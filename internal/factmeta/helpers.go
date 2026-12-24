@@ -6,21 +6,39 @@ package factmeta
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	documentationv1 "github.com/eshu-hq/eshu-sdk/factschema/documentation/v1"
+	factidentity "github.com/eshu-hq/eshu-sdk/factschema/identity"
 
 	"github.com/eshu-hq/eshu-api/internal/semanticpolicy"
 )
 
-// Ref identifies one source fact record referenced by derived read evidence.
-type Ref struct {
-	SourceSystem   string
-	ScopeID        string
-	GenerationID   string
-	FactKey        string
-	SourceURI      string
-	SourceRecordID string
+// StableID returns a deterministic content/dedupe identifier for a fact payload.
+func StableID(factType string, identity map[string]any) string {
+	return factidentity.StableID(factType, identity)
+}
+
+// CoreFactKinds returns every fact kind owned by the Eshu core data plane in
+// sorted, deduplicated order.
+func CoreFactKinds() []string {
+	kinds := make([]string, 0, len(factKindRegistryEntries))
+	for _, entry := range factKindRegistryEntries {
+		kinds = append(kinds, entry.Kind)
+	}
+	slices.Sort(kinds)
+	return slices.Compact(kinds)
+}
+
+// IsCoreFactKind reports whether kind is reserved by Eshu core.
+func IsCoreFactKind(kind string) bool {
+	trimmed := strings.TrimSpace(kind)
+	if trimmed == "" {
+		return false
+	}
+	_, ok := slices.BinarySearch(CoreFactKinds(), trimmed)
+	return ok
 }
 
 // Source confidence vocabulary for durable fact records.
@@ -128,6 +146,12 @@ func BoundedSourceACLState(summary *documentationv1.ACLSummary) string {
 // AWSWarningEffectPostureTruncated is the aws_warning attributes.effect value
 // emitted when a cloud posture read is truncated.
 const AWSWarningEffectPostureTruncated = "posture-truncated"
+
+// SSM host inventory fact kinds.
+const (
+	SSMHostApplicationFactKind = factschema.FactKindSSMHostApplication
+	SSMHostPlatformFactKind    = factschema.FactKindSSMHostPlatform
+)
 
 // Vulnerability suppression fact constants.
 const (

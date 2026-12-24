@@ -6,6 +6,7 @@ require (
 	github.com/beevik/etree v1.8.1
 	github.com/coreos/go-oidc/v3 v3.19.0
 	github.com/crewjam/saml v0.5.2
+	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.5
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.1.0
@@ -42,7 +43,6 @@ require (
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
-	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.5 // indirect
 	github.com/eshu-hq/eshu/go v0.0.0-20261224135937-495ec0002259 // indirect
 	github.com/eshu-hq/eshu/go/apilib v0.5.2 // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect

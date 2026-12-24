@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package artifacts
+
+import (
+	"testing"
+)
+
+func TestBuildRepositoryConfigArtifactsExtractsDefaultTerragruntParentConfig(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("iac-terragrunt-core-infra", []File{
+		{
+			RelativePath: "modules/eks/terragrunt.hcl",
+			Content: `include "root" {
+  path = find_in_parent_folders()
+}
+
+locals {
+  inherited = read_terragrunt_config(find_in_parent_folders())
+}
+`,
+		},
+	})
+	if got == nil {
+		t.Fatal("BuildConfigPaths() = nil, want config_paths")
+	}
+
+	configPaths := ConfigPathRows(got)
+	if len(configPaths) != 3 {
+		t.Fatalf("len(config_paths) = %d, want 3", len(configPaths))
+	}
+
+	pathCounts := map[string]int{}
+	evidenceKinds := map[string]map[string]int{}
+	for _, row := range configPaths {
+		path, _ := row["path"].(string)
+		kind, _ := row["evidence_kind"].(string)
+		pathCounts[path]++
+		if evidenceKinds[path] == nil {
+			evidenceKinds[path] = map[string]int{}
+		}
+		evidenceKinds[path][kind]++
+	}
+
+	if got, want := pathCounts["terragrunt.hcl"], 3; got != want {
+		t.Fatalf("pathCounts[terragrunt.hcl] = %d, want %d", got, want)
+	}
+	if got, want := evidenceKinds["terragrunt.hcl"]["terragrunt_include_path"], 1; got != want {
+		t.Fatalf("terragrunt.hcl terragrunt_include_path count = %d, want %d", got, want)
+	}
+	if got, want := evidenceKinds["terragrunt.hcl"]["terragrunt_read_config"], 1; got != want {
+		t.Fatalf("terragrunt.hcl terragrunt_read_config count = %d, want %d", got, want)
+	}
+	if got, want := evidenceKinds["terragrunt.hcl"]["terragrunt_find_in_parent_folders"], 1; got != want {
+		t.Fatalf("terragrunt.hcl terragrunt_find_in_parent_folders count = %d, want %d", got, want)
+	}
+}
+
+func TestBuildRepositoryConfigArtifactsExtractsAnsibleConfigAssets(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("ansible-ops", []File{
+		{
+			RelativePath: "deploy.yml",
+			Content: `- hosts: workers
+  tasks:
+    - debug:
+        msg: deploy
+`,
+		},
+		{
+			RelativePath: "playbooks/site.yml",
+			Content: `- hosts: all
+  roles:
+    - web
+`,
+		},
+		{
+			RelativePath: "inventories/prod/hosts.yml",
+			Content: `all:
+  children:
+    web:
+      hosts:
+        web-1.example.com:
+`,
+		},
+		{
+			RelativePath: "group_vars/all.yml",
+			Content:      "app_name: demo\n",
+		},
+		{
+			RelativePath: "roles/web/tasks/main.yml",
+			Content:      "- debug:\n    msg: hello\n",
+		},
+	})
+	if got == nil {
+		t.Fatal("BuildConfigPaths() = nil, want ansible config_paths")
+	}
+
+	configPaths := ConfigPathRows(got)
+	if len(configPaths) != 6 {
+		t.Fatalf("len(config_paths) = %d, want 6", len(configPaths))
+	}
+
+	want := map[string]string{
+		"deploy.yml":                 "ansible_playbook",
+		"playbooks/site.yml":         "ansible_playbook",
+		"inventories/prod/hosts.yml": "ansible_inventory",
+		"group_vars/all.yml":         "ansible_vars",
+		"roles/web":                  "ansible_role",
+		"roles/web/tasks/main.yml":   "ansible_task_entrypoint",
+	}
+	for _, row := range configPaths {
+		path, _ := row["path"].(string)
+		if path == "" {
+			t.Fatalf("config_paths row missing path: %#v", row)
+		}
+		if gotKind, ok := row["evidence_kind"].(string); !ok || gotKind != want[path] {
+			t.Fatalf("config_paths[%q].evidence_kind = %#v, want %#v", path, row["evidence_kind"], want[path])
+		}
+		if gotRepo, ok := row["source_repo"].(string); !ok || gotRepo != "ansible-ops" {
+			t.Fatalf("config_paths[%q].source_repo = %#v, want %q", path, row["source_repo"], "ansible-ops")
+		}
+	}
+}
+
+func TestBuildRepositoryConfigArtifactsDoesNotTreatHelmValuesAsAnsiblePlaybook(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("helm-comprehensive", []File{
+		{
+			RelativePath: "values-prod.yaml",
+			Content: `ingress:
+  enabled: true
+  hosts:
+    - host: api.production.example.com
+      paths:
+        - path: /
+`,
+		},
+	})
+
+	assertNoConfigArtifactEvidenceKind(t, got, "ansible_playbook")
+}
+
+func TestBuildRepositoryConfigArtifactsDoesNotTreatKubernetesIngressAsAnsiblePlaybook(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("kubernetes-comprehensive", []File{
+		{
+			RelativePath: "ingress.yaml",
+			Content: `apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+spec:
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+`,
+		},
+	})
+
+	assertNoConfigArtifactEvidenceKind(t, got, "ansible_playbook")
+}
+
+func TestBuildRepositoryConfigArtifactsExtractsLocalVariableConfigAssets(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("terraform-modules-aws", []File{
+		{
+			RelativePath: "modules/service/main.tf",
+			Content: `locals {
+  config_file_path  = "${path.module}/config/runtime.yaml"
+  lifecycle_template = "${path.module}/templates/lifecycle.tpl"
+}
+
+resource "example" "service" {
+  rendered_config = file(local.config_file_path)
+  lifecycle       = templatefile(local.lifecycle_template, {})
+}
+`,
+		},
+	})
+	if got == nil {
+		t.Fatal("BuildConfigPaths() = nil, want config_paths")
+	}
+
+	configPaths := ConfigPathRows(got)
+	if len(configPaths) != 2 {
+		t.Fatalf("len(config_paths) = %d, want 2", len(configPaths))
+	}
+
+	wantPaths := []string{"config/runtime.yaml", "templates/lifecycle.tpl"}
+	for index, want := range wantPaths {
+		if got, ok := configPaths[index]["path"].(string); !ok || got != want {
+			t.Fatalf("config_paths[%d].path = %#v, want %#v", index, configPaths[index]["path"], want)
+		}
+		if got, wantRepo := configPaths[index]["source_repo"], "terraform-modules-aws"; got != wantRepo {
+			t.Fatalf("config_paths[%d].source_repo = %#v, want %#v", index, got, wantRepo)
+		}
+		if got, wantRelative := configPaths[index]["relative_path"], "modules/service/main.tf"; got != wantRelative {
+			t.Fatalf("config_paths[%d].relative_path = %#v, want %#v", index, got, wantRelative)
+		}
+		if got, wantKind := configPaths[index]["evidence_kind"], "local_config_asset"; got != wantKind {
+			t.Fatalf("config_paths[%d].evidence_kind = %#v, want %#v", index, got, wantKind)
+		}
+	}
+}
+
+func TestBuildRepositoryConfigArtifactsExtractsLookupBackedLocalVariableConfigAssets(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("terraform-credentials", []File{
+		{
+			RelativePath: "modules/2021.01/ec2/instance/main.tf",
+			Content: `locals {
+  template = lookup(
+    var.configuration,
+    "template_file",
+    "${path.module}/templates/user_data.tpl",
+  )
+}
+
+data "template_file" "user_data" {
+  template = file(local.template)
+}
+`,
+		},
+	})
+	if got == nil {
+		t.Fatal("BuildConfigPaths() = nil, want config_paths")
+	}
+
+	configPaths := ConfigPathRows(got)
+	if len(configPaths) != 1 {
+		t.Fatalf("len(config_paths) = %d, want 1", len(configPaths))
+	}
+	if got, want := configPaths[0]["path"], "templates/user_data.tpl"; got != want {
+		t.Fatalf("config_paths[0].path = %#v, want %#v", got, want)
+	}
+	if got, want := configPaths[0]["evidence_kind"], "local_config_asset"; got != want {
+		t.Fatalf("config_paths[0].evidence_kind = %#v, want %#v", got, want)
+	}
+}
+
+func TestBuildRepositoryConfigArtifactsExtractsTerragruntGetRepoRootModuleSource(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("terragrunt-deployment", []File{
+		{
+			RelativePath: "accounts/dev/us-east-1/dev.network-us-east-1/services/sample-service/root.hcl",
+			Content: `terraform {
+  source = "${get_repo_root()}/terraform-module-sample-service"
+}
+`,
+		},
+	})
+	if got == nil {
+		t.Fatal("BuildConfigPaths() = nil, want config_paths")
+	}
+
+	configPaths := ConfigPathRows(got)
+	if len(configPaths) != 1 {
+		t.Fatalf("len(config_paths) = %d, want 1", len(configPaths))
+	}
+	if got, want := configPaths[0]["path"], "terraform-module-sample-service"; got != want {
+		t.Fatalf("config_paths[0].path = %#v, want %#v", got, want)
+	}
+	if got, want := configPaths[0]["evidence_kind"], "terraform_module_source_path"; got != want {
+		t.Fatalf("config_paths[0].evidence_kind = %#v, want %#v", got, want)
+	}
+}
+
+func TestBuildRepositoryConfigArtifactsExtractsJoinedPathModuleTemplateAssets(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("terraform-stack-aws-client-vpn", []File{
+		{
+			RelativePath: "modules/2024.02/custom/ecs-application/pipeline_node/main.tf",
+			Content: `locals {
+  appspec_yaml_file = templatefile(join("", [path.module, "/specs/AppSpec.yaml"]), {
+    app_name = var.app_name
+  })
+}
+`,
+		},
+	})
+	if got == nil {
+		t.Fatal("BuildConfigPaths() = nil, want config_paths")
+	}
+
+	configPaths := ConfigPathRows(got)
+	if len(configPaths) != 1 {
+		t.Fatalf("len(config_paths) = %d, want 1", len(configPaths))
+	}
+	if got, want := configPaths[0]["path"], "specs/AppSpec.yaml"; got != want {
+		t.Fatalf("config_paths[0].path = %#v, want %#v", got, want)
+	}
+	if got, want := configPaths[0]["evidence_kind"], "local_config_asset"; got != want {
+		t.Fatalf("config_paths[0].evidence_kind = %#v, want %#v", got, want)
+	}
+}
+
+func TestBuildRepositoryConfigArtifactsExtractsNestedLocalInterpolationConfigAssets(t *testing.T) {
+	t.Parallel()
+
+	got := BuildConfigPaths("terraform-stack-event-linking", []File{
+		{
+			RelativePath: "modules/2021.01/batch/job-definition/main.tf",
+			Content: `locals {
+  container_template = var.platform_capabilities[0] == "FARGATE" ? "container-fargate.tpl" : "container-ec2.tpl"
+
+  container_properties = templatefile(lookup(var.configuration, "template", "${path.module}/batch/${local.container_template}"),
+    {
+      name = var.name
+    }
+  )
+}
+`,
+		},
+	})
+	if got == nil {
+		t.Fatal("BuildConfigPaths() = nil, want config_paths")
+	}
+
+	configPaths := ConfigPathRows(got)
+	if len(configPaths) != 1 {
+		t.Fatalf("len(config_paths) = %d, want 1", len(configPaths))
+	}
+	if got, want := configPaths[0]["path"], "batch/container-fargate.tpl"; got != want {
+		t.Fatalf("config_paths[0].path = %#v, want %#v", got, want)
+	}
+	if got, want := configPaths[0]["evidence_kind"], "local_config_asset"; got != want {
+		t.Fatalf("config_paths[0].evidence_kind = %#v, want %#v", got, want)
+	}
+}
