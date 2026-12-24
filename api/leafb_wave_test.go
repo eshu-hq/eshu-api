@@ -184,7 +184,7 @@ func TestLeafBWaveTerminalFailClosedWithoutOrigin(t *testing.T) {
 // TestLeafBWaveTerminalRouterPreservesGate pins end-to-end routing
 // through routes() for /api/v0/capabilities and /api/v0/ask (including
 // trailing-slash twins): keyless callers get 401 with zero core
-// contact, foreign bearers relay on viaRelay, and shared-key callers
+// contact, foreign bearers relay on viaFallback, and shared-key callers
 // terminate on viaNative.
 func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 	t.Parallel()
@@ -222,7 +222,7 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 				t.Fatalf("keyless status = %d, want 401", rec401.Code)
 			}
 
-			// Foreign bearer relays explicitly on viaRelay.
+			// Foreign bearer relays explicitly on viaFallback.
 			foreign := httptest.NewRequest(tc.method, tc.path, http.NoBody)
 			foreign.Header.Set("Authorization", "Bearer scoped-token")
 			recRelay := httptest.NewRecorder()
@@ -242,8 +242,8 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 
 			snap := tel.snapshot()
 			family := classifyFamily(tc.path)
-			if snap.dispatches[family][viaRelay] != nil {
-				t.Errorf("family %q relay dispatches = %v, want nil", family, snap.dispatches[family][viaRelay])
+			if snap.dispatches[family][viaFallback] != nil {
+				t.Errorf("family %q relay dispatches = %v, want nil", family, snap.dispatches[family][viaFallback])
 			}
 			if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)

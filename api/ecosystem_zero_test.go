@@ -209,7 +209,7 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 
 // TestEcosystemAuthMatrix pins the full auth matrix for both #219 and
 // #407: shared-key local (0 core), foreign bearer and session cookie
-// relay explicitly on viaRelay (0 library), credential-less / junk
+// relay explicitly on viaFallback (0 library), credential-less / junk
 // cookie / empty apiKey get dest 401 (0 core, 0 library), and
 // allScopes=false answers 403 with d4FamilyDenyMessage.
 func TestEcosystemAuthMatrix(t *testing.T) {
@@ -257,8 +257,8 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 				}
 			}
 		}
-		if got := tel.snapshot().dispatches["infra"][viaRelay][outcomeCoreOK]; got != 0 {
-			t.Errorf("infra viaRelay core_ok = %d, want 0", got)
+		if got := tel.snapshot().dispatches["infra"][viaFallback]["core_ok"]; got != 0 {
+			t.Errorf("infra viaFallback core_ok = %d, want 0", got)
 		}
 
 		for _, rt := range routes {

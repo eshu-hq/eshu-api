@@ -242,7 +242,7 @@ func TestD9SAMLNative_MatchesUnconfigured503(t *testing.T) {
 				defer relayUpstream.Close()
 
 				relaySrv := NewServer(skeletonTestKey)
-				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
+				legacy := relaySrv.instrumented(viaFallback, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				var relayReq *http.Request
 				if form != "" {
 					relayReq = httptest.NewRequest(method, target, strings.NewReader(form))

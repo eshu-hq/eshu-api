@@ -9,7 +9,7 @@ package api
 // untouched), flag-OFF byte-identical core forward, 4-layer runtime
 // P-READ proof over the real library and production "findings read"
 // span connector (2 PG read spans, 0 Neo4j spans, 0 core calls),
-// positive controls, foreign-credential explicit relay (viaRelay) and
+// positive controls, foreign-credential explicit relay (viaFallback) and
 // unauth/junk-cookie/empty-key 401, fail-closed 503s (including graph
 // independence: !findingsGraphReady must NOT 503 #369), and the
 // DefaultTransport tripwire. The static RouteClaim entry lives in
@@ -214,8 +214,8 @@ func TestAWSRuntimeDriftFlagOnAuthMatrixFailClosed401(t *testing.T) {
 			t.Errorf("%s: %d core=%d, want local 401 with zero core contact", name, rec.Code, core.hits)
 		}
 	}
-	if got := tel.snapshot().dispatches["iac"][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("viaRelay core_ok count = %d, want 0", got)
+	if got := tel.snapshot().dispatches["iac"][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("viaFallback core_ok count = %d, want 0", got)
 	}
 	if library.callCount() != 0 {
 		t.Errorf("library calls = %d, want 0 (gate judges before any terminal)", library.callCount())

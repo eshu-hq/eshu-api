@@ -77,8 +77,8 @@ func TestIaCDead_RegisteredNative(t *testing.T) {
 		if got := snap.dispatches["iac"][viaNative][outcomeLocal503]; got != 1 {
 			t.Errorf("%q: family iac native core_ok = %d, want 1 (registration removed files relay)", spelling, got)
 		}
-		if lanes := snap.dispatches["iac"]; lanes[viaRelay] != nil {
-			t.Errorf("%q: family iac relay lane filed %v, want no relay filing", spelling, lanes[viaRelay])
+		if lanes := snap.dispatches["iac"]; lanes[viaFallback] != nil {
+			t.Errorf("%q: family iac relay lane filed %v, want no relay filing", spelling, lanes[viaFallback])
 		}
 	}
 }

@@ -125,7 +125,7 @@ func TestImpactWaveRegisteredNative(t *testing.T) {
 			entry := impactWaveEntryFor(t, leg.key)
 			wantVia := viaNative
 			if entry.Serve == impactServeRelayHold {
-				wantVia = viaRelay
+				wantVia = viaFallback
 			}
 			snap := tel.snapshot()
 			lanes, ok := snap.dispatches[entry.Family]

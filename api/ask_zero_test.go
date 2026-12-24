@@ -142,7 +142,7 @@ func TestAskFlagOnAuthMatrixFailClosed401(t *testing.T) {
 				t.Errorf("local calls = %d, want 0: gate judges before terminal", got)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches["ask"][viaRelay][outcomeCoreOK]; got != 0 {
+			if got := snap.dispatches["ask"][viaFallback]["core_ok"]; got != 0 {
 				t.Errorf("relay core_ok = %d, want 0", got)
 			}
 		})

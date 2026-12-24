@@ -146,8 +146,8 @@ func TestAnswerQualityScoreZeroEgressTripwire(t *testing.T) {
 	if got := snap.dispatches[fam][viaNative][outcomeLocalOK]; got != 3 {
 		t.Errorf("viaNative outcomeLocalOK (%s) = %d, want 3", fam, got)
 	}
-	if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("viaRelay outcomeCoreOK (%s) = %d, want 0", fam, got)
+	if got := snap.dispatches[fam][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("viaFallback core_ok (%s) = %d, want 0", fam, got)
 	}
 }
 
@@ -246,8 +246,8 @@ func TestAnswerQualityScoreAuthMatrixAndTelemetry(t *testing.T) {
 	if got := snap.dispatches[fam][viaNative][outcomeDenied]; got != 1 {
 		t.Errorf("viaNative outcomeDenied = %d, want 1", got)
 	}
-	if len(snap.dispatches[fam][viaRelay]) != 0 {
-		t.Errorf("viaRelay = %v, want empty in standalone mode", snap.dispatches[fam][viaRelay])
+	if len(snap.dispatches[fam][viaFallback]) != 0 {
+		t.Errorf("viaFallback = %v, want empty in standalone mode", snap.dispatches[fam][viaFallback])
 	}
 	if got := snap.authorizer[fam][decisionAllow]; got != 1 {
 		t.Errorf("authorizer allow = %d, want 1", got)

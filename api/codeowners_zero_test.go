@@ -264,7 +264,7 @@ func TestCodeownersFailClosedReadiness(t *testing.T) {
 
 // TestCodeownersAuthMatrixAndTelemetry pins the full auth matrix behind
 // untouched w8bNarrowReadGate (foreign Bearer & session cookie ->
-// explicit relay viaRelay; unauth, junk cookie, empty server apiKey ->
+// explicit relay viaFallback; unauth, junk cookie, empty server apiKey ->
 // local 401 with 0 core / 0 library hits) and authorizer/dispatch
 // telemetry on both allow and deny branches.
 func TestCodeownersAuthMatrixAndTelemetry(t *testing.T) {
@@ -314,7 +314,7 @@ func TestCodeownersAuthMatrixAndTelemetry(t *testing.T) {
 				t.Errorf("library calls = %d, want 0 for non-shared-key classes", lib.calls.Load())
 			}
 			snap := h.tel.snapshot()
-			if got := snap.dispatches["codeowners"][viaRelay][outcomeCoreOK]; got != 0 {
+			if got := snap.dispatches["codeowners"][viaFallback]["core_ok"]; got != 0 {
 				t.Errorf("relay dispatches = %d, want 0", got)
 			}
 		})

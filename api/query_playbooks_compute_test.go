@@ -232,8 +232,8 @@ func TestQueryPlaybooksAuthMatrixFailClosed401(t *testing.T) {
 		}
 	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["playbooks"][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("playbooks viaRelay core_ok = %d, want 0", got)
+	if got := snap.dispatches["playbooks"][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("playbooks viaFallback core_ok = %d, want 0", got)
 	}
 	if got := snap.authorizer["playbooks"][decisionDeny]; got != 2 {
 		t.Errorf("playbooks authorizer deny = %d, want 2", got)

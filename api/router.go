@@ -374,7 +374,7 @@ func (s *Server) routes() *http.ServeMux {
 	// requireAuthGate (401 on missing/unresolved credentials) and fails
 	// closed locally with 503 backend_unavailable
 	// (details.reason=unconfigured) with zero outbound core HTTP relay.
-	mux.Handle("/api/", s.instrumented(viaRelay, s.requireAuthGate(http.HandlerFunc(s.dispatch))))
+	mux.Handle("/api/", s.instrumented(viaFallback, s.requireAuthGate(http.HandlerFunc(s.dispatch))))
 	return mux
 }
 

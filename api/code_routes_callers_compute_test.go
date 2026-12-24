@@ -476,7 +476,7 @@ func TestCodeRouteCallersOnFilesLocalOutcome(t *testing.T) {
 	if got := snap.dispatches["code_graph"][viaNative][outcomeLocalOK]; got != 1 {
 		t.Errorf("code_graph native local_ok = %d, want 1", got)
 	}
-	if got := snap.dispatches["code_graph"][viaNative][outcomeCoreOK]; got != 0 {
+	if got := snap.dispatches["code_graph"][viaNative]["core_ok"]; got != 0 {
 		t.Errorf("code_graph native core_ok = %d, want 0", got)
 	}
 }

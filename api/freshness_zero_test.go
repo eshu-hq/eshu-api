@@ -329,8 +329,8 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 				if core.hits != 0 || lib.callCount() != 0 {
 					t.Errorf("%s: core=%d lib=%d, want 0 and 0", name, core.hits, lib.callCount())
 				}
-				if got := tel.snapshot().dispatches["freshness"][viaRelay]; got != nil {
-					t.Errorf("%s: viaRelay = %v, want nil", name, got)
+				if got := tel.snapshot().dispatches["freshness"][viaFallback]; got != nil {
+					t.Errorf("%s: viaFallback = %v, want nil", name, got)
 				}
 			})
 		}

@@ -159,7 +159,7 @@ func TestCloudZeroCoreAndTelemetry(t *testing.T) {
 		t.Fatalf("foreign creds coreHits = %d, want 0", coreHits.Load())
 	}
 	afterForeign := tel.snapshot()
-	if got := afterForeign.dispatches["cloud_inventory"][viaRelay][outcomeCoreOK]; got != 0 {
+	if got := afterForeign.dispatches["cloud_inventory"][viaFallback]["core_ok"]; got != 0 {
 		t.Errorf("cloud_inventory relay core_ok = %d, want 0", got)
 	}
 }

@@ -92,7 +92,7 @@ func TestContentPointReadsTerminatedMatchesUnconfigured503(t *testing.T) {
 					// (instrumented + key gate), so correlation echo,
 					// deprecation headers, and lane filing match the
 					// production relay path exactly.
-					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route.path, route.body))
+					relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route.path, route.body))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 					nativeBody, _ := io.ReadAll(nativeRes.Body)

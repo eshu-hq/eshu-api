@@ -183,8 +183,8 @@ func TestReportBundleZeroEgressTripwire(t *testing.T) {
 	if got := snap.dispatches[fam][viaNative][outcomeLocalOK]; got != 4 {
 		t.Errorf("viaNative outcomeLocalOK (%s) = %d, want 4", fam, got)
 	}
-	if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("viaRelay outcomeCoreOK (%s) = %d, want 0", fam, got)
+	if got := snap.dispatches[fam][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("viaFallback core_ok (%s) = %d, want 0", fam, got)
 	}
 }
 
@@ -304,8 +304,8 @@ func TestReportBundleAuthMatrixAndTelemetry(t *testing.T) {
 			if got := snap.dispatches[fam][viaNative][outcomeDenied]; got != 1 {
 				t.Errorf("viaNative outcomeDenied = %d, want 1", got)
 			}
-			if got := snap.dispatches[fam][viaRelay][outcomeCoreOK]; got != 0 {
-				t.Errorf("viaRelay outcomeCoreOK = %d, want 0", got)
+			if got := snap.dispatches[fam][viaFallback]["core_ok"]; got != 0 {
+				t.Errorf("viaFallback core_ok = %d, want 0", got)
 			}
 			if got := snap.authorizer[fam][decisionAllow]; got != 1 {
 				t.Errorf("authorizer allow = %d, want 1", got)

@@ -319,7 +319,7 @@ func TestDocumentationDispatchOutcomes(t *testing.T) {
 			t.Errorf("%s = %d, want %d (rows %v)", outcome, got, want, rows)
 		}
 	}
-	if relay := tel.snapshot().dispatches["documentation"][viaRelay]; len(relay) != 0 {
+	if relay := tel.snapshot().dispatches["documentation"][viaFallback]; len(relay) != 0 {
 		t.Errorf("relay rows = %v, want none for shared-key calls", relay)
 	}
 }

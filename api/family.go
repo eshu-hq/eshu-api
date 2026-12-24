@@ -9,37 +9,31 @@ import (
 )
 
 // Dispatch lanes: which handler served the request. The native lane is
-// the explicit per-family routes registered ahead of the proxy
-// (suppression, retirement, terminal-failure, retire-unclaimed,
+// the explicit per-family routes registered ahead of the catch-all
+// fallback (suppression, retirement, terminal-failure, retire-unclaimed,
 // admin-identity, provider-config, d7/d8, leafb, sign-in-policy,
 // compare, content, freshness, code-flow, code-search, code-graph, code-dead-code, code-divergence, code-relationships, code-scan, code-investigation, code-secrets, code-cypher, code-language, iac, w8a,
 // entities, workloads, graph-entities, impact, OIDC/GitHub/SAML, and
-// setup), each filing its dispatch outcomes
-// and authorizer judgments
-// on every return path; the relay lane is the generic byte-for-byte
-// proxy every other family crosses.
+// setup), each filing its dispatch outcomes and authorizer judgments on
+// every return path; the fallback lane is the unconfigured /api/
+// catch-all fallback.
 const (
-	viaNative = "native"
-	viaRelay  = "relay"
+	viaNative   = "native"
+	viaFallback = "relay" // label value retained for dashboard compat; no relay exists — this is the unconfigured catch-all
 )
 
 // Dispatch outcomes: the closed vocabulary for what happened at the
-// dispatch step. A local_503 is synthesized by dest (unconfigured
-// origin, unreachable core, unbuildable request) and never carries
-// Retry-After; core_503 and core_retryable_503 are relayed core
-// answers, the latter keeping the Retry-After the core sent; a
-// local_ok is a dest-side termination with no core contact (static or
-// store-backed native leaf), filed with zero core latency. A
-// local_retryable_503 is a dest-side retryable verdict that carries
-// Retry-After (the flag-ON delta-union lane's graph-unavailable and
-// admission answers), so local_503 keeps meaning "never Retry-After".
-// A local_error is any other dest-side 5xx answer (500, 502, 504,
-// including a contained library panic), keeping local_ok reserved for
-// non-5xx local answers (eshu-hq/eshu-api#710).
+// dispatch step. A local_503 is synthesized by dest (unconfigured lane,
+// unavailable store, unbuildable request) and never carries Retry-After;
+// a local_ok is a dest-side termination (static or store-backed native
+// leaf), filed with zero core latency. A local_retryable_503 is a
+// dest-side retryable verdict that carries Retry-After (such as the
+// delta-union lane's graph-unavailable and admission answers), so
+// local_503 keeps meaning "never Retry-After". A local_error is any
+// other dest-side 5xx answer (500, 502, 504, including a contained
+// library panic), keeping local_ok reserved for non-5xx local answers
+// (eshu-hq/eshu-api#710).
 const (
-	outcomeCoreOK         = "core_ok"
-	outcomeCore503        = "core_503"
-	outcomeCoreRetryable  = "core_retryable_503"
 	outcomeLocal503       = "local_503"
 	outcomeLocalOK        = "local_ok"
 	outcomeLocalError     = "local_error"
@@ -73,14 +67,13 @@ const (
 )
 
 // correlationHeader is echoed on dispatch responses (caller value when
-// supplied, minted otherwise) and guaranteed upstream. Trace context
-// itself (traceparent/tracestate) already crosses the relay untouched;
-// dest never interprets it.
+// supplied, minted otherwise). Incoming trace context
+// (traceparent/tracestate) is propagated into local spans by telemetry.
 const correlationHeader = "X-Correlation-ID"
 
-// durationBuckets bounds the request-duration and core-latency
-// histograms in seconds. The top bound matches the dispatch timeout,
-// so a timed-out core call still lands in a finite bucket.
+// durationBuckets bounds the request-duration and latency histograms in
+// seconds. The top bound matches dispatchTimeout, so a timed-out local
+// call still lands in a finite bucket.
 var durationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
 
 // familyPrefixes maps a stripped route prefix (the path after /api/v0

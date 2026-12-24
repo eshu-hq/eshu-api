@@ -158,7 +158,7 @@ func TestCompextGateCredentialShapes(t *testing.T) {
 			t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		snap := tel.snapshot()
-		if snap.dispatches["other"][viaRelay] != nil {
+		if snap.dispatches["other"][viaFallback] != nil {
 			t.Errorf("other relay dispatches = %v, want nil", snap.dispatches["other"])
 		}
 	})
@@ -178,7 +178,7 @@ func TestCompextGateCredentialShapes(t *testing.T) {
 			t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		snap := tel.snapshot()
-		if snap.dispatches["other"][viaRelay] != nil {
+		if snap.dispatches["other"][viaFallback] != nil {
 			t.Errorf("other relay dispatches = %v, want nil", snap.dispatches["other"])
 		}
 	})
@@ -198,7 +198,7 @@ func TestCompextGateCredentialShapes(t *testing.T) {
 			t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		snap := tel.snapshot()
-		if snap.dispatches["other"][viaRelay] != nil {
+		if snap.dispatches["other"][viaFallback] != nil {
 			t.Errorf("other relay dispatches = %v, want nil", snap.dispatches["other"])
 		}
 	})

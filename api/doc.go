@@ -7,6 +7,4 @@
 //
 // Zero outbound core HTTP relay exists after ADR-0002 Phase P8. Health
 // and readiness probes (/health, /readyz) operate purely locally.
-// internal/readclient provides bounded read-contract types retained for
-// typed read contracts and unit tests.
 package api

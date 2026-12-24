@@ -127,7 +127,7 @@ func TestCodeCypherTerminatedMatchesUnconfigured503(t *testing.T) {
 
 						relaySrv := NewServer(skeletonTestKey)
 						relayRec := httptest.NewRecorder()
-						relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, codeCypherAuthedPost(leg.path, body, accept))
+						relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, codeCypherAuthedPost(leg.path, body, accept))
 
 						nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 						if nativeRes.StatusCode != relayRes.StatusCode {

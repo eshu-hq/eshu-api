@@ -282,7 +282,7 @@ func TestServiceIntelligenceReportAuthMatrixTrailingSlashAndSiblingIsolation(t *
 		t.Fatalf("empty apiKey: status=%d coreHits=%d localHits=%d, want 401/0/0", recEmptyKey.Code, core.hits, localHits.Load())
 	}
 
-	// 2. Foreign credentials relay explicitly on viaRelay without touching library.
+	// 2. Foreign credentials relay explicitly on viaFallback without touching library.
 	for i, tc := range []struct {
 		name   string
 		header string

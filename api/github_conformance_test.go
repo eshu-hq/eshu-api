@@ -106,7 +106,7 @@ func TestGitHubTerm_MatchesUnconfigured503(t *testing.T) {
 				defer relayUpstream.Close()
 
 				relaySrv := NewServer(skeletonTestKey)
-				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
+				legacy := relaySrv.instrumented(viaFallback, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				relayReq := authedRequest(method, path+"?"+query)
 				relayReq.Header.Set("Accept", accept)
 				relayReq.Header.Set("X-Correlation-ID", "cid-github-parity")

@@ -262,7 +262,7 @@ func TestGraphEntitiesFailClosed503NeverPanics(t *testing.T) {
 
 // TestGraphEntitiesAuthMatrix pins the full auth matrix with flag ON
 // and flag OFF: shared-key local (0 core), foreign credentials relay
-// explicitly on viaRelay (0 library), credential-less / junk cookie /
+// explicitly on viaFallback (0 library), credential-less / junk cookie /
 // empty apiKey get dest 401 (0 core, 0 library), and the authorizer
 // deny branch answers 403.
 func TestGraphEntitiesAuthMatrix(t *testing.T) {
@@ -299,8 +299,8 @@ func TestGraphEntitiesAuthMatrix(t *testing.T) {
 				t.Errorf("%s = %d (core=%d lib=%d->%d), want 401 zero core/lib", name, r.Code, core.hits, beforeLib, library.callCount())
 			}
 		}
-		if got := tel.snapshot().dispatches["graph_entities"][viaRelay][outcomeCoreOK]; got != 0 {
-			t.Errorf("viaRelay core_ok = %d, want 0", got)
+		if got := tel.snapshot().dispatches["graph_entities"][viaFallback]["core_ok"]; got != 0 {
+			t.Errorf("viaFallback core_ok = %d, want 0", got)
 		}
 
 		// No credential / junk cookie -> dest 401, 0 core, 0 library.

@@ -276,7 +276,7 @@ func TestDependenciesFailClosed503(t *testing.T) {
 
 // TestDependenciesFlagOnAuthMatrix pins the W8b-narrow auth matrix with
 // ESHU_API_DEPENDENCIES_COMPUTE ON: foreign credentials relay explicitly
-// (viaRelay), unauth/junk cookie/empty apiKey get local 401 with zero core
+// (viaFallback), unauth/junk cookie/empty apiKey get local 401 with zero core
 // contact and zero library contact.
 func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 	t.Parallel()
@@ -299,8 +299,8 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 				if rec.Code != http.StatusUnauthorized || core.hits != 0 || library.callCount() != 0 {
 					t.Fatalf("%s: status = %d %q core=%d lib=%d, want 401/0/0", name, rec.Code, rec.Body.String(), core.hits, library.callCount())
 				}
-				if got := tel.snapshot().dispatches["dependencies"][viaRelay][outcomeCoreOK]; got != 0 {
-					t.Errorf("%s: viaRelay core_ok = %d, want 0", name, got)
+				if got := tel.snapshot().dispatches["dependencies"][viaFallback]["core_ok"]; got != 0 {
+					t.Errorf("%s: viaFallback core_ok = %d, want 0", name, got)
 				}
 			})
 		}

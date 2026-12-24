@@ -130,7 +130,7 @@ func TestD6TerminatedMatchesUnconfigured503(t *testing.T) {
 					// (instrumented + key gate), so correlation echo,
 					// deprecation headers, and lane filing match the
 					// production dispatch path exactly.
-					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route))
+					relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {

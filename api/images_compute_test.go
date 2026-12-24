@@ -463,7 +463,7 @@ func TestImagesErrorsAuthAndFailClosed(t *testing.T) {
 		if _, runs := fake.snapshot(); runs != 0 || coreHits.Load() != 0 {
 			t.Fatalf("foreign runs=%d core=%d, want 0/0", runs, coreHits.Load())
 		}
-		if got := tel.snapshot().dispatches["images"][viaRelay][outcomeCoreOK]; got != 0 {
+		if got := tel.snapshot().dispatches["images"][viaFallback]["core_ok"]; got != 0 {
 			t.Errorf("images relay core_ok = %d, want 0", got)
 		}
 

@@ -150,7 +150,7 @@ func TestRetireUnclaimedNative_UnconfiguredAnswersLocal503(t *testing.T) {
 			if got := tel.snapshot().dispatches["retire_unclaimed"][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("retire_unclaimed native local_503 = %d, want 1", got)
 			}
-			if got := len(tel.snapshot().dispatches["retire_unclaimed"][viaRelay]); got != 0 {
+			if got := len(tel.snapshot().dispatches["retire_unclaimed"][viaFallback]); got != 0 {
 				t.Errorf("retire_unclaimed relay outcomes = %d, want 0 (native lane only)", got)
 			}
 			if got := tel.snapshot().authorizer["retire_unclaimed"][decisionAllow]; got != 1 {

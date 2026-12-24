@@ -397,8 +397,8 @@ func TestFactSchemaVersionsAuthMatrixFailClosed401(t *testing.T) {
 		t.Fatalf("foreign creds coreHits = %d, want 0", coreHits.Load())
 	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["other"][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Fatalf("telemetry dispatches[other][viaRelay][core_ok] = %d, want 0", got)
+	if got := snap.dispatches["other"][viaFallback]["core_ok"]; got != 0 {
+		t.Fatalf("telemetry dispatches[other][viaFallback][core_ok] = %d, want 0", got)
 	}
 }
 

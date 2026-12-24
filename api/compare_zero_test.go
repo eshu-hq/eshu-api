@@ -369,7 +369,7 @@ func TestCompareAuthMatrixAndTelemetry(t *testing.T) {
 			if lib.calls.Load() != 0 {
 				t.Errorf("library calls = %d, want 0 for non-shared-key classes", lib.calls.Load())
 			}
-			if got := h.tel.snapshot().dispatches["compare"][viaRelay][outcomeCoreOK]; got != 0 {
+			if got := h.tel.snapshot().dispatches["compare"][viaFallback]["core_ok"]; got != 0 {
 				t.Errorf("relay dispatches = %d, want 0", got)
 			}
 		})

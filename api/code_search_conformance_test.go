@@ -224,7 +224,7 @@ func TestCodeSearchTerminatedMatchesUnconfigured503(t *testing.T) {
 						relaySrv := NewServer(skeletonTestKey)
 						relayRec := httptest.NewRecorder()
 						relayReq := codeSearchAuthedPost(path, body, accept)
-						relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
+						relaySrv.instrumented(viaFallback, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
 
 						nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
 						if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {

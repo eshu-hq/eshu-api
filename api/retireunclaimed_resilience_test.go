@@ -228,7 +228,7 @@ func TestRetireUnclaimedNative_MatchesDispatchUnconfigured503(t *testing.T) {
 	}
 
 	relayOnly := http.NewServeMux()
-	relayOnly.Handle("/api/", srv.instrumented(viaRelay, RequireAuth(srv.apiKey, http.HandlerFunc(srv.dispatch))))
+	relayOnly.Handle("/api/", srv.instrumented(viaFallback, RequireAuth(srv.apiKey, http.HandlerFunc(srv.dispatch))))
 	relayReq := authedRequest(http.MethodPost, "/api/v0/admin/workflow-retire-unclaimed")
 	relayReq.Header.Set("X-Correlation-ID", "cid-retireu-rehearsal")
 	relayReq.Body = io.NopCloser(strings.NewReader(retireUnclaimedPayload))

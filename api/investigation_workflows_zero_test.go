@@ -88,7 +88,7 @@ func TestInvestigationWorkflowsZeroEgressTripwire(t *testing.T) {
 // TestInvestigationWorkflowsAuthMatrixAndPositiveControl proves Layer 4
 // (CoreCallCounter increments on explicit foreign-credential relay) plus the
 // full D4 auth matrix: local 401 (keyless, junk cookie, CSRF-only cookie,
-// empty apiKey), authorizer deny 403, and viaRelay
+// empty apiKey), authorizer deny 403, and viaFallback
 // telemetry on foreign bearers and browser session cookies.
 func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 	t.Parallel()
@@ -196,8 +196,8 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 		}
 	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["investigation_workflows"][viaRelay][outcomeCoreOK]; got != 0 {
-		t.Errorf("telemetry viaRelay core_ok = %d, want 0", got)
+	if got := snap.dispatches["investigation_workflows"][viaFallback]["core_ok"]; got != 0 {
+		t.Errorf("telemetry viaFallback core_ok = %d, want 0", got)
 	}
 	if got := snap.dispatches["investigation_workflows"][viaNative][outcomeLocalOK]; got != 2 {
 		t.Errorf("telemetry viaNative local_ok = %d, want 2", got)

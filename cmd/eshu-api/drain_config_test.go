@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/readclient"
 )
 
 func drainEnv(vars map[string]string) func(string) string {
@@ -121,8 +120,10 @@ func TestLoadDrainConfigFloorPinnedToTimeouts(t *testing.T) {
 	if defaultDrainBudget < minDrainBudget {
 		t.Errorf("defaultDrainBudget %s is below the floor %s", defaultDrainBudget, minDrainBudget)
 	}
-	if minDrainBudget <= readclient.DefaultTimeout {
-		t.Errorf("minDrainBudget %s must exceed the relay bound %s", minDrainBudget, readclient.DefaultTimeout)
+	// Pinned to api.dispatchTimeout (30s; paired with the retired 256*1024 byte budget).
+	const dispatchTimeoutBound = 30 * time.Second
+	if minDrainBudget <= dispatchTimeoutBound {
+		t.Errorf("minDrainBudget %s must exceed the dispatchTimeout bound %s", minDrainBudget, dispatchTimeoutBound)
 	}
 	if minDrainBudget <= api.DeltaUnionRequestBudget {
 		t.Errorf("minDrainBudget %s must exceed the delta-union budget %s", minDrainBudget, api.DeltaUnionRequestBudget)

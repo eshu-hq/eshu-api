@@ -163,7 +163,7 @@ func TestTerraformDriftFlagOnZeroCoreAndAuthMatrix(t *testing.T) {
 	if library.callCount() != 0 {
 		t.Fatalf("relay touched library %d times, want 0", library.callCount())
 	}
-	if got := tel.snapshot().dispatches["terraform"][viaRelay]; got != nil {
+	if got := tel.snapshot().dispatches["terraform"][viaFallback]; got != nil {
 		t.Fatalf("relay dispatches = %v, want nil", got)
 	}
 
