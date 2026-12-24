@@ -24,6 +24,12 @@ const pgPoolsCloser = "pg_pools"
 // pgProbeTimeout bounds one cohesive boot probe.
 const pgProbeTimeout = 5 * time.Second
 
+// Boot seams, swapped by unit tests (the telemetryBuilder pattern).
+var (
+	pgPoolsProbe = pgpools.ProbeRole
+	pgPoolsOpen  = pgpools.Open
+)
+
 // pgPoolsBoot is the single reviewed home for the cohesive Postgres
 // pools (#889): the open *pgpools.Pools, the one boot probe verdict
 // per configured role, and the shared telemetry the pool gauges
@@ -37,6 +43,14 @@ const pgProbeTimeout = 5 * time.Second
 type pgPoolsBoot struct {
 	pools *pgpools.Pools
 	tel   *telemetry
+
+	// Plain per-role DB handles copied from pools at open. The
+	// accessors read these (not pools) so unit tests can stage a
+	// boot over scripted *sql.DB handles without a live DSN.
+	readDB  *sql.DB
+	authDB  *sql.DB
+	adminDB *sql.DB
+	auditDB *sql.DB
 
 	readReady  bool
 	readMiss   []string
@@ -72,7 +86,7 @@ func openPGPools(b *boot, srv *api.Server, getenv func(string) string, log *slog
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	p := &pgPoolsBoot{probeRole: pgpools.ProbeRole, openPools: pgpools.Open, buildTel: telemetryBuilder}
+	p := &pgPoolsBoot{probeRole: pgPoolsProbe, openPools: pgPoolsOpen, buildTel: telemetryBuilder}
 	if err := p.open(b, srv, getenv, log); err != nil {
 		return nil, err
 	}
@@ -113,6 +127,10 @@ func (p *pgPoolsBoot) open(b *boot, srv *api.Server, getenv func(string) string,
 		return fmt.Errorf("eshu-api: pg pools: %w", err)
 	}
 	p.pools = pools
+	p.readDB, _ = pools.DB(pgpools.Read)
+	p.authDB, _ = pools.DB(pgpools.AuthWrite)
+	p.adminDB, _ = pools.DB(pgpools.AdminWrite)
+	p.auditDB, _ = pools.DB(pgpools.AuditWrite)
 	b.opened(pgPoolsCloser, func(context.Context) { _ = pools.Close() })
 	b.opened(otelProvidersCloser, tel.shutdown)
 	for _, role := range pools.Configured() {
@@ -142,6 +160,9 @@ func roleNamesOf(roles []pgpools.Role) []string {
 // the verdicts. includeAudit folds the audit-append grants into the
 // auth/admin censuses when no dedicated audit pool is configured.
 func (p *pgPoolsBoot) probeAll(log *slog.Logger, hasAudit bool) {
+	if p.pools == nil {
+		return
+	}
 	for _, role := range p.pools.Configured() {
 		db, _ := p.pools.DB(role)
 		ready, missing := p.probeOne(log, role, db, !hasAudit)
@@ -207,11 +228,11 @@ func (p *pgPoolsBoot) roleDB(role pgpools.Role, ready bool, miss []string) (*sql
 	if role == pgpools.Read {
 		kind = "reader"
 	}
-	if p == nil || p.pools == nil {
+	if p == nil {
 		return nil, []string{kind + " pool (" + role.DSNEnv() + ")"}
 	}
-	db, ok := p.pools.DB(role)
-	if !ok {
+	db := p.dbFor(role)
+	if db == nil {
 		return nil, []string{kind + " pool (" + role.DSNEnv() + ")"}
 	}
 	if !ready {
@@ -221,6 +242,25 @@ func (p *pgPoolsBoot) roleDB(role pgpools.Role, ready bool, miss []string) (*sql
 		return nil, []string{"schema probe for the " + string(role) + " role: not run"}
 	}
 	return db, nil
+}
+
+// dbFor returns the staged DB handle for role, or nil.
+func (p *pgPoolsBoot) dbFor(role pgpools.Role) *sql.DB {
+	if p == nil {
+		return nil
+	}
+	switch role {
+	case pgpools.Read:
+		return p.readDB
+	case pgpools.AuthWrite:
+		return p.authDB
+	case pgpools.AdminWrite:
+		return p.adminDB
+	case pgpools.AuditWrite:
+		return p.auditDB
+	default:
+		return nil
+	}
 }
 
 // Read returns the shared read pool when it is configured and its
@@ -251,10 +291,8 @@ func (p *pgPoolsBoot) AdminWrite() (*sql.DB, []string) {
 // AuditOrAuthWrite returns the dedicated audit pool when configured
 // and ready, else the auth writer pool.
 func (p *pgPoolsBoot) AuditOrAuthWrite() (*sql.DB, []string) {
-	if p != nil && p.pools != nil {
-		if _, ok := p.pools.DB(pgpools.AuditWrite); ok {
-			return p.roleDB(pgpools.AuditWrite, p.auditReady, p.auditMiss)
-		}
+	if p.HasAudit() {
+		return p.roleDB(pgpools.AuditWrite, p.auditReady, p.auditMiss)
 	}
 	return p.AuthWrite()
 }
@@ -262,38 +300,37 @@ func (p *pgPoolsBoot) AuditOrAuthWrite() (*sql.DB, []string) {
 // AuditOrAdminWrite returns the dedicated audit pool when
 // configured and ready, else the admin writer pool.
 func (p *pgPoolsBoot) AuditOrAdminWrite() (*sql.DB, []string) {
-	if p != nil && p.pools != nil {
-		if _, ok := p.pools.DB(pgpools.AuditWrite); ok {
-			return p.roleDB(pgpools.AuditWrite, p.auditReady, p.auditMiss)
-		}
+	if p.HasAudit() {
+		return p.roleDB(pgpools.AuditWrite, p.auditReady, p.auditMiss)
 	}
 	return p.AdminWrite()
 }
 
 // HasAudit reports whether the optional audit pool is configured.
 func (p *pgPoolsBoot) HasAudit() bool {
-	if p == nil || p.pools == nil {
-		return false
-	}
-	_, ok := p.pools.DB(pgpools.AuditWrite)
-	return ok
+	return p != nil && p.auditDB != nil
 }
 
 // Configured reports whether role's pool was opened (ready or not).
 func (p *pgPoolsBoot) Configured(role pgpools.Role) bool {
-	if p == nil || p.pools == nil {
-		return false
-	}
-	_, ok := p.pools.DB(role)
-	return ok
+	return p.dbFor(role) != nil
 }
 
 // PerReplicaConns is the summed pool demand, 0 on a nil boot.
 func (p *pgPoolsBoot) PerReplicaConns() int {
-	if p == nil || p.pools == nil {
+	if p == nil {
 		return 0
 	}
-	return p.pools.PerReplicaConns()
+	if p.pools != nil {
+		return p.pools.PerReplicaConns()
+	}
+	total := 0
+	for _, db := range []*sql.DB{p.readDB, p.authDB, p.adminDB, p.auditDB} {
+		if db != nil {
+			total += db.Stats().MaxOpenConnections
+		}
+	}
+	return total
 }
 
 // Telemetry is the shared telemetry the pool gauges registered on,
@@ -331,12 +368,22 @@ func (p *authPools) AuditDB() (*sql.DB, bool) {
 // PerReplicaConns is the auth-side pool demand (auth writer plus
 // the optional audit pool when configured).
 func (p *authPools) PerReplicaConns() int {
-	if p == nil || p.pg == nil || p.pg.pools == nil {
+	if p == nil || p.pg == nil {
 		return 0
 	}
-	n := p.pg.pools.MaxConns(pgpools.AuthWrite)
-	if p.pg.HasAudit() {
-		n += p.pg.pools.MaxConns(pgpools.AuditWrite)
+	if p.pg.pools != nil {
+		n := p.pg.pools.MaxConns(pgpools.AuthWrite)
+		if p.pg.HasAudit() {
+			n += p.pg.pools.MaxConns(pgpools.AuditWrite)
+		}
+		return n
+	}
+	n := 0
+	if p.pg.authDB != nil {
+		n += p.pg.authDB.Stats().MaxOpenConnections
+	}
+	if p.pg.auditDB != nil {
+		n += p.pg.auditDB.Stats().MaxOpenConnections
 	}
 	return n
 }

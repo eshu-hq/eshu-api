@@ -136,7 +136,7 @@ func TestRunRejectsBadFlags(t *testing.T) {
 // unconfigured (shared-key calls answer the local 503) and the boot
 // succeeds.
 func TestHandlerReaderDSNUnsetKeepsUnconfiguredLane(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -157,8 +157,8 @@ func TestHandlerReaderDSNUnsetKeepsUnconfiguredLane(t *testing.T) {
 // mounted but unreachable reader DSN refuses the boot instead of
 // serving a half-wired lane.
 func TestHandlerReaderDSNBadFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
@@ -170,12 +170,12 @@ func TestHandlerReaderDSNBadFailsBoot(t *testing.T) {
 // mounted DSN with an unparsable pool ceiling refuses the boot at
 // config load, before any dial.
 func TestHandlerReaderDSNBadConfigFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "many")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "many")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := testHandler(t, srv)
-	if err == nil || !strings.Contains(err.Error(), "ESHU_API_ADMIN_READ_MAX_CONNS") {
+	if err == nil || !strings.Contains(err.Error(), "ESHU_API_READ_MAX_CONNS") {
 		t.Fatalf("build() error = %v, want a ceiling config refusal", err)
 	}
 }
@@ -184,8 +184,8 @@ func TestHandlerReaderDSNBadConfigFailsBoot(t *testing.T) {
 // through run: a set-but-bad reader DSN fails the process with the
 // required flag present, instead of serving.
 func TestRunReaderDSNBadFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
 
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	err := run(nil, quiet)
@@ -247,8 +247,8 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 		t.Fatalf("seed fact_work_items: %v", err)
 	}
 
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", u.String())
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
+	t.Setenv("ESHU_API_READ_DSN", u.String())
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -272,8 +272,8 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 // when no auth store DSN is mounted: the providers route answers the local
 // fail-closed 503.
 func TestHandlerAuthComputeFlagOffFailsClosedLocally(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -295,8 +295,8 @@ func TestHandlerAuthComputeFlagOffFailsClosedLocally(t *testing.T) {
 // fail-closed wiring at the binary: with DEK set and no store DSN,
 // the providers route answers the local 503.
 func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -319,9 +319,9 @@ func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
 // a mounted but unreachable auth reader DSN refuses the boot instead
 // of serving a half-wired compute lane.
 func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
@@ -356,8 +356,8 @@ func TestInitDefaultLoggerSetsJSONDefault(t *testing.T) {
 // /health answers 200 and a store-backed /api/v0/* route answers local 503.
 func TestRunWithMinimalKeyOnlyBootsAndServesLocal503(t *testing.T) {
 	t.Setenv("ESHU_API_KEY", "quickstart-key")
-	t.Setenv("ESHU_API_CICD_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("quickstart-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -388,7 +388,7 @@ func TestRunWithMinimalKeyOnlyBootsAndServesLocal503(t *testing.T) {
 // continues booting to the listener.
 func TestRunWithWarnsOnRemovedComputeFlagsOnValue(t *testing.T) {
 	t.Setenv("ESHU_API_CICD_COMPUTE", "1")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
@@ -415,7 +415,7 @@ func TestRunWithWarnsOnRemovedComputeFlagsOnValue(t *testing.T) {
 func TestRunWithRefusesRemovedComputeFlagsOffValue(t *testing.T) {
 	t.Setenv("ESHU_API_CICD_COMPUTE", "0")
 	t.Setenv("ESHU_API_ASK_COMPUTE", "false")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
@@ -440,5 +440,40 @@ func TestRunWithRefusesRemovedComputeFlagsOffValue(t *testing.T) {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error = %q, want substring %q", msg, want)
 		}
+	}
+}
+
+// TestRunWithRefusesRemovedPerLaneDSNs pins #889: any retired
+// per-lane Postgres DSN or ceiling still set refuses boot before
+// listening, naming the variable and its cohesive replacement and
+// never echoing the secret value.
+func TestRunWithRefusesRemovedPerLaneDSNs(t *testing.T) {
+	t.Setenv("ESHU_API_STATUS_READ_DSN", "postgres://status_role:topsecret@db.internal:5432/eshu")
+	t.Setenv("ESHU_API_AUTH_SESSION_MAX_CONNS", "4")
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	var listened bool
+	err := runWith([]string{"--addr", "127.0.0.1:0"}, logger, func(string, string) (net.Listener, error) {
+		listened = true
+		return nil, fmt.Errorf("should not reach listen")
+	})
+	if listened {
+		t.Fatal("runWith() called listen despite removed per-lane DSNs")
+	}
+	if err == nil {
+		t.Fatal("runWith() = nil error, want the removed-DSN refusal")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"ESHU_API_STATUS_READ_DSN", "ESHU_API_READ_DSN",
+		"ESHU_API_AUTH_SESSION_MAX_CONNS", "ESHU_API_AUTH_WRITE_MAX_CONNS",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("refusal %q lacks %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "topsecret") || strings.Contains(buf.String(), "topsecret") {
+		t.Fatalf("refusal echoes the DSN secret: %q / %q", msg, buf.String())
 	}
 }

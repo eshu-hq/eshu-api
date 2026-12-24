@@ -141,9 +141,9 @@ func TestLoadDrainConfigEnforcesLongAdminMutationFloor(t *testing.T) {
 	t.Parallel()
 
 	longDSNs := []string{
-		"ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN",
-		"ESHU_API_ADMIN_WRITE_REFINALIZE_DSN",
-		"ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_DSN",
+		"ESHU_API_ADMIN_WRITE_DSN",
+		"ESHU_API_ADMIN_WRITE_DSN",
+		"ESHU_API_ADMIN_WRITE_DSN",
 	}
 	for _, dsn := range longDSNs {
 		t.Run(dsn+"/refuses_default_60s", func(t *testing.T) {
@@ -174,10 +174,11 @@ func TestLoadDrainConfigEnforcesLongAdminMutationFloor(t *testing.T) {
 		})
 	}
 
-	// Non-long admin mutations keep the standard 60s default.
-	const replayDSN = "ESHU_API_ADMIN_WRITE_REPLAY_DSN"
-	if cfg, err := loadDrainConfig(drainEnv(map[string]string{replayDSN: "postgres://u:pw@127.0.0.1:1/eshu"})); err != nil || cfg.budget != defaultDrainBudget {
-		t.Fatalf("loadDrainConfig(%s set) = (%+v, %v), want 60s default", replayDSN, cfg, err)
+	// Without the cohesive admin writer DSN (#889) the standard 60s
+	// default stands; with it, every admin mutation lane (long ones
+	// included) rides the one AdminWrite pool, so the floor applies.
+	if cfg, err := loadDrainConfig(drainEnv(nil)); err != nil || cfg.budget != defaultDrainBudget {
+		t.Fatalf("loadDrainConfig(no admin DSN) = (%+v, %v), want 60s default", cfg, err)
 	}
 }
 
