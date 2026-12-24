@@ -19,7 +19,7 @@ import (
 var authG4GrantLine = regexp.MustCompile(`GRANT (INSERT|UPDATE|SELECT) \(([^)]*)\)\s+ON (\w+) TO`)
 
 // TestFixture_AuthG4NegativeGrants pins least privilege on the
-// session_write role. The role holds exactly the 203 census column
+// session_write role. The role holds exactly the 209 census column
 // privileges (every one live, none extra, no table-level grant), every
 // census SELECT column is readable, and every statement outside the census
 // is refused with 42501: any DELETE or TRUNCATE, SELECT on
@@ -35,8 +35,8 @@ func TestFixture_AuthG4NegativeGrants(t *testing.T) {
 		t.Fatalf("role oid: %v", err)
 	}
 	grants := authG4GrantLine.FindAllStringSubmatch(authG4SessionWriteGrants, -1)
-	if len(grants) != 20 {
-		t.Fatalf("census grant lines = %d, want 20", len(grants))
+	if len(grants) != 21 {
+		t.Fatalf("census grant lines = %d, want 21", len(grants))
 	}
 	census := 0
 	for _, g := range grants {
@@ -116,6 +116,13 @@ WHERE x.grantee = $1`, roleOID).Scan(&tableACL); err != nil {
 		"INSERT INTO workspaces (tenant_id) VALUES ('x')",
 		"SELECT created_at FROM identity_membership_roles",
 		"SELECT membership_source FROM identity_tenant_memberships",
+		"SELECT scope_id FROM tenant_scope_grants",
+		"SELECT grant_source FROM tenant_scope_grants",
+		"SELECT policy_revision_hash FROM tenant_scope_grants",
+		"INSERT INTO tenant_scope_grants (tenant_id) VALUES ('x')",
+		"UPDATE tenant_scope_grants SET expires_at = now()",
+		"DELETE FROM tenant_scope_grants",
+		"SELECT * FROM ingestion_scopes",
 	} {
 		_, err := db.ExecContext(ctx, stmt)
 		var pgErr *pgconn.PgError

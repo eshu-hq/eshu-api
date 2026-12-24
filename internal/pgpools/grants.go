@@ -114,7 +114,7 @@ func ReadGrants() []coreserve.AdminMutationGrant {
 	return mergeGrants(readGrantsA, readGrantsB)
 }
 
-// AuthWriteGrants returns the unified auth writer census: the 30
+// AuthWriteGrants returns the unified auth writer census: the 31
 // identity/auth tables of the G2-G7 pools plus the governance audit
 // SELECT summary columns. When includeAudit is true (no separate
 // audit pool), the append-only audit INSERT joins it; the census

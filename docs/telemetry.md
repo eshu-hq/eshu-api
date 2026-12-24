@@ -170,7 +170,9 @@ carry `role` (`audit`, or `<operation> writer` for a lane's writer role,
 for example `replay writer`), `verdict` (`compatible`,
 `unknown`, `incompatible`, `failed`), `duration_ms`, and, except `failed`,
 the integers `migrations_expected`, `migrations_missing`,
-`migrations_changed`, `migrations_unrecognized`, `migrations_floor`, and
+`migrations_changed`, `migrations_unrecognized`, `migrations_floor`
+(count of `incompatible_floor` findings returned by core, capped at 16
+per migration kind), and
 `findings`; `failed`
 carries `reason` instead (`input`, `connect_<connect reason>`, `timeout`,
 `canceled`, `failed`). `incompatible`, `unknown` and `failed` leave that

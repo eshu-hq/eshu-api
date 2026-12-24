@@ -66,6 +66,13 @@ const authG4SessionWriteRole = "eshu_api_authlib_session_write"
 // user_id. TestFixture_AuthG4ExternalSSOTokenProvision proves each grant:
 // without them the dest answers 500 (42501) where the reference answers
 // 201.
+//
+// Amended at coreserve v0.9.29 (core #13204, M2):
+// SwitchBrowserSessionWorkspace now requires a live tenant_scope_grants
+// row for the target workspace and session subject_class, reading only
+// (effective_at, expires_at, subject_class, tenant_id, tombstoned_at,
+// workspace_id). No write privilege and no other column on
+// tenant_scope_grants is granted.
 const authG4SessionWriteGrants = `
 GRANT INSERT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
   policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
@@ -109,13 +116,14 @@ GRANT SELECT (user_id, tenant_id, workspace_id, status, disabled_at, tombstoned_
 GRANT SELECT (token_id, token_class, tenant_id, workspace_id, user_id, service_principal_id, status,
   display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, revoked_at) ON identity_token_metadata TO %[1]s;
 GRANT SELECT (user_id, subject_id_hash, status, disabled_at, tombstoned_at) ON identity_users TO %[1]s;
+GRANT SELECT (effective_at, expires_at, subject_class, tenant_id, tombstoned_at, workspace_id) ON tenant_scope_grants TO %[1]s;
 GRANT SELECT (tenant_id, status, tombstoned_at) ON tenants TO %[1]s;
 GRANT SELECT (tenant_id, workspace_id, status, tombstoned_at, policy_revision_hash) ON workspaces TO %[1]s;
 `
 
 // authG4CensusColumns is the census grant count: 75 INSERT, 34 UPDATE and
-// 94 SELECT column privileges (146 before the v0.9.22 amendment).
-const authG4CensusColumns = 203
+// 100 SELECT column privileges (146 before v0.9.22, 203 before v0.9.29).
+const authG4CensusColumns = 209
 
 // G4 fixture credentials and rows (test-only). Every session below is an
 // all-scopes local_user session of u-1 in t-active/w-1 whose CSRF secret is
@@ -177,14 +185,24 @@ func newG4Fixture(t *testing.T) *g4Fixture {
 	return f
 }
 
-// seedG4 adds the G4 rows: a second active workspace in t-active, two
-// sessions for the contention fixture, and five personal tokens of u-1.
+// seedG4 adds the G4 rows: a second active workspace in t-active, live
+// tenant_scope_grants rows for t-active/w-1 and t-active/w-2 (required by
+// SwitchBrowserSessionWorkspace since coreserve v0.9.29, core #13204 M2),
+// two sessions for the contention fixture, and five personal tokens of u-1.
 func seedG4(t *testing.T, db *sql.DB) {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	past, future := now.Add(-time.Hour), now.Add(time.Hour)
 	mustExec(t, db, `INSERT INTO workspaces (tenant_id, workspace_id, status, policy_revision_hash, created_at, updated_at)
 VALUES ('t-active', 'w-2', 'active', $1, $2, $2)`, g4PolicyW2, past)
+	mustExec(t, db, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
+collector_kind, partition_key, observed_at, ingested_at, status)
+VALUES ('scope-g4', 'repository', 'git', 'g4-fixture', 'git', 'g4-fixture', $1, $1, 'active')`, past)
+	for _, ws := range []struct{ id, policy string }{{"w-1", "sha256:5eed0e1a"}, {"w-2", g4PolicyW2}} {
+		mustExec(t, db, `INSERT INTO tenant_scope_grants (tenant_id, workspace_id, scope_id, subject_class,
+grant_source, policy_revision_hash, effective_at, created_at, updated_at)
+VALUES ('t-active', $1, 'scope-g4', 'local_user', 'fixture', $2, $3, $3, $3)`, ws.id, ws.policy, past)
+	}
 	subject := g2Hash("subject-u1")
 	for _, secret := range []string{g4CookieSwitchRace, g4CookieLogoutRace} {
 		mustExec(t, db, `INSERT INTO browser_sessions (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash,

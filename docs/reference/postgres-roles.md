@@ -304,6 +304,7 @@ GRANT UPDATE ("last_used_at", "revoked_at", "status", "updated_at") ON TABLE "pu
 GRANT INSERT ("created_at", "disabled_at", "profile_handle_hash", "status", "subject_id_hash", "tombstoned_at", "updated_at", "user_id") ON TABLE "public"."identity_users" TO "eshu_api_auth_write";
 GRANT SELECT ("disabled_at", "status", "subject_id_hash", "tombstoned_at", "user_id") ON TABLE "public"."identity_users" TO "eshu_api_auth_write";
 GRANT UPDATE ("disabled_at", "profile_handle_hash", "status", "subject_id_hash", "updated_at") ON TABLE "public"."identity_users" TO "eshu_api_auth_write";
+GRANT SELECT ("effective_at", "expires_at", "subject_class", "tenant_id", "tombstoned_at", "workspace_id") ON TABLE "public"."tenant_scope_grants" TO "eshu_api_auth_write";
 GRANT INSERT ("created_at", "display_handle_hash", "policy_revision_hash", "status", "tenant_id", "tombstoned_at", "updated_at") ON TABLE "public"."tenants" TO "eshu_api_auth_write";
 GRANT SELECT ("display_handle_hash", "policy_revision_hash", "status", "tenant_id", "tombstoned_at", "updated_at") ON TABLE "public"."tenants" TO "eshu_api_auth_write";
 GRANT UPDATE ("display_handle_hash", "policy_revision_hash", "status", "tombstoned_at", "updated_at") ON TABLE "public"."tenants" TO "eshu_api_auth_write";
