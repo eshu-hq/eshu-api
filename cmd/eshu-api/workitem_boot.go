@@ -87,6 +87,12 @@ func (rt *workItemReaderRuntime) build() (*workItemReader, []string, error) {
 
 func reuseOrBuildLaneTelemetry(b *boot, self *workItemReaderRuntime, getenv func(string) string, log *slog.Logger, buildFn func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
 	if b != nil {
+		// The cohesive pools' telemetry (#889) carries the pg_* pool
+		// gauges; reuse it before any lane-built telemetry so w8b lane
+		// metrics land on the same providers as the pool stats.
+		if tel := b.pgPools.Telemetry(); tel != nil {
+			return tel, false, nil
+		}
 		if lib := b.libraryAuth; lib != nil && lib.telemetry != nil {
 			return lib.telemetry, false, nil
 		}

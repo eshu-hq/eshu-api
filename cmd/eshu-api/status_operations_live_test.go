@@ -91,7 +91,8 @@ func TestStatusOperationsLive(t *testing.T) {
 			[]string{
 				`SELECT partition_key FROM ingestion_scopes`,
 				`SELECT * FROM ingestion_scopes`,
-				`SELECT source_commit_sha FROM scope_generations`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT count(*) FROM container_image_identity_support_sets`,
 				`INSERT INTO fact_work_items DEFAULT VALUES`,
 				`DELETE FROM fact_work_items`,
 			})

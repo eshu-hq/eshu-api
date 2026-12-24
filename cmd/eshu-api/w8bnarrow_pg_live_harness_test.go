@@ -239,6 +239,9 @@ func newBootedW8bHarness(t *testing.T, coreURL string, env map[string]string) (*
 	srv := api.NewServer(w8bPGTestAPIKey)
 	chains := &supplyChainChainSource{}
 	log := slog.New(slog.DiscardHandler)
+	// The reader runtimes resolve the cohesive read pool from the
+	// boot (#889); stage it the production way before building them.
+	stagePGPools(t, b, srv, getenv, log)
 
 	b.workItemReader = newWorkItemReaderRuntime(b, srv, getenv, log)
 	if err := applyWorkItemEvidenceCompute(srv, getenv, w8bPGTestAPIKey, b.workItemReader.source, chains, buildWorkItemMuxForFlag, log); err != nil {

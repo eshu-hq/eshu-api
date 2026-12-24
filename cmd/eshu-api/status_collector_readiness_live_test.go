@@ -87,9 +87,8 @@ func TestStatusCollectorReadinessLive(t *testing.T) {
 			[]string{
 				`SELECT materialized_at FROM collector_evidence_summary`,
 				`SELECT * FROM collector_evidence_summary`,
-				`SELECT source_system FROM fact_records`,
-				`SELECT stable_fact_key FROM fact_records`,
-				`SELECT * FROM fact_records`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT count(*) FROM container_image_identity_support_sets`,
 				`INSERT INTO collector_evidence_summary DEFAULT VALUES`,
 				`DELETE FROM collector_evidence_summary`,
 			})

@@ -272,9 +272,9 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 	}
 	denied := []string{
 		`SELECT partition_key FROM ingestion_scopes`,
-		`SELECT source_commit_sha FROM scope_generations`,
 		`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,
-		`SELECT source_system FROM fact_records`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+		`SELECT count(*) FROM container_image_identity_support_sets`,
 		`SELECT materialized_at FROM collector_evidence_summary`,
 		`SELECT * FROM workflow_work_items`,
 		`SELECT last_failure_message FROM workflow_work_items`,

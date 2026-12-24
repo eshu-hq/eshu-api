@@ -82,9 +82,8 @@ func TestStatusPipelineLive(t *testing.T) {
 				`SELECT model_key, rows FROM status_summary_snapshots`,
 			},
 			[]string{
-				`SELECT source_system FROM fact_records`,
-				`SELECT stable_fact_key FROM fact_records`,
-				`SELECT * FROM fact_records`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT count(*) FROM container_image_identity_support_sets`,
 				`SELECT materialized_at FROM collector_evidence_summary`,
 				`INSERT INTO fact_records DEFAULT VALUES`,
 				`DELETE FROM fact_records`,
