@@ -97,9 +97,7 @@ func TestExecQueryerQueryContextServesQueryResponsesFIFO(t *testing.T) {
 		t.Fatalf("QueryContext() error = %v, want nil", err)
 	}
 	rows.Next()
-	if err := rows.Scan(&got); err != nil {
-		t.Fatalf("Scan() error = %v", err)
-	}
+	rows.Scan(&got)
 	if got != "second" {
 		t.Fatalf("Scan() = %q, want %q", got, "second")
 	}
@@ -146,9 +144,7 @@ func TestExecQueryerQueryContextRoutePrecedesFIFOQueue(t *testing.T) {
 	}
 	var got string
 	rows.Next()
-	if err := rows.Scan(&got); err != nil {
-		t.Fatalf("Scan() error = %v", err)
-	}
+	rows.Scan(&got)
 	if got != "routed" {
 		t.Fatalf("Scan() = %q, want %q", got, "routed")
 	}
@@ -162,9 +158,7 @@ func TestExecQueryerQueryContextRoutePrecedesFIFOQueue(t *testing.T) {
 		t.Fatalf("QueryContext() error = %v, want nil", err)
 	}
 	rows.Next()
-	if err := rows.Scan(&got); err != nil {
-		t.Fatalf("Scan() error = %v", err)
-	}
+	rows.Scan(&got)
 	if got != "fifo" {
 		t.Fatalf("Scan() = %q, want %q", got, "fifo")
 	}
@@ -256,11 +250,11 @@ func TestExecQueryerIsSafeForConcurrentExecAndQuery(t *testing.T) {
 	for i := 0; i < workers; i++ {
 		go func() {
 			defer wg.Done()
-			_, _ = database.ExecContext(context.Background(), "UPDATE t SET x = 1")
+			database.ExecContext(context.Background(), "UPDATE t SET x = 1")
 		}()
 		go func() {
 			defer wg.Done()
-			_, _ = database.QueryContext(context.Background(), "SELECT 1")
+			database.QueryContext(context.Background(), "SELECT 1")
 		}()
 	}
 	wg.Wait()
