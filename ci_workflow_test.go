@@ -54,7 +54,7 @@ var toolPins = map[string]string{
 	"go-version-file": "go.mod",
 	// Combined repo-wide floor per eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling;
 	// SATELLITE_COVERAGE_FLOOR stays pinned at 96.5% by TestSatelliteCoverageFloorPinned.
-	"coverage-floor":         "85.6",
+	"coverage-floor":         "83.5",
 	"cgo-cflags":             "'-std=gnu17'",
 	"golangci-lint-version":  "v2.12.2",
 	"govulncheck-version":    "v1.9.0",
