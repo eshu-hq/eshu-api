@@ -21,6 +21,6 @@ func (s *Server) codeFlowWaveTerminal(entry codeFlowRoute) http.HandlerFunc {
 	case codeFlowTaintPathPath:
 		return s.serveCodeFlowTaintPathLocal
 	default:
-		return s.serveCodeFlowTerminated
+		return http.NotFound
 	}
 }

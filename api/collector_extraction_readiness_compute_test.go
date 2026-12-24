@@ -35,24 +35,6 @@ func readinessRefMux(t *testing.T) http.Handler {
 	return mux
 }
 
-func TestCollectorExtractionReadinessFlagParsing(t *testing.T) {
-	t.Parallel()
-
-	if CollectorExtractionReadinessComputeEnabled(nil) {
-		t.Fatal("nil getenv should return false")
-	}
-	for _, v := range []string{"1", "true", "TRUE", "True", "  1 ", "  tRuE\t"} {
-		if !CollectorExtractionReadinessComputeEnabled(func(string) string { return v }) {
-			t.Fatalf("CollectorExtractionReadinessComputeEnabled(%q) = false, want true", v)
-		}
-	}
-	for _, v := range []string{"", "0", "false", "FALSE", "yes", "on", "2", "disabled"} {
-		if CollectorExtractionReadinessComputeEnabled(func(string) string { return v }) {
-			t.Fatalf("CollectorExtractionReadinessComputeEnabled(%q) = true, want false", v)
-		}
-	}
-}
-
 func TestZeroCore_CollectorExtractionReadinessLocal(t *testing.T) {
 	t.Parallel()
 
@@ -60,45 +42,6 @@ func TestZeroCore_CollectorExtractionReadinessLocal(t *testing.T) {
 		{Pattern: "GET /api/v0/collector-extraction-readiness", Handler: "Server.serveCollectorExtractionReadinessListLocal", Credential: "shared-key"},
 		{Pattern: "GET /api/v0/collector-extraction-readiness/{family}", Handler: "Server.serveCollectorExtractionReadinessFamilyLocal", Credential: "shared-key"},
 	})
-}
-
-func TestCollectorExtractionReadinessFlagOffByteIdenticalAndNeverCallsLibrary(t *testing.T) {
-	t.Parallel()
-
-	var libHits atomic.Int32
-	lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		libHits.Add(1)
-		w.WriteHeader(http.StatusTeapot)
-	})
-
-	bare := NewServer(skeletonTestKey).Handler("")
-	withOff := NewServer(skeletonTestKey).
-		WithCollectorExtractionReadinessCompute(false).
-		WithCollectorExtractionReadinessLibrary(lib).
-		Handler("")
-
-	for _, path := range []string{
-		g2CollectorExtractionReadinessPath + "?limit=3",
-		g2CollectorExtractionReadinessPath + "/git",
-	} {
-		reqBare := g2AuthedReq(http.MethodGet, path, "")
-		reqBare.Header.Set("X-Correlation-ID", "readiness-off")
-		recBare := httptest.NewRecorder()
-		bare.ServeHTTP(recBare, reqBare)
-
-		reqOff := g2AuthedReq(http.MethodGet, path, "")
-		reqOff.Header.Set("X-Correlation-ID", "readiness-off")
-		recOff := httptest.NewRecorder()
-		withOff.ServeHTTP(recOff, reqOff)
-
-		if recOff.Code != recBare.Code || recOff.Body.String() != recBare.Body.String() {
-			t.Fatalf("%s flag-off diverged:\ngot:  %d %s\nwant: %d %s",
-				path, recOff.Code, recOff.Body.String(), recBare.Code, recBare.Body.String())
-		}
-	}
-	if libHits.Load() != 0 {
-		t.Fatalf("libHits = %d when flag is OFF, want 0", libHits.Load())
-	}
 }
 
 func TestCollectorExtractionReadinessAuthMatrix(t *testing.T) {
@@ -116,7 +59,6 @@ func TestCollectorExtractionReadinessAuthMatrix(t *testing.T) {
 	tel := NewTelemetry(nil)
 	h := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(wrappedLib).
 		Handler("")
 
@@ -191,7 +133,6 @@ func TestCollectorExtractionReadinessAuthMatrix(t *testing.T) {
 
 	// Empty apiKey fails closed at 401 with zero core and zero library calls.
 	emptyKeyH := NewServer("").
-		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(wrappedLib).
 		Handler("")
 	for _, p := range routes {
@@ -221,7 +162,6 @@ func TestCollectorExtractionReadinessFailClosed503And403(t *testing.T) {
 	// Wired standalone server (no core origin) calls library and succeeds.
 	var standaloneHits atomic.Int32
 	standaloneH := NewServer(skeletonTestKey).
-		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			standaloneHits.Add(1)
 			w.WriteHeader(http.StatusOK)
@@ -243,7 +183,6 @@ func TestCollectorExtractionReadinessFailClosed503And403(t *testing.T) {
 	tel := NewTelemetry(nil)
 	nilLibH := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithCollectorExtractionReadinessCompute(true).
 		Handler("")
 	for _, p := range routes {
 		rec := httptest.NewRecorder()
@@ -267,7 +206,6 @@ func TestCollectorExtractionReadinessFailClosed503And403(t *testing.T) {
 	denyTel := NewTelemetry(nil)
 	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
-		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(lib)
 	for _, tc := range []struct {
 		route string
@@ -307,7 +245,6 @@ func TestCollectorExtractionReadinessPathAndMethodConfinement(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	srv := NewServer(skeletonTestKey).
-		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(lib)
 	h := srv.Handler("")
 
@@ -365,7 +302,7 @@ func TestCollectorExtractionReadinessPathAndMethodConfinement(t *testing.T) {
 	}
 
 	// Local 404 and nil-library 503 record localLatency > 0.
-	nilLibSrv := NewServer(skeletonTestKey).WithCollectorExtractionReadinessCompute(true)
+	nilLibSrv := NewServer(skeletonTestKey)
 	rec404 := &dispatchRecord{via: viaNative}
 	req404 := g2AuthedReq(http.MethodGet, g2CollectorExtractionReadinessPath+"/git/extra", "")
 	req404 = req404.WithContext(context.WithValue(req404.Context(), dispatchRecordKey{}, rec404))
@@ -402,7 +339,7 @@ func TestCollectorExtractionReadinessTimeoutAndPanicContainment(t *testing.T) {
 					<-r.Context().Done()
 				})
 				f, spans := newLibraryPanicFixture(t, lib, func(s *Server) {
-					s.WithCollectorExtractionReadinessCompute(true).
+					s.
 						WithCollectorExtractionReadinessLibrary(lib).
 						withG2LibraryBudget(15 * time.Millisecond)
 				})
@@ -439,7 +376,7 @@ func TestCollectorExtractionReadinessTimeoutAndPanicContainment(t *testing.T) {
 					panic(errors.New(panicSecret))
 				})
 				f, spans := newLibraryPanicFixture(t, lib, func(s *Server) {
-					s.WithCollectorExtractionReadinessCompute(true).
+					s.
 						WithCollectorExtractionReadinessLibrary(lib)
 				})
 				rec := httptest.NewRecorder()
@@ -473,7 +410,6 @@ func TestCollectorExtractionReadinessTimeoutAndPanicContainment(t *testing.T) {
 
 		h := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithCollectorExtractionReadinessCompute(true).
 			WithCollectorExtractionReadinessLibrary(lib).
 			WithLibraryTracerProvider(tp).
 			Handler("")

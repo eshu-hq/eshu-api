@@ -48,7 +48,6 @@ func runCompareDualDifferential(t *testing.T, inputs []compareParityInput, libra
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithCompareCompute(true).
 		WithCompareLibrary(library).
 		WithCompareGraphReady(true).
 		WithCompareDBReady(true).

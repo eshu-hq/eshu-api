@@ -8,7 +8,7 @@ import "net/http"
 // Wave 2B read route mirrored at go/coreserve v0.9.13 (parent
 // 9759df51a618, Refs eshu-hq/eshu#12405, #12406, eshu-hq/eshu-api#838):
 // one graph-only read route mounted behind the existing
-// ESHU_API_IMPACT_COMPUTE lane with zero new environment flags and
+// impact compute lane lane with zero new environment flags and
 // zero new PostgreSQL pools or grants:
 //
 //   - GET /api/v0/security/findings (family "security"):

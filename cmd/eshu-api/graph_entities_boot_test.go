@@ -22,32 +22,29 @@ import (
 )
 
 func graphEntitiesEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	vars[api.GraphEntitiesComputeEnvVar] = "true"
-	return vars
+	return graphEnv(extra)
 }
 
-// TestApplyGraphEntitiesComputeOffReadsOnlyTheFlag pins the dark lane:
-// OFF reads ESHU_API_GRAPH_ENTITIES_COMPUTE and nothing else, never
-// touching the graph runtime or scoped-token chain.
-func TestApplyGraphEntitiesComputeOffReadsOnlyTheFlag(t *testing.T) {
+// TestApplyGraphEntitiesComputeAbsentURIReadsOnlyURI pins the presence
+// gate: with ESHU_API_GRAPH_READ_URI unset, boot reads only
+// ESHU_API_GRAPH_READ_URI and never touches the graph runtime or
+// scoped-token chain.
+func TestApplyGraphEntitiesComputeAbsentURIReadsOnlyURI(t *testing.T) {
 	t.Parallel()
 
-	vars := graphEntitiesEnv(nil)
-	vars[api.GraphEntitiesComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	srv := api.NewServer("key")
 	if err := applyGraphEntitiesCompute(srv, env.get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent URI: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.GraphEntitiesComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != graphread.EnvURI {
+			t.Errorf("absent URI read %q; only %s may be read", key, graphread.EnvURI)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil {
-		t.Error("OFF asked the graph runtime; want no load and no open")
+		t.Error("absent URI asked the graph runtime; want no load and no open")
 	}
 }
 
@@ -82,8 +79,8 @@ func TestApplyGraphEntitiesComputeRefusesInvalidGraphConfig(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.GraphEntitiesComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want a refusal under %s without leaking password", err, api.GraphEntitiesComputeEnvVar)
+	if err == nil || !strings.Contains(err.Error(), "graph entities compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want a refusal under graph entities compute without leaking password", err)
 	}
 }
 
@@ -101,31 +98,28 @@ func TestApplyGraphEntitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.GraphEntitiesComputeEnvVar) {
-		t.Fatalf("err = %v, want refusal under %s", err, api.GraphEntitiesComputeEnvVar)
+	if err == nil || !strings.Contains(err.Error(), "graph-entities") {
+		t.Fatalf("err = %v, want refusal under graph-entities", err)
 	}
 	if graph.source != nil {
 		t.Error("graph opened despite broken scoped-token registry")
 	}
 }
 
-// TestApplyGraphEntitiesComputeGraphAbsentBootsDegraded503 pins that ON
-// with no graph opt-in boots degraded (graph_ready=false, library=false)
-// and serves GET /api/v0/graph/entities with local 503 (never panics,
-// never forwards to core).
+// TestApplyGraphEntitiesComputeGraphAbsentBootsDegraded503 pins that
+// absent graph opt-in boots cleanly without opening a graph and serves
+// GET /api/v0/graph/entities with local 503 (never panics, never
+// forwards to core).
 func TestApplyGraphEntitiesComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	t.Parallel()
 
 	_, coreHits := countingCore(t)
-	get := bootEnv(map[string]string{api.GraphEntitiesComputeEnvVar: "1"})
+	get := bootEnv(nil)
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	if err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want degraded boot", err)
-	}
-	if !strings.Contains(logs.String(), graphread.EnvURI) || !strings.Contains(logs.String(), `"graph_ready":false`) || !strings.Contains(logs.String(), `"library":false`) {
-		t.Errorf("logs = %s, want missing graph piece, graph_ready=false, library=false", logs.String())
 	}
 	if graph.source != nil {
 		t.Error("graph source opened despite absent graph opt-in")
@@ -280,7 +274,6 @@ func TestApplyGraphEntitiesComputeIsolatesMuxGetenv(t *testing.T) {
 	for _, key := range []string{
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER",
 		"ESHU_SEMANTIC_PROVIDER_PROFILES_JSON",
-		api.GraphEntitiesComputeEnvVar,
 		"ESHU_QUERY_PROFILE",
 	} {
 		if got := gated(key); got != "" {

@@ -199,13 +199,19 @@ func TestG2SlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
+			wantStatus := http.StatusServiceUnavailable
+			wantOutcome := outcomeLocal503
+			if entry.Path == g2CollectorExtractionReadinessFamPath {
+				wantStatus = http.StatusNotFound
+				wantOutcome = outcomeLocalOK
+			}
+			if rec.Code != wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, wantStatus)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(concrete)
-			if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
-				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", family, got)
+			if got := snap.dispatches[family][viaNative][wantOutcome]; got != 1 {
+				t.Errorf("family %q native %s = %d, want 1 for the slash spelling", family, wantOutcome, got)
 			}
 		})
 	}

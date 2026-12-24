@@ -37,9 +37,9 @@ type replatformingReader struct {
 type replatformingReaderSource func() (*replatformingReader, []string, error)
 
 // replatformingReaderRuntime opens and probes the primary-pinned
-// replatforming reader pool at most once per boot when
-// ESHU_API_REPLATFORMING_COMPUTE is on. Function fields hold the
-// production seams so tests can replace them cleanly.
+// replatforming reader pool at most once per boot when its DSN is
+// configured. Function fields hold the production seams so tests can
+// replace them cleanly.
 type replatformingReaderRuntime struct {
 	b      *boot
 	srv    *api.Server

@@ -56,8 +56,8 @@ func (s *Server) routes() *http.ServeMux {
 	s.registerNativeSingles(mux)
 	// AdminRetireUnclaimed writer: explicit route + slash twin ahead of
 	// the /api/ fallback, AllScopes-gated (see api/retireunclaimed.go).
-	mux.Handle(retireUnclaimedRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retireUnclaimedRoute, s.retireUnclaimedWriteThrough))))
-	mux.Handle(retireUnclaimedRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retireUnclaimedRoute, s.retireUnclaimedWriteThrough))))
+	mux.Handle(retireUnclaimedRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retireUnclaimedRoute, nil))))
+	mux.Handle(retireUnclaimedRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retireUnclaimedRoute, nil))))
 	// Native dispatch, IaC reads (W3 IaC-6, see api/iac.go): the four
 	// POST legs cleared on IaCReadAdmission v0 plus the dead POST leg
 	// cleared on the supplemental IaCDeadContentAdmission v0 dual pin,
@@ -80,12 +80,12 @@ func (s *Server) routes() *http.ServeMux {
 	// lanes fail closed locally with 503 backend_unavailable (zero outbound
 	// core HTTP relay). See api/d7.go and contracts/d7-admin-four.md.
 	for _, route := range d7Routes {
-		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.d7WriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.d7WriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, nil))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, nil))))
 	}
 	for _, route := range recoveryRoutes {
-		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.recoveryWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.recoveryWriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, nil))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, nil))))
 	}
 	// D2 Leaf B Native-now termination (Refs eshu-hq/eshu#9669): the
 	// wave-gated reads register explicitly inside the wave gate, ahead of
@@ -262,76 +262,76 @@ func (s *Server) routes() *http.ServeMux {
 	// provider/module catalog). See api/coreserve_v0911_routes.go.
 	s.registerV0911ReadRoutes(mux)
 	// Wave 2B (#12306/#12396) graph-only read routes mirrored at
-	// go/coreserve v0.9.12 behind ESHU_API_IMPACT_COMPUTE (toxic
+	// go/coreserve v0.9.12 behind impact compute lane (toxic
 	// combinations and host blast radius). See
 	// api/coreserve_v0912_routes.go.
 	s.registerV0912ReadRoutes(mux)
 	// Wave 2B (#12405/#12406) graph-only read route mirrored at
-	// go/coreserve v0.9.13 behind ESHU_API_IMPACT_COMPUTE (cloud
+	// go/coreserve v0.9.13 behind impact compute lane (cloud
 	// security findings). See api/coreserve_v0913_routes.go.
 	s.registerV0913ReadRoutes(mux)
 	// Wave 2A (#12417/#12418, eshu-api#840) DevSecOps security read
 	// routes mirrored at go/coreserve v0.9.14: findings/summary behind
-	// ESHU_API_IMPACT_COMPUTE, and cve/{cve_id}/correlation, posture,
-	// and remediation/top-actions behind ESHU_API_SUPPLY_CHAIN_COMPUTE.
+	// impact compute lane, and cve/{cve_id}/correlation, posture,
+	// and remediation/top-actions behind supply-chain compute lane.
 	// See api/coreserve_v0914_routes.go.
 	s.registerV0914ReadRoutes(mux)
 	// go/coreserve v0.9.14 live Kubernetes read routes (#12232/#12426):
 	// resources, resources/summary, and topology/{object_id} behind
-	// ESHU_API_KUBERNETES_COMPUTE. See api/coreserve_v0914_k8s_routes.go.
+	// kubernetes compute lane. See api/coreserve_v0914_k8s_routes.go.
 	s.registerV0914KubernetesReadRoutes(mux)
 	// go/coreserve v0.9.18 fleet observability and PagerDuty read routes
 	// (#12237/#12238): dashboards, rules, and signals behind
-	// ESHU_API_OBSERVABILITY_COMPUTE, and incidents, services,
-	// escalation-policies, and oncall behind ESHU_API_INCIDENT_COMPUTE.
+	// observability compute lane, and incidents, services,
+	// escalation-policies, and oncall behind incident compute lane.
 	// See api/coreserve_v0918_routes.go.
 	s.registerV0918ReadRoutes(mux)
 	// go/coreserve v0.9.19 batch resource ownership resolution route
 	// (#12459/#12463): POST /api/v0/ownership/resolve behind
-	// ESHU_API_CODEOWNERS_COMPUTE. See api/coreserve_v0919_routes.go.
+	// codeowners compute lane. See api/coreserve_v0919_routes.go.
 	s.registerV0919ReadRoutes(mux)
 	// go/coreserve v0.9.20 Wave 3 (#12458/#12514) DevSecOps cloud posture,
 	// remediation progress, Trusted Advisor, and SSM host summary routes:
 	// GET /api/v0/cloud/ssm-host-inventory/summary behind
-	// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE, and six security routes
-	// behind ESHU_API_SUPPLY_CHAIN_COMPUTE. See
+	// cloud-ssm-host-inventory compute lane, and six security routes
+	// behind supply-chain compute lane. See
 	// api/coreserve_v0920_wave3_routes.go.
 	s.registerV0920Wave3Routes(mux)
 	// go/coreserve v0.9.20 Wave 2-B (#12645/#12672) graph-only repository
-	// working-context route behind ESHU_API_REPOSITORIES_COMPUTE. See
+	// working-context route behind repositories compute lane. See
 	// api/coreserve_v0920_working_context_routes.go.
 	s.registerV0920WorkingContextRoutes(mux)
 	// go/coreserve v0.9.20 Wave 2-D (#12675/#12685) bounded ecosystem
-	// dependency-graph route behind ESHU_API_ECOSYSTEM_COMPUTE. See
+	// dependency-graph route behind ecosystem compute lane. See
 	// api/coreserve_v0920_ecosystem_dependency_graph_routes.go.
 	s.registerV0920EcosystemDependencyGraphRoutes(mux)
 	// go/coreserve v0.9.20 migration 497 (#12257/#12258/#12259) read-model
 	// routes: SBOM components and code/secret scanning alerts behind
-	// ESHU_API_SUPPLY_CHAIN_COMPUTE, and CI/CD runs and deployments behind
-	// ESHU_API_CICD_COMPUTE. See api/coreserve_v0920_readmodel_routes.go.
+	// supply-chain compute lane, and CI/CD runs and deployments behind
+	// cicd compute lane. See api/coreserve_v0920_readmodel_routes.go.
 	s.registerV0920ReadModelRoutes(mux)
 	// go/coreserve v0.9.22 Goal 5 (#12262/#12263/#12264) search and
 	// read-model routes: Vault structural inventory behind
-	// ESHU_API_SECRETS_IAM_COMPUTE, documentation search behind
-	// ESHU_API_DOCUMENTATION_COMPUTE, and Jira work-items list and detail
-	// behind ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE. See
+	// secrets-iam compute lane, documentation search behind
+	// documentation compute lane, and Jira work-items list and detail
+	// behind work-items-evidence compute lane. See
 	// api/coreserve_v0922_goal5_routes.go.
 	s.registerV0922Goal5Routes(mux)
 	// go/coreserve v0.9.22 at eshu/go 527a1f832f68 graph-only posture
 	// routes: replatforming posture and rogue resources behind
-	// ESHU_API_IAC_COMPUTE (findings lane, graph leg), and security-group
-	// posture and per-resource remediation behind ESHU_API_IMPACT_COMPUTE.
+	// iac compute lane (findings lane, graph leg), and security-group
+	// posture and per-resource remediation behind impact compute lane.
 	// See api/coreserve_v0922_posture_routes.go.
 	s.registerV0922PostureRoutes(mux)
 	// go/coreserve v0.9.22 at eshu/go 41a6b4128aeb Wave 2 security triage
 	// routes: findings coverage matrix and bounded CloudTrail activity
-	// summaries behind ESHU_API_IMPACT_COMPUTE (impact lane, DB + graph).
+	// summaries behind impact compute lane (impact lane, DB + graph).
 	// See api/coreserve_v0922_security_triage_routes.go.
 	s.registerV0922SecurityTriageRoutes(mux)
 	// go/coreserve v0.9.24 cloud read routes (eshu#13059/#13061/#13062):
 	// resource-types and per-resource relationships behind
-	// ESHU_API_CLOUD_RESOURCES_COMPUTE (dual-store cloud lane), and
-	// security-group rules behind ESHU_API_IMPACT_COMPUTE (graph-only,
+	// cloud-resources compute lane (dual-store cloud lane), and
+	// security-group rules behind impact compute lane (graph-only,
 	// telemetry family "security"). See api/coreserve_v0924_routes.go.
 	s.registerV0924ReadRoutes(mux)
 	// D2 wave-public carve-out (core-public parity, Refs

@@ -20,7 +20,7 @@ import (
 // floor is 2 so a single replica never serializes concurrent requests.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
-	// read only when ESHU_API_CODEOWNERS_COMPUTE is on.
+	// read only when codeowners compute lane is on.
 	DSNEnv = "ESHU_API_CODEOWNERS_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. It is refused without DSNEnv.
 	MaxConnsEnv = "ESHU_API_CODEOWNERS_READ_MAX_CONNS"

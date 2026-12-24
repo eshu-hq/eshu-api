@@ -75,7 +75,6 @@ func TestBootFailureClosesOpenedPool(t *testing.T) {
 	for name, setup := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-			t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 			setup(t)
 			pool := &closeCountPool{}
 			srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -98,7 +97,6 @@ func TestBootFailureClosesOpenedPool(t *testing.T) {
 func TestBootNoPoolsMountedHandsBackServer(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want a boot", err)

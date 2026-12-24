@@ -29,7 +29,7 @@ import (
 // TestServicesCombinedLive is the dual-store live proof for the four
 // Wave 1 services routes (#277 api-surface/endpoints, #278 context,
 // #279 downstream-consumers, #281 story): the real binary boot
-// (srv.build) with ESHU_API_SERVICES_COMPUTE=true serves from a
+// (srv.build) with services compute lane serves from a
 // disposable PostgreSQL 18 database (a least-privilege role holding
 // ONLY servicesread.Grants())
 // and a disposable Community Neo4j, proves differential parity against
@@ -77,28 +77,29 @@ func TestServicesCombinedLive(t *testing.T) {
 	seedServicesLiveGraph(ctx, t, raw, seed)
 
 	makeEnv := func(on bool) map[string]string {
-		flagVal := ""
+		dsn := ""
 		if on {
-			flagVal = "true"
+			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			api.ServicesComputeEnvVar:   flagVal,
-			servicesread.DSNEnv:         db.roleDSN(role, "auto"),
-			servicesread.MaxConnsEnv:    "",
-			api.CompareComputeEnvVar:    "",
-			compareread.DSNEnv:          "",
-			api.CodeownersComputeEnvVar: "",
-			codeownersread.DSNEnv:       "",
-			findingsread.DSNEnv:         "",
-			impactread.DSNEnv:           "",
-			statusread.DSNEnv:           "",
-			supplyread.DSNEnv:           "",
-			"ESHU_API_ADMIN_READ_DSN":   "",
-			"ESHU_API_AUTH_READ_DSN":    "",
-			scopedTokensFileEnv:         "",
+			servicesread.DSNEnv:       dsn,
+			servicesread.MaxConnsEnv:  "",
+			compareread.DSNEnv:        "",
+			codeownersread.DSNEnv:     "",
+			findingsread.DSNEnv:       "",
+			impactread.DSNEnv:         "",
+			statusread.DSNEnv:         "",
+			supplyread.DSNEnv:         "",
+			"ESHU_API_ADMIN_READ_DSN": "",
+			"ESHU_API_AUTH_READ_DSN":  "",
+			scopedTokensFileEnv:       "",
 		}
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			env[k] = v
+		if on {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				env[k] = v
+			}
+		} else {
+			env[graphread.EnvURI] = ""
 		}
 		return env
 	}

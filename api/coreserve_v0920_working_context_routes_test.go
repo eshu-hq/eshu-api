@@ -157,7 +157,7 @@ func workingContextDoGET(h http.Handler, target, token, accept string) *httptest
 
 // TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly proves:
 //   - unauthenticated requests fail closed 401
-//   - ESHU_API_REPOSITORIES_COMPUTE=0 fails closed 503 (reason=unconfigured)
+//   - repositories compute lane fails closed 503 (reason=unconfigured)
 //     on exact, trailing-slash twin, and /api/v1 alias without touching library
 //   - flag ON without library or with repositoriesGraphReady=false fails 503
 //   - flag ON with repositoriesGraphReady=true and repositoriesDBReady=false

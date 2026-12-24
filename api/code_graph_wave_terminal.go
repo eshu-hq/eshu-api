@@ -21,6 +21,6 @@ func (s *Server) codeGraphWaveTerminal(entry codeGraphRoute) http.HandlerFunc {
 	case codeRouteCallersPath:
 		return s.serveCodeRouteCallersLocal
 	default:
-		return s.serveCodeGraphTerminated
+		return http.NotFound
 	}
 }

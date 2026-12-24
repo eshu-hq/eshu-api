@@ -45,10 +45,6 @@ const terminalFailureRoute = "POST /api/v0/admin/collector-failures/acknowledge"
 // family whose handler emits audit must never be re-implemented
 // dest-side without a versioned audit-append contract; this lane
 // re-implements nothing.
-func (s *Server) terminalFailureWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.terminalFailureWriteThroughAs(w, r, true)
-}
-
 // terminalFailureWriteThroughAs is the testable core of the tier C-a
 // handler: allScopes is the resolved caller scope. The route always
 // passes true today (the shared key maps to AllScopes in core); the

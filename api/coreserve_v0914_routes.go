@@ -13,21 +13,21 @@ import "net/http"
 //
 //   - GET /api/v0/security/findings/summary (family "security"):
 //     aggregates materialized CloudSecurityFinding nodes in Neo4j via
-//     s.impactLibrary behind ESHU_API_IMPACT_COMPUTE with needsDB=false
+//     s.impactLibrary behind impact compute lane with needsDB=false
 //     (graph-only), matching GET /api/v0/security/findings.
 //   - GET /api/v0/security/cve/{cve_id}/correlation (family "security"):
 //     correlates one CVE across Postgres supply-chain stores and Neo4j
 //     CloudSecurityFinding/ToxicCombinationFinding nodes via
-//     s.supplyChainLibrary behind ESHU_API_SUPPLY_CHAIN_COMPUTE.
+//     s.supplyChainLibrary behind supply-chain compute lane.
 //   - GET /api/v0/security/posture (family "security"):
 //     summarizes composite DevSecOps security posture across Postgres
 //     supply-chain, hardcoded-secrets, and collector-readiness stores
 //     plus Neo4j cloud findings/toxic hosts via s.supplyChainLibrary
-//     behind ESHU_API_SUPPLY_CHAIN_COMPUTE.
+//     behind supply-chain compute lane.
 //   - GET /api/v0/security/remediation/top-actions (family "security"):
 //     ranks cross-domain remediation actions across Postgres impact
 //     findings and hardcoded secrets plus Neo4j cloud findings/toxic
-//     hosts via s.supplyChainLibrary behind ESHU_API_SUPPLY_CHAIN_COMPUTE.
+//     hosts via s.supplyChainLibrary behind supply-chain compute lane.
 //
 // Keeping these entries in their own table preserves the frozen W5
 // impactWave, D6 d6Wave, v0911ReadRoutes, v0912ReadRoutes, and

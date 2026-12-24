@@ -114,8 +114,12 @@ func TestServiceIntelligenceReportDifferentialParity(t *testing.T) {
 			if gotOn.Code != tc.wantStatus {
 				t.Fatalf("ON status = %d, want %d; body=%s", gotOn.Code, tc.wantStatus, gotOn.Body.String())
 			}
-			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
-				t.Fatalf("OFF status = %d %s, want local 503 unconfigured", gotOff.Code, gotOff.Body.String())
+			wantOff := http.StatusServiceUnavailable
+			if strings.HasSuffix(tc.target, "/") {
+				wantOff = http.StatusNotFound
+			}
+			if gotOff.Code != wantOff {
+				t.Fatalf("unconfigured status = %d %s, want %d", gotOff.Code, gotOff.Body.String(), wantOff)
 			}
 			directTarget := strings.Replace(tc.target, "/api/v1/", "/api/v0/", 1)
 			gotDirect := serve(library, directTarget, tc.accept, true)

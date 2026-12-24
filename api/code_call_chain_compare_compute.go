@@ -53,7 +53,7 @@ import (
 // the 30 s budget answers the retryable 503 when the library
 // returns without writing after expiry.
 
-// CodeCallChainCompareComputeEnvVar is the canonical compare flag
+// code-call-chain-compare compute is the canonical compare flag
 // (api/code_stores_compute.go); the boot reads it once and the
 // shared stores runtime opens when any lane flag is on.
 

@@ -16,12 +16,11 @@ import (
 
 var collectorExtractionReadinessMuxBuilder = buildG2PureMuxWithInstruments
 
-// applyCollectorExtractionReadinessCompute reads
-// ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE once at boot and wires the
-// storeless collector-extraction-readiness local compute lane (#206, #207)
+// applyCollectorExtractionReadinessCompute wires the storeless
+// collector-extraction-readiness local compute lane (#206, #207)
 // without boot-level OTEL providers. Production boot calls
-// applyCollectorExtractionReadinessComputeWith to reuse or initialize otelsdk
-// telemetry.
+// applyCollectorExtractionReadinessComputeWith to reuse or initialize
+// otelsdk telemetry.
 func applyCollectorExtractionReadinessCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
 	return applyCollectorExtractionReadinessComputeWith(nil, srv, getenv, apiKey, log)
 }
@@ -29,32 +28,24 @@ func applyCollectorExtractionReadinessCompute(srv *api.Server, getenv func(strin
 // applyCollectorExtractionReadinessComputeWith wires the storeless
 // GET /api/v0/collector-extraction-readiness (#206) and
 // GET /api/v0/collector-extraction-readiness/{family} (#207) local compute
-// lane with zero poolbudget entry and, when b is non-nil and the lane is
-// enabled with a non-empty shared key, reuses or builds the boot's otelsdk
-// telemetry:
+// lane with zero poolbudget entry and, when b is non-nil with configured
+// enforcement, reuses or builds the boot's otelsdk telemetry:
 //
-//   - Flag OFF (default): reads only
-//     ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE and builds nothing.
-//   - Flag ON with trimmed ESHU_QUERY_PROFILE neither "" nor "production":
+//   - Trimmed ESHU_QUERY_PROFILE neither "" nor "production":
 //     refuses boot before touching OTEL or building the mux.
-//   - Flag ON with empty apiKey: logs one ERROR naming missing
+//   - Empty apiKey (without unified auth): logs one ERROR naming missing
 //     "enforcement source (shared key)" and leaves the library slot nil
 //     without building OTEL providers (g2ReadGate answers 401 externally).
-//   - Flag ON with apiKey: acquires telemetry (reusing an earlier active lane
-//     via existingPostServicesTelemetry or building owned otelsdk providers via
-//     g2PureLaneTelemetry), builds coreserve.NewCoreServeMux via
-//     buildG2PureMuxWithInstruments (DB: nil, Graph: nil, empty Getenv,
+//   - Configured enforcement: acquires telemetry (reusing an earlier active
+//     lane via existingPostServicesTelemetry or building owned otelsdk
+//     providers via g2PureLaneTelemetry), builds coreserve.NewCoreServeMux
+//     via buildG2PureMuxWithInstruments (DB: nil, Graph: nil, empty Getenv,
 //     ScopedTokenResolver: nil, GovernanceAudit: nil, Profile: "production"),
 //     attaches it via WithCollectorExtractionReadinessLibrary, and wires
 //     WithLibraryTracerProvider when a TracerProvider is active.
 func applyCollectorExtractionReadinessComputeWith(b *boot, srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
-	}
-	on := api.CollectorExtractionReadinessComputeEnabled(getenv)
-	srv.WithCollectorExtractionReadinessCompute(on)
-	if !on {
-		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -63,7 +54,7 @@ func applyCollectorExtractionReadinessComputeWith(b *boot, srv *api.Server, gete
 		return fmt.Errorf("eshu-api: collector extraction readiness compute: %s=%q in eshu-api's environment; the local lane answers as the production profile only (unset it or set production)", g2PureQueryProfileEnv, profile)
 	}
 	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
-		log.Error("collector extraction readiness compute is on but there is no shared key; library slot remains nil",
+		log.Error("collector extraction readiness compute has no shared key; library slot remains nil",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}

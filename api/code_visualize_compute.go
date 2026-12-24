@@ -42,9 +42,9 @@ import (
 // it; the 30 s budget answers the retryable 503 when the library
 // returns without writing after expiry.
 
-// CodeVisualizeComputeEnvVar is the visualize compute flag,
+// code-visualize compute is the visualize compute flag,
 // canonically declared with the other 23 code dark-lane flags in
-// api/code_stores_compute.go: "ESHU_API_CODE_VISUALIZE_COMPUTE".
+// api/code_stores_compute.go: "code-visualize compute lane".
 // Read once at boot by cmd/eshu-api; unset or any other value keeps
 // the route on its core forward. "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local

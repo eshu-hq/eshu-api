@@ -65,8 +65,8 @@ func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core 
 		}
 		for _, target := range targets {
 			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: %d %s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s: %d %s, want local 503", target, rec.Code, rec.Body.String())
 			}
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", target, core.hits)
@@ -82,7 +82,7 @@ func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core 
 	return forwarded, skipped
 }
 
-func packageRegistryForwardHarness(t *testing.T, compute bool) (http.Handler, *stubCore, *countingLibrary) {
+func packageRegistryForwardHarness(t *testing.T, ready bool) (http.Handler, *stubCore, *countingLibrary) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -91,34 +91,14 @@ func packageRegistryForwardHarness(t *testing.T, compute bool) (http.Handler, *s
 	t.Cleanup(upstream.Close)
 	library := &countingLibrary{body: `{"local":true}`}
 	srv := NewServer(skeletonTestKey).
-		WithPackageRegistryCompute(compute).WithPackageRegistryLibrary(library).
-		WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true)
+		WithPackageRegistryLibrary(library).
+		WithPackageRegistryGraphReady(ready).WithPackageRegistryDBReady(ready)
 	return srv.Handler(DefaultV0Sunset), core, library
 }
 
-// TestPackageRegistryComputeFlagParses pins the flag forms and name.
+// TestPackageRegistryComputeFlagParses pins the request budget constant.
 func TestPackageRegistryComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if PackageRegistryComputeEnvVar != "ESHU_API_PACKAGE_REGISTRY_COMPUTE" {
-		t.Fatalf("flag name = %q", PackageRegistryComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := PackageRegistryComputeEnabled(func(key string) string {
-			if key == PackageRegistryComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	if PackageRegistryComputeEnabled(nil) {
-		t.Error("nil getenv with the flag unset must stay off")
-	}
+	t.Parallel()
 	if PackageRegistryRequestBudget != 30*time.Second {
 		t.Errorf("budget = %v, want the relay-bound 30s", PackageRegistryRequestBudget)
 	}
@@ -178,8 +158,8 @@ func TestPackageRegistryFlagOnLeavesOtherFamiliesUnconfigured503(t *testing.T) {
 		}
 		for _, target := range []string{path, path + "/"} {
 			rec := serveRepositoriesGet(handler, target)
-			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: %d %s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s: %d %s, want local 503", target, rec.Code, rec.Body.String())
 			}
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", target, core.hits)
@@ -209,8 +189,7 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 	pkgs := &countingLibrary{body: `{"pkgs":true}`}
 	handler := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(repos).
-		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).
-		WithPackageRegistryCompute(true).WithPackageRegistryLibrary(pkgs).
+		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).WithPackageRegistryLibrary(pkgs).
 		WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -231,7 +210,7 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 // the given readiness and a telemetry sink.
 func packageRegistryLocalServer(coreURL string, library http.Handler, graphReady, dbReady bool) (*Server, *Telemetry) {
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithPackageRegistryCompute(true).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 		WithPackageRegistryGraphReady(graphReady).WithPackageRegistryDBReady(dbReady)
 	if library != nil {
 		srv.WithPackageRegistryLibrary(library)

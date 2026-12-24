@@ -37,7 +37,6 @@ func freshnessLocalServer(t *testing.T, library http.Handler, dbReady bool) (*Se
 	t.Cleanup(upstream.Close)
 
 	srv := NewServer(skeletonTestKey).
-		WithFreshnessCompute(true).
 		WithFreshnessComputeLibrary(library).
 		WithFreshnessDBReady(dbReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
@@ -81,36 +80,8 @@ func TestZeroCore_FreshnessClaim(t *testing.T) {
 }
 
 func TestFreshnessComputeFlagAndBudget(t *testing.T) {
-	if FreshnessComputeEnvVar != "ESHU_API_FRESHNESS_COMPUTE" {
-		t.Fatalf("FreshnessComputeEnvVar = %q, want ESHU_API_FRESHNESS_COMPUTE", FreshnessComputeEnvVar)
-	}
 	if FreshnessRequestBudget != dispatchTimeout {
 		t.Fatalf("FreshnessRequestBudget = %v, want dispatchTimeout %v", FreshnessRequestBudget, dispatchTimeout)
-	}
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"no":     false,
-		"off":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		"\t1\n":  true,
-	} {
-		got := FreshnessComputeEnabled(func(k string) string {
-			if k == FreshnessComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("FreshnessComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	t.Setenv(FreshnessComputeEnvVar, "true")
-	if !FreshnessComputeEnabled(nil) {
-		t.Fatal("FreshnessComputeEnabled(nil) did not read process environment")
 	}
 }
 
@@ -123,7 +94,6 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 		tel := NewTelemetry(nil)
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithFreshnessCompute(true).
 			WithFreshnessComputeLibrary(lib).
 			WithFreshnessDBReady(true)
 		rec := freshnessServe(srv.Handler(DefaultV0Sunset), http.MethodGet, freshnessGenerationsPath, nil)
@@ -253,7 +223,6 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 		db, _ := openFreshnessScriptedDB(t, freshnessScriptedConfig{})
 		lib := buildFreshnessTestMux(t, db, "")
 		srv := NewServer(skeletonTestKey).
-			WithFreshnessCompute(true).
 			WithFreshnessComputeLibrary(lib).
 			WithFreshnessDBReady(true)
 		rec := &RecordingStoreSpans{}
@@ -299,12 +268,11 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 		}
 		RunProof(t, handler, rec, cases)
 
-		// Positive control: flag OFF fails closed locally 503.
-		srvOff, handlerOff, _ := freshnessLocalServer(t, lib, true)
-		srvOff.WithFreshnessCompute(false)
+		// Positive control: unready lane fails closed locally 503.
+		_, handlerOff, _ := freshnessLocalServer(t, lib, false)
 		recOff := freshnessServe(handlerOff, http.MethodGet, freshnessChangedSincePath, nil)
-		if recOff.Code != http.StatusServiceUnavailable || !strings.Contains(recOff.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("flag OFF status = %d %q, want 503 unconfigured", recOff.Code, recOff.Body.String())
+		if recOff.Code != http.StatusServiceUnavailable {
+			t.Fatalf("unready status = %d %q, want 503", recOff.Code, recOff.Body.String())
 		}
 	})
 
@@ -351,7 +319,6 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 		}
 
 		emptySrv := NewServer("").
-			WithFreshnessCompute(true).
 			WithFreshnessComputeLibrary(lib).
 			WithFreshnessDBReady(true)
 		rec := freshnessServe(emptySrv.Handler(DefaultV0Sunset), http.MethodGet, freshnessServiceChangedSincePath, nil)
@@ -379,7 +346,6 @@ func TestFreshnessDefaultTransportTripwire(t *testing.T) {
 	db, _ := openFreshnessScriptedDB(t, freshnessScriptedConfig{})
 	lib := buildFreshnessTestMux(t, db, "")
 	srv := NewServer(skeletonTestKey).
-		WithFreshnessCompute(true).
 		WithFreshnessComputeLibrary(lib).
 		WithFreshnessDBReady(true)
 	h := srv.Handler(DefaultV0Sunset)

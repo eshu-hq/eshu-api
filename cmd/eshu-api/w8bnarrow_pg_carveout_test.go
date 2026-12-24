@@ -28,6 +28,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
+	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
 
 func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
@@ -37,7 +39,7 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 	getenv := func(string) string { return "" }
 	log := slog.New(slog.DiscardHandler)
 
-	local, err := supplyChainChain(&supplyChainChainSource{}, getenv, key, log, api.WorkItemEvidenceComputeEnvVar)
+	local, err := supplyChainChain(&supplyChainChainSource{}, getenv, key, log, "work-items-evidence")
 	if err != nil || local == nil || !local.EnforcementConfigured {
 		t.Fatalf("supplyChainChain = (%+v, %v), want enforced chain", local, err)
 	}
@@ -57,14 +59,14 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 			name:   "#313 work-items/evidence",
 			target: "/api/v0/work-items/evidence?scope_id=s1&limit=10",
 			build: func(chain *coreserve.ScopedTokenAuth) (http.Handler, error) {
-				return buildWorkItemMuxForFlag(chain, getenv, key, data, nil, log, api.WorkItemEvidenceComputeEnvVar)
+				return buildWorkItemMuxForFlag(chain, getenv, key, data, nil, log, "work-items-evidence")
 			},
 		},
 		{
 			name:   "#276 service-catalog/correlations",
 			target: "/api/v0/service-catalog/correlations?repository_id=repo-1&limit=10",
 			build: func(chain *coreserve.ScopedTokenAuth) (http.Handler, error) {
-				return buildServiceCatalogMuxForFlag(chain, getenv, key, data, nil, log, api.ServiceCatalogComputeEnvVar)
+				return buildServiceCatalogMuxForFlag(chain, getenv, key, data, nil, log, "service-catalog")
 			},
 		},
 	}
@@ -174,8 +176,8 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 		srv := api.NewServer(key)
 		chains := &supplyChainChainSource{}
 		bootEnv := envMap(map[string]string{
-			api.WorkItemEvidenceComputeEnvVar: "1",
-			api.ServiceCatalogComputeEnvVar:   "1",
+			workitemread.DSNEnv:       "postgres://work_items_read:pw@127.0.0.1:1/eshu?sslmode=disable",
+			servicecatalogread.DSNEnv: "postgres://service_catalog_read:pw@127.0.0.1:1/eshu?sslmode=disable",
 		})
 		if err := applyWorkItemEvidenceCompute(
 			srv,

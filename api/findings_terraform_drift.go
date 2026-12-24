@@ -8,7 +8,7 @@ import "net/http"
 // Terraform config-vs-state drift read on the findings lane
 // (eshu-hq/eshu-api#444; census docs/decisions/terraform-drift-census.md).
 // POST /api/v0/terraform/config-state-drift/findings flips behind
-// ESHU_API_TERRAFORM_DRIFT_COMPUTE; it keeps its W8a wave entry
+// terraform-drift compute lane; it keeps its W8a wave entry
 // (api/w8a_wave.go) and the untouched w8aReadGate, and w8aWaveTerminal
 // hands it here through findingsTerminal.
 //
@@ -25,7 +25,7 @@ const terraformDriftFindingsPath = "/api/v0/terraform/config-state-drift/finding
 // terraformDriftTerminal is the Terraform drift selector: one case per
 // flipped route, nil for every other path. The slash twin rides the
 // same terminal (registerW8aWave mounts both on the same handler), and
-// when ESHU_API_TERRAFORM_DRIFT_COMPUTE is enabled the library 404s the
+// when terraform-drift compute lane is enabled the library 404s the
 // trailing slash identically to core forward.
 func (s *Server) terraformDriftTerminal(path string) http.HandlerFunc {
 	switch path {

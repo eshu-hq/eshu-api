@@ -15,7 +15,7 @@ import (
 
 // TestSecretsIAMSummaryCombinedLive is the posture-summary leaf's
 // dual-store live proof (eshu-hq/eshu-api#271): the real boot with
-// ESHU_API_SECRETS_IAM_COMPUTE on serves GET
+// secrets-iam compute lane on serves GET
 // /api/v0/secrets-iam/posture-summary from a disposable PostgreSQL (a
 // role holding only findingsread.Grants, seeded facts) and a disposable
 // Neo4j (seeded GRANTS_ACCESS_TO edges), with zero core-origin calls.

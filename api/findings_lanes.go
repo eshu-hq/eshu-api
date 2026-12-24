@@ -18,8 +18,8 @@ import (
 // documentation, secrets/IAM, IaC, Terraform config-vs-state drift,
 // and AWS runtime-drift findings (#369). Six flags, default OFF and
 // read once at boot, switch them: one per family (including
-// ESHU_API_TERRAFORM_DRIFT_COMPUTE for #444 and
-// ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE for #369), plus a separate flag
+// terraform-drift compute lane for #444 and
+// aws-runtime-drift compute lane for #369), plus a separate flag
 // for POST /api/v0/iac/dead.
 //
 // Each family owns its routes through its own selector in its own file
@@ -35,8 +35,8 @@ import (
 // asks the documentation selector for the six documentation GETs
 // through documentationWaveTerminal; and iacWriteThrough (api/iac.go),
 // inside RequireAuth, asks the IaC selector by r.Pattern for all six IaC
-// routes (five behind ESHU_API_IAC_COMPUTE plus POST /api/v0/iac/dead
-// behind ESHU_API_IAC_DEAD_COMPUTE). The wave gates and RequireAuth stay untouched: on the wave
+// routes (five behind iac compute lane plus POST /api/v0/iac/dead
+// behind iac-dead compute lane). The wave gates and RequireAuth stay untouched: on the wave
 // routes foreign credential classes still relay and credential-less
 // calls keep the standing 401 with zero core contact; on the IaC
 // routes every credential but the shared key keeps RequireAuth's 401.

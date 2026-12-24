@@ -9,9 +9,6 @@ import (
 )
 
 const (
-	// WorkItemEvidenceComputeEnvVar gates local compute on
-	// GET /api/v0/work-items/evidence (#313). Default OFF.
-	WorkItemEvidenceComputeEnvVar = "ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE"
 	// WorkItemEvidenceRequestBudget bounds local compute execution on
 	// GET /api/v0/work-items/evidence before answering a retryable 503.
 	WorkItemEvidenceRequestBudget = 30 * time.Second
@@ -19,30 +16,16 @@ const (
 	workItemEvidenceRoute         = http.MethodGet + " " + workItemEvidencePath
 )
 
-// WorkItemEvidenceComputeEnabled reports whether
-// ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE requests local compute ("1" or
-// "true", trimmed, case-insensitive). Default OFF.
-func WorkItemEvidenceComputeEnabled(getenv func(string) string) bool {
-	return parseW8bComputeFlag(getenv, WorkItemEvidenceComputeEnvVar)
-}
-
-// WithWorkItemEvidenceCompute sets whether GET /api/v0/work-items/evidence
-// routes to the local library instead of core.
-func (s *Server) WithWorkItemEvidenceCompute(enabled bool) *Server {
-	s.workItemEvidenceCompute = enabled
-	return s
-}
-
 // WithWorkItemEvidenceHandler sets the coreserve library handler for
-// GET /api/v0/work-items/evidence when the compute flag is on.
+// GET /api/v0/work-items/evidence.
 func (s *Server) WithWorkItemEvidenceHandler(h http.Handler) *Server {
 	s.workItemEvidenceHandler = h
 	return s
 }
 
 // WithWorkItemEvidenceDBReady sets whether the least-privilege work-item
-// evidence pool is ready. When false, flag-ON calls answer a permanent
-// local 503 before touching the library handler.
+// evidence pool is ready. When false, calls answer a permanent local
+// 503 before touching the library handler.
 func (s *Server) WithWorkItemEvidenceDBReady(ready bool) *Server {
 	s.workItemEvidenceDBReady = ready
 	return s
@@ -55,13 +38,10 @@ func (s *Server) WithWorkItemEvidenceBudget(budget time.Duration) *Server {
 	return s
 }
 
-// serveWorkItemEvidenceRouted returns two textually separate closures for
-// OFF and ON so static zero-core analysis sees no core sink behind ON.
+// serveWorkItemEvidenceRouted returns the local compute handler for
+// GET /api/v0/work-items/evidence.
 func (s *Server) serveWorkItemEvidenceRouted() http.HandlerFunc {
-	if s.workItemEvidenceCompute {
-		return s.serveWorkItemEvidenceLocal
-	}
-	return s.serveW8bNarrowTerminated
+	return s.serveWorkItemEvidenceLocal
 }
 
 func (s *Server) serveWorkItemEvidenceLocal(w http.ResponseWriter, r *http.Request) {

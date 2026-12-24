@@ -17,7 +17,7 @@ import (
 // and never enters the D4 picker: the flag switch below hangs
 // off the story gate exactly like the L1–L5 routed switches
 // hang off the D4 read gate, behind the same
-// ESHU_API_REPOSITORIES_COMPUTE flag and over the same
+// repositories compute lane flag and over the same
 // repositories mux (cmd/eshu-api/repositories_boot.go).
 //
 // Pinned handler source (internal/query/repository at the
@@ -95,7 +95,7 @@ import (
 // relay. No boot change: the L0 graph wiring and the reader
 // pool already feed buildRepositoriesMuxForFlag
 // (cmd/eshu-api/repositories_boot.go). The catalog row flips
-// independently behind ESHU_API_CATALOG_COMPUTE. Telemetry rides
+// independently behind catalog compute lane. Telemetry rides
 // serveRepositoriesStoryLocalAs as on every sibling lane; the
 // local graph and store spans come from the library's own
 // QueryRunner and instrumented stores.

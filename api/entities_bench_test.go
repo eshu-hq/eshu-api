@@ -113,7 +113,6 @@ func newEntitiesBenchPair(tb testing.TB) (offHandler, onHandler http.Handler, co
 
 	offHandler = NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	onHandler = NewServer(skeletonTestKey).
-		WithEntitiesCompute(true).
 		WithEntitiesLibrary(libMux).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).

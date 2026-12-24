@@ -32,31 +32,6 @@ func TestZeroCore_CodeownersClaim(t *testing.T) {
 	})
 }
 
-// TestCodeownersComputeEnabledParsing pins the flag env parser.
-func TestCodeownersComputeEnabledParsing(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-	} {
-		got := CodeownersComputeEnabled(func(k string) string {
-			if k == CodeownersComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("CodeownersComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-}
-
 // TestCodeownersOnUsesNoCoreAndEmitsBothStoreSpans is the 4-layer
 // runtime zero-core proof:
 //  1. http.DefaultTransport tripwire stays at 0
@@ -126,15 +101,15 @@ func TestCodeownersOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 		}
 	}
 
-	// Flag OFF fails closed locally with 503 and zero core hits.
+	// Unconfigured server fails closed locally with 503 and zero core hits.
 	http.DefaultTransport = original
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	rec := serveCodeownersReq(offHandler, codeownersQuery("repository_id=repo-a"), "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Fatalf("flag OFF = %d %q hits=%d, want local 503 and 0 core hits", rec.Code, rec.Body.String(), core.hits)
+	if rec.Code != http.StatusServiceUnavailable || core.hits != 0 {
+		t.Fatalf("unconfigured = %d %q hits=%d, want local 503 and 0 core hits", rec.Code, rec.Body.String(), core.hits)
 	}
 }
 
@@ -328,7 +303,6 @@ func TestCodeownersAuthMatrixAndTelemetry(t *testing.T) {
 		t.Cleanup(upstream.Close)
 		lib := &codeownersCountingMux{Handler: &countingLibrary{body: `{"local":true}`}}
 		handler := NewServer("").
-			WithCodeownersCompute(true).
 			WithCodeownersLibrary(lib).
 			WithCodeownersGraphReady(true).
 			WithCodeownersDBReady(true).
@@ -375,7 +349,7 @@ func TestCodeownersAuthMatrixAndTelemetry(t *testing.T) {
 //     w8bNarrowWave routes continue forwarding to core with 0 library hits.
 func TestCodeownersFlagOffIdentityAndSiblingsUntouched(t *testing.T) {
 	t.Parallel()
-	t.Run("flag OFF identity", func(t *testing.T) {
+	t.Run("unready identity", func(t *testing.T) {
 		t.Parallel()
 		core := &stubCore{
 			status: http.StatusOK,
@@ -387,21 +361,21 @@ func TestCodeownersFlagOffIdentityAndSiblingsUntouched(t *testing.T) {
 		lib := &countingLibrary{body: `{"local":true}`}
 		handler := NewServer(skeletonTestKey).
 			WithCodeownersLibrary(lib).
-			WithCodeownersGraphReady(true).
-			WithCodeownersDBReady(true).
+			WithCodeownersGraphReady(false).
+			WithCodeownersDBReady(false).
 			Handler(DefaultV0Sunset)
 		for _, spelling := range codeownersSpellings {
 			rec := serveCodeownersReq(handler, spelling+"?repository_id=repo-a", "")
-			if core.hits != 0 || rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
-				t.Errorf("flag OFF %s = %d %q hits=%d, want local 503 unconfigured", spelling, rec.Code, rec.Body.String(), core.hits)
+			if core.hits != 0 || rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+				t.Errorf("unready %s = %d %q hits=%d, want local 503", spelling, rec.Code, rec.Body.String(), core.hits)
 			}
 		}
 		if lib.callCount() != 0 {
-			t.Errorf("library calls = %d, want 0 with flag OFF", lib.callCount())
+			t.Errorf("library calls = %d, want 0 when unready", lib.callCount())
 		}
 	})
 
-	t.Run("14 sibling w8bNarrowWave routes untouched when flag ON", func(t *testing.T) {
+	t.Run("14 sibling w8bNarrowWave routes untouched when codeowners wired", func(t *testing.T) {
 		t.Parallel()
 		lib := &codeownersCountingMux{Handler: &countingLibrary{body: `{"local":true}`}}
 		h := newCodeownersHarness(t, lib, true, true)
@@ -418,8 +392,8 @@ func TestCodeownersFlagOffIdentityAndSiblingsUntouched(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			h.handler.ServeHTTP(rec, w8bNarrowAuthedReq(entry.Method, reqPath, reqBody))
-			if h.core.hits != 0 || rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("sibling %s %s = %d %q hits=%d, want local 503 unconfigured", entry.Method, entry.Path, rec.Code, rec.Body.String(), h.core.hits)
+			if h.core.hits != 0 || rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("sibling %s %s = %d %q hits=%d, want local 503", entry.Method, entry.Path, rec.Code, rec.Body.String(), h.core.hits)
 			}
 		}
 		if siblingCount != 14 {

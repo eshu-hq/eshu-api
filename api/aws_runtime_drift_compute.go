@@ -7,7 +7,7 @@ import "net/http"
 
 // AWS runtime-drift findings on the findings lane (eshu-hq/eshu-api#369;
 // epic #69). POST /api/v0/aws/runtime-drift/findings flips behind
-// ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE: it keeps its W8a wave entry
+// aws-runtime-drift compute lane: it keeps its W8a wave entry
 // (api/w8a_wave.go) and untouched w8aReadGate, and w8aWaveTerminal hands
 // it here through findingsTerminal. Keeping its own selector leaves
 // iacTerminal (api/findings_iac.go) untouched for the RequireAuth IaC

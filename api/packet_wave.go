@@ -104,7 +104,7 @@ var packetWave = []packetRoute{
 func (s *Server) registerPacketWave(mux *http.ServeMux) {
 	for _, entry := range packetWave {
 		pattern := entry.Method + " " + entry.Path
-		terminal := s.waveComputeTerminal(entry.Method, entry.Path, s.servePacketTerminated,
+		terminal := s.waveComputeTerminal(entry.Method, entry.Path, http.NotFound,
 			authorizePacketSharedKey, packetFamilyDenyMessage)
 		gated := s.instrumented(viaNative, s.packetReadGate(http.HandlerFunc(terminal)))
 		mux.Handle(pattern, gated)

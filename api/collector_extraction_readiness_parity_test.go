@@ -17,7 +17,6 @@ func readinessParityEdge(t *testing.T, mux http.Handler, sunset string) (http.Ha
 	t.Helper()
 	core := newCountingCore(t)
 	h := NewServer(skeletonTestKey).
-		WithCollectorExtractionReadinessCompute(true).
 		WithCollectorExtractionReadinessLibrary(mux).
 		Handler(sunset)
 	return h, core

@@ -240,7 +240,7 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 }
 
 // TestStatusGovernanceOnLeavesOtherW8aSiblingsUnconfigured503 pins the
-// held-out scope: with ESHU_API_STATUS_COMPUTE ON (all three W8a status
+// held-out scope: with status compute lane ON (all three W8a status
 // leaves flipped), non-status W8a siblings stay on serveW8aTerminated
 // (local 503 with zero core hits), filing local_503 and never local_ok.
 func TestStatusGovernanceOnLeavesOtherW8aSiblingsUnconfigured503(t *testing.T) {

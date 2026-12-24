@@ -9,14 +9,14 @@ import (
 
 // Status #282 answer-narration leaf (epic #69):
 // GET /api/v0/status/answer-narration flips onto the status seam
-// (api/status_compute.go) behind ESHU_API_STATUS_COMPUTE — the third
+// (api/status_compute.go) behind status compute lane — the third
 // and final W8a status leaf alongside #286 governance and #287
 // hosted-readiness. Its terminal is picked per wave entry by
 // w8aWaveTerminal (api/status_compute.go), behind the untouched W8a
 // wave gate (w8aReadGate).
 //
 // Boot runs coreserve.BuildAsk once before status_boot whenever either
-// ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is ON and threads
+// status compute lane or ask compute lane is ON and threads
 // AskResult.NarrationPosture() into CoreServeDeps.NarrationPosture
 // (cmd/eshu-api/status_boot.go). When NarrationPosture is non-nil, the
 // coreserve status handler resolves the governed narration posture

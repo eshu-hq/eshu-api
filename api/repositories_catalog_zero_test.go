@@ -5,7 +5,7 @@ package api
 
 // Catalog runtime zero-core, cross-flag isolation, credential class,
 // and readiness proof (epic #69, issue #198):
-//   - Flag parsing for ESHU_API_CATALOG_COMPUTE.
+//   - Flag parsing for catalog compute lane.
 //   - 4-layer zero-core proof for GET /api/v0/catalog shared-key
 //     local compute (static AST AssertNoCorePath, DefaultTransport
 //     tripwire, CoreCallCounter + stubCore zero, and Neo4j store span).

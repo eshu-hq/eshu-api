@@ -19,7 +19,7 @@ import (
 
 // runV0914KubernetesRoutesCombinedLive is the dual-store live proof
 // for the three v0.9.14 Kubernetes routes behind
-// ESHU_API_KUBERNETES_COMPUTE, served through the real binary boot
+// kubernetes compute lane, served through the real binary boot
 // over a role holding ONLY correlationsread.Grants() against the
 // bootstrapped migration-466 schema, on PostgreSQL 18 and Community
 // Neo4j (invoked as a subtest of TestImpactCombinedLive):

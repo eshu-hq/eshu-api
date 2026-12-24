@@ -201,35 +201,34 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 	seedServiceIntelLiveGraph(ctx, t, raw, seed)
 
 	makeEnv := func(on, winners bool) map[string]string {
-		flag, wflag := "", "false"
+		svcDSN, scDSN, gURI := "", "", ""
 		if on {
-			flag = "true"
+			svcDSN = db.roleDSN(svcRole, "auto")
+			scDSN = db.roleDSN(scRole, "auto")
+			gURI = neoURI
 		}
+		wflag := "false"
 		if winners {
 			wflag = "true"
 		}
 		return map[string]string{
-			api.ServiceIntelligenceReportComputeEnvVar: flag,
-			servicesread.DSNEnv:                        db.roleDSN(svcRole, "auto"),
-			servicesread.MaxConnsEnv:                   "",
-			supplyread.DSNEnv:                          db.roleDSN(scRole, "auto"),
-			supplyread.MaxConnsEnv:                     "",
-			supplyChainWinnersGateEnv:                  wflag,
-			api.ServicesComputeEnvVar:                  "",
-			api.CompareComputeEnvVar:                   "",
-			compareread.DSNEnv:                         "",
-			api.CodeownersComputeEnvVar:                "",
-			codeownersread.DSNEnv:                      "",
-			findingsread.DSNEnv:                        "",
-			impactread.DSNEnv:                          "",
-			statusread.DSNEnv:                          "",
-			graphBackendEnvVar:                         "neo4j",
-			graphread.EnvURI:                           neoURI,
-			graphread.EnvUsername:                      user,
-			graphread.EnvPassword:                      pass,
-			graphread.EnvDatabase:                      "neo4j",
-			"ESHU_API_ADMIN_READ_DSN":                  "",
-			"ESHU_API_AUTH_READ_DSN":                   "",
+			servicesread.DSNEnv:       svcDSN,
+			servicesread.MaxConnsEnv:  "",
+			supplyread.DSNEnv:         scDSN,
+			supplyread.MaxConnsEnv:    "",
+			supplyChainWinnersGateEnv: wflag,
+			compareread.DSNEnv:        "",
+			codeownersread.DSNEnv:     "",
+			findingsread.DSNEnv:       "",
+			impactread.DSNEnv:         "",
+			statusread.DSNEnv:         "",
+			graphBackendEnvVar:        "neo4j",
+			graphread.EnvURI:          gURI,
+			graphread.EnvUsername:     user,
+			graphread.EnvPassword:     pass,
+			graphread.EnvDatabase:     "neo4j",
+			"ESHU_API_ADMIN_READ_DSN": "",
+			"ESHU_API_AUTH_READ_DSN":  "",
 		}
 	}
 

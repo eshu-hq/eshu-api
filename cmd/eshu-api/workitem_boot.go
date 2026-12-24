@@ -295,29 +295,26 @@ func workItemLaneReader(source workItemReaderSource) (*workItemReader, []string,
 }
 
 func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, apiKey string, source workItemReaderSource, chains *supplyChainChainSource, buildMux workItemMuxBuilder, log *slog.Logger) error {
-	if !api.WorkItemEvidenceComputeEnabled(getenv) {
+	if !envPresent(getenv, workitemread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	if !contentQueryProfileValid(getenv(contentQueryProfileEnv)) {
-		return fmt.Errorf("%s: unsupported %s (want empty or %q)", api.WorkItemEvidenceComputeEnvVar, contentQueryProfileEnv, contentQueryProfile)
+		return fmt.Errorf("work-item evidence compute: unsupported %s (want empty or %q)", contentQueryProfileEnv, contentQueryProfile)
 	}
-	srv.WithWorkItemEvidenceCompute(true)
 	if !laneEnforcementConfigured(chains.unifiedAuth(), apiKey) {
-		log.Error("work-item evidence compute is on but there is no shared key; nothing opens and the route answers 401",
-			"flag", api.WorkItemEvidenceComputeEnvVar,
+		log.Error("work-item evidence compute has no shared key; nothing opens and the route answers 401",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.WorkItemEvidenceComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "work-items-evidence")
 	if err != nil {
 		return err
 	}
 	if scoped == nil || !scoped.EnforcementConfigured {
-		log.Error("work-item evidence compute is on without auth enforcement; flipped ON route answers the local 503",
-			"flag", api.WorkItemEvidenceComputeEnvVar)
+		log.Error("work-item evidence compute has no auth enforcement; route answers the local 503")
 		return nil
 	}
 	reader, missing, err := workItemLaneReader(source)
@@ -325,14 +322,14 @@ func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, a
 		return err
 	}
 	if len(missing) > 0 || reader == nil {
-		log.Error("work-item evidence compute is on but the work-item evidence reader is unconfigured; flipped ON route answers the local 503",
+		log.Error("work-item evidence reader is unconfigured; route answers the local 503",
 			"missing", missing)
 		return nil
 	}
 	if buildMux == nil {
 		return errors.New("work-item evidence compute: mux builder is nil")
 	}
-	handler, err := buildMux(scoped, getenv, apiKey, reader.DB, reader.Instruments, log, api.WorkItemEvidenceComputeEnvVar)
+	handler, err := buildMux(scoped, getenv, apiKey, reader.DB, reader.Instruments, log, "work-items-evidence")
 	if err != nil {
 		return err
 	}

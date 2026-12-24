@@ -84,13 +84,6 @@ func (s *Server) serveCodeGraphTerminatedAs(w http.ResponseWriter, r *http.Reque
 		"eshu-api: local compute lane is not configured")
 }
 
-// serveCodeGraphTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveCodeGraphTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeGraphTerminatedAs(w, r, true)
-}
-
 // codeGraphReadGate fronts the 4 G-a routes. A valid shared key
 // terminates (next); a request carrying any other credential — a
 // non-key bearer naming a foreign credential class (scoped token,

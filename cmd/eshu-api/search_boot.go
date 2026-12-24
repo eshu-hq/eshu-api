@@ -13,6 +13,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/searchread"
 )
 
 const (
@@ -24,11 +25,10 @@ const (
 
 type searchMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
 
-// applySemanticSearchCompute reads ESHU_API_SEMANTIC_SEARCH_COMPUTE once at
-// boot. When OFF, it touches nothing else and leaves /api/v0/search/semantic
-// forwarding to core. When ON, it validates the local embedder and query
-// profile, enforces the provider-profiles guard, opens and probes searchread,
-// and mounts the pinned coreserve library mux over searchGateGetenv.
+// applySemanticSearchCompute wires local compute for /api/v0/search/semantic
+// when ESHU_API_SEARCH_READ_DSN is present: validates the local embedder and
+// query profile, enforces the provider-profiles guard, opens and probes
+// searchread, and mounts the pinned coreserve library mux over searchGateGetenv.
 func applySemanticSearchCompute(srv *api.Server, getenv func(string) string, apiKey string, source searchReaderSource, build searchMuxBuilder, log *slog.Logger) error {
 	return applySemanticSearchComputeUnified(srv, getenv, apiKey, source, build, nil, log)
 }
@@ -37,9 +37,7 @@ func applySemanticSearchComputeUnified(srv *api.Server, getenv func(string) stri
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	on := api.SemanticSearchComputeEnabled(getenv)
-	srv.WithSemanticSearchCompute(on)
-	if !on {
+	if !envPresent(getenv, searchread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
@@ -49,16 +47,16 @@ func applySemanticSearchComputeUnified(srv *api.Server, getenv func(string) stri
 		return fmt.Errorf("eshu-api: semantic search compute: invalid %s (want unset, hash, local_hash, or auto_hash)", searchEmbedderEnv)
 	}
 	if profile := getenv(searchQueryProfileEnv); !searchQueryProfileValid(profile) {
-		return fmt.Errorf("eshu-api: semantic search compute: %s=%q in eshu-api's environment; semantic search answers as the production profile only (unset it or set production, and run core-api on production)", searchQueryProfileEnv, profile)
+		return fmt.Errorf("eshu-api: semantic search compute: %s=%q in eshu-api's environment; semantic search answers as the production profile only (unset it or set production)", searchQueryProfileEnv, profile)
 	}
 	if !laneEnforcementConfigured(unified, apiKey) {
-		log.Error("semantic search compute is on but there is no shared key; nothing opens and /api/v0/search/semantic answers 401",
+		log.Error("semantic search compute has no shared key; nothing opens and /api/v0/search/semantic answers 401",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
 	if searchProviderProfilesBlocked(getenv) {
 		srv.WithSemanticSearchProviderProfilesBlocked(true)
-		log.Error("semantic search compute is on with governed semantic provider profiles and no local embedder; /api/v0/search/semantic answers a uniform local 503 without opening the mux (set "+searchEmbedderEnv+" to auto_hash on both deployments)",
+		log.Error("semantic search compute has governed semantic provider profiles and no local embedder; /api/v0/search/semantic answers a uniform local 503 without opening the mux (set "+searchEmbedderEnv+" to auto_hash)",
 			"env", searchProviderProfiles)
 		return nil
 	}
@@ -68,7 +66,7 @@ func applySemanticSearchComputeUnified(srv *api.Server, getenv func(string) stri
 	}
 	if len(missing) > 0 {
 		srv.WithSemanticSearchDBReady(false)
-		log.Error("semantic search compute is on but the search reads are unconfigured; /api/v0/search/semantic answers the local 503",
+		log.Error("semantic search compute reads are unconfigured; /api/v0/search/semantic answers the local 503",
 			"missing", strings.Join(missing, ", "))
 		log.Info("semantic search compute lane wired", "library_ready", false)
 		return nil

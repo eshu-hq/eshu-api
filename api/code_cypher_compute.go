@@ -40,7 +40,7 @@ import (
 // it; the 30 s budget answers the retryable 503 when the library
 // returns without writing after expiry.
 
-// CodeCypherComputeEnvVar is the cypher compute flag, declared once
+// code-cypher compute is the cypher compute flag, declared once
 // in the canonical 24-lane registry (api/code_stores_compute.go).
 // Read once at boot by cmd/eshu-api; unset or any other value keeps
 // the route on its core forward. "1" or "true" (trimmed,

@@ -11,8 +11,8 @@
 // primary sessions through adminwrite.OpenPinnedWith) and exposes a
 // single-statement PG 18 OID-based pg_catalog schema/privilege probe
 // (Probe). The pool stays completely unopened unless
-// ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE or
-// ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE is enabled with a shared
+// infra-resources-count compute lane or
+// infra-resources-inventory compute lane is enabled with a shared
 // key; enabling only the Neo4j-only infra routes (#428 relationships,
 // #429 resources/search) never reads ESHU_API_INFRA_READ_DSN or opens
 // any PostgreSQL pool.

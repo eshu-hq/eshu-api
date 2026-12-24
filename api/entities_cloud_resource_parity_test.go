@@ -140,7 +140,6 @@ func TestEntitiesResolveCloudResourceCoreserveParity(t *testing.T) {
 
 	library, factory := newCloudResourceEntitiesLibrary(t)
 	onHandler := NewServer(skeletonTestKey).
-		WithEntitiesCompute(true).
 		WithEntitiesLibrary(library).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).

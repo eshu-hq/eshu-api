@@ -23,7 +23,7 @@ import (
 // POST /api/v0/terraform/config-state-drift/findings: scratch DB
 // bootstrapped with real migrations, exact shared findingsread role (+0
 // grants, +0 connections), real srv.build() boot with ONLY
-// ESHU_API_TERRAFORM_DRIFT_COMPUTE=1 (no Neo4j), differential parity
+// terraform-drift compute lane (no Neo4j), differential parity
 // against coreserve.NewCoreServeMux, zero core contact on flag ON,
 // relay preservation for foreign creds, local 401/503 fail-closed
 // guards, span verification, and a 10-column necessity sweep.
@@ -39,7 +39,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 
 	coreMux := findingsLiveCoreMux(t, db, "UTC", nil)
 
-	// Real boot with ONLY ESHU_API_TERRAFORM_DRIFT_COMPUTE=1, NO Neo4j,
+	// Real boot with ONLY terraform-drift compute lane, NO Neo4j,
 	// and an unreachable core origin so any accidental forward fails.
 	bOn, logsOn := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
 	for _, want := range []string{`"findings schema probe passed"`, `"db_ready":true`, `"graph_ready":false`} {

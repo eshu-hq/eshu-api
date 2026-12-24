@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/codeownersread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
@@ -28,7 +29,7 @@ import (
 
 // TestCodeownersCombinedLive is the dual-store live proof for
 // GET /api/v0/codeowners/ownership (#205): the real binary boot
-// (srv.build) with ESHU_API_CODEOWNERS_COMPUTE=true serves from a
+// (srv.build) with codeowners compute lane serves from a
 // disposable PostgreSQL (a least-privilege role holding ONLY
 // codeownersread.Grants) and a disposable Neo4j (seeded
 // DECLARES_CODEOWNER edges), with zero core-origin hits. Selected by
@@ -67,24 +68,27 @@ func TestCodeownersCombinedLive(t *testing.T) {
 	seedCodeownersLiveGraph(ctx, t, raw, repoA, repoB, suffix)
 
 	makeEnv := func(on bool) map[string]string {
-		flagVal := ""
+		dsn := ""
 		if on {
-			flagVal = "true"
+			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			api.CodeownersComputeEnvVar: flagVal,
-			codeownersread.DSNEnv:       db.roleDSN(role, "auto"),
-			codeownersread.MaxConnsEnv:  "",
-			findingsread.DSNEnv:         "",
-			impactread.DSNEnv:           "",
-			statusread.DSNEnv:           "",
-			supplyread.DSNEnv:           "",
-			"ESHU_API_ADMIN_READ_DSN":   "",
-			"ESHU_API_AUTH_READ_DSN":    "",
-			scopedTokensFileEnv:         "",
+			codeownersread.DSNEnv:      dsn,
+			codeownersread.MaxConnsEnv: "",
+			findingsread.DSNEnv:        "",
+			impactread.DSNEnv:          "",
+			statusread.DSNEnv:          "",
+			supplyread.DSNEnv:          "",
+			"ESHU_API_ADMIN_READ_DSN":  "",
+			"ESHU_API_AUTH_READ_DSN":   "",
+			scopedTokensFileEnv:        "",
 		}
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			env[k] = v
+		if on {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				env[k] = v
+			}
+		} else {
+			env[graphread.EnvURI] = ""
 		}
 		return env
 	}

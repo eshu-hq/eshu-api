@@ -27,9 +27,8 @@ func TestV0920ReadModelRoutes_FlagOffTerminates(t *testing.T) {
 	h := NewServer(skeletonTestKey).
 		WithSupplyChainLibrary(lib).
 		WithSupplyChainStoreReady(false).
-		WithCICDCompute(false).
 		WithCICDLibrary(lib).
-		WithCICDDBReady(true).
+		WithCICDDBReady(false).
 		Handler(DefaultV0Sunset)
 
 	for _, target := range v0920ReadModelReadSpecKeys {
@@ -65,11 +64,9 @@ func TestV0920ReadModelRoutes_FlagOnUnreadyLocal503(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	servers := map[string]http.Handler{
-		"unready": NewServer(skeletonTestKey).WithSupplyChainLibrary(lib).WithSupplyChainStoreReady(false).
-			WithCICDCompute(true).WithCICDLibrary(lib).WithCICDDBReady(false).
+		"unready": NewServer(skeletonTestKey).WithSupplyChainLibrary(lib).WithSupplyChainStoreReady(false).WithCICDLibrary(lib).WithCICDDBReady(false).
 			Handler(DefaultV0Sunset),
-		"no library": NewServer(skeletonTestKey).WithSupplyChainStoreReady(true).
-			WithCICDCompute(true).WithCICDDBReady(true).
+		"no library": NewServer(skeletonTestKey).WithSupplyChainStoreReady(true).WithCICDDBReady(true).
 			Handler(DefaultV0Sunset),
 	}
 	for name, h := range servers {
@@ -100,8 +97,7 @@ func TestV0920ReadModelRoutes_CoreserveParity(t *testing.T) {
 	db := &readModelFakeDB{}
 	coreMux, _ := newReadModelCoreMux(t, db, nil)
 	handler := NewServer(skeletonTestKey).
-		WithTelemetry(NewTelemetry(nil)).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
-		WithCICDCompute(true).WithCICDLibrary(coreMux).WithCICDDBReady(true).
+		WithTelemetry(NewTelemetry(nil)).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).WithCICDLibrary(coreMux).WithCICDDBReady(true).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -217,8 +213,7 @@ func TestV0920ReadModelRoutes_ScopedTokenIsolation(t *testing.T) {
 	coreMux, authDeps := newReadModelCoreMux(t, db, scoped)
 	handler := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
-		WithUnifiedAuthDeps(authDeps).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
-		WithCICDCompute(true).WithCICDLibrary(coreMux).WithCICDDBReady(true).
+		WithUnifiedAuthDeps(authDeps).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).WithCICDLibrary(coreMux).WithCICDDBReady(true).
 		Handler(DefaultV0Sunset)
 
 	before := db.queries.Load()

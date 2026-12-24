@@ -26,53 +26,44 @@ func replatformingLaneReader(source replatformingReaderSource) (*replatformingRe
 }
 
 // applyReplatformingCompute wires the replatforming local-compute lane
-// (issues #256, #435, #436, #437) onto srv. It is PostgreSQL-only (0
-// Neo4j). Flag OFF reads zero replatforming env vars and keeps core
-// forwarding intact. Flag ON opens the dedicated replatforming_read
-// pool, attaches the production coreserve mux only when dbReady holds,
-// and leaves dbReady false on missing DSN or failed schema probe so
-// flag-ON calls answer the local 503 with zero core contact and never
-// hit coreserve's nil-DB panic.
+// (issues #256, #435, #436, #437) onto srv when its reader DSN is
+// present. It is PostgreSQL-only (0 Neo4j).
 func applyReplatformingCompute(srv *api.Server, getenv func(string) string, apiKey string, source replatformingReaderSource, log *slog.Logger) error {
 	return applyReplatformingComputeUnified(srv, getenv, apiKey, source, nil, log)
 }
 
 func applyReplatformingComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source replatformingReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
-	on := api.ReplatformingComputeEnabled(getenv)
-	srv.WithReplatformingCompute(on)
-	if !on {
+	if !envPresent(getenv, replatformingread.DSNEnv) {
 		return nil
 	}
 	if getenv != nil {
 		if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
-			return fmt.Errorf("eshu-api: replatforming compute (%s): %s=%q is unsupported; leave blank or set %q",
-				api.ReplatformingComputeEnvVar, g2PureQueryProfileEnv, strings.TrimSpace(profile), replatformingQueryProfile)
+			return fmt.Errorf("eshu-api: replatforming compute: %s=%q is unsupported; leave blank or set %q",
+				g2PureQueryProfileEnv, strings.TrimSpace(profile), replatformingQueryProfile)
 		}
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	if !laneEnforcementConfigured(unified, apiKey) {
-		log.Error("replatforming compute is on but the lane is unconfigured",
-			"flag", api.ReplatformingComputeEnvVar,
+		log.Error("replatforming compute lane is unconfigured",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
 	reader, missing, err := replatformingLaneReader(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: replatforming compute (%s): %w", api.ReplatformingComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: replatforming compute: %w", err)
 	}
 	dbReady := len(missing) == 0 && reader != nil && reader.DB != nil
 	if !dbReady {
 		if len(missing) == 0 {
 			missing = []string{"reader pool (unconfigured)"}
 		}
-		log.Error("replatforming compute is on but the reader pool is unconfigured; routes answer local 503",
-			"flag", api.ReplatformingComputeEnvVar,
+		log.Error("replatforming compute reader pool is unconfigured; routes answer local 503",
 			"missing", strings.Join(missing, ", "))
 	}
 	if dbReady {
-		mux, err := buildReplatformingMuxForFlagUnified(unified, getenv, apiKey, reader.DB, reader.Instruments, log, api.ReplatformingComputeEnvVar)
+		mux, err := buildReplatformingMuxForFlagUnified(unified, getenv, apiKey, reader.DB, reader.Instruments, log, "replatforming")
 		if err != nil {
 			return err
 		}
@@ -80,7 +71,6 @@ func applyReplatformingComputeUnified(srv *api.Server, getenv func(string) strin
 	}
 	srv.WithReplatformingDBReady(dbReady)
 	log.Info("replatforming compute lane wired",
-		"flag", api.ReplatformingComputeEnvVar,
 		"db_ready", dbReady,
 		"library", dbReady,
 		"request_budget_ms", api.ReplatformingRequestBudget.Milliseconds())
@@ -94,13 +84,13 @@ func replatformingGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
-func buildReplatformingMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	return buildReplatformingMuxForFlagUnified(nil, getenv, apiKey, db, instruments, log, flag)
+func buildReplatformingMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+	return buildReplatformingMuxForFlagUnified(nil, getenv, apiKey, db, instruments, log, lane)
 }
 
-func buildReplatformingMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildReplatformingMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil {
-		return nil, fmt.Errorf("eshu-api: %s on: replatforming library mux needs the reader pool", flag)
+		return nil, fmt.Errorf("eshu-api: %s: replatforming library mux needs the reader pool", lane)
 	}
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
@@ -116,7 +106,7 @@ func buildReplatformingMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(s
 		Profile:                   replatformingQueryProfile,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: build replatforming library mux: %w", flag, err)
+		return nil, fmt.Errorf("eshu-api: %s: build replatforming library mux: %w", lane, err)
 	}
 	return mux, nil
 }

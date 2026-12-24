@@ -19,7 +19,7 @@ import "net/http"
 // get the standing dest 401. The only dest-synthesized errors on the
 // flag-OFF terminated path are the gate 401, the future-resolver
 // family 403, and the permanent local 503 when no core origin is
-// configured (no Retry-After); when ESHU_API_REPOSITORIES_COMPUTE is
+// configured (no Retry-After); when repositories compute lane is
 // on, the local compute lane (api/repositories_compute_l6.go) also
 // answers permanent local 503s when graph/reader is unready (no
 // Retry-After) and a retryable 503 with Retry-After on request-budget

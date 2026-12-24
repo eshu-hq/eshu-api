@@ -22,7 +22,7 @@ import (
 // bootstrapped by core at the pinned parent, one login role holding
 // only findingsread.Grants (plus the schema probe rows every reader
 // fixture grants), and the real boot (applyFindingsLanes with
-// ESHU_API_DOCUMENTATION_COMPUTE on) serving through the binary's full
+// documentation compute lane on) serving through the binary's full
 // handler. It proves:
 //
 //   - parity: every census differential request answers byte-identical

@@ -226,9 +226,9 @@ func TestV0922PostureRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 }
 
 // TestV0922PostureRoutes_LaneIsolation pins that replatforming posture routes
-// serve exclusively through the findings/IaC lane (ESHU_API_IAC_COMPUTE) and
+// serve exclusively through the findings/IaC lane (iac compute lane) and
 // Wave 2 security routes serve exclusively through the impact lane
-// (ESHU_API_IMPACT_COMPUTE), so swapping the two lanes or flags fails.
+// (impact compute lane), so swapping the two lanes or flags fails.
 func TestV0922PostureRoutes_LaneIsolation(t *testing.T) {
 	t.Parallel()
 

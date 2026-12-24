@@ -53,7 +53,6 @@ func TestTelemetry_MetricsEndpoint(t *testing.T) {
 		_, _ = io.WriteString(w, `{}`)
 	})
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(okHandler).
 		WithSupplyChainSuppressionWriteReady(true).
 		WithSupplyChainSuppressionLibrary(okHandler)
@@ -128,7 +127,6 @@ func TestTelemetry_CorrelationEchoAndLogs(t *testing.T) {
 	tel := NewTelemetry(logger)
 
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, `{}`)
@@ -192,7 +190,6 @@ func TestTelemetry_TraceContextPropagatesToLocalHandler(t *testing.T) {
 
 	var gotTraceparent, gotTracestate, gotCorrelation string
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotTraceparent = r.Header.Get("traceparent")
 			gotTracestate = r.Header.Get("tracestate")
@@ -242,7 +239,6 @@ func TestTelemetry_BoundedCardinality(t *testing.T) {
 		_, _ = io.WriteString(w, `{}`)
 	})
 	srv := NewServer(skeletonTestKey).
-		WithServiceIntelligenceReportCompute(true).
 		WithServiceIntelligenceReportServicesDBReady(true).
 		WithServiceIntelligenceReportSupplyChainDBReady(true).
 		WithServiceIntelligenceReportGraphReady(true).
@@ -283,7 +279,6 @@ func TestTelemetry_NilTelemetryPassesThrough(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, `{"ok":true}`)

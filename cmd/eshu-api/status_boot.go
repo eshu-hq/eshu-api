@@ -84,8 +84,8 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 // When askBuild is nil (direct test callers), it constructs the posture
 // once via buildAskDirect using askBuilder (defaulting to coreserve.BuildAsk
 // only when askBuilder is nil) so CoreServeDeps.NarrationPosture is always
-// wired while ESHU_API_STATUS_COMPUTE is ON and any fallback construction
-// stays observable through the server's builder hook.
+// wired and any fallback construction stays observable through the
+// server's builder hook.
 func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, askBuilder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) error {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

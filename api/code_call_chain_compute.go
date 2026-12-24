@@ -46,7 +46,7 @@ import (
 // without writing after expiry.
 
 // The call-chain compute flag is the canonical
-// CodeCallChainComputeEnvVar in api/code_stores_compute.go, read
+// code-call-chain compute in api/code_stores_compute.go, read
 // once at boot by cmd/eshu-api; unset or any other value keeps the
 // route on its core forward. Rollback is this one boolean.
 

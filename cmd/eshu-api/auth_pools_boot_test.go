@@ -18,7 +18,7 @@ import (
 )
 
 // Issue #512 boot seam: the auth library session and audit pools load
-// and open (lazily, no dial) only with ESHU_API_AUTH_COMPUTE on. Nothing
+// and open (lazily, no dial) only with auth compute lane on. Nothing
 // mounts them on this build.
 
 const g2SentinelDSN = "postgres://g2user7d:g2pass7d@g2host7d.invalid:5432/g2db7d?sslmode=disable"
@@ -136,7 +136,6 @@ func TestBootFlagOffIgnoresAuthPoolInputs(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(authwrite.SessionDSNEnv, "")
 	t.Setenv(authwrite.SessionMaxConnsEnv, "lots")
 	t.Setenv(authwrite.AuditDSNEnv, "")

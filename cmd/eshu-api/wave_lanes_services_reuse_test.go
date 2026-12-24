@@ -24,7 +24,6 @@ func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenUnconfigured(t *te
 	// without opening a pool.
 	t.Setenv(servicesread.DSNEnv, "")
 	t.Setenv(servicesread.MaxConnsEnv, "4")
-	t.Setenv(api.ServicesComputeEnvVar, "")
 
 	var logBuf strings.Builder
 	srv := newServer("key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
@@ -74,8 +73,6 @@ func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenUnconfigured(t *te
 }
 
 func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing.T) {
-	t.Setenv(api.ServicesComputeEnvVar, "1")
-
 	var logBuf strings.Builder
 	srv := newServer("key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
 	apiSrv := api.NewServer("key")
@@ -83,8 +80,7 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 	env := bootEnv(map[string]string{
-		api.ServicesComputeEnvVar: "1",
-		servicesread.DSNEnv:       servicesReaderDSN,
+		servicesread.DSNEnv: servicesReaderDSN,
 	})
 	rt := newServicesReaderRuntime(b, apiSrv, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	var opens, probes atomic.Int32
@@ -120,6 +116,7 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 		t.Fatal("waveReader = nil, want ready reader")
 	}
 
+	t.Setenv(servicesread.DSNEnv, servicesReaderDSN)
 	graph := newGraphReadRuntime(b, env)
 	if _, err := srv.applyPostWaveLanes(b, apiSrv, graph, &supplyChainChainSource{}); err != nil {
 		t.Fatalf("applyPostWaveLanes = %v", err)

@@ -7,37 +7,18 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// Capabilities flag-gated local compute (epic #69, issue #197, census
+// Capabilities local compute (epic #69, issue #197, census
 // docs/decisions/capabilities-census.md): GET /api/v0/capabilities
-// keeps its frozen Leaf B wave entry (api/leafb_wave.go) and the
-// Leaf B loop picks its terminal through leafbWaveTerminal, behind the
-// untouched leafbWaveGate and authG6Seam.
-//
-// Flag OFF (default) is byte-for-byte today's behavior: the terminal
-// runs serveLeafBTerminated (the terminated local 503), and the
-// library is never touched. Flag ON serves the shared-key class
-// locally through the pinned coreserve library mux (NewCoreServeMux
-// with DB: nil, Graph: nil, Getenv: nil, Profile: production, built by
-// cmd/eshu-api/capabilities_boot.go) with zero core-origin HTTP calls,
-// zero PG queries, zero Neo4j queries, and zero poolbudget impact. ON
-// never falls back to core: a missing library answers the local 503
-// (no Retry-After), never a relay (ADR-0002 binary ownership).
-// Foreign credential classes (scoped tokens, OIDC bearers, browser
-// session cookies) fail closed locally at leafbWaveGate (the gate 401,
-// zero core contact).
-
-// CapabilitiesComputeEnvVar is the capabilities compute flag. Read
-// once at boot by cmd/eshu-api; unset or any other value keeps the
-// route on serveLeafBTerminated (the terminated local 503). "1" or
-// "true" (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean, with no data
-// migration or pool teardown.
-const CapabilitiesComputeEnvVar = "ESHU_API_CAPABILITIES_COMPUTE"
+// keeps its frozen Leaf B wave entry (api/leafb_wave.go) and serves the
+// shared-key class locally through the pinned coreserve library mux
+// (NewCoreServeMux with DB: nil, Graph: nil, Getenv: nil, Profile:
+// production, built by cmd/eshu-api/capabilities_boot.go) with zero
+// core-origin HTTP calls, zero PG queries, zero Neo4j queries, and zero
+// poolbudget impact. A missing library answers the local 503 (no
+// Retry-After).
 
 // capabilitiesPath is the frozen Leaf B wave path for #197.
 const capabilitiesPath = "/api/v0/capabilities"
@@ -55,32 +36,14 @@ const capabilitiesBudgetRetryAfter = "1"
 const capabilitiesBudgetMessage = "eshu-api: the capabilities compute library did not answer within the request budget; retry"
 
 // capabilitiesLane is the capabilities compute lane state held on the
-// Server. The zero value is off: serveLeafBTerminated (the terminated
-// local 503).
+// Server.
 type capabilitiesLane struct {
-	// compute is the flag. Default off.
-	compute bool
-	// library is the coreserve library mux behind the flag-ON lane.
-	// Nil is the unconfigured lane: flag-ON calls answer the local 503
-	// and never forward.
+	// library is the coreserve library mux behind the local lane.
+	// Nil is the unconfigured lane: calls answer the local 503.
 	library http.Handler
 	// budget bounds one library call. Zero is
 	// CapabilitiesRequestBudget; tests shorten it.
 	budget time.Duration
-}
-
-// CapabilitiesComputeEnabled reports whether the capabilities compute
-// flag is switched on for this process. Default off: today's behavior.
-func CapabilitiesComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(CapabilitiesComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 // capabilitiesRequestBudget is the budget this server applies: the
@@ -92,18 +55,9 @@ func (s *Server) capabilitiesRequestBudget() time.Duration {
 	return CapabilitiesRequestBudget
 }
 
-// WithCapabilitiesCompute switches the capabilities compute flag on
-// this server and returns the server for chaining. Default (zero
-// value) is off: serveLeafBTerminated (the terminated local 503).
-func (s *Server) WithCapabilitiesCompute(on bool) *Server {
-	s.capabilities.compute = on
-	return s
-}
-
-// WithCapabilitiesLibrary attaches h as the flag-ON library handler
-// for GET /api/v0/capabilities and returns the server for chaining. A
-// nil h is the unconfigured lane: flag-ON calls answer the local 503
-// and never forward. Tests attach fakes or standalone coreserve muxes.
+// WithCapabilitiesLibrary attaches h as the library handler for
+// GET /api/v0/capabilities and returns the server for chaining. A nil h
+// is the unconfigured lane: calls answer the local 503.
 func (s *Server) WithCapabilitiesLibrary(h http.Handler) *Server {
 	s.capabilities.library = h
 	return s
@@ -117,17 +71,10 @@ func (s *Server) WithCapabilitiesBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveCapabilitiesRouted is the flag switch: OFF serves
-// serveLeafBTerminated (the terminated local 503); ON serves the local
-// lane. The two branches stay textually separate so the zero-core
-// census certifies Server.serveCapabilitiesLocal core-free while the
-// OFF lane keeps its terminated reader.
+// serveCapabilitiesRouted routes GET /api/v0/capabilities directly to
+// the local compute lane.
 func (s *Server) serveCapabilitiesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.capabilities.compute {
-		s.serveCapabilitiesLocal(w, r)
-		return
-	}
-	s.serveLeafBTerminated(w, r)
+	s.serveCapabilitiesLocal(w, r)
 }
 
 // serveCapabilitiesLocal terminates one shared-key capabilities GET

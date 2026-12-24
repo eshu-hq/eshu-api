@@ -55,7 +55,7 @@ import (
 //
 // The catalog row shares the repositories family and library mux
 // (graph QueryRunner + probed repositories reader pool), but flips
-// behind its own independent ESHU_API_CATALOG_COMPUTE flag (issue
+// behind its own independent catalog compute lane flag (issue
 // #198, api/repositories_compute_catalog.go). Either flag may be on
 // without flipping the other's routes.
 

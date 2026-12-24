@@ -20,7 +20,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/contentread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -312,25 +311,28 @@ func seedPackageRegistryPGLive(t *testing.T, db *retireLiveDB, s *packageRegistr
 }
 
 func packageRegistryLiveEnv(dsn, uri, user, pass string, on bool) map[string]string {
-	flag := ""
+	effectiveDSN := ""
 	if on {
-		flag = "true"
+		effectiveDSN = dsn
 	}
 	env := map[string]string{
-		api.PackageRegistryComputeEnvVar: flag,
-		packageregistryread.DSNEnv:       dsn,
-		packageregistryread.MaxConnsEnv:  "",
-		impactread.DSNEnv:                "",
-		statusread.DSNEnv:                "",
-		supplyread.DSNEnv:                "",
-		findingsread.DSNEnv:              "",
-		contentread.DSNEnv:               "",
-		"ESHU_API_ADMIN_READ_DSN":        "",
-		"ESHU_API_AUTH_READ_DSN":         "",
-		scopedTokensFileEnv:              "",
+		packageregistryread.DSNEnv:      effectiveDSN,
+		packageregistryread.MaxConnsEnv: "",
+		impactread.DSNEnv:               "",
+		statusread.DSNEnv:               "",
+		supplyread.DSNEnv:               "",
+		findingsread.DSNEnv:             "",
+		contentread.DSNEnv:              "",
+		"ESHU_API_ADMIN_READ_DSN":       "",
+		"ESHU_API_AUTH_READ_DSN":        "",
+		scopedTokensFileEnv:             "",
 	}
-	for k, v := range statusGraphGates(uri, user, pass) {
-		env[k] = v
+	if on {
+		for k, v := range statusGraphGates(uri, user, pass) {
+			env[k] = v
+		}
+	} else {
+		env[graphread.EnvURI] = ""
 	}
 	return env
 }

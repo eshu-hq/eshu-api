@@ -7,39 +7,19 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// CI/CD flag-gated local compute (epic #69, issues #199 run-correlations,
-// #200 run-correlations/count, #201 run-correlations/inventory; census
+// CI/CD local compute (epic #69, issues #199 run-correlations, #200
+// run-correlations/count, #201 run-correlations/inventory; census
 // docs/decisions/ci-cd-census.md): the three D4 cicd GETs keep their
-// frozen entries in api/d4_wave.go behind the untouched d4ReadGate, and
-// d4FamilyTerminal picks cicdWaveTerminal for those three paths while
-// every other D4 row stays untouched. The eshu#12259 read-model GETs
-// /api/v0/ci-cd/runs and /api/v0/ci-cd/deployments ride the same flag,
-// gate, and library from their own table in
-// api/coreserve_v0920_readmodel_routes.go.
-//
-// Flag OFF (default) leaves all five routes on serveD4Terminated (the
-// terminated local 503) and never touches the library. Flag ON
-// never falls back to core for shared-key callers: a missing library
-// or an unready reader pool answers the dest local 503 (no
-// Retry-After), closing the PG nil-DB 500/404 degradation traps.
-// Foreign credential classes (non-key Bearer, session cookie) fail
-// closed locally at d4ReadGate (the gate 401, zero core contact);
-// credential-less and junk-cookie callers keep taking dest 401 with
-// zero core contact.
+// frozen entries in api/d4_wave.go behind d4ReadGate, and the
+// eshu#12259 read-model GETs /api/v0/ci-cd/runs and
+// /api/v0/ci-cd/deployments ride the same gate and library from
+// api/coreserve_v0920_readmodel_routes.go. A missing library or an
+// unready reader pool answers local 503 (no Retry-After).
 //
 // The lane is PG-only (zero Neo4j handles).
-
-// CICDComputeEnvVar is the CI/CD local-compute flag. Read once at boot
-// by cmd/eshu-api; unset or any other value keeps all five routes on
-// serveD4Terminated (the terminated local 503). "1" or "true"
-// (trimmed, case-insensitive) switches shared-key calls to local
-// computation.
-const CICDComputeEnvVar = "ESHU_API_CICD_COMPUTE"
 
 // CICDRequestBudget bounds one local CI/CD library call end to end. It
 // equals dispatchTimeout and stays under the server write
@@ -61,27 +41,11 @@ const cicdBudgetRetryAfter = "1"
 // driver, or role.
 const cicdBudgetMessage = "eshu-api: the cicd compute library did not answer within the request budget; retry"
 
-// cicdLane holds the CI/CD compute lane state on Server. The zero value
-// is OFF: serveD4Terminated (the terminated local 503).
+// cicdLane holds the CI/CD compute lane state on Server.
 type cicdLane struct {
-	compute bool
 	library http.Handler
 	dbReady bool
 	budget  time.Duration
-}
-
-// CICDComputeEnabled reports whether ESHU_API_CICD_COMPUTE is switched
-// on for this process. Default off.
-func CICDComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(CICDComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) cicdRequestBudget() time.Duration {
@@ -91,17 +55,9 @@ func (s *Server) cicdRequestBudget() time.Duration {
 	return CICDRequestBudget
 }
 
-// WithCICDCompute switches the CI/CD compute flag on this server and
-// returns the server for chaining. Default is off.
-func (s *Server) WithCICDCompute(on bool) *Server {
-	s.cicd.compute = on
-	return s
-}
-
-// WithCICDLibrary attaches h as the flag-ON library handler for the
-// three D4 cicd routes and returns the server for chaining. A nil h is
-// the unconfigured lane: flag-ON calls answer the local 503 and never
-// forward.
+// WithCICDLibrary attaches h as the library handler for the D4 cicd
+// routes and returns the server for chaining. A nil h is the
+// unconfigured lane: calls answer local 503.
 func (s *Server) WithCICDLibrary(h http.Handler) *Server {
 	s.cicd.library = h
 	return s
@@ -135,14 +91,8 @@ func (s *Server) cicdWaveTerminal(entry d4Route) http.HandlerFunc {
 	}
 }
 
-// serveCICDRouted is the terminal selected by cicdWaveTerminal for the
-// three D4 cicd paths. Flag OFF delegates directly to serveD4Terminated;
-// flag ON enters the local compute lane with zero core-origin path.
+// serveCICDRouted routes the D4 cicd paths directly to local compute.
 func (s *Server) serveCICDRouted(w http.ResponseWriter, r *http.Request) {
-	if !s.cicd.compute {
-		s.serveD4Terminated(w, r)
-		return
-	}
 	s.serveCICDLocal(w, r)
 }
 

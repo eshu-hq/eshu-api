@@ -68,7 +68,7 @@
 // evidence routes (GET /api/v0/semantic/code-hints #274 and GET
 // /api/v0/semantic/documentation-observations #275), which read a
 // strict subset of DocumentationGrants with +0 grant delta. When
-// ESHU_API_IAC_DEAD_COMPUTE is on and DSNEnv is configured,
+// iac-dead compute lane is on and DSNEnv is configured,
 // cmd/eshu-api refuses boot unless MaxConnsEnv is at least 4
 // (DefaultMaxConns and MinMaxConns stay 2 here). It is not a general
 // fact-read role, and no uncensused lane may ride this pool.

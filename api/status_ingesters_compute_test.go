@@ -262,7 +262,7 @@ func TestStatusIngestersOnGateMatrix(t *testing.T) {
 }
 
 // TestStatusOnWiresLandedLeavesOnly pins that with
-// ESHU_API_STATUS_COMPUTE ON (all 13 D6 and W8a status leaves now
+// status compute lane ON (all 13 D6 and W8a status leaves now
 // landed), non-status D6/W8a siblings keep their untouched core
 // forwards and never reach the status library.
 func TestStatusOnWiresLandedLeavesOnly(t *testing.T) {

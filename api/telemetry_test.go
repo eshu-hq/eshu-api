@@ -245,7 +245,6 @@ func TestTelemetry_RequestCountsPerFamily(t *testing.T) {
 		_, _ = io.WriteString(w, `{"ok":true}`)
 	})
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(okHandler).
 		WithSupplyChainSuppressionWriteReady(true).
 		WithSupplyChainSuppressionLibrary(okHandler)
@@ -272,7 +271,6 @@ func TestTelemetry_StatusClasses(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusTeapot)
 			_, _ = io.WriteString(w, `{"teapot":true}`)
@@ -340,7 +338,6 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey).
-			WithCapabilitiesCompute(true).
 			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusOK)
 				_, _ = io.WriteString(w, `{}`)
@@ -356,7 +353,6 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey).
-			WithCapabilitiesCompute(true).
 			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Retry-After", "30")
 				w.WriteHeader(http.StatusServiceUnavailable)
@@ -377,7 +373,6 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey).
-			WithCapabilitiesCompute(true).
 			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				_, _ = io.WriteString(w, `{}`)

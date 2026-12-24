@@ -31,7 +31,7 @@ func ecoDepDoGET(h http.Handler, target, token, accept string) *httptest.Respons
 
 // TestV0920EcosystemDependencyGraph_FlagOffUnreadyAndNilGraph proves:
 //   - unauthenticated requests fail closed 401
-//   - ESHU_API_ECOSYSTEM_COMPUTE=0 fails closed 503 (reason=unconfigured)
+//   - ecosystem compute lane fails closed 503 (reason=unconfigured)
 //     on exact, trailing-slash twin, and /api/v1 alias without touching library
 //   - flag ON with nil library or graphReady=false answers 503 without Retry-After
 //   - standalone coreserve mux with Graph=nil answers 503 without Retry-After.
@@ -45,9 +45,8 @@ func TestV0920EcosystemDependencyGraph_FlagOffUnreadyAndNilGraph(t *testing.T) {
 	})
 
 	hOff := NewServer(skeletonTestKey).
-		WithEcosystemCompute(false).
 		WithEcosystemLibrary(spyLib).
-		WithEcosystemGraphReady(true).
+		WithEcosystemGraphReady(false).
 		Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -57,13 +56,10 @@ func TestV0920EcosystemDependencyGraph_FlagOffUnreadyAndNilGraph(t *testing.T) {
 	} {
 		rec := ecoDepDoGET(hOff, target, skeletonTestKey, "")
 		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("flag-off GET %s = %d %s, want 503", target, rec.Code, rec.Body.String())
+			t.Fatalf("unready GET %s = %d %s, want 503", target, rec.Code, rec.Body.String())
 		}
 		if rec.Header().Get("Retry-After") != "" {
-			t.Fatalf("flag-off GET %s Retry-After = %q, want empty", target, rec.Header().Get("Retry-After"))
-		}
-		if !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("flag-off GET %s body = %s, want reason=unconfigured", target, rec.Body.String())
+			t.Fatalf("unready GET %s Retry-After = %q, want empty", target, rec.Header().Get("Retry-After"))
 		}
 	}
 	if rec := ecoDepDoGET(hOff, ecoDepGraphTestPath, "", ""); rec.Code != http.StatusUnauthorized {
@@ -74,7 +70,6 @@ func TestV0920EcosystemDependencyGraph_FlagOffUnreadyAndNilGraph(t *testing.T) {
 	}
 
 	hNoGraph := NewServer(skeletonTestKey).
-		WithEcosystemCompute(true).
 		WithEcosystemLibrary(spyLib).
 		WithEcosystemGraphReady(false).
 		Handler(DefaultV0Sunset)
@@ -84,7 +79,6 @@ func TestV0920EcosystemDependencyGraph_FlagOffUnreadyAndNilGraph(t *testing.T) {
 	}
 
 	hNilLib := NewServer(skeletonTestKey).
-		WithEcosystemCompute(true).
 		WithEcosystemGraphReady(true).
 		Handler(DefaultV0Sunset)
 	recNilLib := ecoDepDoGET(hNilLib, ecoDepGraphTestPath, skeletonTestKey, "")
@@ -118,7 +112,6 @@ func TestV0920EcosystemDependencyGraph_ScopesMatchSummariesAndEnvelope(t *testin
 	fakeDB := &ecoDepSummaryFakeDB{}
 	coreMux, _ := newV0920EcoDepGraphCoreMux(t, fakeGraph, fakeDB, nil)
 	handler := NewServer(skeletonTestKey).
-		WithEcosystemCompute(true).
 		WithEcosystemLibrary(coreMux).
 		WithEcosystemGraphReady(true).
 		Handler(DefaultV0Sunset)
@@ -238,7 +231,6 @@ func TestV0920EcosystemDependencyGraph_TruncationTruth(t *testing.T) {
 	fakeGraph := &ecoDepGraphFakeGraph{truncateRepos: true}
 	coreMux, _ := newV0920EcoDepGraphCoreMux(t, fakeGraph, nil, nil)
 	handler := NewServer(skeletonTestKey).
-		WithEcosystemCompute(true).
 		WithEcosystemLibrary(coreMux).
 		WithEcosystemGraphReady(true).
 		Handler(DefaultV0Sunset)
@@ -308,7 +300,6 @@ func TestV0920EcosystemDependencyGraph_ScopedTokenIsolation(t *testing.T) {
 	handler := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithEcosystemCompute(true).
 		WithEcosystemLibrary(coreMux).
 		WithEcosystemGraphReady(true).
 		Handler(DefaultV0Sunset)

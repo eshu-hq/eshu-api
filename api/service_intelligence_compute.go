@@ -7,40 +7,18 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
 
-// Service intelligence report flag-gated local compute (epic #69, issue #280,
+// Service intelligence report local compute (epic #69, issue #280,
 // census docs/decisions/services-census.md, binding ruling
 // Arbiter-280-Service-Intel-Design): GET
-// /api/v0/services/{service_name}/intelligence-report keeps its frozen entry in
-// api/leafb_wave.go behind the untouched leafbWaveGate (api/leafb_terminate.go),
-// and leafbWaveTerminal (api/wave_compute_terminal.go) dispatches it through
-// serveServiceIntelligenceReportRouted.
-//
-// Flag OFF (default) leaves the route on serveLeafBTerminated (the
-// terminated local 503) and opens no store. Flag ON never falls back
-// to core for shared-key callers: a missing library or any unready
-// store among the three required sources (services DB, supply-chain
-// DB, graph) answers permanent local 503 (no Retry-After). Foreign
-// credential classes (non-key Bearer, session cookie) fail closed
-// locally at leafbWaveGate (the gate 401, zero core contact);
-// credential-less and junk-cookie callers keep taking dest 401
-// with zero core contact.
-//
-// This lane uses its own dedicated flag
-// ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE and never reuses
-// ESHU_API_SERVICES_COMPUTE.
-
-// ServiceIntelligenceReportComputeEnvVar is the dedicated dark compute flag for
-// GET /api/v0/services/{service_name}/intelligence-report (#280). Read once at
-// boot by cmd/eshu-api; unset or any other value keeps the route on
-// serveLeafBTerminated (the terminated local 503). "1" or "true"
-// (trimmed, case-insensitive) switches shared-key calls to local
-// computation.
-const ServiceIntelligenceReportComputeEnvVar = "ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE"
+// /api/v0/services/{service_name}/intelligence-report keeps its frozen
+// entry in api/leafb_wave.go behind leafbWaveGate and answers locally.
+// A missing library or any unready store among the three required
+// sources (services DB, supply-chain DB, graph) answers permanent local
+// 503 (no Retry-After).
 
 // ServiceIntelligenceReportRequestBudget bounds one local service intelligence
 // report library call end to end. It equals dispatchTimeout and
@@ -59,29 +37,12 @@ const serviceIntelligenceReportBudgetRetryAfter = "1"
 const serviceIntelligenceReportBudgetMessage = "eshu-api: the service intelligence report compute library did not answer within the request budget; retry"
 
 // serviceIntelligenceReportLane holds the #280 compute lane state on Server.
-// The zero value is OFF: serveLeafBTerminated (the terminated local 503).
 type serviceIntelligenceReportLane struct {
-	compute            bool
 	library            http.Handler
 	servicesDBReady    bool
 	supplyChainDBReady bool
 	graphReady         bool
 	budget             time.Duration
-}
-
-// ServiceIntelligenceReportComputeEnabled reports whether
-// ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE is switched on for this process.
-// Default off.
-func ServiceIntelligenceReportComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(ServiceIntelligenceReportComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) serviceIntelligenceReportRequestBudget() time.Duration {
@@ -91,17 +52,10 @@ func (s *Server) serviceIntelligenceReportRequestBudget() time.Duration {
 	return ServiceIntelligenceReportRequestBudget
 }
 
-// WithServiceIntelligenceReportCompute switches the #280 compute flag on this
-// server and returns the server for chaining. Default is off.
-func (s *Server) WithServiceIntelligenceReportCompute(on bool) *Server {
-	s.serviceIntelligenceReport.compute = on
-	return s
-}
-
-// WithServiceIntelligenceReportLibrary attaches h as the flag-ON library
-// handler for GET /api/v0/services/{service_name}/intelligence-report and
-// returns the server for chaining. A nil h is unconfigured: flag-ON calls
-// answer local 503 and never forward.
+// WithServiceIntelligenceReportLibrary attaches h as the library handler
+// for GET /api/v0/services/{service_name}/intelligence-report and
+// returns the server for chaining. A nil h is unconfigured: calls answer
+// local 503.
 func (s *Server) WithServiceIntelligenceReportLibrary(h http.Handler) *Server {
 	s.serviceIntelligenceReport.library = h
 	return s
@@ -139,15 +93,10 @@ func (s *Server) WithServiceIntelligenceReportRequestBudget(d time.Duration) *Se
 	return s
 }
 
-// serveServiceIntelligenceReportRouted is the flag switch behind leafbWaveGate:
-// OFF delegates directly to serveLeafBTerminated (byte for byte); ON enters
-// the local compute lane with zero core-origin path.
+// serveServiceIntelligenceReportRouted routes #280 directly to the local
+// compute lane.
 func (s *Server) serveServiceIntelligenceReportRouted(w http.ResponseWriter, r *http.Request) {
-	if s.serviceIntelligenceReport.compute {
-		s.serveServiceIntelligenceReportLocal(w, r)
-		return
-	}
-	s.serveLeafBTerminated(w, r)
+	s.serveServiceIntelligenceReportLocal(w, r)
 }
 
 // serveServiceIntelligenceReportLocal serves a shared-key call locally. Claimed

@@ -144,7 +144,6 @@ func TestV0920WaveC_EcosystemDependencyGraphPaginationAndFilters(t *testing.T) {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
 	handler := NewServer(skeletonTestKey).
-		WithEcosystemCompute(true).
 		WithEcosystemLibrary(coreMux).
 		WithEcosystemGraphReady(true).
 		Handler(DefaultV0Sunset)

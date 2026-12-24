@@ -91,7 +91,7 @@ type boot struct {
 	// its pool is nil unless an ON content lane opened it.
 	contentReader *contentReaderRuntime
 	// searchReader is the semantic search reader runtime (#441);
-	// its pool is nil unless ESHU_API_SEMANTIC_SEARCH_COMPUTE opened it.
+	// its pool is nil unless its DSN opened it.
 	searchReader *searchReaderRuntime
 	// workItemReader is the work-item evidence reader runtime (#313);
 	// its pool is nil unless the ON work-item evidence lane opened it.
@@ -109,7 +109,7 @@ type boot struct {
 	// its pool is nil unless the ON services lane opened it.
 	servicesReader *servicesReaderRuntime
 	// cicdReader is the CI/CD reader runtime (#199/#200/#201); its pool
-	// is nil unless ESHU_API_CICD_COMPUTE opened it.
+	// is nil unless its DSN opened it.
 	cicdReader *cicdReaderRuntime
 	// freshnessReader is the Wave 2B freshness reader runtime (#226/#227/#228);
 	// its pool is nil unless the ON freshness lane opened it.
@@ -152,8 +152,7 @@ type boot struct {
 	// owned by this boot.
 	g2PureTel *telemetry
 	// askBuild holds the single coreserve.BuildAsk result constructed
-	// before status_boot when either ESHU_API_STATUS_COMPUTE or
-	// ESHU_API_ASK_COMPUTE is ON; nil when both flags are OFF.
+	// before status_boot and shared between status (#282) and ask (#338).
 	askBuild *askBootBuild
 }
 

@@ -47,13 +47,9 @@ import "net/http"
 // the selector catalog and graph reads and the two correlation reads).
 const packageRegistryDependencyChainsPath = "/api/v0/package-registry/dependency-chains"
 
-// servePackageRegistryDependencyChainsRouted is the #250 flag switch.
+// servePackageRegistryDependencyChainsRouted routes #250 directly to local compute.
 func (s *Server) servePackageRegistryDependencyChainsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.packageRegistry.compute {
-		s.servePackageRegistryDependencyChainsLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
+	s.servePackageRegistryDependencyChainsLocal(w, r)
 }
 
 // servePackageRegistryDependencyChainsLocal terminates one shared-key

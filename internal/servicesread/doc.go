@@ -8,9 +8,9 @@
 // docs/decisions/services-census.md) and, via lazy reuse of the shared
 // servicesReader runtime, the two dark Wave 2G workloads local-compute lanes
 // (#314 GET /api/v0/workloads/{workload_id}/context behind
-// ESHU_API_WORKLOADS_CONTEXT_COMPUTE and #315
+// workloads-context compute lane and #315
 // GET /api/v0/workloads/{workload_id}/story behind
-// ESHU_API_WORKLOADS_STORY_COMPUTE; census docs/decisions/workloads-census.md).
+// workloads-story compute lane; census docs/decisions/workloads-census.md).
 //
 // Role and grants:
 //
@@ -48,9 +48,9 @@
 //
 // Pool and budget:
 //   - Env vars: ESHU_API_SERVICES_READ_DSN (secret, never logged or rendered;
-//     read only when ESHU_API_SERVICES_COMPUTE,
-//     ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE,
-//     ESHU_API_WORKLOADS_CONTEXT_COMPUTE, or ESHU_API_WORKLOADS_STORY_COMPUTE
+//     read only when services compute lane,
+//     service-intelligence-report compute lane,
+//     workloads-context compute lane, or workloads-story compute lane
 //     is on), ESHU_API_SERVICES_READ_MAX_CONNS (DefaultMaxConns = 2, MinMaxConns = 2).
 //   - PoolName: "services_read"; ReadSpanName: "services read".
 //   - Primary-pinned lazily connecting pool opened via adminwrite.OpenPinnedWith
@@ -61,7 +61,7 @@
 //
 // #280 (GET /api/v0/services/{service_name}/intelligence-report) mounts
 // coreserve.MountServiceIntelligenceReport (coreserve v0.9.3) behind its own
-// dark flag (ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE), sharing this pool
+// dark flag (service-intelligence-report compute lane), sharing this pool
 // for entity enrichment + durable incident evidence alongside supplyread for
 // durable supply-chain impact aggregates (zero extra poolbudget terms).
 //

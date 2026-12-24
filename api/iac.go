@@ -66,26 +66,13 @@ var iacResourcesRoutes = []string{
 // fires on these legs — neither handler emits any — so there is no
 // audit gap on these routes.
 //
-// The findings IaC lane (ESHU_API_IAC_COMPUTE and
-// ESHU_API_IAC_DEAD_COMPUTE, api/findings_iac.go) hooks in here, on the
+// The findings IaC lane (iac compute lane and
+// iac-dead compute lane, api/findings_iac.go) hooks in here, on the
 // pattern the router matched: a flipped route's pattern (or its slash
 // twin) hands the request to that route's routed terminal, whose OFF
 // branch is iacForward below. Every unflipped pattern terminates at
 // iacForward below (the local 503). The router and RequireAuth are
 // unchanged.
 func (s *Server) iacWriteThrough(w http.ResponseWriter, r *http.Request) {
-	if h := s.iacPatternTerminal(r.Pattern); h != nil {
-		h(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-// iacForward is the terminated reader: it fails closed locally with
-// 503 backend_unavailable. No request crosses anywhere; the caller
-// bytes stay dest-side.
-func (s *Server) iacForward(w http.ResponseWriter, r *http.Request) {
-	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-		"eshu-api: local compute lane is not configured")
+	s.iacPatternTerminal(r.Pattern)(w, r)
 }

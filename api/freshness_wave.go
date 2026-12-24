@@ -26,7 +26,7 @@ import (
 // identity it can construct and core re-judges every forwarded call as
 // backstop (tenant scope, permission catalog, governance mode — which
 // is also where the live 403s and mode-dependent denials come from).
-// With ESHU_API_FRESHNESS_COMPUTE on (flag ON), dest opens the read-only
+// With freshness compute lane on (flag ON), dest opens the read-only
 // primary-pinned internal/freshnessread PostgreSQL pool and serves the
 // pinned coreserve mux locally for shared-key callers with zero core
 // HTTP calls (so core does not re-judge shared-key calls; foreign

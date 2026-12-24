@@ -17,7 +17,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
@@ -42,8 +41,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	role := db.createLoginRole(t, "wi_live_full", workitemread.Grants())
 	roleDSN := roleDSNWithParams(t, adminDSN, role, nil)
 	_, _, handler, tel := newBootedW8bHarness(t, coreSpy.URL, map[string]string{
-		api.WorkItemEvidenceComputeEnvVar: "1",
-		workitemread.DSNEnv:               roleDSN,
+		workitemread.DSNEnv: roleDSN,
 	})
 
 	// Zero write privileges check directly on a role connection.
@@ -154,18 +152,11 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 		t.Fatalf("missing postgresql/read 'work item read' span in %+v", spanRec.Snapshot())
 	}
 
-	// 3. Flag OFF forwards to core, unset DSN returns local 503, foreign creds relay, keyless 401.
-	offBoot, _, offHandler, _ := newBootedW8bHarness(t, coreSpy.URL, map[string]string{workitemread.DSNEnv: roleDSN})
-	if offBoot.workItemReader.db != nil {
-		t.Fatal("flag OFF opened workItemReader pool unexpectedly")
+	// 3. Unset DSN opens no pool and returns local 503, foreign creds fail closed 401, keyless 401.
+	noDSNBoot, _, noDSNHandler, _ := newBootedW8bHarness(t, coreSpy.URL, map[string]string{})
+	if noDSNBoot.workItemReader.db != nil {
+		t.Fatal("unset DSN opened workItemReader pool unexpectedly")
 	}
-	beforeOff := coreHits.Load()
-	offRes := issueW8bLiveReq(offHandler, http.MethodGet, "/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=20", auth, "", "application/json")
-	if offRes.status != http.StatusServiceUnavailable || !strings.Contains(offRes.body, "unconfigured") || coreHits.Load() != beforeOff {
-		t.Fatalf("flag OFF = %d (%s) core %d->%d, want fail-closed 503 unconfigured / 0", offRes.status, offRes.body, beforeOff, coreHits.Load())
-	}
-
-	_, _, noDSNHandler, _ := newBootedW8bHarness(t, coreSpy.URL, map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"})
 	beforeNoDSN := coreHits.Load()
 	noDSNRes := issueW8bLiveReq(noDSNHandler, http.MethodGet, "/api/v0/work-items/evidence?scope_id=jira:proj:TEST", auth, "", "application/json")
 	if noDSNRes.status != http.StatusServiceUnavailable || noDSNRes.retryAfter != "" || coreHits.Load() != beforeNoDSN {
@@ -250,7 +241,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 				t.Fatalf("Probe(drop %s.%s) = %+v, want incompatible missing %s.%s", g.Table, col, rep, g.Table, col)
 			}
 			// Bypass probe with direct coreserve mux -> query fails 500 (42501 underneath).
-			bypassMux, err := buildWorkItemMuxForFlag(&coreserve.ScopedTokenAuth{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, api.WorkItemEvidenceComputeEnvVar)
+			bypassMux, err := buildWorkItemMuxForFlag(&coreserve.ScopedTokenAuth{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, "work-item-evidence")
 			if err != nil {
 				_ = dropPool.Close()
 				t.Fatal(err)

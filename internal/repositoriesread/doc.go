@@ -63,7 +63,7 @@
 //     bump or any edit to those files fails a test here until
 //     the legs and their SQL are re-censused.
 //
-// Catalog (#198, ESHU_API_CATALOG_COMPUTE):
+// Catalog (#198, catalog compute lane):
 //
 //   - GET /api/v0/catalog shares this reader pool and grant
 //     manifest with zero new Postgres grants and zero new
@@ -76,7 +76,7 @@
 //     and correlation upstream files are digest-pinned in
 //     grants_pin_test.go.
 //
-// Deployment Config (#12308, ESHU_API_REPOSITORIES_COMPUTE):
+// Deployment Config (#12308, repositories compute lane):
 //
 //   - POST /api/v0/deployment-config/query shares this reader pool
 //     and grant manifest with zero new Postgres grants and zero new

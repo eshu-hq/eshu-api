@@ -21,7 +21,7 @@ import (
 // lane per replica.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
-	// read only when ESHU_API_MANIFEST_COMPUTE is on.
+	// read only when manifest compute lane is on.
 	DSNEnv = "ESHU_API_MANIFEST_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. LoadConfig refuses it without
 	// DSNEnv.

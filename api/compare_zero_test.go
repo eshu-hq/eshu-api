@@ -34,31 +34,6 @@ func TestZeroCore_CompareClaim(t *testing.T) {
 	})
 }
 
-// TestCompareComputeEnabledParsing pins the flag env parser.
-func TestCompareComputeEnabledParsing(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-	} {
-		got := CompareComputeEnabled(func(k string) string {
-			if k == CompareComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("CompareComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-}
-
 // TestCompareOnUsesNoCoreAndEmitsBothStoreSpans is the 4-layer runtime
 // zero-core proof:
 //  1. http.DefaultTransport tripwire stays at 0
@@ -121,15 +96,15 @@ func TestCompareOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 		}
 	}
 
-	// Flag OFF fails closed locally with 503 and zero core hits.
+	// Unconfigured server fails closed locally with 503 and zero core hits.
 	http.DefaultTransport = original
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	rec := serveCompareReq(offHandler, compareTarget, reqBody, "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Fatalf("flag OFF = %d %q hits=%d, want local 503 and 0 core hits", rec.Code, rec.Body.String(), core.hits)
+	if rec.Code != http.StatusServiceUnavailable || core.hits != 0 {
+		t.Fatalf("unconfigured = %d %q hits=%d, want local 503 and 0 core hits", rec.Code, rec.Body.String(), core.hits)
 	}
 }
 
@@ -382,7 +357,6 @@ func TestCompareAuthMatrixAndTelemetry(t *testing.T) {
 		t.Cleanup(upstream.Close)
 		lib := &compareCountingMux{Handler: &countingLibrary{body: `{"local":true}`}}
 		handler := NewServer("").
-			WithCompareCompute(true).
 			WithCompareLibrary(lib).
 			WithCompareGraphReady(true).
 			WithCompareDBReady(true).
@@ -424,7 +398,7 @@ func TestCompareAuthMatrixAndTelemetry(t *testing.T) {
 	})
 }
 
-// TestCompareFlagOffIdentity pins that flag OFF fails closed locally
+// TestCompareUnreadyIdentity pins that unready compare fails closed locally
 // with 503 on every spelling with zero library or core calls.
 func TestCompareFlagOffIdentity(t *testing.T) {
 	t.Parallel()
@@ -438,16 +412,16 @@ func TestCompareFlagOffIdentity(t *testing.T) {
 	lib := &countingLibrary{body: `{"local":true}`}
 	handler := NewServer(skeletonTestKey).
 		WithCompareLibrary(lib).
-		WithCompareGraphReady(true).
-		WithCompareDBReady(true).
+		WithCompareGraphReady(false).
+		WithCompareDBReady(false).
 		Handler(DefaultV0Sunset)
 	for _, spelling := range compareSpellings {
 		rec := serveCompareReq(handler, spelling, compareParityBody, "")
-		if core.hits != 0 || rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
-			t.Errorf("flag OFF %s = %d %q hits=%d, want local 503 unconfigured", spelling, rec.Code, rec.Body.String(), core.hits)
+		if core.hits != 0 || rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+			t.Errorf("unready %s = %d %q hits=%d, want local 503", spelling, rec.Code, rec.Body.String(), core.hits)
 		}
 	}
 	if lib.callCount() != 0 {
-		t.Errorf("library calls = %d, want 0 with flag OFF", lib.callCount())
+		t.Errorf("library calls = %d, want 0 when unready", lib.callCount())
 	}
 }

@@ -474,7 +474,6 @@ func newCodeownersHarness(t *testing.T, library http.Handler, graphReady, dbRead
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithCodeownersCompute(true).
 		WithCodeownersLibrary(library).
 		WithCodeownersGraphReady(graphReady).
 		WithCodeownersDBReady(dbReady)

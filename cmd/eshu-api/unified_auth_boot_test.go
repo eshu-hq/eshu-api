@@ -266,9 +266,6 @@ func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
 	t.Setenv(authwrite.SessionDSNEnv, "postgres://g2sess_uni@/eshu?sslmode=disable&host="+pgDir)
 	t.Setenv(authwrite.AuditDSNEnv, "postgres://g2aud_uni@/eshu?sslmode=disable&host="+pgDir)
 	t.Setenv(scopedTokensFileEnv, tokenFile)
-	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
-	t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
-	t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 
 	srv := newServer("", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()
@@ -378,7 +375,6 @@ func TestUnifiedAuthSessionOutageReturns503Not401(t *testing.T) {
 	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
 	t.Setenv(scopedTokensFileEnv, tokenFile)
-	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 
 	srv := newServer("shared-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()

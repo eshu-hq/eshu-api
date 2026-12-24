@@ -46,7 +46,7 @@ import (
 // classes still relay explicitly through relationshipReadGate,
 // exactly as on the terminated path.
 
-// CodeRelationshipsComputeEnvVar lives with the other 23 code dark-lane
+// code-relationships compute lives with the other 23 code dark-lane
 // flag literals in api/code_stores_compute.go (epic #69 canonical
 // list); this lane references that literal and owns only its
 // setters, handler builder, and terminals below.

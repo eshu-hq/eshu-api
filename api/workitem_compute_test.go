@@ -21,34 +21,12 @@ func TestZeroCore_WorkItemEvidenceClaim(t *testing.T) {
 	})
 }
 
-func TestWorkItemEvidenceComputeEnabled_Parsing(t *testing.T) {
-	t.Parallel()
-	env := func(v string) func(string) string {
-		return func(k string) string {
-			if k == WorkItemEvidenceComputeEnvVar {
-				return v
-			}
-			return ""
-		}
-	}
-	for _, truthy := range []string{"1", "true", "TRUE", " True "} {
-		if !WorkItemEvidenceComputeEnabled(env(truthy)) {
-			t.Fatalf("WorkItemEvidenceComputeEnabled(%q) = false, want true", truthy)
-		}
-	}
-	for _, falsy := range []string{"", "0", "false", "FALSE", "yes", "on"} {
-		if WorkItemEvidenceComputeEnabled(env(falsy)) {
-			t.Fatalf("WorkItemEvidenceComputeEnabled(%q) = true, want false", falsy)
-		}
-	}
-}
-
 func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 	t.Parallel()
 
 	const apiKey = "wi-test-shared-key"
 
-	t.Run("flag OFF forwards to core even if local handler wired", func(t *testing.T) {
+	t.Run("unready fails closed locally even if local handler wired", func(t *testing.T) {
 		t.Parallel()
 		var coreHits, libHits atomic.Int32
 		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -59,8 +37,7 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithWorkItemEvidenceCompute(false).
-			WithWorkItemEvidenceDBReady(true).
+			WithWorkItemEvidenceDBReady(false).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
 				w.WriteHeader(http.StatusOK)
@@ -89,7 +66,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
@@ -155,7 +131,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
@@ -209,7 +184,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		t.Parallel()
 		var libHits atomic.Int32
 		srv := NewServer(apiKey).
-			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
@@ -244,7 +218,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 			{"nil handler even with dbReady true", true, nil},
 		} {
 			srv := NewServer(apiKey).
-				WithWorkItemEvidenceCompute(true).
 				WithWorkItemEvidenceDBReady(tc.dbReady).
 				WithWorkItemEvidenceHandler(tc.handler)
 
@@ -272,7 +245,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		tel := NewTelemetry(nil)
 		srv := NewServer(apiKey).
 			WithTelemetry(tel).
-			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
@@ -304,7 +276,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceBudget(15 * time.Millisecond).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -336,7 +307,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceBudget(15 * time.Millisecond).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -364,7 +334,6 @@ func TestWorkItemEvidenceCompute_RoutingAndGates(t *testing.T) {
 
 		started := make(chan struct{})
 		srv := NewServer(apiKey).
-			WithWorkItemEvidenceCompute(true).
 			WithWorkItemEvidenceDBReady(true).
 			WithWorkItemEvidenceBudget(5 * time.Second).
 			WithWorkItemEvidenceHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

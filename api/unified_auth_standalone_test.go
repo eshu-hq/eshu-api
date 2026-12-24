@@ -118,6 +118,35 @@ func (standaloneAuthProviderStore) GetSignInPolicy(context.Context, string) (cor
 	return coreserve.SignInPolicy{}, nil
 }
 
+func TestUnifiedAuthEnabled(t *testing.T) {
+	t.Parallel()
+	if UnifiedAuthEnabled(nil) {
+		t.Fatal("nil getenv must return false")
+	}
+	for _, tc := range []struct {
+		val  string
+		want bool
+	}{
+		{"", false},
+		{"0", false},
+		{"false", false},
+		{"yes", false},
+		{"1", true},
+		{"true", true},
+		{" TRUE ", true},
+	} {
+		got := UnifiedAuthEnabled(func(k string) string {
+			if k == UnifiedAuthEnvVar {
+				return tc.val
+			}
+			return ""
+		})
+		if got != tc.want {
+			t.Errorf("UnifiedAuthEnabled(%q) = %v, want %v", tc.val, got, tc.want)
+		}
+	}
+}
+
 func (standaloneAuthProviderStore) GetPublicRequireSSO(context.Context, string) (bool, error) {
 	return false, nil
 }
@@ -215,19 +244,11 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithWorkItemStore(store).WithDeltaUnionStore(store, 100).WithCollectorFailureStore(store).WithCollectorAckStore(store).
 		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
 		WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
-		WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).
-		WithDependenciesCompute(true).WithDependenciesLibrary(wrappedLibrary).WithDependenciesGraphReady(true).
-		WithComponentExtensionsCompute(true).WithComponentExtensionsLibrary(wrappedLibrary).
-		WithSurfaceInventoryCompute(true).WithSurfaceInventoryLibrary(wrappedLibrary).
-		WithFreshnessCompute(true).WithFreshnessComputeLibrary(wrappedLibrary).WithFreshnessDBReady(true).
-		WithEntitiesCompute(true).WithEntitiesLibrary(wrappedLibrary).WithEntitiesGraphReady(true).WithEntitiesDBReady(true).
-		WithCompareCompute(true).WithCompareLibrary(wrappedLibrary).WithCompareGraphReady(true).WithCompareDBReady(true).
+		WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).WithDependenciesLibrary(wrappedLibrary).WithDependenciesGraphReady(true).WithComponentExtensionsLibrary(wrappedLibrary).WithSurfaceInventoryLibrary(wrappedLibrary).WithFreshnessComputeLibrary(wrappedLibrary).WithFreshnessDBReady(true).WithEntitiesLibrary(wrappedLibrary).WithEntitiesGraphReady(true).WithEntitiesDBReady(true).WithCompareLibrary(wrappedLibrary).WithCompareGraphReady(true).WithCompareDBReady(true).
 		WithWaveComputeHandler(WaveLaneCloudRuntimeDrift, wrappedLibrary).WithWaveComputeReady(WaveLaneCloudRuntimeDrift, true).
 		WithWaveComputeHandler(WaveLaneInvestigationsSupplyChainImpact, wrappedLibrary).WithWaveComputeReady(WaveLaneInvestigationsSupplyChainImpact, true).
 		WithWaveComputeHandler(WaveLaneRelationshipsCatalog, wrappedLibrary).WithWaveComputeReady(WaveLaneRelationshipsCatalog, true).
-		WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
-		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).WithAskHandler(echoMux).
-		WithServiceReportCompute(true).WithServiceReportLibrary(echoMux).
+		WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).WithCapabilitiesLibrary(wrappedLibrary).WithAskHandler(echoMux).WithServiceReportLibrary(echoMux).
 		WithContentLibrary(wrappedLibrary).
 		WithCodeBundlesHandler(echoMux).
 		WithCodeCypherHandler(echoMux).

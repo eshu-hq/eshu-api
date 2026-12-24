@@ -22,7 +22,7 @@ import (
 // real pinned coreserve library mux.
 func BenchmarkCapabilitiesLocalRead(b *testing.B) {
 	library := capabilitiesLibraryMux(b)
-	_, handler, core := capabilitiesServer(b, library, true, nil)
+	_, handler, core := capabilitiesServer(b, library, nil)
 
 	warmup := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", "")
 	if warmup.Code != http.StatusOK || core.hits != 0 {

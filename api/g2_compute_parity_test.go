@@ -31,9 +31,7 @@ func g2ParityEdge(t *testing.T, mux http.Handler, sunset string) (http.Handler, 
 	t.Helper()
 	core := newCountingCore(t)
 	h := NewServer(skeletonTestKey).
-		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(mux).
-		WithVisualizationsCompute(true).
 		WithVisualizationsLibrary(mux).
 		Handler(sunset)
 	return h, core

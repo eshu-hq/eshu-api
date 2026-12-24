@@ -52,7 +52,7 @@ func workloadsAllOnEnv(extra map[string]string) map[string]string {
 func clearWorkloadsBinaryEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		api.ServicesComputeEnvVar, "ESHU_API_ADMIN_READ_DSN", "ESHU_API_AUTH_READ_DSN",
+		"ESHU_API_ADMIN_READ_DSN", "ESHU_API_AUTH_READ_DSN",
 		g2PureQueryProfileEnv, servicesread.DSNEnv, servicesread.MaxConnsEnv,
 		graphBackendEnvVar, graphread.EnvURI, graphread.EnvUsername, graphread.EnvPassword,
 	} {
@@ -289,9 +289,12 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 
 func TestWorkloadsBootLazyServicesReaderSharing(t *testing.T) {
 	clearWorkloadsBinaryEnv(t)
-	t.Setenv(api.ServicesComputeEnvVar, "1")
+	allOn := workloadsAllOnEnv(nil)
+	for k, v := range allOn {
+		t.Setenv(k, v)
+	}
 
-	env := bootEnv(workloadsAllOnEnv(map[string]string{api.ServicesComputeEnvVar: "1"}))
+	env := bootEnv(allOn)
 	log, buf := bootLog()
 	srv := newServer("key", log)
 	apiSrv, b, _, graph, opens, probes := setupWorkloadsTestDeps(t, "", env, log)

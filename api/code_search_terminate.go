@@ -83,13 +83,6 @@ func (s *Server) serveCodeSearchTerminatedAs(w http.ResponseWriter, r *http.Requ
 		"eshu-api: local compute lane is not configured")
 }
 
-// serveCodeSearchTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveCodeSearchTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeSearchTerminatedAs(w, r, true)
-}
-
 // codeSearchReadGate fronts the 2 W4 routes. A valid shared key
 // terminates (next); a request carrying any other credential — a
 // non-key Bearer [REDACTED] a foreign credential class (scoped token,

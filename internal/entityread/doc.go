@@ -5,7 +5,7 @@
 // PostgreSQL reader pool and least-privilege boot probe for
 // GET /api/v0/entities/{entity_id}/context (eshu-hq/eshu-api#220) and
 // POST /api/v0/entities/resolve (eshu-hq/eshu-api#408) when
-// ESHU_API_ENTITIES_COMPUTE is enabled.
+// entities compute lane is enabled.
 //
 // # Configuration
 //

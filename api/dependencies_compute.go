@@ -7,35 +7,17 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// Dependencies flag-gated local compute (epic #69, eshu-hq/eshu-api#212;
-// census docs/decisions/dependencies-census.md): GET /api/v0/dependencies
-// keeps its W8b-narrow wave entry (api/w8bnarrow_wave.go) and untouched
-// w8bNarrowReadGate (api/w8bnarrow_terminate.go). w8bNarrowWaveTerminal
-// routes the path to serveDependenciesRouted while the other 14 frozen
-// W8b-narrow entries keep serveW8bNarrowTerminated.
-//
-// Flag OFF (default) is byte-for-byte today's behavior:
-// serveDependenciesRouted delegates straight to serveW8bNarrowTerminated
-// and the library is never touched. Flag ON serves the shared-key class
-// locally through the pinned coreserve library mux over the shared
-// graphread QueryRunner (zero PostgreSQL pools, zero core-origin HTTP
-// calls). ON never falls back to core: a missing library or an unready
-// graph answers the local 503 before the library is touched. Foreign
-// credential classes (scoped Bearer, OIDC, session cookie) fail closed
-// locally at w8bNarrowReadGate (the gate 401, zero core contact);
-// credential-less and junk-cookie callers keep the standing dest 401
-// with zero core contact.
-
-// DependenciesComputeEnvVar is the dependencies compute flag. Read once
-// at boot by cmd/eshu-api; unset or any value other than "1" or "true"
-// (trimmed, case-insensitive) keeps GET /api/v0/dependencies on its
-// terminated local 503. Rollback is unsetting this flag, with no data migration.
-const DependenciesComputeEnvVar = "ESHU_API_DEPENDENCIES_COMPUTE"
+// Dependencies local compute (epic #69, eshu-hq/eshu-api#212; census
+// docs/decisions/dependencies-census.md): GET /api/v0/dependencies
+// keeps its W8b-narrow wave entry (api/w8bnarrow_wave.go) and
+// w8bNarrowReadGate (api/w8bnarrow_terminate.go). It serves the
+// shared-key class locally through the pinned coreserve library mux
+// over the shared graphread QueryRunner (zero PostgreSQL pools, zero
+// core-origin HTTP calls). A missing library or an unready graph
+// answers the local 503 before the library is touched.
 
 // dependenciesPath is the W8b-narrow wave path claimed by #212.
 const dependenciesPath = "/api/v0/dependencies"
@@ -54,36 +36,17 @@ const dependenciesBudgetRetryAfter = "1"
 const dependenciesBudgetMessage = "eshu-api: the dependencies compute library did not answer within the request budget; retry"
 
 // dependenciesLane is the dependencies compute lane state held on Server.
-// The zero value is off: serveW8bNarrowTerminated (the terminated local
-// 503).
 type dependenciesLane struct {
-	// compute is the flag. Default off.
-	compute bool
-	// library is the coreserve library mux behind the flag-ON lane.
-	// Nil is the unconfigured lane: flag-ON calls answer the local 503
-	// and never forward.
+	// library is the coreserve library mux behind the local lane.
+	// Nil is the unconfigured lane: calls answer the local 503.
 	library http.Handler
 	// graphReady reports whether the attached library was built over an
-	// opened graph source. False keeps flag-ON calls on the local 503
-	// before the library is touched.
+	// opened graph source. False keeps calls on the local 503 before
+	// the library is touched.
 	graphReady bool
 	// budget bounds one library call. Zero is DependenciesRequestBudget;
 	// tests shorten it.
 	budget time.Duration
-}
-
-// DependenciesComputeEnabled reports whether the dependencies compute
-// flag is switched on for this process. Default off: today's behavior.
-func DependenciesComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(DependenciesComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 // dependenciesRequestBudget returns the per-call library budget: the
@@ -95,18 +58,9 @@ func (s *Server) dependenciesRequestBudget() time.Duration {
 	return DependenciesRequestBudget
 }
 
-// WithDependenciesCompute switches the dependencies compute flag on this
-// server and returns the server for chaining. Default (zero value) is
-// off: serveW8bNarrowTerminated (the terminated local 503).
-func (s *Server) WithDependenciesCompute(on bool) *Server {
-	s.dependencies.compute = on
-	return s
-}
-
-// WithDependenciesLibrary attaches h as the flag-ON library handler for
+// WithDependenciesLibrary attaches h as the library handler for
 // GET /api/v0/dependencies and returns the server for chaining. A nil h
-// is the unconfigured lane: flag-ON calls answer the local 503 and never
-// forward. Tests attach fakes.
+// is the unconfigured lane: calls answer the local 503.
 func (s *Server) WithDependenciesLibrary(h http.Handler) *Server {
 	s.dependencies.library = h
 	return s
@@ -114,9 +68,9 @@ func (s *Server) WithDependenciesLibrary(h http.Handler) *Server {
 
 // WithDependenciesGraphReady reports whether the attached library mux was
 // built over an opened graph source and returns the server for chaining.
-// Default (zero value) is not ready: flag-ON calls answer the local 503
-// before the library is touched, keeping not-configured 503s uniform
-// across sibling lanes.
+// Default (zero value) is not ready: calls answer the local 503 before
+// the library is touched, keeping not-configured 503s uniform across
+// sibling lanes.
 func (s *Server) WithDependenciesGraphReady(ready bool) *Server {
 	s.dependencies.graphReady = ready
 	return s
@@ -130,17 +84,10 @@ func (s *Server) WithDependenciesBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveDependenciesRouted is the flag switch for GET /api/v0/dependencies:
-// OFF serves serveW8bNarrowTerminated (the terminated local 503); ON
-// serves the local lane. The two branches stay textually separate so the
-// zero-core census can certify serveDependenciesLocal core-free while
-// OFF keeps its terminated reader.
+// serveDependenciesRouted routes GET /api/v0/dependencies directly to
+// the local compute lane.
 func (s *Server) serveDependenciesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.dependencies.compute {
-		s.serveDependenciesLocal(w, r)
-		return
-	}
-	s.serveW8bNarrowTerminated(w, r)
+	s.serveDependenciesLocal(w, r)
 }
 
 // serveDependenciesLocal terminates one shared-key dependencies GET

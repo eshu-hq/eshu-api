@@ -30,7 +30,7 @@ const (
 // TestAWSRuntimeDriftLive is the live PostgreSQL 18 proof for
 // POST /api/v0/aws/runtime-drift/findings (eshu-hq/eshu-api#369). It
 // boots the real production lane (applyFindingsLanes) with
-// ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE=1 alone over a disposable PG18
+// aws-runtime-drift compute lane alone over a disposable PG18
 // database and a least-privilege role holding only findingsread.Grants
 // (+ schema probe grants), proves zero Neo4j runtime contact even when
 // graph env is present, verifies live SQL predicate semantics (active

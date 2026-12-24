@@ -105,15 +105,6 @@ var d8SlashSkip = map[string]bool{
 	"POST /api/v0/auth/local/invitations/accept": true,
 }
 
-// d8WriteThrough is the fallback terminal for the 18 authed D8 routes when
-// the auth-G2/G4/G5 compute seams are off or unconfigured: after passing the
-// family authorizer check, it fails closed locally with 503
-// backend_unavailable (details.reason=unconfigured) and zero outbound core
-// HTTP relay.
-func (s *Server) d8WriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.d8WriteThroughAs(w, r, true)
-}
-
 // d8WriteThroughAs runs the D8 family authorizer check and, when allowed,
 // fails closed locally with 503 backend_unavailable
 // (details.reason=unconfigured) because no local auth compute lane handled the
@@ -156,14 +147,4 @@ func authorizeD8(allScopes bool) bool {
 // source fails closed with 401. Zero outbound core HTTP relay occurs.
 func (s *Server) d8Gate(next http.Handler) http.Handler {
 	return s.requireAuthGate(next)
-}
-
-// d8PublicWriteThrough fails closed locally with 503 backend_unavailable
-// (details.reason=unconfigured) whenever the local G5 auth compute lane is off
-// or unconfigured; zero outbound core HTTP relay exists after ADR-0002 Phase
-// P8.
-func (s *Server) d8PublicWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-		"eshu-api: local compute lane is not configured")
 }

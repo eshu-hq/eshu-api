@@ -45,7 +45,7 @@ func TestSupplyChainGateGetenvPassesOnlyTheTwoGates(t *testing.T) {
 		if got := get("ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"); got != tc.winners {
 			t.Errorf("%s: winners gate = %q, want the forwarded value %q", tc.name, got, tc.winners)
 		}
-		for _, key := range []string{"ESHU_API_KEY", "ESHU_GOVERNANCE_MODE", "ESHU_API_SUPPLY_CHAIN_COMPUTE", "ESHU_ANYTHING_ELSE"} {
+		for _, key := range []string{"ESHU_API_KEY", "ESHU_GOVERNANCE_MODE", "ESHU_QUERY_PROFILE", "ESHU_ANYTHING_ELSE"} {
 			if got := get(key); got != "" {
 				t.Errorf("%s: %s = %q, want blank for every non-gate key", tc.name, key, got)
 			}

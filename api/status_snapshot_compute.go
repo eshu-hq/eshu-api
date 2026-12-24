@@ -10,7 +10,7 @@ import (
 // Status PR1 snapshot-core leaves (epic #69): #284 collectors,
 // #290 ingester detail, and #293 pipeline flip onto the PR0
 // status seam (api/status_compute.go) behind the same
-// ESHU_API_STATUS_COMPUTE flag and the untouched D6 wave gate,
+// status compute lane flag and the untouched D6 wave gate,
 // their terminals picked per wave entry by d6WaveTerminal
 // (api/supplychain_compute.go). The census is
 // docs/decisions/status-read-census.md (PR1 section). PR2 adds

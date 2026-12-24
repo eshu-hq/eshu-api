@@ -48,13 +48,9 @@ import "net/http"
 // collector readiness probe on an empty page).
 const packageRegistryCorrelationsPath = "/api/v0/package-registry/correlations"
 
-// servePackageRegistryCorrelationsRouted is the #248 flag switch.
+// servePackageRegistryCorrelationsRouted routes #248 directly to local compute.
 func (s *Server) servePackageRegistryCorrelationsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.packageRegistry.compute {
-		s.servePackageRegistryCorrelationsLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
+	s.servePackageRegistryCorrelationsLocal(w, r)
 }
 
 // servePackageRegistryCorrelationsLocal terminates one shared-key

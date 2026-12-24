@@ -41,7 +41,9 @@ func (c *countingCodeownersSource) source() (*codeownersReader, []string, error)
 
 func codeownersEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[api.CodeownersComputeEnvVar] = "true"
+	if _, ok := vars[codeownersread.DSNEnv]; !ok {
+		vars[codeownersread.DSNEnv] = codeownersReaderDSN
+	}
 	return vars
 }
 
@@ -72,24 +74,22 @@ func newTestCodeownersReaderRuntime(t *testing.T, getenv func(string) string) (*
 	return rt, b, &logs, &opens
 }
 
-func TestApplyCodeownersComputeOffReadsOnlyFlag(t *testing.T) {
+func TestApplyCodeownersComputeAbsentStoresReadsOnlyPresenceKeys(t *testing.T) {
 	t.Parallel()
-	vars := codeownersEnv(nil)
-	vars[api.CodeownersComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingCodeownersSource{reader: &codeownersReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
 	if err := applyCodeownersCompute(srv, env.get, "key", graph, src.source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.CodeownersComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != graphread.EnvURI && key != codeownersread.DSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, codeownersread.DSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil || src.calls != 0 {
-		t.Errorf("OFF touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
+		t.Errorf("absent stores touched stores: loadBuilt=%v graph=%v srcCalls=%d", graph.loadBuilt, graph.source != nil, src.calls)
 	}
 }
 
@@ -116,14 +116,14 @@ func TestApplyCodeownersComputeRefusesInvalidGraphConfig(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyCodeownersCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.CodeownersComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want refusal under codeowners flag without password", err)
+	if err == nil || !strings.Contains(err.Error(), "codeowners compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want refusal under codeowners compute without password", err)
 	}
 }
 
 func TestApplyCodeownersComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
-	get := bootEnv(map[string]string{api.CodeownersComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{codeownersread.DSNEnv: codeownersReaderDSN})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -188,8 +188,8 @@ func TestApplyCodeownersComputeReaderErrorRefusesBoot(t *testing.T) {
 	srv := api.NewServer("key")
 	broken := (&countingCodeownersSource{err: errCodeownersSeamBoom}).source
 	err := applyCodeownersCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.CodeownersComputeEnvVar) {
-		t.Fatalf("err = %v, want refusal under codeowners flag", err)
+	if err == nil || !strings.Contains(err.Error(), "codeowners compute") {
+		t.Fatalf("err = %v, want refusal under codeowners compute", err)
 	}
 }
 
@@ -200,7 +200,6 @@ func TestCodeownersGateGetenvReturnsEmpty(t *testing.T) {
 		"",
 		"ESHU_API_KEY",
 		"ESHU_QUERY_PROFILE",
-		api.CodeownersComputeEnvVar,
 		codeownersread.DSNEnv,
 	} {
 		if got := get(key); got != "" {

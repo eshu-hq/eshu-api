@@ -19,7 +19,7 @@ import "net/http"
 // dest-synthesized errors on the terminated path are the gate 401,
 // the future-resolver family 403, and the permanent local 503 when no
 // local compute lane is wired (never Retry-After). A route a findings selector serves locally (the
-// secrets/IAM GETs behind ESHU_API_SECRETS_IAM_COMPUTE,
+// secrets/IAM GETs behind secrets-iam compute lane,
 // api/findings_lanes.go) adds two: the local 503 when the findings
 // library or a store it needs is not ready (no Retry-After; the
 // posture-summary route needs the graph as well as the reader), and

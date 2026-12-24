@@ -28,7 +28,7 @@ import (
 
 // TestWorkloadsCombinedLive is the dual-store live proof for the two Wave 2G
 // workloads routes (#314 context, #315 story): boots real srv.build with
-// ESHU_API_WORKLOADS_CONTEXT_COMPUTE=1 and ESHU_API_WORKLOADS_STORY_COMPUTE=1
+// workloads-context compute lane and workloads-story compute lane
 // over a disposable PG18 database (least-privilege role holding ONLY
 // servicesread.Grants()) and a disposable Community Neo4j graph, proves
 // differential parity against a standalone coreserve reference mux across
@@ -77,20 +77,17 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			api.ServicesComputeEnvVar:   "",
-			servicesread.DSNEnv:         dsn,
-			servicesread.MaxConnsEnv:    "",
-			api.CompareComputeEnvVar:    "",
-			compareread.DSNEnv:          "",
-			api.CodeownersComputeEnvVar: "",
-			codeownersread.DSNEnv:       "",
-			findingsread.DSNEnv:         "",
-			impactread.DSNEnv:           "",
-			statusread.DSNEnv:           "",
-			supplyread.DSNEnv:           "",
-			"ESHU_API_ADMIN_READ_DSN":   "",
-			"ESHU_API_AUTH_READ_DSN":    "",
-			scopedTokensFileEnv:         "",
+			servicesread.DSNEnv:       dsn,
+			servicesread.MaxConnsEnv:  "",
+			compareread.DSNEnv:        "",
+			codeownersread.DSNEnv:     "",
+			findingsread.DSNEnv:       "",
+			impactread.DSNEnv:         "",
+			statusread.DSNEnv:         "",
+			supplyread.DSNEnv:         "",
+			"ESHU_API_ADMIN_READ_DSN": "",
+			"ESHU_API_AUTH_READ_DSN":  "",
+			scopedTokensFileEnv:       "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {

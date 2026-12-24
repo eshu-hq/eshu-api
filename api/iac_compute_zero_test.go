@@ -19,7 +19,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// iacFlippedPaths are the five routes ESHU_API_IAC_COMPUTE flips.
+// iacFlippedPaths are the five routes iac compute lane flips.
 var iacFlippedPaths = []string{
 	iacResourcesPath,
 	iacUnmanagedResourcesPath,
@@ -57,7 +57,7 @@ func TestZeroCore_IaCClaims(t *testing.T) {
 }
 
 // TestIaCSelectorIsOneCasePerRoute pins the selector: all six IaC
-// paths (the five ESHU_API_IAC_COMPUTE paths plus /api/v0/iac/dead)
+// paths (the five iac compute lane paths plus /api/v0/iac/dead)
 // each have a terminal, and every other path has none.
 // The pattern hook resolves every registered IaC pattern and slash twin
 // to the same answer, and nothing else.

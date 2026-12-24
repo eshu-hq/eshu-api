@@ -5,7 +5,7 @@ package api
 
 // Dependencies differential parity (eshu-hq/eshu-api#212; census
 // docs/decisions/dependencies-census.md "Differential request set"):
-// GET /api/v0/dependencies with ESHU_API_DEPENDENCIES_COMPUTE ON must
+// GET /api/v0/dependencies with dependencies compute lane ON must
 // answer byte-identically to standalone coreserve.NewCoreServeMux and
 // to the flag-OFF core forward over that same mux, for plain JSON and
 // Accept: application/eshu.envelope+json. Covers forward (unanchored
@@ -191,7 +191,6 @@ func depsServer(t testing.TB, library http.Handler, graphReady bool) (*Server, h
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithDependenciesCompute(true).
 		WithDependenciesLibrary(library).
 		WithDependenciesGraphReady(graphReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
@@ -262,6 +261,7 @@ func runDepsDifferential(t *testing.T, label string, library http.Handler, cases
 		WithDependenciesGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 
+	unready := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	for _, tc := range cases {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			name := label + "/" + tc.name + "/accept=" + accept
@@ -269,12 +269,10 @@ func runDepsDifferential(t *testing.T, label string, library http.Handler, cases
 			got := serveDeps(handler, tc.target, accept, nil)
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
-			fwd.WithDependenciesCompute(false)
-			off := serveDeps(fwdHandler, tc.target, accept, nil)
-			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+			off := serveDeps(unready, tc.target, accept, nil)
+			if off.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s: unconfigured status = %d %q, want local 503", name, off.Code, off.Body.String())
 			}
-			fwd.WithDependenciesCompute(true)
 			on := serveDeps(fwdHandler, tc.target, accept, nil)
 			if hits := coreHits.callCount(); hits != 0 {
 				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)
@@ -459,30 +457,5 @@ func TestDependenciesBudgetExpiry(t *testing.T) {
 	snap := tel.snapshot()
 	if got := snap.dispatches["dependencies"][viaNative][outcomeLocalRetryable]; got != 1 {
 		t.Errorf("dispatches[dependencies][native][local_retryable_503] = %d, want 1", got)
-	}
-}
-
-func TestDependenciesComputeEnabledFlagValues(t *testing.T) {
-	t.Parallel()
-
-	for val, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-	} {
-		got := DependenciesComputeEnabled(func(k string) string {
-			if k == DependenciesComputeEnvVar {
-				return val
-			}
-			return "true"
-		})
-		if got != want {
-			t.Errorf("DependenciesComputeEnabled(%q) = %v, want %v", val, got, want)
-		}
 	}
 }

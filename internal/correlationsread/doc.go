@@ -15,7 +15,7 @@
 // coreserve.NewCoreServeMux as CoreServeDeps.DB. No boot wiring lives
 // here: cmd/eshu-api/correlations_boot.go registers both Wave 2 lanes
 // behind their independent per-section flags
-// (ESHU_API_KUBERNETES_COMPUTE and ESHU_API_OBSERVABILITY_COMPUTE, both
+// (kubernetes compute lane and observability compute lane, both
 // default OFF) and opens this pool at most once per boot when either or
 // both flags are on.
 //

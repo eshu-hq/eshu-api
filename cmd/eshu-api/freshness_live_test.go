@@ -119,25 +119,21 @@ func seedFreshnessLivePG(t *testing.T, db *retireLiveDB, seed freshnessLiveSeed)
 }
 
 func freshnessLiveBootEnv(on bool, dsn, ledgerEnabled string) map[string]string {
-	flagVal := ""
+	effectiveDSN := ""
 	if on {
-		flagVal = "true"
+		effectiveDSN = dsn
 	}
 	return map[string]string{
-		api.FreshnessComputeEnvVar:  flagVal,
-		freshnessread.DSNEnv:        dsn,
-		freshnessread.MaxConnsEnv:   "",
-		freshnessLedgerReadEnvVar:   ledgerEnabled,
-		api.ServicesComputeEnvVar:   "",
-		servicesread.DSNEnv:         "",
-		api.CompareComputeEnvVar:    "",
-		compareread.DSNEnv:          "",
-		api.CodeownersComputeEnvVar: "",
-		codeownersread.DSNEnv:       "",
-		findingsread.DSNEnv:         "",
-		impactread.DSNEnv:           "",
-		statusread.DSNEnv:           "",
-		supplyread.DSNEnv:           "",
+		freshnessread.DSNEnv:      effectiveDSN,
+		freshnessread.MaxConnsEnv: "",
+		freshnessLedgerReadEnvVar: ledgerEnabled,
+		servicesread.DSNEnv:       "",
+		compareread.DSNEnv:        "",
+		codeownersread.DSNEnv:     "",
+		findingsread.DSNEnv:       "",
+		impactread.DSNEnv:         "",
+		statusread.DSNEnv:         "",
+		supplyread.DSNEnv:         "",
 	}
 }
 

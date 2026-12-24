@@ -8,7 +8,7 @@ import "net/http"
 // Wave 2-B repository working-context read route mirrored at go/coreserve
 // v0.9.20 (parent b3d7889ec1ab, Refs eshu-hq/eshu#12639, #12644, #12645,
 // #12672): one graph-only GET mounted behind the existing
-// ESHU_API_REPOSITORIES_COMPUTE lane with zero new environment flags and
+// repositories compute lane lane with zero new environment flags and
 // zero new PostgreSQL pools or grants:
 //
 //   - GET /api/v0/repositories/{repo_id}/working-context (family

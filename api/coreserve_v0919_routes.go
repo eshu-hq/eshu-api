@@ -7,8 +7,8 @@ import "net/http"
 
 // Batch resource ownership resolution route mirrored at go/coreserve
 // v0.9.19 (parent ca144f438a77, tag cd1e1a02e6e6, Refs eshu-hq/eshu#12459,
-// #12463): one POST mounted behind the existing ESHU_API_CODEOWNERS_COMPUTE
-// lane with zero new environment flags and zero new PostgreSQL pools:
+// #12463): one POST mounted on the existing codeowners lane with zero
+// new PostgreSQL pools:
 //
 //   - POST /api/v0/ownership/resolve (family "codeowners"):
 //     resolves 1..100 cloud/OCI resource or repository selectors to owning
@@ -39,10 +39,6 @@ func (s *Server) registerV0919ReadRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) serveOwnershipResolveRouted(w http.ResponseWriter, r *http.Request) {
-	if !s.codeowners.compute {
-		s.serveW8bNarrowTerminated(w, r)
-		return
-	}
 	s.serveOwnershipResolveLocal(w, r)
 }
 

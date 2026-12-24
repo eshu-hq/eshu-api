@@ -3,8 +3,8 @@
 
 // Package codeflowread owns the code-flow reader pool configuration
 // for the code-flow dark lanes: cfg-summary (#383, behind
-// ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE) and pdg-summary (#384,
-// behind ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE), both served from
+// code-flow-cfg-summary compute lane) and pdg-summary (#384,
+// behind code-flow-pdg-summary compute lane), both served from
 // this one primary-pinned pool. It is CONFIG + POOL ONLY.
 //
 // The reader itself is core's: cmd/eshu-api builds it with

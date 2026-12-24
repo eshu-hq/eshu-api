@@ -290,12 +290,10 @@ func TestFreshnessComputeDifferentialParity(t *testing.T) {
 			t.Cleanup(upstream.Close)
 
 			onHandler := NewServer(skeletonTestKey).
-				WithFreshnessCompute(true).
 				WithFreshnessComputeLibrary(lib).
 				WithFreshnessDBReady(true).
 				Handler(DefaultV0Sunset)
 			offHandler := NewServer(skeletonTestKey).
-				WithFreshnessCompute(false).
 				Handler(DefaultV0Sunset)
 
 			cases := []struct {
@@ -433,8 +431,8 @@ func TestFreshnessComputeDifferentialParity(t *testing.T) {
 					if onRec.Code != tc.wantStatus {
 						t.Fatalf("ON status = %d %q, want %d", onRec.Code, onRec.Body.String(), tc.wantStatus)
 					}
-					if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
-						t.Fatalf("OFF %s = %d %s, want local 503 unconfigured", tc.path, offRec.Code, offRec.Body.String())
+					if offRec.Code != http.StatusServiceUnavailable {
+						t.Fatalf("unconfigured %s = %d %s, want local 503", tc.path, offRec.Code, offRec.Body.String())
 					}
 					if tc.method == http.MethodHead {
 						if onRec.Code != muxRec.Code {

@@ -21,34 +21,12 @@ func TestZeroCore_ServiceCatalogCorrelationsClaim(t *testing.T) {
 	})
 }
 
-func TestServiceCatalogComputeEnabled_Parsing(t *testing.T) {
-	t.Parallel()
-	env := func(v string) func(string) string {
-		return func(k string) string {
-			if k == ServiceCatalogComputeEnvVar {
-				return v
-			}
-			return ""
-		}
-	}
-	for _, truthy := range []string{"1", "true", "TRUE", " True "} {
-		if !ServiceCatalogComputeEnabled(env(truthy)) {
-			t.Fatalf("ServiceCatalogComputeEnabled(%q) = false, want true", truthy)
-		}
-	}
-	for _, falsy := range []string{"", "0", "false", "FALSE", "yes", "on"} {
-		if ServiceCatalogComputeEnabled(env(falsy)) {
-			t.Fatalf("ServiceCatalogComputeEnabled(%q) = true, want false", falsy)
-		}
-	}
-}
-
 func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 	t.Parallel()
 
 	const apiKey = "sc-test-shared-key"
 
-	t.Run("flag OFF fails closed locally even if local handler wired", func(t *testing.T) {
+	t.Run("unready fails closed locally even if local handler wired", func(t *testing.T) {
 		t.Parallel()
 		var coreHits, libHits atomic.Int32
 		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,8 +36,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithServiceCatalogCompute(false).
-			WithServiceCatalogDBReady(true).
+			WithServiceCatalogDBReady(false).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
 				w.WriteHeader(http.StatusOK)
@@ -88,7 +65,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
@@ -153,7 +129,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
@@ -207,7 +182,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		t.Parallel()
 		var libHits atomic.Int32
 		srv := NewServer(apiKey).
-			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
@@ -240,7 +214,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 			{"nil handler even with dbReady true", true, nil},
 		} {
 			srv := NewServer(apiKey).
-				WithServiceCatalogCompute(true).
 				WithServiceCatalogDBReady(tc.dbReady).
 				WithServiceCatalogHandler(tc.handler)
 
@@ -265,7 +238,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		tel := NewTelemetry(nil)
 		srv := NewServer(apiKey).
 			WithTelemetry(tel).
-			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
@@ -297,7 +269,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogBudget(15 * time.Millisecond).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -326,7 +297,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		srv := NewServer(apiKey).
-			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogBudget(15 * time.Millisecond).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +324,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 
 		started := make(chan struct{})
 		srv := NewServer(apiKey).
-			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogBudget(5 * time.Second).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

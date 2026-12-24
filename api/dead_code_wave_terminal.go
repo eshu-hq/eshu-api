@@ -19,6 +19,6 @@ func (s *Server) deadCodeWaveTerminal(entry deadCodeRoute) http.HandlerFunc {
 	case deadCodeInvestigateComputePath:
 		return s.serveDeadCodeInvestigateLocal
 	default:
-		return s.serveDeadCodeTerminated
+		return http.NotFound
 	}
 }

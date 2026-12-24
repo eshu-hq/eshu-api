@@ -7,7 +7,7 @@ import "net/http"
 
 // Wave 2-D / Wave C ecosystem dependency-graph read route mirrored at go/coreserve
 // v0.9.20 (parent 9689dd0a2706, Refs eshu-hq/eshu#12639, #12675, #12685, #12697, #12711):
-// one bounded GET mounted behind the existing ESHU_API_ECOSYSTEM_COMPUTE
+// one bounded GET mounted behind the existing ecosystem compute lane
 // lane with zero new environment flags and zero new PostgreSQL pools or
 // grants:
 //

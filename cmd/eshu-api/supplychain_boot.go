@@ -76,10 +76,10 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 // applySupplyChainComputeWithGraph wires the supply-chain coreserve mux
 // over both the supply-chain reader pool (when probed ready) and the
 // shared graphReadRuntime (when configured, so dual-store DevSecOps
-// security routes mounted behind ESHU_API_SUPPLY_CHAIN_COMPUTE receive
-// Neo4j + Postgres truth on one shared graph driver with zero extra
-// pools). When graph is nil or ESHU_API_GRAPH_READ_URI is unset, Graph
-// stays nil and PG/static routes continue serving without a graph.
+// security routes mounted on the supply-chain lane receive Neo4j +
+// Postgres truth on one shared graph driver with zero extra pools).
+// When graph is nil or ESHU_API_GRAPH_READ_URI is unset, Graph stays
+// nil and PG/static routes continue serving without a graph.
 func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source supplyChainReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

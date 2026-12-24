@@ -16,11 +16,12 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
+	"github.com/eshu-hq/eshu-api/internal/servicesread"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // Service intelligence report boot (issue #280, GET /api/v0/services/{service_name}/intelligence-report):
-// reads ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE once at boot and mounts
-// coreserve.MountServiceIntelligenceReport only when ALL three stores
+// mounts coreserve.MountServiceIntelligenceReport only when ALL three stores
 // (servicesReader, supplyChainReader, and Neo4j graph QueryRunner) are ready,
 // preventing any silent SupplyChainDB:nil fallback onto services_read.
 
@@ -55,74 +56,89 @@ func applyServiceIntelligenceReportComputeWith(
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	on := api.ServiceIntelligenceReportComputeEnabled(getenv)
-	srv.WithServiceIntelligenceReportCompute(on)
-	if !on {
+	hasGraph := envPresent(getenv, graphread.EnvURI)
+	hasSvcDSN := envPresent(getenv, servicesread.DSNEnv)
+	hasSCDSN := envPresent(getenv, supplyread.DSNEnv)
+	if !hasGraph && !hasSvcDSN && !hasSCDSN {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
-		return fmt.Errorf("eshu-api: service intelligence report compute (%s): %s=%q is unsupported; leave blank or set %q",
-			api.ServiceIntelligenceReportComputeEnvVar, g2PureQueryProfileEnv, strings.TrimSpace(profile), servicesQueryProfile)
+		return fmt.Errorf("eshu-api: service intelligence report compute: %s=%q is unsupported; leave blank or set %q",
+			g2PureQueryProfileEnv, strings.TrimSpace(profile), servicesQueryProfile)
 	}
 	readImpactFromWinners, err := parseServiceIntelWinnersRead(getenv)
 	if err != nil {
 		return err
 	}
 	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
-		log.Error("service intelligence report compute is on but the lane is unconfigured",
-			"flag", api.ServiceIntelligenceReportComputeEnvVar,
+		log.Error("service intelligence report compute lane is unconfigured",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
-	_, enabled, err := graph.load()
-	if err != nil {
-		return fmt.Errorf("eshu-api: service intelligence report compute (%s): %w", api.ServiceIntelligenceReportComputeEnvVar, err)
-	}
 	var query coreserve.GraphQuery
 	graphReady := false
-	if enabled {
-		opened, err := graph.open()
+	if hasGraph {
+		_, enabled, err := graph.load()
 		if err != nil {
-			return fmt.Errorf("eshu-api: service intelligence report compute (%s): %w", api.ServiceIntelligenceReportComputeEnvVar, err)
+			return fmt.Errorf("eshu-api: service intelligence report compute: %w", err)
 		}
-		if opened != nil {
-			query = opened.QueryRunner()
-			graphReady = true
+		if enabled {
+			opened, err := graph.open()
+			if err != nil {
+				return fmt.Errorf("eshu-api: service intelligence report compute: %w", err)
+			}
+			if opened != nil {
+				query = opened.QueryRunner()
+				graphReady = true
+			}
 		}
 	}
 	if !graphReady {
-		log.Error("service intelligence report compute is on but graph reads are unconfigured; route answers local 503",
-			"flag", api.ServiceIntelligenceReportComputeEnvVar,
+		log.Error("service intelligence report compute graph reads are unconfigured; route answers local 503",
 			"missing", "graph read ("+graphread.EnvURI+")")
 	}
 
-	svcReader, svcMissing, err := servicesLaneReader(servicesSource)
-	if err != nil {
-		return fmt.Errorf("eshu-api: service intelligence report compute (%s): %w", api.ServiceIntelligenceReportComputeEnvVar, err)
+	var (
+		svcReader  *servicesReader
+		svcMissing []string
+	)
+	if hasSvcDSN {
+		svcReader, svcMissing, err = servicesLaneReader(servicesSource)
+		if err != nil {
+			return fmt.Errorf("eshu-api: service intelligence report compute: %w", err)
+		}
+	} else {
+		svcMissing = []string{"reader pool (" + servicesread.DSNEnv + ")"}
 	}
-	servicesDBReady := len(svcMissing) == 0
+	servicesDBReady := len(svcMissing) == 0 && svcReader != nil
 	if !servicesDBReady {
-		log.Error("service intelligence report compute is on but the services reader pool is unconfigured; route answers local 503",
-			"flag", api.ServiceIntelligenceReportComputeEnvVar,
+		log.Error("service intelligence report compute services reader pool is unconfigured; route answers local 503",
 			"missing", strings.Join(svcMissing, ", "))
 	}
 
-	scReader, scMissing, err := supplyChainLaneReader(supplySource)
-	if err != nil {
-		return fmt.Errorf("eshu-api: service intelligence report compute (%s): %w", api.ServiceIntelligenceReportComputeEnvVar, err)
+	var (
+		scReader  *supplyChainReader
+		scMissing []string
+	)
+	if hasSCDSN {
+		scReader, scMissing, err = supplyChainLaneReader(supplySource)
+		if err != nil {
+			return fmt.Errorf("eshu-api: service intelligence report compute: %w", err)
+		}
+	} else {
+		scMissing = []string{"reader pool (" + supplyread.DSNEnv + ")"}
 	}
-	supplyChainDBReady := len(scMissing) == 0
+	supplyChainDBReady := len(scMissing) == 0 && scReader != nil
 	if !supplyChainDBReady {
-		log.Error("service intelligence report compute is on but the supply-chain reader pool is unconfigured; route answers local 503",
-			"flag", api.ServiceIntelligenceReportComputeEnvVar,
+		log.Error("service intelligence report compute supply-chain reader pool is unconfigured; route answers local 503",
 			"missing", strings.Join(scMissing, ", "))
 	}
 
 	if err := validatePostServicesPrimaryLine(b); err != nil {
-		return fmt.Errorf("eshu-api: service intelligence report compute (%s): %w", api.ServiceIntelligenceReportComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: service intelligence report compute: %w", err)
 	}
 
 	if graphReady && servicesDBReady && supplyChainDBReady {
@@ -147,7 +163,6 @@ func applyServiceIntelligenceReportComputeWith(
 		WithServiceIntelligenceReportGraphReady(graphReady)
 
 	log.Info("service intelligence report compute lane wired",
-		"flag", api.ServiceIntelligenceReportComputeEnvVar,
 		"graph_ready", graphReady,
 		"services_db_ready", servicesDBReady,
 		"supply_chain_db_ready", supplyChainDBReady,
@@ -167,8 +182,8 @@ func parseServiceIntelWinnersRead(getenv func(string) string) (bool, error) {
 	}
 	v, err := strconv.ParseBool(raw)
 	if err != nil {
-		return false, fmt.Errorf("eshu-api: service intelligence report compute (%s): %s=%q is not a valid boolean: %w",
-			api.ServiceIntelligenceReportComputeEnvVar, supplyChainWinnersGateEnv, raw, err)
+		return false, fmt.Errorf("eshu-api: service intelligence report compute: %s=%q is not a valid boolean: %w",
+			supplyChainWinnersGateEnv, raw, err)
 	}
 	return v, nil
 }
@@ -183,8 +198,7 @@ func buildServiceIntelligenceReportMux(
 	log *slog.Logger,
 ) (http.Handler, error) {
 	if servicesDB == nil || supplyChainDB == nil || graph == nil {
-		return nil, fmt.Errorf("eshu-api: service intelligence report compute (%s): local mux requires services DB, supply-chain DB, and graph source",
-			api.ServiceIntelligenceReportComputeEnvVar)
+		return nil, fmt.Errorf("eshu-api: service intelligence report compute: local mux requires services DB, supply-chain DB, and graph source")
 	}
 	mux := http.NewServeMux()
 	if err := serviceIntelligenceReportMounter(mux, coreserve.ServiceIntelligenceReportDeps{
@@ -198,8 +212,7 @@ func buildServiceIntelligenceReportMux(
 		Instruments:           instruments,
 		Logger:                log,
 	}); err != nil {
-		return nil, fmt.Errorf("eshu-api: service intelligence report compute (%s): mount local mux: %w",
-			api.ServiceIntelligenceReportComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: service intelligence report compute: mount local mux: %w", err)
 	}
 	return mux, nil
 }

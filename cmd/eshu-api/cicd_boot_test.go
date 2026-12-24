@@ -40,7 +40,7 @@ func (c *countingCICDSource) source() (*cicdReader, []string, error) {
 
 func cicdEnv(extra map[string]string) map[string]string {
 	vars := map[string]string{
-		api.CICDComputeEnvVar: "true",
+		cicdread.DSNEnv: cicdReaderDSN,
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -82,23 +82,21 @@ func TestCICDRequestBudgetUnderServerWriteTimeout(t *testing.T) {
 	}
 }
 
-func TestApplyCICDComputeOffReadsOnlyFlag(t *testing.T) {
+func TestApplyCICDComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 	t.Parallel()
-	vars := cicdEnv(nil)
-	vars[api.CICDComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &countingCICDSource{reader: &cicdReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
 	if err := applyCICDCompute(srv, env.get, "key", src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent DSN: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.CICDComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != cicdread.DSNEnv {
+			t.Errorf("absent DSN read %q; only %s may be read", key, cicdread.DSNEnv)
 		}
 	}
 	if src.calls != 0 {
-		t.Errorf("OFF touched reader source: calls=%d", src.calls)
+		t.Errorf("absent DSN touched reader source: calls=%d", src.calls)
 	}
 }
 
@@ -121,7 +119,7 @@ func TestApplyCICDComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 
 func TestApplyCICDComputeMissingReaderAndErrors(t *testing.T) {
 	t.Parallel()
-	vars := map[string]string{api.CICDComputeEnvVar: "true"}
+	vars := map[string]string{cicdread.DSNEnv: cicdReaderDSN}
 
 	t.Run("nil source answers local 503", func(t *testing.T) {
 		t.Parallel()
@@ -164,7 +162,7 @@ func TestApplyCICDComputeMissingReaderAndErrors(t *testing.T) {
 
 func TestApplyCICDComputeReadyWiresLibrary(t *testing.T) {
 	t.Parallel()
-	vars := map[string]string{api.CICDComputeEnvVar: "true"}
+	vars := map[string]string{cicdread.DSNEnv: cicdReaderDSN}
 	db := statusFakePool(t, 2)
 	src := &countingCICDSource{reader: &cicdReader{DB: db}}
 	var logs bytes.Buffer
@@ -179,13 +177,13 @@ func TestApplyCICDComputeReadyWiresLibrary(t *testing.T) {
 
 func TestBuildCICDMuxRequiresDBAndShieldsEnv(t *testing.T) {
 	t.Parallel()
-	if _, err := buildCICDMuxForFlag(bootEnv(nil), "key", nil, nil, nil, api.CICDComputeEnvVar); err == nil {
+	if _, err := buildCICDMuxForFlag(bootEnv(nil), "key", nil, nil, nil, "cicd"); err == nil {
 		t.Fatal("nil db must be refused by buildCICDMuxForFlag")
 	}
 	if got := cicdGateGetenv()("ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER"); got != "" {
 		t.Errorf("cicdGateGetenv returned %q, want empty allowlist", got)
 	}
-	mux, err := buildCICDMuxForFlag(bootEnv(nil), "key", statusFakePool(t, 2), nil, slog.New(slog.DiscardHandler), api.CICDComputeEnvVar)
+	mux, err := buildCICDMuxForFlag(bootEnv(nil), "key", statusFakePool(t, 2), nil, slog.New(slog.DiscardHandler), "cicd")
 	if err != nil || mux == nil {
 		t.Fatalf("buildCICDMuxForFlag(valid DB) = (%v, %v)", mux, err)
 	}
@@ -353,7 +351,7 @@ func TestApplyCICDComputeRejectsNonProductionProfile(t *testing.T) {
 	t.Parallel()
 	srv := api.NewServer("k")
 	getenv := bootEnv(map[string]string{
-		api.CICDComputeEnvVar: "1",
+		cicdread.DSNEnv:       cicdReaderDSN,
 		g2PureQueryProfileEnv: "local_lightweight",
 	})
 	err := applyCICDCompute(srv, getenv, "k", nil, slog.New(slog.DiscardHandler))

@@ -175,7 +175,6 @@ func ecosystemServer(t testing.TB, library http.Handler, graphReady bool) (*Serv
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithEcosystemCompute(true).
 		WithEcosystemLibrary(library).
 		WithEcosystemGraphReady(graphReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
@@ -248,6 +247,7 @@ func TestEcosystemDifferentialParity(t *testing.T) {
 		{"summary trailing slash 404", http.MethodPost, ecosystemGraphSummaryPath + "/", `{}`, http.StatusNotFound},
 	}
 
+	unready := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	for _, tc := range cases {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			name := tc.name + "/accept=" + accept
@@ -258,12 +258,10 @@ func TestEcosystemDifferentialParity(t *testing.T) {
 			}
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
-			fwd.WithEcosystemCompute(false)
-			off := serveEcosystem(fwdHandler, tc.method, tc.target, tc.body, accept, nil)
-			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+			off := serveEcosystem(unready, tc.method, tc.target, tc.body, accept, nil)
+			if off.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s: unconfigured status = %d %q, want local 503", name, off.Code, off.Body.String())
 			}
-			fwd.WithEcosystemCompute(true)
 			on := serveEcosystem(fwdHandler, tc.method, tc.target, tc.body, accept, nil)
 			if coreOriginHits.Load() != 0 {
 				t.Errorf("%s: ON core hits = %d, want 0", name, coreOriginHits.Load())

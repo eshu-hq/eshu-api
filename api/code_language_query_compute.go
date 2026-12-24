@@ -49,7 +49,7 @@ import (
 // without writing after expiry.
 
 // The flag literal lives canonically as
-// CodeLanguageQueryComputeEnvVar in api/code_stores_compute.go
+// code-language-query compute in api/code_stores_compute.go
 // (shared satellite base): unset or any other value keeps the
 // route on its core forward, "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local

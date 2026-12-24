@@ -75,7 +75,7 @@ var compareWave = []compareRoute{
 
 // registerCompareWave mounts the gap-04 Compare wave gate ahead of the
 // /api/ dispatch catch-all local 503: shared-key callers terminate
-// (or compute locally when ESHU_API_COMPARE_COMPUTE is on, via
+// (or compute locally when compare compute lane is on, via
 // compareWaveTerminal), foreign classes fail closed locally at the
 // wave gate (the gate 401, zero core contact), credential-less
 // callers keep the standing 401, and the slash twin rides along
@@ -98,5 +98,5 @@ func (s *Server) compareWaveTerminal(entry compareRoute) http.HandlerFunc {
 	if entry.Path == compareEnvironmentsPath {
 		return s.serveCompareEnvironmentsRouted
 	}
-	return s.serveCompareTerminated
+	return http.NotFound
 }

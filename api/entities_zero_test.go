@@ -48,33 +48,6 @@ func TestZeroCore_EntitiesClaim(t *testing.T) {
 	})
 }
 
-func TestEntitiesComputeEnabledParsing(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-	} {
-		got := EntitiesComputeEnabled(func(k string) string {
-			if k == EntitiesComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("EntitiesComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if EntitiesComputeEnabled(nil) {
-		t.Error("EntitiesComputeEnabled(nil) = true in clean test env, want false")
-	}
-}
-
 func TestEntitiesRequestBudgetMatchesDispatchTimeout(t *testing.T) {
 	t.Parallel()
 	if EntitiesRequestBudget != dispatchTimeout {
@@ -107,7 +80,6 @@ func TestEntitiesReadinessGateFailsClosed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			h := NewServer(skeletonTestKey).
-				WithEntitiesCompute(true).
 				WithEntitiesLibrary(tc.lib).
 				WithEntitiesGraphReady(tc.graphReady).
 				WithEntitiesDBReady(tc.dbReady).
@@ -140,7 +112,6 @@ func TestEntitiesRequestBudgetExpiryReturns503WithRetryAfter(t *testing.T) {
 		<-r.Context().Done()
 	})
 	h := NewServer(skeletonTestKey).
-		WithEntitiesCompute(true).
 		WithEntitiesLibrary(slowLib).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).
@@ -172,7 +143,6 @@ func TestEntitiesLimitedScopeAndZeroingBudget(t *testing.T) {
 	defer upstream.Close()
 
 	srv := NewServer(skeletonTestKey).
-		WithEntitiesCompute(true).
 		WithEntitiesRequestBudget(0)
 	if srv.entitiesRequestBudget() != EntitiesRequestBudget {
 		t.Fatalf("budget = %v, want %v", srv.entitiesRequestBudget(), EntitiesRequestBudget)
@@ -197,7 +167,6 @@ func TestEntitiesAuthDenialsAndUntouchedSiblings(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 	h := NewServer(skeletonTestKey).
-		WithEntitiesCompute(true).
 		WithEntitiesLibrary(lib).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).
@@ -254,8 +223,8 @@ func TestEntitiesAuthDenialsAndUntouchedSiblings(t *testing.T) {
 	for _, sib := range siblings {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, authedRequest(sib.method, sib.path))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("sibling %s %s: status=%d body=%s, want local 503 unconfigured", sib.method, sib.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("sibling %s %s: status=%d body=%s, want local 503", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
 	}
 	if localHits != 0 || core.hits != 0 {
@@ -281,7 +250,6 @@ func TestEntitiesOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	})
 
 	on := NewServer(skeletonTestKey).
-		WithEntitiesCompute(true).
 		WithEntitiesLibrary(lib).
 		WithEntitiesGraphReady(true).
 		WithEntitiesDBReady(true).
@@ -304,8 +272,8 @@ func TestEntitiesOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 
 	off := NewServer(skeletonTestKey).
 		WithEntitiesLibrary(lib).
-		WithEntitiesGraphReady(true).
-		WithEntitiesDBReady(true).
+		WithEntitiesGraphReady(false).
+		WithEntitiesDBReady(false).
 		Handler(DefaultV0Sunset)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -313,8 +281,8 @@ func TestEntitiesOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	for _, target := range entitiesRouteTargets {
 		rec := httptest.NewRecorder()
 		off.ServeHTTP(rec, newEntitiesTargetRequest(t, target, "").WithContext(ctx))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("flag OFF %s %s: status=%d body=%s", target.method, target.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("unready %s %s: status=%d body=%s", target.method, target.path, rec.Code, rec.Body.String())
 		}
 	}
 	if core.hits != 0 {

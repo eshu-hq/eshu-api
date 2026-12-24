@@ -45,7 +45,7 @@ import (
 // without writing after expiry.
 
 // The routes-callers compute flag is the canonical
-// CodeRoutesCallersComputeEnvVar in api/code_stores_compute.go
+// code-routes-callers compute in api/code_stores_compute.go
 // (shared satellite base), read once at boot by cmd/eshu-api;
 // unset or any other value keeps the route on its core forward.
 // Rollback is this one boolean.

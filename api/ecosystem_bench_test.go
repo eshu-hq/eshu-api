@@ -159,7 +159,6 @@ func BenchmarkEcosystemLocalVsOff(b *testing.B) {
 
 		offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 		onHandler := NewServer(skeletonTestKey).
-			WithEcosystemCompute(true).
 			WithEcosystemLibrary(libMux).
 			WithEcosystemGraphReady(true).
 			Handler(DefaultV0Sunset)

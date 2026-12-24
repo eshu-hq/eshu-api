@@ -10,7 +10,7 @@ import (
 // Status PR4 governance leaf (epic #69): #286
 // GET /api/v0/status/governance flips onto the PR0 status seam
 // (api/status_compute.go) behind the same
-// ESHU_API_STATUS_COMPUTE flag — the first status leaf on the
+// status compute lane flag — the first status leaf on the
 // W8a wave. Its terminal is picked per wave entry by
 // w8aWaveTerminal (api/status_compute.go), behind the untouched
 // W8a wave gate (w8aReadGate); the other two W8a status routes

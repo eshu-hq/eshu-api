@@ -7,48 +7,26 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// Graph-entities flag-gated local compute (epic #69, issue #229; census
+// Graph-entities local compute (epic #69, issue #229; census
 // docs/decisions/graph-entities-census.md): GET /api/v0/graph/entities
-// keeps its W8b-narrow wave entry (api/w8bnarrow_wave.go) and the
-// untouched w8bNarrowReadGate, and w8bNarrowWaveTerminal hands it to
-// serveGraphEntitiesRouted.
-//
-// Flag OFF (default) is byte-for-byte today's behavior:
-// serveGraphEntitiesRouted delegates to serveW8bNarrowTerminated, the
-// core forward, and the library is never touched. Flag ON serves the
-// shared-key class locally through the pinned coreserve library mux
-// over the shared graphread QueryRunner (DB: nil, zero PG, zero
-// poolbudget delta; built by cmd/eshu-api/graph_entities_boot.go) with
-// zero core-origin HTTP calls (ADR-0002). ON never falls back to core:
-// a missing library or an unready graph answers the local 503 before
-// the library is touched — critical because pinned
-// GraphEntityInventoryHandler.listEntities calls h.Neo4j.Run without a
-// nil guard and would panic on a nil graph. Because the pinned handler
-// creates no per-handler context timeout, this seam also enforces a
-// 30 s end-to-end request budget on top of graphread's 10 s per-statement
-// ReadTimeout. Foreign credential classes (scoped tokens, OIDC bearers,
-// browser session cookies) still relay explicitly to core through
-// w8bNarrowReadGate; credential-less and junk-cookie callers keep the
-// standing dest 401 with zero core contact.
-
-// GraphEntitiesComputeEnvVar is the graph-entities compute flag. Read
-// once at boot by cmd/eshu-api; unset or any other value keeps the
-// route on its core forward. "1" or "true" (trimmed, case-insensitive)
-// switches the shared-key class to local computation. Rollback is
-// unsetting this flag, with no data migration.
-const GraphEntitiesComputeEnvVar = "ESHU_API_GRAPH_ENTITIES_COMPUTE"
+// keeps its W8b-narrow wave entry (api/w8bnarrow_wave.go) and
+// w8bNarrowReadGate, and serves locally through the pinned coreserve
+// library mux over the shared graphread QueryRunner (DB: nil, zero PG,
+// zero poolbudget delta; built by cmd/eshu-api/graph_entities_boot.go)
+// with zero core-origin HTTP calls. A missing library or an unready
+// graph answers the local 503 before the library is touched — critical
+// because pinned GraphEntityInventoryHandler.listEntities calls
+// h.Neo4j.Run without a nil guard and would panic on a nil graph.
 
 // graphEntitiesPath is the flipped W8b-narrow route path (#229).
 const graphEntitiesPath = "/api/v0/graph/entities"
 
 // GraphEntitiesRequestBudget bounds one local graph-entities library
-// call end to end. It equals the relay dispatch timeout and stays under
-// the server write timeout (45 s), matching sibling compute seams; each
+// call end to end. It equals the dispatch timeout and stays under the
+// server write timeout (45 s), matching sibling compute seams; each
 // graph statement inside it carries graphread's 10 s ReadTimeout.
 const GraphEntitiesRequestBudget = 30 * time.Second
 
@@ -60,13 +38,10 @@ const graphEntitiesBudgetRetryAfter = "1"
 const graphEntitiesBudgetMessage = "eshu-api: the graph entities compute library did not answer within the request budget; retry"
 
 // graphEntitiesLane is the graph-entities compute lane state held on
-// Server. The zero value is off: the core forward, byte for byte.
+// Server.
 type graphEntitiesLane struct {
-	// compute is the flag. Default off.
-	compute bool
-	// library is the coreserve library mux behind the flag-ON lane.
-	// Nil is the unconfigured lane: flag-ON calls answer the local 503
-	// and never forward.
+	// library is the coreserve library mux behind the local lane.
+	// Nil is the unconfigured lane: calls answer the local 503.
 	library http.Handler
 	// graphReady reports whether the attached library mux was built
 	// over an opened graph source. False fails closed with local 503
@@ -75,21 +50,6 @@ type graphEntitiesLane struct {
 	// budget bounds one library call. Zero is
 	// GraphEntitiesRequestBudget; tests shorten it.
 	budget time.Duration
-}
-
-// GraphEntitiesComputeEnabled reports whether the graph-entities
-// compute flag is switched on for this process. Default off: today's
-// behavior.
-func GraphEntitiesComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(GraphEntitiesComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 // graphEntitiesRequestBudget is the budget this server applies: the
@@ -101,18 +61,9 @@ func (s *Server) graphEntitiesRequestBudget() time.Duration {
 	return GraphEntitiesRequestBudget
 }
 
-// WithGraphEntitiesCompute switches the graph-entities compute flag on
-// this server and returns the server for chaining. Default (zero value)
-// is off: the core forward, byte for byte.
-func (s *Server) WithGraphEntitiesCompute(on bool) *Server {
-	s.graphEntities.compute = on
-	return s
-}
-
-// WithGraphEntitiesLibrary attaches h as the flag-ON library handler
-// for GET /api/v0/graph/entities and returns the server for chaining.
-// A nil h is the unconfigured lane: flag-ON calls answer the local 503
-// and never forward. Tests attach fakes.
+// WithGraphEntitiesLibrary attaches h as the library handler for
+// GET /api/v0/graph/entities and returns the server for chaining.
+// A nil h is the unconfigured lane: calls answer the local 503.
 func (s *Server) WithGraphEntitiesLibrary(h http.Handler) *Server {
 	s.graphEntities.library = h
 	return s
@@ -121,9 +72,8 @@ func (s *Server) WithGraphEntitiesLibrary(h http.Handler) *Server {
 // WithGraphEntitiesGraphReady reports whether the attached library was
 // built over an opened graph source, so GET /api/v0/graph/entities may
 // be handed to it, and returns the server for chaining. Default (zero
-// value) is not ready: flag-ON calls answer the local 503 before the
-// library is touched, preventing a nil-Neo4j panic in the pinned
-// handler.
+// value) is not ready: calls answer the local 503 before the library is
+// touched, preventing a nil-Neo4j panic in the pinned handler.
 func (s *Server) WithGraphEntitiesGraphReady(ready bool) *Server {
 	s.graphEntities.graphReady = ready
 	return s
@@ -137,16 +87,10 @@ func (s *Server) WithGraphEntitiesBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveGraphEntitiesRouted is the flag switch: OFF serves the
-// W8b-narrow core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so AssertNoCorePath can certify
-// serveGraphEntitiesLocal core-free while OFF keeps its forward.
+// serveGraphEntitiesRouted routes GET /api/v0/graph/entities directly
+// to the local compute lane.
 func (s *Server) serveGraphEntitiesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.graphEntities.compute {
-		s.serveGraphEntitiesLocal(w, r)
-		return
-	}
-	s.serveW8bNarrowTerminated(w, r)
+	s.serveGraphEntitiesLocal(w, r)
 }
 
 // serveGraphEntitiesLocal terminates one shared-key

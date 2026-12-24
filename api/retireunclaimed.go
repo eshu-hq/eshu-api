@@ -49,10 +49,6 @@ const retireUnclaimedRoute = "POST /api/v0/admin/workflow-retire-unclaimed"
 // exactly-once — a re-run touches only rows still pending with no
 // claim. Dest synthesizes no key, no ledger, and no outcome: a
 // sequential duplicate forwards twice and relays both core answers.
-func (s *Server) retireUnclaimedWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.retireUnclaimedWriteThroughAs(w, r, true)
-}
-
 // retireUnclaimedWriteThroughAs is the testable core of the writer
 // handler: allScopes is the resolved caller scope. The route always
 // passes true today (the shared key maps to AllScopes in core); the

@@ -20,6 +20,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/searchread"
 )
 
 type countingSearchSource struct {
@@ -52,7 +53,7 @@ func countErrorLogs(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return out
 }
 
-func TestApplySemanticSearchComputeOFFReadsOnlyFlag(t *testing.T) {
+func TestApplySemanticSearchComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 	t.Parallel()
 
 	var readKeys []string
@@ -68,13 +69,13 @@ func TestApplySemanticSearchComputeOFFReadsOnlyFlag(t *testing.T) {
 		return http.NotFoundHandler(), nil
 	}, nil)
 	if err != nil {
-		t.Fatalf("applySemanticSearchCompute(OFF): %v", err)
+		t.Fatalf("applySemanticSearchCompute(absent DSN): %v", err)
 	}
-	if !slices.Equal(readKeys, []string{api.SemanticSearchComputeEnvVar}) {
-		t.Fatalf("read keys = %v; want only [%s]", readKeys, api.SemanticSearchComputeEnvVar)
+	if !slices.Equal(readKeys, []string{searchread.DSNEnv}) {
+		t.Fatalf("read keys = %v; want only [%s]", readKeys, searchread.DSNEnv)
 	}
 	if src.calls.Load() != 0 || builds.Load() != 0 {
-		t.Fatalf("OFF opened source=%d build=%d; want 0/0", src.calls.Load(), builds.Load())
+		t.Fatalf("absent DSN opened source=%d build=%d; want 0/0", src.calls.Load(), builds.Load())
 	}
 }
 
@@ -88,8 +89,8 @@ func TestApplySemanticSearchComputeInvalidEmbedderRefusesBoot(t *testing.T) {
 			srv := api.NewServer("k")
 			err := applySemanticSearchCompute(srv, func(k string) string {
 				switch k {
-				case api.SemanticSearchComputeEnvVar:
-					return "1"
+				case searchread.DSNEnv:
+					return "postgres://ro@localhost/eshu"
 				case searchEmbedderEnv:
 					return bad
 				default:
@@ -116,8 +117,8 @@ func TestApplySemanticSearchComputeNonProductionProfileRefusesBoot(t *testing.T)
 			srv := api.NewServer("k")
 			err := applySemanticSearchCompute(srv, func(k string) string {
 				switch k {
-				case api.SemanticSearchComputeEnvVar:
-					return "true"
+				case searchread.DSNEnv:
+					return "postgres://ro@localhost/eshu"
 				case searchQueryProfileEnv:
 					return bad
 				default:
@@ -151,8 +152,8 @@ func TestApplySemanticSearchComputeProviderProfilesGuard(t *testing.T) {
 	srv := api.NewServer("secret-key")
 	err := applySemanticSearchCompute(srv, func(k string) string {
 		switch k {
-		case api.SemanticSearchComputeEnvVar:
-			return "1"
+		case searchread.DSNEnv:
+			return "postgres://ro@localhost/eshu"
 		case searchProviderProfiles:
 			return `[{"id":"remote","base_url":"http://127.0.0.1:1/unreachable"}]`
 		case searchEmbedderEnv:
@@ -198,8 +199,8 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 		src := &countingSearchSource{}
 		srv := api.NewServer("")
 		err := applySemanticSearchCompute(srv, func(k string) string {
-			if k == api.SemanticSearchComputeEnvVar {
-				return "1"
+			if k == searchread.DSNEnv {
+				return "postgres://ro@localhost/eshu"
 			}
 			return ""
 		}, "", src.source, buildSearchMux, slog.New(slog.NewJSONHandler(&logBuf, nil)))
@@ -226,8 +227,8 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 		src := &countingSearchSource{missing: []string{"reader pool"}}
 		srv := api.NewServer("k")
 		err := applySemanticSearchCompute(srv, func(k string) string {
-			if k == api.SemanticSearchComputeEnvVar {
-				return "1"
+			if k == searchread.DSNEnv {
+				return "postgres://ro@localhost/eshu"
 			}
 			return ""
 		}, "k", src.source, buildSearchMux, slog.New(slog.NewJSONHandler(&logBuf, nil)))
@@ -247,8 +248,8 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 		srv := api.NewServer("k")
 		srcErr := &countingSearchSource{err: errors.New("bad dsn")}
 		if err := applySemanticSearchCompute(srv, func(k string) string {
-			if k == api.SemanticSearchComputeEnvVar {
-				return "1"
+			if k == searchread.DSNEnv {
+				return "postgres://ro@localhost/eshu"
 			}
 			return ""
 		}, "k", srcErr.source, buildSearchMux, slog.New(slog.NewJSONHandler(io.Discard, nil))); err == nil {
@@ -257,8 +258,8 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 
 		okSrc := &countingSearchSource{reader: &searchReader{DB: statusFakePool(t, 2)}}
 		if err := applySemanticSearchCompute(srv, func(k string) string {
-			if k == api.SemanticSearchComputeEnvVar {
-				return "1"
+			if k == searchread.DSNEnv {
+				return "postgres://ro@localhost/eshu"
 			}
 			return ""
 		}, "k", okSrc.source, func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {

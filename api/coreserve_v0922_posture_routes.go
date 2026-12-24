@@ -17,15 +17,15 @@ import "net/http"
 //     GET /api/v0/replatforming/rogue-resources (family "iac"): aggregate
 //     IaC coverage and the unmanaged CloudResource page, read from Neo4j
 //     only (iac.Handler.Graph). They serve on s.findingsLibrary behind
-//     ESHU_API_IAC_COMPUTE and w8aReadGate with needsDB=false and
+//     iac compute lane and w8aReadGate with needsDB=false and
 //     needsGraph=true: the IaC flag already opens the findings lane's
-//     graph (findingsNeedsGraph), whereas the ESHU_API_REPLATFORMING_COMPUTE
+//     graph (findingsNeedsGraph), whereas the replatforming compute lane
 //     mux is PG-only and has no graph to answer them.
 //   - GET /api/v0/security/network/security-groups and
 //     GET /api/v0/security/remediation/resources (family "security"):
 //     security-group posture and per-resource remediation rollups, read
 //     from Neo4j only (security.Handler.Neo4j). They serve on
-//     s.impactLibrary behind ESHU_API_IMPACT_COMPUTE and impactReadGate
+//     s.impactLibrary behind impact compute lane and impactReadGate
 //     with needsDB=false, matching GET /api/v0/security/findings/summary.
 //
 // Keeping these entries in their own tables leaves the frozen wave

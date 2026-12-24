@@ -121,7 +121,7 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 	}
 
 	// Credential classes on representative rows: the catalog
-	// row (whose own ESHU_API_CATALOG_COMPUTE flag is off),
+	// row (whose own catalog compute lane flag is off),
 	// one POST row, and one
 	// non-repositories row. The flipped routes' classes are
 	// pinned per leaf (parity and zero suites); the two
@@ -381,10 +381,10 @@ func TestRepositoriesLocalAsDBReadyGate(t *testing.T) {
 }
 
 // TestRepositoriesD4TerminalSeamScope pins the picker scope with
-// ESHU_API_REPOSITORIES_COMPUTE ON, ESHU_API_CATALOG_COMPUTE OFF,
+// repositories compute lane ON, catalog compute lane OFF,
 // and the library ready: non-repositories D4 rows bypass the
 // picker entirely, and the catalog row — gated by its own
-// ESHU_API_CATALOG_COMPUTE flag — still forwards while that flag
+// catalog compute lane flag — still forwards while that flag
 // is off. A picker regression diverting any of them would serve
 // the library answer here.
 func TestRepositoriesD4TerminalSeamScope(t *testing.T) {

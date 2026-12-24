@@ -32,10 +32,6 @@ const retirementRoute = "POST /api/v0/admin/repository-retirements"
 // trigger records admin_retirement_action events, both from inside core
 // code that still runs on every forwarded request, so write-through keeps
 // every audit event core-side with no gap. Dest emits none.
-func (s *Server) retirementWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.retirementWriteThroughAs(w, r, true)
-}
-
 // retirementWriteThroughAs is the testable core of the tier C-a
 // handler: allScopes is the resolved caller scope. The route always
 // passes true today (the shared key maps to AllScopes in core); the

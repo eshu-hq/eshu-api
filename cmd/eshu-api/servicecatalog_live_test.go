@@ -17,7 +17,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -48,8 +47,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	role := db.createLoginRole(t, "sc_live_full", servicecatalogread.Grants())
 	roleDSN := roleDSNWithParams(t, adminDSN, role, nil)
 	_, _, handler, tel := newBootedW8bHarness(t, coreSpy.URL, map[string]string{
-		api.ServiceCatalogComputeEnvVar: "1",
-		servicecatalogread.DSNEnv:       roleDSN,
+		servicecatalogread.DSNEnv: roleDSN,
 	})
 
 	// Zero write privileges check directly on a role connection.
@@ -128,18 +126,11 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 		t.Fatalf("missing postgresql/read 'service catalog read' span in %+v", spanRec.Snapshot())
 	}
 
-	// 3. Flag OFF forwards to core, unset DSN returns local 503, foreign creds relay, keyless 401.
-	offBoot, _, offHandler, _ := newBootedW8bHarness(t, coreSpy.URL, map[string]string{servicecatalogread.DSNEnv: roleDSN})
-	if offBoot.serviceCatalogReader.db != nil {
-		t.Fatal("flag OFF opened serviceCatalogReader pool unexpectedly")
+	// 3. Unset DSN opens no pool and returns local 503, foreign creds fail closed 401, keyless 401.
+	noDSNBoot, _, noDSNHandler, _ := newBootedW8bHarness(t, coreSpy.URL, map[string]string{})
+	if noDSNBoot.serviceCatalogReader.db != nil {
+		t.Fatal("unset DSN opened serviceCatalogReader pool unexpectedly")
 	}
-	beforeOff := coreHits.Load()
-	offRes := issueW8bLiveReq(offHandler, http.MethodGet, "/api/v0/service-catalog/correlations?repository_id=repo-canon-1&limit=20", auth, "", "application/json")
-	if offRes.status != http.StatusServiceUnavailable || !strings.Contains(offRes.body, "unconfigured") || coreHits.Load() != beforeOff {
-		t.Fatalf("flag OFF = %d (%s) core %d->%d, want fail-closed 503 unconfigured / 0", offRes.status, offRes.body, beforeOff, coreHits.Load())
-	}
-
-	_, _, noDSNHandler, _ := newBootedW8bHarness(t, coreSpy.URL, map[string]string{api.ServiceCatalogComputeEnvVar: "1"})
 	beforeNoDSN := coreHits.Load()
 	noDSNRes := issueW8bLiveReq(noDSNHandler, http.MethodGet, "/api/v0/service-catalog/correlations?repository_id=repo-canon-1", auth, "", "application/json")
 	if noDSNRes.status != http.StatusServiceUnavailable || noDSNRes.retryAfter != "" || coreHits.Load() != beforeNoDSN {
@@ -226,7 +217,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 				_ = dropPool.Close()
 				t.Fatalf("Probe(drop %s.%s) = %+v, want incompatible missing %s.%s", g.Table, col, rep, g.Table, col)
 			}
-			bypassMux, err := buildServiceCatalogMuxForFlag(&coreserve.ScopedTokenAuth{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, api.ServiceCatalogComputeEnvVar)
+			bypassMux, err := buildServiceCatalogMuxForFlag(&coreserve.ScopedTokenAuth{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, "service-catalog")
 			if err != nil {
 				_ = dropPool.Close()
 				t.Fatal(err)

@@ -199,8 +199,8 @@ func TestV0924Routes_TelemetryFamilyPins(t *testing.T) {
 
 // TestV0924Routes_LaneIsolation pins that the two catalog routes serve
 // exclusively through the cloud-resources wave lane
-// (ESHU_API_CLOUD_RESOURCES_COMPUTE) and security-group rules serve
-// exclusively through the impact lane (ESHU_API_IMPACT_COMPUTE), so
+// (cloud-resources compute lane) and security-group rules serve
+// exclusively through the impact lane (impact compute lane), so
 // swapping the lanes or flags fails.
 func TestV0924Routes_LaneIsolation(t *testing.T) {
 	t.Parallel()

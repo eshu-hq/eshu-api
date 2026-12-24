@@ -18,10 +18,9 @@ const componentHomeEnvVar = "ESHU_COMPONENT_HOME"
 
 // componentExtensionsPolicyEnvVars lists all 10 component trust and
 // provenance policy env vars core-api reads into ComponentPolicy.
-// coreserve v0.9.1 does not export ComponentPolicy, so enabling
-// ESHU_API_COMPONENT_EXTENSIONS_COMPUTE with any of these non-empty
-// refuses boot fail-closed rather than silently serving zero-policy
-// readback.
+// coreserve v0.9.1 does not export ComponentPolicy, so setting any of
+// these non-empty refuses boot fail-closed rather than silently serving
+// zero-policy readback.
 var componentExtensionsPolicyEnvVars = []string{
 	"ESHU_COMPONENT_TRUST_MODE",
 	"ESHU_COMPONENT_ALLOW_IDS",
@@ -39,12 +38,10 @@ var componentExtensionsPolicyEnvVars = []string{
 // tests override it to verify owned-telemetry unwind on mux failure.
 var componentExtensionsMuxBuilder = coreserve.NewCoreServeMux
 
-// applyComponentExtensionsCompute reads
-// ESHU_API_COMPONENT_EXTENSIONS_COMPUTE once at boot and wires the
-// filesystem-readback local compute lane (#210, #211) without
-// boot-level OTEL providers. Production boot calls
-// applyComponentExtensionsComputeWith to reuse or initialize otelsdk
-// telemetry.
+// applyComponentExtensionsCompute wires the filesystem-readback local
+// compute lane (#210, #211) without boot-level OTEL providers.
+// Production boot calls applyComponentExtensionsComputeWith to reuse or
+// initialize otelsdk telemetry.
 func applyComponentExtensionsCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
 	return applyComponentExtensionsComputeWith(nil, srv, getenv, apiKey, log)
 }
@@ -53,21 +50,17 @@ func applyComponentExtensionsCompute(srv *api.Server, getenv func(string) string
 // extensions local compute lane (#210, #211) with zero DB, zero Graph,
 // and zero poolbudget cost:
 //
-//   - Flag OFF (default): reads only
-//     ESHU_API_COMPONENT_EXTENSIONS_COMPUTE and builds nothing (zero
-//     OTEL providers opened).
-//   - Flag ON with trimmed ESHU_QUERY_PROFILE neither "" nor
-//     "production": refuses boot before touching OTEL or building the
-//     mux.
-//   - Flag ON with any of the 10 ESHU_COMPONENT_* policy/provenance env
-//     vars non-empty after strings.TrimSpace: refuses boot fail-closed
+//   - Trimmed ESHU_QUERY_PROFILE neither "" nor "production": refuses
+//     boot before touching OTEL or building the mux.
+//   - Any of the 10 ESHU_COMPONENT_* policy/provenance env vars
+//     non-empty after strings.TrimSpace: refuses boot fail-closed
 //     because coreserve v0.9.1 cannot mirror non-zero ComponentPolicy.
-//   - Flag ON with empty apiKey: logs one ERROR naming missing
-//     "enforcement source (shared key)" and leaves the library slot nil
-//     without opening OTEL providers (compextReadGate answers 401
-//     externally; direct terminal calls answer local 503).
-//   - Flag ON with apiKey: reuses an existing post-services telemetry
-//     provider or initializes lane-owned otelsdk telemetry on
+//   - Empty apiKey (without unified auth): logs one ERROR naming
+//     missing "enforcement source (shared key)" and leaves the library
+//     slot nil without opening OTEL providers (compextReadGate answers
+//     401 externally; direct terminal calls answer local 503).
+//   - Configured enforcement: reuses an existing post-services
+//     telemetry provider or initializes lane-owned otelsdk telemetry on
 //     b.wave5Telemetry, builds coreserve.NewCoreServeMux with DB: nil,
 //     Graph: nil, ComponentHome: strings.TrimSpace(getenv(ESHU_COMPONENT_HOME)),
 //     empty Getenv allowlist, zero ComponentPolicy, and production
@@ -75,11 +68,6 @@ func applyComponentExtensionsCompute(srv *api.Server, getenv func(string) string
 func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
-	}
-	on := api.ComponentExtensionsComputeEnabled(getenv)
-	srv.WithComponentExtensionsCompute(on)
-	if !on {
-		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -89,12 +77,11 @@ func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(s
 	}
 	for _, envVar := range componentExtensionsPolicyEnvVars {
 		if strings.TrimSpace(getenv(envVar)) != "" {
-			return fmt.Errorf("eshu-api: component extensions compute: %s is set; coreserve v0.9.1 cannot mirror non-zero ComponentPolicy (unset %s or disable %s)", envVar, envVar, api.ComponentExtensionsComputeEnvVar)
+			return fmt.Errorf("eshu-api: component extensions compute: %s is set; coreserve v0.9.1 cannot mirror non-zero ComponentPolicy (unset %s)", envVar, envVar)
 		}
 	}
 	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
-		log.Error("component extensions compute is on but there is no shared key; library slot remains nil",
-			"flag", api.ComponentExtensionsComputeEnvVar,
+		log.Error("component extensions compute has no shared key; library slot remains nil",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
@@ -127,7 +114,6 @@ func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(s
 	}
 	srv.WithComponentExtensionsLibrary(mux)
 	attrs := []any{
-		"flag", api.ComponentExtensionsComputeEnvVar,
 		"component_home_configured", componentHome != "",
 		"request_budget_ms", api.ComponentExtensionsRequestBudget.Milliseconds(),
 	}

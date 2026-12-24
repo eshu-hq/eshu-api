@@ -112,7 +112,7 @@ func TestApplySupplyChainComputeOnDegenerateSources(t *testing.T) {
 // TestApplySupplyChainComputeWithGraph pins shared-graph wiring on
 // the supply-chain compute mux (v0.9.14 DevSecOps dual-store security
 // routes): invalid graph config and open failures refuse the boot
-// naming ESHU_API_SUPPLY_CHAIN_COMPUTE, while an enabled graph opens
+// naming supply-chain compute lane, while an enabled graph opens
 // the shared graphread.Source once and logs graph_ready=true.
 func TestApplySupplyChainComputeWithGraph(t *testing.T) {
 	t.Parallel()

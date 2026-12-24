@@ -7,7 +7,7 @@ import "net/http"
 
 // Wave 2 security triage routes mirrored at go/coreserve v0.9.22 (parent
 // 41a6b4128aeb, eshu#12851 and eshu#12858): two Postgres-backed security reads
-// mounted behind ESHU_API_IMPACT_COMPUTE with zero new environment flags and
+// mounted behind impact compute lane with zero new environment flags and
 // zero new PostgreSQL pools:
 //
 //   - GET /api/v0/security/findings/coverage (family "security"): active-
@@ -17,7 +17,7 @@ import "net/http"
 //     active-generation finding-anchored CloudTrail activity summaries over
 //     ingestion_scopes and fact_records (security.Handler.CloudTrailActivity).
 //
-// Both serve on s.impactLibrary behind ESHU_API_IMPACT_COMPUTE and
+// Both serve on s.impactLibrary behind impact compute lane and
 // impactReadGate with needsDB=true, matching the widened impact reader census
 // (internal/impactread, unioning coreserve.SecurityFindingsCoverageReadGrants).
 const (

@@ -17,6 +17,6 @@ func (s *Server) codeInvestigationWaveTerminal(entry codeInvestigationRoute) htt
 	case codeStructureInventoryPath:
 		return s.serveCodeStructureInventoryLocal
 	default:
-		return s.serveCodeInvestigationTerminated
+		return http.NotFound
 	}
 }

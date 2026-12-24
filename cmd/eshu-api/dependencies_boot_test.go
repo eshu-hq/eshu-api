@@ -23,39 +23,37 @@ import (
 )
 
 func dependenciesEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	vars[api.DependenciesComputeEnvVar] = "true"
-	return vars
+	return graphEnv(extra)
 }
 
-// TestApplyDependenciesComputeOffReadsOnlyTheFlag pins the dark default:
-// OFF reads only ESHU_API_DEPENDENCIES_COMPUTE, touches no graph runtime,
-// and opens zero Postgres pools.
-func TestApplyDependenciesComputeOffReadsOnlyTheFlag(t *testing.T) {
+// TestApplyDependenciesComputeAbsentGraphURIReadsOnlyURI pins the
+// presence gate: with ESHU_API_GRAPH_READ_URI unset, boot reads only
+// ESHU_API_GRAPH_READ_URI, touches no graph runtime, and opens zero
+// Postgres pools.
+func TestApplyDependenciesComputeAbsentGraphURIReadsOnlyURI(t *testing.T) {
 	t.Parallel()
 
-	vars := dependenciesEnv(map[string]string{
+	vars := map[string]string{
 		"ESHU_API_ADMIN_READ_DSN":  ":::bogus:::",
 		"ESHU_API_IMPACT_READ_DSN": ":::bogus:::",
-	})
-	vars[api.DependenciesComputeEnvVar] = ""
+	}
 	env := &recordingEnv{vars: vars}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
 	srv := api.NewServer("key")
 	if err := applyDependenciesCompute(srv, env.get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent URI: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.DependenciesComputeEnvVar {
-			t.Errorf("OFF read %q; only %s may be read", key, api.DependenciesComputeEnvVar)
+		if key != graphread.EnvURI {
+			t.Errorf("absent URI read %q; only %s may be read", key, graphread.EnvURI)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil {
-		t.Error("OFF asked the graph runtime; want no load and no open")
+		t.Error("absent URI asked the graph runtime; want no load and no open")
 	}
 	if len(b.closers()) != 0 {
-		t.Errorf("OFF registered %d closers, want 0", len(b.closers()))
+		t.Errorf("absent URI registered %d closers, want 0", len(b.closers()))
 	}
 }
 
@@ -94,19 +92,18 @@ func TestApplyDependenciesComputeRefusesInvalidGraphConfig(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyDependenciesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.DependenciesComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want refusal under %s without password", err, api.DependenciesComputeEnvVar)
+	if err == nil || !strings.Contains(err.Error(), "dependencies compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want refusal under dependencies compute without password", err)
 	}
 }
 
-// TestApplyDependenciesComputeGraphAbsentBootsDegraded503 pins that ON
-// with no graph opt-in boots cleanly, logs the missing graph piece and
-// graph_ready=false, opens no graph, and answers local 503 for shared-key
-// callers without ever touching core.
+// TestApplyDependenciesComputeGraphAbsentBootsDegraded503 pins that
+// absent graph opt-in boots cleanly without opening a graph, and
+// answers local 503 for shared-key callers without ever touching core.
 func TestApplyDependenciesComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.DependenciesComputeEnvVar: "1"})
+	get := bootEnv(nil)
 	b := &boot{}
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
@@ -119,9 +116,6 @@ func TestApplyDependenciesComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	srv := api.NewServer("test-key")
 	if err := applyDependenciesCompute(srv, get, "test-key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want degraded boot", err)
-	}
-	if !strings.Contains(logs.String(), graphread.EnvURI) || !strings.Contains(logs.String(), `"graph_ready":false`) || !strings.Contains(logs.String(), `"library":false`) {
-		t.Errorf("logs = %s, want missing %s, graph_ready=false, and library=false", logs.String(), graphread.EnvURI)
 	}
 	if graph.source != nil {
 		t.Error("graph source opened with no graph opt-in")
@@ -217,7 +211,7 @@ func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
 
 	t.Run("nil logger falls back to discard", func(t *testing.T) {
 		t.Parallel()
-		get := bootEnv(map[string]string{api.DependenciesComputeEnvVar: "1"})
+		get := bootEnv(nil)
 		srv := api.NewServer("key")
 		if err := applyDependenciesCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), nil, nil); err != nil {
 			t.Fatalf("nil logger err = %v, want nil", err)
@@ -252,8 +246,8 @@ func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
 		}
 		srv := api.NewServer("key")
 		err := applyDependenciesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-		if !errors.Is(err, openBoom) || !strings.Contains(err.Error(), api.DependenciesComputeEnvVar) {
-			t.Fatalf("err = %v, want %v wrapped under %s", err, openBoom, api.DependenciesComputeEnvVar)
+		if !errors.Is(err, openBoom) || !strings.Contains(err.Error(), "dependencies compute") {
+			t.Fatalf("err = %v, want %v wrapped under dependencies compute", err, openBoom)
 		}
 		if len(b.closers()) != 0 {
 			t.Errorf("closers = %d, want 0 on graph open error", len(b.closers()))

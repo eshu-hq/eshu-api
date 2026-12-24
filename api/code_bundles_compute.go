@@ -50,7 +50,7 @@ import (
 // decision, and graph-leg spans come from the graphread adapter on
 // the reader the boot builds.
 
-// CodeBundlesComputeEnvVar lives with the other 23 code dark-lane
+// code-bundles compute lives with the other 23 code dark-lane
 // flag literals in api/code_stores_compute.go (epic #69 canonical
 // list); this lane references that literal and owns only its
 // setters, handler builder, and terminals below.

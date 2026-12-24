@@ -21,7 +21,7 @@ import (
 // pool of 1 serializes the lane per replica.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
-	// read only when ESHU_API_REPLATFORMING_COMPUTE is on.
+	// read only when replatforming compute lane is on.
 	DSNEnv = "ESHU_API_REPLATFORMING_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. It is refused without DSNEnv.
 	MaxConnsEnv = "ESHU_API_REPLATFORMING_READ_MAX_CONNS"

@@ -50,7 +50,6 @@ func runCodeownersDualDifferential(t *testing.T, inputs []codeownersParityInput,
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithCodeownersCompute(true).
 		WithCodeownersLibrary(library).
 		WithCodeownersGraphReady(true).
 		WithCodeownersDBReady(true).

@@ -65,7 +65,6 @@ func scrubBootUpdatedAt(t *testing.T, name, body string) string {
 func clearBootStatusAskEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		api.CapabilitiesComputeEnvVar,
 		askEnabledEnvVar,
 		askNarrationEnabledEnvVar,
 		askMaxIterationsEnvVar,
@@ -227,7 +226,6 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 			`[{"profile_id":"boot-ask","provider_kind":"openai_compatible","model_id":"stub-model","endpoint_profile_id":%q,"source_classes":["agent_reasoning"],"credential_source":{"kind":"environment_variable","handle":"LLM_ASK_API_KEY"}}]`,
 			llm.URL,
 		)
-		t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 		t.Setenv(askEnabledEnvVar, "true")
 		t.Setenv(askNarrationEnabledEnvVar, "true")
 		t.Setenv(askProviderProfilesEnvVar, profilesJSON)

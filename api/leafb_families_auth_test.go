@@ -246,24 +246,33 @@ func TestLeafBGated_TrailingSlashStaysNative(t *testing.T) {
 	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
-	targets := []struct{ method, path string }{
-		{http.MethodGet, "/api/v0/capabilities/"},
-		{http.MethodPost, "/api/v0/ask/"},
-		{http.MethodGet, "/api/v0/services/checkout/intelligence-report/"},
-		{http.MethodGet, "/api/v0/auth/admin/provider-configs/prov_1/"},
+	targets := []struct {
+		method, path string
+		wantStatus   int
+		wantOutcome  string
+	}{
+		{http.MethodGet, "/api/v0/capabilities/", http.StatusServiceUnavailable, outcomeLocal503},
+		{http.MethodPost, "/api/v0/ask/", http.StatusServiceUnavailable, outcomeLocal503},
+		{http.MethodGet, "/api/v0/services/checkout/intelligence-report/", http.StatusNotFound, outcomeLocalOK},
+		{http.MethodGet, "/api/v0/auth/admin/provider-configs/prov_1/", http.StatusServiceUnavailable, outcomeLocal503},
 	}
 	for _, tc := range targets {
 		req := authedRequest(tc.method, tc.path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
+		if rec.Code != tc.wantStatus {
+			t.Fatalf("%s status = %d, want %d", tc.path, rec.Code, tc.wantStatus)
 		}
 	}
 	snap := tel.snapshot()
-	for _, family := range []string{"capabilities", "ask", "service_intel", "provider_config"} {
-		if got := snap.dispatches[family][viaNative][outcomeLocal503]; got < 1 {
-			t.Errorf("family %q native core_ok = %d, want >= 1 (slash spelling on the native lane)", family, got)
+	for _, check := range []struct{ family, outcome string }{
+		{"capabilities", outcomeLocal503},
+		{"ask", outcomeLocal503},
+		{"service_intel", outcomeLocalOK},
+		{"provider_config", outcomeLocal503},
+	} {
+		if got := snap.dispatches[check.family][viaNative][check.outcome]; got < 1 {
+			t.Errorf("family %q native %s = %d, want >= 1 (slash spelling on the native lane)", check.family, check.outcome, got)
 		}
 	}
 }

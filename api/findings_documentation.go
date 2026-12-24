@@ -7,7 +7,7 @@ import "net/http"
 
 // Documentation routes on the findings lane (eshu-hq/eshu-api#213–
 // #218; census docs/decisions/documentation-census.md). The six
-// PostgreSQL-only GETs flip behind ESHU_API_DOCUMENTATION_COMPUTE; they
+// PostgreSQL-only GETs flip behind documentation compute lane; they
 // keep their D4 wave entries (api/d4_wave.go), their routes()
 // registration, and the untouched d4ReadGate. The documentation case
 // of d4FamilyTerminal (api/d4_family_terminal.go) hands each

@@ -13,7 +13,7 @@ package api
 // /api/v0/aws/runtime-drift/findings (PG-only). The documentation
 // routes flip on their D4 entries (documentation_lane_test.go) and
 // the six IaC routes (including POST /api/v0/iac/dead behind
-// ESHU_API_IAC_DEAD_COMPUTE) inside RequireAuth
+// iac-dead compute lane) inside RequireAuth
 // (iac_compute_pattern_test.go).
 
 import (

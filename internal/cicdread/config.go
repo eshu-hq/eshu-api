@@ -21,7 +21,7 @@ import (
 // serializes requests on a replica.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
-	// read only when ESHU_API_CICD_COMPUTE is on.
+	// read only when cicd compute lane is on.
 	DSNEnv = "ESHU_API_CICD_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. It is refused without DSNEnv.
 	MaxConnsEnv = "ESHU_API_CICD_READ_MAX_CONNS"

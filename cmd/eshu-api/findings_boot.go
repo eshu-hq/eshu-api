@@ -35,7 +35,7 @@ import (
 
 // Pin deployment values for the findings mux, set explicitly like the
 // sibling muxes (census "Vehicle"), plus the #410 minimum reader pool
-// ceiling required when ESHU_API_IAC_DEAD_COMPUTE is on and DSN is set.
+// ceiling required when the findings DSN is set.
 const (
 	findingsQueryProfile    = coreserve.QueryProfile("production")
 	findingsGraphBackend    = coreserve.GraphBackend("neo4j")

@@ -27,8 +27,8 @@ import (
 // (GET /api/v0/images) and #232 (GET /api/v0/images/tag-history) with zero
 // PostgreSQL. It seeds disposable ContainerImage and
 // ContainerImageTagObservation nodes (including a null-first_observed_at tail
-// row), boots the real binary (srv.build) with ESHU_API_IMAGES_COMPUTE=1 and
-// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE=1, and proves:
+// row), boots the real binary (srv.build) with images compute lane and
+// images-tag-history compute lane, and proves:
 //   - #231 returns 200 plain & envelope with seeded rows, 400 on bad limit,
 //     404 on trailing slash, and emits "images graph read" Neo4j spans
 //   - #232 returns 200 plain & envelope, keyset cursor pagination across
@@ -101,7 +101,6 @@ DETACH DELETE n`, params)
 	clearOtherFlags := func(t *testing.T) {
 		t.Helper()
 		for _, k := range []string{
-			api.PackageRegistryComputeEnvVar, api.GraphEntitiesComputeEnvVar,
 			g2PureQueryProfileEnv,
 		} {
 			t.Setenv(k, "")

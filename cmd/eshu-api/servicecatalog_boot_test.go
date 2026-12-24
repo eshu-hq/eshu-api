@@ -23,7 +23,7 @@ import (
 func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 	t.Parallel()
 
-	t.Run("flag OFF skips source, chains, and mux builder", func(t *testing.T) {
+	t.Run("absent DSN skips source, chains, and mux builder", func(t *testing.T) {
 		t.Parallel()
 		srv := api.NewServer("k")
 		err := applyServiceCatalogCompute(
@@ -31,18 +31,18 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 			envMap(map[string]string{contentQueryProfileEnv: "invalid-profile"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
-				t.Fatal("source should not be called when flag is OFF")
+				t.Fatal("source should not be called when DSN is absent")
 				return nil, nil, nil
 			},
 			&supplyChainChainSource{},
 			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
-				t.Fatal("mux builder should not be called when flag is OFF")
+				t.Fatal("mux builder should not be called when DSN is absent")
 				return nil, nil
 			},
 			slog.New(slog.DiscardHandler),
 		)
 		if err != nil {
-			t.Fatalf("flag OFF error = %v, want nil", err)
+			t.Fatalf("absent DSN error = %v, want nil", err)
 		}
 	})
 
@@ -52,8 +52,8 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyServiceCatalogCompute(
 			srv,
 			envMap(map[string]string{
-				api.ServiceCatalogComputeEnvVar: "true",
-				contentQueryProfileEnv:          "staging",
+				servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu",
+				contentQueryProfileEnv:    "staging",
 			}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
@@ -74,7 +74,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("k")
 		err := applyServiceCatalogCompute(
 			srv,
-			envMap(map[string]string{api.ServiceCatalogComputeEnvVar: "1"}),
+			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
 				return nil, []string{"reader pool (ESHU_API_SERVICE_CATALOG_READ_DSN)"}, nil
@@ -97,7 +97,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("")
 		err := applyServiceCatalogCompute(
 			srv,
-			envMap(map[string]string{api.ServiceCatalogComputeEnvVar: "1"}),
+			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"",
 			func() (*serviceCatalogReader, []string, error) {
 				t.Fatal("reader source must not open when auth enforcement is unconfigured")
@@ -123,8 +123,8 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyServiceCatalogCompute(
 			srv,
 			envMap(map[string]string{
-				api.ServiceCatalogComputeEnvVar: "1",
-				scopedTokensFileEnv:             tokenFile,
+				servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu",
+				scopedTokensFileEnv:       tokenFile,
 			}),
 			"",
 			func() (*serviceCatalogReader, []string, error) {
@@ -162,7 +162,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv1 := api.NewServer("k")
 		err := applyServiceCatalogCompute(
 			srv1,
-			envMap(map[string]string{api.ServiceCatalogComputeEnvVar: "1"}),
+			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) { return nil, nil, errSourceBoom },
 			&supplyChainChainSource{},
@@ -179,7 +179,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv2 := api.NewServer("k")
 		err = applyServiceCatalogCompute(
 			srv2,
-			envMap(map[string]string{api.ServiceCatalogComputeEnvVar: "1"}),
+			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) { return &serviceCatalogReader{DB: db}, nil, nil },
 			&supplyChainChainSource{},
@@ -215,8 +215,8 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		err = applyServiceCatalogCompute(
 			srv,
 			envMap(map[string]string{
-				api.ServiceCatalogComputeEnvVar: "1",
-				contentQueryProfileEnv:          "",
+				servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu",
+				contentQueryProfileEnv:    "",
 			}),
 			"test-api-key",
 			func() (*serviceCatalogReader, []string, error) {

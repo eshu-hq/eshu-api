@@ -16,7 +16,6 @@ func serviceReportParityEdge(t *testing.T, mux http.Handler, sunset string) (htt
 	t.Helper()
 	core := newCountingCore(t)
 	h := NewServer(skeletonTestKey).
-		WithServiceReportCompute(true).
 		WithServiceReportLibrary(mux).
 		Handler(sunset)
 	return h, core

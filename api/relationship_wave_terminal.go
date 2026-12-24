@@ -17,6 +17,6 @@ func (s *Server) relationshipWaveTerminal(entry relationshipRoute) http.HandlerF
 	case codeRelationshipStoryPath:
 		return s.serveCodeRelationshipStoryLocal
 	default:
-		return s.serveRelationshipTerminated
+		return http.NotFound
 	}
 }

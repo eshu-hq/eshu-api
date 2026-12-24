@@ -23,7 +23,7 @@ func (s *Server) entityWaveTerminal(entry entityRoute) http.HandlerFunc {
 	case entityResolvePath, entityContextPath:
 		return s.serveEntitiesRouted
 	}
-	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveEntityTerminated,
+	return s.waveComputeTerminal(entry.Method, entry.Path, http.NotFound,
 		authorizeEntitySharedKey, entityFamilyDenyMessage)
 }
 

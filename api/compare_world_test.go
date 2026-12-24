@@ -390,7 +390,6 @@ func newCompareHarness(tb testing.TB, library http.Handler, graphReady, dbReady 
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithCompareCompute(true).
 		WithCompareLibrary(library).
 		WithCompareGraphReady(graphReady).
 		WithCompareDBReady(dbReady)

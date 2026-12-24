@@ -13,11 +13,9 @@ import (
 )
 
 type w8bPGLanes struct {
-	workItemEvidenceCompute bool
 	workItemEvidenceHandler http.Handler
 	workItemEvidenceDBReady bool
 	workItemEvidenceBudget  time.Duration
-	serviceCatalogCompute   bool
 	serviceCatalogHandler   http.Handler
 	serviceCatalogDBReady   bool
 	serviceCatalogBudget    time.Duration

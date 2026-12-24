@@ -38,21 +38,21 @@ func missingFreshnessSource() freshnessReaderSource {
 	return (&countingFreshnessSource{missing: []string{"reader pool (" + freshnessread.DSNEnv + ")"}}).source
 }
 
-func TestApplyFreshnessComputeOffReadsOnlyFlag(t *testing.T) {
+func TestApplyFreshnessComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 	t.Parallel()
 
 	src := &countingFreshnessSource{}
-	env := &recordingEnv{vars: map[string]string{api.FreshnessComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	srv := api.NewServer("key")
 	if err := applyFreshnessCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v, want nil", err)
+		t.Fatalf("absent DSN: err = %v, want nil", err)
 	}
 	if src.calls.Load() != 0 {
-		t.Errorf("source calls = %d, want 0 while flag OFF", src.calls.Load())
+		t.Errorf("source calls = %d, want 0 while DSN absent", src.calls.Load())
 	}
 	for _, key := range env.read {
-		if key != api.FreshnessComputeEnvVar {
-			t.Errorf("OFF read %q; only %s may be read", key, api.FreshnessComputeEnvVar)
+		if key != freshnessread.DSNEnv {
+			t.Errorf("absent DSN read %q; only %s may be read", key, freshnessread.DSNEnv)
 		}
 	}
 	for _, path := range []string{
@@ -62,7 +62,7 @@ func TestApplyFreshnessComputeOffReadsOnlyFlag(t *testing.T) {
 	} {
 		rec := bootServeSupply(srv, "key", path)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("OFF %s = %d %q, want local unconfigured 503", path, rec.Code, rec.Body.String())
+			t.Errorf("absent DSN %s = %d %q, want local unconfigured 503", path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -74,7 +74,7 @@ func TestApplyFreshnessComputeOnMissingEnfStaysUnmounted(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	src := &countingFreshnessSource{}
 	srv := api.NewServer("")
-	env := bootEnv(map[string]string{api.FreshnessComputeEnvVar: "1"})
+	env := bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN})
 	if err := applyFreshnessCompute(srv, env, "", src.source, log); err != nil {
 		t.Fatalf("ON without enforcement = %v, want nil", err)
 	}
@@ -99,14 +99,14 @@ func TestApplyFreshnessComputeProfileRefusal(t *testing.T) {
 	for _, bad := range []string{"local_lightweight", "staging"} {
 		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
-			api.FreshnessComputeEnvVar: "true",
-			g2PureQueryProfileEnv:      bad,
+			freshnessread.DSNEnv:  freshnessBootTestDSN,
+			g2PureQueryProfileEnv: bad,
 		})
 		err := applyFreshnessCompute(srv, env, "key", src.source, discardLog())
-		if err == nil || !strings.Contains(err.Error(), api.FreshnessComputeEnvVar) ||
+		if err == nil || !strings.Contains(err.Error(), "freshness compute") ||
 			!strings.Contains(err.Error(), g2PureQueryProfileEnv) ||
 			!strings.Contains(err.Error(), string(freshnessQueryProfile)) {
-			t.Fatalf("profile %q err = %v, want refusal naming flag, profile var, and production", bad, err)
+			t.Fatalf("profile %q err = %v, want refusal naming freshness compute, profile var, and production", bad, err)
 		}
 		if src.calls.Load() != 0 {
 			t.Fatalf("profile %q called reader source", bad)
@@ -115,8 +115,8 @@ func TestApplyFreshnessComputeProfileRefusal(t *testing.T) {
 	for _, okVal := range []string{"", "production", " production "} {
 		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
-			api.FreshnessComputeEnvVar: "true",
-			g2PureQueryProfileEnv:      okVal,
+			freshnessread.DSNEnv:  freshnessBootTestDSN,
+			g2PureQueryProfileEnv: okVal,
 		})
 		if err := applyFreshnessCompute(srv, env, "key", missingFreshnessSource(), discardLog()); err != nil {
 			t.Fatalf("profile %q err = %v, want nil", okVal, err)
@@ -130,7 +130,7 @@ func TestApplyFreshnessComputeMissingPieceFailsClosed(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.FreshnessComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN})
 	if err := applyFreshnessCompute(srv, env, "key", missingFreshnessSource(), log); err != nil {
 		t.Fatalf("missing reader err = %v, want nil (fail-closed 503)", err)
 	}
@@ -168,8 +168,8 @@ func TestApplyFreshnessComputeReadyWiresMux(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{
-		api.FreshnessComputeEnvVar: "true",
-		freshnessLedgerReadEnvVar:  "true",
+		freshnessread.DSNEnv:      freshnessBootTestDSN,
+		freshnessLedgerReadEnvVar: "true",
 	})
 	if err := applyFreshnessCompute(srv, env, "key", src.source, log); err != nil {
 		t.Fatalf("ready reader err = %v, want nil", err)
@@ -190,7 +190,7 @@ func TestApplyFreshnessComputeReaderErrorRefuses(t *testing.T) {
 	boom := errors.New("freshness reader broken")
 	src := &countingFreshnessSource{err: boom}
 	srv := api.NewServer("key")
-	err := applyFreshnessCompute(srv, bootEnv(map[string]string{api.FreshnessComputeEnvVar: "1"}), "key", src.source, discardLog())
+	err := applyFreshnessCompute(srv, bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN}), "key", src.source, discardLog())
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want wrapped %v", err, boom)
 	}
@@ -401,10 +401,9 @@ func TestApplyWave5LanesWiresFreshness(t *testing.T) {
 	srv := newServer("key", discardLog())
 	apiSrv := api.NewServer("key")
 	b := &boot{api: apiSrv}
-	t.Setenv(api.FreshnessComputeEnvVar, "true")
 	t.Setenv(freshnessread.DSNEnv, "")
 	if err := srv.applyWave5Lanes(b, apiSrv, nil); err != nil {
-		t.Fatalf("applyWave5Lanes(ON, missing DSN) = %v, want nil", err)
+		t.Fatalf("applyWave5Lanes(missing DSN) = %v, want nil", err)
 	}
 	if b.freshnessReader == nil {
 		t.Fatal("expected b.freshnessReader initialized")
@@ -421,6 +420,6 @@ func TestApplyWave5LanesWiresFreshness(t *testing.T) {
 
 	t.Setenv(g2PureQueryProfileEnv, "")
 	if err := applyFreshnessCompute(api.NewServer("key"), nil, "key", nil, discardLog()); err != nil {
-		t.Fatalf("applyFreshnessCompute(nil getenv, flag ON) = %v, want nil", err)
+		t.Fatalf("applyFreshnessCompute(nil getenv) = %v, want nil", err)
 	}
 }

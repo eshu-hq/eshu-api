@@ -25,7 +25,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
-// Issue #513: with ESHU_API_AUTH_COMPUTE on, the boot builds the OTEL
+// Issue #513: with auth compute lane on, the boot builds the OTEL
 // providers, hands their Instruments to the library wiring, appends
 // their registry to GET /metrics, and shuts them down first on drain.
 // Flag off, none of it exists.

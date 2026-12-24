@@ -93,7 +93,6 @@ func TestUnifiedAuthResolvesCredentialOncePerRequest(t *testing.T) {
 		WithTelemetry(nil).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(deps).
-		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(capsMux).
 		WithCodeSearchHandler(okHandler)
 	h := srv.Handler(DefaultV0Sunset)

@@ -131,6 +131,6 @@ func (s *Server) codeCypherWaveTerminal(entry codeCypherRoute) http.HandlerFunc 
 	case codeVisualizeComputePath:
 		return s.serveCodeVisualizeLocal
 	default:
-		return s.serveCodeCypherTerminated
+		return http.NotFound
 	}
 }

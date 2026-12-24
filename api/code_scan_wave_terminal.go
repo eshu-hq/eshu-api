@@ -21,6 +21,6 @@ func (s *Server) codeScanWaveTerminal(entry codeScanRoute) http.HandlerFunc {
 	case codeImportsInvestigatePath:
 		return s.serveCodeImportsInvestigateLocal
 	default:
-		return s.serveCodeScanTerminated
+		return http.NotFound
 	}
 }

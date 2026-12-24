@@ -26,40 +26,31 @@ import (
 // truth.profile matches core's production profile explicitly.
 const capabilitiesQueryProfile = coreserve.QueryProfile("production")
 
-// applyCapabilitiesCompute reads the capabilities compute flag once at
-// boot and wires the lane:
+// applyCapabilitiesCompute wires the store-free capabilities compute
+// lane unconditionally at boot:
 //
-//   - OFF (default): only the flag is read; no library mux is built,
-//     no stores are touched, and the route keeps its core forward.
-//   - ON: the shared scoped-token chain resolves first (a broken
-//     registry refuses the boot under this flag). With no enforcement
-//     source (empty shared key and no scoped-token file) the lane
-//     stays unmounted, one error-level line names the missing source,
-//     and callers get the gate's standing 401 on an empty key (or the
-//     defense-in-depth local 503 if reached directly). With an
-//     enforcement source, the store-free production-profile mux builds
-//     with an empty Getenv allowlist (so unrelated environment variables
-//     never fail mux construction) and attaches to srv. Values are never
-//     logged.
+//   - The shared scoped-token chain resolves first (a broken registry
+//     refuses the boot). With no enforcement source (empty shared key
+//     and no scoped-token file) the lane stays unmounted, one
+//     error-level line names the missing source, and callers get the
+//     gate's standing 401 on an empty key (or the defense-in-depth local
+//     503 if reached directly). With an enforcement source, the
+//     store-free production-profile mux builds with an empty Getenv
+//     allowlist (so unrelated environment variables never fail mux
+//     construction) and attaches to srv. Values are never logged.
 func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKey string, chains *supplyChainChainSource, log *slog.Logger) error {
-	on := api.CapabilitiesComputeEnabled(getenv)
-	srv.WithCapabilitiesCompute(on)
-	if !on {
-		return nil
-	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "capabilities compute ("+api.CapabilitiesComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "capabilities compute"); err != nil {
 		return err
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.CapabilitiesComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "capabilities")
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
-		log.Error("capabilities compute is on but the lane is unconfigured",
-			"flag", api.CapabilitiesComputeEnvVar,
+		log.Error("capabilities compute lane is unconfigured",
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
@@ -69,7 +60,6 @@ func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKe
 	}
 	srv.WithCapabilitiesLibrary(mux)
 	log.Info("capabilities compute lane wired",
-		"flag", api.CapabilitiesComputeEnvVar,
 		"request_budget_ms", api.CapabilitiesRequestBudget.Milliseconds())
 	return nil
 }
@@ -92,7 +82,7 @@ func buildCapabilitiesMuxUnified(unified *unifiedAuthBoot, scoped *coreserve.Sco
 		Profile:                   capabilitiesQueryProfile,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: capabilities library mux: %w", api.CapabilitiesComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: capabilities library mux: %w", err)
 	}
 	return mux, nil
 }

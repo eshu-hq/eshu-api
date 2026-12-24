@@ -55,7 +55,7 @@ import (
 // or the Neo4j index counts — governance, answer-narration, and
 // hosted-readiness left the D6 relay disclosure when the W8a lane
 // terminated them (see api/w8a_wave.go and contracts/w8a-termination.md)
-// and serve locally behind ESHU_API_STATUS_COMPUTE (NarrationPosture is
+// and serve locally behind status compute lane (NarrationPosture is
 // dest-supplied via coreserve.BuildAsk on the flag-on local lane and
 // core-side only on the flag-off forward). On the flag-off forward
 // transport, the terminated index and operations routes still cross
@@ -148,7 +148,7 @@ var d6Wave = []d6Route{
 // The terminal behind the gate is per-entry (d6WaveTerminal): the
 // supply-chain compute lane (#311 pilot, #295/#296/#310 L-ADV)
 // swaps its wired routes' terminals behind its own flag, and the
-// status spellings swap theirs behind ESHU_API_STATUS_COMPUTE —
+// status spellings swap theirs behind status compute lane —
 // the two ingesters list spellings (serveStatusIngestersRouted)
 // plus the PR1 snapshot-core spellings (collectors, ingester
 // detail, pipeline), the PR2 projection spellings

@@ -70,10 +70,6 @@ var providerConfigRoutes = []string{
 // core-side with no gap. Dest emits none. A family whose handlers emit
 // audit must never be re-implemented dest-side without a versioned
 // audit-append contract; this lane re-implements nothing.
-func (s *Server) providerConfigWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.providerConfigWriteThroughAs(w, r, true)
-}
-
 // providerConfigWriteThroughAs is the testable core of the tier C-b
 // handler: allScopes is the resolved caller scope. The routes always
 // pass true today (the shared key maps to AllScopes in core); the

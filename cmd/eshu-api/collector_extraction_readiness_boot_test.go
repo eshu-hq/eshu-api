@@ -24,37 +24,11 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
-func TestCollectorExtractionReadinessBootFlagOffReadsOnlyFlag(t *testing.T) {
+func TestCollectorExtractionReadinessBootNilGetenvWiresCleanly(t *testing.T) {
 	t.Parallel()
 
 	if err := applyCollectorExtractionReadinessCompute(api.NewServer("k"), nil, "k", nil); err != nil {
 		t.Fatalf("applyCollectorExtractionReadinessCompute(nil getenv): %v", err)
-	}
-
-	var readKeys []string
-	getenv := func(k string) string {
-		readKeys = append(readKeys, k)
-		return ""
-	}
-	var logs bytes.Buffer
-
-	srv := api.NewServer("secret-key")
-	if err := applyCollectorExtractionReadinessCompute(srv, getenv, "secret-key", slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-		t.Fatalf("applyCollectorExtractionReadinessCompute: %v", err)
-	}
-	if len(readKeys) != 1 || readKeys[0] != api.CollectorExtractionReadinessComputeEnvVar {
-		t.Fatalf("readKeys = %v, want only [%s]", readKeys, api.CollectorExtractionReadinessComputeEnvVar)
-	}
-	if logs.Len() != 0 {
-		t.Fatalf("logs = %s, want silent when flag is off", logs.String())
-	}
-
-	for _, p := range []string{"/api/v0/collector-extraction-readiness", "/api/v0/collector-extraction-readiness/git"} {
-		rec := httptest.NewRecorder()
-		srv.Handler("").ServeHTTP(rec, g2PureAuthedReq(http.MethodGet, p, "", "secret-key"))
-		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-			t.Fatalf("flag-off %s status=%d Retry-After=%q, want local 503 with empty Retry-After", p, rec.Code, rec.Header().Get("Retry-After"))
-		}
 	}
 }
 
@@ -66,8 +40,7 @@ func TestCollectorExtractionReadinessBootRefusesNonProductionQueryProfile(t *tes
 			t.Parallel()
 			srv := api.NewServer("secret-key")
 			err := applyCollectorExtractionReadinessCompute(srv, g2PureBootEnv(map[string]string{
-				api.CollectorExtractionReadinessComputeEnvVar: "1",
-				g2PureQueryProfileEnv:                         prof,
+				g2PureQueryProfileEnv: prof,
 			}), "secret-key", nil)
 			if err == nil {
 				t.Fatalf("expected error for %s=%q", g2PureQueryProfileEnv, prof)
@@ -82,8 +55,7 @@ func TestCollectorExtractionReadinessBootRefusesNonProductionQueryProfile(t *tes
 			t.Parallel()
 			srv := api.NewServer("secret-key")
 			err := applyCollectorExtractionReadinessCompute(srv, g2PureBootEnv(map[string]string{
-				api.CollectorExtractionReadinessComputeEnvVar: " True ",
-				g2PureQueryProfileEnv:                         prof,
+				g2PureQueryProfileEnv: prof,
 			}), "secret-key", nil)
 			if err != nil {
 				t.Fatalf("unexpected error for %s=%q: %v", g2PureQueryProfileEnv, prof, err)
@@ -96,9 +68,7 @@ func TestCollectorExtractionReadinessBootEmptyAPIKeyLeavesLibraryNil(t *testing.
 	var logs bytes.Buffer
 
 	srv := api.NewServer("auth-key")
-	err := applyCollectorExtractionReadinessCompute(srv, g2PureBootEnv(map[string]string{
-		api.CollectorExtractionReadinessComputeEnvVar: "true",
-	}), "", slog.New(slog.NewJSONHandler(&logs, nil)))
+	err := applyCollectorExtractionReadinessCompute(srv, g2PureBootEnv(nil), "", slog.New(slog.NewJSONHandler(&logs, nil)))
 	if err != nil {
 		t.Fatalf("applyCollectorExtractionReadinessCompute: %v", err)
 	}
@@ -130,7 +100,6 @@ func TestCollectorExtractionReadinessBootEmptyAPIKeyLeavesLibraryNil(t *testing.
 	}
 
 	g2PureClearOtherComputeEnvs(t)
-	t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 	var buildLogs bytes.Buffer
 	s := newServer("", slog.New(slog.NewJSONHandler(&buildLogs, nil)))
 	b, err := s.build()
@@ -155,7 +124,6 @@ func TestCollectorExtractionReadinessBootEndToEndHTTP(t *testing.T) {
 	g2PureClearOtherComputeEnvs(t)
 	restoreOtelGlobal(t)
 
-	t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 	s := newServer("secret-key", slog.New(slog.DiscardHandler))
 	b, err := s.build()
 	if err != nil {
@@ -228,11 +196,6 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		}
 		t.Cleanup(func() { telemetryBuilder = orig })
 
-		t.Setenv(api.SurfaceInventoryComputeEnvVar, "")
-		t.Setenv(api.VisualizationsComputeEnvVar, "")
-		t.Setenv(api.ServiceReportComputeEnvVar, "")
-		t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
-
 		want, err := os.ReadFile(metricsGolden)
 		if err != nil {
 			t.Fatalf("read golden: %v", err)
@@ -281,8 +244,6 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 	t.Run("reuses g2PureTel and services telemetry without duplicate closer", func(t *testing.T) {
 		g2PureClearOtherComputeEnvs(t)
 		restoreOtelGlobal(t)
-		t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
-		t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 
 		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		b, err := s.build()
@@ -312,9 +273,7 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		t.Cleanup(func() { tel.shutdown(context.Background()) })
 		srv := api.NewServer("secret-key")
 		bSvc := &boot{api: srv, servicesReader: &servicesReaderRuntime{tel: tel}}
-		if err := applyCollectorExtractionReadinessComputeWith(bSvc, srv, g2PureBootEnv(map[string]string{
-			api.CollectorExtractionReadinessComputeEnvVar: "1",
-		}), "secret-key", slog.New(slog.DiscardHandler)); err != nil {
+		if err := applyCollectorExtractionReadinessComputeWith(bSvc, srv, g2PureBootEnv(nil), "secret-key", slog.New(slog.DiscardHandler)); err != nil {
 			t.Fatalf("applyCollectorExtractionReadinessComputeWith: %v", err)
 		}
 		if bSvc.wave5Telemetry != tel || len(bSvc.closers()) != 0 {
@@ -325,7 +284,6 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 	t.Run("refuses invalid OTLP trace protocol", func(t *testing.T) {
 		g2PureClearOtherComputeEnvs(t)
 		restoreOtelGlobal(t)
-		t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 		t.Setenv(otelsdk.EndpointEnv, "http://collector:4318")
 		t.Setenv(otelsdk.ProtocolEnv, "http/protobuf")
 
@@ -346,7 +304,6 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		}
 		t.Cleanup(func() { collectorExtractionReadinessMuxBuilder = orig })
 
-		t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		_, err := s.build()
 		if err == nil || !strings.Contains(err.Error(), "boom readiness mux") {

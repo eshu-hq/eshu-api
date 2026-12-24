@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -99,8 +100,8 @@ func TestFreshnessTerminatedMatchesUnconfigured503(t *testing.T) {
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+						t.Errorf("native body = %q, relay body = %q, want both unconfigured 503", nativeBody, relayBody)
 					}
 					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
 						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {

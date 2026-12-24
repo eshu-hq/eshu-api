@@ -18,7 +18,7 @@ import (
 // TestIaCResourcesCombinedLive is the IaC lane's dual-store live proof
 // (eshu-hq/eshu-api#230, #411–#414) on the shared findings harness
 // (findings_combined_live_harness_test.go): the real binary build with
-// ESHU_API_IAC_COMPUTE on, a disposable PostgreSQL where the findings
+// iac compute lane on, a disposable PostgreSQL where the findings
 // role holds only findingsread.Grants, and a disposable Neo4j with
 // seeded Terraform nodes. The boot probes the role compatible and opens
 // the shared graph source, so every statement of the five routes runs

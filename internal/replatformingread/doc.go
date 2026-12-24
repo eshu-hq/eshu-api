@@ -13,7 +13,7 @@
 // primary sessions through adminwrite.OpenPinnedWith) and exposes a
 // single-statement PG 18 OID-based pg_catalog schema/privilege probe
 // (Probe). The pool stays completely unopened unless
-// ESHU_API_REPLATFORMING_COMPUTE is enabled with a shared key.
+// replatforming compute lane is enabled with a shared key.
 //
 // Operational boundaries:
 //   - Environment: ESHU_API_REPLATFORMING_READ_DSN (secret) and

@@ -30,46 +30,16 @@ func bootServeCapabilities(srv *api.Server, key, target, accept string) *httptes
 	return rec
 }
 
-// TestApplyCapabilitiesComputeOffReadsOnlyFlag pins the dark default:
-// flag OFF reads ONLY ESHU_API_CAPABILITIES_COMPUTE, touches no stores
-// or scoped-token registry, attaches no library, and fails closed
-// locally with 503.
-func TestApplyCapabilitiesComputeOffReadsOnlyFlag(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{
-		api.CapabilitiesComputeEnvVar: "",
-		scopedTokensFileEnv:           "/nonexistent/scoped-tokens.json",
-		"ESHU_API_ADMIN_READ_DSN":     ":::bogus:::",
-		"ESHU_API_GRAPH_READ_URI":     ":::bogus:::",
-	}}
-	srv := api.NewServer("key")
-	if err := applyCapabilitiesCompute(srv, env.get, "key", nil, discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v, want nil", err)
-	}
-	for _, key := range env.read {
-		if key != api.CapabilitiesComputeEnvVar {
-			t.Errorf("OFF read %q; only %s may be read", key, api.CapabilitiesComputeEnvVar)
-		}
-	}
-	rec := bootServeCapabilities(srv, "key", "/api/v0/capabilities", "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Errorf("OFF serve = %d %q, want local unconfigured 503",
-			rec.Code, rec.Body.String())
-	}
-}
-
-// TestApplyCapabilitiesComputeOnWiresLibraryZeroStores pins flag ON:
-// wires the real store-free production-profile coreserve mux with zero
-// PG/Neo4j calls, ignores unrelated/bogus env vars (Getenv: nil),
-// serves locally with zero core hits, and matches the standalone
-// coreserve mux byte for byte.
+// TestApplyCapabilitiesComputeOnWiresLibraryZeroStores pins unconditional
+// capabilities wiring: wires the real store-free production-profile
+// coreserve mux with zero PG/Neo4j calls, ignores unrelated/bogus env
+// vars (Getenv: nil), serves locally with zero core hits, and matches
+// the standalone coreserve mux byte for byte.
 func TestApplyCapabilitiesComputeOnWiresLibraryZeroStores(t *testing.T) {
 	t.Parallel()
 
 	_, hits := countingCore(t)
 	vars := map[string]string{
-		api.CapabilitiesComputeEnvVar:         "true",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus-should-not-be-read",
 		"ESHU_STATUS_SUMMARY_STALE_AFTER":     "not-a-duration",
 		"ESHU_API_GRAPH_READ_URI":             ":::bogus:::",
@@ -120,7 +90,7 @@ func TestApplyCapabilitiesComputeOnWithoutEnforcementStaysUnmounted(t *testing.T
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("")
-	env := bootEnv(map[string]string{api.CapabilitiesComputeEnvVar: "1"})
+	env := bootEnv(nil)
 	if err := applyCapabilitiesCompute(srv, env, "", nil, log); err != nil {
 		t.Fatalf("ON unmounted: err = %v, want nil", err)
 	}
@@ -135,32 +105,28 @@ func TestApplyCapabilitiesComputeOnWithoutEnforcementStaysUnmounted(t *testing.T
 }
 
 // TestApplyCapabilitiesComputeRefusesBrokenScopedRegistry pins that a
-// configured-but-broken scoped-token registry refuses the boot under
-// ESHU_API_CAPABILITIES_COMPUTE.
+// configured-but-broken scoped-token registry refuses the boot.
 func TestApplyCapabilitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 	t.Parallel()
 
 	env := bootEnv(map[string]string{
-		api.CapabilitiesComputeEnvVar: "1",
-		scopedTokensFileEnv:           "/nonexistent/scoped-tokens.json",
+		scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 	})
 	srv := api.NewServer("key")
 	err := applyCapabilitiesCompute(srv, env, "key", nil, discardLog())
 	if err == nil {
 		t.Fatal("applyCapabilitiesCompute = nil, want boot refusal on broken scoped registry")
 	}
-	if !strings.Contains(err.Error(), api.CapabilitiesComputeEnvVar) {
-		t.Errorf("err = %v, want error naming %s", err, api.CapabilitiesComputeEnvVar)
+	if !strings.Contains(err.Error(), "capabilities") {
+		t.Errorf("err = %v, want error naming capabilities lane", err)
 	}
 }
 
 // TestBootCapabilitiesComputeOnOpensZeroPools drives server.build()
-// with ESHU_API_CAPABILITIES_COMPUTE=1 and proves zero PG/Neo4j pools
-// open while GET /api/v0/capabilities answers 200 locally with zero
-// core calls.
+// and proves zero PG/Neo4j pools open while GET /api/v0/capabilities
+// answers 200 locally with zero core calls.
 func TestBootCapabilitiesComputeOnOpensZeroPools(t *testing.T) {
 	_, hits := countingCore(t)
-	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 

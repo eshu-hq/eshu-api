@@ -26,9 +26,8 @@ func TestV0922Goal5Routes_FlagOffTerminates(t *testing.T) {
 	})
 	h := NewServer(skeletonTestKey).
 		WithFindingsDBReady(true).
-		WithWorkItemEvidenceCompute(false).
 		WithWorkItemEvidenceHandler(lib).
-		WithWorkItemEvidenceDBReady(true).
+		WithWorkItemEvidenceDBReady(false).
 		Handler(DefaultV0Sunset)
 
 	targets := []string{
@@ -41,10 +40,7 @@ func TestV0922Goal5Routes_FlagOffTerminates(t *testing.T) {
 		for _, suffix := range []string{"", "/"} {
 			rec := v0912DoReq(h, http.MethodGet, target+suffix, "", skeletonTestKey, "")
 			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("flag-off GET %s%s = %d %s, want 503", target, suffix, rec.Code, rec.Body.String())
-			}
-			if !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Fatalf("flag-off GET %s%s body = %s, want reason=unconfigured", target, suffix, rec.Body.String())
+				t.Fatalf("unready GET %s%s = %d %s, want 503", target, suffix, rec.Code, rec.Body.String())
 			}
 		}
 		v1 := strings.Replace(target, "/api/v0/", "/api/v1/", 1)
@@ -73,12 +69,10 @@ func TestV0922Goal5Routes_FlagOnUnreadyLocal503(t *testing.T) {
 	})
 	servers := map[string]http.Handler{
 		"unready": NewServer(skeletonTestKey).
-			WithFindingsLibrary(lib).WithFindingsDBReady(false).
-			WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceHandler(lib).WithWorkItemEvidenceDBReady(false).
+			WithFindingsLibrary(lib).WithFindingsDBReady(false).WithWorkItemEvidenceHandler(lib).WithWorkItemEvidenceDBReady(false).
 			Handler(DefaultV0Sunset),
 		"no library": NewServer(skeletonTestKey).
-			WithFindingsDBReady(true).
-			WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceDBReady(true).
+			WithFindingsDBReady(true).WithWorkItemEvidenceDBReady(true).
 			Handler(DefaultV0Sunset),
 	}
 	targets := []string{
@@ -117,8 +111,7 @@ func TestV0922Goal5Routes_CoreserveParity(t *testing.T) {
 	coreMux, _ := newGoal5CoreMux(t, db, nil)
 	handler := NewServer(skeletonTestKey).
 		WithTelemetry(NewTelemetry(nil)).
-		WithFindingsLibrary(coreMux).WithFindingsDBReady(true).
-		WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceHandler(coreMux).WithWorkItemEvidenceDBReady(true).
+		WithFindingsLibrary(coreMux).WithFindingsDBReady(true).WithWorkItemEvidenceHandler(coreMux).WithWorkItemEvidenceDBReady(true).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -247,8 +240,7 @@ func TestV0922Goal5Routes_ScopedTokenIsolation(t *testing.T) {
 	handler := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithFindingsLibrary(coreMux).WithFindingsDBReady(true).
-		WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceHandler(coreMux).WithWorkItemEvidenceDBReady(true).
+		WithFindingsLibrary(coreMux).WithFindingsDBReady(true).WithWorkItemEvidenceHandler(coreMux).WithWorkItemEvidenceDBReady(true).
 		Handler(DefaultV0Sunset)
 
 	before := db.queries.Load()

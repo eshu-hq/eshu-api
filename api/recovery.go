@@ -76,10 +76,6 @@ var recoveryRoutes = []string{
 // the stored outcome (or answers the in-progress 409) instead of
 // losing it. Refinalize runs in one transaction, so a cancel rolls it
 // back unless it lands while the commit itself runs.
-func (s *Server) recoveryWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.recoveryWriteThroughAs(w, r, true)
-}
-
 // recoveryWriteThroughAs is the testable core of the tier C-c2
 // handler: allScopes is the resolved caller scope. The routes always
 // pass true today (the shared key maps to AllScopes in core); the

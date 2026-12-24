@@ -55,13 +55,9 @@ import "net/http"
 // collector_instances on an empty page).
 const packageRegistryDependenciesPath = "/api/v0/package-registry/dependencies"
 
-// servePackageRegistryDependenciesRouted is the #249 flag switch.
+// servePackageRegistryDependenciesRouted routes #249 directly to local compute.
 func (s *Server) servePackageRegistryDependenciesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.packageRegistry.compute {
-		s.servePackageRegistryDependenciesLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
+	s.servePackageRegistryDependenciesLocal(w, r)
 }
 
 // servePackageRegistryDependenciesLocal terminates one shared-key

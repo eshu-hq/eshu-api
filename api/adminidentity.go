@@ -59,10 +59,6 @@ var adminIdentityRoutes = []string{
 // family whose handlers emit audit must never be re-implemented
 // dest-side without a versioned audit-append contract; this lane
 // re-implements nothing.
-func (s *Server) adminIdentityWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.adminIdentityWriteThroughAs(w, r, true)
-}
-
 // adminIdentityWriteThroughAs is the testable core of the tier C-b
 // handler: allScopes is the resolved caller scope. The routes always
 // pass true today (the shared key maps to AllScopes in core); the

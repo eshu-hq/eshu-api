@@ -7,7 +7,7 @@ import "net/http"
 
 // Secrets/IAM routes on the findings lane (eshu-hq/eshu-api#269–#273;
 // census docs/decisions/secrets-iam-census.md). All five GETs flip
-// behind ESHU_API_SECRETS_IAM_COMPUTE; they keep their W8a wave entries
+// behind secrets-iam compute lane; they keep their W8a wave entries
 // (api/w8a_wave.go) and the untouched w8aReadGate, and w8aWaveTerminal
 // hands them here through findingsTerminal. Four are PG-only;
 // posture-summary (#271) also reads the graph (its S3 grant-posture

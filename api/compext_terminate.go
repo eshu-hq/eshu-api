@@ -84,13 +84,6 @@ func (s *Server) serveCompextTerminatedAs(w http.ResponseWriter, r *http.Request
 		"eshu-api: local compute lane is not configured")
 }
 
-// serveCompextTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveCompextTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveCompextTerminatedAs(w, r, true)
-}
-
 // compextReadGate fronts the 2 Wave-1b routes. A valid shared key
 // terminates (next); a request carrying any other credential — a
 // non-key bearer naming a foreign credential class (scoped token,

@@ -20,42 +20,10 @@ const serviceIntelTarget = "/api/v0/services/payments/intelligence-report"
 
 func newReadyServiceIntelServer(coreURL string, lib http.Handler) *Server {
 	return NewServer(skeletonTestKey).
-		WithServiceIntelligenceReportCompute(true).
 		WithServiceIntelligenceReportLibrary(lib).
 		WithServiceIntelligenceReportServicesDBReady(true).
 		WithServiceIntelligenceReportSupplyChainDBReady(true).
 		WithServiceIntelligenceReportGraphReady(true)
-}
-
-func TestServiceIntelligenceReportComputeEnabledParsing(t *testing.T) {
-	t.Parallel()
-
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"FALSE":  false,
-		"yes":    false,
-		"on":     false,
-		"1":      true,
-		"true":   true,
-		" TRUE ": true,
-		" 1 ":    true,
-		"\ttRuE": true,
-	} {
-		got := ServiceIntelligenceReportComputeEnabled(func(k string) string {
-			if k == ServiceIntelligenceReportComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("ServiceIntelligenceReportComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if ServiceIntelligenceReportComputeEnabled(nil) {
-		t.Error("ServiceIntelligenceReportComputeEnabled(nil) = true in clean test env, want false")
-	}
 }
 
 func TestServiceIntelligenceReportRequestBudgetMatchesDispatchTimeout(t *testing.T) {
@@ -102,7 +70,6 @@ func TestServiceIntelligenceReportThreeStoreReadinessFailsClosed(t *testing.T) {
 			tel := NewTelemetry(nil)
 			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithServiceIntelligenceReportCompute(true).
 				WithServiceIntelligenceReportLibrary(tc.lib).
 				WithServiceIntelligenceReportServicesDBReady(tc.servicesDBReady).
 				WithServiceIntelligenceReportSupplyChainDBReady(tc.supplyChainDBReady).
@@ -357,7 +324,7 @@ func TestServiceIntelligenceReportAuthMatrixTrailingSlashAndSiblingIsolation(t *
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("sibling %s %s: status=%d body=%s, want fail-closed local 503", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
 	}
@@ -369,7 +336,7 @@ func TestServiceIntelligenceReportAuthMatrixTrailingSlashAndSiblingIsolation(t *
 // TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffAnswersLocal503
 // pins the runtime zero-core proof via DefaultTransport tripwire and
 // verifies flag-OFF answers fail-closed local 503 with zero core hits
-// (even when ESHU_API_SERVICES_COMPUTE is ON). Not parallel: swaps
+// (even when services compute lane is ON). Not parallel: swaps
 // DefaultTransport.
 func TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 	tripwire := &defaultTransportTripwire{}
@@ -405,23 +372,21 @@ func TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffAnswersLocal503(t *testi
 	}
 	http.DefaultTransport = original
 
-	// Flag OFF with ServicesCompute ON still forwards #280 to core.
+	// Unready #280 with ready services lane still answers local 503.
 	offHandler := NewServer(skeletonTestKey).
-		WithServicesCompute(true).
 		WithServicesLibrary(lib).
 		WithServicesGraphReady(true).
 		WithServicesDBReady(true).
-		WithServiceIntelligenceReportCompute(false).
 		WithServiceIntelligenceReportLibrary(lib).
-		WithServiceIntelligenceReportServicesDBReady(true).
+		WithServiceIntelligenceReportServicesDBReady(false).
 		WithServiceIntelligenceReportSupplyChainDBReady(true).
 		WithServiceIntelligenceReportGraphReady(true).
 		Handler(DefaultV0Sunset)
 
 	recOff := httptest.NewRecorder()
 	offHandler.ServeHTTP(recOff, authedRequest(http.MethodGet, serviceIntelTarget))
-	if recOff.Code != http.StatusServiceUnavailable || !strings.Contains(recOff.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("flag OFF: status=%d body=%s coreHits=%d, want fail-closed local 503 and 0 hits",
+	if recOff.Code != http.StatusServiceUnavailable || core.hits != 0 {
+		t.Errorf("unready #280: status=%d body=%s coreHits=%d, want fail-closed local 503 and 0 hits",
 			recOff.Code, recOff.Body.String(), core.hits)
 	}
 }

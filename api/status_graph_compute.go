@@ -11,7 +11,7 @@ import (
 // GET /api/v0/status/hosted-readiness (W8a wave) and #288
 // GET /api/v0/status/index + GET /api/v0/index-status (D6 wave)
 // flip onto the PR0 status seam (api/status_compute.go) behind
-// the same ESHU_API_STATUS_COMPUTE flag. Their terminals are
+// the same status compute lane flag. Their terminals are
 // picked per wave entry by w8aWaveTerminal / d6WaveTerminal,
 // behind the untouched wave gates. The census is
 // docs/decisions/status-read-census.md (PR5 section).

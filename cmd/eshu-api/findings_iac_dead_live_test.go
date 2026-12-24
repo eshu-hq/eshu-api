@@ -26,8 +26,8 @@ const (
 )
 
 // TestIaCDeadLive is the #410 PG-only live PostgreSQL 18.7 proof for
-// POST /api/v0/iac/dead behind ESHU_API_IAC_DEAD_COMPUTE:
-//   - Boot refuses when ESHU_API_IAC_DEAD_COMPUTE=1 and DSN is set with
+// POST /api/v0/iac/dead behind iac-dead compute lane:
+//   - Boot refuses when iac-dead compute lane and DSN is set with
 //     ESHU_API_FINDINGS_READ_MAX_CONNS unset, 2, or 3, and succeeds at 4.
 //   - PG-only boot never loads or opens graphread even when graph env
 //     is configured ("graph_ready":false, "db_ready":true).

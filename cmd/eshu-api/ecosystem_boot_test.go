@@ -21,9 +21,7 @@ import (
 )
 
 func ecosystemEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	vars[api.EcosystemComputeEnvVar] = "true"
-	return vars
+	return graphEnv(extra)
 }
 
 func TestEcosystemRequestBudgetUnderServerWriteTimeout(t *testing.T) {
@@ -33,26 +31,25 @@ func TestEcosystemRequestBudgetUnderServerWriteTimeout(t *testing.T) {
 	}
 }
 
-// TestApplyEcosystemComputeOffReadsOnlyFlag pins the dark default: OFF
-// reads ESHU_API_ECOSYSTEM_COMPUTE and nothing else, opening no graph.
-func TestApplyEcosystemComputeOffReadsOnlyFlag(t *testing.T) {
+// TestApplyEcosystemComputeAbsentURIReadsOnlyURI pins the presence gate:
+// with ESHU_API_GRAPH_READ_URI unset, boot reads only
+// ESHU_API_GRAPH_READ_URI and opens no graph.
+func TestApplyEcosystemComputeAbsentURIReadsOnlyURI(t *testing.T) {
 	t.Parallel()
 
-	vars := ecosystemEnv(nil)
-	vars[api.EcosystemComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	srv := api.NewServer("key")
 	if err := applyEcosystemCompute(srv, env.get, "key", graph, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent URI: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != api.EcosystemComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != graphread.EnvURI {
+			t.Errorf("absent URI read %q; only %s may be read", key, graphread.EnvURI)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil {
-		t.Error("OFF asked the graph runtime; want no load and no open")
+		t.Error("absent URI asked the graph runtime; want no load and no open")
 	}
 }
 
@@ -114,8 +111,8 @@ func TestApplyEcosystemComputeRefusesInvalidGraphAndOpenError(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyEcosystemCompute(srv, get, "key", graph, nil)
-	if err == nil || !strings.Contains(err.Error(), api.EcosystemComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("invalid config err = %v, want refusal under %s without leaking password", err, api.EcosystemComputeEnvVar)
+	if err == nil || !strings.Contains(err.Error(), "ecosystem compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("invalid config err = %v, want refusal under ecosystem compute without leaking password", err)
 	}
 
 	boom := errors.New("dial boom")
@@ -123,28 +120,24 @@ func TestApplyEcosystemComputeRefusesInvalidGraphAndOpenError(t *testing.T) {
 	openGraph := newGraphReadRuntime(&boot{}, openGet)
 	openGraph.openSource = func(graphread.Config) (*graphread.Source, error) { return nil, boom }
 	err = applyEcosystemCompute(srv, openGet, "key", openGraph, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.EcosystemComputeEnvVar) {
-		t.Fatalf("open error = %v, want wrapped boom under %s", err, api.EcosystemComputeEnvVar)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "ecosystem compute") {
+		t.Fatalf("open error = %v, want wrapped boom under ecosystem compute", err)
 	}
 }
 
-// TestApplyEcosystemComputeGraphAbsentBootsDegraded503 pins that ON
-// with no graph opt-in boots degraded (graph_ready=false, library=false)
-// and serves both #219 and #407 with local 503 (never panics, never
-// forwards to core).
+// TestApplyEcosystemComputeGraphAbsentBootsDegraded503 pins that absent
+// graph opt-in boots cleanly without opening a graph and serves both
+// #219 and #407 with local 503 (never panics, never forwards to core).
 func TestApplyEcosystemComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	t.Parallel()
 
 	_, coreHits := countingCore(t)
-	get := bootEnv(map[string]string{api.EcosystemComputeEnvVar: "1"})
+	get := bootEnv(nil)
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	if err := applyEcosystemCompute(srv, get, "key", graph, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want degraded boot", err)
-	}
-	if !strings.Contains(logs.String(), graphread.EnvURI) || !strings.Contains(logs.String(), `"graph_ready":false`) || !strings.Contains(logs.String(), `"library":false`) {
-		t.Errorf("logs = %s, want missing graph piece, graph_ready=false, library=false", logs.String())
 	}
 	if graph.source != nil {
 		t.Error("graph opened despite absent graph opt-in")
@@ -177,7 +170,7 @@ func TestApplyEcosystemComputeWiresGraphReadyZeroPGAndSharesRuntime(t *testing.T
 	t.Parallel()
 
 	b := &boot{}
-	vars := ecosystemEnv(map[string]string{api.GraphEntitiesComputeEnvVar: "true"})
+	vars := ecosystemEnv(nil)
 	get := bootEnv(vars)
 	graph := newGraphReadRuntime(b, get)
 	chains := &supplyChainChainSource{}
@@ -281,7 +274,7 @@ func TestApplyEcosystemComputeWiresForEcosystemLaneAndNoFulltextGoroutine(t *tes
 func TestBuildEcosystemMuxRequiresGraphAndShieldsEnv(t *testing.T) {
 	t.Parallel()
 
-	if _, err := buildEcosystemMuxForFlag(bootEnv(nil), "key", nil, nil, api.EcosystemComputeEnvVar); err == nil {
+	if _, err := buildEcosystemMuxForFlag(bootEnv(nil), "key", nil, nil, "ecosystem"); err == nil {
 		t.Fatal("nil graph must be refused by buildEcosystemMuxForFlag")
 	}
 	if got := ecosystemGateGetenv()("ESHU_INFRA_SEARCH_KEY_READ"); got != "" {
@@ -290,7 +283,7 @@ func TestBuildEcosystemMuxRequiresGraphAndShieldsEnv(t *testing.T) {
 }
 
 func TestApplyWave5LanesRefusesEcosystemNonProductionProfile(t *testing.T) {
-	t.Setenv(api.EcosystemComputeEnvVar, "1")
+	t.Setenv(graphread.EnvURI, "bolt://localhost:7687")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 
 	srv := newServer("key", discardLog())

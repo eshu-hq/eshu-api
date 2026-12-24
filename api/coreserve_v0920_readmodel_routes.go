@@ -17,7 +17,7 @@ import "net/http"
 //     "supply_chain"): keyset pages over sbom_components_current and
 //     security_scanning_alerts_current, served by coreserve's
 //     supply/readmodel handler on s.supplyChainLibrary behind
-//     ESHU_API_SUPPLY_CHAIN_COMPUTE and d6ReadGate. The store is
+//     supply-chain compute lane and d6ReadGate. The store is
 //     PostgreSQL-backed, so the lane answers its local 503 until the
 //     boot reports the supplyread reader pool ready. Secret scanning
 //     rows are metadata only (metadata_only: true): the table holds no
@@ -25,7 +25,7 @@ import "net/http"
 //   - GET /api/v0/ci-cd/runs and GET /api/v0/ci-cd/deployments (family
 //     "cicd"): keyset pages over cicd_runs_current and
 //     cicd_deployments_current, served by coreserve's cicd handler on
-//     s.cicd.library behind ESHU_API_CICD_COMPUTE and d4ReadGate, with
+//     s.cicd.library behind cicd compute lane and d4ReadGate, with
 //     the same not-ready local 503 as the run-correlation routes.
 //
 // Keeping these entries in their own tables leaves the frozen D4 and D6
@@ -52,8 +52,8 @@ var v0920CICDReadModelRoutes = []v0914ReadRoute{
 }
 
 // registerV0920ReadModelRoutes mounts the three supply-chain read-model
-// routes (ESHU_API_SUPPLY_CHAIN_COMPUTE / d6ReadGate) and the two CI/CD
-// read-model routes (ESHU_API_CICD_COMPUTE / d4ReadGate), each with its
+// routes (supply-chain compute lane / d6ReadGate) and the two CI/CD
+// read-model routes (cicd compute lane / d4ReadGate), each with its
 // trailing-slash twin, ahead of the /api/ catch-all fallback.
 func (s *Server) registerV0920ReadModelRoutes(mux *http.ServeMux) {
 	supplyGated := s.instrumented(viaNative, s.d6ReadGate(http.HandlerFunc(s.serveSupplyChainReadModelLocal)))

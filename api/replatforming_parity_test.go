@@ -159,7 +159,6 @@ func TestReplatformingDifferentialParity(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithReplatformingCompute(true).
 		WithReplatformingLibrary(library).
 		WithReplatformingDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -252,7 +251,6 @@ func TestReplatformingLocalTelemetryOutcomes(t *testing.T) {
 			tel := NewTelemetry(slog.New(slog.NewTextHandler(&logs, nil)))
 			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithReplatformingCompute(true).
 				WithReplatformingLibrary(lib).
 				WithReplatformingDBReady(dbReady)
 			if budget > 0 {

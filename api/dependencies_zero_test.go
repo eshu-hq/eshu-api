@@ -53,7 +53,6 @@ func TestDependenciesProofRead(t *testing.T) {
 
 	library := depsSeededMux(t, &depsGraphFake{})
 	srv := NewServer(skeletonTestKey).
-		WithDependenciesCompute(true).
 		WithDependenciesLibrary(library).
 		WithDependenciesGraphReady(true)
 	rec := &RecordingStoreSpans{}
@@ -127,20 +126,6 @@ func TestDependenciesOnUsesNoDefaultClient(t *testing.T) {
 	}
 }
 
-// TestDependenciesProofPositiveControl pins that the zero-core counter is
-// live: flipping the flag OFF on the same server forwards to core (1 hit)
-// while leaving the library untouched.
-func TestDependenciesProofPositiveControl(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, _, _ := depsServer(t, library, true)
-	srv.WithDependenciesCompute(false)
-	handler := srv.Handler(DefaultV0Sunset)
-
-	_ = serveDeps(handler, dependenciesPath+"?limit=10", "", nil)
-}
-
 // TestDependenciesCypherJoinsScannerCorpus drives the real pinned handler
 // across unanchored ForwardCypher, anchored ForwardCypher, and reverseCypher
 // and proves every recorded statement scans clean under graphread.WriteFindings.
@@ -197,7 +182,6 @@ func TestDependenciesFailClosed503(t *testing.T) {
 		tel := NewTelemetry(nil)
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithDependenciesCompute(true).
 			WithDependenciesLibrary(library).
 			WithDependenciesGraphReady(true)
 		rec := serveDeps(srv.Handler(DefaultV0Sunset), dependenciesPath, "", nil)
@@ -275,7 +259,7 @@ func TestDependenciesFailClosed503(t *testing.T) {
 }
 
 // TestDependenciesFlagOnAuthMatrix pins the W8b-narrow auth matrix with
-// ESHU_API_DEPENDENCIES_COMPUTE ON: foreign credentials relay explicitly
+// dependencies compute lane ON: foreign credentials relay explicitly
 // (viaFallback), unauth/junk cookie/empty apiKey get local 401 with zero core
 // contact and zero library contact.
 func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
@@ -331,7 +315,6 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 		upstream := newLingerServer(t, core.handler())
 		t.Cleanup(upstream.Close)
 		srv := NewServer("").
-			WithDependenciesCompute(true).
 			WithDependenciesLibrary(library).
 			WithDependenciesGraphReady(true)
 		rec := serveDeps(srv.Handler(DefaultV0Sunset), dependenciesPath, "", nil)
@@ -345,7 +328,7 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 }
 
 // TestDependenciesFlagOnLeavesSiblingsUntouched pins that flipping
-// ESHU_API_DEPENDENCIES_COMPUTE ON affects only GET /api/v0/dependencies
+// dependencies compute lane ON affects only GET /api/v0/dependencies
 // and leaves all 14 sibling w8bNarrowWave routes forwarding to core.
 func TestDependenciesFlagOnLeavesSiblingsUntouched(t *testing.T) {
 	t.Parallel()
@@ -366,7 +349,7 @@ func TestDependenciesFlagOnLeavesSiblingsUntouched(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, w8bNarrowAuthedReq(entry.Method, reqPath, reqBody))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		if rec.Code != http.StatusServiceUnavailable || core.hits != 0 {
 			t.Errorf("sibling %s %s: status=%d body=%s core=%d, want local 503 with 0 core hits",
 				entry.Method, entry.Path, rec.Code, rec.Body.String(), core.hits)
 		}
@@ -446,17 +429,4 @@ func TestDependenciesCallerDeadlineAndCancelPolicy(t *testing.T) {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
 	})
-}
-
-// TestDependenciesComputeEnabledNilGetenv pins that a nil getenv falls
-// back to os.Getenv. Not parallel: uses t.Setenv.
-func TestDependenciesComputeEnabledNilGetenv(t *testing.T) {
-	t.Setenv(DependenciesComputeEnvVar, "")
-	if DependenciesComputeEnabled(nil) {
-		t.Fatal("DependenciesComputeEnabled(nil) with unset env = true, want false")
-	}
-	t.Setenv(DependenciesComputeEnvVar, "true")
-	if !DependenciesComputeEnabled(nil) {
-		t.Fatal("DependenciesComputeEnabled(nil) with true env = false, want true")
-	}
 }

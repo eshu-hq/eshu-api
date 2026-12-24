@@ -60,7 +60,7 @@ import (
 // mounted over a literal-nil reader answers core's own
 // store-unavailable 503.
 
-// CodeTopicsInvestigateComputeEnvVar lives with the other 23 code
+// code-topics-investigate compute lives with the other 23 code
 // dark-lane flag literals in api/code_stores_compute.go (epic #69
 // canonical list); this lane references that literal and owns only
 // its setters, handler builder, and terminals below. Read once at

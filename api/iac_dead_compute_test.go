@@ -4,7 +4,7 @@
 package api
 
 // Dead-IaC local compute (#410, POST /api/v0/iac/dead behind
-// ESHU_API_IAC_DEAD_COMPUTE): flag independence, PG-only readiness and
+// iac-dead compute lane): flag independence, PG-only readiness and
 // Neo4j independence, RequireAuth 401 gate, fail-closed 503s, runtime
 // P-READ store spans with zero Neo4j and zero core calls,
 // DefaultTransport tripwire, /api/v1/iac/dead alias, differential
@@ -122,7 +122,7 @@ func TestIaCDeadProofRead(t *testing.T) {
 }
 
 // TestIaCDeadFlagOnKeepsAuthGate pins RequireAuth on POST /api/v0/iac/dead
-// (and /api/v1/iac/dead) when ESHU_API_IAC_DEAD_COMPUTE is on: every
+// (and /api/v1/iac/dead) when iac-dead compute lane is on: every
 // credential other than the shared key answers local 401 with zero core
 // contact and zero library calls.
 func TestIaCDeadFlagOnKeepsAuthGate(t *testing.T) {

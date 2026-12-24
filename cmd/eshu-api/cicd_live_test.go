@@ -109,11 +109,10 @@ func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	if cicdOn {
-		t.Setenv(api.CICDComputeEnvVar, "1")
+		t.Setenv(cicdread.DSNEnv, roleDSN)
 	} else {
-		t.Setenv(api.CICDComputeEnvVar, "")
+		t.Setenv(cicdread.DSNEnv, "")
 	}
-	t.Setenv(cicdread.DSNEnv, roleDSN)
 	t.Setenv(cicdread.MaxConnsEnv, "")
 
 	b, err := newServer(cicdLiveKey, nil).build()
@@ -126,7 +125,7 @@ func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot
 
 // TestCICDLive is the live PostgreSQL 18 proof for the three CI/CD D4
 // routes (#199 run-correlations, #200 count, #201 inventory):
-//   - real server.build() with ESHU_API_CICD_COMPUTE=1 opens the
+//   - real server.build() with cicd compute lane opens the
 //     least-privilege cicd_read pool (0 Neo4j) with role holding ONLY
 //     cicdread.Grants(), emits "cicd read" spans, and contacts zero core
 //   - byte-for-byte differential parity vs a direct coreserve mux across

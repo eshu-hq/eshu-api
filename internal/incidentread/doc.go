@@ -14,7 +14,7 @@
 // service-catalog/CI-CD/container-image sub-stores from it (serve_router.go).
 //
 // No boot wiring lives here: the boot step is cmd/eshu-api/incidents_boot.go.
-// It opens this pool only when ESHU_API_INCIDENT_COMPUTE is on, checks the
+// It opens this pool only when incident compute lane is on, checks the
 // twentieth poolbudget term (via Wave 2 reservePrimaryLinePool, ahead of the
 // twenty-first codeowners reader and the twenty-second and final compare
 // reader; 71 of 124 per replica across all twenty-two consumers, 53 spare,

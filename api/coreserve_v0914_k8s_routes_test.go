@@ -20,7 +20,7 @@ var v0914KubernetesTargets = []string{
 }
 
 // TestV0914KubernetesRoutes_FlagReadinessAndAuthMatrix pins the live
-// Kubernetes routes on the existing ESHU_API_KUBERNETES_COMPUTE lane:
+// Kubernetes routes on the existing kubernetes compute lane lane:
 // fail-closed 401 for every non-key credential shape, the local 503
 // with the flag off or the lane unwired/unready (zero library contact),
 // and dispatch to the lane's library mux (exact path and slash twin)

@@ -40,31 +40,6 @@ func TestZeroCore_ComponentExtensionsClaim(t *testing.T) {
 func TestComponentExtensionsComputeFlagAndBudget(t *testing.T) {
 	t.Parallel()
 
-	for raw, want := range map[string]bool{
-		"":       false,
-		"0":      false,
-		"false":  false,
-		"yes":    false,
-		"on":     false,
-		"1":      true,
-		"true":   true,
-		"TRUE":   true,
-		" True ": true,
-		"\t1\n":  true,
-	} {
-		got := ComponentExtensionsComputeEnabled(func(k string) string {
-			if k == ComponentExtensionsComputeEnvVar {
-				return raw
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("ComponentExtensionsComputeEnabled(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if ComponentExtensionsComputeEnabled(nil) {
-		t.Error("ComponentExtensionsComputeEnabled(nil) = true in clean test env, want false")
-	}
 	if ComponentExtensionsRequestBudget != dispatchTimeout {
 		t.Fatalf("ComponentExtensionsRequestBudget = %v, want dispatchTimeout %v", ComponentExtensionsRequestBudget, dispatchTimeout)
 	}
@@ -79,43 +54,6 @@ func TestComponentExtensionsComputeFlagAndBudget(t *testing.T) {
 	srv.WithComponentExtensionsRequestBudget(0)
 	if got := srv.componentExtensionsRequestBudget(); got != ComponentExtensionsRequestBudget {
 		t.Fatalf("restored budget = %v, want %v", got, ComponentExtensionsRequestBudget)
-	}
-}
-
-func TestComponentExtensionsFlagOffMatchesCoreAndNeverTouchesLibrary(t *testing.T) {
-	t.Parallel()
-
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	upstream := newLingerServer(t, core.handler())
-	defer upstream.Close()
-
-	var libHits atomic.Int64
-	lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		libHits.Add(1)
-		w.WriteHeader(http.StatusTeapot)
-	})
-	h := NewServer(skeletonTestKey).
-		WithComponentExtensionsCompute(false).
-		WithComponentExtensionsLibrary(lib).
-		Handler(DefaultV0Sunset)
-
-	targets := []string{
-		compextListPath,
-		compextListPath + "/",
-		"/api/v1/component-extensions",
-		compextDiagPath,
-		compextDiagPath + "/",
-		"/api/v1/component-extensions/dev.eshu.collector.alpha/diagnostics",
-	}
-	for _, target := range targets {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s: got %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
-		}
-	}
-	if libHits.Load() != 0 || core.hits != 0 {
-		t.Fatalf("OFF libHits=%d coreHits=%d, want 0 and 0", libHits.Load(), core.hits)
 	}
 }
 
@@ -135,7 +73,6 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib)
 	h := srv.Handler(DefaultV0Sunset)
 
@@ -196,7 +133,6 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 
 	// 4. Empty apiKey fails closed 401 with zero core/library hits.
 	emptyKeyH := NewServer("").
-		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib).
 		Handler(DefaultV0Sunset)
 	rec := httptest.NewRecorder()
@@ -207,7 +143,6 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 
 	// 5. Wired standalone server (no core origin) calls library and returns 200.
 	nilCoreH := NewServer(skeletonTestKey).
-		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib).
 		Handler(DefaultV0Sunset)
 	rec = httptest.NewRecorder()
@@ -220,7 +155,6 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 	nilLibTel := NewTelemetry(nil)
 	nilLibH := NewServer(skeletonTestKey).
 		WithTelemetry(nilLibTel).
-		WithComponentExtensionsCompute(true).
 		Handler(DefaultV0Sunset)
 	for _, target := range routes {
 		rec = httptest.NewRecorder()
@@ -237,7 +171,6 @@ func TestComponentExtensionsAuthMatrixAndFailClosed(t *testing.T) {
 	denyTel := NewTelemetry(nil)
 	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
-		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(lib)
 	rec = httptest.NewRecorder()
 	denySrv.serveComponentExtensionsLocalAs(rec, authedRequest(http.MethodGet, compextDiagPath), false)
@@ -265,7 +198,6 @@ func TestComponentExtensionsTimeoutAndDefaultTransportTripwire(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithComponentExtensionsCompute(true).
 		WithComponentExtensionsLibrary(slowLib).
 		WithComponentExtensionsRequestBudget(15 * time.Millisecond)
 	h := srv.Handler(DefaultV0Sunset)
@@ -324,7 +256,7 @@ func TestComponentExtensionsPanicContainmentAndSpan(t *testing.T) {
 				panic(errors.New(panicSecret))
 			})
 			f, spans := newLibraryPanicFixture(t, lib, func(s *Server) {
-				s.WithComponentExtensionsCompute(true).
+				s.
 					WithComponentExtensionsLibrary(lib)
 			})
 			rec := httptest.NewRecorder()
@@ -357,7 +289,6 @@ func TestComponentExtensionsPanicContainmentAndSpan(t *testing.T) {
 
 		h := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithComponentExtensionsCompute(true).
 			WithComponentExtensionsLibrary(lib).
 			WithLibraryTracerProvider(tp).
 			Handler(DefaultV0Sunset)

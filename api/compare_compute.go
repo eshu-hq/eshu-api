@@ -7,37 +7,21 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
-// Compare environments flag-gated local compute (epic #69, issue #399,
-// census docs/decisions/compare-census.md, binding arbiter ruling
-// Option A): POST /api/v0/compare/environments keeps its frozen wave
-// entry in api/compare_wave.go behind the untouched compareReadGate,
-// and compareWaveTerminal selects serveCompareEnvironmentsRouted.
-//
-// Flag OFF (default) leaves the route on serveCompareTerminated (the
-// core forward, byte for byte) and never touches the library. Flag ON
-// never falls back to core for shared-key callers: an unconfigured
-// origin, a missing library, or an unready graph or reader pool answers
-// the dest local 503 (no Retry-After), closing BOTH the nil-Neo4j panic
-// trap and the silent nil-DB inferred->unsupported downgrade trap in
-// pinned CompareHandler. Foreign credential classes (non-key Bearer,
-// session cookie) keep relaying explicitly through compareReadGate;
-// credential-less and junk-cookie callers keep taking dest 401 with
-// zero core contact.
-
-// CompareComputeEnvVar is the compare local-compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps the route on its
-// core forward. "1" or "true" (trimmed, case-insensitive) switches
-// shared-key calls to local computation.
-const CompareComputeEnvVar = "ESHU_API_COMPARE_COMPUTE"
+// Compare environments local compute (epic #69, issue #399, census
+// docs/decisions/compare-census.md, binding arbiter ruling Option A):
+// POST /api/v0/compare/environments keeps its frozen wave entry in
+// api/compare_wave.go behind compareReadGate and serves locally.
+// A missing library or an unready graph or reader pool answers local
+// 503 (no Retry-After), closing BOTH the nil-Neo4j panic trap and the
+// silent nil-DB inferred->unsupported downgrade trap in pinned
+// CompareHandler.
 
 // CompareRequestBudget bounds one local compare library call end to
-// end. It equals the relay dispatch timeout and stays under the server
-// write timeout (45 s).
+// end. It equals the dispatch timeout and stays under the server write
+// timeout (45 s).
 const CompareRequestBudget = 30 * time.Second
 
 // compareEnvironmentsPath is the frozen Compare wave route path handled
@@ -51,28 +35,12 @@ const compareBudgetRetryAfter = "1"
 // driver, or role.
 const compareBudgetMessage = "eshu-api: the compare compute library did not answer within the request budget; retry"
 
-// compareLane holds the compare compute lane state on Server. The zero
-// value is OFF: the core forward, byte for byte.
+// compareLane holds the compare compute lane state on Server.
 type compareLane struct {
-	compute    bool
 	library    http.Handler
 	graphReady bool
 	dbReady    bool
 	budget     time.Duration
-}
-
-// CompareComputeEnabled reports whether ESHU_API_COMPARE_COMPUTE is
-// switched on for this process. Default off.
-func CompareComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(CompareComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Server) compareRequestBudget() time.Duration {
@@ -82,17 +50,9 @@ func (s *Server) compareRequestBudget() time.Duration {
 	return CompareRequestBudget
 }
 
-// WithCompareCompute switches the compare compute flag on this server
-// and returns the server for chaining. Default is off.
-func (s *Server) WithCompareCompute(on bool) *Server {
-	s.compare.compute = on
-	return s
-}
-
-// WithCompareLibrary attaches h as the flag-ON library handler for
+// WithCompareLibrary attaches h as the library handler for
 // POST /api/v0/compare/environments and returns the server for
-// chaining. A nil h is the unconfigured lane: flag-ON calls answer the
-// local 503 and never forward.
+// chaining. A nil h is the unconfigured lane: calls answer local 503.
 func (s *Server) WithCompareLibrary(h http.Handler) *Server {
 	s.compare.library = h
 	return s
@@ -123,15 +83,9 @@ func (s *Server) WithCompareRequestBudget(d time.Duration) *Server {
 	return s
 }
 
-// serveCompareEnvironmentsRouted is the terminal selected by
-// compareWaveTerminal for POST /api/v0/compare/environments. Flag OFF
-// delegates directly to serveCompareTerminated; flag ON enters the
-// local compute lane with zero core-origin path.
+// serveCompareEnvironmentsRouted routes POST /api/v0/compare/environments
+// directly to the local compute lane.
 func (s *Server) serveCompareEnvironmentsRouted(w http.ResponseWriter, r *http.Request) {
-	if !s.compare.compute {
-		s.serveCompareTerminated(w, r)
-		return
-	}
 	s.serveCompareEnvironmentsLocal(w, r)
 }
 

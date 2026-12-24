@@ -25,8 +25,8 @@ import (
 // TestRelationshipsCombinedLive is the live Community Neo4j proof for
 // POST /api/v0/relationships/catalog (#433) and POST /api/v0/relationships/edges
 // (#434) (zero PostgreSQL). It boots the real binary (srv.build) with
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE=1 and
-// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE=1 over a throwaway Community Neo4j
+// relationships-catalog compute lane and
+// relationships-edges compute lane over a throwaway Community Neo4j
 // container, seeds disposable Repository and Workload DEPENDS_ON edges with
 // source_tool and rationale (cleaned up via t.Cleanup), and verifies:
 //   - catalog 200 (plain & envelope, /api/v1 alias, Neo4j spans)
@@ -82,8 +82,6 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 		} else {
 			t.Setenv(graphread.EnvURI, "")
 		}
-		t.Setenv(api.PackageRegistryComputeEnvVar, "")
-		t.Setenv(api.GraphEntitiesComputeEnvVar, "")
 		var logs bytes.Buffer
 		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()

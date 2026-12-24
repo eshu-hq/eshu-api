@@ -18,7 +18,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 )
 
-// Issue #508 boot wiring: with ESHU_API_AUTH_COMPUTE on, the boot
+// Issue #508 boot wiring: with auth compute lane on, the boot
 // builds the pinned coreserve library auth wiring over the real
 // environment (nil DB, nil instruments) and holds it without mounting
 // a route. Flag off, none of its inputs is read.
@@ -172,7 +172,6 @@ func TestApplyAuthComputeOnRefusals(t *testing.T) {
 func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -194,7 +193,6 @@ func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
 func TestBootGovernanceTracksAPIKey(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	for _, tc := range []struct {
@@ -228,7 +226,6 @@ func TestBootGovernanceTracksAPIKey(t *testing.T) {
 func TestBootLibraryAuthRefusalClosesOpenedPool(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", "not-base64!")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY_FILE", "")

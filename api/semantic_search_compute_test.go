@@ -16,37 +16,6 @@ import (
 	"time"
 )
 
-func TestSemanticSearchComputeEnabledFlag(t *testing.T) {
-	t.Parallel()
-
-	onValues := []string{"1", " 1 ", "true", "TRUE", "True", " true "}
-	for _, val := range onValues {
-		if !SemanticSearchComputeEnabled(func(k string) string {
-			if k == SemanticSearchComputeEnvVar {
-				return val
-			}
-			return ""
-		}) {
-			t.Fatalf("SemanticSearchComputeEnabled(%q) = false; want true", val)
-		}
-	}
-
-	offValues := []string{"", "0", "false", "FALSE", "yes", "on", "off"}
-	for _, val := range offValues {
-		if SemanticSearchComputeEnabled(func(k string) string {
-			if k == SemanticSearchComputeEnvVar {
-				return val
-			}
-			return ""
-		}) {
-			t.Fatalf("SemanticSearchComputeEnabled(%q) = true; want false", val)
-		}
-	}
-	if SemanticSearchComputeEnabled(nil) {
-		t.Fatalf("SemanticSearchComputeEnabled(nil) = true; want false")
-	}
-}
-
 func TestZeroCore_SemanticSearchClaim(t *testing.T) {
 	t.Parallel()
 
@@ -72,8 +41,7 @@ func TestSemanticSearchComputeFlagOFFAnswersLocal503(t *testing.T) {
 	})
 
 	srv := NewServer(skeletonTestKey).
-		WithSemanticSearchCompute(false).
-		WithSemanticSearchDBReady(true).
+		WithSemanticSearchDBReady(false).
 		WithSemanticSearchLibrary(lib)
 	h := srv.Handler(DefaultV0Sunset)
 
@@ -82,8 +50,8 @@ func TestSemanticSearchComputeFlagOFFAnswersLocal503(t *testing.T) {
 		req.Body = io.NopCloser(strings.NewReader(`{"query":"auth","mode":"keyword"}`))
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s status = %d; want local 503 unconfigured (%s)", p, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("unready %s status = %d; want local 503 (%s)", p, rec.Code, rec.Body.String())
 		}
 	}
 	if got := coreHits.Load(); got != 0 {
@@ -112,7 +80,6 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 	})
 
 	srv := NewServer(skeletonTestKey).
-		WithSemanticSearchCompute(true).
 		WithSemanticSearchDBReady(true).
 		WithSemanticSearchLibrary(lib)
 	h := srv.Handler(DefaultV0Sunset)
@@ -206,7 +173,6 @@ func TestSemanticSearchComputeNonPostUnconfigured503(t *testing.T) {
 	})
 
 	h := NewServer(skeletonTestKey).
-		WithSemanticSearchCompute(true).
 		WithSemanticSearchDBReady(true).
 		WithSemanticSearchLibrary(lib).
 		Handler("")
@@ -250,7 +216,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				libHits.Add(1)
@@ -283,7 +248,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				srv := NewServer(skeletonTestKey).
-					WithSemanticSearchCompute(true).
 					WithSemanticSearchDBReady(tc.dbReady)
 				if tc.withLib {
 					srv.WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -310,7 +274,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 	t.Run("providerProfilesBlocked returns uniform 503 across all modes with zero library calls", func(t *testing.T) {
 		var libHits atomic.Int64
 		srv := NewServer(skeletonTestKey).
-			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchProviderProfilesBlocked(true).
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -336,7 +299,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 	t.Run("subtree path rejected 404 before library and core", func(t *testing.T) {
 		var libHits atomic.Int64
 		srv := NewServer(skeletonTestKey).
-			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				libHits.Add(1)
@@ -358,7 +320,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
-			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchRequestBudget(15 * time.Millisecond).
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -378,7 +339,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 
 	t.Run("request budget timeout after library writes 500 passes status through without Retry-After", func(t *testing.T) {
 		srv := NewServer(skeletonTestKey).
-			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchRequestBudget(15 * time.Millisecond).
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

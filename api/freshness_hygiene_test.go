@@ -92,7 +92,6 @@ func TestFreshnessTermNative_FilterHygiene(t *testing.T) {
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 	srv := NewServer(skeletonTestKey).
-		WithFreshnessCompute(true).
 		WithFreshnessComputeLibrary(core.handler()).
 		WithFreshnessDBReady(true)
 	srv.telemetry = tel

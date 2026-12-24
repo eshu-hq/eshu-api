@@ -194,7 +194,7 @@ func newLiveEcosystemRelayCore(t *testing.T, neoURI, user, pass string) (*httpte
 		defer cancel()
 		_ = src.Close(ctx)
 	})
-	mux, err := buildEcosystemMuxForFlag(os.Getenv, "live-key", src.QueryRunner().ForEcosystemLane(), slog.New(slog.DiscardHandler), api.EcosystemComputeEnvVar)
+	mux, err := buildEcosystemMuxForFlag(os.Getenv, "live-key", src.QueryRunner().ForEcosystemLane(), slog.New(slog.DiscardHandler), "ecosystem")
 	if err != nil {
 		t.Fatalf("core buildEcosystemMuxForFlag: %v", err)
 	}

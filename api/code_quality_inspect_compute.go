@@ -55,7 +55,7 @@ import (
 // fileCodeFlowLocalOutcome).
 
 // The flag literal lives canonically as
-// CodeQualityInspectComputeEnvVar in api/code_stores_compute.go
+// code-quality-inspect compute in api/code_stores_compute.go
 // (shared satellite base): unset or any other value keeps the
 // route on its core forward, "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local

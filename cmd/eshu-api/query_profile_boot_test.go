@@ -10,8 +10,12 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/codeownersread"
+	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
@@ -118,24 +122,24 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "capabilities",
-			flag: api.CapabilitiesComputeEnvVar,
+			name:     "capabilities",
+			alwaysOn: true,
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCapabilitiesCompute(srv, get, "", nil, discard)
 			},
 		},
 		{
-			name: "codeowners",
-			flag: api.CodeownersComputeEnvVar,
+			name:  "codeowners",
+			onEnv: map[string]string{codeownersread.DSNEnv: "postgres://codeowners:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeownersCompute(srv, get, "", nil, nil, nil, discard)
 			},
 		},
 		{
-			name: "compare",
-			flag: api.CompareComputeEnvVar,
+			name:  "compare",
+			onEnv: map[string]string{compareread.DSNEnv: "postgres://compare:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCompareCompute(srv, get, "", nil, nil, nil, discard)
@@ -166,8 +170,8 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "dependencies",
-			flag: api.DependenciesComputeEnvVar,
+			name:  "dependencies",
+			onEnv: map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyDependenciesCompute(srv, get, "", nil, nil, discard)
@@ -182,16 +186,16 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "graph_entities",
-			flag: api.GraphEntitiesComputeEnvVar,
+			name:  "graph_entities",
+			onEnv: map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyGraphEntitiesCompute(srv, get, "", nil, nil, discard)
 			},
 		},
 		{
-			name: "package_registry",
-			flag: api.PackageRegistryComputeEnvVar,
+			name:  "package_registry",
+			onEnv: map[string]string{packageregistryread.DSNEnv: "postgres://pkgreg:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyPackageRegistryCompute(srv, get, "", nil, nil, nil, discard)

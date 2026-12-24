@@ -15,85 +15,11 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-func TestG2ComputeFlagParsing(t *testing.T) {
-	t.Parallel()
-
-	if SurfaceInventoryComputeEnabled(nil) || VisualizationsComputeEnabled(nil) {
-		t.Fatal("nil getenv should return false for both flags")
-	}
-	truthy := []string{"1", "true", "TRUE", "True", "  1 ", "  tRuE\t"}
-	falsy := []string{"", "0", "false", "FALSE", "yes", "on", "2", "disabled"}
-
-	for _, v := range truthy {
-		getenv := func(string) string { return v }
-		if !SurfaceInventoryComputeEnabled(getenv) {
-			t.Fatalf("SurfaceInventoryComputeEnabled(%q) = false, want true", v)
-		}
-		if !VisualizationsComputeEnabled(getenv) {
-			t.Fatalf("VisualizationsComputeEnabled(%q) = false, want true", v)
-		}
-	}
-	for _, v := range falsy {
-		getenv := func(string) string { return v }
-		if SurfaceInventoryComputeEnabled(getenv) {
-			t.Fatalf("SurfaceInventoryComputeEnabled(%q) = true, want false", v)
-		}
-		if VisualizationsComputeEnabled(getenv) {
-			t.Fatalf("VisualizationsComputeEnabled(%q) = true, want false", v)
-		}
-	}
-}
-
 func TestZeroCore_G2PureLocalHandlers(t *testing.T) {
 	AssertNoCorePath(t, []RouteClaim{
 		{Pattern: "GET /api/v0/surface-inventory", Handler: "Server.serveSurfaceInventoryLocal", Credential: "shared-key"},
 		{Pattern: "POST /api/v0/visualizations/derive", Handler: "Server.serveVisualizationsDeriveLocal", Credential: "shared-key"},
 	})
-}
-
-func TestG2PureFlagsOffByteIdenticalAndNeverCallLibrary(t *testing.T) {
-	t.Parallel()
-
-	var libHits atomic.Int32
-	lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		libHits.Add(1)
-		w.WriteHeader(http.StatusTeapot)
-	})
-
-	bare := NewServer(skeletonTestKey).Handler("")
-	withOff := NewServer(skeletonTestKey).
-		WithSurfaceInventoryCompute(false).
-		WithSurfaceInventoryLibrary(lib).
-		WithVisualizationsCompute(false).
-		WithVisualizationsLibrary(lib).
-		Handler("")
-
-	for _, tc := range []struct {
-		method string
-		path   string
-		body   string
-	}{
-		{http.MethodGet, g2SurfaceInventoryPath + "?limit=5", ""},
-		{http.MethodPost, g2VisualizationsDerivePath, `{"view":"service_story"}`},
-	} {
-		reqBare := g2AuthedReq(tc.method, tc.path, tc.body)
-		reqBare.Header.Set("X-Correlation-ID", "g2-off-cid")
-		recBare := httptest.NewRecorder()
-		bare.ServeHTTP(recBare, reqBare)
-
-		reqOff := g2AuthedReq(tc.method, tc.path, tc.body)
-		reqOff.Header.Set("X-Correlation-ID", "g2-off-cid")
-		recOff := httptest.NewRecorder()
-		withOff.ServeHTTP(recOff, reqOff)
-
-		if recOff.Code != http.StatusServiceUnavailable || recOff.Code != recBare.Code || recOff.Body.String() != recBare.Body.String() {
-			t.Fatalf("%s %s flag-off diverged:\ngot:  %d %s\nwant: %d %s",
-				tc.method, tc.path, recOff.Code, recOff.Body.String(), recBare.Code, recBare.Body.String())
-		}
-	}
-	if libHits.Load() != 0 {
-		t.Fatalf("libHits = %d when flags are OFF, want 0", libHits.Load())
-	}
 }
 
 func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignDeny(t *testing.T) {
@@ -118,9 +44,7 @@ func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignDeny(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(wrappedLib).
-		WithVisualizationsCompute(true).
 		WithVisualizationsLibrary(wrappedLib)
 	h := srv.Handler("")
 
@@ -222,9 +146,7 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	nilCoreSrv := NewServer(skeletonTestKey).
-		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(okLib).
-		WithVisualizationsCompute(true).
 		WithVisualizationsLibrary(okLib)
 	for _, tc := range []struct {
 		method string
@@ -248,9 +170,7 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 	core := newCountingCore(t)
 	tel := NewTelemetry(nil)
 	nilLibSrv := NewServer(skeletonTestKey).
-		WithTelemetry(tel).
-		WithSurfaceInventoryCompute(true).
-		WithVisualizationsCompute(true)
+		WithTelemetry(tel)
 	for _, tc := range []struct {
 		method string
 		path   string
@@ -283,9 +203,7 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 	denyTel := NewTelemetry(nil)
 	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
-		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(lib).
-		WithVisualizationsCompute(true).
 		WithVisualizationsLibrary(lib)
 	for _, fn := range []struct {
 		name string
@@ -333,9 +251,7 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	srv := NewServer(skeletonTestKey).
-		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(lib).
-		WithVisualizationsCompute(true).
 		WithVisualizationsLibrary(lib)
 	h := srv.Handler("")
 
@@ -426,9 +342,7 @@ func TestG2PureLocalOutcomeMeasuresLatencyOn404AndNilLibrary(t *testing.T) {
 	t.Parallel()
 
 	_ = newCountingCore(t)
-	srv := NewServer(skeletonTestKey).
-		WithSurfaceInventoryCompute(true).
-		WithVisualizationsCompute(true)
+	srv := NewServer(skeletonTestKey)
 
 	// Local 404 (wrong path/method) records localLatency > 0 and outcomeLocalOK.
 	rec404 := &dispatchRecord{via: viaNative}
@@ -465,9 +379,7 @@ func TestG2WaveTerminalPreservesPureAndWaveComputeLanes(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"lane":"wave_manifest"}`))
 	})
-	h := NewServer(skeletonTestKey).
-		WithSurfaceInventoryCompute(true).WithSurfaceInventoryLibrary(pureLib).
-		WithVisualizationsCompute(true).WithVisualizationsLibrary(pureLib).
+	h := NewServer(skeletonTestKey).WithSurfaceInventoryLibrary(pureLib).WithVisualizationsLibrary(pureLib).
 		WithManifestHandler(manifestLib).
 		Handler("")
 
@@ -479,8 +391,8 @@ func TestG2WaveTerminalPreservesPureAndWaveComputeLanes(t *testing.T) {
 		{http.MethodGet, g2SurfaceInventoryPath, "", `"lane":"pure"`, http.StatusOK, 0},
 		{http.MethodPost, g2VisualizationsDerivePath, `{}`, `"lane":"pure"`, http.StatusOK, 0},
 		{http.MethodGet, g2RepositoryManifestDependenciesPath, "", `"lane":"wave_manifest"`, http.StatusOK, 0},
-		{http.MethodGet, g2CollectorExtractionReadinessPath, "", `"reason":"unconfigured"`, http.StatusServiceUnavailable, 0},
-		{http.MethodGet, g2FactSchemaVersionsPath, "", `"reason":"unconfigured"`, http.StatusServiceUnavailable, 0},
+		{http.MethodGet, g2CollectorExtractionReadinessPath, "", `"backend_unavailable"`, http.StatusServiceUnavailable, 0},
+		{http.MethodGet, g2FactSchemaVersionsPath, "", `"backend_unavailable"`, http.StatusServiceUnavailable, 0},
 	} {
 		before := core.calls.Load()
 		rec := httptest.NewRecorder()

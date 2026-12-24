@@ -24,7 +24,7 @@ import (
 
 // TestGraphEntitiesCombinedLive is the #229 live Community Neo4j proof
 // for GET /api/v0/graph/entities (zero PostgreSQL). It runs the real
-// binary build (srv.build) with ESHU_API_GRAPH_ENTITIES_COMPUTE=1 over
+// binary build (srv.build) with graph-entities compute lane over
 // a throwaway Community Neo4j container, seeds curated entity labels
 // (including a CloudResource with resource_type='aws_appsync_api_key'
 // that must be excluded from list results), and verifies:
@@ -71,18 +71,20 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 	})
 
 	_, coreHits := countingCore(t)
-	buildWith := func(t *testing.T, flag string) (*boot, *bytes.Buffer) {
+	buildWith := func(t *testing.T, configured string) (*boot, *bytes.Buffer) {
 		t.Helper()
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			t.Setenv(k, v)
+		if configured != "" {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				t.Setenv(k, v)
+			}
+		} else {
+			t.Setenv(graphread.EnvURI, "")
 		}
-		t.Setenv(api.GraphEntitiesComputeEnvVar, flag)
-		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		var logs bytes.Buffer
 		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
-			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
+			t.Fatalf("build(configured=%q): %v\nlogs:\n%s", configured, err, logs.String())
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 		return b, &logs

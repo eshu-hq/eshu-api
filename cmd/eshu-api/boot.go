@@ -374,11 +374,9 @@ func (s *server) build() (*boot, error) {
 	// its joint primary-line check validates its nine-term prefix; the
 	// compare lane's check below is the final twenty-two-term
 	// full-sum validation.
-	// Build core's Ask wiring once before status_boot whenever either
-	// ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is ON: status_boot
+	// Build core's Ask wiring once before status_boot: status_boot
 	// consumes NarrationPosture (#282) and applyPostWaveLanes mounts
-	// Handler only when ESHU_API_ASK_COMPUTE is ON (#338). Both OFF skips
-	// BuildAsk completely.
+	// Handler (#338).
 	b.askBuild = buildAskOnceWith(os.Getenv, s.apiKey, s.log, s.askBuilder())
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
@@ -414,9 +412,9 @@ func (s *server) build() (*boot, error) {
 	if err := applyContentComputeUnified(srv, os.Getenv, s.apiKey, b.contentReader.source, contentMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
 		return fail(err)
 	}
-	// The semantic search lane (#441) rides dark behind
-	// ESHU_API_SEMANTIC_SEARCH_COMPUTE (15th primary-line term;
-	// cmd/eshu-api/search_boot.go, cmd/eshu-api/search_reader_boot.go).
+	// The semantic search lane (#441) wires when its reader DSN is set
+	// (15th primary-line term; cmd/eshu-api/search_boot.go,
+	// cmd/eshu-api/search_reader_boot.go).
 	b.searchReader = newSearchReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applySemanticSearchComputeUnified(srv, os.Getenv, s.apiKey, b.searchReader.source, searchMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
 		return fail(err)
@@ -438,10 +436,9 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// Pre-construct the strictly lazy services reader runtime before
-	// applyWaveComputeLanes (zero DSN reads / zero pool opens when OFF)
-	// so Wave 2 lanes (such as workloads) can reuse b.servicesReader
-	// independently of ESHU_API_SERVICES_COMPUTE, while applyServicesCompute
-	// reuses the same memoized runtime later in applyPostWaveLanes.
+	// applyWaveComputeLanes so Wave 2 lanes (such as workloads) can reuse
+	// b.servicesReader, while applyServicesCompute reuses the same
+	// memoized runtime later in applyPostWaveLanes.
 	b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
 	// The Wave 2 route lanes (#268, #440, #244, #246, #233, #245, #431)
 	// ride dark behind per-route flags. ON with no leaf wirer leaves the

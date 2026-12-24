@@ -10,9 +10,9 @@ import (
 
 // IaC routes on the findings lane (eshu-hq/eshu-api#230, #410–#414;
 // census docs/decisions/iac-census.md). Five routes flip behind
-// ESHU_API_IAC_COMPUTE: the resources GET (PG + graph) and the four
+// iac compute lane: the resources GET (PG + graph) and the four
 // management POSTs (PG only). POST /api/v0/iac/dead (#410) flips
-// independently behind ESHU_API_IAC_DEAD_COMPUTE (PG only).
+// independently behind iac-dead compute lane (PG only).
 //
 // These routes sit inside RequireAuth (api/router.go), not a wave gate:
 // only the shared key reaches a terminal, so flag ON keeps the standing

@@ -42,9 +42,7 @@ func newLibraryPanicFixture(t *testing.T, lib http.Handler, apply ...func(*Serve
 
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(lib).
-		WithVisualizationsCompute(true).
 		WithVisualizationsLibrary(lib).
 		WithLibraryTracerProvider(tp)
 	for _, fn := range apply {
@@ -369,7 +367,6 @@ func TestLibraryPanicChildSpanUnderOtelSDKRecordsZeroPanicValue(t *testing.T) {
 
 			h := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
-				WithSurfaceInventoryCompute(true).
 				WithSurfaceInventoryLibrary(lib).
 				WithLibraryTracerProvider(p.TracerProvider()).
 				Handler("")

@@ -46,9 +46,8 @@ func capabilitiesLibraryMux(t testing.TB) http.Handler {
 	return mux
 }
 
-// capabilitiesServer builds a flag-toggled Server over a stub core
-// origin and installs the transport-level CoreCallCounter.
-func capabilitiesServer(t testing.TB, library http.Handler, on bool, tel *Telemetry) (*Server, http.Handler, *stubCore) {
+// capabilitiesServer builds a Server over a stub core origin.
+func capabilitiesServer(t testing.TB, library http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -57,7 +56,6 @@ func capabilitiesServer(t testing.TB, library http.Handler, on bool, tel *Teleme
 	t.Cleanup(upstream.Close)
 
 	srv := NewServer(skeletonTestKey).
-		WithCapabilitiesCompute(on).
 		WithCapabilitiesLibrary(library)
 	if tel != nil {
 		srv.WithTelemetry(tel)
@@ -139,7 +137,7 @@ func TestCapabilitiesParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := capabilitiesLibraryMux(t)
-	srv, handler, core := capabilitiesServer(t, library, true, NewTelemetry(nil))
+	srv, handler, core := capabilitiesServer(t, library, NewTelemetry(nil))
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
@@ -202,17 +200,16 @@ func TestCapabilitiesParityVsStandaloneMux(t *testing.T) {
 
 	srv := NewServer(skeletonTestKey).WithCapabilitiesLibrary(library)
 	handler := srv.Handler(DefaultV0Sunset)
+	unconfigured := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 	for _, in := range capabilitiesParityInputs {
-		srv.WithCapabilitiesCompute(false)
-		off := serveCapabilitiesIdentical(handler, in.target, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s off: status = %d %q, want local 503 unconfigured", in.name, off.Code, off.Body.String())
+		off := serveCapabilitiesIdentical(unconfigured, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s unconfigured: status = %d %q, want local 503", in.name, off.Code, off.Body.String())
 		}
 		want := serveCapabilitiesIdentical(standalone, in.target, in.accept)
-		srv.WithCapabilitiesCompute(true)
 		got := serveCapabilitiesIdentical(handler, in.target, in.accept)
 		assertCapabilitiesParity(t, in.name, got, want)
 	}
@@ -240,7 +237,7 @@ func TestCapabilitiesBudgetExpiryAnswersRetryable503(t *testing.T) {
 			t.Parallel()
 
 			tel := NewTelemetry(nil)
-			srv, handler, core := capabilitiesServer(t, slow, true, tel)
+			srv, handler, core := capabilitiesServer(t, slow, tel)
 			srv.WithCapabilitiesBudget(10 * time.Millisecond)
 
 			rec := serveCapabilitiesIdentical(handler, "/api/v0/capabilities", tc.accept)
@@ -261,39 +258,5 @@ func TestCapabilitiesBudgetExpiryAnswersRetryable503(t *testing.T) {
 				t.Errorf("native local_retryable_503 = %d, want 1 (dispatches=%v)", got, snap.dispatches["capabilities"])
 			}
 		})
-	}
-}
-
-// TestCapabilitiesComputeEnabled pins flag parsing: default OFF,
-// trimmed case-insensitive "1" and "true" ON, everything else OFF.
-func TestCapabilitiesComputeEnabled(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		raw  string
-		want bool
-	}{
-		{"", false},
-		{"0", false},
-		{"false", false},
-		{"FALSE", false},
-		{"yes", false},
-		{"on", false},
-		{"1", true},
-		{" 1 ", true},
-		{"true", true},
-		{"TRUE", true},
-		{" True\t", true},
-	}
-	for _, tc := range cases {
-		got := CapabilitiesComputeEnabled(func(k string) string {
-			if k == CapabilitiesComputeEnvVar {
-				return tc.raw
-			}
-			return "1"
-		})
-		if got != tc.want {
-			t.Errorf("CapabilitiesComputeEnabled(%q) = %v, want %v", tc.raw, got, tc.want)
-		}
 	}
 }

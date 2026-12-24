@@ -222,7 +222,6 @@ func graphEntitiesServer(t testing.TB, library http.Handler, graphReady bool) (*
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithGraphEntitiesCompute(true).
 		WithGraphEntitiesLibrary(library).
 		WithGraphEntitiesGraphReady(graphReady)
 	return srv, srv.Handler(DefaultV0Sunset), core

@@ -56,12 +56,12 @@ import (
 // The answer-narration row clears on StatusReadAdmission v0 alone:
 // NarrationPosture is a handler func field, not a port — it is
 // dest-supplied via coreserve.BuildAsk on the flag-on local lane
-// (ESHU_API_STATUS_COMPUTE=1, zero PG/Graph handles) and answers
+// (status compute lane, zero PG/Graph handles) and answers
 // serveW8aTerminated (the terminated local 503, zero core contact)
 // with the flag off. The minting rule forbids
 // inventing pins beyond these; the S3 external-principal grant leg
 // stays OUT of the secrets pin and answers the terminated local 503
-// with the flag off (with ESHU_API_SECRETS_IAM_COMPUTE on, the pinned library
+// with the flag off (with secrets-iam compute lane on, the pinned library
 // handler blends it over the dest graph adapter, still unpinned);
 // the suppressions mutation stays out via SuppressionAdmission;
 // Compare terminated in its gap-04 lane (see api/compare_wave.go).
@@ -139,12 +139,12 @@ var w8aWave = []w8aRoute{
 // routes()) so the shared router stays under the file-size cap.
 // Terminals come from w8aWaveTerminal (api/status_compute.go):
 // the three status spellings swap their terminals behind
-// ESHU_API_STATUS_COMPUTE (serveStatusGovernanceRouted, see
+// status compute lane (serveStatusGovernanceRouted, see
 // api/status_governance_compute.go; serveStatusHostedReadinessRouted,
 // see api/status_graph_compute.go; serveStatusAnswerNarrationRouted,
 // see api/status_answer_narration_compute.go). The five secrets/IAM GETs go
 // through findingsTerminal's selector, which serves them locally
-// behind ESHU_API_SECRETS_IAM_COMPUTE (api/secretsiam_compute.go)
+// behind secrets-iam compute lane (api/secretsiam_compute.go)
 // and keeps serveW8aTerminated with the flag off. Every other entry keeps
 // serveW8aTerminated (the terminated local 503).
 func (s *Server) registerW8aWave(mux *http.ServeMux) {

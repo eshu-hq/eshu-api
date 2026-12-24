@@ -26,7 +26,7 @@ import (
 // TestEcosystemCombinedLive is the #219 / #407 live Community Neo4j
 // proof for GET /api/v0/ecosystem/overview and POST
 // /api/v0/ecosystem/graph-summary (zero PostgreSQL). It runs the real
-// binary build (srv.build) with ESHU_API_ECOSYSTEM_COMPUTE=1 over a
+// binary build (srv.build) with ecosystem compute lane over a
 // throwaway Community Neo4j container, seeds Repository, Workload,
 // WorkloadInstance, Platform, File, and Function nodes with CALLS /
 // IMPORTS / DEFINES / INSTANCE_OF / RUNS_ON edges, and verifies:
@@ -100,19 +100,20 @@ CREATE (fn1)-[:CALLS]->(fn2)`, params)
 	})
 
 	core, coreHits := countingCore(t)
-	buildWithCore := func(t *testing.T, coreURL, flag string) (*boot, *bytes.Buffer) {
+	buildWithCore := func(t *testing.T, coreURL, configured string) (*boot, *bytes.Buffer) {
 		t.Helper()
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			t.Setenv(k, v)
+		if configured != "" {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				t.Setenv(k, v)
+			}
+		} else {
+			t.Setenv(graphread.EnvURI, "")
 		}
-		t.Setenv(api.EcosystemComputeEnvVar, flag)
-		t.Setenv(api.GraphEntitiesComputeEnvVar, "")
-		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		var logs bytes.Buffer
 		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
-			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
+			t.Fatalf("build(configured=%q): %v\nlogs:\n%s", configured, err, logs.String())
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 		return b, &logs

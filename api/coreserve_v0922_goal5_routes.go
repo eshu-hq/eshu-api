@@ -10,27 +10,23 @@ import (
 
 // Goal 5 Wave 3 search and read-model routes mirrored at go/coreserve
 // v0.9.22 (parent dabf57564bb7, Refs eshu-hq/eshu#12262, #12263, #12264):
-// four bounded GETs mounted behind the existing secrets/IAM,
-// documentation, and work-items compute flags with zero new environment
-// flags and zero new PostgreSQL pools:
+// four bounded GETs mounted on the existing secrets/IAM, documentation,
+// and work-items compute lanes with zero new PostgreSQL pools:
 //
 //   - GET /api/v0/vault/inventory (family "secrets_iam"): keyset pages
 //     over vault_inventory_current (closed non-secret structural rows;
 //     zero secret values, tokens, leases, credentials, raw IAM ARNs, or
 //     raw ServiceAccount names), served by coreserve's secrets handler on
-//     s.findingsLibrary behind ESHU_API_SECRETS_IAM_COMPUTE and
-//     w8aReadGate (PG-only, no graph leg).
+//     s.findingsLibrary behind w8aReadGate (PG-only, no graph leg).
 //   - GET /api/v0/documentation/search (family "documentation"): bounded
 //     search over active documentation facts reusing repository access
 //     grants, served by coreserve's documentation handler on
-//     s.findingsLibrary behind ESHU_API_DOCUMENTATION_COMPUTE and
-//     d4ReadGate (PG-only, no graph leg).
+//     s.findingsLibrary behind d4ReadGate (PG-only, no graph leg).
 //   - GET /api/v0/work-items and GET /api/v0/work-items/{work_item_key}
 //     (family "work_items"): keyset list and single-item detail over
 //     work_items_current with scoped repository grant binding, served by
 //     coreserve's workitem handler on s.workItemEvidenceHandler behind
-//     ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE and w8bNarrowReadGate
-//     (PG-only, no graph leg).
+//     w8bNarrowReadGate (PG-only, no graph leg).
 //
 // Keeping these entries in their own tables leaves the frozen D4, W8a,
 // and W8b-narrow wave tables untouched while participating in
@@ -102,11 +98,7 @@ func (s *Server) serveDocumentationSearchLocal(w http.ResponseWriter, r *http.Re
 }
 
 func (s *Server) serveWorkItemsListRouted(w http.ResponseWriter, r *http.Request) {
-	if s.workItemEvidenceCompute {
-		s.serveWorkItemsListLocal(w, r)
-		return
-	}
-	s.serveW8bNarrowTerminated(w, r)
+	s.serveWorkItemsListLocal(w, r)
 }
 
 func (s *Server) serveWorkItemsListLocal(w http.ResponseWriter, r *http.Request) {
@@ -129,11 +121,7 @@ func (s *Server) serveWorkItemsListLocalAs(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) serveWorkItemDetailRouted(w http.ResponseWriter, r *http.Request) {
-	if s.workItemEvidenceCompute {
-		s.serveWorkItemDetailLocal(w, r)
-		return
-	}
-	s.serveW8bNarrowTerminated(w, r)
+	s.serveWorkItemDetailLocal(w, r)
 }
 
 func (s *Server) serveWorkItemDetailLocal(w http.ResponseWriter, r *http.Request) {

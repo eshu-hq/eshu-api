@@ -47,7 +47,7 @@ import (
 // core re-judges every forwarded call as backstop (tenant scope,
 // permission catalog, governance mode — which is also where the live
 // 403s and mode-dependent denials come from). With a dark local compute
-// flag ON (for example ESHU_API_ENTITIES_COMPUTE for #220/#408, which
+// flag ON (for example entities compute lane for #220/#408, which
 // opens internal/entityread plus shared internal/graphread, or the
 // sibling services/workloads/investigations dark flags on their own
 // rows), dest serves shared-key calls locally through the pinned

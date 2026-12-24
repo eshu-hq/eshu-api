@@ -38,10 +38,6 @@ const signInPolicyRoute = "PATCH /api/v0/auth/admin/sign-in-policy"
 // rejections), and it emits from inside the core handler that still runs
 // on every forwarded request, so write-through keeps every audit event
 // core-side with no gap. Dest emits none.
-func (s *Server) signInPolicyWriteThrough(w http.ResponseWriter, r *http.Request) {
-	s.signInPolicyWriteThroughAs(w, r, true)
-}
-
 // signInPolicyWriteThroughAs is the testable core of the terminated
 // writer: allScopes is the resolved caller scope. The route always
 // passes true today (the shared key maps to AllScopes in core); the

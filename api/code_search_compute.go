@@ -51,7 +51,7 @@ import (
 // authoritative-graph truth basis — core's own bytes for these
 // deps, byte-pinned by the lane tests, not a satellite invention.
 
-// CodeSearchComputeEnvVar lives with the other 23 code dark-lane
+// code-search compute lives with the other 23 code dark-lane
 // flag literals in api/code_stores_compute.go (epic #69 canonical
 // list); this lane references that literal and owns only its
 // setters, handler builder, and terminals below. Read once at boot
@@ -155,5 +155,5 @@ func (s *Server) codeSearchWaveTerminal(entry codeSearchRoute) http.HandlerFunc 
 	if entry.Path == codeSymbolSearchPath {
 		return s.serveCodeSymbolSearchLocal
 	}
-	return s.serveCodeSearchTerminated
+	return http.NotFound
 }

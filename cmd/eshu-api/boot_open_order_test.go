@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/cicdread"
 	"github.com/eshu-hq/eshu-api/internal/codecontentread"
@@ -73,21 +72,21 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"impact reader", "", impactread.DSNEnv, impactread.MaxConnsEnv, "impact_read", nil},
 	{"repositories reader", "", repositoriesread.DSNEnv, repositoriesread.MaxConnsEnv, "repositories_read", nil},
 	{"findings reader", "", findingsread.DSNEnv, findingsread.MaxConnsEnv, "findings_read", nil},
-	{"package registry reader", api.PackageRegistryComputeEnvVar, packageregistryread.DSNEnv, packageregistryread.MaxConnsEnv, "package_registry_read", nil},
+	{"package registry reader", "", packageregistryread.DSNEnv, packageregistryread.MaxConnsEnv, "package_registry_read", nil},
 	{"content reader", "", contentread.DSNEnv, contentread.MaxConnsEnv, "content_read", nil},
-	{"search reader", api.SemanticSearchComputeEnvVar, searchread.DSNEnv, searchread.MaxConnsEnv, "search_read", nil},
-	{"work-item evidence reader", api.WorkItemEvidenceComputeEnvVar, workitemread.DSNEnv, workitemread.MaxConnsEnv, "work_items_read", nil},
-	{"service-catalog reader", api.ServiceCatalogComputeEnvVar, servicecatalogread.DSNEnv, servicecatalogread.MaxConnsEnv, "service_catalog_read", nil},
+	{"search reader", "", searchread.DSNEnv, searchread.MaxConnsEnv, "search_read", nil},
+	{"work-item evidence reader", "", workitemread.DSNEnv, workitemread.MaxConnsEnv, "work_items_read", nil},
+	{"service-catalog reader", "", servicecatalogread.DSNEnv, servicecatalogread.MaxConnsEnv, "service_catalog_read", nil},
 	{"manifest reader", "", manifestread.DSNEnv, manifestread.MaxConnsEnv, "manifest_read", nil},
 	{"correlations reader", "", correlationsread.DSNEnv, correlationsread.MaxConnsEnv, "correlations_read", nil},
 	{"incident reader", "", incidentread.DSNEnv, incidentread.MaxConnsEnv, "incident_read", nil},
 	{"services reader", "", servicesread.DSNEnv, servicesread.MaxConnsEnv, "services_read", bootOpenOrderGraph},
-	{"codeowners reader", api.CodeownersComputeEnvVar, codeownersread.DSNEnv, codeownersread.MaxConnsEnv, "codeowners_read", bootOpenOrderGraph},
-	{"compare reader", api.CompareComputeEnvVar, compareread.DSNEnv, compareread.MaxConnsEnv, "compare_read", bootOpenOrderGraph},
-	{"replatforming reader", api.ReplatformingComputeEnvVar, replatformingread.DSNEnv, replatformingread.MaxConnsEnv, "replatforming_read", nil},
-	{"cicd reader", api.CICDComputeEnvVar, cicdread.DSNEnv, cicdread.MaxConnsEnv, "cicd_read", nil},
-	{"freshness reader", api.FreshnessComputeEnvVar, freshnessread.DSNEnv, freshnessread.MaxConnsEnv, "freshness_read", nil},
-	{"entity reader", api.EntitiesComputeEnvVar, entityread.DSNEnv, entityread.MaxConnsEnv, "entity_read", bootOpenOrderGraph},
+	{"codeowners reader", "", codeownersread.DSNEnv, codeownersread.MaxConnsEnv, "codeowners_read", bootOpenOrderGraph},
+	{"compare reader", "", compareread.DSNEnv, compareread.MaxConnsEnv, "compare_read", bootOpenOrderGraph},
+	{"replatforming reader", "", replatformingread.DSNEnv, replatformingread.MaxConnsEnv, "replatforming_read", nil},
+	{"cicd reader", "", cicdread.DSNEnv, cicdread.MaxConnsEnv, "cicd_read", nil},
+	{"freshness reader", "", freshnessread.DSNEnv, freshnessread.MaxConnsEnv, "freshness_read", nil},
+	{"entity reader", "", entityread.DSNEnv, entityread.MaxConnsEnv, "entity_read", bootOpenOrderGraph},
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two

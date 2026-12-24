@@ -122,7 +122,7 @@ func assertAskParity(t *testing.T, name string, got, want *httptest.ResponseReco
 }
 
 // TestAskDefaultOffParityVsStandaloneMux pins default-off parity when
-// ESHU_API_ASK_COMPUTE=1 and ESHU_ASK_ENABLED is unset: the local lane
+// ask compute lane and ESHU_ASK_ENABLED is unset: the local lane
 // returns core's exact 503 unavailable JSON byte-identically with zero
 // core contact (including SSE Accept, trailing slash 404, and v1 alias).
 func TestAskDefaultOffParityVsStandaloneMux(t *testing.T) {
@@ -287,7 +287,7 @@ func wireEnabledAskServer(t testing.TB, llmURL string, tel *Telemetry) (*Server,
 	}
 
 	srv, _, core := askServer(t, res.Handler, tel)
-	srv.WithCapabilitiesCompute(true).WithCapabilitiesLibrary(capabilitiesLibraryMux(t))
+	srv.WithCapabilitiesLibrary(capabilitiesLibraryMux(t))
 	h := srv.Handler(DefaultV0Sunset)
 	deferred.target.Store(&h)
 	return srv, h, core

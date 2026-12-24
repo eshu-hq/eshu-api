@@ -261,10 +261,9 @@ func TestDeferredHandlerBeforeAndAfterSet(t *testing.T) {
 }
 
 // TestBootAskComputeOnOpensZeroPoolsAndDispatchesInProcess drives
-// server.build() with ESHU_API_ASK_COMPUTE=1, ESHU_API_CAPABILITIES_COMPUTE=1,
-// and an enabled stub OpenAI-compatible LLM using LLM_ASK_API_KEY,
-// proving zero PG/Neo4j pools open and inner MCP tool calls dispatch
-// in-process through b.handler with zero core-origin calls.
+// server.build() with an enabled stub OpenAI-compatible LLM using
+// LLM_ASK_API_KEY, proving zero PG/Neo4j pools open and inner MCP tool
+// calls dispatch in-process through b.handler with zero core-origin calls.
 func TestBootAskComputeOnOpensZeroPoolsAndDispatchesInProcess(t *testing.T) {
 	_, hits := countingCore(t)
 	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -303,7 +302,6 @@ func TestBootAskComputeOnOpensZeroPoolsAndDispatchesInProcess(t *testing.T) {
 		`[{"profile_id":"boot-ask","provider_kind":"openai_compatible","model_id":"stub-model","endpoint_profile_id":%q,"source_classes":["agent_reasoning"],"credential_source":{"kind":"environment_variable","handle":"LLM_ASK_API_KEY"}}]`,
 		llm.URL,
 	)
-	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 	t.Setenv(askEnabledEnvVar, "true")
 	t.Setenv(askProviderProfilesEnvVar, profilesJSON)
 	t.Setenv("LLM_ASK_API_KEY", "boot-llm-secret")

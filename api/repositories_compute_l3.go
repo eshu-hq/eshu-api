@@ -29,7 +29,7 @@ import "net/http"
 // mux's DB is the probed repositories reader pool, so an
 // unready graph OR an unready reader answers the local 503,
 // never the relay. The catalog row flips independently behind
-// ESHU_API_CATALOG_COMPUTE.
+// catalog compute lane.
 // Telemetry rides serveRepositoriesLocalAs as on every sibling
 // lane; the local graph and store spans come from the
 // library's own QueryRunner and instrumented stores.
