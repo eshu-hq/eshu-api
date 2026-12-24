@@ -15,9 +15,9 @@
 #   pre-Wave-2 satellite packages (immutable / may only rise).
 # - MOVED_COVERAGE_FLOOR is the monotonic ratchet on packages ported from
 #   eshu/go under #890.
-COVERAGE_FLOOR ?= 76.0
+COVERAGE_FLOOR ?= 78.3
 SATELLITE_COVERAGE_FLOOR ?= 96.5
-MOVED_COVERAGE_FLOOR ?= 72.0
+MOVED_COVERAGE_FLOOR ?= 76.2
 
 SATELLITE_PKGS := . ./api/... ./cmd/... ./openapi/... \
   ./internal/adminapi ./internal/adminread ./internal/authbrand ./internal/authread \
@@ -25,30 +25,34 @@ SATELLITE_PKGS := . ./api/... ./cmd/... ./openapi/... \
   ./internal/otelsdk ./internal/pgbootstrap ./internal/pgpools ./internal/poolbudget \
   ./internal/samlkeys ./internal/storespans ./internal/telemetry
 
-MOVED_PKGS := ./internal/adminmut/... ./internal/auth ./internal/authhttp \
+MOVED_PKGS := ./internal/adminmut/... ./internal/answerguardrail \
+  ./internal/answernarration ./internal/answerquality ./internal/ask/... \
+  ./internal/askwiring ./internal/auth ./internal/authhttp \
   ./internal/authsafe ./internal/boundedset ./internal/capabilitycatalog \
-  ./internal/clock ./internal/cloudinventory ./internal/component \
-  ./internal/content/... ./internal/contentrefs ./internal/dockerfilemeta \
-  ./internal/doctruth ./internal/environment ./internal/eol \
-  ./internal/evidencebundle ./internal/exposure ./internal/extraction \
-  ./internal/factmeta/... ./internal/failureclass ./internal/ghactionsref \
-  ./internal/githublogin ./internal/graph/legacy/workload ./internal/groovymeta \
-  ./internal/iacreachability ./internal/invariant ./internal/nvdtrip \
-  ./internal/oci/registry ./internal/oidcbearer ./internal/oidclogin \
-  ./internal/packageidentity ./internal/pgstore/... ./internal/phpconfig \
-  ./internal/query/... ./internal/queue ./internal/recovery \
-  ./internal/redact ./internal/relationships/tfstatebackend \
-  ./internal/repositoryidentity ./internal/rubycontroller ./internal/samlauth \
-  ./internal/scopedtoken ./internal/searchbench ./internal/searchdecay \
-  ./internal/searchdocs ./internal/searchembed ./internal/searchembedprovider \
-  ./internal/searchembedruntime ./internal/searchhybrid ./internal/searchrerank \
-  ./internal/searchretrieval ./internal/secret/detect ./internal/secretcrypto \
-  ./internal/security/... ./internal/semanticguard ./internal/semanticpolicy \
-  ./internal/semanticprofile ./internal/semanticqueue ./internal/sourcetool \
-  ./internal/ssmhost ./internal/terraformschema ./internal/testutil/... \
-  ./internal/tfstate ./internal/totp ./internal/urlredact \
-  ./internal/vulnsource ./internal/workflowimage ./internal/workloadid \
-  ./pkg/log
+  ./internal/cli/support/... ./internal/clock ./internal/cloudinventory \
+  ./internal/component ./internal/content/... ./internal/contentrefs \
+  ./internal/dockerfilemeta ./internal/doctruth ./internal/environment \
+  ./internal/eol ./internal/evidencebundle ./internal/exposure \
+  ./internal/extraction ./internal/factmeta/... ./internal/failureclass \
+  ./internal/ghactionsref ./internal/githublogin \
+  ./internal/graph/legacy/workload ./internal/groovymeta \
+  ./internal/iacreachability ./internal/invariant ./internal/metricsenv \
+  ./internal/nvdtrip ./internal/oci/registry ./internal/oidcbearer \
+  ./internal/oidclogin ./internal/packageidentity ./internal/pgstore/... \
+  ./internal/phpconfig ./internal/query/... ./internal/queue \
+  ./internal/recovery ./internal/redact ./internal/relationships/tfstatebackend \
+  ./internal/reportbundle ./internal/repositoryidentity ./internal/rubycontroller \
+  ./internal/samlauth ./internal/scopedtoken ./internal/searchbench \
+  ./internal/searchdecay ./internal/searchdocs ./internal/searchembed \
+  ./internal/searchembedprovider ./internal/searchembedruntime \
+  ./internal/searchhybrid ./internal/searchrerank ./internal/searchretrieval \
+  ./internal/secret/detect ./internal/secretcrypto ./internal/security/... \
+  ./internal/semanticguard ./internal/semanticpolicy ./internal/semanticprofile \
+  ./internal/semanticqueue ./internal/serviceintel ./internal/serviceintelhttp \
+  ./internal/sourcetool ./internal/ssmhost ./internal/terraformschema \
+  ./internal/testutil/... ./internal/tfstate ./internal/totp \
+  ./internal/urlredact ./internal/vulnsource ./internal/workflowimage \
+  ./internal/workloadid ./pkg/log
 
 .PHONY: ci parity lint test race pre-pr pre-push verify pr-status
 

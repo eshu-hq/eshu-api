@@ -15,7 +15,6 @@ import (
 // own envelope scope (#12445). Migration
 // 476_fact_records_runtime_context_exception_idx.sql creates it with
 // supplyChainRuntimeContextExceptionPredicate("") as its predicate.
-const supplyChainRuntimeContextExceptionIndexName = "fact_records_runtime_context_exception_idx"
 
 // supplyChainRuntimeContextExceptionPredicate renders the exception predicate
 // on a column prefix (empty for the index DDL, "fact." for the query arm). The

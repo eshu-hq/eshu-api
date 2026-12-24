@@ -72,12 +72,16 @@ func TestCov6AWSRuntimeDriftOutcomes(t *testing.T) {
 func TestCov6DeadIaCPagingHelpers(t *testing.T) {
 	t.Parallel()
 	req := deadIaCRequest{}
-	normalizeDeadIaCPaging(&req)
+	if err := normalizeDeadIaCPaging(&req); err != nil {
+		t.Fatalf("normalizeDeadIaCPaging(default) error = %v", err)
+	}
 	if req.Limit != deadDefaultLimit || req.Offset != 0 {
 		t.Fatalf("default paging = %+v, want defaults", req)
 	}
 	over := deadIaCRequest{Limit: 1 << 30, Offset: -5}
-	normalizeDeadIaCPaging(&over)
+	if err := normalizeDeadIaCPaging(&over); err != nil {
+		t.Fatalf("normalizeDeadIaCPaging(over) error = %v", err)
+	}
 	if over.Limit != deadMaxLimit || over.Offset != 0 {
 		t.Fatalf("clamped paging = %+v, want max/0", over)
 	}

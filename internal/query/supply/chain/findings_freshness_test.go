@@ -148,7 +148,7 @@ func TestImpactAggregateReadModelUnavailableCarriesRetryAfter(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.writeImpactAggregateReadModelUnavailable(recorder, httptest.NewRequest(http.MethodGet, "/", nil), impact.ErrAggregateReadModelUnavailable)
 	res := recorder.Result()
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", res.StatusCode)
 	}

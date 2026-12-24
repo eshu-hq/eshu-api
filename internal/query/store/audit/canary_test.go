@@ -12,46 +12,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 )
 
-// kindJoinBacks is the pinned allowlist of fact_records aliases that carry no
-// kind predicate on purpose, keyed by a fragment that identifies the statement
-// and the alias. Each is a join-back that re-reads, by fact_id, rows the same
-// statement already selected under its own reducer-kind filter.
-// kindJoinBack pins one fact_records alias that re-reads rows by fact_id.
-type kindJoinBack struct{ statement, alias, reason string }
-
-var kindJoinBacks = []kindJoinBack{
-	{
-		"JOIN fact_records AS source ON source.fact_id = page.fact_id", "source",
-		"re-reads the page's rows by fact_id; page.fact_id comes from source_candidates, which filters fact_kind = $1",
-	},
-	{
-		"JOIN fact_records AS fact ON fact.fact_id = consumption.fact_id", "fact",
-		"re-reads the package-manifest dependency fact by fact_id; the ids come from package_manifest_consumption_keys, which the readiness statement joins to the target keys",
-	},
-	{
-		"LEFT JOIN fact_records AS override ON override.fact_id = page.override_fact_id", "override",
-		"re-reads the operator override by fact_id; override_fact_id comes from operator_candidates, which filters fact_kind = $1",
-	},
-	{
-		"JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'", "fact",
-		"re-reads the graph_node_owner row's source fact by fact_id to prove active-generation liveness alongside explicit reducer_cloud_resource_identity and terraform_state_resource joins (#12419)",
-	},
-}
-
-// kindBareColumnPins is the pinned allowlist of fact_records aliases whose
-// kind restriction is a bare fact_kind column the canary does not credit to
-// the alias, in a scope where PostgreSQL can resolve that column only to the
-// alias. It uses the kindJoinBack shape, so an entry no statement exercises
-// fails as stale (#11212 lane L4).
-var kindBareColumnPins = []kindJoinBack{
-	{
-		"FROM fact_records AS fact JOIN suspect_keys AS suspect ON suspect.stable_fact_key = fact.stable_fact_key", "fact",
-		"changedSinceDeltaQuery's prior_duplicate_rows and current_duplicate_rows CTEs (storage/postgres/changed_since_sql.go) " +
-			"restrict alias fact with the bare `fact_kind NOT LIKE 'reducer\\_%'` exclusion; the only other relation in " +
-			"that scope, the suspect_keys CTE, selects fact_category and stable_fact_key and no fact_kind, so the bare " +
-			"column is fact.fact_kind",
-	},
-}
+type kindJoinBack struct{ statement, alias string }
 
 func normalized(sql string) string { return strings.Join(strings.Fields(sql), " ") }
 

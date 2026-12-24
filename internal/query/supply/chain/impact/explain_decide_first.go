@@ -247,7 +247,6 @@ LIMIT 2
 // canonical-key arms descend through. The plan-shape live test pins it: arms
 // 3 and 4 must reach the supports table through this index, never by a
 // sequential scan.
-const identityFirstCanonicalKeyIndex = "supply_chain_impact_finding_supports_canonical_key_idx"
 
 // identityFirstLegs mirrors explainKeyLegs: one arm per legacy identity
 // disjunct, each a sargable probe. Arm 4 needs the canonical key of the fact
