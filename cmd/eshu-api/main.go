@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -95,15 +96,14 @@ func runWith(args []string, logOut *slog.Logger, listen func(network, address st
 	if err != nil {
 		return err
 	}
-	if onFlags, offFlags := api.ValidateRemovedComputeFlags(os.Getenv); len(onFlags) > 0 || len(offFlags) > 0 {
-		if len(onFlags) > 0 {
-			logOut.Warn("removed compute flags set to on values; remove these variables",
-				"removed_flags", strings.Join(onFlags, ","))
-		}
-		if len(offFlags) > 0 {
-			logOut.Warn("removed compute flags set to off values; remove these variables",
-				"removed_flags", strings.Join(offFlags, ","))
-		}
+	onFlags, offFlags := api.ValidateRemovedComputeFlags(os.Getenv)
+	if len(onFlags) > 0 {
+		logOut.Warn("removed compute flags set to on values; remove these variables",
+			"removed_flags", strings.Join(onFlags, ","))
+	}
+	if len(offFlags) > 0 {
+		return fmt.Errorf("eshu-api: removed compute flags still set to off values: %s; these lanes are always on since #888 — remove the variables (a value of 1/true is accepted with a warning for one release)",
+			strings.Join(offFlags, ", "))
 	}
 	b, err := newServer(key, logOut).build()
 	if err != nil {
