@@ -15,7 +15,7 @@ dead request. Five runs; compare medians.
 | # | Measure | Pass | Why |
 |---|---|---|---|
 | G1 | dead wall time, N = 1 | R = 1: p95 ≤ 10 s. R = 3: p95 ≤ 15 s | 15 s is half the 30 s request budget used by the sibling lanes, leaving room for network round trips the loopback fixture lacks |
-| G2 | victim p50 and p95, N = 1 and 2 | ≤ 1.50 × baseline | the ratio budget the latency docs already enforce (`docs/dead-code-latency.md`, `scripts/measure-iac-latency.sh`) |
+| G2 | victim p50 and p95, N = 1 and 2 | ≤ 1.50 × baseline | the ratio budget the latency docs already enforce (`docs/internal/dead-code-latency.md`, `scripts/measure-iac-latency.sh`) |
 | G3 | pool wait added per victim request (`sql.DBStats.WaitDuration`) | ≤ 0.50 × baseline victim p95 | pool wait alone must not consume the whole G2 allowance |
 | G4 | victim errors and budget expiries | zero | a starved read is a regression at any latency |
 | G5 | peak RSS with 16 concurrent boundary requests, analyzer allocations included | ≤ 1.5 GiB | 75% of the 2 GiB default pod limit |

@@ -85,7 +85,7 @@ findings page keeps the loud deadline.
 - Latency: `BenchmarkCodeDivergenceTerminatedRead` (one leg per
   wave route) vs `BenchmarkCodeDivergenceOffRead` (POST fail-closed
   off-path comparison leg); post-P8 both legs answer locally with
-  zero core contact (see `docs/code-divergence-latency.md` for the
+  zero core contact (see `docs/internal/code-divergence-latency.md` for the
   measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 213 -> 216,

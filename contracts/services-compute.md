@@ -4,7 +4,7 @@ Contract and proof summary for the Wave 1 `services` entity-wave routes
 (`eshu-hq/eshu-api#277`, `#278`, `#279`, `#281`; epic `#69`) and `#280`
 (`GET /api/v0/services/{service_name}/intelligence-report`, routed via
 `leafbWaveTerminal` behind `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`).
-Design and census record: `docs/decisions/services-census.md`.
+Design and census record: `docs/internal/decisions/services-census.md`.
 
 Status: merged dark (`ESHU_API_SERVICES_COMPUTE` and
 `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` default OFF); live

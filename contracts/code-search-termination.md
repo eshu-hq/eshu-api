@@ -72,7 +72,7 @@ core judges them on the forwarded call.
 - Latency: `BenchmarkCodeSearchTerminatedPOST` vs
   `BenchmarkCodeSearchOffPOST` bound the gate + authorizer overhead;
   post-P8 both legs answer locally with zero core contact (see
-  `docs/code-search-latency.md` for the measured run).
+  `docs/internal/code-search-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 201 -> 203,
   disclosed absences 31 -> 33.

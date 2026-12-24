@@ -235,7 +235,7 @@ PostgreSQL 18.7 image; each turned fixtures red:
 
 - **Request budget** — the G6c reads run under `api.AuthG2RequestBudget`
   (4s) with the read lane's retryable 503, the recorded N1 deviation of
-  `docs/decisions/auth-g2-census.md`, unchanged.
+  `docs/internal/decisions/auth-g2-census.md`, unchanged.
 - **Telemetry** — OFF `core_ok` vs ON `local_ok`; ON adds no core latency.
 - **Pool budget** — the provider_read pool is the #592 budget: 2
   connections per replica at the default.

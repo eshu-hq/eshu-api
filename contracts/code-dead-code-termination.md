@@ -97,7 +97,7 @@ construction.
 - Latency: `BenchmarkDeadCodeTerminatedRead` (one leg per wave
   route) vs `BenchmarkDeadCodeOffRead` (POST fail-closed off-path
   comparison leg); post-P8 both legs answer locally with zero core
-  contact (see `docs/dead-code-latency.md` for the measured run).
+  contact (see `docs/internal/dead-code-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 213 -> 216,
   disclosed absences 39 -> 42.

@@ -1,4 +1,4 @@
-# Destination telemetry (Refs `eshu-hq/eshu#9669`, part of `eshu-hq/eshu#6707`)
+# Destination telemetry
 
 Satellite Leaf E. The destination answers the operator question
 "which family, route outcome, denied or 503, and local or readiness
@@ -474,7 +474,7 @@ carries `reason` instead (`input`, `connect_<connect reason>`, `timeout`,
 `canceled`, `failed`). `incompatible`, `unknown` and `failed` leave that
 lane's route answering the local `503` (`"reason":"unconfigured"`); only
 `compatible` serves (the `unknown` policy is owner decision 8 in the
-[admin mutations record](decisions/admin-mutations/README.md)).
+[admin mutations record](internal/decisions/admin-mutations/README.md)).
 
 The auth-G2 reads file the dispatch row on the native lane with
 `local_ok` for non-5xx library answers, `local_error` for non-`503`
@@ -556,7 +556,7 @@ local `503` and log no WARN per request. The library wiring info line
 carries `auth_g5b_mounted` and names `auth-G5b` among the mounted waves.
 Every G5b route except invitation accept appends its governance audit
 rows (some on every outcome, some only on success or denial; see
-`docs/decisions/auth-g5b-census.md`) through the same audit-pool
+`docs/internal/decisions/auth-g5b-census.md`) through the same audit-pool
 decorator as the auth-G4 token routes, so those rows count on
 `eshu_api_auth_audit_events_total`. The G5b answers carry one-time
 secrets (invite and break-glass codes, setup recovery codes, the session

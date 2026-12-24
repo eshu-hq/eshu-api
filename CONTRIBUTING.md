@@ -1,7 +1,7 @@
 # Contributing to eshu-api
 
 Skeleton state: this repo holds versioned contracts, parity evidence
-(`contracts/`, `docs/provenance.md`), and its first Go increment
+(`contracts/`, `docs/internal/provenance.md`), and its first Go increment
 (`api/`, `internal/readclient/`, `cmd/eshu-api/`, `go.mod`). The Go lanes
 run for real; no workflow change was needed to activate them.
 
@@ -52,49 +52,49 @@ fail-on-skip),
 fail-on-skip), `auth-g2-fixtures` (the `cmd/eshu-api`
 `TestFixture_AuthG2*` differential suites against their own throwaway
 PostgreSQL, under `-race`; it fails if any of them skips, see
-`docs/decisions/auth-g2-census.md`), `auth-g3-fixtures` (the
+`docs/internal/decisions/auth-g2-census.md`), `auth-g3-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG3*` admin-read differential suites
 against their own throwaway PostgreSQL, under `-race`; it fails if any of
-them skips, see `docs/decisions/auth-g3-census.md`), `auth-g4-fixtures`
+them skips, see `docs/internal/decisions/auth-g3-census.md`), `auth-g4-fixtures`
 (the `cmd/eshu-api` `TestFixture_AuthG4*` session and token lifecycle
 differential, contention, and grant suites against their own throwaway
 PostgreSQL, under `-race`; it fails if any of them skips, see
-`docs/decisions/auth-g4-census.md`), `auth-g5a-fixtures` (the
+`docs/internal/decisions/auth-g4-census.md`), `auth-g5a-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG5a*` self-service credential
 differential, contention, and grant suites against their own throwaway
 PostgreSQL, under `-race` except the bcrypt-bound contention burst; it
-fails if any of them skips, see `docs/decisions/auth-g5a-census.md`),
+fails if any of them skips, see `docs/internal/decisions/auth-g5a-census.md`),
 `auth-g5b-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG5b*` operator and first-run
 differential, contention, setup-wizard, and grant suites against their own
 throwaway PostgreSQL, under `-race`; it fails if any of them skips, see
-`docs/decisions/auth-g5b-census.md`), `auth-g6a-fixtures` (the
+`docs/internal/decisions/auth-g5b-census.md`), `auth-g6a-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG6a*` admin identity and sign-in-policy
 write differential, contention, grant, and telemetry canary suites against
 their own throwaway PostgreSQL, under `-race`; it fails if any of them
-skips, see `docs/decisions/auth-g6a-census.md`), `auth-g6b-fixtures` (the
+skips, see `docs/internal/decisions/auth-g6a-census.md`), `auth-g6b-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG6b*` provider-config write differential,
 contention, sealed-secret, and grant suites against their own throwaway
 PostgreSQL, under `-race`; it fails if any of them skips, see
-`docs/decisions/auth-g6b-census.md`), `auth-g6c-fixtures` (the
+`docs/internal/decisions/auth-g6b-census.md`), `auth-g6c-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG6c*` provider-config read differential,
 grant, no-write, no-audit, sealed-secret, and log canary suites against
 their own throwaway PostgreSQL, under `-race`; it fails if any of them
-skips, see `docs/decisions/auth-g6c-census.md`), `auth-g6d-fixtures` (the
+skips, see `docs/internal/decisions/auth-g6c-census.md`), `auth-g6d-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG6d*` provider-config enable and
 test-connection differential, stale-revision, sealed-secret, contention,
 and grant suites against their own throwaway PostgreSQL and an in-process
 mock IdP, under `-race`; it fails if any of them skips, see
-`docs/decisions/auth-g6d-census.md`), `auth-g7a-fixtures` (the
+`docs/internal/decisions/auth-g6d-census.md`), `auth-g7a-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG7a*` SAML metadata, login, and ACS
 differential, replay, cross-replica, contention, grant, and telemetry
 canary suites against their own throwaway PostgreSQL, with a test IdP
 signing assertions in the test process, under `-race`; it fails if any of
-them skips, see `docs/decisions/auth-g7a-census.md`),
+them skips, see `docs/internal/decisions/auth-g7a-census.md`),
 `auth-g7b-fixtures` (the `cmd/eshu-api` `TestFixture_AuthG7b*`
 differential, exactly-once, contention, store-down, no-egress, and grant
 suites against their own throwaway PostgreSQL, under `-race`; it fails if
-any of them skips, see `docs/decisions/auth-g7b-census.md`),
+any of them skips, see `docs/internal/decisions/auth-g7b-census.md`),
 `live-neo4j` (the
 
 `ESHU_TEST_NEO4J_URI` live graph-read proofs in `internal/graphread` (the
@@ -107,10 +107,10 @@ proof skips, `eshu-hq/eshu-api#543`), and `ci-complete`. The lanes inside `lanes
 `main` ruleset requires. It passes when needed lanes passed and fails when
 any needed lane failed — legitimately skipped lanes are fine, so docs-only
 PRs (`README.md`, other `**/*.md` except `contracts/*.md`,
-`docs/provenance.md` and the pinned copies under `contracts/upstream/**`,
+`docs/internal/provenance.md` and the pinned copies under `contracts/upstream/**`,
 `LICENSE`) run no lane. The contract docs (`contracts/*.md`) and
-`docs/provenance.md` are test inputs (`api/version_test.go` and the D7 pin
-tests read them), and `docs/provenance.md` is a parity input too (see the
+`docs/internal/provenance.md` are test inputs (`api/version_test.go` and the D7 pin
+tests read them), and `docs/internal/provenance.md` is a parity input too (see the
 table below), so they are not prose pages. Each `run-*` gate in `ci.yml` selects its lane from the
 `changes` outputs; `ci_workflow_test.go` freezes the job names, the
 reusable pin, those gates, the tool pins, and the coverage floor, and
@@ -123,9 +123,9 @@ drift unnoticed.
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
 | Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
-| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts, `Dockerfile`) | `test`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
+| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/internal/provenance.md`, the parity scripts, `Dockerfile`) | `test`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` (the parity scripts also run the fixtures and parity rows) |
-| Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
+| Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/internal/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
 | `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`live-postgres-content`/`live-postgres-search`/`live-postgres-w8bnarrow-pg`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
 | `Dockerfile` | `image` (build only, no push: the runner's linux/amd64, then linux/arm64 cross-compiled from the amd64 build stage), plus the fixtures row (`dockerfile_test.go` reads it) |
 | `.dockerignore` | `image` |
@@ -162,7 +162,7 @@ they name selects `parity`.
 target runs for real now that `go.mod` has landed. The `contracts/upstream/`
 tree stays out of every Go command by construction: its nested `go.mod`
 marker keeps the module toolchain from loading parity evidence as build
-inputs (see `docs/provenance.md`), so `go build ./...` and friends never
+inputs (see `docs/internal/provenance.md`), so `go build ./...` and friends never
 see it.
 
 `make pre-pr` and `make pre-push` are aliases for `make ci` (the same

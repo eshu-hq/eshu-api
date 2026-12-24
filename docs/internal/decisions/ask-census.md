@@ -220,7 +220,7 @@ pin:
 
 | Leaf | Content | Depends on | Status |
 |---|---|---|---|
-| L0 | This census (`docs/decisions/ask-census.md`) | None | Landed |
+| L0 | This census (`docs/internal/decisions/ask-census.md`) | None | Landed |
 | L1 (upstream `eshu-hq/eshu`) | `go/coreserve/ask.go` (`BuildAsk(AskDeps) AskResult` with `Handler`, `AdapterReady()`, `NarrationPosture()`, internal `SetPosture`), tag `coreserve` `v0.9.0` | L0 | Landed (`coreserve v0.9.0`, pinned in `eshu-api` at `fbaf68b6`) |
 | L2 (`eshu-hq/eshu-api`) | Pin `coreserve` `v0.9.0`, `Unwrap()` on `statusWriter`, `askStatusWriter` (`Flush()` + `Unwrap()`), `ResponseController.SetWriteDeadline` for sync + SSE, `askGateGetenv` (5 static + 1 guarded `Handle`), `ESHU_API_ASK_COMPUTE` on `leafbWaveTerminal`, deferred `InProcessHandler` -> `Server.Handler`, differential + SSE + deadline + collision-guard proofs | L1 | Implemented (`api/ask_compute.go`, `api/instrument.go`, `cmd/eshu-api/ask_boot.go`) |
 

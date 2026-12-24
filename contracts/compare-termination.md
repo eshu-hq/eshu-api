@@ -80,7 +80,7 @@ a permanent `503` without `Retry-After` as documented in
 ## Dark local-compute flip (`POST /api/v0/compare/environments`, #399)
 
 Behind `ESHU_API_COMPARE_COMPUTE` (epic `#69`, Option A in
-`docs/decisions/compare-census.md`), `compareWaveTerminal` selects
+`docs/internal/decisions/compare-census.md`), `compareWaveTerminal` selects
 `serveCompareEnvironmentsRouted` for `POST /api/v0/compare/environments`
 while keeping `compareReadGate` untouched:
 

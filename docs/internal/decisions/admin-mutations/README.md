@@ -43,7 +43,7 @@ lives once in this README and the records link to it.
 - This repository: repo-relative paths, for example `api/auth.go:189-204`.
 - Two aliases: `0002:` is
   `docs/decisions/0002-eshu-api-owns-api-compute.md`; `census:` is
-  `docs/decisions/admin-p0-census.md`. Census line numbers are the ones
+  `docs/internal/decisions/admin-p0-census.md`. Census line numbers are the ones
   after the four-line pointer edit that adds this folder (lines after 604
   shifted by four).
 - Pin skew: this repository pins core `f0b5ae9a3661` (`go.mod:35`,
@@ -296,7 +296,7 @@ apilib ports to coreserve.
   (`cmd/eshu-api/admin_mutation_probe.go`).
   Precedent: `api/delta_union_compute.go:109-115`,
   `cmd/eshu-api/delta_union_boot.go:47-72`,
-  `docs/decisions/auth-g1-census.md:41-43`.
+  `docs/internal/decisions/auth-g1-census.md:41-43`.
 - Requiring a non-nil audit appender when ON is a named divergence from
   core, which disables audit on a nil appender
   (`go/internal/query/serve_adapters_core.go:41-49`).

@@ -84,7 +84,7 @@ lane.
 - Latency: BenchmarkImpactTerminatedRead vs
   BenchmarkImpactOffRead (post-P8 fail-closed off-path reference, zero
   core contact), bounded by scripts/measure-w5-latency.sh;
-  numbers in docs/w5-latency.md.
+  numbers in docs/internal/w5-latency.md.
 - Spec: the 13 POSTs mount explicitly and stay disclosed-absent until
   the follow-up spec-port lane (api/spec_scope_test.go,
   openapi/spec_w5_test.go).

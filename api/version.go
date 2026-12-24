@@ -8,7 +8,7 @@ package api
 // ports plus the Postgres ReadStore surface. It must move in lockstep with
 // querycontract.CoreReadContractsVersion in eshu; the vendored pin lives
 // in contracts/core-read-contracts.md and the source pin in
-// docs/provenance.md. A breaking change to any named port fails the
+// docs/internal/provenance.md. A breaking change to any named port fails the
 // version test until this constant moves in the same diff.
 const CoreReadContractsVersion = "v0"
 

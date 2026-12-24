@@ -15,7 +15,7 @@ keeping `w8bNarrowReadGate` untouched.
   Wave 2 lane registry (`cmd/eshu-api/correlations_boot.go` via
   `registerWaveLaneWirer(api.WaveLaneKubernetes, ...)`).
 - **Shared reader pool**: `internal/correlationsread`, shared with
-  observability (`#246`, `docs/decisions/observability-census.md`) because
+  observability (`#246`, `docs/internal/decisions/observability-census.md`) because
   both routes read the identical 3 tables and 11 columns.
   - Env vars: `ESHU_API_CORRELATIONS_READ_DSN`,
     `ESHU_API_CORRELATIONS_READ_MAX_CONNS` (default/min `2`).

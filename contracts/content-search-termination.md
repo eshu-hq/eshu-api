@@ -97,7 +97,7 @@ the exact cutover by `TestContentBoundaryAnswerFramingCutover`.
 - Latency: `BenchmarkContentSearchTerminatedPOST` vs
   `BenchmarkContentSearchOffPOST` bound the gate + authorizer
   overhead; post-P8 both legs answer locally with zero core contact
-  (see `docs/content-search-latency.md` for the measured run).
+  (see `docs/internal/content-search-latency.md` for the measured run).
 - Spec scope: the routes mount natively and serve natively; mounted
   201 -> 205, served +4, disclosed absences unchanged at 31.
 

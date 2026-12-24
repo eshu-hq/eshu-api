@@ -13,7 +13,7 @@ package auth
 // Provenance: each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/auth/routes.go at the
 // coreserve v0.9.22 sync pin
-// (see docs/provenance.md). Keep it in lockstep with the handler and
+// (see docs/internal/provenance.md). Keep it in lockstep with the handler and
 // contracts/leafb-native-now.md.
 const AuthProviders = `
     "/api/v0/auth/providers": {

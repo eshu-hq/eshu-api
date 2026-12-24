@@ -108,7 +108,7 @@ three unmounted-with-env refusals. The satellite must
 carry the same SAML environment as core, or the providers and the
 "managed by environment" answers diverge; the preflight keeps
 presence-only for the DSN and documents the environment check
-(`docs/auth-g2-l2-preflight.md`).
+(`docs/internal/auth-g2-l2-preflight.md`).
 
 ## SSRF
 
@@ -255,7 +255,7 @@ Fixture shape deviations (recorded, not grant changes):
 - Append-only: `internal/l2preflight/*`,
   `cmd/eshu-api-l2-preflight/main_test.go`, `.github/workflows/ci.yml` and
   the lane tests, `CONTRIBUTING.md`, `docs/contributing/README.md`,
-  `docs/auth-g2-l2-preflight.md`, `docs/telemetry.md` and
+  `docs/internal/auth-g2-l2-preflight.md`, `docs/telemetry.md` and
   `docs/reference/configuration.md`, each placed after the merged G6c
   entry. The G6d and G7b leaves append to the same lists; the later to
   merge rebases.

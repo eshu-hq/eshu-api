@@ -238,7 +238,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 
 | Leaf | Content | Depends on |
 |---|---|---|
-| L0 | This census (`docs/decisions/codeowners-census.md`) | None |
+| L0 | This census (`docs/internal/decisions/codeowners-census.md`) | None |
 | L1 | `internal/codeownersread` (13-column grant manifest across 3 tables, boot probe, digest pin, `storespans`, 21st `poolbudget` term), `ESHU_API_CODEOWNERS_COMPUTE`, `GET /api/v0/codeowners/ownership` (`w8bNarrowWaveTerminal`) and `POST /api/v0/ownership/resolve` (`api/coreserve_v0919_routes.go`) (`dbReady && graphReady`), Cypher scanner entries, differential + live dual-store least-privilege, store-span, and 100-selector mixed-batch latency proofs | L0 |
 
 Rollback: unset `ESHU_API_CODEOWNERS_COMPUTE`. Both routes fail closed

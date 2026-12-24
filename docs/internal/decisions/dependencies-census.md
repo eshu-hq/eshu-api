@@ -163,7 +163,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 
 | Leaf | Content | Depends on |
 |---|---|---|
-| L0 | This census (`docs/decisions/dependencies-census.md`) | None |
+| L0 | This census (`docs/internal/decisions/dependencies-census.md`) | None |
 | L1 | `ESHU_API_DEPENDENCIES_COMPUTE`, `/api/v0/dependencies` case in `w8bNarrowWaveTerminal`, shared `graphread` boot wiring (`DB: nil`), `!graphReady` 503 guard, Cypher scanner entries, differential & live Neo4j store-span proof | L0 |
 
 Rollback: unset `ESHU_API_DEPENDENCIES_COMPUTE`. The route returns to

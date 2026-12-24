@@ -6,8 +6,8 @@
 > preserved verbatim and not regenerated.
 
 Findings drive (epic `eshu-hq/eshu-api#69`, issues #213–#218 and
-#269–#273; censuses `docs/decisions/documentation-census.md` and
-`docs/decisions/secrets-iam-census.md`). This records the dest-side
+#269–#273; censuses `docs/internal/decisions/documentation-census.md` and
+`docs/internal/decisions/secrets-iam-census.md`). This records the dest-side
 cost of the five flipped secrets/IAM GETs on the flag-ON local lane
 against the flag-OFF forward they replace. "Method", "Measured", and
 "Reading the numbers" cover the four PG-only list routes (PR1);
@@ -128,7 +128,7 @@ on the shared graph slots.
 
 ## Documentation (eshu-hq/eshu-api#213–#218)
 
-Census `docs/decisions/documentation-census.md`. Same method as the
+Census `docs/internal/decisions/documentation-census.md`. Same method as the
 secrets/IAM list routes under [Method](#method), with these
 differences:
 
@@ -177,7 +177,7 @@ retained generations, and pool wait on the shared findings pool.
 
 ## IaC (`ESHU_API_IAC_COMPUTE`)
 
-Issues #230, #411–#414; census `docs/decisions/iac-census.md`. Same
+Issues #230, #411–#414; census `docs/internal/decisions/iac-census.md`. Same
 method as the secrets/IAM list routes under [Method](#method), with
 these differences:
 

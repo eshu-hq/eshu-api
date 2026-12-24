@@ -405,7 +405,7 @@ inverted probe serves every request at concurrency 2, 4, and
 8 with peak ≤ 4, peak recorded across selector and sections
 (`api/impact_resource_pool_test.go`), and the paired bench
 now counts served 200s (`api/impact_resource_bench_test.go`,
-docs/w5-latency.md). Fan-out width is now a latency term for
+docs/internal/w5-latency.md). Fan-out width is now a latency term for
 future leaves, never again a graph-pool correctness gate;
 each leaf still records its measured peak width. Live latency
 of queued selector waves and any pool split/raise stay L8
@@ -414,7 +414,7 @@ consent, sentinel export, and caller-deadline parity for the
 impact and repositories lanes, eshu-hq/eshu-api#713) still gate
 any live claim. Amended by
 the arbiter ruling recorded in
-`docs/decisions/secrets-iam-graph-errors.md`: the sentinel export retires the `CoreGraphError`
+`docs/internal/decisions/secrets-iam-graph-errors.md`: the sentinel export retires the `CoreGraphError`
 text bridge at the next coreserve bump made for another reason; it
 still gates the impact lane's flag-ON live claim, but gates none
 for the findings (secrets/IAM posture-summary) and IaC resources
@@ -496,7 +496,7 @@ equality, the dbReady gate (PG routes answer the
 not-configured 503 before the library while the reader is
 unready; #416 serves without it), and paired dest-side
 benches per route (`api/impact_quartet_bench_test.go`,
-docs/w5-latency.md: local below the relay bound on every
+docs/internal/w5-latency.md: local below the relay bound on every
 route).
 
 REQUIRED re-probe closed hermetically (the P1 gap at
@@ -550,7 +550,7 @@ verdicts (including a source outside the grant rendering
 exactly like a missing one) by ON-relay vs OFF-relay
 equality for both body forms, the dbReady gate, and paired
 dest-side benches (`api/impact_exposure_bench_test.go`,
-docs/w5-latency.md: local below the relay bound on both
+docs/internal/w5-latency.md: local below the relay bound on both
 body forms).
 
 Scanner-corpus debt CLOSED (the REQUIRED marker at Proof):
@@ -668,7 +668,7 @@ for foreign classes (scoped cross-repo withholding shapes
 stay core-judged on that relay, proven by ON-relay vs
 OFF-relay equality), the dbReady gate on both routes, and
 paired dest-side benches (`api/impact_l7_bench_test.go`,
-docs/w5-latency.md: local below the relay bound on both).
+docs/internal/w5-latency.md: local below the relay bound on both).
 The scanner corpus now shapes the workload-selector and
 workload-context legs, so both routes record their
 deployment statements to the first PG facet boundary at
@@ -828,4 +828,4 @@ A role without the row probes incompatible, so the lane drops to its
 graph-only routes and no live section is attached. Grant before deploy.
 `TestImpactCombinedLive/v0914_live_kubernetes_enrichment` (`cmd/eshu-api`) runs both
 impact answers over a role holding only `impactread.Grants()` and asserts
-`attached`; see `docs/decisions/kubernetes-census.md`.
+`attached`; see `docs/internal/decisions/kubernetes-census.md`.

@@ -1,4 +1,4 @@
-# Release (Refs `eshu-hq/eshu#9520`, part of `eshu-hq/eshu#6707`)
+# Release
 
 Pushes to `main` and tags `v*` publish. Either event builds the
 `Dockerfile` for `linux/amd64,linux/arm64`, pushes

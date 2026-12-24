@@ -24,7 +24,7 @@ comment about the DEK keyring fallback, so the iac census
 addendum: one mux per privilege class with no fork (the chain on the
 session and audit pools, the handlers on the class pool); G3 serves nine
 reads, not twelve; the three provider-config reads select `sealed_secret`,
-moved to G6c (docs/decisions/auth-g6c-census.md): flag off they relay as
+moved to G6c (docs/internal/decisions/auth-g6c-census.md): flag off they relay as
 before, flag on they take the G6c lane (the G1 local 503 while it is
 unmounted) and never reach G3; the admin_read DSN unset answers the G1
 local 503, never the relay; no post-processing of library bytes
@@ -50,7 +50,7 @@ carries its trailing-slash twin, a subtree pattern. The wave golden
 `api/testdata/route_table_auth_g3.golden` pins all 27 probes; the shared
 `api/testdata/route_table.golden` is byte-identical.
 
-**Moved to G6 (G6c, `docs/decisions/auth-g6c-census.md`):** #177
+**Moved to G6 (G6c, `docs/internal/decisions/auth-g6c-census.md`):** #177
 `GET /api/v0/auth/admin/provider-configs`, #178
 `.../provider-configs/{provider_config_id}`, #179
 `.../provider-configs/{provider_config_id}/revisions`. Their SQL reads
@@ -220,7 +220,7 @@ and it is a member of no role. The audit role stays `INSERT` plus
 - **Request budget** — the G3 lane runs under the same
   `api.AuthG2RequestBudget` (4s) and the same post-expiry 503 as G2
   (`TestAuthG3BudgetExpiryAnswersLaneRetryable503`); the recorded N1
-  deviation of `docs/decisions/auth-g2-census.md` applies unchanged.
+  deviation of `docs/internal/decisions/auth-g2-census.md` applies unchanged.
 - **Telemetry** — OFF `core_ok` vs ON `local_ok`; ON adds no core latency.
 - **Pool budget** — the admin_read pool is the #556 budget: 2 connections
   per replica at the default, 8 auth library connections per replica in

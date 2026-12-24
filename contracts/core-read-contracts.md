@@ -29,4 +29,4 @@ pins `GraphQuery` and `ContentStore`; `TestReadStoreContractIsVersioned`
 (in the vendored db test) pins `ReadStore` and asserts the same shared
 version. A renamed, added, removed, or re-signed method fails its test
 until `CoreReadContractsVersion` bumps in the same diff. Consuming a new
-version requires recording the new pin in `docs/provenance.md` first.
+version requires recording the new pin in `docs/internal/provenance.md` first.

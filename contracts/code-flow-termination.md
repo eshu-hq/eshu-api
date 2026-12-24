@@ -57,7 +57,7 @@ shape — core judges them on the forwarded call.
 - Latency: `BenchmarkCodeFlowTerminatedPOST` vs
   `BenchmarkCodeFlowOffPOST` bound the gate + authorizer overhead;
   post-P8 both legs answer locally with zero core contact (see
-  `docs/code-flow-latency.md` for the measured run).
+  `docs/internal/code-flow-latency.md` for the measured run).
 - Spec scope: the routes are mounted native operations; mounted
   180 -> 184, disclosed absences 11 -> 15.
 

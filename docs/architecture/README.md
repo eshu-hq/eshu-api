@@ -13,8 +13,7 @@ the topology.
 Sibling repos: `eshu` holds the core, `eshu-cli` is the command line,
 `eshu-mcp` serves tools to AI assistants, and
 [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) runs the full
-stack. For scope and limits of the current build, see
-[What this build serves](../skeleton.md).
+stack.
 
 ## Components
 

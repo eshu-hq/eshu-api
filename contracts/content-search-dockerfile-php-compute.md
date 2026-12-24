@@ -5,7 +5,7 @@ Proof section of leaf PR-3b (epic `eshu-hq/eshu-api#69`) for
 `POST /api/v0/content/php-config/search`. The termination contract of the
 two routes stays `contracts/content-search-termination.md`; the design
 ruling, read surface, grants and carve-outs are in
-`docs/decisions/content-census.md`.
+`docs/internal/decisions/content-census.md`.
 
 ## Switch and rollback
 

@@ -53,7 +53,7 @@ rollback. The remaining extra-port Status aspects left the D6 relay
 disclosure when the W8a lane terminated governance, hosted-readiness,
 and answer-narration (`contracts/w8a-termination.md`); all 13 status
 routes now also serve locally behind `ESHU_API_STATUS_COMPUTE`
-(`docs/decisions/status-read-census.md`), with `NarrationPosture`
+(`docs/internal/decisions/status-read-census.md`), with `NarrationPosture`
 dest-supplied via `coreserve.BuildAsk` on the flag-on local lane (the
 flag-off leg is the locally written 503 post-P8, so there is no
 flag-off core side anymore).

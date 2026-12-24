@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Recorded from [What this build serves](../skeleton.md),
+Accepted. Recorded from [What this build serves](../internal/skeleton.md),
 which states that no core implementation package is imported anywhere
 in this tree and no shared-table handle crosses the boundary.
 [ADR-0002](0002-eshu-api-owns-api-compute.md) supersedes this

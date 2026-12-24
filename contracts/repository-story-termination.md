@@ -70,7 +70,7 @@ over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `TestDispatc
   foreign-credential fail-closed and junk-cookie suites, empty-key
   fail-closed, nil-core 503.
 - Latency: BenchmarkStoryTerminatedRead, bounded by
-  scripts/measure-w5-latency.sh; numbers in docs/w5-latency.md.
+  scripts/measure-w5-latency.sh; numbers in docs/internal/w5-latency.md.
 - Spec bijection: the mounted story route has its served entry
   (fragment served, no missing mount) — the bijection closes at
   this record time, not in the pin.

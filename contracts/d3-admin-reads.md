@@ -36,7 +36,7 @@ Terminated since the Gap 02 trio lane (no longer relay):
   (`api/d3trio_conformance_test.go`, `api/d3trio_auth_test.go`),
   byte-parity dispatch/conformance proof vs the relayed reference
   (`api/d3trio_parity_test.go`), per-route latency
-  (`api/d3trio_latency_test.go`, `docs/d3-latency.md`), and the
+  (`api/d3trio_latency_test.go`, `docs/internal/d3-latency.md`), and the
   line-verbatim spec entries (`openapi/paths/status/`
   `delta_union_completeness.go`, `reindex_progress.go`,
   `admin_tuning_report.go`).

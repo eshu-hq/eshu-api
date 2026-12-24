@@ -208,7 +208,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 
 | Leaf | Content | Depends on |
 |---|---|---|
-| L0 | This census (`docs/decisions/compare-census.md`) | None |
+| L0 | This census (`docs/internal/decisions/compare-census.md`) | None |
 | L1 | `internal/compareread` (8-column `content_files` grant manifest, boot probe, digest pin, `storespans`, 22nd and final `poolbudget` term `69 -> 71 <= 124`, `53` spare), `compareWaveTerminal` seam, `ESHU_API_COMPARE_COMPUTE`, `graphReady && dbReady` gate, Cypher scanner entries, differential + live dual-store least-privilege & store-span proofs | L0 (and `poolbudget` sequence after `#205` `codeownersread`) |
 
 Rollback: unset `ESHU_API_COMPARE_COMPUTE`. The route returns to

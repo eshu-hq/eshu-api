@@ -110,7 +110,7 @@ the exact same status providers backing `GET /api/v0/status/pipeline`,
   `getLiveEvidenceBundle` runs `ReadStatusSnapshotFiltered` with
   `IncludeCollectorFactEvidence: true, SkipTerraformStateEvidence: true`
   (a strict subset of the already-censused `statusread.Grants()` in
-  `docs/decisions/status-read-census.md`).
+  `docs/internal/decisions/status-read-census.md`).
 - **Neo4j (`internal/graphread` via `b.statusGraph.source()`):** executes one
   exact allowlisted read-only Cypher statement:
   `MATCH (r:Repository) RETURN count(r) as count`

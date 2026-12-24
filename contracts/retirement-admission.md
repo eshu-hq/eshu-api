@@ -76,7 +76,7 @@ versioned audit-append contract; this lane re-implements nothing.
 import) alongside the route/403/503 wire-shape excerpt.
 
 OpenAPI: native since this lane (satellite-design Decision 5(c),
-overriding the `docs/parity.md` deferral for this family). The
+overriding the `docs/internal/parity.md` deferral for this family). The
 fragment moved row-for-row from the pinned core commit `ebaf4dfa` —
 `go/internal/query/openapi/paths/status/repository_retirement.go` into
 dest `openapi/paths/status/repository_retirement.go`, byte-identical

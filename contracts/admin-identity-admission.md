@@ -150,7 +150,7 @@ show no `eshu-hq/eshu` import) alongside the family route, 403/503, and
 409 wire-shape excerpts.
 
 OpenAPI: native since this lane (satellite-design Decision 5(c),
-overriding the `docs/parity.md` deferral for this family). The
+overriding the `docs/internal/parity.md` deferral for this family). The
 mutation-only fragment moved row-for-row from the pinned core commit
 `ebaf4dfa` —
 `go/internal/query/openapi/paths/auth/admin_mutations.go` into dest

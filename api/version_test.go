@@ -38,7 +38,7 @@ func pinnedVersion(t *testing.T, docPath, symbol string) string {
 }
 
 // tablePinnedVersion reads a version pin from a Markdown table row of
-// the form | `SYMBOL` | `vX` | (docs/provenance.md). It fails the test
+// the form | `SYMBOL` | `vX` | (docs/internal/provenance.md). It fails the test
 // when the row is missing, so a dropped pin row cannot pass silently.
 func tablePinnedVersion(t *testing.T, docPath, symbol string) string {
 	t.Helper()
@@ -76,7 +76,7 @@ func tablePinnedVersion(t *testing.T, docPath, symbol string) string {
 // fails in both drift directions: a bumped document with a stale
 // constant, and a bumped constant with a stale document. Consuming a
 // newer core contract requires recording the new pin in
-// docs/provenance.md first and bumping the constant in the same diff.
+// docs/internal/provenance.md first and bumping the constant in the same diff.
 func TestContractVersionsArePinned(t *testing.T) {
 	t.Parallel()
 
@@ -173,89 +173,89 @@ func TestContractVersionsArePinned(t *testing.T) {
 	if got := pinnedVersion(t, "../contracts/setup-admission.md", "SetupAdmissionContractVersion"); got != SetupAdmissionContractVersion {
 		t.Errorf("contracts/setup-admission.md pins %q, constant is %q: move them in the same diff", got, SetupAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "CoreReadContractsVersion"); got != CoreReadContractsVersion {
-		t.Errorf("docs/provenance.md pins core %q, constant is %q: record the new pin before consuming it", got, CoreReadContractsVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "CoreReadContractsVersion"); got != CoreReadContractsVersion {
+		t.Errorf("docs/internal/provenance.md pins core %q, constant is %q: record the new pin before consuming it", got, CoreReadContractsVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "SuppressionAdmissionContractVersion"); got != SuppressionAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins admission %q, constant is %q: record the new pin before consuming it", got, SuppressionAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "SuppressionAdmissionContractVersion"); got != SuppressionAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins admission %q, constant is %q: record the new pin before consuming it", got, SuppressionAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "TerminalFailureAdmissionContractVersion"); got != TerminalFailureAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins terminal-failure %q, constant is %q: record the new pin before consuming it", got, TerminalFailureAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "TerminalFailureAdmissionContractVersion"); got != TerminalFailureAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins terminal-failure %q, constant is %q: record the new pin before consuming it", got, TerminalFailureAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "ReplayLedgerAdmissionContractVersion"); got != ReplayLedgerAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins replay-ledger %q, constant is %q: record the new pin before consuming it", got, ReplayLedgerAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "ReplayLedgerAdmissionContractVersion"); got != ReplayLedgerAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins replay-ledger %q, constant is %q: record the new pin before consuming it", got, ReplayLedgerAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "SignInPolicyAdmissionContractVersion"); got != SignInPolicyAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins sign-in %q, constant is %q: record the new pin before consuming it", got, SignInPolicyAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "SignInPolicyAdmissionContractVersion"); got != SignInPolicyAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins sign-in %q, constant is %q: record the new pin before consuming it", got, SignInPolicyAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "RetirementAdmissionContractVersion"); got != RetirementAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins retirement %q, constant is %q: record the new pin before consuming it", got, RetirementAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "RetirementAdmissionContractVersion"); got != RetirementAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins retirement %q, constant is %q: record the new pin before consuming it", got, RetirementAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "AdminIdentityAdmissionContractVersion"); got != AdminIdentityAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins admin-identity %q, constant is %q: record the new pin before consuming it", got, AdminIdentityAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "AdminIdentityAdmissionContractVersion"); got != AdminIdentityAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins admin-identity %q, constant is %q: record the new pin before consuming it", got, AdminIdentityAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "SetupAdmissionContractVersion"); got != SetupAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins setup %q, constant is %q: record the new pin before consuming it", got, SetupAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "SetupAdmissionContractVersion"); got != SetupAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins setup %q, constant is %q: record the new pin before consuming it", got, SetupAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "ProviderConfigMutationAdmissionContractVersion"); got != ProviderConfigMutationAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins provider-config mutation %q, constant is %q: record the new pin before consuming it", got, ProviderConfigMutationAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "ProviderConfigMutationAdmissionContractVersion"); got != ProviderConfigMutationAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins provider-config mutation %q, constant is %q: record the new pin before consuming it", got, ProviderConfigMutationAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "ProviderConfigReadAdmissionContractVersion"); got != ProviderConfigReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins provider-config read %q, constant is %q: record the new pin before consuming it", got, ProviderConfigReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "ProviderConfigReadAdmissionContractVersion"); got != ProviderConfigReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins provider-config read %q, constant is %q: record the new pin before consuming it", got, ProviderConfigReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "OIDCLoginAdmissionContractVersion"); got != OIDCLoginAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins OIDC login %q, constant is %q: record the new pin before consuming it", got, OIDCLoginAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "OIDCLoginAdmissionContractVersion"); got != OIDCLoginAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins OIDC login %q, constant is %q: record the new pin before consuming it", got, OIDCLoginAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "GitHubLoginAdmissionContractVersion"); got != GitHubLoginAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins GitHub login %q, constant is %q: record the new pin before consuming it", got, GitHubLoginAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "GitHubLoginAdmissionContractVersion"); got != GitHubLoginAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins GitHub login %q, constant is %q: record the new pin before consuming it", got, GitHubLoginAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "SAMLLoginAdmissionContractVersion"); got != SAMLLoginAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins SAML login %q, constant is %q: record the new pin before consuming it", got, SAMLLoginAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "SAMLLoginAdmissionContractVersion"); got != SAMLLoginAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins SAML login %q, constant is %q: record the new pin before consuming it", got, SAMLLoginAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "RecoveryAdmissionContractVersion"); got != RecoveryAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins recovery %q, constant is %q: record the new pin before consuming it", got, RecoveryAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "RecoveryAdmissionContractVersion"); got != RecoveryAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins recovery %q, constant is %q: record the new pin before consuming it", got, RecoveryAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "RetireUnclaimedAdmissionContractVersion"); got != RetireUnclaimedAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins retire-unclaimed %q, constant is %q: record the new pin before consuming it", got, RetireUnclaimedAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "RetireUnclaimedAdmissionContractVersion"); got != RetireUnclaimedAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins retire-unclaimed %q, constant is %q: record the new pin before consuming it", got, RetireUnclaimedAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "AdminReadAdmissionContractVersion"); got != AdminReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins admin reads %q, constant is %q: record the new pin before consuming it", got, AdminReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "AdminReadAdmissionContractVersion"); got != AdminReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins admin reads %q, constant is %q: record the new pin before consuming it", got, AdminReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "AdminIdentityReadAdmissionContractVersion"); got != AdminIdentityReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins admin-identity reads %q, constant is %q: record the new pin before consuming it", got, AdminIdentityReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "AdminIdentityReadAdmissionContractVersion"); got != AdminIdentityReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins admin-identity reads %q, constant is %q: record the new pin before consuming it", got, AdminIdentityReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "GovernanceAuditReadAdmissionContractVersion"); got != GovernanceAuditReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins governance-audit reads %q, constant is %q: record the new pin before consuming it", got, GovernanceAuditReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "GovernanceAuditReadAdmissionContractVersion"); got != GovernanceAuditReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins governance-audit reads %q, constant is %q: record the new pin before consuming it", got, GovernanceAuditReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "TerminalFailureReadAdmissionContractVersion"); got != TerminalFailureReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins terminal-failure reads %q, constant is %q: record the new pin before consuming it", got, TerminalFailureReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "TerminalFailureReadAdmissionContractVersion"); got != TerminalFailureReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins terminal-failure reads %q, constant is %q: record the new pin before consuming it", got, TerminalFailureReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "DeltaUnionCompletenessReadAdmissionContractVersion"); got != DeltaUnionCompletenessReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins delta-union completeness reads %q, constant is %q: record the new pin before consuming it", got, DeltaUnionCompletenessReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "DeltaUnionCompletenessReadAdmissionContractVersion"); got != DeltaUnionCompletenessReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins delta-union completeness reads %q, constant is %q: record the new pin before consuming it", got, DeltaUnionCompletenessReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "ReindexProgressReadAdmissionContractVersion"); got != ReindexProgressReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins reindex progress reads %q, constant is %q: record the new pin before consuming it", got, ReindexProgressReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "ReindexProgressReadAdmissionContractVersion"); got != ReindexProgressReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins reindex progress reads %q, constant is %q: record the new pin before consuming it", got, ReindexProgressReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "SharedProjectionTuningReportContractVersion"); got != SharedProjectionTuningReportContractVersion {
-		t.Errorf("docs/provenance.md pins shared-projection tuning reads %q, constant is %q: record the new pin before consuming it", got, SharedProjectionTuningReportContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "SharedProjectionTuningReportContractVersion"); got != SharedProjectionTuningReportContractVersion {
+		t.Errorf("docs/internal/provenance.md pins shared-projection tuning reads %q, constant is %q: record the new pin before consuming it", got, SharedProjectionTuningReportContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "AuditAppendAdmissionContractVersion"); got != AuditAppendAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins audit-append %q, constant is %q: record the new pin before consuming it", got, AuditAppendAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "AuditAppendAdmissionContractVersion"); got != AuditAppendAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins audit-append %q, constant is %q: record the new pin before consuming it", got, AuditAppendAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "SignInPolicyReadAdmissionContractVersion"); got != SignInPolicyReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins sign-in-policy reads %q, constant is %q: record the new pin before consuming it", got, SignInPolicyReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "SignInPolicyReadAdmissionContractVersion"); got != SignInPolicyReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins sign-in-policy reads %q, constant is %q: record the new pin before consuming it", got, SignInPolicyReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "MetricsReadAdmissionContractVersion"); got != MetricsReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins metrics reads %q, constant is %q: record the new pin before consuming it", got, MetricsReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "MetricsReadAdmissionContractVersion"); got != MetricsReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins metrics reads %q, constant is %q: record the new pin before consuming it", got, MetricsReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "SemanticSearchReadAdmissionContractVersion"); got != SemanticSearchReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins semantic-search reads %q, constant is %q: record the new pin before consuming it", got, SemanticSearchReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "SemanticSearchReadAdmissionContractVersion"); got != SemanticSearchReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins semantic-search reads %q, constant is %q: record the new pin before consuming it", got, SemanticSearchReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "TerraformDriftReadAdmissionContractVersion"); got != TerraformDriftReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins terraform-drift reads %q, constant is %q: record the new pin before consuming it", got, TerraformDriftReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "TerraformDriftReadAdmissionContractVersion"); got != TerraformDriftReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins terraform-drift reads %q, constant is %q: record the new pin before consuming it", got, TerraformDriftReadAdmissionContractVersion)
 	}
-	if got := tablePinnedVersion(t, "../docs/provenance.md", "IaCReadAdmissionContractVersion"); got != IaCReadAdmissionContractVersion {
-		t.Errorf("docs/provenance.md pins IaC reads %q, constant is %q: record the new pin before consuming it", got, IaCReadAdmissionContractVersion)
+	if got := tablePinnedVersion(t, "../docs/internal/provenance.md", "IaCReadAdmissionContractVersion"); got != IaCReadAdmissionContractVersion {
+		t.Errorf("docs/internal/provenance.md pins IaC reads %q, constant is %q: record the new pin before consuming it", got, IaCReadAdmissionContractVersion)
 	}
 }
 

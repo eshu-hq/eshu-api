@@ -16,7 +16,7 @@ keeping `w8bNarrowReadGate` untouched.
   Wave 2 lane registry (`cmd/eshu-api/correlations_boot.go` via
   `registerWaveLaneWirer(api.WaveLaneObservability, ...)`).
 - **Shared reader pool**: `internal/correlationsread`, shared with kubernetes
-  (`#244`, `docs/decisions/kubernetes-census.md`) because both routes execute
+  (`#244`, `docs/internal/decisions/kubernetes-census.md`) because both routes execute
   the identical active-fact join over the same 3 tables and 11 columns.
   - Env vars: `ESHU_API_CORRELATIONS_READ_DSN`,
     `ESHU_API_CORRELATIONS_READ_MAX_CONNS` (default/min `2`).
@@ -131,7 +131,7 @@ LIMIT $13
 
 The shared correlations mux carries the shared graph runner when
 `ESHU_API_KUBERNETES_COMPUTE` is on and `ESHU_API_GRAPH_READ_*` is set
-(`docs/decisions/kubernetes-census.md`, "Re-census at coreserve v0.9.14").
+(`docs/internal/decisions/kubernetes-census.md`, "Re-census at coreserve v0.9.14").
 `GET /api/v0/observability/coverage/correlations` still reads no graph, and
 an observability-only boot never reads the graph-read config, so this
 lane's `Graph` stays nil. The shared role's census grows by the 22-column

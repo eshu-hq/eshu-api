@@ -1,7 +1,7 @@
 # Contract: Terraform Config-vs-State Drift Local Compute (`#444`)
 
 - **Issue**: `eshu-hq/eshu-api#444`
-- **Census**: [`docs/decisions/terraform-drift-census.md`](../docs/decisions/terraform-drift-census.md)
+- **Census**: [`docs/internal/decisions/terraform-drift-census.md`](../docs/internal/decisions/terraform-drift-census.md)
 - **Endpoint**: `POST /api/v0/terraform/config-state-drift/findings` (and `/api/v1/terraform/config-state-drift/findings` via `v1PrefixAliasMiddleware`)
 - **Feature flag**: `ESHU_API_TERRAFORM_DRIFT_COMPUTE` (boolean `"1"` / `"true"` case-insensitive trimmed; default OFF)
 

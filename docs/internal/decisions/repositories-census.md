@@ -62,7 +62,7 @@ vocabulary, stats fence 503/499, tree cap-after-filter).
 | #265 | `GET /repositories/{repo_id}/stats` | Graph + PG (content) | `RunSingle` (base row) + `ResolveRepository` + `RepositoryCoverage` | 2 s route timeout; null counts + `missing_evidence`, never whole-graph fallback |
 | #267 | `GET /repositories/{repo_id}/tree` | PG (content) | `RepoFilePathContext` + `ListRepoFilesByLanguage`/`ListRepoFilesByPath`/`ListRepoFiles` | 50,000-file cap-after-filter; ref-must-equal-indexed-SHA (409 otherwise) |
 | #266 | `GET /repositories/{repo_id}/story` | Graph + PG + run-correlation + read-model facets — SEPARATE PIN | sibling `RepositoryStoryReadAdmission` (15 methods), never this pin | hardest leg; L6-gated (see Lane plan); 5,000-row caps, 12,000-candidate budget |
-| #198 | `GET /api/v0/catalog` | Graph + PG (workload identities + service-catalog correlations) | `ListWorkloadIdentities` + `ListServiceCatalogCorrelations` (same pin shape) | Separate flag (`ESHU_API_CATALOG_COMPUTE`, `docs/decisions/catalog-census.md` Option 1A): shares the pin's read shape and repositories mux, flips independently of `ESHU_API_REPOSITORIES_COMPUTE` |
+| #198 | `GET /api/v0/catalog` | Graph + PG (workload identities + service-catalog correlations) | `ListWorkloadIdentities` + `ListServiceCatalogCorrelations` (same pin shape) | Separate flag (`ESHU_API_CATALOG_COMPUTE`, `docs/internal/decisions/catalog-census.md` Option 1A): shares the pin's read shape and repositories mux, flips independently of `ESHU_API_REPOSITORIES_COMPUTE` |
 
 Per-route deps (gate-0 proof, coreserve v0.7.0 full mux): only
 `CoreServeDeps.DB` (`*sql.DB` → `pgstatus` reader → content
@@ -162,7 +162,7 @@ reader pool, not handlers.
   is provably inert. The `/catalog` row shares the repositories
   family and mux, and flips independently behind
   `ESHU_API_CATALOG_COMPUTE` (#198,
-  `docs/decisions/catalog-census.md` Option 1A); while that flag
+  `docs/internal/decisions/catalog-census.md` Option 1A); while that flag
   is off, the L1+ selector tests pin its forward.
 - `CoreServeDeps` the repositories boot sets: `DB` (the probed
   `internal/repositoriesread` pool when one is configured, nil
@@ -194,7 +194,7 @@ reader pool, not handlers.
   `ListServiceCatalogCorrelations`) are covered by those same
   column grants (0 new grants) and now serve behind
   `ESHU_API_CATALOG_COMPUTE` (#198,
-  `docs/decisions/catalog-census.md` Option 1A). Grant first,
+  `docs/internal/decisions/catalog-census.md` Option 1A). Grant first,
   deploy second.
 - Pool budget: the nine current primary consumers sum to
   45/replica against `PrimaryPerReplicaShare` 33
@@ -290,7 +290,7 @@ reader answers the local 503, never the relay
 (`TestRepositoriesL1DBReadyGate`, every flipped spelling).
 The catalog row stays off `ESHU_API_REPOSITORIES_COMPUTE` (it
 flips independently behind `ESHU_API_CATALOG_COMPUTE` per #198 /
-`docs/decisions/catalog-census.md` Option 1A), pinned by the
+`docs/internal/decisions/catalog-census.md` Option 1A), pinned by the
 updated seam-scope test. The two `d4SlashSkip` twins
 (`by-language/`, `language-inventory/`) ride the flipped list
 subtree to the library's 404, exactly as core answers them
@@ -391,7 +391,7 @@ parent list-subtree registration.
   dest-side only): local ~6.2–6.3 us/op per route vs relay
   ~45.8–46.1 us/op — local runs below the relay bound on both
   routes; absolute numbers ride the escrowed live proof. See
-  `docs/w5-latency.md`.
+  `docs/internal/w5-latency.md`.
 
 ## Outcome (L2 graph: #260)
 
@@ -529,7 +529,7 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   iterations, dest-side only): local ~6.6 us/op vs relay
   ~45.9 us/op — local runs below the relay bound;
   absolute numbers ride the escrowed live proof. See
-  `docs/w5-latency.md`.
+  `docs/internal/w5-latency.md`.
 
 ## Outcome (L3 content A: #258, #259, #267)
 
@@ -695,7 +695,7 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   iterations, dest-side only): local ~5.9–6.2 us/op per
   route vs relay ~45.4–47.6 us/op — local runs below the
   relay bound on all three routes; absolute numbers ride
-  the escrowed live proof. See `docs/w5-latency.md`.
+  the escrowed live proof. See `docs/internal/w5-latency.md`.
 
 ## Outcome (L4 content B: #261, #263, #265)
 
@@ -918,7 +918,7 @@ L0 graph wiring and the reader pool already feed
   iterations, dest-side only): local ~5.8–6.6 us/op per
   route vs relay ~43.9–46.1 us/op — local runs below the
   relay bound on all three routes; absolute numbers ride
-  the escrowed live proof. See `docs/w5-latency.md`.
+  the escrowed live proof. See `docs/internal/w5-latency.md`.
 
 ## Outcome (L5 mixed: #262)
 
@@ -1134,7 +1134,7 @@ deployable-unit merge never issues on a cold read model
   iterations, dest-side only): local ~6.6 us/op vs relay
   ~45.6 us/op — local runs below the relay bound;
   absolute numbers ride the escrowed live proof. See
-  `docs/w5-latency.md`.
+  `docs/internal/w5-latency.md`.
 
 ## Outcome (L6 story: #266)
 
@@ -1206,7 +1206,7 @@ it today). No boot change: the L0 graph wiring and the
 reader pool already feed `buildRepositoriesMuxForFlag`
 (`cmd/eshu-api/repositories_boot.go`). The catalog row flips
 independently behind `ESHU_API_CATALOG_COMPUTE` (#198,
-`docs/decisions/catalog-census.md` Option 1A). A forced nil-Graph
+`docs/internal/decisions/catalog-census.md` Option 1A). A forced nil-Graph
 mux panics inside
 the pin (no `recover()` in the lane) — unreachable in
 production, where `graphReady` is set only over an opened
@@ -1353,7 +1353,7 @@ code change.
   iterations, dest-side only): local ~6.6 us/op vs relay
   ~46.0 us/op — local runs below the relay bound;
   absolute numbers ride the escrowed live proof. See
-  `docs/w5-latency.md`.
+  `docs/internal/w5-latency.md`.
 - The ruling's Unverified (2) settles in-lane: the story vs
   D4 deny texts are byte-equal today
   (`TestRepositoriesStoryDenyParity` fails on divergence),
@@ -1478,7 +1478,7 @@ lane stays SELECT-only and `updated_at` is never read.
 **Live enrichment** (`#12427`). `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`
 (`trace_repo_to_infrastructure`) attaches `live_kubernetes`. The lane gains
 the 20-column `kubernetes_live_objects_current` row (see
-`docs/decisions/kubernetes-census.md`).
+`docs/internal/decisions/kubernetes-census.md`).
 
 **Retirement writer.** Core's `repository_retirements` manifest grows from
 106 to 108 rows: `SELECT (repo_id)` and `DELETE` on

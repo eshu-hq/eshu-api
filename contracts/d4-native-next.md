@@ -51,7 +51,7 @@ required, none invented".
 
 Findings drive, documentation family (`eshu-hq/eshu-api#213`-`#218`;
 epic `eshu-hq/eshu-api#69`), under the binding arbiter ruling in
-`docs/decisions/documentation-census.md`, gives six wave rows a second
+`docs/internal/decisions/documentation-census.md`, gives six wave rows a second
 terminal behind `ESHU_API_DOCUMENTATION_COMPUTE` (default off, read
 once at boot):
 
@@ -140,7 +140,7 @@ admission pin: the local terminal rides the pinned `coreserve` module,
 and `TestPinnedDocumentationSources` (`internal/findingsread`) fails
 when the censused sources change. The repositories rows' own flag-on
 terminals are outside this amendment
-(`docs/decisions/repositories-census.md`).
+(`docs/internal/decisions/repositories-census.md`).
 
 The census records one behavior copied from core unchanged:
 `findings/count` and `findings/inventory` have no generation predicate,
@@ -236,7 +236,7 @@ routes.
 | --- | --- | --- | --- |
 | CICD | 3 GETs (`ci-cd/run-correlations`, `count`, `inventory`) | wave-gated terminate (post-P8: no relay leg) | shared-key allow |
 | Documentation | 6 GETs (`documentation/facts`, `findings`, `findings/count`, `findings/inventory`, `findings/{finding_id}/evidence-packet`, `evidence-packets/{packet_id}/freshness`) | wave-gated terminate (post-P8: no relay leg); flag-on local (see amendment) | shared-key allow |
-| Infra | 9 routes (`cloud/resources`, `ecosystem/overview`, `infra/resources/count`, `infra/resources/inventory` GETs; `ecosystem/graph-summary`, `infra/relationships`, `infra/resources/search`, `relationships/catalog`, `relationships/edges` POSTs) | wave-gated terminate (post-P8: no relay leg); flag-on local (`cloud/resources` behind `ESHU_API_CLOUD_RESOURCES_COMPUTE`, see `contracts/cloud-compute.md`; `infra/resources/count`, `infra/resources/inventory`, `infra/relationships`, and `infra/resources/search` behind `ESHU_API_INFRA_*_COMPUTE`, see `contracts/infra-compute.md`; `ecosystem/overview` and `ecosystem/graph-summary` behind `ESHU_API_ECOSYSTEM_COMPUTE`, see `docs/decisions/ecosystem-census.md`; `relationships/catalog` (`#433`, `ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE`) and `relationships/edges` (`#434`, `ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`) wired dark-by-default over `graphread` (`"relationships graph read"`, `30s` budget with `Retry-After: 1` `503` on expiry, fail-closed `503` unconfigured, flag-OFF rollback to `serveD4Terminated`), see `docs/decisions/relationships-census.md`) | shared-key allow |
+| Infra | 9 routes (`cloud/resources`, `ecosystem/overview`, `infra/resources/count`, `infra/resources/inventory` GETs; `ecosystem/graph-summary`, `infra/relationships`, `infra/resources/search`, `relationships/catalog`, `relationships/edges` POSTs) | wave-gated terminate (post-P8: no relay leg); flag-on local (`cloud/resources` behind `ESHU_API_CLOUD_RESOURCES_COMPUTE`, see `contracts/cloud-compute.md`; `infra/resources/count`, `infra/resources/inventory`, `infra/relationships`, and `infra/resources/search` behind `ESHU_API_INFRA_*_COMPUTE`, see `contracts/infra-compute.md`; `ecosystem/overview` and `ecosystem/graph-summary` behind `ESHU_API_ECOSYSTEM_COMPUTE`, see `docs/internal/decisions/ecosystem-census.md`; `relationships/catalog` (`#433`, `ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE`) and `relationships/edges` (`#434`, `ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`) wired dark-by-default over `graphread` (`"relationships graph read"`, `30s` budget with `Retry-After: 1` `503` on expiry, fail-closed `503` unconfigured, flag-OFF rollback to `serveD4Terminated`), see `docs/internal/decisions/relationships-census.md`) | shared-key allow |
 | PackageRegistry | 7 GETs (`package-registry/correlations`, `dependencies`, `dependency-chains`, `packages`, `packages/count`, `packages/inventory`, `versions`) | wave-gated terminate (post-P8: no relay leg) | shared-key allow |
 | Repositories | 11 GETs (`catalog`, `repositories`, `by-language`, `language-inventory`, `{repo_id}/branches`, `content`, `context`, `coverage`, `freshness`, `stats`, `tree`) | wave-gated terminate (post-P8: no relay leg); flag-on local (10 repo routes behind `ESHU_API_REPOSITORIES_COMPUTE`, `catalog` behind `ESHU_API_CATALOG_COMPUTE`) | shared-key allow |
 | Evidence | 5 routes (`evidence/admission-decisions`, `bundle`, `evidence/relationships/{resolved_id}`, `investigations/deployable-unit/packet` GETs; `evidence/citations` POST) | wave-gated terminate (post-P8: no relay leg); flag-on local for `evidence/admission-decisions` (`ESHU_API_EVIDENCE_ADMISSION_DECISIONS_COMPUTE`), `bundle` (`ESHU_API_EVIDENCE_BUNDLE_COMPUTE`), `evidence/relationships/{resolved_id}` (`ESHU_API_EVIDENCE_RELATIONSHIPS_COMPUTE`), and `evidence/citations` (`ESHU_API_EVIDENCE_CITATIONS_COMPUTE`) — see [`contracts/evidence-compute.md`](evidence-compute.md) — and for `investigations/deployable-unit/packet` (`#240`, `ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE`) — see [`contracts/investigations-compute.md`](investigations-compute.md) | shared-key allow |

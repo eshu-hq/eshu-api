@@ -255,7 +255,7 @@
 # plus lint, race,
 # gosec and live-neo4j for .go copies). Since eshu-hq/eshu-api#540 the
 # contract docs (contracts/*.md) and
-# docs/provenance.md ride `fixtures` too (api tests read them), every local
+# docs/internal/provenance.md ride `fixtures` too (api tests read them), every local
 # file scripts/check-parity.sh reads (Go sources, go.mod, go.sum,
 # openapi/components.json, two verbatim contract docs) rides `parity`, and
 # the parity scripts ride `fixtures` because ci_classifier_inputs_test.go
@@ -369,7 +369,7 @@ jobs:
               # and the D7 pin tests read them, so they are test inputs,
               # not prose.
               - 'contracts/*.md'
-              - 'docs/provenance.md'
+              - 'docs/internal/provenance.md'
               # dockerfile_test.go reads the Dockerfile, so an image-only
               # change also runs it, besides the image lane.
               - 'Dockerfile'
@@ -388,7 +388,7 @@ jobs:
             parity:
               # Byte-exact upstream copies plus the script and pin record
               # that prove them; the pinned copies are never build inputs (see
-              # docs/provenance.md). The class also carries the local files the
+              # docs/internal/provenance.md). The class also carries the local files the
               # gate reads (eshu-hq/eshu-api#540, below).
               # The gate self-test (eshu-hq/eshu-api#465) rides this class
               # so a change to it runs the parity job that executes it.
@@ -398,7 +398,7 @@ jobs:
               # Per-wave parity fragments (#481): sourced by the gate, so a
               # wave PR touching only .go plus a fragment still runs parity.
               - 'scripts/parity.d/**'
-              - 'docs/provenance.md'
+              - 'docs/internal/provenance.md'
               # Local inputs the gate reads besides the pinned copies (#540):
               # go list over api/, internal/ and cmd/, the lane-file greps and
               # the verbatim openapi/ copies (.go), the library pins and
@@ -442,7 +442,7 @@ jobs:
               - '!scripts/check-parity.sh'
               - '!scripts/check-parity-selftest.sh'
               - '!scripts/parity.d/**'
-              - '!docs/provenance.md'
+              - '!docs/internal/provenance.md'
               - '!.github/workflows/**'
               - '!Dockerfile'
               - '!.dockerignore'
@@ -910,7 +910,7 @@ jobs:
 
   live-impact:
     # Combined dual-store live proofs (cmd/eshu-api Test*CombinedLive).
-    # Census L8 (epic eshu-hq/eshu-api#69, docs/decisions/impact-census.md):
+    # Census L8 (epic eshu-hq/eshu-api#69, docs/internal/decisions/impact-census.md):
     # TestImpactCombinedLive boots the real binary flag-ON over a throwaway
     # PostgreSQL (a role holding only the impactread grants) and a
     # throwaway Community Neo4j. The findings lanes add theirs here

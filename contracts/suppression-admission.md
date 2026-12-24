@@ -85,7 +85,7 @@ flag), the same native route terminates locally: a second,
 suppression-only pinned coreserve library mux over eshu-api's
 own primary-pinned writer pool and least-privilege login role
 (`internal/supplywrite`; census in
-`docs/decisions/supplychain-read-census.md`) runs core's own
+`docs/internal/decisions/supplychain-read-census.md`) runs core's own
 handler and `UpsertVulnerabilitySuppression` through this same
 admission port — the frozen method set and
 `SuppressionAdmissionContractVersion` are unchanged, and dest

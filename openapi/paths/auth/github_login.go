@@ -15,7 +15,7 @@ package auth
 // file go/internal/query/openapi/paths/auth/routes.go at the
 // coreserve v0.9.22 sync pin 40e6120c7afbf76ba10e0c8c2e46d8c106f8a2eb
 // (first pinned at the D9 GitHub wave; see
-// docs/provenance.md). Keep it in lockstep with the handler and
+// docs/internal/provenance.md). Keep it in lockstep with the handler and
 // contracts/d9-github-login.md. The entries reference only the
 // BrowserSessionResponse schema the D8 lane already ported — no new
 // schemas. Tier-C dispatch only, not termination.

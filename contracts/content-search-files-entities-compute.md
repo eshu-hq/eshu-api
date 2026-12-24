@@ -2,7 +2,7 @@
 
 Proof section for `eshu-hq/eshu-api#405` (`POST /api/v0/content/files/search`) and `#402`
 (`POST /api/v0/content/entities/search`), epic `#69`. Design record and proof checklist:
-`docs/decisions/content-census.md`. Relay contract: `contracts/content-search-termination.md`.
+`docs/internal/decisions/content-census.md`. Relay contract: `contracts/content-search-termination.md`.
 
 Status: merged dark with proof; live enablement blocked.
 

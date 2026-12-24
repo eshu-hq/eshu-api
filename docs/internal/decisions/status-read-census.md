@@ -410,7 +410,7 @@ A/B rounds after 3 warmups per arm, both arms first pinned to
 the reference body. Two runs: local median 22,067,181 ns/op
 vs relay 26,732,357 ns/op (ratio 0.825), and local 22,067,389
 vs relay 22,052,394 (ratio 1.001) — both inside the D6 1.50
-stop threshold (`docs/d6-latency.md`), which the leg asserts
+stop threshold (`docs/internal/d6-latency.md`), which the leg asserts
 on every live run. The snapshot read cost itself is
 library-owned and identical on both arms (same coreserve
 handler + SQL via `NewCoreServeMux`); the leg proves the dest
@@ -1341,7 +1341,7 @@ index migration needs no grant and is not pinned.
 
 Landed against `github.com/eshu-hq/eshu/go/coreserve v0.9.3` (which
 carries the `BuildAsk` / `NarrationPosture()` export introduced in
-`v0.9.0`; see `docs/decisions/ask-census.md`). This is the thirteenth
+`v0.9.0`; see `docs/internal/decisions/ask-census.md`). This is the thirteenth
 and final status leaf in epic `#69` and the third W8a status leaf
 alongside `#286` governance and `#287` hosted-readiness.
 

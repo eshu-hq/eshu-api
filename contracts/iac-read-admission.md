@@ -180,7 +180,7 @@ gap-04 standing.
 
 `ESHU_API_IAC_COMPUTE` (dark by default, read once at boot;
 eshu-hq/eshu-api#230, #411–#414; census
-`docs/decisions/iac-census.md`) amends the terminated posture above for
+`docs/internal/decisions/iac-census.md`) amends the terminated posture above for
 five of the six routes when it is on: `GET /api/v0/iac/resources`,
 `POST /api/v0/iac/unmanaged-resources`,
 `POST /api/v0/iac/management-status`,
@@ -192,7 +192,7 @@ SELECT grants in `grants_iac.go`) and, for resources only, the shared
 graph `QueryRunner` (`internal/graphread`).
 
 `ESHU_API_IAC_DEAD_COMPUTE` (dark by default, read once at boot;
-eshu-hq/eshu-api#410; gate `docs/decisions/iac-census-dead-gate.md`)
+eshu-hq/eshu-api#410; gate `docs/internal/decisions/iac-census-dead-gate.md`)
 flips `POST /api/v0/iac/dead` (and `/api/v1/iac/dead`) independently to
 the same pinned coreserve v0.9.3 library mux (parent `17d640193f8d`,
 `#12198` streaming dead-IaC reachability) over the shared findings

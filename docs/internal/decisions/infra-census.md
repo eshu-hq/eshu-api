@@ -28,10 +28,10 @@ Sibling D4 `infra` routes: `POST /api/v0/relationships/catalog` (`#433`,
 `graphread` (`"relationships graph read"`, `30s`
 `WaveComputeRequestBudget` with `Retry-After: 1` `503` on expiry,
 fail-closed `503` unconfigured, flag-OFF rollback to `serveD4Terminated`;
-census `docs/decisions/relationships-census.md`); `/api/v0/ecosystem/overview`
+census `docs/internal/decisions/relationships-census.md`); `/api/v0/ecosystem/overview`
 (`#219`) and `/api/v0/ecosystem/graph-summary` (`#407`) are wired
 dark-by-default behind `ESHU_API_ECOSYSTEM_COMPUTE` (census
-`docs/decisions/ecosystem-census.md`).
+`docs/internal/decisions/ecosystem-census.md`).
 
 ## Binding boot and pool topology
 

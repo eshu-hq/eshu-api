@@ -105,7 +105,7 @@ only from the findings leg.
 - Latency: `BenchmarkDriftTerminatedRead` (one leg per wave route)
   vs `BenchmarkDriftOffRead` (GET + POST fail-closed off-path
   comparison legs); post-P8 both legs answer locally with zero core
-  contact (see `docs/drift-latency.md` for the measured run).
+  contact (see `docs/internal/drift-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 207 -> 209,
   disclosed absences 33 -> 35.
