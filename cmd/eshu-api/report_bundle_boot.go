@@ -9,9 +9,8 @@ import (
 	"os"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/cli/support"
 )
 
 // Report bundle capture and validate boot (epic #69, issues #438
@@ -53,11 +52,11 @@ func init() {
 }
 
 func wireReportBundleCaptureLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireReportBundleLaneWith(deps, "report bundle capture", coreserve.MountReportBundleCapture)
+	return wireReportBundleLaneWith(deps, "report bundle capture", support.MountReportBundleCapture)
 }
 
 func wireReportBundleValidateLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireReportBundleLaneWith(deps, "report bundle validate", coreserve.MountReportBundleValidate)
+	return wireReportBundleLaneWith(deps, "report bundle validate", support.MountReportBundleValidate)
 }
 
 func wireReportBundleLaneWith(deps waveLaneBootDeps, label string, mount reportBundleMounter) (http.Handler, []string, error) {

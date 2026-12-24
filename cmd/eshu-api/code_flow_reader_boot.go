@@ -9,9 +9,10 @@ import (
 	"log/slog"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
+	_ "github.com/eshu-hq/eshu-api/internal/query/contract"
 )
 
 // codeFlowReadSource returns the handler every code-flow lane serves
@@ -71,17 +72,20 @@ func newCodeFlowReaderRuntime(b *boot, srv *api.Server, getenv func(string) stri
 // restriction.
 func buildCodeFlowHandler(db *sql.DB) (http.Handler, error) {
 	mux := http.NewServeMux()
-	reader := coreserve.NewCodeFlowReader(db)
-	if err := coreserve.MountCodeFlowCfgSummary(mux, coreserve.CodeFlowCfgSummaryDeps{
+	var reader codequery.CodeFlowReadAdmission
+	if db != nil {
+		reader = codequery.NewCodeFlowReadAdmissionWithReadStore(pgutil.NewSQLReadStore(db))
+	}
+	if err := codequery.MountCodeFlowCfgSummary(mux, codequery.CodeFlowCfgSummaryDeps{
 		CodeFlow: reader,
 	}); err != nil {
 		return nil, fmt.Errorf("mount code-flow cfg-summary: %w", err)
 	}
-	deps := coreserve.CodeFlowDeps{CodeFlow: reader}
-	for _, mount := range []func(*http.ServeMux, coreserve.CodeFlowDeps) error{
-		coreserve.MountCodeFlowPdgSummary,
-		coreserve.MountCodeFlowReachingDef,
-		coreserve.MountCodeFlowTaintPath,
+	deps := codequery.CodeFlowDeps{CodeFlow: reader}
+	for _, mount := range []func(*http.ServeMux, codequery.CodeFlowDeps) error{
+		codequery.MountCodeFlowPdgSummary,
+		codequery.MountCodeFlowReachingDef,
+		codequery.MountCodeFlowTaintPath,
 	} {
 		if err := mount(mux, deps); err != nil {
 			return nil, fmt.Errorf("mount code-flow route: %w", err)

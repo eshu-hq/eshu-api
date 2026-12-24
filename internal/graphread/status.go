@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // StatusSpanName is the store span name emitted once per status
@@ -33,7 +33,7 @@ type StatusRunner struct {
 }
 
 // Compile-time proof the adapter satisfies the library graph port.
-var _ coreserve.GraphQuery = (*StatusRunner)(nil)
+var _ querycontract.GraphQuery = (*StatusRunner)(nil)
 
 // NewStatusRunner builds an owning StatusRunner over sessions after
 // validating cfg, the NewRunner shape for tests and OpenStatus.

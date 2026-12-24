@@ -10,9 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // errCodeCypherGraphUnopened refuses the boot when the shared stores
@@ -55,7 +54,7 @@ func applyCodeCypherCompute(srv *api.Server, getenv func(string) string, source 
 		return fmt.Errorf("eshu-api: code-cypher compute: %w", errCodeCypherGraphUnopened)
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCypher(mux, coreserve.CodeCypherDeps{Neo4j: query}); err != nil {
+	if err := codequery.MountCodeCypher(mux, codequery.CodeCypherDeps{Neo4j: query}); err != nil {
 		return fmt.Errorf("eshu-api: code-cypher compute: %w", err)
 	}
 	srv.WithCodeCypherHandler(mux)

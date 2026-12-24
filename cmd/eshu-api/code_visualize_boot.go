@@ -10,9 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // errCodeVisualizeGraphUnopened refuses the boot when the shared stores
@@ -55,7 +54,7 @@ func applyCodeVisualizeCompute(srv *api.Server, getenv func(string) string, sour
 		return fmt.Errorf("eshu-api: code-visualize compute: %w", errCodeVisualizeGraphUnopened)
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeVisualize(mux, coreserve.CodeCypherDeps{Neo4j: query}); err != nil {
+	if err := codequery.MountCodeVisualize(mux, codequery.CodeCypherDeps{Neo4j: query}); err != nil {
 		return fmt.Errorf("eshu-api: code-visualize compute: %w", err)
 	}
 	srv.WithCodeVisualizeHandler(mux)
