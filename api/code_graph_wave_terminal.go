@@ -13,13 +13,13 @@ import "net/http"
 func (s *Server) codeGraphWaveTerminal(entry codeGraphRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeCallChainPath:
-		return s.serveCodeCallChainRouted
+		return s.serveCodeCallChainLocal
 	case codeCallGraphMetricsPath:
-		return s.serveCodeCallGraphMetricsRouted
+		return s.serveCodeCallGraphMetricsLocal
 	case codeCallChainComparePath:
-		return s.serveCodeCallChainCompareRouted
+		return s.serveCodeCallChainCompareLocal
 	case codeRouteCallersPath:
-		return s.serveCodeRouteCallersRouted
+		return s.serveCodeRouteCallersLocal
 	default:
 		return s.serveCodeGraphTerminated
 	}

@@ -145,7 +145,7 @@ func deadCrossRepoComputeServer(t *testing.T, handler http.Handler, tel *Telemet
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeadCodeCrossRepoCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithDeadCodeCrossRepoHandler(handler)
 	}

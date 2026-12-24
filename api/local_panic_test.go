@@ -81,7 +81,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/code/flow/cfg-summary",
 			family: "code_flow",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithCodeFlowCfgSummaryCompute(true).
+				srv.
 					WithCodeFlowCfgSummaryHandler(h)
 			},
 		},

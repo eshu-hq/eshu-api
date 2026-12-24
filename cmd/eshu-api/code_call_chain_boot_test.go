@@ -54,14 +54,14 @@ const callChainCanonicalBody = `{"start":"wrapper","end":"helper","repo_id":"rep
 func TestApplyCodeCallChainComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeCallChainComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &callChainCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeCallChainCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeCallChainComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -90,7 +90,7 @@ func TestApplyCodeCallChainComputeWithMissingStoresServesLocal503(t *testing.T) 
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -114,7 +114,7 @@ func TestApplyCodeCallChainComputeRefusesNilReader(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &callChainCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
-	if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if src.calls.Load() != 1 {
@@ -136,8 +136,8 @@ func TestApplyCodeCallChainComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "1"}), (&callChainCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCallChainComputeEnvVar) {
+	err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&callChainCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -163,7 +163,7 @@ func TestApplyCodeCallChainComputeWiresHandler(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &callChainCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
-	if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Contains(logs.String(), `"level":"ERROR"`) {

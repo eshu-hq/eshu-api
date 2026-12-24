@@ -86,32 +86,32 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "code_call_chain",
-			flag: api.CodeCallChainComputeEnvVar,
+			name:  "code_call_chain",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeCallChainCompute(srv, get, nil, discard)
 			},
 		},
 		{
-			name: "code_routes_callers",
-			flag: api.CodeRoutesCallersComputeEnvVar,
+			name:  "code_routes_callers",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeRouteCallersCompute(srv, get, nil, discard)
 			},
 		},
 		{
-			name: "code_call_graph_metrics",
-			flag: api.CodeCallGraphMetricsComputeEnvVar,
+			name:  "code_call_graph_metrics",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeCallGraphMetricsCompute(srv, get, nil, discard)
 			},
 		},
 		{
-			name: "code_imports_investigate",
-			flag: api.CodeScanImportsInvestigateComputeEnvVar,
+			name:  "code_imports_investigate",
+			onEnv: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeImportsInvestigateCompute(srv, get, nil, discard)

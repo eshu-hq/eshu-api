@@ -222,7 +222,7 @@ func codeDivergenceInvestigateServer(t *testing.T, handler http.Handler, tel *Te
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeDivergenceInvestigateCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeDivergenceInvestigateHandler(handler)
 	}

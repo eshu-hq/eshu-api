@@ -114,7 +114,7 @@ func complexityLaneServer(t *testing.T, handler http.Handler, tel *Telemetry) (*
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeComplexityCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeComplexityHandler(handler)
 	}
@@ -164,44 +164,6 @@ func complexityReferenceAnswer(t *testing.T, body, accept string) *httptest.Resp
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeScanComplexityComputeFlagParses pins the flag literal and
-// forms, and that no sibling compute flag enables this lane.
-func TestCodeScanComplexityComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeScanComplexityComputeEnvVar != "ESHU_API_CODE_SCAN_COMPLEXITY_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeScanComplexityComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeScanComplexityComputeEnabled(func(key string) string {
-			if key == CodeScanComplexityComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeScanComplexityComputeEnabled(only) {
-			t.Errorf("%s must not enable the complexity lane", sibling)
-		}
-	}
-	t.Setenv(CodeScanComplexityComputeEnvVar, "")
-	if CodeScanComplexityComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeScanComplexityCensus is the static half of the zero-core
@@ -259,36 +221,6 @@ func TestCodeScanComplexityOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeScanComplexityOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeScanComplexityOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	graph := &complexityGraphFake{rows: complexityListRows}
-	handler := complexityScanHandler(t, graph)
-	srv, core := complexityLaneServer(t, handler, nil)
-	srv.WithCodeComplexityCompute(false)
-	chain := complexityLaneChain(srv, nil)
-
-	off := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeComplexityCompute(true)
-	if on := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeComplexityCompute(false)
-	back := serveComplexity(chain, codeComplexityPath, complexityCanonicalBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, bounded reads %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
-	}
-}
-
 // TestCodeScanComplexityOnUnconfiguredFailsClosed pins the two
 // unconfigured shapes: no handler attached (the dest local 503 with
 // the lane's own message) and no core origin (the standing local
@@ -311,7 +243,7 @@ func TestCodeScanComplexityOnUnconfiguredFailsClosed(t *testing.T) {
 
 	graph := &complexityGraphFake{rows: complexityListRows}
 	handler := complexityScanHandler(t, graph)
-	bare := NewServer(skeletonTestKey).WithCodeComplexityCompute(true).WithCodeComplexityHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeComplexityHandler(handler)
 	bareChain := complexityLaneChain(bare, nil)
 	rec = serveComplexity(bareChain, codeComplexityPath, complexityCanonicalBody, "")
 	if rec.Code != http.StatusOK {

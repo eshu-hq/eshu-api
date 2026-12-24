@@ -25,48 +25,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestCodeDivergenceReportComputeFlagParses pins the flag forms
-// and that no sibling flag enables this lane.
-func TestCodeDivergenceReportComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeDivergenceReportComputeEnvVar != "ESHU_API_CODE_DIVERGENCE_REPORT_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeDivergenceReportComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeDivergenceReportComputeEnabled(func(key string) string {
-			if key == CodeDivergenceReportComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{
-		CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar,
-		CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar,
-		"ESHU_API_CODE_DIVERGENCE_FINDINGS_COMPUTE",
-	} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeDivergenceReportComputeEnabled(only) {
-			t.Errorf("%s must not enable the divergence-report lane", sibling)
-		}
-	}
-	t.Setenv(CodeDivergenceReportComputeEnvVar, "")
-	if CodeDivergenceReportComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
 // TestCodeDivergenceReportCensus is the static half of the
 // zero-core claim for the report ON lane.
 func TestCodeDivergenceReportCensus(t *testing.T) {
@@ -116,35 +74,6 @@ func TestCodeDivergenceReportOnServesLocally(t *testing.T) {
 	slash := serveCodeDivergenceReport(production, codeDivergenceReportPath+"/", codeDivergenceReportCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestCodeDivergenceReportOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeDivergenceReportOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeDivergenceReportScriptedHandler(t, nil)
-	srv, production, core := codeDivergenceReportServer(t, handler, nil)
-	srv.WithCodeDivergenceReportCompute(false)
-
-	body := codeDivergenceReportBodies[0]
-	off := serveCodeDivergenceReport(production, codeDivergenceReportPath, body, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeDivergenceReportCompute(true)
-	if on := serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeDivergenceReportCompute(false)
-	back := serveCodeDivergenceReport(production, codeDivergenceReportPath, body, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 6 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
 

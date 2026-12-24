@@ -30,11 +30,9 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_DSN": ":::bogus:::",
 	},
 	"code flow": {
-		"ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE": "1",
-		"ESHU_API_CODE_FLOW_READ_DSN":            ":::bogus:::",
+		"ESHU_API_CODE_FLOW_READ_DSN": ":::bogus:::",
 	},
 	"code stores": {
-		"ESHU_API_CODE_CYPHER_COMPUTE":   "1",
 		"ESHU_API_CODE_CONTENT_READ_DSN": ":::bogus:::",
 	},
 	"status": {
@@ -191,6 +189,11 @@ func TestBootIgnoresStrayMaxConnsWithoutDSN(t *testing.T) {
 	t.Setenv("ESHU_API_FINDINGS_READ_MAX_CONNS", "4")
 	t.Setenv("ESHU_API_CONTENT_READ_DSN", "")
 	t.Setenv("ESHU_API_CONTENT_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_CODE_FLOW_READ_DSN", "")
+	t.Setenv("ESHU_API_CODE_FLOW_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_CODE_CONTENT_READ_DSN", "")
+	t.Setenv("ESHU_API_CODE_CONTENT_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_NEO4J_URI", "")
 	t.Setenv("ESHU_API_GRAPH_READ_URI", "")
 	t.Setenv("ESHU_API_GRAPH_READ_MAX_CONNS", "4")
 

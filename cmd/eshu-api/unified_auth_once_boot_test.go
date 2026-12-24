@@ -94,7 +94,9 @@ func TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies(t *testing.T) {
 
 	getenv := func(k string) string {
 		switch k {
-		case api.CodeSearchComputeEnvVar, api.CapabilitiesComputeEnvVar:
+		case codeStoresGraphURIEnv:
+			return "bolt://127.0.0.1:1"
+		case api.CapabilitiesComputeEnvVar:
 			return "1"
 		default:
 			return ""

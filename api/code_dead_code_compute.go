@@ -3,11 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-	"os"
-	"strings"
-)
+import "net/http"
 
 // Dead-code flag-gated local compute (satellite
 // eshu-hq/eshu-api#377, epic #69): the first lane of the dead-code
@@ -36,16 +32,6 @@ import (
 // the slash twin gets the library mux's 404, as core's own mux
 // answers it; the 30 s budget answers the retryable 503 when the
 // library returns without writing after expiry.
-
-// DeadCodeComputeEnvVar is the dead-code scan compute flag. It
-// aliases CodeDeadCodeComputeEnvVar (api/code_stores_compute.go),
-// the canonical literal the shared-stores any-gate reads, so the
-// lane and the opener can never diverge. Read once at boot by
-// cmd/eshu-api; unset or any other value keeps the route on its
-// core forward. "1" or "true" (trimmed, case-insensitive)
-// switches the shared-key class to local computation. Rollback is
-// this one boolean.
-const DeadCodeComputeEnvVar = CodeDeadCodeComputeEnvVar
 
 // deadCodeComputePath is the route path the wave carries for this
 // lane. The api tests spell the same path through deadCodeScanPath;
@@ -78,28 +64,6 @@ const deadCodeBudgetMessage = "eshu-api: the dead-code compute library did not a
 // it and never forwards.
 const deadCodeUnconfiguredMessage = "eshu-api: dead-code compute is not configured"
 
-// DeadCodeComputeEnabled reports whether the dead-code compute flag
-// is on for this process. Default off.
-func DeadCodeComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(DeadCodeComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithDeadCodeCompute switches the dead-code compute flag on this
-// server and returns the server for chaining. Default (zero value)
-// is off: the core forward, byte for byte.
-func (s *Server) WithDeadCodeCompute(on bool) *Server {
-	s.deadCodeCompute = on
-	return s
-}
-
 // WithDeadCodeHandler attaches h as the flag-ON local handler (the
 // coreserve dead-code mount the boot built over the content pool)
 // and returns the server for chaining. A nil h is the unconfigured
@@ -108,18 +72,6 @@ func (s *Server) WithDeadCodeCompute(on bool) *Server {
 func (s *Server) WithDeadCodeHandler(h http.Handler) *Server {
 	s.deadCodeHandler = h
 	return s
-}
-
-// serveDeadCodeRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveDeadCodeRouted(w http.ResponseWriter, r *http.Request) {
-	if s.deadCodeCompute {
-		s.serveDeadCodeLocal(w, r)
-		return
-	}
-	s.serveDeadCodeTerminated(w, r)
 }
 
 // serveDeadCodeLocal terminates one shared-key dead-code scan POST

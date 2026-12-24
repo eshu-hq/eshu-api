@@ -13,11 +13,11 @@ import "net/http"
 func (s *Server) codeDivergenceWaveTerminal(entry codeDivergenceRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeDivergenceReportLanePath:
-		return s.serveCodeDivergenceReportRouted
+		return s.serveCodeDivergenceReportLocal
 	case codeDivergenceFindingsLanePath:
-		return s.serveCodeDivergenceFindingsRouted
+		return s.serveCodeDivergenceFindingsLocal
 	case codeDivergenceInvestigateLanePath:
-		return s.serveCodeDivergenceInvestigateRouted
+		return s.serveCodeDivergenceInvestigateLocal
 	default:
 		return s.serveCodeDivergenceTerminated
 	}

@@ -25,9 +25,7 @@ import (
 // answers the dest local 503 over the unconfigured lane when a
 // piece is missing; invalid stores configuration refuses the boot.
 func applyCodeDeadCodeCrossRepoCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.DeadCodeCrossRepoComputeEnabled(getenv)
-	srv.WithDeadCodeCrossRepoCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -35,7 +33,7 @@ func applyCodeDeadCodeCrossRepoCompute(srv *api.Server, getenv func(string) stri
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code dead-code cross-repo compute (%s): %w", api.DeadCodeCrossRepoComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code dead-code cross-repo compute: %w", err)
 	}
 	if len(missing) == 0 && (stores == nil || stores.contentDB == nil) {
 		missing = []string{"code stores (dead-code cross-repo content pool missing)"}
@@ -48,8 +46,8 @@ func applyCodeDeadCodeCrossRepoCompute(srv *api.Server, getenv func(string) stri
 		// dereferences a nil content store instead of failing
 		// closed, so a nil-content mount is never built. The
 		// boot continues.
-		log.Error("code dead-code cross-repo compute is on but the lane is unconfigured",
-			"flag", api.DeadCodeCrossRepoComputeEnvVar,
+		log.Error("code dead-code cross-repo compute lane is unconfigured",
+			"lane", "code_dead_code_cross_repo",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
@@ -57,7 +55,7 @@ func applyCodeDeadCodeCrossRepoCompute(srv *api.Server, getenv func(string) stri
 		srv.WithDeadCodeCrossRepoHandler(handler)
 	}
 	log.Info("code dead-code cross-repo compute lane wired",
-		"flag", api.DeadCodeCrossRepoComputeEnvVar,
+		"lane", "code_dead_code_cross_repo",
 		"request_budget_ms", api.DeadCodeCrossRepoRequestBudget.Milliseconds())
 	return nil
 }

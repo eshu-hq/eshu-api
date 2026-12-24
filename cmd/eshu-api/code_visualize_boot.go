@@ -31,9 +31,7 @@ var errCodeVisualizeGraphUnopened = errors.New("eshu-api: code-visualize compute
 // unconfigured lane when a piece is missing; invalid stores
 // configuration refuses the boot.
 func applyCodeVisualizeCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeVisualizeComputeEnabled(getenv)
-	srv.WithCodeVisualizeCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -41,28 +39,28 @@ func applyCodeVisualizeCompute(srv *api.Server, getenv func(string) string, sour
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-visualize compute (%s): %w", api.CodeVisualizeComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-visualize compute: %w", err)
 	}
 	if len(missing) != 0 || stores == nil || stores.graph == nil {
 		if len(missing) == 0 {
 			missing = []string{"code stores graph (unopened)"}
 		}
-		log.Error("code-visualize compute is on but the lane is unconfigured",
-			"flag", api.CodeVisualizeComputeEnvVar,
+		log.Error("code-visualize compute lane is unconfigured",
+			"lane", "code_visualize",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	query := stores.graph.Reader()
 	if query == nil {
-		return fmt.Errorf("eshu-api: code-visualize compute (%s): %w", api.CodeVisualizeComputeEnvVar, errCodeVisualizeGraphUnopened)
+		return fmt.Errorf("eshu-api: code-visualize compute: %w", errCodeVisualizeGraphUnopened)
 	}
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeVisualize(mux, coreserve.CodeCypherDeps{Neo4j: query}); err != nil {
-		return fmt.Errorf("eshu-api: code-visualize compute (%s): %w", api.CodeVisualizeComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-visualize compute: %w", err)
 	}
 	srv.WithCodeVisualizeHandler(mux)
 	log.Info("code-visualize compute lane wired",
-		"flag", api.CodeVisualizeComputeEnvVar,
+		"lane", "code_visualize",
 		"request_budget_ms", api.CodeVisualizeRequestBudget.Milliseconds())
 	return nil
 }

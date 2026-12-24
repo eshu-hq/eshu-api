@@ -84,20 +84,6 @@ const codeDivergenceReportBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
 // mounted answers it and never forwards.
 const codeDivergenceReportUnconfiguredMessage = "eshu-api: code-divergence report compute is not configured"
 
-// CodeDivergenceReportComputeEnabled reports whether the report
-// compute flag is on for this process. Default off.
-func CodeDivergenceReportComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeDivergenceReportComputeEnvVar)
-}
-
-// WithCodeDivergenceReportCompute switches the report compute
-// flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeDivergenceReportCompute(on bool) *Server {
-	s.codeDivergenceReportCompute = on
-	return s
-}
-
 // WithCodeDivergenceReportHandler attaches h as the flag-ON
 // local report handler (the coreserve mount the boot builds over
 // the graph and content pools) and returns the server for
@@ -150,20 +136,6 @@ func NewCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBack
 // lane tests exercise the same mount through the short name.
 func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) http.Handler {
 	return NewCodeDivergenceReportHandler(db, graphBackend, neo4j, nil)
-}
-
-// serveCodeDivergenceReportRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. Each of
-// findings, investigate, and report takes its own flag switch
-// behind the untouched gate. The two branches stay textually
-// separate so the census can certify the ON lane core-free while
-// the OFF lane keeps its documented forward.
-func (s *Server) serveCodeDivergenceReportRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeDivergenceReportCompute {
-		s.serveCodeDivergenceReportLocal(w, r)
-		return
-	}
-	s.serveCodeDivergenceTerminated(w, r)
 }
 
 // serveCodeDivergenceReportLocal terminates one shared-key

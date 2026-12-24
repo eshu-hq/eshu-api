@@ -158,7 +158,7 @@ func codeSymbolSearchServer(t *testing.T, handler http.Handler, tel *Telemetry) 
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeSymbolSearchCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeSymbolSearchHandler(handler)
 	}

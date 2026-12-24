@@ -144,17 +144,14 @@ const codeTopicsInvestigateBootBody = `{"topic":"authentication flow","repo_id":
 func TestApplyCodeTopicsInvestigateComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeTopicsInvestigateComputeEnvVar: "",
-		api.CodeFlowTaintPathComputeEnvVar:     "true",
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &codeTopicsInvestigateCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeTopicsInvestigateCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeTopicsInvestigateComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -178,7 +175,7 @@ func TestApplyCodeTopicsInvestigateComputeOnWiresHandler(t *testing.T) {
 		stores:  stores,
 	}
 	srv := api.NewServer("key")
-	if err := applyCodeTopicsInvestigateCompute(srv, bootEnv(map[string]string{api.CodeTopicsInvestigateComputeEnvVar: "true"}), src.source, nil); err != nil {
+	if err := applyCodeTopicsInvestigateCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
 	if src.calls.Load() == 0 {
@@ -215,7 +212,7 @@ func TestApplyCodeTopicsInvestigateComputeWithMissingPiecesDegrades(t *testing.T
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeTopicsInvestigateCompute(srv, bootEnv(map[string]string{api.CodeTopicsInvestigateComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeTopicsInvestigateCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -246,8 +243,8 @@ func TestApplyCodeTopicsInvestigateComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid shared stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeTopicsInvestigateCompute(srv, bootEnv(map[string]string{api.CodeTopicsInvestigateComputeEnvVar: "1"}), (&codeTopicsInvestigateCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeTopicsInvestigateComputeEnvVar) {
+	err := applyCodeTopicsInvestigateCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&codeTopicsInvestigateCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }

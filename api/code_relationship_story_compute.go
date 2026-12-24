@@ -45,16 +45,6 @@ import (
 // classes still relay explicitly through relationshipReadGate,
 // exactly as on the terminated path.
 
-// CodeRelationshipStoryComputeEnvVar is the relationship-story
-// compute flag. The literal lives canonically as
-// CodeRelationshipsStoryComputeEnvVar in api/code_stores_compute.go
-// (shared satellite base); this alias keeps the lane's route-named
-// vocabulary. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps the route on its core forward. "1" or "true" (trimmed,
-// case-insensitive) switches the shared-key class to local
-// computation. Rollback is this one boolean.
-const CodeRelationshipStoryComputeEnvVar = CodeRelationshipsStoryComputeEnvVar
-
 // codeRelationshipStoryPath is the route path the G-b wave carries
 // for this lane. The api tests spell the same path; the wave table
 // is the frozen source.
@@ -74,20 +64,6 @@ const codeRelationshipStoryBudgetMessage = "eshu-api: the code relationship stor
 // local 503 body for the unconfigured lane: flag ON with no
 // handler mounted answers it and never forwards.
 const codeRelationshipStoryUnconfiguredMessage = "eshu-api: code relationship story compute is not configured"
-
-// CodeRelationshipStoryComputeEnabled reports whether the story
-// compute flag is on for this process. Default off.
-func CodeRelationshipStoryComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeRelationshipStoryComputeEnvVar)
-}
-
-// WithCodeRelationshipStoryCompute switches the story compute flag
-// on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeRelationshipStoryCompute(on bool) *Server {
-	s.codeRelationshipStoryCompute = on
-	return s
-}
 
 // WithCodeRelationshipStoryHandler attaches h as the flag-ON local
 // handler (the coreserve story mount
@@ -118,19 +94,6 @@ func BuildCodeRelationshipStoryHandler(backend coreserve.GraphBackend, deps core
 		return nil, err
 	}
 	return mux, nil
-}
-
-// serveCodeRelationshipStoryRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeRelationshipStoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeRelationshipStoryCompute {
-		s.serveCodeRelationshipStoryLocal(w, r)
-		return
-	}
-	s.serveRelationshipTerminated(w, r)
 }
 
 // serveCodeRelationshipStoryLocal terminates one shared-key story

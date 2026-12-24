@@ -107,7 +107,7 @@ var codeSecretsWave = []codeSecretsRoute{
 func (s *Server) registerCodeSecretsWave(mux *http.ServeMux) {
 	for _, entry := range codeSecretsWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeSecretsReadGate(http.HandlerFunc(s.serveCodeSecretsRouted)))
+		gated := s.instrumented(viaNative, s.codeSecretsReadGate(http.HandlerFunc(s.serveCodeSecretsLocal)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

@@ -13,11 +13,11 @@ import "net/http"
 func (s *Server) deadCodeWaveTerminal(entry deadCodeRoute) http.HandlerFunc {
 	switch entry.Path {
 	case deadCodeComputePath:
-		return s.serveDeadCodeRouted
+		return s.serveDeadCodeLocal
 	case deadCodeCrossRepoComputePath:
-		return s.serveDeadCodeCrossRepoRouted
+		return s.serveDeadCodeCrossRepoLocal
 	case deadCodeInvestigateComputePath:
-		return s.serveDeadCodeInvestigateRouted
+		return s.serveDeadCodeInvestigateLocal
 	default:
 		return s.serveDeadCodeTerminated
 	}

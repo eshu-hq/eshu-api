@@ -21,7 +21,7 @@ func TestApplyCodeStoresComputeRefusesOnSourceError(t *testing.T) {
 	boom := errors.New("invalid shared stores configuration")
 	srv := api.NewServer("key")
 	src := func() (http.Handler, *codeStores, []string, error) { return nil, nil, nil, boom }
-	err := applyCodeStoresCompute(srv, bootEnv(map[string]string{"ESHU_API_CODE_CYPHER_COMPUTE": "1"}), src, nil)
+	err := applyCodeStoresCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "code stores compute") {
 		t.Fatalf("err = %v, want the source error naming the lane", err)
 	}

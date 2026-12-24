@@ -13,13 +13,13 @@ import "net/http"
 func (s *Server) codeScanWaveTerminal(entry codeScanRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeBundlesPath:
-		return s.serveCodeBundlesRouted
+		return s.serveCodeBundlesLocal
 	case codeComplexityPath:
-		return s.serveCodeComplexityRouted
+		return s.serveCodeComplexityLocal
 	case codeQualityInspectPath:
-		return s.serveCodeQualityInspectRouted
+		return s.serveCodeQualityInspectLocal
 	case codeImportsInvestigatePath:
-		return s.serveCodeImportsInvestigateRouted
+		return s.serveCodeImportsInvestigateLocal
 	default:
 		return s.serveCodeScanTerminated
 	}

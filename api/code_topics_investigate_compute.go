@@ -84,22 +84,6 @@ const CodeTopicsInvestigateRequestBudget = codeFlowLocalBudget
 // It names no store, driver, or role.
 const codeTopicsInvestigateBudgetMessage = "eshu-api: the code-topics investigate compute library did not answer within the request budget; retry"
 
-// CodeTopicsInvestigateComputeEnabled reports whether the
-// topics-investigate compute flag is on for this process.
-// Default off.
-func CodeTopicsInvestigateComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeTopicsInvestigateComputeEnvVar)
-}
-
-// WithCodeTopicsInvestigateCompute switches the
-// topics-investigate compute flag on this server and returns the
-// server for chaining. Default (zero value) is off: the core
-// forward, byte for byte.
-func (s *Server) WithCodeTopicsInvestigateCompute(on bool) *Server {
-	s.codeTopicsInvestigateCompute = on
-	return s
-}
-
 // WithCodeTopicsInvestigateHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the content
 // reader pool) and returns the server for chaining. A nil h is the
@@ -108,20 +92,6 @@ func (s *Server) WithCodeTopicsInvestigateCompute(on bool) *Server {
 func (s *Server) WithCodeTopicsInvestigateHandler(h http.Handler) *Server {
 	s.codeTopicsInvestigateHandler = h
 	return s
-}
-
-// serveCodeTopicsInvestigateRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the ON
-// lane core-free while the OFF lane keeps its documented forward.
-// The shared code-stores base wires this switch as the
-// topics/investigate terminal behind the untouched W6c wave gate.
-func (s *Server) serveCodeTopicsInvestigateRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeTopicsInvestigateCompute {
-		s.serveCodeTopicsInvestigateLocal(w, r)
-		return
-	}
-	s.serveCodeInvestigationTerminated(w, r)
 }
 
 // serveCodeTopicsInvestigateLocal terminates one shared-key

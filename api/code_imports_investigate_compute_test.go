@@ -107,7 +107,7 @@ func importsInvestigateLaneServer(t *testing.T, handler http.Handler, tel *Telem
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeImportsInvestigateCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeImportsInvestigateHandler(handler)
 	}
@@ -158,44 +158,6 @@ func importsInvestigateReferenceAnswer(t *testing.T, body, accept string) *httpt
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeScanImportsInvestigateComputeFlagParses pins the flag literal and
-// forms, and that no sibling compute flag enables this lane.
-func TestCodeScanImportsInvestigateComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeScanImportsInvestigateComputeEnvVar != "ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeScanImportsInvestigateComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeScanImportsInvestigateComputeEnabled(func(key string) string {
-			if key == CodeScanImportsInvestigateComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeScanImportsInvestigateComputeEnabled(only) {
-			t.Errorf("%s must not enable the imports-investigate lane", sibling)
-		}
-	}
-	t.Setenv(CodeScanImportsInvestigateComputeEnvVar, "")
-	if CodeScanImportsInvestigateComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeScanImportsInvestigateCensus is the static half of the zero-core
@@ -253,36 +215,6 @@ func TestCodeScanImportsInvestigateOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeScanImportsInvestigateOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeScanImportsInvestigateOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
-	handler := importsInvestigateScanHandler(t, graph)
-	srv, core := importsInvestigateLaneServer(t, handler, nil)
-	srv.WithCodeImportsInvestigateCompute(false)
-	chain := importsInvestigateLaneChain(srv, nil)
-
-	off := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeImportsInvestigateCompute(true)
-	if on := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeImportsInvestigateCompute(false)
-	back := serveImportsInvestigate(chain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, bounded reads %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
-	}
-}
-
 // TestCodeScanImportsInvestigateOnUnconfiguredFailsClosed pins the two
 // unconfigured shapes: no handler attached (the dest local 503 with
 // the lane's own message) and no core origin (the standing local
@@ -305,7 +237,7 @@ func TestCodeScanImportsInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	bare := NewServer(skeletonTestKey).WithCodeImportsInvestigateCompute(true).WithCodeImportsInvestigateHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeImportsInvestigateHandler(handler)
 	bareChain := importsInvestigateLaneChain(bare, nil)
 	rec = serveImportsInvestigate(bareChain, codeImportsInvestigatePath, importsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusOK {

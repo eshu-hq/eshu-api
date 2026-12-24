@@ -24,9 +24,7 @@ import (
 // answers the dest local 503 over a nil-stores mount when a piece is
 // missing; invalid stores configuration refuses the boot.
 func applyCodeDeadCodeCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.DeadCodeComputeEnabled(getenv)
-	srv.WithDeadCodeCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -34,7 +32,7 @@ func applyCodeDeadCodeCompute(srv *api.Server, getenv func(string) string, sourc
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code dead-code compute (%s): %w", api.DeadCodeComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code dead-code compute: %w", err)
 	}
 	if len(missing) == 0 && (stores == nil || stores.contentDB == nil) {
 		missing = []string{"code stores (dead-code content pool missing)"}
@@ -47,8 +45,8 @@ func applyCodeDeadCodeCompute(srv *api.Server, getenv func(string) string, sourc
 		// dereferences a nil content store instead of
 		// failing closed, so a nil-content mount is never
 		// built. The boot continues.
-		log.Error("code dead-code compute is on but the lane is unconfigured",
-			"flag", api.DeadCodeComputeEnvVar,
+		log.Error("code dead-code compute lane is unconfigured",
+			"lane", "code_dead_code",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
@@ -56,7 +54,7 @@ func applyCodeDeadCodeCompute(srv *api.Server, getenv func(string) string, sourc
 		srv.WithDeadCodeHandler(handler)
 	}
 	log.Info("code dead-code compute lane wired",
-		"flag", api.DeadCodeComputeEnvVar,
+		"lane", "code_dead_code",
 		"request_budget_ms", api.DeadCodeRequestBudget.Milliseconds())
 	return nil
 }

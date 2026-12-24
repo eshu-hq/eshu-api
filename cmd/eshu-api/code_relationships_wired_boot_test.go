@@ -40,7 +40,7 @@ func TestApplyCodeRelationshipsComputeWiresHandler(t *testing.T) {
 	srv := api.NewServer("key")
 	stores := &codeStores{graph: openLazyCodeGraphForBoot(t), contentDB: unopenedContentDB()}
 	src := &relationshipsWiredCountingSource{handler: http.NewServeMux(), stores: stores}
-	if err := applyCodeRelationshipsCompute(srv, bootEnv(map[string]string{api.CodeRelationshipsComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeRelationshipsCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if src.calls != 1 {
@@ -69,7 +69,7 @@ func TestApplyCodeRelationshipsComputeNilLogBoots(t *testing.T) {
 
 	srv := api.NewServer("key")
 	src := &relationshipsWiredCountingSource{missing: []string{"reader pool (ESHU_API_CODE_FLOW_READ_DSN)"}}
-	if err := applyCodeRelationshipsCompute(srv, bootEnv(map[string]string{api.CodeRelationshipsComputeEnvVar: "1"}), src.source, nil); err != nil {
+	if err := applyCodeRelationshipsCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatalf("ON nil log = %v, want a boot", err)
 	}
 	if src.calls != 1 {

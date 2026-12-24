@@ -112,7 +112,7 @@ func codeCallChainServer(t *testing.T, handler http.Handler, tel *Telemetry) (*S
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeCallChainCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeCallChainHandler(handler)
 	}
@@ -134,45 +134,6 @@ func codeCallChainReferenceAnswer(t *testing.T, body, accept string) *httptest.R
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeCallChainComputeFlagParses pins the flag forms and that no
-// sibling flag (including the flow lanes' and the compare lane's
-// future flag) enables this lane.
-func TestCodeCallChainComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeCallChainComputeEnvVar != "ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeCallChainComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeCallChainComputeEnabled(func(key string) string {
-			if key == CodeCallChainComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar, CodeFlowReachingDefComputeEnvVar, AuthComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeCallChainComputeEnabled(only) {
-			t.Errorf("%s must not enable the call-chain lane", sibling)
-		}
-	}
-	t.Setenv(CodeCallChainComputeEnvVar, "")
-	if CodeCallChainComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeCallChainCensus is the static half of the zero-core claim
@@ -224,38 +185,6 @@ func TestCodeCallChainOnServesLocally(t *testing.T) {
 	lane.ServeHTTP(slash, codeFlowCfgRequest(codeCallChainPath+"/", codeCallChainCanonicalBody, ""))
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestCodeCallChainOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeCallChainOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	graph := callChainEmptyGraph()
-	srv, lane, core := codeCallChainServer(t, codeCallChainLaneHandler(t, graph), nil)
-	srv.WithCodeCallChainCompute(false)
-
-	off := httptest.NewRecorder()
-	lane.ServeHTTP(off, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeCallChainCompute(true)
-	on := httptest.NewRecorder()
-	lane.ServeHTTP(on, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeCallChainCompute(false)
-	back := httptest.NewRecorder()
-	lane.ServeHTTP(back, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, ""))
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.runs.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, graph statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.runs.Load())
 	}
 }
 

@@ -32,18 +32,14 @@ func bootServePdgSummary(srv *api.Server, body string) *httptest.ResponseRecorde
 func TestApplyCodeFlowPdgSummaryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeFlowPdgSummaryComputeEnvVar: "",
-		api.CodeFlowCfgSummaryComputeEnvVar: "true",
-		codeflowread.DSNEnv:                 readerDSN,
-	}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: ""}}
 	src := &cfgCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowPdgSummaryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeFlowPdgSummaryComputeEnvVar {
+		if key != codeflowread.DSNEnv {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -68,7 +64,7 @@ func TestApplyCodeFlowPdgSummaryComputeOnServesLocally(t *testing.T) {
 	defer core.Close()
 	handler, _ := cfgScriptedHandler(t)
 	src := &cfgCountingSource{handler: handler}
-	env := &recordingEnv{vars: map[string]string{api.CodeFlowPdgSummaryComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowPdgSummaryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
@@ -100,7 +96,7 @@ func TestApplyCodeFlowPdgSummaryComputeWithMissingReaderServesCore503(t *testing
 	}))
 	defer core.Close()
 	src := &cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + codeflowread.DSNEnv + ")"}}
-	env := &recordingEnv{vars: map[string]string{api.CodeFlowPdgSummaryComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowPdgSummaryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)

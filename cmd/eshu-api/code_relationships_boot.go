@@ -25,9 +25,7 @@ import (
 // unknown-entity 404 over the degraded mount when a piece is
 // missing; invalid stores configuration refuses the boot.
 func applyCodeRelationshipsCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeRelationshipsComputeEnabled(getenv)
-	srv.WithCodeRelationshipsCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -35,19 +33,19 @@ func applyCodeRelationshipsCompute(srv *api.Server, getenv func(string) string, 
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code relationships compute (%s): %w", api.CodeRelationshipsComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code relationships compute: %w", err)
 	}
 	if handler := codeRelationshipsLaneHandler(stores); handler != nil {
 		srv.WithCodeRelationshipsHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code relationships compute is on but the lane is unconfigured",
-			"flag", api.CodeRelationshipsComputeEnvVar,
+		log.Error("code relationships compute lane is unconfigured",
+			"lane", "code_relationships",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code relationships compute lane wired",
-		"flag", api.CodeRelationshipsComputeEnvVar,
+		"lane", "code_relationships",
 		"request_budget_ms", api.CodeRelationshipsRequestBudget.Milliseconds())
 	return nil
 }

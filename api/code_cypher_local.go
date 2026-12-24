@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -39,21 +37,6 @@ import (
 // come from internal/graphread's QueryRunner on the graph the
 // boot opened, never from a core-origin call (there are none on
 // this path).
-
-// codeCypherComputeEnabled parses one code-cypher compute flag:
-// "1" or "true" (trimmed, case-insensitive) is on; anything else
-// is off. Rollback for every cypher lane is its one boolean.
-func codeCypherComputeEnabled(getenv func(string) string, envVar string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(envVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
 
 // codeCypherLocalBudget bounds one local code-cypher library call
 // end to end. It equals the relay dispatch timeout and stays under

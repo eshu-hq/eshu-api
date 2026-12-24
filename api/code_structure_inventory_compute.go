@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // Code-structure inventory flag-gated local compute (satellite
 // eshu-hq/eshu-api#395, epic #69): the first of the two
@@ -70,22 +68,6 @@ const codeStructureInventoryBudgetMessage = "eshu-api: the code-structure invent
 // handler mounted answers it and never forwards.
 const codeStructureInventoryUnconfiguredMessage = "eshu-api: code-structure inventory compute is not configured"
 
-// CodeStructureInventoryComputeEnabled reports whether the
-// structure-inventory compute flag is on for this process.
-// Default off.
-func CodeStructureInventoryComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeStructureInventoryComputeEnvVar)
-}
-
-// WithCodeStructureInventoryCompute switches the
-// structure-inventory compute flag on this server and returns the
-// server for chaining. Default (zero value) is off: the core
-// forward, byte for byte.
-func (s *Server) WithCodeStructureInventoryCompute(on bool) *Server {
-	s.codeStructureInventoryCompute = on
-	return s
-}
-
 // WithCodeStructureInventoryHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the content
 // reader pool) and returns the server for chaining. A nil h is the
@@ -94,20 +76,6 @@ func (s *Server) WithCodeStructureInventoryCompute(on bool) *Server {
 func (s *Server) WithCodeStructureInventoryHandler(h http.Handler) *Server {
 	s.codeStructureInventoryHandler = h
 	return s
-}
-
-// serveCodeStructureInventoryRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the ON
-// lane core-free while the OFF lane keeps its documented forward.
-// The shared code-stores base wires this switch as the
-// structure/inventory terminal behind the untouched W6c wave gate.
-func (s *Server) serveCodeStructureInventoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeStructureInventoryCompute {
-		s.serveCodeStructureInventoryLocal(w, r)
-		return
-	}
-	s.serveCodeInvestigationTerminated(w, r)
 }
 
 // serveCodeStructureInventoryLocal terminates one shared-key

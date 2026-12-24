@@ -21,9 +21,7 @@ import (
 // own store-unavailable 503 over a degraded mount when a piece is
 // missing; invalid stores configuration refuses the boot.
 func applyCodeDivergenceFindingsCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeDivergenceFindingsComputeEnabled(getenv)
-	srv.WithCodeDivergenceFindingsCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -31,11 +29,11 @@ func applyCodeDivergenceFindingsCompute(srv *api.Server, getenv func(string) str
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-divergence findings compute (%s): %w", api.CodeDivergenceFindingsComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-divergence findings compute: %w", err)
 	}
 	handler, err := buildCodeDivergenceFindingsHandler(stores)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-divergence findings compute (%s): %w", api.CodeDivergenceFindingsComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-divergence findings compute: %w", err)
 	}
 	if handler != nil {
 		srv.WithCodeDivergenceFindingsHandler(handler)
@@ -44,13 +42,13 @@ func applyCodeDivergenceFindingsCompute(srv *api.Server, getenv func(string) str
 		missing = append(missing, "code stores (source returned none)")
 	}
 	if len(missing) > 0 {
-		log.Error("code-divergence findings compute is on but the lane is unconfigured",
-			"flag", api.CodeDivergenceFindingsComputeEnvVar,
+		log.Error("code-divergence findings compute lane is unconfigured",
+			"lane", "code_divergence_findings",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code-divergence findings compute lane wired",
-		"flag", api.CodeDivergenceFindingsComputeEnvVar,
+		"lane", "code_divergence_findings",
 		"request_budget_ms", api.CodeDivergenceFindingsRequestBudget.Milliseconds())
 	return nil
 }

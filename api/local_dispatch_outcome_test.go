@@ -74,7 +74,7 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			path:   "/api/v0/code/flow/cfg-summary",
 			family: "code_flow",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(h)
+				srv.WithCodeFlowCfgSummaryHandler(h)
 			},
 		},
 		{

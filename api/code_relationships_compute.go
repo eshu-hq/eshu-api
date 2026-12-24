@@ -71,20 +71,6 @@ const codeRelationshipsBudgetMessage = "eshu-api: the code relationships compute
 // answers it and never forwards.
 const codeRelationshipsUnconfiguredMessage = "eshu-api: code relationships compute is not configured"
 
-// CodeRelationshipsComputeEnabled reports whether the relationships
-// compute flag is on for this process. Default off.
-func CodeRelationshipsComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeRelationshipsComputeEnvVar)
-}
-
-// WithCodeRelationshipsCompute switches the relationships compute
-// flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeRelationshipsCompute(on bool) *Server {
-	s.codeRelationshipsCompute = on
-	return s
-}
-
 // WithCodeRelationshipsHandler attaches h as the flag-ON local
 // handler (the coreserve mount BuildCodeRelationshipsHandler
 // builds over the already-opened stores) and returns the server
@@ -113,19 +99,6 @@ func BuildCodeRelationshipsHandler(backend coreserve.GraphBackend, deps coreserv
 		return nil, err
 	}
 	return mux, nil
-}
-
-// serveCodeRelationshipsRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeRelationshipsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeRelationshipsCompute {
-		s.serveCodeRelationshipsLocal(w, r)
-		return
-	}
-	s.serveRelationshipTerminated(w, r)
 }
 
 // serveCodeRelationshipsLocal terminates one shared-key

@@ -64,20 +64,6 @@ const codeVisualizeBudgetMessage = "eshu-api: the code-visualize compute library
 // (api/code_cypher_local.go).
 const CodeVisualizeRequestBudget = codeCypherLocalBudget
 
-// CodeVisualizeComputeEnabled reports whether the visualize
-// compute flag is on for this process. Default off.
-func CodeVisualizeComputeEnabled(getenv func(string) string) bool {
-	return codeCypherComputeEnabled(getenv, CodeVisualizeComputeEnvVar)
-}
-
-// WithCodeVisualizeCompute switches the visualize compute flag on
-// this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeVisualizeCompute(on bool) *Server {
-	s.codeVisualizeCompute = on
-	return s
-}
-
 // WithCodeVisualizeHandler attaches h as the flag-ON local handler
 // (the coreserve visualize mount buildCodeVisualizeHandler built
 // over the already-opened graph) and returns the server for
@@ -107,18 +93,6 @@ func buildCodeVisualizeHandler(graph coreserve.GraphQuery) (http.Handler, error)
 		return nil, err
 	}
 	return mux, nil
-}
-
-// serveCodeVisualizeRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeVisualizeRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeVisualizeCompute {
-		s.serveCodeVisualizeLocal(w, r)
-		return
-	}
-	s.serveCodeCypherTerminated(w, r)
 }
 
 // serveCodeVisualizeLocal terminates one shared-key visualize POST

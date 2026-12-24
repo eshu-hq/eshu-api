@@ -46,13 +46,6 @@ import "net/http"
 // answers the retryable 503 when the library returns without
 // writing after expiry.
 
-// CodeFlowCfgSummaryComputeEnvVar is the cfg-summary compute flag.
-// Read once at boot by cmd/eshu-api; unset or any other value keeps
-// the route on its core forward. "1" or "true" (trimmed,
-// case-insensitive) switches the shared-key class to local
-// computation. Rollback is this one boolean.
-const CodeFlowCfgSummaryComputeEnvVar = "ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE"
-
 // codeFlowCfgSummaryPath is the route path the W6a wave carries
 // for the pilot.
 const codeFlowCfgSummaryPath = "/api/v0/code/flow/cfg-summary"
@@ -71,20 +64,6 @@ const codeFlowCfgSummaryBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
 // names no store, driver, or role.
 const codeFlowCfgSummaryBudgetMessage = "eshu-api: the code-flow cfg-summary compute library did not answer within the request budget; retry"
 
-// CodeFlowCfgSummaryComputeEnabled reports whether the cfg-summary
-// compute flag is on for this process. Default off.
-func CodeFlowCfgSummaryComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeFlowCfgSummaryComputeEnvVar)
-}
-
-// WithCodeFlowCfgSummaryCompute switches the cfg-summary compute
-// flag on this server and returns the server for chaining. Default
-// (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeFlowCfgSummaryCompute(on bool) *Server {
-	s.codeFlowCfgSummaryCompute = on
-	return s
-}
-
 // WithCodeFlowCfgSummaryHandler attaches h as the flag-ON local
 // handler (the coreserve cfg-summary mount the boot built) and
 // returns the server for chaining. A nil h is the unconfigured
@@ -93,19 +72,6 @@ func (s *Server) WithCodeFlowCfgSummaryCompute(on bool) *Server {
 func (s *Server) WithCodeFlowCfgSummaryHandler(h http.Handler) *Server {
 	s.codeFlowCfgSummaryHandler = h
 	return s
-}
-
-// serveCodeFlowCfgSummaryRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeFlowCfgSummaryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeFlowCfgSummaryCompute {
-		s.serveCodeFlowCfgSummaryLocal(w, r)
-		return
-	}
-	s.serveCodeFlowTerminated(w, r)
 }
 
 // serveCodeFlowCfgSummaryLocal terminates one shared-key

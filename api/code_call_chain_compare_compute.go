@@ -76,20 +76,6 @@ const codeCallChainCompareBudgetMessage = "eshu-api: the code-graph call-chain c
 // role.
 const codeCallChainCompareUnconfiguredMessage = "eshu-api: code-graph call-chain compare compute is not configured"
 
-// CodeCallChainCompareComputeEnabled reports whether the compare
-// compute flag is on for this process. Default off.
-func CodeCallChainCompareComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeCallChainCompareComputeEnvVar)
-}
-
-// WithCodeCallChainCompareCompute switches the compare compute flag
-// on this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeCallChainCompareCompute(on bool) *Server {
-	s.codeCallChainCompareCompute = on
-	return s
-}
-
 // WithCodeCallChainCompareHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the
 // already-opened graph stores) and returns the server for chaining.
@@ -120,18 +106,6 @@ func codeCallChainCompareHandler(backend coreserve.GraphBackend, deps coreserve.
 		return nil
 	}
 	return mux
-}
-
-// serveCodeCallChainCompareRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeCallChainCompareRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeCallChainCompareCompute {
-		s.serveCodeCallChainCompareLocal(w, r)
-		return
-	}
-	s.serveCodeGraphTerminated(w, r)
 }
 
 // serveCodeCallChainCompareLocal terminates one shared-key compare

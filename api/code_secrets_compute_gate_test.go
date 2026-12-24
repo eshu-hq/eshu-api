@@ -71,7 +71,7 @@ func TestCodeSecretsWaveTerminalSelector(t *testing.T) {
 	for _, entry := range codeSecretsWave {
 		rec := httptest.NewRecorder()
 		before := core.hits
-		srv.serveCodeSecretsRouted(rec, codeSecretsRequest(entry.Path, codeSecretsCanonicalBody, ""))
+		srv.serveCodeSecretsLocal(rec, codeSecretsRequest(entry.Path, codeSecretsCanonicalBody, ""))
 		local := core.hits == before
 		if entry.Path == codeSecretsPath {
 			found = true
@@ -188,7 +188,7 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 func TestCodeSecretsForeignCredentialWithoutUnifiedAuthAnswers401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithCodeSecretsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil))
 	production := srv.Handler(DefaultV0Sunset)
 	req := httptest.NewRequest(http.MethodPost, codeSecretsPath, strings.NewReader(codeSecretsCanonicalBody))
 	req.Header.Set("Authorization", "Bearer scoped-token-123")

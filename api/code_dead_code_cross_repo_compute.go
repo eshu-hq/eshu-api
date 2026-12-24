@@ -3,11 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-	"os"
-	"strings"
-)
+import "net/http"
 
 // Dead-code flag-gated local compute (satellite
 // eshu-hq/eshu-api#378, epic #69): the cross-repo lane of the
@@ -42,16 +38,6 @@ import (
 // ungranted-consumer evidence can reach the denied answer — the
 // deny tests pin byte-identical 403s across store states.
 
-// DeadCodeCrossRepoComputeEnvVar is the dead-code cross-repo
-// compute flag. It aliases CodeDeadCodeCrossRepoComputeEnvVar
-// (api/code_stores_compute.go), the canonical literal the
-// shared-stores any-gate reads, so the lane and the opener can
-// never diverge. Read once at boot by cmd/eshu-api; unset or any
-// other value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const DeadCodeCrossRepoComputeEnvVar = CodeDeadCodeCrossRepoComputeEnvVar
-
 // deadCodeCrossRepoComputePath is the route path the wave carries
 // for this lane. The api tests spell the same path through
 // deadCodeCrossRepoPath; the wave table is the frozen source.
@@ -78,28 +64,6 @@ const deadCodeCrossRepoBudgetMessage = "eshu-api: the dead-code cross-repo compu
 // answers it and never forwards.
 const deadCodeCrossRepoUnconfiguredMessage = "eshu-api: dead-code cross-repo compute is not configured"
 
-// DeadCodeCrossRepoComputeEnabled reports whether the cross-repo
-// compute flag is on for this process. Default off.
-func DeadCodeCrossRepoComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(DeadCodeCrossRepoComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithDeadCodeCrossRepoCompute switches the cross-repo compute
-// flag on this server and returns the server for chaining. Default
-// (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithDeadCodeCrossRepoCompute(on bool) *Server {
-	s.deadCodeCrossRepoCompute = on
-	return s
-}
-
 // WithDeadCodeCrossRepoHandler attaches h as the flag-ON local
 // handler (the coreserve cross-repo mount the boot built over the
 // content pool) and returns the server for chaining. A nil h is
@@ -109,20 +73,6 @@ func (s *Server) WithDeadCodeCrossRepoCompute(on bool) *Server {
 func (s *Server) WithDeadCodeCrossRepoHandler(h http.Handler) *Server {
 	s.deadCodeCrossRepoHandler = h
 	return s
-}
-
-// serveDeadCodeCrossRepoRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. Each of scan,
-// cross-repo, and investigate takes its own flag switch behind
-// the untouched gate. The two branches stay textually separate so
-// the census can certify the ON lane core-free while the OFF lane
-// keeps its documented forward.
-func (s *Server) serveDeadCodeCrossRepoRouted(w http.ResponseWriter, r *http.Request) {
-	if s.deadCodeCrossRepoCompute {
-		s.serveDeadCodeCrossRepoLocal(w, r)
-		return
-	}
-	s.serveDeadCodeTerminated(w, r)
 }
 
 // serveDeadCodeCrossRepoLocal terminates one shared-key cross-repo

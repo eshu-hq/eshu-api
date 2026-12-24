@@ -69,20 +69,6 @@ const CodeBundlesRequestBudget = codeFlowLocalBudget
 // store, driver, or role.
 const codeBundlesBudgetMessage = "eshu-api: the code bundles compute library did not answer within the request budget; retry"
 
-// CodeBundlesComputeEnabled reports whether the bundles compute
-// flag is on for this process. Default off.
-func CodeBundlesComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeBundlesComputeEnvVar)
-}
-
-// WithCodeBundlesCompute switches the bundles compute flag on this
-// server and returns the server for chaining. Default (zero value)
-// is off: the core forward, byte for byte.
-func (s *Server) WithCodeBundlesCompute(on bool) *Server {
-	s.codeBundlesCompute = on
-	return s
-}
-
 // WithCodeBundlesHandler attaches h as the flag-ON local handler
 // (the coreserve mount the boot built over the graph and content
 // readers) and returns the server for chaining. A nil h is the
@@ -116,18 +102,6 @@ func buildCodeBundlesHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
 		return nil
 	}
 	return mux
-}
-
-// serveCodeBundlesRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeBundlesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeBundlesCompute {
-		s.serveCodeBundlesLocal(w, r)
-		return
-	}
-	s.serveCodeScanTerminated(w, r)
 }
 
 // serveCodeBundlesLocal terminates one shared-key bundles POST

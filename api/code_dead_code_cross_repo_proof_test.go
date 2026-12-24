@@ -45,7 +45,6 @@ func TestDeadCodeCrossRepoProofRead(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).
-		WithDeadCodeCrossRepoCompute(true).
 		WithDeadCodeCrossRepoHandler(deadCrossRepoComputeProofHandler(t))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

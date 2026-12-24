@@ -13,9 +13,9 @@ import "net/http"
 func (s *Server) codeInvestigationWaveTerminal(entry codeInvestigationRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeTopicsInvestigatePath:
-		return s.serveCodeTopicsInvestigateRouted
+		return s.serveCodeTopicsInvestigateLocal
 	case codeStructureInventoryPath:
-		return s.serveCodeStructureInventoryRouted
+		return s.serveCodeStructureInventoryLocal
 	default:
 		return s.serveCodeInvestigationTerminated
 	}

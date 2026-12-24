@@ -43,9 +43,7 @@ import (
 //     language-query mount on the shared content reader pool.
 func applyCodeLanguageQueryCompute(srv *api.Server, getenv func(string) string, rt *codeStoresRuntime, log *slog.Logger) error {
 	const name = "code language-query"
-	on := api.CodeLanguageQueryComputeEnabled(getenv)
-	srv.WithCodeLanguageQueryCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -53,19 +51,19 @@ func applyCodeLanguageQueryCompute(srv *api.Server, getenv func(string) string, 
 	}
 	handler, missing, err := codeLanguageQueryLaneHandler(rt)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeLanguageQueryComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: %s compute: %w", name, err)
 	}
 	if handler != nil {
 		srv.WithCodeLanguageQueryHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error(name+" compute is on but the lane is unconfigured",
-			"flag", api.CodeLanguageQueryComputeEnvVar,
+		log.Error(name+" compute lane is unconfigured",
+			"lane", "code_language_query",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info(name+" compute lane wired",
-		"flag", api.CodeLanguageQueryComputeEnvVar,
+		"lane", "code_language_query",
 		"request_budget_ms", api.CodeLanguageQueryRequestBudget.Milliseconds())
 	return nil
 }

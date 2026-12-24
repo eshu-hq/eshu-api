@@ -50,14 +50,14 @@ func bootServeRelationshipStory(srv *api.Server, body string) *httptest.Response
 func TestApplyCodeRelationshipStoryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipStoryComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &relationshipStoryCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeRelationshipStoryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeRelationshipStoryComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -84,7 +84,7 @@ func TestApplyCodeRelationshipStoryComputeWithMissingStoresServesLocally(t *test
 	}))
 	defer core.Close()
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipStoryComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &relationshipStoryCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
 	srv := api.NewServer("key")
 	if err := applyCodeRelationshipStoryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
@@ -119,7 +119,7 @@ func TestApplyCodeRelationshipStoryComputeWithNilGraphServesStoreUnavailable503(
 	}))
 	defer core.Close()
 	var logs bytes.Buffer
-	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipStoryComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &relationshipStoryCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
 	srv := api.NewServer("key")
 	if err := applyCodeRelationshipStoryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
@@ -135,7 +135,7 @@ func TestApplyCodeRelationshipStoryComputeWithNilGraphServesStoreUnavailable503(
 	if err != nil {
 		t.Fatalf("direct no-stores mount = %v", err)
 	}
-	ref := api.NewServer("key").WithCodeRelationshipStoryCompute(true).WithCodeRelationshipStoryHandler(refHandler)
+	ref := api.NewServer("key").WithCodeRelationshipStoryHandler(refHandler)
 	const body = `{"entity_id":"class-a","relationship_type":"INHERITS"}`
 	rec := bootServeRelationshipStory(srv, body)
 	want := bootServeRelationshipStory(ref, body)
@@ -151,7 +151,7 @@ func TestApplyCodeRelationshipStoryComputeWithNilGraphServesStoreUnavailable503(
 func TestApplyCodeRelationshipStoryComputeRefusesInvalidStores(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipStoryComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	src := &relationshipStoryCountingSource{err: errors.New("boom")}
 	srv := api.NewServer("key")
 	err := applyCodeRelationshipStoryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))

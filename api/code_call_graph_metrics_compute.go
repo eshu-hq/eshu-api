@@ -70,21 +70,6 @@ const codeCallGraphMetricsBudgetMessage = "eshu-api: the code-graph call-graph-m
 // role.
 const codeCallGraphMetricsUnconfiguredMessage = "eshu-api: code-graph call-graph-metrics compute is not configured"
 
-// CodeCallGraphMetricsComputeEnabled reports whether the
-// call-graph-metrics compute flag is on for this process. Default
-// off.
-func CodeCallGraphMetricsComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeCallGraphMetricsComputeEnvVar)
-}
-
-// WithCodeCallGraphMetricsCompute switches the call-graph-metrics
-// compute flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeCallGraphMetricsCompute(on bool) *Server {
-	s.codeCallGraphMetricsCompute = on
-	return s
-}
-
 // WithCodeCallGraphMetricsHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the
 // already-opened graph stores) and returns the server for chaining.
@@ -117,18 +102,6 @@ func codeCallGraphMetricsHandler(backend coreserve.GraphBackend, deps coreserve.
 		return nil
 	}
 	return mux
-}
-
-// serveCodeCallGraphMetricsRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the ON
-// lane core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeCallGraphMetricsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeCallGraphMetricsCompute {
-		s.serveCodeCallGraphMetricsLocal(w, r)
-		return
-	}
-	s.serveCodeGraphTerminated(w, r)
 }
 
 // serveCodeCallGraphMetricsLocal terminates one shared-key

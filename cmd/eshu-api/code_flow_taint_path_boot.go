@@ -22,13 +22,9 @@ import (
 func applyCodeFlowTaintPathCompute(srv *api.Server, getenv func(string) string, source codeFlowReadSource, log *slog.Logger) error {
 	return codeFlowLaneBoot{
 		name:   "code-flow taint-path",
-		envVar: api.CodeFlowTaintPathComputeEnvVar,
 		budget: api.CodeFlowTaintPathRequestBudget,
-		setCompute: func(s *api.Server, on bool) *api.Server {
-			return s.WithCodeFlowTaintPathCompute(on)
-		},
 		setHandler: func(s *api.Server, h http.Handler) *api.Server {
 			return s.WithCodeFlowTaintPathHandler(h)
 		},
-	}.apply(srv, api.CodeFlowTaintPathComputeEnabled(getenv), source, log)
+	}.apply(srv, getenv, source, log)
 }

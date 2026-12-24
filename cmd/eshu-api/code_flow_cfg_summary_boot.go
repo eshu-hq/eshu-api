@@ -21,13 +21,9 @@ import (
 func applyCodeFlowCfgSummaryCompute(srv *api.Server, getenv func(string) string, source codeFlowReadSource, log *slog.Logger) error {
 	return codeFlowLaneBoot{
 		name:   "code-flow cfg-summary",
-		envVar: api.CodeFlowCfgSummaryComputeEnvVar,
 		budget: api.CodeFlowCfgSummaryRequestBudget,
-		setCompute: func(s *api.Server, on bool) *api.Server {
-			return s.WithCodeFlowCfgSummaryCompute(on)
-		},
 		setHandler: func(s *api.Server, h http.Handler) *api.Server {
 			return s.WithCodeFlowCfgSummaryHandler(h)
 		},
-	}.apply(srv, api.CodeFlowCfgSummaryComputeEnabled(getenv), source, log)
+	}.apply(srv, getenv, source, log)
 }

@@ -79,20 +79,6 @@ const codeSearchBudgetMessage = "eshu-api: the code search compute library did n
 // answers it and never forwards.
 const codeSearchUnconfiguredMessage = "eshu-api: code search compute is not configured"
 
-// CodeSearchComputeEnabled reports whether the search compute flag
-// is on for this process. Default off.
-func CodeSearchComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeSearchComputeEnvVar)
-}
-
-// WithCodeSearchCompute switches the search compute flag on this
-// server and returns the server for chaining. Default (zero value)
-// is off: the core forward, byte for byte.
-func (s *Server) WithCodeSearchCompute(on bool) *Server {
-	s.codeSearchCompute = on
-	return s
-}
-
 // WithCodeSearchHandler attaches h as the flag-ON local handler
 // (the coreserve search mount the boot builds over the content
 // reader pool) and returns the server for chaining. A nil h is the
@@ -137,18 +123,6 @@ func buildCodeSearchHandler(contentDB *sql.DB, ranker codeSearchRanker) (http.Ha
 	return mux, nil
 }
 
-// serveCodeSearchRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeSearchRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeSearchCompute {
-		s.serveCodeSearchLocal(w, r)
-		return
-	}
-	s.serveCodeSearchTerminated(w, r)
-}
-
 // serveCodeSearchLocal terminates one shared-key search POST
 // locally with zero core contact.
 func (s *Server) serveCodeSearchLocal(w http.ResponseWriter, r *http.Request) {
@@ -176,10 +150,10 @@ func (s *Server) serveCodeSearchLocalAs(w http.ResponseWriter, r *http.Request, 
 // lane keeps its documented forward and each ON lane serves locally.
 func (s *Server) codeSearchWaveTerminal(entry codeSearchRoute) http.HandlerFunc {
 	if entry.Path == codeSearchPath {
-		return s.serveCodeSearchRouted
+		return s.serveCodeSearchLocal
 	}
 	if entry.Path == codeSymbolSearchPath {
-		return s.serveCodeSymbolSearchRouted
+		return s.serveCodeSymbolSearchLocal
 	}
 	return s.serveCodeSearchTerminated
 }

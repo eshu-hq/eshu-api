@@ -25,9 +25,7 @@ import (
 // the dest local 503 over a nil lane handler when a piece is
 // missing; invalid stores configuration refuses the boot.
 func applyCodeCallChainCompareCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeCallChainCompareComputeEnabled(getenv)
-	srv.WithCodeCallChainCompareCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -35,7 +33,7 @@ func applyCodeCallChainCompareCompute(srv *api.Server, getenv func(string) strin
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-graph call-chain compare compute (%s): %w", api.CodeCallChainCompareComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-graph call-chain compare compute: %w", err)
 	}
 	if handler := codeCallChainCompareLaneHandler(stores); handler != nil {
 		srv.WithCodeCallChainCompareHandler(handler)
@@ -47,13 +45,13 @@ func applyCodeCallChainCompareCompute(srv *api.Server, getenv func(string) strin
 		missing = []string{"code-graph call-chain compare handler (mount returned none)"}
 	}
 	if len(missing) > 0 {
-		log.Error("code-graph call-chain compare compute is on but the lane is unconfigured",
-			"flag", api.CodeCallChainCompareComputeEnvVar,
+		log.Error("code-graph call-chain compare compute lane is unconfigured",
+			"lane", "code_call_chain_compare",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code-graph call-chain compare compute lane wired",
-		"flag", api.CodeCallChainCompareComputeEnvVar,
+		"lane", "code_call_chain_compare",
 		"request_budget_ms", api.CodeCallChainCompareRequestBudget.Milliseconds())
 	return nil
 }

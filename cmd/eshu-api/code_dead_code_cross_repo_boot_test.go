@@ -107,14 +107,14 @@ func deadCrossRepoScriptedStores(t *testing.T) (*codeStores, *deadCrossRepoScrip
 func TestApplyCodeDeadCodeCrossRepoComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.DeadCodeCrossRepoComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &deadCrossRepoCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.DeadCodeCrossRepoComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -143,7 +143,7 @@ func TestApplyCodeDeadCodeCrossRepoComputeWithMissingStoresServesLocal503(t *tes
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -168,7 +168,7 @@ func TestApplyCodeDeadCodeCrossRepoComputeWithNilContentPoolDegradesToLocal503(t
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}).source
-	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "true"}), src, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), "content pool") {
@@ -232,7 +232,7 @@ func TestApplyCodeDeadCodeCrossRepoComputeWiresHandlerWithGraph(t *testing.T) {
 	stores, db := deadCrossRepoScriptedStores(t)
 	stores.graph = openLazyCodeGraphForBoot(t)
 	srv := api.NewServer("key")
-	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "1"}), (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
+	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeDeadCodeCrossRepo(srv, `{"repo_id":"repository:r1","language":"go"}`)
@@ -248,8 +248,8 @@ func TestApplyCodeDeadCodeCrossRepoComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "1"}), (&deadCrossRepoCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.DeadCodeCrossRepoComputeEnvVar) {
+	err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&deadCrossRepoCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -262,7 +262,7 @@ func TestApplyCodeDeadCodeCrossRepoComputeWiresHandler(t *testing.T) {
 
 	stores, db := deadCrossRepoScriptedStores(t)
 	srv := api.NewServer("key")
-	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "1"}), (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
+	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeDeadCodeCrossRepo(srv, `{"repo_id":"repository:r1","language":"go"}`)

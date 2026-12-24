@@ -193,7 +193,7 @@ func codeSearchServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Serv
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeSearchCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeSearchHandler(handler)
 	}

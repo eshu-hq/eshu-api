@@ -80,20 +80,6 @@ const codeQualityInspectBudgetMessage = "eshu-api: the code quality-inspect comp
 // mounted answers it and never forwards.
 const codeQualityInspectUnconfiguredMessage = "eshu-api: code quality-inspect compute is not configured"
 
-// CodeQualityInspectComputeEnabled reports whether the
-// quality-inspect compute flag is on for this process. Default off.
-func CodeQualityInspectComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeQualityInspectComputeEnvVar)
-}
-
-// WithCodeQualityInspectCompute switches the quality-inspect
-// compute flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeQualityInspectCompute(on bool) *Server {
-	s.codeQualityInspectCompute = on
-	return s
-}
-
 // WithCodeQualityInspectHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the graph
 // reader) and returns the server for chaining. A nil h is the
@@ -128,19 +114,6 @@ func buildCodeQualityInspectHandler(deps coreserve.CodeGraphScanDeps) http.Handl
 		return nil
 	}
 	return mux
-}
-
-// serveCodeQualityInspectRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeQualityInspectRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeQualityInspectCompute {
-		s.serveCodeQualityInspectLocal(w, r)
-		return
-	}
-	s.serveCodeScanTerminated(w, r)
 }
 
 // serveCodeQualityInspectLocal terminates one shared-key

@@ -13,9 +13,9 @@ import "net/http"
 func (s *Server) relationshipWaveTerminal(entry relationshipRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeRelationshipsPath:
-		return s.serveCodeRelationshipsRouted
+		return s.serveCodeRelationshipsLocal
 	case codeRelationshipStoryPath:
-		return s.serveCodeRelationshipStoryRouted
+		return s.serveCodeRelationshipStoryLocal
 	default:
 		return s.serveRelationshipTerminated
 	}

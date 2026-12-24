@@ -127,9 +127,9 @@ func (s *Server) registerCodeCypherWave(mux *http.ServeMux) {
 func (s *Server) codeCypherWaveTerminal(entry codeCypherRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeCypherComputePath:
-		return s.serveCodeCypherRouted
+		return s.serveCodeCypherLocal
 	case codeVisualizeComputePath:
-		return s.serveCodeVisualizeRouted
+		return s.serveCodeVisualizeLocal
 	default:
 		return s.serveCodeCypherTerminated
 	}

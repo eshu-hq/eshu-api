@@ -153,49 +153,11 @@ func codeRelationshipsServer(t *testing.T, handler http.Handler, tel *Telemetry)
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeRelationshipsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeRelationshipsHandler(handler)
 	}
 	return srv, srv.Handler(DefaultV0Sunset), core
-}
-
-// TestCodeRelationshipsComputeFlagParses pins the flag forms and
-// that no sibling flag enables this lane.
-func TestCodeRelationshipsComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeRelationshipsComputeEnvVar != "ESHU_API_CODE_RELATIONSHIPS_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeRelationshipsComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeRelationshipsComputeEnabled(func(key string) string {
-			if key == CodeRelationshipsComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeRelationshipsComputeEnabled(only) {
-			t.Errorf("%s must not enable the relationships lane", sibling)
-		}
-	}
-	t.Setenv(CodeRelationshipsComputeEnvVar, "")
-	if CodeRelationshipsComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeRelationshipsCensus is the static half of the zero-core
@@ -251,50 +213,6 @@ func TestCodeRelationshipsOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeRelationshipsOffRollbackAnswersLocal503 pins the OFF lane
-// and rollback: flag OFF answers local 503 with zero core hits, ON
-// answers locally, and flipping OFF restores local 503. The story
-// sibling stays local 503 in every flag position (#391's lane).
-func TestCodeRelationshipsOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	stub := &codeRelationshipsGraphStub{row: codeRelationshipsGraphRow()}
-	srv, production, core := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
-	srv.WithCodeRelationshipsCompute(false)
-
-	off := httptest.NewRecorder()
-	production.ServeHTTP(off, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	story := httptest.NewRecorder()
-	production.ServeHTTP(story, relationshipAuthedPost(relationshipStoryPath, relationshipStoryBodies[0], ""))
-	if story.Code != http.StatusServiceUnavailable || !strings.Contains(story.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("story ON-lane = %d %q, want fail-closed local 503 (untouched by #390)", story.Code, story.Body.String())
-	}
-
-	srv.WithCodeRelationshipsCompute(true)
-	on := httptest.NewRecorder()
-	production.ServeHTTP(on, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	storyOn := httptest.NewRecorder()
-	production.ServeHTTP(storyOn, relationshipAuthedPost(relationshipStoryPath, relationshipStoryBodies[0], ""))
-	if storyOn.Code != http.StatusServiceUnavailable || !strings.Contains(storyOn.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("story flag-ON = %d %q (core hits %d), want fail-closed local 503", storyOn.Code, storyOn.Body.String(), core.hits)
-	}
-
-	srv.WithCodeRelationshipsCompute(false)
-	back := httptest.NewRecorder()
-	production.ServeHTTP(back, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || stub.singles.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, graph reads %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits, stub.singles.Load())
-	}
-}
-
 // TestCodeRelationshipsOnUnknownEntityFailsClosed pins the
 // no-graph/no-content answer order: with no graph row and no
 // content store the lane answers core's unknown-entity 404 byte
@@ -343,7 +261,6 @@ func TestCodeRelationshipsProofRead(t *testing.T) {
 
 	stub := &codeRelationshipsGraphStub{row: codeRelationshipsGraphRow(), emitSpans: true}
 	srv := NewServer(skeletonTestKey).
-		WithCodeRelationshipsCompute(true).
 		WithCodeRelationshipsHandler(codeRelationshipsHandler(t, stub))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

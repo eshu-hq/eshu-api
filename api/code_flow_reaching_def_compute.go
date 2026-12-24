@@ -36,13 +36,6 @@ import "net/http"
 // budget answers the retryable 503 when the library returns
 // without writing after expiry.
 
-// CodeFlowReachingDefComputeEnvVar is the reaching-def compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const CodeFlowReachingDefComputeEnvVar = "ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE"
-
 // codeFlowReachingDefPath is the route path the W6a wave carries
 // for this lane. The api tests spell the same path; the wave
 // table is the frozen source.
@@ -57,20 +50,6 @@ const CodeFlowReachingDefRequestBudget = codeFlowLocalBudget
 // names no store, driver, or role.
 const codeFlowReachingDefBudgetMessage = "eshu-api: the code-flow reaching-def compute library did not answer within the request budget; retry"
 
-// CodeFlowReachingDefComputeEnabled reports whether the
-// reaching-def compute flag is on for this process. Default off.
-func CodeFlowReachingDefComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeFlowReachingDefComputeEnvVar)
-}
-
-// WithCodeFlowReachingDefCompute switches the reaching-def compute
-// flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeFlowReachingDefCompute(on bool) *Server {
-	s.codeFlowReachingDefCompute = on
-	return s
-}
-
 // WithCodeFlowReachingDefHandler attaches h as the flag-ON local
 // handler (the coreserve mount the boot built over the code-flow
 // reader pool) and returns the server for chaining. A nil h is
@@ -80,19 +59,6 @@ func (s *Server) WithCodeFlowReachingDefCompute(on bool) *Server {
 func (s *Server) WithCodeFlowReachingDefHandler(h http.Handler) *Server {
 	s.codeFlowReachingDefHandler = h
 	return s
-}
-
-// serveCodeFlowReachingDefRouted is the flag switch: OFF serves
-// the core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeFlowReachingDefRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeFlowReachingDefCompute {
-		s.serveCodeFlowReachingDefLocal(w, r)
-		return
-	}
-	s.serveCodeFlowTerminated(w, r)
 }
 
 // serveCodeFlowReachingDefLocal terminates one shared-key

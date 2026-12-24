@@ -13,13 +13,13 @@ import "net/http"
 func (s *Server) codeFlowWaveTerminal(entry codeFlowRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeFlowCfgSummaryPath:
-		return s.serveCodeFlowCfgSummaryRouted
+		return s.serveCodeFlowCfgSummaryLocal
 	case codeFlowPdgSummaryPath:
-		return s.serveCodeFlowPdgSummaryRouted
+		return s.serveCodeFlowPdgSummaryLocal
 	case codeFlowReachingDefPath:
-		return s.serveCodeFlowReachingDefRouted
+		return s.serveCodeFlowReachingDefLocal
 	case codeFlowTaintPathPath:
-		return s.serveCodeFlowTaintPathRouted
+		return s.serveCodeFlowTaintPathLocal
 	default:
 		return s.serveCodeFlowTerminated
 	}

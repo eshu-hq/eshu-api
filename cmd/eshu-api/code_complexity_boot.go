@@ -26,9 +26,7 @@ import (
 // wires the handler, so the lane serves canonical reads locally.
 // Invalid stores configuration refuses the boot.
 func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeScanComplexityComputeEnabled(getenv)
-	srv.WithCodeComplexityCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -36,7 +34,7 @@ func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, sou
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code complexity compute (%s): %w", api.CodeScanComplexityComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code complexity compute: %w", err)
 	}
 	handler := codeComplexityLaneHandler(stores)
 	if handler != nil {
@@ -44,18 +42,18 @@ func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, sou
 	}
 	if len(missing) > 0 {
 		if handler == nil {
-			log.Error("code complexity compute is on but the lane is unconfigured",
-				"flag", api.CodeScanComplexityComputeEnvVar,
+			log.Error("code complexity compute lane is unconfigured",
+				"lane", "code_complexity",
 				"missing", strings.Join(missing, ", "))
 			return nil
 		}
-		log.Error("code complexity compute is on but the lane is degraded",
-			"flag", api.CodeScanComplexityComputeEnvVar,
+		log.Error("code complexity compute lane is degraded",
+			"lane", "code_complexity",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code complexity compute lane wired",
-		"flag", api.CodeScanComplexityComputeEnvVar,
+		"lane", "code_complexity",
 		"request_budget_ms", api.CodeComplexityRequestBudget.Milliseconds())
 	return nil
 }

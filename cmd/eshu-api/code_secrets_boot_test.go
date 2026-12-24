@@ -136,19 +136,14 @@ func secretsScriptedStores(t *testing.T) *codeStores {
 func TestApplyCodeSecretsComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeSecretsComputeEnvVar:        "",
-		api.CodeFlowCfgSummaryComputeEnvVar: "true",
-		api.CodeFlowTaintPathComputeEnvVar:  "true",
-		codecontentread.DSNEnv:              readerDSN,
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &secretsCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeSecretsComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -173,7 +168,7 @@ func TestApplyCodeSecretsComputeOnServesLocally(t *testing.T) {
 	}))
 	defer core.Close()
 	src := &secretsCountingSource{handler: http.NewServeMux(), stores: secretsScriptedStores(t)}
-	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	var logs bytes.Buffer
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
@@ -207,7 +202,7 @@ func TestApplyCodeSecretsComputeWithNilLogBoots(t *testing.T) {
 	}))
 	defer core.Close()
 	src := &secretsCountingSource{handler: http.NewServeMux(), stores: secretsScriptedStores(t)}
-	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, nil); err != nil {
 		t.Fatalf("ON nil-log = %v", err)
@@ -231,7 +226,7 @@ func TestApplyCodeSecretsComputeWithSourcelessStoresServesLocal503(t *testing.T)
 	}))
 	defer core.Close()
 	src := &secretsCountingSource{handler: http.NewServeMux()}
-	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON storeless = %v", err)
@@ -256,7 +251,7 @@ func TestApplyCodeSecretsComputeWithMissingPoolServesCore503(t *testing.T) {
 	}))
 	defer core.Close()
 	src := &secretsCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + codecontentread.DSNEnv + ")"}}
-	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)
@@ -280,7 +275,7 @@ func TestApplyCodeSecretsComputeWithNoSourceServesLocal503(t *testing.T) {
 		_, _ = w.Write([]byte(`{"relayed":true}`))
 	}))
 	defer core.Close()
-	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "1"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON sourceless = %v", err)
@@ -297,7 +292,7 @@ func TestApplyCodeSecretsComputeRefusesBootError(t *testing.T) {
 	t.Parallel()
 
 	src := &secretsCountingSource{err: errCodeStoresSeamBoom}
-	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
+	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), "code secrets compute") {

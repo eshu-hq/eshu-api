@@ -138,49 +138,11 @@ func codeRelationshipStoryServer(t *testing.T, handler http.Handler, tel *Teleme
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeRelationshipStoryCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeRelationshipStoryHandler(handler)
 	}
 	return srv, srv.Handler(DefaultV0Sunset), core
-}
-
-// TestCodeRelationshipStoryComputeFlagParses pins the flag forms and
-// that no sibling flag enables this lane.
-func TestCodeRelationshipStoryComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeRelationshipStoryComputeEnvVar != "ESHU_API_CODE_RELATIONSHIPS_STORY_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeRelationshipStoryComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeRelationshipStoryComputeEnabled(func(key string) string {
-			if key == CodeRelationshipStoryComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeRelationshipStoryComputeEnabled(only) {
-			t.Errorf("%s must not enable the story lane", sibling)
-		}
-	}
-	t.Setenv(CodeRelationshipStoryComputeEnvVar, "")
-	if CodeRelationshipStoryComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeRelationshipStoryCensus is the static half of the zero-core
@@ -233,50 +195,6 @@ func TestCodeRelationshipStoryOnServesLocally(t *testing.T) {
 	production.ServeHTTP(slash, relationshipAuthedPost(relationshipStoryPath+"/", codeRelationshipStoryCanonicalBody, ""))
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
-	}
-}
-
-// TestCodeRelationshipStoryOffRollbackAnswersLocal503 pins the OFF
-// lane and rollback: flag OFF answers local 503 with zero core hits,
-// ON answers locally, and flipping OFF restores local 503. The base
-// sibling stays local 503 in every flag position (#390's lane).
-func TestCodeRelationshipStoryOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	stub := &codeRelationshipStoryGraphStub{}
-	srv, production, core := codeRelationshipStoryServer(t, codeRelationshipStoryHandler(t, stub), nil)
-	srv.WithCodeRelationshipStoryCompute(false)
-
-	off := httptest.NewRecorder()
-	production.ServeHTTP(off, relationshipAuthedPost(relationshipStoryPath, codeRelationshipStoryCanonicalBody, ""))
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	base := httptest.NewRecorder()
-	production.ServeHTTP(base, relationshipAuthedPost(relationshipPath, relationshipBodies[0], ""))
-	if base.Code != http.StatusServiceUnavailable || !strings.Contains(base.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("base ON-lane = %d %q, want fail-closed local 503 (untouched by #391)", base.Code, base.Body.String())
-	}
-
-	srv.WithCodeRelationshipStoryCompute(true)
-	on := httptest.NewRecorder()
-	production.ServeHTTP(on, relationshipAuthedPost(relationshipStoryPath, codeRelationshipStoryCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	baseOn := httptest.NewRecorder()
-	production.ServeHTTP(baseOn, relationshipAuthedPost(relationshipPath, relationshipBodies[0], ""))
-	if baseOn.Code != http.StatusServiceUnavailable || !strings.Contains(baseOn.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("base flag-ON = %d %q (core hits %d), want fail-closed local 503", baseOn.Code, baseOn.Body.String(), core.hits)
-	}
-
-	srv.WithCodeRelationshipStoryCompute(false)
-	back := httptest.NewRecorder()
-	production.ServeHTTP(back, relationshipAuthedPost(relationshipStoryPath, codeRelationshipStoryCanonicalBody, ""))
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || stub.runs.Load() != 2 {
-		t.Errorf("rollback = %d %q (core hits %d, graph reads %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits, stub.runs.Load())
 	}
 }
 
@@ -360,7 +278,6 @@ func TestCodeRelationshipStoryProofRead(t *testing.T) {
 
 	stub := &codeRelationshipStoryGraphStub{emitSpans: true}
 	srv := NewServer(skeletonTestKey).
-		WithCodeRelationshipStoryCompute(true).
 		WithCodeRelationshipStoryHandler(codeRelationshipStoryHandler(t, stub))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

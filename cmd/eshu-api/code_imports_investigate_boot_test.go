@@ -55,14 +55,14 @@ const importsInvestigateCanonicalBody = `{"repo_id":"repo-1"}`
 func TestApplyCodeImportsInvestigateComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.CodeScanImportsInvestigateComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &importsInvestigateCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeImportsInvestigateCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeScanImportsInvestigateComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -91,7 +91,7 @@ func TestApplyCodeImportsInvestigateComputeWithMissingStoresServesLocal503(t *te
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{api.CodeScanImportsInvestigateComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -115,7 +115,7 @@ func TestApplyCodeImportsInvestigateComputeRefusesNilReader(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &importsInvestigateCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
-	if err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{api.CodeScanImportsInvestigateComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if src.calls.Load() != 1 {
@@ -137,8 +137,8 @@ func TestApplyCodeImportsInvestigateComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{api.CodeScanImportsInvestigateComputeEnvVar: "1"}), (&importsInvestigateCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeScanImportsInvestigateComputeEnvVar) {
+	err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&importsInvestigateCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -165,7 +165,7 @@ func TestApplyCodeImportsInvestigateComputeWiresHandler(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &importsInvestigateCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
-	if err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{api.CodeScanImportsInvestigateComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeImportsInvestigateCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Contains(logs.String(), `"level":"ERROR"`) {

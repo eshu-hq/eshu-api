@@ -22,13 +22,9 @@ import (
 func applyCodeFlowReachingDefCompute(srv *api.Server, getenv func(string) string, source codeFlowReadSource, log *slog.Logger) error {
 	return codeFlowLaneBoot{
 		name:   "code-flow reaching-def",
-		envVar: api.CodeFlowReachingDefComputeEnvVar,
 		budget: api.CodeFlowReachingDefRequestBudget,
-		setCompute: func(s *api.Server, on bool) *api.Server {
-			return s.WithCodeFlowReachingDefCompute(on)
-		},
 		setHandler: func(s *api.Server, h http.Handler) *api.Server {
 			return s.WithCodeFlowReachingDefHandler(h)
 		},
-	}.apply(srv, api.CodeFlowReachingDefComputeEnabled(getenv), source, log)
+	}.apply(srv, getenv, source, log)
 }

@@ -130,18 +130,14 @@ func symbolSearchBootStores(t *testing.T) (*codeStores, *symbolSearchBootDB) {
 func TestApplyCodeSymbolSearchComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{
-		api.CodeSymbolSearchComputeEnvVar:  "",
-		api.CodeFlowTaintPathComputeEnvVar: "true",
-		codecontentread.DSNEnv:             readerDSN,
-	}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &codeSymbolSearchCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeSymbolSearchCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.CodeSymbolSearchComputeEnvVar {
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -162,7 +158,7 @@ func TestApplyCodeSymbolSearchComputeOnWiresHandler(t *testing.T) {
 	stores, db := symbolSearchBootStores(t)
 	src := &codeSymbolSearchCountingSource{handler: http.NewServeMux(), stores: stores}
 	srv := api.NewServer("key")
-	if err := applyCodeSymbolSearchCompute(srv, bootEnv(map[string]string{api.CodeSymbolSearchComputeEnvVar: "true"}), src.source, nil); err != nil {
+	if err := applyCodeSymbolSearchCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, nil); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
 	if src.calls.Load() == 0 {
@@ -200,7 +196,7 @@ func TestApplyCodeSymbolSearchComputeWithMissingPiecesDegradesToLocal503(t *test
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeSymbolSearchCompute(srv, bootEnv(map[string]string{api.CodeSymbolSearchComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeSymbolSearchCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -227,8 +223,8 @@ func TestApplyCodeSymbolSearchComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid shared stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeSymbolSearchCompute(srv, bootEnv(map[string]string{api.CodeSymbolSearchComputeEnvVar: "1"}), (&codeSymbolSearchCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeSymbolSearchComputeEnvVar) {
+	err := applyCodeSymbolSearchCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&codeSymbolSearchCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }

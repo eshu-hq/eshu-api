@@ -59,13 +59,6 @@ import (
 // bytes for these deps, byte-pinned by the lane tests, not a
 // satellite invention.
 
-// CodeSymbolSearchComputeEnvVar is the symbol-search compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const CodeSymbolSearchComputeEnvVar = CodeSymbolsSearchComputeEnvVar
-
 // codeSymbolSearchPath is the route path the W4 wave carries for
 // this lane. The api tests spell the same path; the wave table is
 // the frozen source.
@@ -84,20 +77,6 @@ const codeSymbolSearchBudgetMessage = "eshu-api: the code symbol-search compute 
 // body for the unconfigured lane: flag ON with no handler mounted
 // answers it and never forwards.
 const codeSymbolSearchUnconfiguredMessage = "eshu-api: code symbol-search compute is not configured"
-
-// CodeSymbolSearchComputeEnabled reports whether the
-// symbol-search compute flag is on for this process. Default off.
-func CodeSymbolSearchComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeSymbolSearchComputeEnvVar)
-}
-
-// WithCodeSymbolSearchCompute switches the symbol-search compute
-// flag on this server and returns the server for chaining. Default
-// (zero value) is off: the core forward, byte for byte.
-func (s *Server) WithCodeSymbolSearchCompute(on bool) *Server {
-	s.codeSymbolSearchCompute = on
-	return s
-}
 
 // WithCodeSymbolSearchHandler attaches h as the flag-ON local
 // handler (the coreserve symbol-search mount the boot builds over
@@ -145,19 +124,6 @@ func buildCodeSymbolSearchHandler(contentDB *sql.DB, ranker codeSymbolSearchRank
 		return nil, fmt.Errorf("mount code symbol search: %w", err)
 	}
 	return mux, nil
-}
-
-// serveCodeSymbolSearchRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the
-// ON lane core-free while the OFF lane keeps its documented
-// forward.
-func (s *Server) serveCodeSymbolSearchRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeSymbolSearchCompute {
-		s.serveCodeSymbolSearchLocal(w, r)
-		return
-	}
-	s.serveCodeSearchTerminated(w, r)
 }
 
 // serveCodeSymbolSearchLocal terminates one shared-key

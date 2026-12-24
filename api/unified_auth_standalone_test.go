@@ -231,16 +231,16 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).WithAskHandler(echoMux).
 		WithServiceReportCompute(true).WithServiceReportLibrary(echoMux).
 		WithContentLibrary(wrappedLibrary).
-		WithCodeBundlesCompute(true).WithCodeBundlesHandler(echoMux).
-		WithCodeCypherCompute(true).WithCodeCypherHandler(echoMux).
-		WithCodeCallChainCompute(true).WithCodeCallChainHandler(echoMux).
-		WithDeadCodeCompute(true).WithDeadCodeHandler(echoMux).
-		WithCodeSecretsCompute(true).WithCodeSecretsHandler(echoMux).
-		WithCodeLanguageQueryCompute(true).WithCodeLanguageQueryHandler(echoMux).
-		WithCodeSearchCompute(true).WithCodeSearchHandler(echoMux).
-		WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(echoMux).
-		WithCodeTopicsInvestigateCompute(true).WithCodeTopicsInvestigateHandler(echoMux).
-		WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(echoMux)
+		WithCodeBundlesHandler(echoMux).
+		WithCodeCypherHandler(echoMux).
+		WithCodeCallChainHandler(echoMux).
+		WithDeadCodeHandler(echoMux).
+		WithCodeSecretsHandler(echoMux).
+		WithCodeLanguageQueryHandler(echoMux).
+		WithCodeSearchHandler(echoMux).
+		WithCodeDivergenceFindingsHandler(echoMux).
+		WithCodeTopicsInvestigateHandler(echoMux).
+		WithCodeFlowCfgSummaryHandler(echoMux)
 
 	h := srv.Handler(DefaultV0Sunset)
 

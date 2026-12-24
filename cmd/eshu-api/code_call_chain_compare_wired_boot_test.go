@@ -58,7 +58,7 @@ func TestApplyCodeCallChainCompareComputeWiresHandler(t *testing.T) {
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &compareCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: openLazyCodeGraphForBoot(t)}}
-	if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if src.calls.Load() != 1 {

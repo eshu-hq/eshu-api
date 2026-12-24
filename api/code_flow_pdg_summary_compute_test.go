@@ -65,7 +65,7 @@ func codeFlowPdgServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Ser
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeFlowPdgSummaryCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if handler != nil {
 		srv.WithCodeFlowPdgSummaryHandler(handler)
 	}
@@ -83,44 +83,6 @@ func codeFlowPdgReferenceAnswer(t *testing.T, body, accept string, queryErr erro
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestCodeFlowPdgSummaryComputeFlagParses pins the flag forms and
-// that no sibling flag (including cfg-summary's) enables this lane.
-func TestCodeFlowPdgSummaryComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeFlowPdgSummaryComputeEnvVar != "ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeFlowPdgSummaryComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CodeFlowPdgSummaryComputeEnabled(func(key string) string {
-			if key == CodeFlowPdgSummaryComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, AuthComputeEnvVar} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CodeFlowPdgSummaryComputeEnabled(only) {
-			t.Errorf("%s must not enable the pdg-summary lane", sibling)
-		}
-	}
-	t.Setenv(CodeFlowPdgSummaryComputeEnvVar, "")
-	if CodeFlowPdgSummaryComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
 }
 
 // TestCodeFlowPdgSummaryCensus is the static half of the zero-core
@@ -172,34 +134,6 @@ func TestCodeFlowPdgSummaryOnServesLocally(t *testing.T) {
 	}
 }
 
-// TestCodeFlowPdgSummaryOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCodeFlowPdgSummaryOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	handler, db := codeFlowPdgScriptedHandler(t, nil)
-	srv, production, core := codeFlowPdgServer(t, handler, nil)
-	srv.WithCodeFlowPdgSummaryCompute(false)
-
-	off := serveCodeFlowCfg(production, codeFlowPdgSummaryPath, codeFlowParityBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
-	}
-
-	srv.WithCodeFlowPdgSummaryCompute(true)
-	if on := serveCodeFlowCfg(production, codeFlowPdgSummaryPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
-	}
-
-	srv.WithCodeFlowPdgSummaryCompute(false)
-	back := serveCodeFlowCfg(production, codeFlowPdgSummaryPath, codeFlowParityBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
-	}
-}
-
 // TestCodeFlowPdgSummaryOnUnconfiguredFailsClosed pins the
 // unconfigured shapes: no handler (dest local 503) and the
 // literal-nil reader (core's own store-unavailable 503), zero core
@@ -245,7 +179,6 @@ func TestCodeFlowPdgSummaryProofRead(t *testing.T) {
 	}
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeFlowPdgSummaryCompute(true).
 		WithCodeFlowPdgSummaryHandler(mux)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

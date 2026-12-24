@@ -5,8 +5,6 @@ package api
 
 import (
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -26,21 +24,6 @@ import (
 // boot built. An operator finds a dark-lane failure from the
 // dispatch outcome series plus the postgresql/read spans, never
 // from a core-origin call (there are none on this path).
-
-// codeFlowComputeEnabled parses one code-flow compute flag:
-// "1" or "true" (trimmed, case-insensitive) is on; anything else
-// is off. Rollback for every lane is its one boolean.
-func codeFlowComputeEnabled(getenv func(string) string, envVar string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(envVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
 
 // codeFlowLocalBudget bounds one local code-flow library call end
 // to end. It equals the relay dispatch timeout and stays under

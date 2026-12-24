@@ -5,6 +5,8 @@ package api
 
 import (
 	"net/http"
+	"os"
+	"strings"
 	"time"
 )
 
@@ -205,6 +207,22 @@ func WaveComputeEnvVar(lane WaveComputeLane) string {
 		return ""
 	}
 	return waveComputeTable[i].envVar
+}
+
+// codeFlowComputeEnabled parses one wave compute flag: "1" or "true"
+// (trimmed, case-insensitive) is on; anything else is off.
+// Temporary helper retained for wave_compute_lanes.go / wave_compute_options.go
+// until Phase 2e removes wave compute flags.
+func codeFlowComputeEnabled(getenv func(string) string, envVar string) bool {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	switch strings.ToLower(strings.TrimSpace(getenv(envVar))) {
+	case "1", "true":
+		return true
+	default:
+		return false
+	}
 }
 
 // WaveComputeEnabled reports whether lane's flag is switched on ("1" or

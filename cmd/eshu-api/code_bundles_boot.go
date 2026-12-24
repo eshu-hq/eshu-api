@@ -26,9 +26,7 @@ import (
 // on this route) and wires the handler. Invalid stores
 // configuration refuses the boot.
 func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeBundlesComputeEnabled(getenv)
-	srv.WithCodeBundlesCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -36,7 +34,7 @@ func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code bundles compute (%s): %w", api.CodeBundlesComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code bundles compute: %w", err)
 	}
 	handler := codeBundlesLaneHandler(stores)
 	if handler != nil {
@@ -44,18 +42,18 @@ func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source
 	}
 	if len(missing) > 0 {
 		if handler == nil {
-			log.Error("code bundles compute is on but the lane is unconfigured",
-				"flag", api.CodeBundlesComputeEnvVar,
+			log.Error("code bundles compute lane is unconfigured",
+				"lane", "code_bundles",
 				"missing", strings.Join(missing, ", "))
 			return nil
 		}
-		log.Error("code bundles compute is on but the lane is degraded",
-			"flag", api.CodeBundlesComputeEnvVar,
+		log.Error("code bundles compute lane is degraded",
+			"lane", "code_bundles",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code bundles compute lane wired",
-		"flag", api.CodeBundlesComputeEnvVar,
+		"lane", "code_bundles",
 		"request_budget_ms", api.CodeBundlesRequestBudget.Milliseconds())
 	return nil
 }

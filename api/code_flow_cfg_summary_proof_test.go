@@ -44,7 +44,6 @@ func TestCodeFlowCfgSummaryProofRead(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).
-		WithCodeFlowCfgSummaryCompute(true).
 		WithCodeFlowCfgSummaryHandler(codeFlowCfgProofHandler(t))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

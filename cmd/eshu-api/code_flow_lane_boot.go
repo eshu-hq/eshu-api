@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // Shared boot wiring for the code-flow dark lanes (epic #69):
@@ -38,20 +39,15 @@ type codeFlowLaneBoot struct {
 	// name is the lane's human name for log and error lines
 	// ("code-flow cfg-summary", "code-flow pdg-summary", "code-flow reaching-def").
 	name string
-	// envVar is the lane's compute flag.
-	envVar string
 	// budget is the lane's request budget, logged at wiring.
 	budget time.Duration
-	// setCompute records the parsed flag on the server.
-	setCompute func(*api.Server, bool) *api.Server
-	// setHandler attaches the flag-ON handler on the server.
+	// setHandler attaches the local handler on the server.
 	setHandler func(*api.Server, http.Handler) *api.Server
 }
 
-// apply wires one code-flow lane from its flag.
-func (lane codeFlowLaneBoot) apply(srv *api.Server, on bool, source codeFlowReadSource, log *slog.Logger) error {
-	lane.setCompute(srv, on)
-	if !on {
+// apply wires one code-flow lane when the code-flow reader DSN is set.
+func (lane codeFlowLaneBoot) apply(srv *api.Server, getenv func(string) string, source codeFlowReadSource, log *slog.Logger) error {
+	if !envPresent(getenv, codeflowread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
@@ -59,19 +55,19 @@ func (lane codeFlowLaneBoot) apply(srv *api.Server, on bool, source codeFlowRead
 	}
 	handler, missing, err := codeFlowLaneHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s compute (%s): %w", lane.name, lane.envVar, err)
+		return fmt.Errorf("eshu-api: %s compute: %w", lane.name, err)
 	}
 	if handler != nil {
 		lane.setHandler(srv, handler)
 	}
 	if len(missing) > 0 {
-		log.Error(lane.name+" compute is on but the lane is unconfigured",
-			"flag", lane.envVar,
+		log.Error(lane.name+" compute lane is unconfigured",
+			"lane", lane.name,
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info(lane.name+" compute lane wired",
-		"flag", lane.envVar,
+		"lane", lane.name,
 		"request_budget_ms", lane.budget.Milliseconds())
 	return nil
 }

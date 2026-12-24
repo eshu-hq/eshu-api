@@ -61,20 +61,6 @@ const codeCypherBudgetMessage = "eshu-api: the code-cypher compute library did n
 // (api/code_cypher_local.go).
 const CodeCypherRequestBudget = codeCypherLocalBudget
 
-// CodeCypherComputeEnabled reports whether the cypher compute
-// flag is on for this process. Default off.
-func CodeCypherComputeEnabled(getenv func(string) string) bool {
-	return codeCypherComputeEnabled(getenv, CodeCypherComputeEnvVar)
-}
-
-// WithCodeCypherCompute switches the cypher compute flag on this
-// server and returns the server for chaining. Default (zero value)
-// is off: the core forward, byte for byte.
-func (s *Server) WithCodeCypherCompute(on bool) *Server {
-	s.codeCypherCompute = on
-	return s
-}
-
 // WithCodeCypherHandler attaches h as the flag-ON local handler
 // (the coreserve cypher mount buildCodeCypherHandler built over
 // the already-opened graph) and returns the server for chaining.
@@ -104,18 +90,6 @@ func buildCodeCypherHandler(graph coreserve.GraphQuery) (http.Handler, error) {
 		return nil, err
 	}
 	return mux, nil
-}
-
-// serveCodeCypherRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two branches
-// stay textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveCodeCypherRouted(w http.ResponseWriter, r *http.Request) {
-	if s.codeCypherCompute {
-		s.serveCodeCypherLocal(w, r)
-		return
-	}
-	s.serveCodeCypherTerminated(w, r)
 }
 
 // serveCodeCypherLocal terminates one shared-key cypher POST

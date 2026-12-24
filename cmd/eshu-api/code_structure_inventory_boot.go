@@ -47,9 +47,7 @@ func buildCodeStructureInventoryHandler(stores *codeStores) (http.Handler, error
 // nil-reader mount when a piece is missing; invalid stores
 // configuration refuses the boot.
 func applyCodeStructureInventoryCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeStructureInventoryComputeEnabled(getenv)
-	srv.WithCodeStructureInventoryCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
@@ -57,21 +55,21 @@ func applyCodeStructureInventoryCompute(srv *api.Server, getenv func(string) str
 	}
 	_, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-structure inventory compute (%s): %w", api.CodeStructureInventoryComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-structure inventory compute: %w", err)
 	}
 	handler, herr := buildCodeStructureInventoryHandler(stores)
 	if herr != nil {
-		return fmt.Errorf("eshu-api: code-structure inventory compute (%s): %w", api.CodeStructureInventoryComputeEnvVar, herr)
+		return fmt.Errorf("eshu-api: code-structure inventory compute: %w", herr)
 	}
 	srv.WithCodeStructureInventoryHandler(handler)
 	if len(missing) > 0 {
-		log.Error("code-structure inventory compute is on but the lane is unconfigured",
-			"flag", api.CodeStructureInventoryComputeEnvVar,
+		log.Error("code-structure inventory compute lane is unconfigured",
+			"lane", "code_structure_inventory",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code-structure inventory compute lane wired",
-		"flag", api.CodeStructureInventoryComputeEnvVar,
+		"lane", "code_structure_inventory",
 		"request_budget_ms", api.CodeStructureInventoryRequestBudget.Milliseconds())
 	return nil
 }

@@ -27,32 +27,30 @@ import (
 // unconfigured (the dest local 503, never a forward), the same
 // nil-reader refusal api/codeCallChainHandler pins.
 func applyCodeCallChainCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
-	on := api.CodeCallChainComputeEnabled(getenv)
-	srv.WithCodeCallChainCompute(on)
-	if !on {
+	if !codeStoresEnvPresent(getenv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "code-graph call-chain compute ("+api.CodeCallChainComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "code-graph call-chain compute"); err != nil {
 		return err
 	}
 	handler, missing, err := codeCallChainStoresHandler(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: code-graph call-chain compute (%s): %w", api.CodeCallChainComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: code-graph call-chain compute: %w", err)
 	}
 	if handler != nil {
 		srv.WithCodeCallChainHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code-graph call-chain compute is on but the lane is unconfigured",
-			"flag", api.CodeCallChainComputeEnvVar,
+		log.Error("code-graph call-chain compute lane is unconfigured",
+			"lane", "code_call_chain",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	log.Info("code-graph call-chain compute lane wired",
-		"flag", api.CodeCallChainComputeEnvVar,
+		"lane", "code_call_chain",
 		"request_budget_ms", api.CodeCallChainRequestBudget.Milliseconds())
 	return nil
 }

@@ -95,7 +95,6 @@ func TestUnifiedAuthResolvesCredentialOncePerRequest(t *testing.T) {
 		WithUnifiedAuthDeps(deps).
 		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(capsMux).
-		WithCodeSearchCompute(true).
 		WithCodeSearchHandler(okHandler)
 	h := srv.Handler(DefaultV0Sunset)
 

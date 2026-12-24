@@ -100,15 +100,15 @@ func deadCodeScriptedStores(t *testing.T) (*codeStores, *deadCodeScriptedDB) {
 func TestApplyCodeDeadCodeComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{api.DeadCodeComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{}}
 	src := &deadCodeCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeDeadCodeCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF = %v", err)
+		t.Fatalf("absent config = %v", err)
 	}
 	for _, key := range env.read {
-		if key != api.DeadCodeComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
+		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
+			t.Errorf("absent config read %q; only presence keys may be read", key)
 		}
 	}
 	rec := bootServeDeadCode(srv, `{"language":"go"}`)
@@ -136,7 +136,7 @@ func TestApplyCodeDeadCodeComputeWithMissingStoresServesLocal503(t *testing.T) {
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -161,7 +161,7 @@ func TestApplyCodeDeadCodeComputeWithNilContentPoolDegradesToLocal503(t *testing
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := (&deadCodeCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}).source
-	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "true"}), src, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), src, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
 	if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), "content pool") {
@@ -224,7 +224,7 @@ func TestApplyCodeDeadCodeComputeWiresHandlerWithGraph(t *testing.T) {
 	stores, db := deadCodeScriptedStores(t)
 	stores.graph = openLazyCodeGraphForBoot(t)
 	srv := api.NewServer("key")
-	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
+	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeDeadCode(srv, `{"language":"go"}`)
@@ -240,8 +240,8 @@ func TestApplyCodeDeadCodeComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid stores configuration")
 	srv := api.NewServer("key")
-	err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{err: boom}).source, nil)
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.DeadCodeComputeEnvVar) {
+	err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&deadCodeCountingSource{err: boom}).source, nil)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "dead-code compute") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
 }
@@ -254,7 +254,7 @@ func TestApplyCodeDeadCodeComputeWiresHandler(t *testing.T) {
 
 	stores, db := deadCodeScriptedStores(t)
 	srv := api.NewServer("key")
-	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
+	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeDeadCode(srv, `{"language":"go"}`)

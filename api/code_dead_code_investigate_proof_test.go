@@ -45,7 +45,6 @@ func TestDeadCodeInvestigateProofRead(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey).
-		WithDeadCodeInvestigateCompute(true).
 		WithDeadCodeInvestigateHandler(deadCodeInvestigateComputeProofHandler(t))
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
