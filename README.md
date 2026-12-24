@@ -7,7 +7,7 @@ service carrying live production traffic yet.
 callers, resolves versioned routing and OpenAPI/contract shapes, and
 executes all supported operations locally through the pinned
 `coreserve`/`apilib` compute lanes (with zero outbound HTTP relay to a
-core process). Any unconfigured or disabled compute lane fails closed
+core process). Any unconfigured compute lane fails closed
 locally with `503 backend_unavailable`. It serves `/api/v0/` and
 `/api/v1/` over `/health`, `/readyz`, and `/metrics`.
 

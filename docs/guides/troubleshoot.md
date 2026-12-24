@@ -25,8 +25,9 @@ conclude auth is broken — see [Auth setup](auth-setup.md).
 Check `details.reason` and `Retry-After`:
 
 - **No `Retry-After` and `details.reason: "unconfigured"`** — that
-  route's local compute lane is disabled or missing required store
-  configuration (check the `ESHU_API_*_COMPUTE` flag and DSN env vars).
+  route's local lane is missing required store configuration (check the
+  corresponding DSN and graph env vars; the legacy `ESHU_API_*_COMPUTE`
+  flags were removed in `#888`).
 - **Carries `Retry-After: 1`** — a local compute budget expired before
   writing headers.
 
@@ -44,4 +45,4 @@ process exits. Free the port or pick another `--addr`.
   versions and `curl /readyz` runs the local readiness check.
 - Follow one request in the JSON logs by its correlation ID.
 - Re-check the picture in [Diagrams](../diagrams/README.md) — most
-  surprises are an unconfigured compute flag or missing credential.
+  surprises are a missing store DSN or missing credential.
