@@ -201,7 +201,7 @@ func TestAuthG6G7RoutesCoverTheTwentyTwo(t *testing.T) {
 		seedAuthG6G7Sets(t, map[string]string{want.route: want.class})
 		core := newCountingCore(t)
 		libs := map[string]*laneLibrary{}
-		srv := NewServer(skeletonTestKey).WithAuthCompute(true)
+		srv := NewServer(skeletonTestKey)
 		for _, c := range authG6G7Classes() {
 			libs[c.name] = &laneLibrary{}
 			c.attach(srv, libs[c.name])
@@ -260,7 +260,7 @@ func TestAuthG6cReadsTakeTheReadLane(t *testing.T) {
 			continue
 		}
 		seedAuthG6G7Sets(t, map[string]string{want.route: want.class})
-		srv := NewServer(skeletonTestKey).WithAuthCompute(true)
+		srv := NewServer(skeletonTestKey)
 		libs := map[string]*laneLibrary{}
 		for _, c := range authG6G7Classes() {
 			libs[c.name] = &laneLibrary{}

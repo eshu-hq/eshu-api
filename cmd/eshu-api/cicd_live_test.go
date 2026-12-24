@@ -108,9 +108,6 @@ func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot
 	t.Helper()
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
 	if cicdOn {
 		t.Setenv(api.CICDComputeEnvVar, "1")
 	} else {

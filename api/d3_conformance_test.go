@@ -213,8 +213,12 @@ func TestD3WaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusUnauthorized {
-					t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
+				wantCode := http.StatusUnauthorized
+				if authG3RouteSet[key] {
+					wantCode = http.StatusServiceUnavailable
+				}
+				if rec.Code != wantCode {
+					t.Errorf("%s: status = %d, want %d", tc.name, rec.Code, wantCode)
 				}
 				for fam, lanes := range tel.snapshot().dispatches {
 					if lanes[viaFallback] != nil {
@@ -257,6 +261,13 @@ func TestD3WaveJunkCookieStays401(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
+				if authG3RouteSet[key] {
+					if rec.Code != http.StatusServiceUnavailable {
+						t.Errorf("%s %s cookie %q Accept %q: status = %d, want 503 (unconfigured auth G3 lane)",
+							entry.Method, entry.Path, cookie, accept, rec.Code)
+					}
+					continue
+				}
 				if rec.Code != http.StatusUnauthorized {
 					t.Errorf("%s %s cookie %q Accept %q: status = %d, want 401 (junk cookies never relay)",
 						entry.Method, entry.Path, cookie, accept, rec.Code)

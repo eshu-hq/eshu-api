@@ -37,12 +37,12 @@ const (
 	// CheckAPIKey (c): ESHU_API_KEY on dest as a non-empty literal or a
 	// secretKeyRef.
 	CheckAPIKey = "api_key"
-	// CheckFlagDSNs (d): a truthy ESHU_API_AUTH_COMPUTE needs the G1 reader
-	// DSN, both G2 DSNs, the G3 admin_read DSN, the G4 session_write DSN,
-	// the G5a identity_login DSN, the G5b identity_write DSN, the G6a
-	// admin_write DSN, the G6b provider_write DSN, the G6c provider_read
-	// DSN and the G7a saml_login DSN.
-	CheckFlagDSNs = "flag_dsns"
+	// CheckAuthDSNs (d): configuring any of the eleven auth DSNs requires
+	// the full set (G1 reader, both G2 pools, G3 admin_read, G4
+	// session_write, G5a identity_login, G5b identity_write, G6a
+	// admin_write, G6b provider_write, G6c provider_read, and G7a
+	// saml_login). Partial wiring fails closed.
+	CheckAuthDSNs = "auth_dsns"
 	// CheckEgressPolicy (g): the G6d provider_probe and G7b oauth_login
 	// DSNs (eshu-hq/eshu-api#619) need a restrictive egress NetworkPolicy
 	// selecting the dest workload.

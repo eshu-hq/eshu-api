@@ -220,7 +220,7 @@ func TestAuthG7aBootWithoutPoolMountsNothing(t *testing.T) {
 			if len(warns) != 1 {
 				t.Fatalf("auth-G7a WARN lines = %d, want exactly one at boot and none per request:\n%s", len(warns), logs.String())
 			}
-			for _, want := range append(append([]string{"local 503", api.AuthComputeEnvVar}, api.AuthG7aRoutes()...), tc.absent...) {
+			for _, want := range append(append([]string{"local 503"}, api.AuthG7aRoutes()...), tc.absent...) {
 				if !strings.Contains(warns[0], want) {
 					t.Errorf("unmounted WARN %q lacks %q", warns[0], want)
 				}
@@ -280,7 +280,7 @@ func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 		"missing env":   `[{"provider_config_id":"p","service_provider_entity_id":"e","service_provider_acs_url":"a","identity_provider_metadata_xml_env":"G7A_UNSET_METADATA"}]`,
 	} {
 		_, lib, _, err := g2Apply(t, g2BootEnv(t, map[string]string{authSAMLProvidersEnv: raw}), g7aTestPools(t, true, true, true))
-		if err == nil || !strings.Contains(err.Error(), api.AuthComputeEnvVar) || !strings.Contains(err.Error(), "auth-G2 library wiring") ||
+		if err == nil || !strings.Contains(err.Error(), "auth-G2 library wiring") ||
 			!strings.Contains(err.Error(), "configure saml sso") {
 			t.Errorf("malformed SAML env (%s): boot err = %v, want the auth-G2 wiring refusal naming the flag", name, err)
 		}
@@ -328,7 +328,7 @@ func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 			if lib != nil {
 				t.Errorf("SAML env with G7a unmounted (%s): the boot returned a library holder, want none", tc.name)
 			}
-			for _, want := range append([]string{api.AuthComputeEnvVar, authSAMLProvidersEnv}, tc.absent...) {
+			for _, want := range append([]string{authSAMLProvidersEnv}, tc.absent...) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("SAML env with G7a unmounted (%s): boot err %q lacks %q", tc.name, err.Error(), want)
 				}

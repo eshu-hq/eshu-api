@@ -12,17 +12,17 @@ import "net/http"
 // zero new PostgreSQL pools:
 //
 //   - GET /api/v0/cloud/ssm-host-inventory/summary (family "cloud_inventory"):
-//     summarizes fleet SSM host platforms and OS end-of-life status behind
-//     ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE (WaveLaneCloudSSMHostInventory)
-//     over the shared cloudread + graphread mux (zero new PG grants).
+//     summarizes fleet SSM host platforms and OS end-of-life status on
+//     WaveLaneCloudSSMHostInventory over the shared cloudread + graphread
+//     mux (zero new PG grants).
 //   - GET /api/v0/security/compute-posture/summary,
 //     GET /api/v0/security/compute-posture,
 //     GET /api/v0/security/remediation/progress,
 //     GET /api/v0/security/trusted-advisor/checks/summary,
 //     GET /api/v0/security/trusted-advisor/checks, and
 //     GET /api/v0/security/trusted-advisor/resources (family "security"):
-//     serve migration-482 Postgres read models behind
-//     ESHU_API_SUPPLY_CHAIN_COMPUTE on s.supplyChainLibrary behind d6ReadGate.
+//     serve migration-482 Postgres read models on s.supplyChainLibrary
+//     behind d6ReadGate.
 //
 // Keeping these entries in their own tables leaves frozen wave tables and
 // v0911..v0919 tables untouched while participating in route_table.golden and
@@ -54,12 +54,11 @@ var v0920Wave3SecurityRoutes = []v0914ReadRoute{
 // registerV0920Wave3Routes mounts the Wave 3 SSM host inventory summary route
 // (behind WaveLaneCloudSSMHostInventory / w8bNarrowReadGate) and the six
 // cloud-posture / remediation-progress / Trusted Advisor routes (behind
-// ESHU_API_SUPPLY_CHAIN_COMPUTE / d6ReadGate), each with its trailing-slash
-// twin ahead of the /api/ catch-all fallback.
+// s.supplyChainLibrary / d6ReadGate), each with its trailing-slash twin
+// ahead of the /api/ catch-all fallback.
 func (s *Server) registerV0920Wave3Routes(mux *http.ServeMux) {
 	ssmTerminal := s.waveComputeSwitch(
 		mustWaveComputeLaneIndex(WaveLaneCloudSSMHostInventory),
-		s.serveW8bNarrowTerminated,
 		authorizeW8bNarrowSharedKey,
 		w8bNarrowFamilyDenyMessage,
 	)

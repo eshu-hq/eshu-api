@@ -50,10 +50,8 @@ func TestInvestigationWorkflowsZeroEgressTripwire(t *testing.T) {
 	sample := pickInvestigationWorkflowSample(t, mux)
 
 	srv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, mux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflows, true).
-		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, mux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflowsResolve, true)
 	h := srv.Handler(DefaultV0Sunset)
@@ -100,10 +98,8 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, mux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflows, true).
-		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, mux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflowsResolve, true)
 	h := srv.Handler(DefaultV0Sunset)
@@ -150,9 +146,7 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 
 	// 3. Empty apiKey fails closed with local 401 and zero core contact.
 	emptySrv := NewServer("").
-		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, mux).
-		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, mux)
 	emptyH := emptySrv.Handler(DefaultV0Sunset)
 	for _, rt := range routes {
@@ -228,12 +222,12 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 		{WaveLaneInvestigationWorkflowsResolve, http.MethodPost, invWorkflowsResolvePath, `{"workflow_id":"w1"}`},
 	}
 
-	// Flag OFF fails closed locally with 503 and never touches local handler or core.
+	// Unready fails closed locally with 503 and never touches local handler or core.
 	offSrv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneInvestigationWorkflows, false).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, local).
-		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, false).
-		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, local)
+		WithWaveComputeReady(WaveLaneInvestigationWorkflows, false).
+		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, local).
+		WithWaveComputeReady(WaveLaneInvestigationWorkflowsResolve, false)
 	offH := offSrv.Handler(DefaultV0Sunset)
 	for _, rt := range routes {
 		rec := httptest.NewRecorder()
@@ -248,7 +242,7 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 
 	// Unwired (nil handler) and unready (ready=false) fail closed 503 (no Retry-After, 0 core hits).
 	for _, rt := range routes {
-		unwired := NewServer(skeletonTestKey).WithWaveCompute(rt.lane, true)
+		unwired := NewServer(skeletonTestKey)
 		rec := httptest.NewRecorder()
 		unwired.Handler(DefaultV0Sunset).ServeHTTP(rec, invWorkflowsParityReq(rt.method, rt.path, rt.body, "Bearer "+skeletonTestKey, ""))
 		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
@@ -256,7 +250,6 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 		}
 
 		unready := NewServer(skeletonTestKey).
-			WithWaveCompute(rt.lane, true).
 			WithWaveComputeHandler(rt.lane, local).
 			WithWaveComputeReady(rt.lane, false)
 		uRec := httptest.NewRecorder()
@@ -267,7 +260,6 @@ func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 
 		// Local budget expiry returns 503 with Retry-After: 1 and zero core hits.
 		slow := NewServer(skeletonTestKey).
-			WithWaveCompute(rt.lane, true).
 			WithWaveComputeRequestBudget(rt.lane, 10*time.Millisecond).
 			WithWaveComputeHandler(rt.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				<-r.Context().Done()

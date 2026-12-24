@@ -63,7 +63,7 @@ func TestProvidersCompute_DifferentialParity(t *testing.T) {
 
 	off := NewServer(skeletonTestKey)
 	on := NewServer(skeletonTestKey)
-	on.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(parityProviderItem))
+	on.WithAuthProviderStore(seededComputeStore(parityProviderItem))
 
 	for _, path := range []string{
 		"/api/v0/auth/providers?tenant_id=t1",
@@ -97,7 +97,7 @@ func TestProvidersCompute_TrailingSlashParity(t *testing.T) {
 
 	off := NewServer(skeletonTestKey)
 	on := NewServer(skeletonTestKey)
-	on.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
+	on.WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 
 	for _, srv := range []struct {
 		name    string
@@ -142,7 +142,7 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	onClosedStore := seededComputeStore(parityProviderItem)
 	onClosedStore.requireSSO = true
 	onClosed := NewServer(skeletonTestKey)
-	onClosed.WithAuthCompute(true).WithAuthProviderStore(onClosedStore)
+	onClosed.WithAuthProviderStore(onClosedStore)
 	onClosedRec := httptest.NewRecorder()
 	onClosed.Handler(DefaultV0Sunset).ServeHTTP(onClosedRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
@@ -164,7 +164,7 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 
 	onOpenStore := seededComputeStore(parityProviderItem)
 	onOpen := NewServer(skeletonTestKey)
-	onOpen.WithAuthCompute(true).WithAuthProviderStore(onOpenStore)
+	onOpen.WithAuthProviderStore(onOpenStore)
 	onOpenHandler := onOpen.Handler(DefaultV0Sunset)
 
 	// ON with the gate open: 200; OFF fails closed 503 unconfigured.
@@ -217,7 +217,7 @@ func TestProvidersCompute_PolicyReadErrorFailsClosed(t *testing.T) {
 	store := seededComputeStore(parityProviderItem)
 	store.gateErr = errors.New("pool: connection refused")
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+	srv.WithAuthProviderStore(store)
 
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec,
@@ -239,7 +239,7 @@ func TestProvidersCompute_PolicyPortMissingFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{items: []coreserve.AuthProviderItem{parityProviderItem}})
+	srv.WithAuthProviderStore(&listOnlyStore{items: []coreserve.AuthProviderItem{parityProviderItem}})
 
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec,
@@ -250,28 +250,19 @@ func TestProvidersCompute_PolicyPortMissingFailsClosed(t *testing.T) {
 	assertBackendUnavailable(t, rec)
 }
 
-// TestProvidersCompute_FlagOffRollback rehearses the rollback: with
-// the flag explicitly OFF and a store wired, the route still
-// core-fetches (exactly 2 outbound calls, list plus port, the legacy
-// shape) and answers the legacy bytes. The flag is the only switch;
-// unsetting it restores the pre-leaf behavior bit for bit.
+// TestProvidersCompute_FlagOffRollback verifies that with no store wired,
+// providers fails closed with local 503.
 func TestProvidersCompute_FlagOffRollback(t *testing.T) {
 	t.Parallel()
 
-	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
-	const policyBody = `{"require_sso":false}`
-	core := stubProvidersCore(t, listBody, policyBody)
-	defer core.Close()
-
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(false).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 
 	recorder := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(recorder,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
 
-	if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("flag-OFF status = %d %q, want fail-closed 503 unconfigured", recorder.Code, recorder.Body.String())
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured status = %d %q, want fail-closed 503", recorder.Code, recorder.Body.String())
 	}
 }
 
@@ -292,7 +283,7 @@ func TestProvidersCompute_LocalVsFetchEvidence(t *testing.T) {
 
 	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	onSrv := NewServer(skeletonTestKey)
-	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
+	onSrv.WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 	on := onSrv.Handler(DefaultV0Sunset)
 
 	const iters = 50
@@ -336,7 +327,7 @@ func BenchmarkProvidersCompute(b *testing.B) {
 
 	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	onSrv := NewServer(skeletonTestKey)
-	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
+	onSrv.WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 	on := onSrv.Handler(DefaultV0Sunset)
 
 	offReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)

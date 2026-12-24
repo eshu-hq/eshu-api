@@ -91,7 +91,7 @@ func (s *Server) w8bNarrowWaveTerminal(entry w8bNarrowRoute) http.HandlerFunc {
 		authorizeW8bNarrowSharedKey, w8bNarrowFamilyDenyMessage)
 }
 
-// w8aWaveComputeTerminal returns the per-request flag-switch terminal if
+// w8aWaveComputeTerminal returns the local wave compute terminal if
 // entry is a Wave 2 compute route, or nil otherwise so w8aWaveTerminal
 // keeps its existing fallback.
 func (s *Server) w8aWaveComputeTerminal(entry w8aRoute) http.HandlerFunc {
@@ -99,7 +99,7 @@ func (s *Server) w8aWaveComputeTerminal(entry w8aRoute) http.HandlerFunc {
 	if !ok {
 		return nil
 	}
-	return s.waveComputeSwitch(idx, s.serveW8aTerminated, authorizeW8aSharedKey, w8aFamilyDenyMessage)
+	return s.waveComputeSwitch(idx, authorizeW8aSharedKey, w8aFamilyDenyMessage)
 }
 
 // leafbWaveTerminal returns the terminal behind leafbWaveGate for one
@@ -129,16 +129,12 @@ func (s *Server) waveComputeTerminal(method, path string, forward http.HandlerFu
 	if !ok {
 		return forward
 	}
-	return s.waveComputeSwitch(idx, forward, authorize, denyMessage)
+	return s.waveComputeSwitch(idx, authorize, denyMessage)
 }
 
-func (s *Server) waveComputeSwitch(idx int, forward http.HandlerFunc, authorize func(bool) bool, denyMessage string) http.HandlerFunc {
+func (s *Server) waveComputeSwitch(idx int, authorize func(bool) bool, denyMessage string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.waveCompute.lanes[idx].on {
-			s.serveWaveComputeLocalAs(w, r, true, idx, authorize, denyMessage)
-			return
-		}
-		forward(w, r)
+		s.serveWaveComputeLocalAs(w, r, true, idx, authorize, denyMessage)
 	}
 }
 

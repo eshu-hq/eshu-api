@@ -468,7 +468,7 @@ func TestG2WaveTerminalPreservesPureAndWaveComputeLanes(t *testing.T) {
 	h := NewServer(skeletonTestKey).
 		WithSurfaceInventoryCompute(true).WithSurfaceInventoryLibrary(pureLib).
 		WithVisualizationsCompute(true).WithVisualizationsLibrary(pureLib).
-		WithManifestCompute(true).WithManifestHandler(manifestLib).
+		WithManifestHandler(manifestLib).
 		Handler("")
 
 	for _, tc := range []struct {

@@ -59,22 +59,13 @@ func (s *server) askBuilder() func(coreserve.AskDeps) coreserve.AskResult {
 	return coreserve.BuildAsk
 }
 
-// applyAuthCompute reads the SINGLE G1-G7 compute flag once at boot
-// and wires it onto srv: default OFF keeps every leaf on its legacy
-// core-fetch path; ON serves the wired compute lanes (providers,
-// sign-in-policy, and setup-state today, more leaves to come). The
-// flag-ON setup-state lane echoes the deployment bootstrap mode
-// instead of the core fetch (see api/setupstate_compute.go), so the
-// mode loads here, and only here: an invalid value refuses the boot
-// while the lane is live and changes nothing while it stays dark.
-// It is the same variable the core seeding reads. Flag ON also builds
-// the coreserve v0.3.0 library auth wiring (issue #508, see
-// buildLibraryAuthWith) and returns it for the boot to hold. Flag ON also
-// appends the library's OTEL registry to GET /metrics. Flag OFF returns
-// before reading any library or OTEL input and holds nothing. This form
-// has no auth library pools, so no G2 route mounts; the boot calls
-// applyAuthComputeWith (cmd/eshu-api/auth_g2_boot.go) with the pools it
-// opened.
+// applyAuthCompute wires the local auth compute lanes (providers,
+// sign-in-policy, setup-state, and G2–G7) onto srv, loads the deployment
+// bootstrap mode (ESHU_AUTH_BOOTSTRAP_MODE), builds the coreserve
+// library auth wiring (issue #508, see buildLibraryAuthWith), and
+// appends the library's OTEL registry to GET /metrics. This form has no
+// auth library pools, so no G2–G7 pool route mounts; the boot calls
+// applyAuthComputeWith with the pools it opened.
 func applyAuthCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) (*libraryAuth, error) {
 	return applyAuthComputeWith(srv, getenv, apiKey, nil, log)
 }

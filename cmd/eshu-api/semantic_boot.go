@@ -14,6 +14,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/findingsread"
 )
 
 const (
@@ -76,6 +77,9 @@ func wireSemanticComputeWith(deps waveLaneBootDeps, readFn semanticReadFn, build
 	var source findingsReaderSource
 	if deps.Boot != nil && deps.Boot.findingsReader != nil {
 		source = deps.Boot.findingsReader.source
+	}
+	if !envPresent(deps.Getenv, findingsread.DSNEnv) && source != nil {
+		return nil, []string{"reader pool (" + findingsread.DSNEnv + ")"}, nil
 	}
 	reader, missing, err := readFn(source)
 	if err != nil {

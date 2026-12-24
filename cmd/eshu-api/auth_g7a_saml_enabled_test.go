@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
@@ -84,7 +83,7 @@ func TestAuthG7aBootSAMLEnabledGates(t *testing.T) {
 	if err == nil || lib != nil {
 		t.Fatalf("SAML enabled with G7a unmounted: boot = (%v, holder %v), want the fail-fast refusal", err, lib != nil)
 	}
-	for _, want := range []string{api.AuthComputeEnvVar, authSAMLEnabledEnv, authwrite.SessionDSNEnv} {
+	for _, want := range []string{authSAMLEnabledEnv, authwrite.SessionDSNEnv} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("fail-fast err %q lacks %q", err.Error(), want)
 		}

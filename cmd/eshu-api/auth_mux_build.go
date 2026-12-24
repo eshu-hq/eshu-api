@@ -16,7 +16,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/idpegress"
 )
@@ -94,11 +93,11 @@ func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.
 	tel := lib.telemetry
 	appender := coreserve.NewGovernanceAuditAppender(auditStore)
 	if auditStore == nil || appender == nil {
-		return nil, fmt.Errorf("eshu-api: %s on: the governance audit store has no append surface", api.AuthComputeEnvVar)
+		return nil, fmt.Errorf("eshu-api: auth: the governance audit store has no append surface")
 	}
 	counted, err := newCountingAuditAppender(appender, tel.providers.MeterProvider(), in.log)
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: audit counter: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: audit counter: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), authLibraryBuildTimeout)
 	defer cancel()
@@ -111,7 +110,7 @@ func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.
 		HTTPClient:  authBearerNewHTTPClient(),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: auth-G2 scoped-token chain: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: auth-G2 scoped-token chain: %w", err)
 	}
 	if !scoped.EnforcementConfigured {
 		return nil, nil
@@ -168,7 +167,7 @@ func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibr
 		LoginHTTPClient: class.loginClient,
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("eshu-api: %s on: %s library wiring: %w", api.AuthComputeEnvVar, class.wave, err)
+		return nil, nil, fmt.Errorf("eshu-api: auth: %s library wiring: %w", class.wave, err)
 	}
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        nil,
@@ -187,7 +186,7 @@ func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibr
 		Auth:                      wiring,
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("eshu-api: %s on: %s library mux: %w", api.AuthComputeEnvVar, class.wave, err)
+		return nil, nil, fmt.Errorf("eshu-api: auth: %s library mux: %w", class.wave, err)
 	}
 	return mux, wiring, nil
 }

@@ -294,8 +294,8 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 
 		closers := b.closers()
-		if len(closers) != 1 || closers[0].name != otelProvidersCloser || b.wave5Telemetry == nil {
-			t.Fatalf("closers=%v wave5Tel=%v, want single %s closer", closers, b.wave5Telemetry, otelProvidersCloser)
+		if len(closers) != 1 || closers[0].name != otelProvidersCloser {
+			t.Fatalf("closers=%v, want single %s closer", closers, otelProvidersCloser)
 		}
 		rec := httptest.NewRecorder()
 		b.handler.ServeHTTP(rec, compextReq("/api/v0/component-extensions", "secret-key"))

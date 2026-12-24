@@ -57,24 +57,6 @@ func (b binding) set() tri {
 	}
 }
 
-// truthy answers whether the variable reads as on with the boot's flag
-// rule: "1" or "true", trimmed and case-insensitive
-// (api.AuthComputeEnabled, cmd/eshu-api localAuthEnabled).
-func (b binding) truthy() tri {
-	switch {
-	case b.presence == absent:
-		return no
-	case b.presence == presenceUnknown || !b.valueKnown:
-		return maybe
-	}
-	switch strings.ToLower(strings.TrimSpace(b.value)) {
-	case "1", "true":
-		return yes
-	default:
-		return no
-	}
-}
-
 func optional(flag *bool) bool { return flag != nil && *flag }
 
 // lookup resolves name in s's container with the kubelet's precedence: env

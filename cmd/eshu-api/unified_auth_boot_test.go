@@ -175,32 +175,21 @@ func TestUnifiedAuthRunRejectsRetiredCoreBaseURL(t *testing.T) {
 		}
 	})
 
-	t.Run("on_without_flags_reaches_unified_preconditions", func(t *testing.T) {
+	t.Run("on_without_pools_reaches_unified_preconditions", func(t *testing.T) {
 		t.Setenv(api.UnifiedAuthEnvVar, "1")
-		t.Setenv(api.AuthComputeEnvVar, "0")
+		t.Setenv(authwrite.SessionDSNEnv, "")
+		t.Setenv(authwrite.AuditDSNEnv, "")
 		err := run([]string{}, quiet)
 		if err == nil {
-			t.Fatal("run() with unified auth on and auth compute off = nil, want boot refusal")
+			t.Fatal("run() with unified auth on and no auth pools = nil, want boot refusal")
 		}
-		if !strings.Contains(err.Error(), api.AuthComputeEnvVar) {
-			t.Fatalf("run() error = %v, want %s precondition failure", err, api.AuthComputeEnvVar)
+		if !strings.Contains(err.Error(), api.UnifiedAuthEnvVar) {
+			t.Fatalf("run() error = %v, want %s precondition failure", err, api.UnifiedAuthEnvVar)
 		}
 	})
 }
 
 func TestUnifiedAuthBootPreconditionsFailClosed(t *testing.T) {
-	t.Run("missing_auth_compute", func(t *testing.T) {
-		t.Setenv(api.UnifiedAuthEnvVar, "1")
-		t.Setenv(api.AuthComputeEnvVar, "")
-		t.Setenv(authwrite.SessionDSNEnv, "")
-		t.Setenv(authwrite.AuditDSNEnv, "")
-		srv := newServer("secret-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-		_, err := srv.build()
-		if err == nil || !strings.Contains(err.Error(), api.AuthComputeEnvVar) {
-			t.Fatalf("build() without %s = %v, want refusal naming %s", api.AuthComputeEnvVar, err, api.AuthComputeEnvVar)
-		}
-	})
-
 	t.Run("missing_session_or_audit_pool", func(t *testing.T) {
 		for _, tc := range []struct {
 			name    string
@@ -273,7 +262,6 @@ func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
 	pgDir := startStandaloneUnifiedFakePG(t)
 
 	t.Setenv(api.UnifiedAuthEnvVar, "true")
-	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	t.Setenv(authwrite.SessionDSNEnv, "postgres://g2sess_uni@/eshu?sslmode=disable&host="+pgDir)
 	t.Setenv(authwrite.AuditDSNEnv, "postgres://g2aud_uni@/eshu?sslmode=disable&host="+pgDir)
@@ -281,8 +269,6 @@ func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
 	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 	t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
 	t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
-	t.Setenv(api.WaveComputeEnvVar(api.WaveLaneFactSchemaVersions), "1")
-	t.Setenv(api.WaveComputeEnvVar(api.WaveLaneAnswerQualityScore), "1")
 
 	srv := newServer("", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()
@@ -388,7 +374,6 @@ func TestUnifiedAuthSessionOutageReturns503Not401(t *testing.T) {
 	restoreOtelGlobal(t)
 	tokenFile := writeUnifiedBootScopedTokensFile(t, "tok-outage")
 	t.Setenv(api.UnifiedAuthEnvVar, "1")
-	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)

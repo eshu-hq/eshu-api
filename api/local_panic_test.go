@@ -91,7 +91,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/metrics/timeseries",
 			family: "metrics",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithWaveCompute(WaveLaneMetrics, true).
+				srv.
 					WithWaveComputeHandler(WaveLaneMetrics, h)
 			},
 		},
@@ -112,7 +112,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/auth/profile",
 			family: "profile",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithAuthCompute(true).
+				srv.
 					WithAuthG2Library(h)
 			},
 		},

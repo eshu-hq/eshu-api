@@ -18,6 +18,7 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -72,23 +73,22 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 		statusGraphExec(cleanCtx, t, raw, `MATCH (n) WHERE n.id IN [$repoA, $repoB, $wlA, $wlB] DETACH DELETE n`, params)
 	})
 
-	buildWith := func(t *testing.T, coreURL, flag string) *boot {
+	buildWith := func(t *testing.T, coreURL, configured string) *boot {
 		t.Helper()
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			t.Setenv(k, v)
+		if configured != "" {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				t.Setenv(k, v)
+			}
+		} else {
+			t.Setenv(graphread.EnvURI, "")
 		}
-		for _, lane := range api.WaveComputeLanes() {
-			t.Setenv(api.WaveComputeEnvVar(lane), "")
-		}
-		t.Setenv(api.RelationshipsCatalogComputeEnvVar, flag)
-		t.Setenv(api.RelationshipsEdgesComputeEnvVar, flag)
 		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		t.Setenv(api.GraphEntitiesComputeEnvVar, "")
 		var logs bytes.Buffer
 		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
-			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
+			t.Fatalf("build(configured=%q): %v\nlogs:\n%s", configured, err, logs.String())
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 		return b

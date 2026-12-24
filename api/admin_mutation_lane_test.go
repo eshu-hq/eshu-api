@@ -117,15 +117,6 @@ func TestAdminMutationComputeFlagParses(t *testing.T) {
 				t.Errorf("flag of %s enabled %s", other, op)
 			}
 		}
-		foreign := func(key string) string {
-			if key == AuthComputeEnvVar {
-				return "true"
-			}
-			return ""
-		}
-		if AdminMutationComputeEnabled(op, foreign) {
-			t.Errorf("delta-union or auth flag enabled %s", op)
-		}
 	}
 	t.Setenv(AdminMutationComputeEnvVar(AdminMutationReplay), "true")
 	if !AdminMutationComputeEnabled(AdminMutationReplay, nil) {

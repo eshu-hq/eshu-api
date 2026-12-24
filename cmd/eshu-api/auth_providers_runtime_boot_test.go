@@ -229,7 +229,7 @@ type providersPage struct {
 func TestApplyAuthProviderLoginRuntimePagesExactly(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("key").WithAuthCompute(true)
+	srv := api.NewServer("key")
 	applyAuthProviderLoginRuntime(srv, authread.NewStoreFromPool(kindsBootPool{}), &libraryAuth{}, bootEnv(nil))
 
 	get := func(target string) providersPage {
@@ -272,7 +272,7 @@ func TestApplyAuthProviderLoginRuntimeListsLiveKinds(t *testing.T) {
 	t.Parallel()
 
 	lib := &libraryAuth{g7a: authG7aMux{Handler: http.NotFoundHandler(), samlEnv: true}, g7b: http.NotFoundHandler()}
-	srv := api.NewServer("key").WithAuthCompute(true)
+	srv := api.NewServer("key")
 	applyAuthProviderLoginRuntime(srv, authread.NewStoreFromPool(kindsBootPool{}), lib, bootEnv(map[string]string{authGitHubEnabledEnv: "true"}))
 
 	want := []struct {
@@ -313,7 +313,7 @@ func TestApplyAuthProviderLoginRuntimeListsLiveKinds(t *testing.T) {
 func TestApplyAuthProviderLoginRuntimeSkipsWithoutStoreOrFlag(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("key").WithAuthCompute(true)
+	srv := api.NewServer("key")
 	applyAuthProviderLoginRuntime(srv, nil, &libraryAuth{}, bootEnv(nil))
 	rec := httptest.NewRecorder()
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
@@ -321,7 +321,7 @@ func TestApplyAuthProviderLoginRuntimeSkipsWithoutStoreOrFlag(t *testing.T) {
 		t.Fatalf("no store: GET = %d, want the local 503", rec.Code)
 	}
 
-	offSrv := api.NewServer("key").WithAuthCompute(true)
+	offSrv := api.NewServer("key")
 	base := authread.NewStoreFromPool(kindsBootPool{})
 	offSrv.WithAuthProviderStore(base)
 	applyAuthProviderLoginRuntime(offSrv, base, nil, bootEnv(nil))

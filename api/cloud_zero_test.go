@@ -173,7 +173,7 @@ func TestCloudBudgetExpiryAnswersRetryable503(t *testing.T) {
 	})
 	srv := NewServer(skeletonTestKey)
 	for _, rt := range cloudZeroRoutes {
-		srv.WithWaveCompute(rt.lane, true).
+		srv.
 			WithWaveComputeHandler(rt.lane, slow).
 			WithWaveComputeReady(rt.lane, true).
 			WithWaveComputeRequestBudget(rt.lane, 15*time.Millisecond)

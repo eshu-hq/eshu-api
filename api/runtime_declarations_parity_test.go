@@ -175,11 +175,10 @@ func TestRuntimeDeclarationsDifferentialParityAndScannerCorpus(t *testing.T) {
 	defer relayCore.Close()
 
 	localSrv := NewServer(skeletonTestKey).
-		WithRuntimeDeclarationsCompute(true).
 		WithRuntimeDeclarationsHandler(localMux).
 		WithRuntimeDeclarationsReady(true)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
-	offHandler := NewServer(skeletonTestKey).WithRuntimeDeclarationsCompute(false).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 	page1Rec := httptest.NewRecorder()
 	directMux.ServeHTTP(page1Rec, runtimeDeclReq(runtimeDeclarationsPath, `{"limit":1}`, "Bearer "+skeletonTestKey, ""))
@@ -290,7 +289,6 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				srv := NewServer(skeletonTestKey).
-					WithRuntimeDeclarationsCompute(true).
 					WithRuntimeDeclarationsHandler(runtimeDeclMux(t, tc.fake)).
 					WithRuntimeDeclarationsReady(true)
 				rec := httptest.NewRecorder()
@@ -318,7 +316,6 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 		fake.onNameRun = cancel
 		fake.nameErr = context.Canceled
 		srv := NewServer(skeletonTestKey).
-			WithRuntimeDeclarationsCompute(true).
 			WithRuntimeDeclarationsHandler(runtimeDeclMux(t, fake)).
 			WithRuntimeDeclarationsReady(true)
 		rec := httptest.NewRecorder()
@@ -333,7 +330,6 @@ func TestRuntimeDeclarationsErrorClassesDegradationAndAuth(t *testing.T) {
 		_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 		fake := runtimeDeclSeededFake()
 		srv := NewServer(skeletonTestKey).
-			WithRuntimeDeclarationsCompute(true).
 			WithRuntimeDeclarationsHandler(runtimeDeclMux(t, fake)).
 			WithRuntimeDeclarationsReady(true)
 		h := srv.Handler(DefaultV0Sunset)
@@ -384,7 +380,6 @@ func TestRuntimeDeclarationsZeroCoreAndDefaultTransportTripwire(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	srv := NewServer(skeletonTestKey).
-		WithRuntimeDeclarationsCompute(true).
 		WithRuntimeDeclarationsHandler(runtimeDeclMux(t, runtimeDeclSeededFake())).
 		WithRuntimeDeclarationsReady(true)
 	spanRec := &RecordingStoreSpans{}
@@ -422,12 +417,10 @@ func BenchmarkRuntimeDeclarationsLocalVsOff(b *testing.B) {
 	localMux := runtimeDeclMux(b, runtimeDeclSeededFake())
 
 	localHandler := NewServer(skeletonTestKey).
-		WithRuntimeDeclarationsCompute(true).
 		WithRuntimeDeclarationsHandler(localMux).
 		WithRuntimeDeclarationsReady(true).
 		Handler(DefaultV0Sunset)
 	offHandler := NewServer(skeletonTestKey).
-		WithRuntimeDeclarationsCompute(false).
 		Handler(DefaultV0Sunset)
 
 	b.Run("local", func(b *testing.B) {

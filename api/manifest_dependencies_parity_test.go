@@ -125,7 +125,6 @@ func TestManifestDependenciesParityAndDenials(t *testing.T) {
 	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	mux := newManifestCoreMux(t)
 	srv := NewServer(skeletonTestKey).
-		WithManifestCompute(true).
 		WithManifestHandler(mux).
 		WithManifestReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -189,14 +188,14 @@ func TestManifestDependenciesParityAndDenials(t *testing.T) {
 	})
 
 	t.Run("503 fail-closed when unwired or unready with zero core hits", func(t *testing.T) {
-		unwired := NewServer(skeletonTestKey).WithManifestCompute(true).Handler(DefaultV0Sunset)
+		unwired := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		unwired.ServeHTTP(rec, waveReq(http.MethodGet, manifestDepsPath+"?repository_id=repo-alpha", "", "Bearer "+skeletonTestKey, ""))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 			t.Fatalf("unwired = %d %q, want local 503", rec.Code, rec.Body.String())
 		}
 		unready := NewServer(skeletonTestKey).
-			WithManifestCompute(true).WithManifestHandler(mux).WithManifestReady(false).
+			WithManifestHandler(mux).WithManifestReady(false).
 			Handler(DefaultV0Sunset)
 		rec2 := httptest.NewRecorder()
 		unready.ServeHTTP(rec2, waveReq(http.MethodGet, manifestDepsPath+"?repository_id=repo-alpha", "", "Bearer "+skeletonTestKey, ""))
@@ -237,7 +236,6 @@ func TestManifestDependenciesZeroCoreDefaultTransport(t *testing.T) {
 	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	mux := newManifestCoreMux(t)
 	handler := NewServer(skeletonTestKey).
-		WithManifestCompute(true).
 		WithManifestHandler(mux).
 		WithManifestReady(true).
 		Handler(DefaultV0Sunset)
@@ -273,7 +271,6 @@ func BenchmarkManifestDependenciesLocalVsOff(b *testing.B) {
 		b.Cleanup(upstream.Close)
 		mux := newManifestCoreMux(b)
 		handler := NewServer(skeletonTestKey).
-			WithManifestCompute(true).
 			WithManifestHandler(mux).
 			WithManifestReady(true).
 			Handler(DefaultV0Sunset)

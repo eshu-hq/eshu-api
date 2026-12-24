@@ -97,10 +97,7 @@ func relBootReq(target, body, auth string) *http.Request {
 }
 
 func relAllOnEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	vars[api.RelationshipsCatalogComputeEnvVar] = "1"
-	vars[api.RelationshipsEdgesComputeEnvVar] = "true"
-	return vars
+	return graphEnv(extra)
 }
 
 func TestRelationshipsInitRegistersWaveLaneWirers(t *testing.T) {
@@ -115,30 +112,23 @@ func TestRelationshipsInitRegistersWaveLaneWirers(t *testing.T) {
 	}
 }
 
-func TestRelationshipsBootOffReadsOnlyFlagsAndOpensNothing(t *testing.T) {
+func TestRelationshipsBootUnconfiguredOpensNothing(t *testing.T) {
 	t.Parallel()
 
-	vars := graphEnv(map[string]string{
-		"ESHU_API_ADMIN_READ_DSN":  ":::bogus:::",
-		"ESHU_API_STATUS_READ_DSN": ":::bogus:::",
-	})
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{
+		graphread.EnvMaxConns: "4",
+	}}
 	b := &boot{}
 	graph, opens := relBootGraphRuntime(b, env.get, &relBootGraphFake{})
 	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
+		t.Fatalf("applyWaveComputeLanes unconfigured = %v", err)
 	}
 	if *opens != 0 || graph.loadBuilt || len(b.pools) != 0 || len(b.wavePrimaryPools) != 0 {
-		t.Fatalf("OFF touched stores: opens=%d loadBuilt=%v pools=%d wavePrimary=%d",
+		t.Fatalf("unconfigured touched stores: opens=%d loadBuilt=%v pools=%d wavePrimary=%d",
 			*opens, graph.loadBuilt, len(b.pools), len(b.wavePrimaryPools))
-	}
-	for k := range env.keys() {
-		if k == graphread.EnvURI || strings.HasSuffix(k, "_DSN") {
-			t.Errorf("OFF read backend env %q", k)
-		}
 	}
 	h := srv.Handler(api.DefaultV0Sunset)
 	for _, tc := range []struct{ path, body string }{
@@ -148,7 +138,7 @@ func TestRelationshipsBootOffReadsOnlyFlagsAndOpensNothing(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, relBootReq(tc.path, tc.body, "Bearer key"))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
+			t.Fatalf("unconfigured %s = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -200,10 +190,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 			{"nil_graph_runtime", true, false},
 			{"nil_opened_source", false, true},
 		} {
-			vars := map[string]string{
-				api.RelationshipsCatalogComputeEnvVar: "1",
-				api.RelationshipsEdgesComputeEnvVar:   "1",
-			}
+			vars := map[string]string{}
 			if tc.nilSource {
 				vars = relAllOnEnv(nil)
 			}
@@ -254,11 +241,10 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 		t.Parallel()
 		for _, lane := range []api.WaveComputeLane{api.WaveLaneRelationshipsCatalog, api.WaveLaneRelationshipsEdges} {
 			env := bootEnv(map[string]string{
-				api.WaveComputeEnvVar(lane): "1",
-				g2PureQueryProfileEnv:       "local_lightweight",
+				g2PureQueryProfileEnv: "local_lightweight",
 			})
 			srv := api.NewServer("key")
-			err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: relBootWirers()[lane]}, waveLaneBootDeps{
 				Boot: &boot{}, Server: srv, Getenv: env, APIKey: "key",
 			})
 			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
@@ -267,16 +253,15 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 		}
 
 		badGraphEnv := bootEnv(map[string]string{
-			api.RelationshipsCatalogComputeEnvVar: "1",
-			graphread.EnvURI:                      "http://bad-scheme:7687",
-			graphBackendEnvVar:                    "neo4j",
+			graphread.EnvURI:   "http://bad-scheme:7687",
+			graphBackendEnvVar: "neo4j",
 		})
 		b1 := &boot{}
 		srv1 := api.NewServer("key")
 		if err := applyWaveComputeLanes(srv1, relBootWirers(), waveLaneBootDeps{
 			Boot: b1, Server: srv1, Getenv: badGraphEnv, APIKey: "key", Graph: newGraphReadRuntime(b1, badGraphEnv),
-		}); err == nil || !strings.Contains(err.Error(), api.RelationshipsCatalogComputeEnvVar) {
-			t.Fatalf("bad graph URI err = %v, want refusal naming %s", err, api.RelationshipsCatalogComputeEnvVar)
+		}); err == nil || !strings.Contains(err.Error(), string(api.WaveLaneRelationshipsCatalog)) {
+			t.Fatalf("bad graph URI err = %v, want refusal naming %s", err, api.WaveLaneRelationshipsCatalog)
 		}
 
 		b2 := &boot{}
@@ -444,12 +429,7 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 }
 
 func TestRelationshipsBinaryBuildOutcome(t *testing.T) {
-	t.Run("flag ON without graph URI builds and fails closed 503 locally", func(t *testing.T) {
-		for _, lane := range api.WaveComputeLanes() {
-			t.Setenv(api.WaveComputeEnvVar(lane), "")
-		}
-		t.Setenv(api.RelationshipsCatalogComputeEnvVar, "1")
-		t.Setenv(api.RelationshipsEdgesComputeEnvVar, "1")
+	t.Run("without graph URI builds and fails closed 503 locally", func(t *testing.T) {
 		t.Setenv(graphread.EnvURI, "")
 		t.Setenv(g2PureQueryProfileEnv, "")
 		h, err := testHandler(t, newServer("key", nil))

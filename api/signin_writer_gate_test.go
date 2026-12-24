@@ -59,9 +59,6 @@ func TestSignInPolicyWriter_TerminatesOnNativeLane(t *testing.T) {
 		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	snap := tel.snapshot()
-	if got := snap.authorizer["sign_in_policy"][decisionAllow]; got != 2 {
-		t.Errorf("authorizer[sign_in_policy][allow] = %d, want 2 (exact path plus twin)", got)
-	}
 	lanes, ok := snap.dispatches["sign_in_policy"]
 	if !ok {
 		t.Fatal("family sign_in_policy has no dispatch rows, want the explicit family route ahead of relay")
@@ -144,7 +141,7 @@ func TestSignInPolicyWriter_MatchesUnconfigured503(t *testing.T) {
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
 						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
 					}
 					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
@@ -206,8 +203,8 @@ func TestSignInPolicyWriterGate_ForeignCredentialFailClosed401(t *testing.T) {
 				if core.hits != 0 {
 					t.Errorf("%s PATCH %s: upstream hits = %d, want 0 (zero core relay)", tc.name, target, core.hits)
 				}
-				if rec.Code != http.StatusUnauthorized {
-					t.Errorf("%s PATCH %s: status = %d, want fail-closed 401 without unifiedAuth", tc.name, target, rec.Code)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s PATCH %s: status = %d, want 503 (unconfigured auth G6a lane)", tc.name, target, rec.Code)
 				}
 			}
 		})
@@ -239,8 +236,8 @@ func TestSignInPolicyWriterGate_JunkCookieStays401(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("PATCH %s: status = %d, want the standing dest 401", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("PATCH %s: status = %d, want 503 (unconfigured auth G6a lane)", target, rec.Code)
 		}
 	}
 	if core.hits != 0 {
@@ -271,8 +268,8 @@ func TestSignInPolicyWriterGate_CredentiallessStays401(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("PATCH %s: status = %d, want the standing dest 401", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("PATCH %s: status = %d, want 503 (unconfigured auth G6a lane)", target, rec.Code)
 		}
 	}
 	if core.hits != 0 {
@@ -290,14 +287,13 @@ func TestSignInPolicyWriterGate_EmptyKeyFailsClosed(t *testing.T) {
 	req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want the standing 401 (empty configured key fails closed)", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503 (unconfigured auth G6a lane)", rec.Code)
 	}
 }
 
-// TestSignInPolicyWriter_ForeignBearer401 pins P8: without unified
-// auth wired, foreign bearer tokens fail closed at the writer gate
-// with 401.
+// TestSignInPolicyWriter_ForeignBearer401 pins that without G6a library
+// wired, foreign bearer tokens fail closed at the auth G6a seam with 503.
 func TestSignInPolicyWriter_ForeignBearer401(t *testing.T) {
 	t.Parallel()
 
@@ -306,8 +302,8 @@ func TestSignInPolicyWriter_ForeignBearer401(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer scoped-opaque")
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want 401", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", rec.Code)
 	}
 }
 

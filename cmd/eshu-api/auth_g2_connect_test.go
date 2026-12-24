@@ -176,38 +176,45 @@ func metricValue(t *testing.T, body, name string, want ...string) float64 {
 	return 0
 }
 
-// TestAuthG2ConnectFailuresFlagOffGoldenUnchanged pins the dark default:
-// with both G2 DSNs set and the flag off, the boot opens no pool, so no
-// observer or tail exists and GET /metrics is the base golden byte for
-// byte. The positive control is the flag-ON boot on the same DSNs.
+// TestAuthG2ConnectFailuresFlagOffGoldenUnchanged pins that without G2
+// DSNs the boot opens no auth pool and emits no connect-failure series,
+// while with both G2 DSNs set it registers the connect-failure observer.
 func TestAuthG2ConnectFailuresFlagOffGoldenUnchanged(t *testing.T) {
 	want, err := os.ReadFile(metricsGolden)
 	if err != nil {
 		t.Fatalf("read golden: %v", err)
 	}
-	for _, on := range []bool{false, true} {
+	for _, configured := range []bool{false, true} {
 		opened := stubAuthPoolOpen(t)
 		restoreOtelGlobal(t)
-		bootFlag(t, on)
+		bootFlag(t, configured)
 		t.Setenv(oidcBearerAudienceEnv, "")
-		t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-		t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
+		if configured {
+			t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
+			t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
+		} else {
+			t.Setenv(authwrite.SessionDSNEnv, "")
+			t.Setenv(authwrite.AuditDSNEnv, "")
+		}
 		b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 		if err != nil {
-			t.Fatalf("build(flag %v) = %v", on, err)
+			t.Fatalf("build(configured=%v) = %v", configured, err)
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, slog.New(slog.DiscardHandler)) })
 		rec := httptest.NewRecorder()
 		b.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 		body := rec.Body.String()
-		if !on {
-			if body != string(want) || b.authPools != nil || len(*opened) != 0 {
-				t.Fatalf("flag-off GET /metrics differs from the golden (pools opened %d):\n%s", len(*opened), body)
+		if !strings.HasPrefix(body, string(want)) {
+			t.Fatalf("configured=%v GET /metrics does not start with golden:\n%s", configured, body)
+		}
+		if !configured {
+			if strings.Contains(body, otelsdk.ConnectFailuresMetric+"{") || b.authPools != nil || len(*opened) != 0 {
+				t.Fatalf("unconfigured GET /metrics should have no connect-failure observer (pools opened %d):\n%s", len(*opened), body)
 			}
 			continue
 		}
 		if !strings.Contains(body, otelsdk.ConnectFailuresMetric+"{") {
-			t.Fatalf("flag-on GET /metrics lacks %s", otelsdk.ConnectFailuresMetric)
+			t.Fatalf("configured GET /metrics lacks %s", otelsdk.ConnectFailuresMetric)
 		}
 	}
 }

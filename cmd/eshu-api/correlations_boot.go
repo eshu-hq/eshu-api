@@ -31,11 +31,8 @@ const (
 	correlationsProbeRole      = "correlations reader"
 	correlationsQueryProfile   = coreserve.QueryProfile("production")
 	// kubernetesGraphSpanName is the store span recorded on the shared
-	// graphread QueryRunner when the kubernetes lane is ON.
+	// graphread QueryRunner for correlations graph reads.
 	kubernetesGraphSpanName = "kubernetes graph read"
-	// observabilityGraphSpanName is the store span recorded on the shared
-	// graphread QueryRunner when only the observability lane is ON.
-	observabilityGraphSpanName = "observability graph read"
 	// correlationsGraphBackend is pinned: an empty GraphBackend would
 	// select core's NornicDB dialect.
 	correlationsGraphBackend = coreserve.GraphBackendNeo4j
@@ -157,6 +154,9 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
+	if !envPresent(rt.getenv, correlationsread.DSNEnv) {
+		return nil, []string{"reader pool (" + correlationsread.DSNEnv + ")"}, nil
+	}
 	cfg, err := correlationsread.LoadConfig(rt.getenv)
 	if err != nil {
 		return nil, nil, err
@@ -220,40 +220,33 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 }
 
 // kubernetesGraph returns the shared graph runner for the kubernetes
-// and observability routes, or an untyped nil when both flags are OFF
-// or the graph-read opt-in is absent. It runs before the reader pool
-// opens so an invalid graph config refuses the boot first. The untyped
-// nil matters: core's NewGraphReaders tests graph == nil, and a boxed
-// nil runner would pass that check and panic on the first graph read.
+// and observability routes, or an untyped nil when the graph-read
+// opt-in is absent. It runs before the reader pool opens so an invalid
+// graph config refuses the boot first. The untyped nil matters: core's
+// NewGraphReaders tests graph == nil, and a boxed nil runner would pass
+// that check and panic on the first graph read.
 func (rt *correlationsLaneRuntime) kubernetesGraph() (coreserve.GraphQuery, error) {
-	k8sOn := api.WaveComputeEnabled(api.WaveLaneKubernetes, rt.getenv)
-	obsOn := api.WaveComputeEnabled(api.WaveLaneObservability, rt.getenv)
-	if !k8sOn && !obsOn {
+	if !envPresent(rt.getenv, graphread.EnvURI) {
+		rt.log.Warn("correlations graph reads are unconfigured; topology and graph-bound filters answer 503",
+			"missing", "graph read ("+graphread.EnvURI+")")
 		return nil, nil
-	}
-	flag := api.KubernetesComputeEnvVar
-	spanName := kubernetesGraphSpanName
-	if !k8sOn {
-		flag = api.ObservabilityComputeEnvVar
-		spanName = observabilityGraphSpanName
 	}
 	_, enabled, err := rt.graph.load()
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: correlations compute (%s): %w", flag, err)
+		return nil, fmt.Errorf("eshu-api: correlations compute: %w", err)
 	}
 	var runner *graphread.QueryRunner
 	if enabled {
 		source, err := rt.graph.open()
 		if err != nil {
-			return nil, fmt.Errorf("eshu-api: correlations compute (%s): %w", flag, err)
+			return nil, fmt.Errorf("eshu-api: correlations compute: %w", err)
 		}
 		if source != nil {
-			runner = source.QueryRunner().WithSpanName(spanName)
+			runner = source.QueryRunner().WithSpanName(kubernetesGraphSpanName)
 		}
 	}
 	if runner == nil {
 		rt.log.Warn("correlations graph reads are unconfigured; topology and graph-bound filters answer 503",
-			"flag", flag,
 			"missing", "graph read ("+graphread.EnvURI+")")
 		return nil, nil
 	}

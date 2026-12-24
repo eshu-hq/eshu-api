@@ -12,10 +12,9 @@ import "net/http"
 //
 //   - GET /api/v0/cloud/resource-types (#13059, family "infra"): the
 //     supported cloud resource-type catalog merged with observed
-//     active counts, riding ESHU_API_CLOUD_RESOURCES_COMPUTE
-//     (WaveLaneCloudResources) over the shared dual-store cloud
-//     library mux (cloudread + Neo4j), like the v0.9.11 DNS-records
-//     and resources/summary routes. The Postgres leg joins
+//     active counts, served on WaveLaneCloudResources over the shared
+//     dual-store cloud library mux (cloudread + Neo4j), like the v0.9.11
+//     DNS-records and resources/summary routes. The Postgres leg joins
 //     graph_node_owner to fact_records on domain_family='cloud_infra'
 //     (resource_types_store.go, censused in internal/cloudread).
 //   - GET /api/v0/cloud/resources/{id}/relationships (#13062, family
@@ -23,9 +22,8 @@ import "net/http"
 //     resource, on the same WaveLaneCloudResources dual-store mux.
 //   - GET /api/v0/cloud/security-groups/rules (#13061, family
 //     "security", never "cloud"): structured security-group rules from
-//     materialized graph nodes via s.impactLibrary behind
-//     ESHU_API_IMPACT_COMPUTE with needsDB=false (graph-only,
-//     security.Handler on the impact lane, like the v0.9.14
+//     materialized graph nodes via s.impactLibrary with needsDB=false
+//     (graph-only, security.Handler on the impact lane, like the v0.9.14
 //     findings/summary route).
 //
 // Keeping these entries in their own table preserves the frozen D4,
@@ -75,7 +73,6 @@ func (s *Server) v0924ReadTerminal(entry v0914ReadRoute) http.HandlerFunc {
 	case cloudResourceTypesPath, cloudResourceRelationshipsPath:
 		return s.waveComputeSwitch(
 			mustWaveComputeLaneIndex(WaveLaneCloudResources),
-			s.serveD4Terminated,
 			authorizeD4SharedKey,
 			d4FamilyDenyMessage,
 		)

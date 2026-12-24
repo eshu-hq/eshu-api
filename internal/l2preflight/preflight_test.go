@@ -28,8 +28,7 @@ func TestPreflightMatrix(t *testing.T) {
 				{lp.CheckScopedTokensFile, "ESHU_SCOPED_TOKENS_FILE", lp.SideCore, lp.Pass},
 				{lp.CheckScopedTokensFile, "ESHU_SCOPED_TOKENS_FILE", lp.SideDest, lp.Pass},
 				{lp.CheckAPIKey, "ESHU_API_KEY", lp.SideDest, lp.Pass},
-				{lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest, lp.Pass},
-				{lp.CheckFlagDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest, lp.Pass},
+				{lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest, lp.Pass},
 			},
 			verdict: lp.Pass,
 		},
@@ -63,21 +62,26 @@ func TestPreflightMatrix(t *testing.T) {
 			want:    []want{{lp.CheckAPIKey, "ESHU_API_KEY", lp.SideDest, lp.Fail}},
 			verdict: lp.Fail,
 		},
-		"flag off needs no dsn": {
+		"all auth dsns absent passes": {
 			edit: func(_, d *workload) {
-				d.env = []any{lit("ESHU_API_AUTH_COMPUTE", "0"), secretKey("ESHU_API_KEY", "s", "k")}
+				d.env = []any{secretKey("ESHU_API_KEY", "s", "k")}
 			},
 			want: []want{
-				{lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest, lp.Pass},
-				{lp.CheckFlagDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest, lp.Pass},
+				{lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest, lp.Pass},
+				{lp.CheckAuthDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest, lp.Pass},
 			},
 			verdict: lp.Pass,
 		},
-		"flag from a secret is unknown": {
-			edit: func(_, d *workload) { d.env[0] = secretKey("ESHU_API_AUTH_COMPUTE", "s", "f") },
+		"optional secret auth dsn alone is unknown": {
+			edit: func(_, d *workload) {
+				d.env = []any{
+					optionalSecretKey("ESHU_API_AUTH_AUDIT_DSN", "s", "a"),
+					secretKey("ESHU_API_KEY", "s", "k"),
+				}
+			},
 			want: []want{
-				{lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest, lp.Unknown},
-				{lp.CheckFlagDSNs, "ESHU_API_AUTH_AUDIT_DSN", lp.SideDest, lp.Unknown},
+				{lp.CheckAuthDSNs, "ESHU_API_AUTH_AUDIT_DSN", lp.SideDest, lp.Unknown},
+				{lp.CheckAuthDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest, lp.Unknown},
 			},
 			verdict: lp.Unknown,
 		},
@@ -261,14 +265,14 @@ func TestPreflightFlagOnRequiresEveryAuthDSN(t *testing.T) {
 	for i, missing := range dsns {
 		t.Run(missing+" missing", func(t *testing.T) {
 			dest := g2Dest()
-			dest.env = append(append([]any{}, dest.env[:1+i]...), dest.env[2+i:]...)
+			dest.env = append(append([]any{}, dest.env[:i]...), dest.env[i+1:]...)
 			report := checkKinds(t, g2Core(), dest)
 			for _, dsn := range dsns {
 				wantResult := lp.Pass
 				if dsn == missing {
 					wantResult = lp.Fail
 				}
-				if got := resultOf(t, report, lp.CheckFlagDSNs, dsn, lp.SideDest).Result; got != wantResult {
+				if got := resultOf(t, report, lp.CheckAuthDSNs, dsn, lp.SideDest).Result; got != wantResult {
 					t.Errorf("%s = %s, want %s", dsn, got, wantResult)
 				}
 			}
@@ -281,7 +285,7 @@ func TestPreflightFlagOnRequiresEveryAuthDSN(t *testing.T) {
 		dest := g2Dest()
 		dest.env = append(dest.env, lit("ESHU_API_AUTH_SESSION_DSN", ""))
 		report := checkKinds(t, g2Core(), dest)
-		if got := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest).Result; got != lp.Fail {
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest).Result; got != lp.Fail {
 			t.Errorf("session dsn = %s, want FAIL", got)
 		}
 	})
@@ -289,65 +293,81 @@ func TestPreflightFlagOnRequiresEveryAuthDSN(t *testing.T) {
 		dest := g2Dest()
 		dest.env = append(dest.env, optionalSecretKey("ESHU_API_AUTH_AUDIT_DSN", "s", "a"))
 		report := checkKinds(t, g2Core(), dest)
-		if got := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_AUDIT_DSN", lp.SideDest).Result; got != lp.Unknown {
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_AUDIT_DSN", lp.SideDest).Result; got != lp.Unknown {
 			t.Errorf("audit dsn = %s, want UNKNOWN", got)
 		}
 	})
-	for _, value := range []string{"1", "TRUE", " true "} {
-		t.Run("flag value "+value+" is on", func(t *testing.T) {
-			dest := g2Dest()
-			dest.env = []any{lit("ESHU_API_AUTH_COMPUTE", value), secretKey("ESHU_API_KEY", "s", "k")}
-			report := checkKinds(t, g2Core(), dest)
-			if got := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest).Result; got != lp.Fail {
-				t.Errorf("read dsn = %s, want FAIL with the flag on", got)
-			}
-		})
-	}
-	for _, value := range []string{"yes", "on", ""} {
-		t.Run("flag value "+value+" is off", func(t *testing.T) {
-			dest := g2Dest()
-			dest.env = []any{lit("ESHU_API_AUTH_COMPUTE", value), secretKey("ESHU_API_KEY", "s", "k")}
-			report := checkKinds(t, g2Core(), dest)
-			if report.Verdict() != lp.Pass {
-				t.Errorf("verdict = %s, want PASS with the flag off\n%s", report.Verdict(), text(t, report))
-			}
-		})
-	}
-	t.Run("a flag from a configmap in the render is read", func(t *testing.T) {
+	t.Run("a single auth dsn requires all remaining eleven", func(t *testing.T) {
 		dest := g2Dest()
-		dest.env[0] = configMapKey("ESHU_API_AUTH_COMPUTE", "flags", "compute", false)
-		dest.env = dest.env[:2]
-		report := checkKinds(t, g2Core(), dest, configMap("flags", "ns-a", map[string]string{"compute": "1"}))
-		row := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest)
-		if row.Result != lp.Pass || row.Source != lp.SourceConfigMapKeyRef {
-			t.Errorf("flag row = %+v, want PASS from configMapKeyRef", row)
+		dest.env = []any{secretKey("ESHU_API_AUTH_READ_DSN", "s", "r"), secretKey("ESHU_API_KEY", "s", "k")}
+		report := checkKinds(t, g2Core(), dest)
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest).Result; got != lp.Pass {
+			t.Errorf("read dsn = %s, want PASS", got)
 		}
-		if got := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest).Result; got != lp.Fail {
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest).Result; got != lp.Fail {
+			t.Errorf("session dsn = %s, want FAIL on partial auth DSN wiring", got)
+		}
+		if report.Verdict() != lp.Fail {
+			t.Errorf("verdict = %s, want FAIL", report.Verdict())
+		}
+	})
+	t.Run("all auth dsns empty passes as all_absent", func(t *testing.T) {
+		dest := g2Dest()
+		dest.env = []any{lit("ESHU_API_AUTH_READ_DSN", ""), secretKey("ESHU_API_KEY", "s", "k")}
+		report := checkKinds(t, g2Core(), dest)
+		if report.Verdict() != lp.Pass {
+			t.Errorf("verdict = %s, want PASS when all auth DSNs are absent/empty\n%s", report.Verdict(), text(t, report))
+		}
+		if row := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest); row.Reason != "all_absent" {
+			t.Errorf("read dsn row = %+v, want reason all_absent", row)
+		}
+	})
+	t.Run("an auth dsn from a configmap in the render is read", func(t *testing.T) {
+		dest := g2Dest()
+		dest.env = []any{
+			configMapKey("ESHU_API_AUTH_READ_DSN", "dsns", "read", false),
+			secretKey("ESHU_API_KEY", "s", "k"),
+		}
+		report := checkKinds(t, g2Core(), dest, configMap("dsns", "ns-a", map[string]string{"read": "postgres://db/r"}))
+		row := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest)
+		if row.Result != lp.Pass || row.Source != lp.SourceConfigMapKeyRef {
+			t.Errorf("read dsn row = %+v, want PASS from configMapKeyRef", row)
+		}
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_SESSION_DSN", lp.SideDest).Result; got != lp.Fail {
 			t.Errorf("session dsn = %s, want FAIL", got)
 		}
 	})
 	t.Run("an optional configmap key that is missing is absent", func(t *testing.T) {
 		dest := g2Dest()
-		dest.env[0] = configMapKey("ESHU_API_AUTH_COMPUTE", "flags", "compute", true)
-		report := checkKinds(t, g2Core(), dest, configMap("flags", "ns-a", map[string]string{}))
-		if got := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest).Result; got != lp.Pass {
-			t.Errorf("flag row = %s, want PASS (flag off)", got)
+		dest.env = []any{
+			configMapKey("ESHU_API_AUTH_READ_DSN", "dsns", "read", true),
+			secretKey("ESHU_API_KEY", "s", "k"),
+		}
+		report := checkKinds(t, g2Core(), dest, configMap("dsns", "ns-a", map[string]string{}))
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest).Result; got != lp.Pass {
+			t.Errorf("read dsn row = %s, want PASS (all_absent)", got)
 		}
 	})
 	t.Run("a required configmap key that is missing is unknown", func(t *testing.T) {
 		dest := g2Dest()
-		dest.env[0] = configMapKey("ESHU_API_AUTH_COMPUTE", "flags", "compute", false)
-		report := checkKinds(t, g2Core(), dest, configMap("flags", "ns-a", map[string]string{}))
-		if got := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest).Result; got != lp.Unknown {
-			t.Errorf("flag row = %s, want UNKNOWN", got)
+		dest.env = []any{
+			configMapKey("ESHU_API_AUTH_READ_DSN", "dsns", "read", false),
+			secretKey("ESHU_API_KEY", "s", "k"),
+		}
+		report := checkKinds(t, g2Core(), dest, configMap("dsns", "ns-a", map[string]string{}))
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest).Result; got != lp.Unknown {
+			t.Errorf("read dsn row = %s, want UNKNOWN", got)
 		}
 	})
 	t.Run("a configmap key outside the render is unknown", func(t *testing.T) {
 		dest := g2Dest()
-		dest.env[0] = configMapKey("ESHU_API_AUTH_COMPUTE", "absent", "compute", false)
+		dest.env = []any{
+			configMapKey("ESHU_API_AUTH_READ_DSN", "absent", "read", false),
+			secretKey("ESHU_API_KEY", "s", "k"),
+		}
 		report := checkKinds(t, g2Core(), dest)
-		if got := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest).Result; got != lp.Unknown {
-			t.Errorf("flag row = %s, want UNKNOWN", got)
+		if got := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest).Result; got != lp.Unknown {
+			t.Errorf("read dsn row = %s, want UNKNOWN", got)
 		}
 	})
 }

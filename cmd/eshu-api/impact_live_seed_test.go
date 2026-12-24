@@ -45,7 +45,6 @@ func impactLiveEnv(dsn, uri, user, pass string, on bool) map[string]string {
 		impactread.MaxConnsEnv:    "",
 		statusread.DSNEnv:         "",
 		supplyread.DSNEnv:         "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 		ackFlag:                   "",

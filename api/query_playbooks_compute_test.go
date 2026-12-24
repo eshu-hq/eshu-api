@@ -45,18 +45,16 @@ func newQueryPlaybooksCoreMux(t testing.TB) http.Handler {
 	return mux
 }
 
-func newQueryPlaybooksServer(coreURL, apiKey string, on bool, h http.Handler, tel *Telemetry) *Server {
+func newQueryPlaybooksServer(coreURL, apiKey string, ready bool, h http.Handler, tel *Telemetry) *Server {
 	srv := NewServer(apiKey)
 	if tel != nil {
 		srv.WithTelemetry(tel)
 	}
 	return srv.
-		WithWaveCompute(WaveLaneQueryPlaybooks, on).
 		WithWaveComputeHandler(WaveLaneQueryPlaybooks, h).
-		WithWaveComputeReady(WaveLaneQueryPlaybooks, h != nil).
-		WithWaveCompute(WaveLaneQueryPlaybooksResolve, on).
+		WithWaveComputeReady(WaveLaneQueryPlaybooks, ready && h != nil).
 		WithWaveComputeHandler(WaveLaneQueryPlaybooksResolve, h).
-		WithWaveComputeReady(WaveLaneQueryPlaybooksResolve, h != nil)
+		WithWaveComputeReady(WaveLaneQueryPlaybooksResolve, ready && h != nil)
 }
 
 // TestZeroCore_QueryPlaybooksClaim is Layer 1 (static AST census):

@@ -5,24 +5,18 @@ package api
 
 import (
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // G1 auth compute leaf (Refs eshu-hq/eshu-api#191, epic
-// eshu-hq/eshu-api#69): flag-gated local computation of the public
+// eshu-hq/eshu-api#69): local computation of the public
 // providers discovery read (GET /api/v0/auth/providers).
 //
-// The SINGLE G1-G7 compute flag (AuthComputeEnvVar) rides dark:
-// default OFF means byte-for-byte the current core-fetch behavior
-// (serveProviders, untouched). Flag ON serves the pinned coreserve
-// AuthProviderListHandler from the PG-backed store wired by
-// WithAuthProviderStore; ON with the store absent or unreachable
-// fails closed with the permanent local 503 and NEVER falls back to
-// the core fetch.
+// Serves the pinned coreserve AuthProviderListHandler from the PG-backed
+// store wired by WithAuthProviderStore; store absent or unreachable fails
+// closed with the permanent local 503.
 //
 // Library rule (N1 #446 no-fork): the leaf mounts the pinned
 // coreserve handler and never hand-copies core derivation logic.
@@ -37,58 +31,20 @@ import (
 // port (failClosedPolicy, api/auth_providers_policy.go) and closes
 // that leg to the local 503 instead.
 
-// AuthComputeEnvVar is the single G1-G7 compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps every leaf on
-// its legacy core-fetch path. "1" or "true" (case-insensitive)
-// switches the wired leaves to local library-backed computation.
-const AuthComputeEnvVar = "ESHU_API_AUTH_COMPUTE"
-
-// AuthComputeEnabled reports whether the G1-G7 compute flag is
-// switched on for this process. Default off: today's behavior.
-func AuthComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(AuthComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithAuthCompute switches the G1-G7 compute flag on this server and
-// returns the server for chaining. The binary wires it from
-// AuthComputeEnabled at boot; tests toggle it directly. Default
-// (zero value) is off: the legacy core-fetch path, byte for byte.
-func (s *Server) WithAuthCompute(on bool) *Server {
-	s.authCompute = on
-	return s
-}
-
 // WithAuthProviderStore attaches store as this server's PG-backed
-// provider source behind the flag-gated providers lane and returns
-// the server for chaining. A nil store is the unconfigured lane:
-// flag-ON calls answer the local 503 and never forward. The binary
-// wires this from the ESHU_API_AUTH_READ_DSN environment; tests
-// attach fakes.
+// provider source behind the providers lane and returns the server
+// for chaining. A nil store is the unconfigured lane: calls answer
+// the local 503. The binary wires this from ESHU_API_AUTH_READ_DSN;
+// tests attach fakes.
 func (s *Server) WithAuthProviderStore(store coreserve.AuthProviderStore) *Server {
 	s.authProviders = store
 	return s
 }
 
-// serveProvidersRouted is the flag switch for GET
-// /api/v0/auth/providers: flag OFF serves the legacy core-fetch
-// handler untouched (byte-for-byte current behavior); flag ON serves
-// the local library-backed lane. The two closures stay textually
-// separate so the route census can certify the ON lane core-free
-// while the OFF lane keeps its documented fetch.
+// serveProvidersRouted serves GET /api/v0/auth/providers via the local
+// library-backed lane.
 func (s *Server) serveProvidersRouted(w http.ResponseWriter, r *http.Request) {
-	if s.authCompute {
-		s.serveProvidersLocal(w, r)
-		return
-	}
-	s.serveProviders(w, r)
+	s.serveProvidersLocal(w, r)
 }
 
 // serveProvidersLocal terminates one providers GET from the local

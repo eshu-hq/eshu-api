@@ -148,7 +148,7 @@ func TestProvidersCompute_ZeroCore(t *testing.T) {
 
 	srv := NewServer(skeletonTestKey)
 	store := seededComputeStore(fixtureProviderItem)
-	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+	srv.WithAuthProviderStore(store)
 
 	rec := &RecordingStoreSpans{}
 	h := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -177,47 +177,6 @@ func TestProvidersCompute_CensusNoCorePath(t *testing.T) {
 	})
 }
 
-// TestProvidersCompute_FlagDefaultsOff pins the dark-merge contract:
-// a fresh server keeps the legacy path until the binary opts in,
-// so nothing changes for operators that never set the flag.
-func TestProvidersCompute_FlagDefaultsOff(t *testing.T) {
-	t.Parallel()
-
-	if AuthComputeEnabled(func(string) string { return "" }) {
-		t.Fatal("AuthComputeEnabled with empty env = true, want false (default OFF)")
-	}
-	srv := NewServer(skeletonTestKey)
-	if srv.authCompute {
-		t.Fatal("fresh Server.authCompute = true, want false (default OFF)")
-	}
-}
-
-// TestProvidersCompute_FlagEnvForms pins the flag vocabulary: only
-// "1"/"true" (case-insensitive, trimmed) switch the compute lanes
-// on. Anything else — including "yes" and "0" — keeps the legacy
-// path.
-func TestProvidersCompute_FlagEnvForms(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		value string
-		want  bool
-	}{
-		{"1", true},
-		{"true", true},
-		{"TRUE", true},
-		{" true ", true},
-		{"", false},
-		{"0", false},
-		{"yes", false},
-		{"off", false},
-	} {
-		if got := AuthComputeEnabled(func(string) string { return tc.value }); got != tc.want {
-			t.Errorf("AuthComputeEnabled(%q) = %v, want %v", tc.value, got, tc.want)
-		}
-	}
-}
-
 // errStore is a failing coreserve.AuthProviderStore: every list
 // read fails, proving the lane fails closed with zero core contact.
 // Its gate answers open (false, nil) so the test pins the
@@ -241,8 +200,7 @@ func (f *errStore) GetSignInPolicy(_ context.Context, _ string) (coreserve.SignI
 func TestProvidersCompute_N4Proof(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
+	srv := NewServer(skeletonTestKey).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -278,7 +236,6 @@ func TestProvidersCompute_StoreAbsentFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
@@ -303,8 +260,7 @@ func TestProvidersCompute_StoreAbsentFailsClosed(t *testing.T) {
 func TestProvidersCompute_StoreErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(&errStore{err: errors.New("pool: connection refused")})
+	srv := NewServer(skeletonTestKey).WithAuthProviderStore(&errStore{err: errors.New("pool: connection refused")})
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -336,7 +292,7 @@ func TestProvidersCompute_EmptyTenantListsDefaultTenant(t *testing.T) {
 
 	srv := NewServer(skeletonTestKey)
 	store := seededComputeStore(fixtureProviderItem)
-	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+	srv.WithAuthProviderStore(store)
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -383,14 +339,14 @@ func TestProvidersCompute_LogLineFilesLocalLatency(t *testing.T) {
 	openStore := seededComputeStore(parityProviderItem)
 	openSrv := NewServer(skeletonTestKey)
 	openSrv.WithTelemetry(NewTelemetry(logger))
-	openSrv.WithAuthCompute(true).WithAuthProviderStore(openStore)
+	openSrv.WithAuthProviderStore(openStore)
 	openHandler := openSrv.Handler(DefaultV0Sunset)
 
 	closedStore := seededComputeStore(parityProviderItem)
 	closedStore.gateErr = errors.New("pool: connection refused")
 	closedSrv := NewServer(skeletonTestKey)
 	closedSrv.WithTelemetry(NewTelemetry(logger))
-	closedSrv.WithAuthCompute(true).WithAuthProviderStore(closedStore)
+	closedSrv.WithAuthProviderStore(closedStore)
 	closedHandler := closedSrv.Handler(DefaultV0Sunset)
 
 	openRec := httptest.NewRecorder()

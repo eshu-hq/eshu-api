@@ -17,10 +17,9 @@ import (
 // POST /api/v0/runtime-declarations/query; census
 // docs/decisions/runtime-declarations-census.md).
 //
-// Graph-only (0 PostgreSQL connections): when
-// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE is OFF (default), the wave
-// dispatcher never calls wireRuntimeDeclarationsCompute and touches
-// neither graph config nor scoped-token config. When ON, this wirer:
+// Graph-only (0 PostgreSQL connections): when ESHU_API_GRAPH_READ_URI
+// is absent, the lane fails closed locally with 503 without opening the
+// graph. When configured, this wirer:
 //
 //   - Reuses the boot's shared scoped-token chain (deps.SupplyChains)
 //     so credentials are judged identically across sibling muxes; a
@@ -59,18 +58,18 @@ func runtimeDeclarationsGateGetenv() func(string) string {
 }
 
 func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	flag := api.RuntimeDeclarationsComputeEnvVar
-	if err := validateProductionQueryProfile(deps.Getenv, "runtime declarations compute ("+flag+")"); err != nil {
+	lane := string(api.WaveLaneRuntimeDeclarations)
+	if err := validateProductionQueryProfile(deps.Getenv, "runtime declarations compute"); err != nil {
 		return nil, nil, err
 	}
-	scoped, err := supplyChainChain(deps.SupplyChains, deps.Getenv, deps.APIKey, deps.Log, flag)
+	scoped, err := supplyChainChain(deps.SupplyChains, deps.Getenv, deps.APIKey, deps.Log, lane)
 	if err != nil {
 		return nil, nil, err
 	}
 	if scoped == nil {
 		return nil, []string{"enforcement source (shared key or " + scopedTokensFileEnv + ")"}, nil
 	}
-	if deps.Graph == nil {
+	if deps.Graph == nil || !envPresent(deps.Getenv, graphread.EnvURI) {
 		return nil, []string{graphread.EnvURI}, nil
 	}
 	_, enabled, err := deps.Graph.load()

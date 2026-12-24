@@ -8,8 +8,7 @@ import "net/http"
 // Auth-G6 seam (eshu-hq/eshu-api#593, G6/G7 ruling sections 1 and 9,
 // L1-prep): the fifteen admin identity and provider-config routes split
 // into four privilege classes, each served by its own library mux over its
-// own pool, and all switch on the SINGLE G1-G7 compute flag
-// (AuthComputeEnvVar) through this one seam:
+// own pool through this one seam:
 //
 //   - G6a admin_write (api/auth_g6a_wave.go): invitation revoke, role
 //     assignment grant and revoke, IdP group mapping create and delete, and
@@ -104,26 +103,17 @@ func (s *Server) authG6Seam(route string, legacy http.Handler) http.Handler {
 		return legacy
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.serveAuthG6Routed(w, r, legacy, library)
+		s.serveAuthG6Routed(w, r, library)
 	})
 }
 
-// serveAuthG6Routed is the flag switch for the G6 routes: flag OFF hands
-// the request to the untouched legacy lane; flag ON serves the class's
-// library through the write lane, except the G6c provider-config reads,
-// which are pure GETs: a late non-2xx answer to a read has no outcome to
-// verify, so they take the read lane every other auth read uses
-// (serveAuthLibraryLocal: the lane's retryable 503 on an expired budget),
-// the way the G3 admin reads do. The two branches stay textually separate
-// so the census can certify the ON lane core-free.
-func (s *Server) serveAuthG6Routed(w http.ResponseWriter, r *http.Request, legacy http.Handler, library *http.Handler) {
-	if s.authCompute {
-		if library == &s.authG6cLibrary {
-			s.serveAuthLibraryLocal(w, r, *library)
-			return
-		}
-		s.serveAuthLibraryWrite(w, r, *library)
+// serveAuthG6Routed serves the G6 routes from the class's library through
+// the write lane, except the G6c provider-config reads, which take the
+// read lane (serveAuthLibraryLocal).
+func (s *Server) serveAuthG6Routed(w http.ResponseWriter, r *http.Request, library *http.Handler) {
+	if library == &s.authG6cLibrary {
+		s.serveAuthLibraryLocal(w, r, *library)
 		return
 	}
-	legacy.ServeHTTP(w, r)
+	s.serveAuthLibraryWrite(w, r, *library)
 }

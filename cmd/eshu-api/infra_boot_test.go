@@ -49,10 +49,13 @@ func TestInfraBootInitRegistersAllFourLanes(t *testing.T) {
 	}
 }
 
-func TestInfraBootAllOffOpensNothingAndAnswersLocal503(t *testing.T) {
+func TestInfraBootUnconfiguredOpensNothingAndAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: graphEnv(map[string]string{infraread.DSNEnv: infraBootTestDSN})}
+	env := &recordingEnv{vars: map[string]string{
+		infraread.MaxConnsEnv: "4",
+		graphread.EnvMaxConns: "4",
+	}}
 	b := &boot{}
 	graph, graphOpens := findingsFakeGraphRuntime(b, env.get, &fakeGraphFactory{})
 	srv := api.NewServer("key")
@@ -64,17 +67,13 @@ func TestInfraBootAllOffOpensNothingAndAnswersLocal503(t *testing.T) {
 		APIKey: "key",
 		Graph:  graph,
 	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
+		t.Fatalf("applyWaveComputeLanes unconfigured = %v", err)
 	}
 	if *graphOpens != 0 || graph.loadBuilt {
-		t.Fatalf("OFF touched graph: opens=%d loadBuilt=%v", *graphOpens, graph.loadBuilt)
-	}
-	seenKeys := env.keys()
-	if seenKeys[infraread.DSNEnv] || seenKeys[infraread.MaxConnsEnv] {
-		t.Fatalf("OFF touched infra PG env vars: %v", seenKeys)
+		t.Fatalf("unconfigured touched graph: opens=%d loadBuilt=%v", *graphOpens, graph.loadBuilt)
 	}
 	if len(b.wavePrimaryPools) != 0 || len(closerNames(b)) != 0 {
-		t.Fatalf("OFF mutated boot: wavePrimaryPools=%d closers=%v", len(b.wavePrimaryPools), closerNames(b))
+		t.Fatalf("unconfigured mutated boot: wavePrimaryPools=%d closers=%v", len(b.wavePrimaryPools), closerNames(b))
 	}
 	h := srv.Handler(api.DefaultV0Sunset)
 	for _, tc := range []struct{ method, path, body string }{
@@ -88,7 +87,7 @@ func TestInfraBootAllOffOpensNothingAndAnswersLocal503(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s %s = %d %q, want local unconfigured 503", tc.method, tc.path, rec.Code, rec.Body.String())
+			t.Fatalf("unconfigured %s %s = %d %q, want local unconfigured 503", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -97,10 +96,8 @@ func TestInfraBootGraphOnlyLanesTouchZeroPostgresAndShareOneMux(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: graphEnv(map[string]string{
-		api.InfraRelationshipsComputeEnvVar:   "1",
-		api.InfraResourcesSearchComputeEnvVar: "true",
-		infraread.DSNEnv:                      "postgres://bad:secret@host:notaport/db",
-		"ESHU_INFRA_SEARCH_KEY_READ":          "1",
+		infraread.DSNEnv:             "postgres://bad:secret@host:notaport/db",
+		"ESHU_INFRA_SEARCH_KEY_READ": "1",
 	})}
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
@@ -126,7 +123,11 @@ func TestInfraBootGraphOnlyLanesTouchZeroPostgresAndShareOneMux(t *testing.T) {
 		return buildInfraMux(getenv, apiKey, db, q, ins, log)
 	}
 
-	if err := applyWaveComputeLanes(srv, infraWaveWirerMap(), deps); err != nil {
+	graphWirers := map[api.WaveComputeLane]waveLaneWirer{
+		api.WaveLaneInfraRelationships:   wireInfraGraphWaveLane,
+		api.WaveLaneInfraResourcesSearch: wireInfraGraphWaveLane,
+	}
+	if err := applyWaveComputeLanes(srv, graphWirers, deps); err != nil {
 		t.Fatalf("applyWaveComputeLanes graph-only = %v", err)
 	}
 	seenKeys := env.keys()
@@ -176,9 +177,7 @@ func TestInfraBootAggregateLanesShareOnePoolAndMux(t *testing.T) {
 	t.Parallel()
 
 	vars := graphEnv(map[string]string{
-		api.InfraResourcesCountComputeEnvVar:     "1",
-		api.InfraResourcesInventoryComputeEnvVar: "true",
-		infraread.DSNEnv:                         infraBootTestDSN,
+		infraread.DSNEnv: infraBootTestDSN,
 	})
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
@@ -214,7 +213,11 @@ func TestInfraBootAggregateLanesShareOnePoolAndMux(t *testing.T) {
 		return buildInfraMux(getenv, apiKey, db, q, ins, l)
 	}
 
-	if err := applyWaveComputeLanes(srv, infraWaveWirerMap(), deps); err != nil {
+	aggWirers := map[api.WaveComputeLane]waveLaneWirer{
+		api.WaveLaneInfraResourcesCount:     wireInfraAggregateWaveLane,
+		api.WaveLaneInfraResourcesInventory: wireInfraAggregateWaveLane,
+	}
+	if err := applyWaveComputeLanes(srv, aggWirers, deps); err != nil {
 		t.Fatalf("applyWaveComputeLanes agg = %v", err)
 	}
 	if openCalls.Load() != 1 || probeCalls.Load() != 1 || *graphOpens != 1 || muxBuilds.Load() != 1 {
@@ -256,10 +259,7 @@ func TestInfraBootDualStoreFailClosedWhenEitherStoreUnready(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			vars := map[string]string{
-				api.InfraResourcesCountComputeEnvVar:     "1",
-				api.InfraResourcesInventoryComputeEnvVar: "1",
-			}
+			vars := map[string]string{}
 			if tc.graphOn {
 				vars = graphEnv(vars)
 			}
@@ -284,7 +284,11 @@ func TestInfraBootDualStoreFailClosedWhenEitherStoreUnready(t *testing.T) {
 				return nil, nil
 			}
 
-			if err := applyWaveComputeLanes(srv, infraWaveWirerMap(), deps); err != nil {
+			aggWirers := map[api.WaveComputeLane]waveLaneWirer{
+				api.WaveLaneInfraResourcesCount:     wireInfraAggregateWaveLane,
+				api.WaveLaneInfraResourcesInventory: wireInfraAggregateWaveLane,
+			}
+			if err := applyWaveComputeLanes(srv, aggWirers, deps); err != nil {
 				t.Fatalf("unexpected boot refusal: %v", err)
 			}
 			if !strings.Contains(buf.String(), tc.wantInLog) {
@@ -318,7 +322,7 @@ func TestInfraBootGraphOnlyFailClosedAndMissingKey(t *testing.T) {
 			{"nil_runtime", true, false},
 			{"nil_source", false, true},
 		} {
-			vars := map[string]string{api.InfraRelationshipsComputeEnvVar: "1"}
+			vars := map[string]string{}
 			if tc.nilSource {
 				vars = graphEnv(vars)
 			}
@@ -348,22 +352,22 @@ func TestInfraBootGraphOnlyFailClosedAndMissingKey(t *testing.T) {
 
 	t.Run("empty apiKey fails closed without opening stores", func(t *testing.T) {
 		t.Parallel()
-		for _, flag := range []string{api.InfraResourcesCountComputeEnvVar, api.InfraResourcesSearchComputeEnvVar} {
+		for _, lane := range []api.WaveComputeLane{api.WaveLaneInfraResourcesCount, api.WaveLaneInfraResourcesSearch} {
 			b := &boot{}
-			vars := graphEnv(map[string]string{flag: "1", infraread.DSNEnv: infraBootTestDSN})
+			vars := graphEnv(map[string]string{infraread.DSNEnv: infraBootTestDSN})
 			graph, opens := findingsFakeGraphRuntime(b, bootEnv(vars), &fakeGraphFactory{})
 			srv := api.NewServer("")
 			log, buf := bootLog()
-			if err := applyWaveComputeLanes(srv, infraWaveWirerMap(), waveLaneBootDeps{
+			if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: infraWaveWirerMap()[lane]}, waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "", Graph: graph, Log: log,
 			}); err != nil {
-				t.Fatalf("%s empty key err = %v", flag, err)
+				t.Fatalf("%s empty key err = %v", lane, err)
 			}
 			if *opens != 0 || len(b.wavePrimaryPools) != 0 {
-				t.Fatalf("%s empty key opened stores: graph=%d pg=%d", flag, *opens, len(b.wavePrimaryPools))
+				t.Fatalf("%s empty key opened stores: graph=%d pg=%d", lane, *opens, len(b.wavePrimaryPools))
 			}
 			if !strings.Contains(buf.String(), "enforcement source (shared key)") {
-				t.Errorf("%s logs = %s, want enforcement source missing", flag, buf.String())
+				t.Errorf("%s logs = %s, want enforcement source missing", lane, buf.String())
 			}
 		}
 	})
@@ -374,14 +378,14 @@ func TestInfraBootRefusals(t *testing.T) {
 
 	t.Run("invalid query profile refuses boot on both aggregate and graph lanes", func(t *testing.T) {
 		t.Parallel()
-		for _, flag := range []string{api.InfraResourcesCountComputeEnvVar, api.InfraResourcesSearchComputeEnvVar} {
-			vars := graphEnv(map[string]string{flag: "1", g2PureQueryProfileEnv: "local"})
+		for _, lane := range []api.WaveComputeLane{api.WaveLaneInfraResourcesCount, api.WaveLaneInfraResourcesSearch} {
+			vars := graphEnv(map[string]string{g2PureQueryProfileEnv: "local"})
 			srv := api.NewServer("key")
-			err := applyWaveComputeLanes(srv, infraWaveWirerMap(), waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: infraWaveWirerMap()[lane]}, waveLaneBootDeps{
 				Boot: &boot{}, Server: srv, Getenv: bootEnv(vars), APIKey: "key",
 			})
 			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
-				t.Fatalf("%s invalid profile err = %v, want profile refusal", flag, err)
+				t.Fatalf("%s invalid profile err = %v, want profile refusal", lane, err)
 			}
 		}
 	})
@@ -389,8 +393,7 @@ func TestInfraBootRefusals(t *testing.T) {
 	t.Run("invalid DSN refuses boot without leaking secret", func(t *testing.T) {
 		t.Parallel()
 		vars := graphEnv(map[string]string{
-			api.InfraResourcesCountComputeEnvVar: "1",
-			infraread.DSNEnv:                     "postgres://infrauser:infrasecret@infrahost.invalid:notaport/infradb",
+			infraread.DSNEnv: "postgres://infrauser:infrasecret@infrahost.invalid:notaport/infradb",
 		})
 		srv := api.NewServer("key")
 		err := applyWaveComputeLanes(srv, infraWaveWirerMap(), waveLaneBootDeps{
@@ -407,8 +410,7 @@ func TestInfraBootRefusals(t *testing.T) {
 			wavePrimaryPools: []primaryLineTerm{{name: "prior", conns: poolbudget.PrimaryPerReplicaShare()}},
 		}
 		vars := graphEnv(map[string]string{
-			api.InfraResourcesCountComputeEnvVar: "1",
-			infraread.DSNEnv:                     infraBootTestDSN,
+			infraread.DSNEnv: infraBootTestDSN,
 		})
 		graph, _ := findingsFakeGraphRuntime(b, bootEnv(vars), &fakeGraphFactory{})
 		srv := api.NewServer("key")
@@ -430,9 +432,11 @@ func TestInfraBootRefusals(t *testing.T) {
 
 		// Telemetry failure on graph-only lane.
 		b1 := &boot{}
-		vars1 := graphEnv(map[string]string{api.InfraRelationshipsComputeEnvVar: "1"})
+		vars1 := graphEnv(nil)
 		g1, _ := findingsFakeGraphRuntime(b1, bootEnv(vars1), &fakeGraphFactory{})
-		err := applyWaveComputeLanes(api.NewServer("key"), infraWaveWirerMap(), waveLaneBootDeps{
+		err := applyWaveComputeLanes(api.NewServer("key"), map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneInfraRelationships: wireInfraGraphWaveLane,
+		}, waveLaneBootDeps{
 			Boot: b1, Getenv: bootEnv(vars1), APIKey: "key", Graph: g1,
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, boom },
 		})
@@ -443,22 +447,25 @@ func TestInfraBootRefusals(t *testing.T) {
 		// PG open failure on aggregate lane.
 		b2 := &boot{}
 		t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
-		vars2 := graphEnv(map[string]string{api.InfraResourcesCountComputeEnvVar: "1", infraread.DSNEnv: infraBootTestDSN})
+		vars2 := graphEnv(map[string]string{infraread.DSNEnv: infraBootTestDSN})
 		g2, _ := findingsFakeGraphRuntime(b2, bootEnv(vars2), &fakeGraphFactory{})
 		deps2 := waveLaneBootDeps{Boot: b2, Getenv: bootEnv(vars2), APIKey: "key", Graph: g2}
 		infraRuntimeFor(deps2).open = func(infraread.Config, infraread.OpenOptions) (*sql.DB, error) { return nil, boom }
-		if err := applyWaveComputeLanes(api.NewServer("key"), infraWaveWirerMap(), deps2); !errors.Is(err, boom) {
+		if err := applyWaveComputeLanes(api.NewServer("key"), map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneInfraResourcesCount: wireInfraAggregateWaveLane,
+		}, deps2); !errors.Is(err, boom) {
 			t.Fatalf("agg open err = %v, want %v", err, boom)
 		}
 
 		// Invalid graph config refuses boot.
 		b3 := &boot{}
 		vars3 := map[string]string{
-			api.InfraResourcesSearchComputeEnvVar: "1",
-			graphread.EnvURI:                      "bolt://127.0.0.1:7687",
+			graphread.EnvURI: "bolt://127.0.0.1:7687",
 		}
 		g3 := newGraphReadRuntime(b3, bootEnv(vars3))
-		if err := applyWaveComputeLanes(api.NewServer("key"), infraWaveWirerMap(), waveLaneBootDeps{
+		if err := applyWaveComputeLanes(api.NewServer("key"), map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneInfraResourcesSearch: wireInfraGraphWaveLane,
+		}, waveLaneBootDeps{
 			Boot: b3, Getenv: bootEnv(vars3), APIKey: "key", Graph: g3,
 		}); err == nil {
 			t.Fatal("invalid graph config must refuse boot")

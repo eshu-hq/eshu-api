@@ -6,8 +6,7 @@ package api
 import "net/http"
 
 // Auth-G5b L1 (eshu-hq/eshu-api#582, G5 ruling sections 1 and 10): the
-// eleven operator and first-run routes switch on the SINGLE G1-G7 compute flag
-// (AuthComputeEnvVar) through the G5 seam (api/auth_g5_seam.go) at the
+// eleven operator and first-run routes route through the G5 seam (api/auth_g5_seam.go) at the
 // three loops they register in (api/router_auth.go):
 //
 //   - the d8 gated loop: #352 POST /api/v0/auth/local/bootstrap and #353

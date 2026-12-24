@@ -130,7 +130,6 @@ func TestV0911ReadRoutes_FlagAndAuthMatrix(t *testing.T) {
 		WithRepositoriesLibrary(coreMux).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).
-		WithWaveCompute(WaveLaneCloudResources, true).
 		WithWaveComputeHandler(WaveLaneCloudResources, coreMux).
 		WithWaveComputeReady(WaveLaneCloudResources, true).
 		WithFindingsLibrary(coreMux).
@@ -140,7 +139,6 @@ func TestV0911ReadRoutes_FlagAndAuthMatrix(t *testing.T) {
 	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 	unwired := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, true).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {

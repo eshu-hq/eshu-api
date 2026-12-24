@@ -160,7 +160,7 @@ func TestAuthG7bBootMountsNothingWithoutFullPreconditions(t *testing.T) {
 			if len(warns) != 1 {
 				t.Fatalf("auth-G7b WARN lines = %d, want exactly one at boot and none per request:\n%s", len(warns), logs.String())
 			}
-			for _, want := range append(append([]string{"local 503", api.AuthComputeEnvVar}, api.AuthG7bRoutes()...), tc.absent...) {
+			for _, want := range append(append([]string{"local 503"}, api.AuthG7bRoutes()...), tc.absent...) {
 				if !strings.Contains(warns[0], want) {
 					t.Errorf("unmounted WARN %q lacks %q", warns[0], want)
 				}
@@ -199,9 +199,6 @@ func TestAuthG7bBootRefusesUnusableIdPConfigFile(t *testing.T) {
 				t.Fatal("applyAuthComputeWith() = nil, want the config refusal")
 			}
 			msg := err.Error()
-			if !strings.Contains(msg, api.AuthComputeEnvVar) {
-				t.Errorf("boot error %q lacks the flag", msg)
-			}
 			for _, want := range tc.want {
 				if !strings.Contains(msg, want) {
 					t.Errorf("boot error %q lacks %q", msg, want)
@@ -254,7 +251,7 @@ func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 				t.Fatal("buildAuthG7b() = nil, want the fail-fast refusal for a live IdP")
 			} else {
 				msg := err.Error()
-				for _, want := range []string{api.AuthComputeEnvVar, "ESHU_AUTH_OIDC_CONFIG_FILE", "auth-G7b is not mounted"} {
+				for _, want := range []string{"ESHU_AUTH_OIDC_CONFIG_FILE", "auth-G7b is not mounted"} {
 					if !strings.Contains(msg, want) {
 						t.Errorf("gate error %q lacks %q", msg, want)
 					}
@@ -361,7 +358,7 @@ func TestAuthG7bGateRefusesLiveIdPWithBrokenGuard(t *testing.T) {
 					t.Fatal("buildAuthG7b() = nil, want the guard refusal")
 				} else {
 					msg := err.Error()
-					for _, want := range append([]string{api.AuthComputeEnvVar, authG7bGuardAbsent}, tc.want...) {
+					for _, want := range append([]string{authG7bGuardAbsent}, tc.want...) {
 						if !strings.Contains(msg, want) {
 							t.Errorf("gate error %q lacks %q", msg, want)
 						}

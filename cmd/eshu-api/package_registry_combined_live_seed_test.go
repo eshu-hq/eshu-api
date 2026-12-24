@@ -325,7 +325,6 @@ func packageRegistryLiveEnv(dsn, uri, user, pass string, on bool) map[string]str
 		supplyread.DSNEnv:                "",
 		findingsread.DSNEnv:              "",
 		contentread.DSNEnv:               "",
-		"ESHU_API_AUTH_COMPUTE":          "",
 		"ESHU_API_ADMIN_READ_DSN":        "",
 		"ESHU_API_AUTH_READ_DSN":         "",
 		ackFlag:                          "",

@@ -94,8 +94,8 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 		return nil
 	}
 	if !in.unifiedAuth && strings.TrimSpace(in.getenv(oidcBearerAudienceEnv)) != "" {
-		return fmt.Errorf("eshu-api: %s on: %s cannot be set while %s and %s are set: OIDC bearer resolution stays dark until its own wave; unset it",
-			api.AuthComputeEnvVar, oidcBearerAudienceEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv)
+		return fmt.Errorf("eshu-api: auth: %s cannot be set while %s and %s are set: OIDC bearer resolution stays dark until its own wave; unset it",
+			oidcBearerAudienceEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv)
 	}
 	store := coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log)
 	chain, err := buildAuthLibraryChain(lib, in, session, store)
@@ -121,7 +121,7 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 		authwrite.Session: authG2SessionPoolLabel,
 		authwrite.Audit:   authG2AuditPoolLabel,
 	}); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.wiring = wiring
 	lib.chain = chain
@@ -136,7 +136,7 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 func warnAuthG2Unmounted(log *slog.Logger, reason string, absent []string) {
 	log.Warn("auth-G2 routes are not mounted: "+reason+
 		"; GET "+strings.Join(authG2RoutePaths, ", GET ")+" answer the local 503",
-		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
+		"absent", strings.Join(absent, ","))
 }
 
 // authG2RoutePaths are the three G2 reads the unmounted WARN names.

@@ -323,7 +323,6 @@ func TestBuildCollectorFailureLanesShareOneReader(t *testing.T) {
 		failureread.DSNEnv:        readerDSN,
 		failureread.MaxConnsEnv:   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 	})
 	if n := strings.Count(logs.String(), `"msg":"collector-failure reader pool configured"`); n != 1 {
 		t.Fatalf("reader pool configured %d times, want once:\n%s", n, logs.String())
@@ -354,7 +353,6 @@ func TestBuildRefusesInvalidReaderConfiguration(t *testing.T) {
 		failureread.DSNEnv:        readerDSN,
 		failureread.MaxConnsEnv:   "many",
 		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 	})
 	if err == nil || !strings.Contains(err.Error(), failureread.MaxConnsEnv) {
 		t.Fatalf("build() = %v, want the reader configuration refusal naming %s", err, failureread.MaxConnsEnv)

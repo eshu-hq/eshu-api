@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"weak"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -82,9 +81,7 @@ func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 	})
 
 	env := bootEnv(map[string]string{
-		api.KubernetesComputeEnvVar:    "1",
-		api.ObservabilityComputeEnvVar: "true",
-		correlationsread.DSNEnv:        corrBootTestDSN,
+		correlationsread.DSNEnv: corrBootTestDSN,
 	})
 	log, _ := bootLog()
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: log}
@@ -132,104 +129,36 @@ func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 	}
 }
 
-func TestCorrelationsBootIndependentFlipAndRollback(t *testing.T) {
+func TestCorrelationsBootUnconfiguredStrayMaxConnsOpensNothing(t *testing.T) {
 	t.Parallel()
+	srv := api.NewServer("key")
+	b := &boot{api: srv}
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	cases := []struct {
-		name      string
-		k8sOn     string
-		obsOn     string
-		localPath string
-		relayPath string
-	}{
-		{"k8s_only", "1", "0", "/api/v0/kubernetes/correlations", "/api/v0/observability/coverage/correlations"},
-		{"obs_only", "0", "1", "/api/v0/observability/coverage/correlations", "/api/v0/kubernetes/correlations"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			srv := api.NewServer("key")
-			b := &boot{api: srv}
-			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-
-			env := bootEnv(map[string]string{
-				api.KubernetesComputeEnvVar:    tc.k8sOn,
-				api.ObservabilityComputeEnvVar: tc.obsOn,
-				correlationsread.DSNEnv:        corrBootTestDSN,
-			})
-			deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key"}
-			rt := correlationsRuntimeFor(deps)
-			rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-				return newCorrStubDB(t, 2), nil
-			}
-			rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
-				return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
-			}
-			rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
-				return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.WriteHeader(http.StatusOK)
-					_, _ = io.WriteString(w, `{"local":true}`)
-				}), nil
-			}
-
-			wirers := map[api.WaveComputeLane]waveLaneWirer{
-				api.WaveLaneKubernetes:    wireCorrelationsWaveLane,
-				api.WaveLaneObservability: wireCorrelationsWaveLane,
-			}
-			if err := applyWaveComputeLanes(srv, wirers, deps); err != nil {
-				t.Fatalf("applyWaveComputeLanes: %v", err)
-			}
-			h := srv.Handler(api.DefaultV0Sunset)
-
-			recLocal := httptest.NewRecorder()
-			h.ServeHTTP(recLocal, waveBootReq(http.MethodGet, tc.localPath, "", "Bearer key"))
-			if recLocal.Code != http.StatusOK {
-				t.Fatalf("local %s = %d, want 200", tc.localPath, recLocal.Code)
-			}
-			recRelay := httptest.NewRecorder()
-			h.ServeHTTP(recRelay, waveBootReq(http.MethodGet, tc.relayPath, "", "Bearer key"))
-			if recRelay.Code != http.StatusServiceUnavailable || !strings.Contains(recRelay.Body.String(), `"reason":"unconfigured"`) {
-				t.Fatalf("unflipped %s = %d %q, want local unconfigured 503", tc.relayPath, recRelay.Code, recRelay.Body.String())
-			}
-		})
-	}
-
-	t.Run("both_off", func(t *testing.T) {
-		t.Parallel()
-		srv := api.NewServer("key")
-		b := &boot{api: srv}
-		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-
-		env := bootEnv(map[string]string{
-			api.KubernetesComputeEnvVar:    "0",
-			api.ObservabilityComputeEnvVar: "0",
-			correlationsread.DSNEnv:        corrBootTestDSN,
-			correlationsread.MaxConnsEnv:   "bogus",
-		})
-		deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key"}
-		wirers := map[api.WaveComputeLane]waveLaneWirer{
-			api.WaveLaneKubernetes:    wireCorrelationsWaveLane,
-			api.WaveLaneObservability: wireCorrelationsWaveLane,
-		}
-		if err := applyWaveComputeLanes(srv, wirers, deps); err != nil {
-			t.Fatalf("applyWaveComputeLanes with both_off = %v, want nil", err)
-		}
-		if got := len(b.closers()); got != 0 {
-			t.Fatalf("both_off opened %d closers, want 0", got)
-		}
-		if correlationsBootCacheContains(weak.Make(b)) {
-			t.Fatal("both_off created a correlationsBootCache entry, want 0")
-		}
-
-		h := srv.Handler(api.DefaultV0Sunset)
-		for _, path := range []string{"/api/v0/kubernetes/correlations", "/api/v0/observability/coverage/correlations"} {
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, waveBootReq(http.MethodGet, path, "", "Bearer key"))
-			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Fatalf("both_off %s = %d %q, want local unconfigured 503", path, rec.Code, rec.Body.String())
-			}
-		}
+	env := bootEnv(map[string]string{
+		correlationsread.DSNEnv:      "",
+		correlationsread.MaxConnsEnv: "bogus",
 	})
+	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key"}
+	wirers := map[api.WaveComputeLane]waveLaneWirer{
+		api.WaveLaneKubernetes:    wireCorrelationsWaveLane,
+		api.WaveLaneObservability: wireCorrelationsWaveLane,
+	}
+	if err := applyWaveComputeLanes(srv, wirers, deps); err != nil {
+		t.Fatalf("applyWaveComputeLanes with unset DSN = %v, want nil", err)
+	}
+	if got := len(b.closers()); got != 0 {
+		t.Fatalf("unset DSN opened %d closers, want 0", got)
+	}
+
+	h := srv.Handler(api.DefaultV0Sunset)
+	for _, path := range []string{"/api/v0/kubernetes/correlations", "/api/v0/observability/coverage/correlations"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, waveBootReq(http.MethodGet, path, "", "Bearer key"))
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("unset DSN %s = %d %q, want local unconfigured 503", path, rec.Code, rec.Body.String())
+		}
+	}
 }
 
 func TestCorrelationsBootFailClosed503Cases(t *testing.T) {
@@ -291,7 +220,7 @@ func TestCorrelationsBootFailClosed503Cases(t *testing.T) {
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-			vars := map[string]string{api.KubernetesComputeEnvVar: "1"}
+			vars := map[string]string{}
 			for k, v := range tc.env {
 				vars[k] = v
 			}
@@ -320,7 +249,10 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 	t.Run("invalid_config_refuses", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := wireCorrelationsWaveLane(waveLaneBootDeps{
-			Getenv: bootEnv(map[string]string{correlationsread.MaxConnsEnv: "4"}),
+			Getenv: bootEnv(map[string]string{
+				correlationsread.DSNEnv:      corrBootTestDSN,
+				correlationsread.MaxConnsEnv: "many",
+			}),
 			APIKey: "key",
 		})
 		if err == nil || !strings.Contains(err.Error(), correlationsread.MaxConnsEnv) {

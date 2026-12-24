@@ -202,7 +202,7 @@ func TestAuthG5bBootWithoutPoolMountsNothing(t *testing.T) {
 			if len(warns) != 1 {
 				t.Fatalf("auth-G5b WARN lines = %d, want exactly one at boot and none per request:\n%s", len(warns), logs.String())
 			}
-			for _, want := range append(append([]string{"local 503", api.AuthComputeEnvVar}, api.AuthG5bRoutes()...), tc.absent...) {
+			for _, want := range append(append([]string{"local 503"}, api.AuthG5bRoutes()...), tc.absent...) {
 				if !strings.Contains(warns[0], want) {
 					t.Errorf("unmounted WARN %q lacks %q", warns[0], want)
 				}

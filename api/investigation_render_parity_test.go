@@ -109,7 +109,6 @@ func TestInvestigationPacketRenderDifferentialParity(t *testing.T) {
 	t.Cleanup(relayCore.Close)
 
 	localSrv := NewServer(skeletonTestKey).
-		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(localMux).
 		WithInvestigationPacketRenderReady(true)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
@@ -118,7 +117,6 @@ func TestInvestigationPacketRenderDifferentialParity(t *testing.T) {
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
 	offHandler := NewServer(skeletonTestKey).
-		WithInvestigationPacketRenderCompute(false).
 		Handler(DefaultV0Sunset)
 
 	oversizeBody := `{"packet":{"packet_id":"` + strings.Repeat("x", investigationRenderMaxBytes+32) + `"}}`
@@ -190,7 +188,6 @@ func TestInvestigationPacketRenderZeroEgressTripwire(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	srv := NewServer(skeletonTestKey).
-		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(investigationRenderMux(t)).
 		WithInvestigationPacketRenderReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -222,7 +219,6 @@ func TestInvestigationPacketRenderAuthMatrix(t *testing.T) {
 
 	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	srv := NewServer(skeletonTestKey).
-		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(investigationRenderMux(t)).
 		WithInvestigationPacketRenderReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -288,12 +284,12 @@ func TestInvestigationPacketRenderAuthMatrix(t *testing.T) {
 		t.Fatalf("coreHits = %d, want 0 (zero core relay)", coreHits.Load())
 	}
 
-	// 6. Flag OFF fails closed locally 503.
-	srv.WithInvestigationPacketRenderCompute(false)
+	// 6. Unready fails closed locally 503.
+	srv.WithInvestigationPacketRenderReady(false)
 	offRec := httptest.NewRecorder()
 	handler.ServeHTTP(offRec, investigationRenderReq(investigationRenderPath, body, "Bearer "+skeletonTestKey, ""))
 	if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
-		t.Fatalf("flag OFF = %d %q coreHits=%d, want 503 unconfigured (0 hits)", offRec.Code, offRec.Body.String(), coreHits.Load())
+		t.Fatalf("unready = %d %q coreHits=%d, want 503 unconfigured (0 hits)", offRec.Code, offRec.Body.String(), coreHits.Load())
 	}
 }
 
@@ -303,7 +299,6 @@ func BenchmarkInvestigationPacketRenderLocal(b *testing.B) {
 	localMux := investigationRenderMux(b)
 
 	localHandler := NewServer(skeletonTestKey).
-		WithInvestigationPacketRenderCompute(true).
 		WithInvestigationPacketRenderHandler(localMux).
 		WithInvestigationPacketRenderReady(true).
 		Handler(DefaultV0Sunset)

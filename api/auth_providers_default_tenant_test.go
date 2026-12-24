@@ -21,7 +21,7 @@ func TestProvidersCompute_DefaultTenantGated(t *testing.T) {
 	store := seededComputeStore(fixtureProviderItem)
 	store.requireSSO = true
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+	srv.WithAuthProviderStore(store)
 	recorder := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
 
@@ -60,7 +60,7 @@ func TestProvidersCompute_DefaultTenantOverride(t *testing.T) {
 			t.Parallel()
 			store := seededComputeStore(fixtureProviderItem)
 			srv := NewServer(skeletonTestKey)
-			srv.WithAuthCompute(true).WithAuthProviderStore(store).WithAuthDefaultTenantID(tc.configured)
+			srv.WithAuthProviderStore(store).WithAuthDefaultTenantID(tc.configured)
 			recorder := httptest.NewRecorder()
 			srv.Handler(DefaultV0Sunset).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if recorder.Code != http.StatusOK {

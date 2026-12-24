@@ -142,21 +142,25 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "correlations_kubernetes",
-			flag: api.KubernetesComputeEnvVar,
+			name:     "correlations_kubernetes",
+			alwaysOn: true,
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
-				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+					api.WaveLaneKubernetes: wireCorrelationsWaveLane,
+				}, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
 			},
 		},
 		{
-			name: "correlations_observability",
-			flag: api.ObservabilityComputeEnvVar,
+			name:     "correlations_observability",
+			alwaysOn: true,
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
-				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+					api.WaveLaneObservability: wireCorrelationsWaveLane,
+				}, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
 			},
@@ -194,11 +198,13 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "runtime_declarations",
-			flag: api.RuntimeDeclarationsComputeEnvVar,
+			name:     "runtime_declarations",
+			alwaysOn: true,
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
-				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+					api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
+				}, waveLaneBootDeps{
 					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
 				})
 			},

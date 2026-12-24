@@ -218,8 +218,12 @@ func TestLeafBWaveUnresolvableIdentitiesFailClosed401(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusUnauthorized {
-					t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
+				wantCode := http.StatusUnauthorized
+				if authG6cRouteSet[key] {
+					wantCode = http.StatusServiceUnavailable
+				}
+				if rec.Code != wantCode {
+					t.Errorf("%s: status = %d, want %d", tc.name, rec.Code, wantCode)
 				}
 				for fam, lanes := range tel.snapshot().dispatches {
 					if lanes[viaFallback] != nil {

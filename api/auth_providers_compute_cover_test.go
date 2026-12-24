@@ -12,7 +12,7 @@ import (
 func TestProvidersCompute_NilCoreFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := &Server{authCompute: true}
+	srv := &Server{}
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
 	recorder := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(recorder, req)
@@ -50,14 +50,5 @@ func TestCaptureResponseWriter_ImplicitOK(t *testing.T) {
 	}
 	if string(c.body) != "x" {
 		t.Fatalf("body = %q, want %q", c.body, "x")
-	}
-}
-
-// TestAuthComputeEnabled_NilGetenv covers the nil-getenv default leg.
-// No t.Parallel: it mutates process env directly.
-func TestAuthComputeEnabled_NilGetenv(t *testing.T) {
-	t.Setenv(AuthComputeEnvVar, "")
-	if AuthComputeEnabled(nil) {
-		t.Fatal("AuthComputeEnabled(nil) with empty env = true, want false")
 	}
 }

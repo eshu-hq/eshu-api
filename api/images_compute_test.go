@@ -179,9 +179,8 @@ func newImagesTestServer(coreURL string, on, ready bool, mux http.Handler, tel *
 		srv.WithTelemetry(tel)
 	}
 	for _, lane := range []WaveComputeLane{WaveLaneImages, WaveLaneImagesTagHistory} {
-		srv.WithWaveCompute(lane, on).
-			WithWaveComputeHandler(lane, mux).
-			WithWaveComputeReady(lane, ready)
+		srv.WithWaveComputeHandler(lane, mux).
+			WithWaveComputeReady(lane, on && ready)
 	}
 	return srv
 }
@@ -481,7 +480,7 @@ func TestImagesErrorsAuthAndFailClosed(t *testing.T) {
 		}
 
 		// Empty apiKey fails closed 401 with zero core calls.
-		emptyH := NewServer("").WithWaveCompute(WaveLaneImages, true).WithWaveCompute(WaveLaneImagesTagHistory, true).Handler(DefaultV0Sunset)
+		emptyH := NewServer("").Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		emptyH.ServeHTTP(rec, waveReq(http.MethodGet, imagesListPath, "", "Bearer "+skeletonTestKey, ""))
 		if rec.Code != http.StatusUnauthorized || coreHits.Load() != 0 {

@@ -146,45 +146,13 @@ func TestAuthG2RouteTableIsTheThreeReads(t *testing.T) {
 	}
 }
 
-// TestAuthG2FlagOffKeepsTheD8Lane pins the dark default: with the flag
-// off and a library attached, every G2 spelling and credential class
-// answers exactly as a server without the library does, and the library
-// never runs.
-func TestAuthG2FlagOffKeepsTheD8Lane(t *testing.T) {
-	lib := &recordingLibrary{}
-	withLib := NewServer(skeletonTestKey).WithAuthG2Library(lib)
-	plain := NewServer(skeletonTestKey)
-	for _, p := range g2Probes() {
-		for _, c := range g2Credentials() {
-			got := g2Serve(withLib, p.method, p.path, c.apply)
-			want := g2Serve(plain, p.method, p.path, c.apply)
-			if got.Code != want.Code || got.Body.String() != want.Body.String() {
-				t.Errorf("%s %s [%s] flag off = %d %q, want the d8 lane %d %q",
-					p.method, p.path, c.name, got.Code, got.Body.String(), want.Code, want.Body.String())
-			}
-			if g, w := g2HeadersSansDate(got.Header()), g2HeadersSansDate(want.Header()); g != w {
-				t.Errorf("%s %s [%s] flag off headers = %s, want the d8 lane %s", p.method, p.path, c.name, g, w)
-			}
-		}
-	}
-	if served := lib.served(); len(served) != 0 {
-		t.Fatalf("library served %v with the flag off, want nothing", served)
-	}
-	ctrl := g2Serve(plain, http.MethodGet, g2Probes()[0].path, func(r *http.Request) {
-		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
-	})
-	if ctrl.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag-off control = %d %q, want local 503", ctrl.Code, ctrl.Body.String())
-	}
-}
-
 // TestAuthG2FlagOnUnconfiguredAnswersG1Local503 pins the fail-closed
 // unconfigured lane: flag on with no library mux answers the G1 local
 // 503 bytes (the providers lane with no store) for every spelling and
 // credential class, with zero core calls.
 func TestAuthG2FlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	core := newCountingCore(t)
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey)
 	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
 	if g1.Code != http.StatusServiceUnavailable {
 		t.Fatalf("G1 reference = %d, want 503", g1.Code)
@@ -206,7 +174,7 @@ func TestAuthG2FlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 }
 
 func TestAuthG2FlagOnServesLibraryLocallyWithoutCore(t *testing.T) {
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(&recordingLibrary{})
+	srv := NewServer(skeletonTestKey).WithAuthG2Library(&recordingLibrary{})
 	for _, p := range g2Probes() {
 		got := g2Serve(srv, p.method, p.path, func(*http.Request) {})
 		if got.Code != http.StatusAccepted || got.Body.String() != g2LibraryBody {
@@ -222,7 +190,7 @@ func TestAuthG2FlagOnServesLibraryLocallyWithoutCore(t *testing.T) {
 func TestAuthG2FlagOnServesLibraryVerbatim(t *testing.T) {
 	core := newCountingCore(t)
 	lib := &recordingLibrary{}
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(lib)
+	srv := NewServer(skeletonTestKey).WithAuthG2Library(lib)
 	want := 0
 	for _, p := range g2Probes() {
 		for _, c := range g2Credentials() {
@@ -252,7 +220,7 @@ func TestAuthG2FlagOnServesLibraryVerbatim(t *testing.T) {
 func TestAuthG2FlagOnMountsNoOtherRoute(t *testing.T) {
 	_ = newCountingCore(t)
 	lib := &recordingLibrary{}
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(lib)
+	srv := NewServer(skeletonTestKey).WithAuthG2Library(lib)
 	key := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+skeletonTestKey) }
 	for _, route := range append(append([]string(nil), d8Routes...), "GET /api/v0/auth/local/api-tokens", "GET /api/v0/repositories") {
 		if authG2RouteSet[route] {
@@ -274,7 +242,7 @@ func TestAuthG2FlagOnMountsNoOtherRoute(t *testing.T) {
 func TestAuthG2FlagOnFilesLocalOutcomes(t *testing.T) {
 	_ = newCountingCore(t)
 	tel := NewTelemetry(discardLogger())
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG2Library(&recordingLibrary{})
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithAuthG2Library(&recordingLibrary{})
 	g2Serve(srv, http.MethodGet, "/api/v0/auth/profile", func(*http.Request) {})
 	lib503 := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "1")
@@ -322,7 +290,7 @@ func TestAuthG2RequestLogRetryAfterIsTruthful(t *testing.T) {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				_, _ = w.Write([]byte(g2LibraryBody))
 			})
-			srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).WithAuthG2Library(lib)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithAuthG2Library(lib)
 			rec := g2Serve(srv, http.MethodGet, "/api/v0/auth/profile", func(*http.Request) {})
 			if rec.Code != http.StatusServiceUnavailable || rec.Body.String() != g2LibraryBody || rec.Header().Get("Retry-After") != tc.retryAfter {
 				t.Fatalf("answer = %d %q Retry-After %q, want the library bytes", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))

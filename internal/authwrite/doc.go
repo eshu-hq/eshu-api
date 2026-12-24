@@ -10,7 +10,8 @@
 // this package hands out.
 //
 // The boot (cmd/eshu-api/auth_pools_boot.go) loads and opens them only
-// with ESHU_API_AUTH_COMPUTE on; with the flag off it reads nothing.
+// The pools are opened lazily at boot whenever any auth pool DSN is set;
+// when none is set, no pool is opened.
 // With both pools open, the auth-G2 library mux (issue
 // eshu-hq/eshu-api#514, cmd/eshu-api/auth_g2_boot.go) runs its session
 // resolver, scoped-token chain, and auth handlers on Session and its

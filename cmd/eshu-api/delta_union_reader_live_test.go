@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
 	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
@@ -165,6 +164,5 @@ func deltaLiveEnv(deltaDSN string) map[string]string {
 		graphread.EnvMaxConns:      "",
 		adminread.AdminReadDSNEnv:  "",
 		authread.AuthReadDSNEnv:    "",
-		api.AuthComputeEnvVar:      "",
 	}
 }

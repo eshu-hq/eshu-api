@@ -20,7 +20,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/manifestread"
 )
 
@@ -60,11 +59,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 		t.Fatalf("reference coreserve.NewCoreServeMux: %v", err)
 	}
 
-	t.Run("flag ON boots real eshu-api with byte-for-byte parity and zero core calls", func(t *testing.T) {
-		for _, lane := range api.WaveComputeLanes() {
-			t.Setenv(api.WaveComputeEnvVar(lane), "")
-		}
-		t.Setenv(api.ManifestComputeEnvVar, "1")
+	t.Run("configured DSN boots real eshu-api with byte-for-byte parity and zero core calls", func(t *testing.T) {
 		t.Setenv(manifestread.DSNEnv, roleDSN)
 		t.Setenv(manifestread.MaxConnsEnv, "2")
 		t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
@@ -173,7 +168,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag OFF restores core forward rollback", func(t *testing.T) {
+	t.Run("unset DSN fails closed locally with 503", func(t *testing.T) {
 		var coreHits atomic.Int64
 		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			coreHits.Add(1)
@@ -181,8 +176,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		t.Setenv(api.ManifestComputeEnvVar, "")
-		t.Setenv(manifestread.DSNEnv, roleDSN)
+		t.Setenv(manifestread.DSNEnv, "")
 		t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 		t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 

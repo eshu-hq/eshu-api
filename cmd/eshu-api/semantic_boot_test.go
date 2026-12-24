@@ -87,9 +87,6 @@ func (r *semanticBootRows) Next(dest []driver.Value) error {
 
 func semanticClearWaveAndFindingsEnv(t *testing.T) {
 	t.Helper()
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
 	for _, k := range []string{
 		findingsread.DSNEnv,
 		findingsread.MaxConnsEnv,
@@ -115,27 +112,27 @@ func TestSemanticBootInitRegistersBothWaveLanes(t *testing.T) {
 	}
 }
 
-func TestSemanticBootOffReadsOnlyFlagsAndZeroFindingsPool(t *testing.T) {
+func TestSemanticBootUnconfiguredZeroFindingsPool(t *testing.T) {
 	semanticClearWaveAndFindingsEnv(t)
 
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
-		t.Fatalf("build() with OFF flags and unset findings DSN = %v, want nil", err)
+		t.Fatalf("build() with unset findings DSN = %v, want nil", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 	if b.findingsReader == nil || b.findingsReader.built || b.findingsReader.db != nil {
-		t.Fatalf("OFF build touched findingsReader: %+v", b.findingsReader)
+		t.Fatalf("unconfigured build touched findingsReader: %+v", b.findingsReader)
 	}
-	if len(b.pools) != 0 {
-		t.Fatalf("OFF build opened %d pools, want 0", len(b.pools))
+	if got := countClosersNamed(b, findingsReadPoolCloser); got != 0 {
+		t.Fatalf("unconfigured build opened %d findings pools, want 0", got)
 	}
 
 	for _, p := range []string{"/api/v0/semantic/code-hints?scope_id=s1", "/api/v0/semantic/documentation-observations?scope_id=s1"} {
 		rec := httptest.NewRecorder()
 		b.handler.ServeHTTP(rec, waveBootReq(http.MethodGet, p, "", "Bearer key"))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", p, rec.Code, rec.Body.String())
+			t.Fatalf("unconfigured %s = %d %q, want local unconfigured 503", p, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -173,14 +170,14 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 			"nil_findings_reader": {},
 		} {
 			srv := api.NewServer("key")
-			err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+				api.WaveLaneSemanticCodeHints:                 wireSemanticCodeHintsCompute,
+				api.WaveLaneSemanticDocumentationObservations: wireSemanticDocumentationObservationsCompute,
+			}, waveLaneBootDeps{
 				Boot:   b,
 				Server: srv,
 				APIKey: "key",
-				Getenv: bootEnv(map[string]string{
-					api.SemanticCodeHintsComputeEnvVar:                 "1",
-					api.SemanticDocumentationObservationsComputeEnvVar: "1",
-				}),
+				Getenv: bootEnv(nil),
 			})
 			if err != nil {
 				t.Fatalf("%s applyWaveComputeLanes = %v", name, err)
@@ -217,8 +214,7 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 				t.Cleanup(func() { tel.shutdown(context.Background()) })
 
 				env := bootEnv(map[string]string{
-					api.SemanticCodeHintsComputeEnvVar: "1",
-					findingsread.DSNEnv:                reportErr.dsn,
+					findingsread.DSNEnv: reportErr.dsn,
 				})
 				b := &boot{waveTelemetry: tel}
 				srv := api.NewServer("key")
@@ -234,7 +230,9 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 				}
 				b.findingsReader = rt
 
-				if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+				if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+					api.WaveLaneSemanticCodeHints: wireSemanticCodeHintsCompute,
+				}, waveLaneBootDeps{
 					Boot: b, Server: srv, APIKey: "key", Getenv: env,
 				}); err != nil {
 					t.Fatalf("applyWaveComputeLanes = %v", err)
@@ -263,13 +261,14 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 		}
 
 		env := bootEnv(map[string]string{
-			api.SemanticCodeHintsComputeEnvVar: "1",
-			findingsread.DSNEnv:                "postgres://[::1",
+			findingsread.DSNEnv: "postgres://[::1",
 		})
 		bBad := &boot{}
 		srv := api.NewServer("key")
 		bBad.findingsReader = newFindingsReaderRuntime(bBad, srv, env, slog.New(slog.DiscardHandler))
-		if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneSemanticCodeHints: wireSemanticCodeHintsCompute,
+		}, waveLaneBootDeps{
 			Boot: bBad, Server: srv, APIKey: "key", Getenv: env,
 		}); err == nil {
 			t.Fatal("expected boot refusal for malformed findings DSN")
@@ -299,9 +298,7 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 			var openCalls, probeCalls, telCalls atomic.Int64
 
 			vars := map[string]string{
-				api.SemanticCodeHintsComputeEnvVar:                 "1",
-				api.SemanticDocumentationObservationsComputeEnvVar: "1",
-				findingsread.DSNEnv:                                "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
+				findingsread.DSNEnv: "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
 			}
 			env := bootEnv(vars)
 
@@ -330,7 +327,10 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 					t.Fatalf("applyFindingsCompute = %v", err)
 				}
 			}
-			if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+			if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+				api.WaveLaneSemanticCodeHints:                 wireSemanticCodeHintsCompute,
+				api.WaveLaneSemanticDocumentationObservations: wireSemanticDocumentationObservationsCompute,
+			}, waveLaneBootDeps{
 				Boot: b, Server: srv, APIKey: "key", Getenv: env, buildTelemetry: telBuilder,
 			}); err != nil {
 				t.Fatalf("applyWaveComputeLanes = %v", err)
@@ -402,9 +402,7 @@ func TestSemanticBootV1DirectRewriteAndFullStackAuthZeroCore(t *testing.T) {
 	}
 
 	env := bootEnv(map[string]string{
-		api.SemanticCodeHintsComputeEnvVar:                 "1",
-		api.SemanticDocumentationObservationsComputeEnvVar: "true",
-		findingsread.DSNEnv:                                "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
+		findingsread.DSNEnv: "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
 	})
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
@@ -418,7 +416,10 @@ func TestSemanticBootV1DirectRewriteAndFullStackAuthZeroCore(t *testing.T) {
 	}
 	b.findingsReader = rt
 
-	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+	if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+		api.WaveLaneSemanticCodeHints:                 wireSemanticCodeHintsCompute,
+		api.WaveLaneSemanticDocumentationObservations: wireSemanticDocumentationObservationsCompute,
+	}, waveLaneBootDeps{
 		Boot: b, Server: srv, APIKey: "key", Getenv: env,
 	}); err != nil {
 		t.Fatalf("applyWaveComputeLanes: %v", err)

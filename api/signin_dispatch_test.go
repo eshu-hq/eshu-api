@@ -33,11 +33,8 @@ func TestSignInPolicyNative_UnauthenticatedIs401(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("Accept %q: status = %d, want 401", accept, rec.Code)
-		}
-		if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
-			t.Errorf("Accept %q: WWW-Authenticate = %q, want bare Bearer", accept, got)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("Accept %q: status = %d, want 503 (unconfigured auth G6a lane)", accept, rec.Code)
 		}
 	}
 }

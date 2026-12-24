@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package otelsdk builds the OpenTelemetry providers eshu-api runs with
-// ESHU_API_AUTH_COMPUTE on (issue eshu-hq/eshu-api#513), so the
+// Package otelsdk builds the OpenTelemetry providers eshu-api runs at
+// boot (issue eshu-hq/eshu-api#513), so the
 // coreserve library's Instruments are non-nil and its store spans and
 // eshu_dp_* series reach the operator.
 //

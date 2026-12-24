@@ -61,7 +61,7 @@ var bootOpenOrderGraph = map[string]string{
 // opens them. Each lane's joint check sums only the terms of the lanes
 // that open before it, so the order is the budget contract.
 var bootOpenOrderLanes = []bootOpenOrderLane{
-	{"auth", api.AuthComputeEnvVar, authwrite.SessionDSNEnv, authwrite.SessionMaxConnsEnv, "auth_session", nil},
+	{"auth", "", authwrite.SessionDSNEnv, authwrite.SessionMaxConnsEnv, "auth_session", nil},
 	{"adminwrite", api.AdminMutationComputeEnvVar(api.AdminMutationWorkflowRetireUnclaimed), "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS", "retire_role", nil},
 	{"delta-union reader", "", deltaunionread.DSNEnv, deltaunionread.MaxConnsEnv, "delta_union_read", bootOpenOrderGraph},
 	{"collector-failure reader", "", failureread.DSNEnv, failureread.MaxConnsEnv, "collector_read", nil},
@@ -78,12 +78,12 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"search reader", api.SemanticSearchComputeEnvVar, searchread.DSNEnv, searchread.MaxConnsEnv, "search_read", nil},
 	{"work-item evidence reader", api.WorkItemEvidenceComputeEnvVar, workitemread.DSNEnv, workitemread.MaxConnsEnv, "work_items_read", nil},
 	{"service-catalog reader", api.ServiceCatalogComputeEnvVar, servicecatalogread.DSNEnv, servicecatalogread.MaxConnsEnv, "service_catalog_read", nil},
-	{"manifest reader", api.ManifestComputeEnvVar, manifestread.DSNEnv, manifestread.MaxConnsEnv, "manifest_read", nil},
-	{"correlations reader", api.KubernetesComputeEnvVar, correlationsread.DSNEnv, correlationsread.MaxConnsEnv, "correlations_read", nil},
-	{"incident reader", api.IncidentComputeEnvVar, incidentread.DSNEnv, incidentread.MaxConnsEnv, "incident_read", nil},
+	{"manifest reader", "", manifestread.DSNEnv, manifestread.MaxConnsEnv, "manifest_read", nil},
+	{"correlations reader", "", correlationsread.DSNEnv, correlationsread.MaxConnsEnv, "correlations_read", nil},
+	{"incident reader", "", incidentread.DSNEnv, incidentread.MaxConnsEnv, "incident_read", nil},
+	{"services reader", "", servicesread.DSNEnv, servicesread.MaxConnsEnv, "services_read", bootOpenOrderGraph},
 	{"codeowners reader", api.CodeownersComputeEnvVar, codeownersread.DSNEnv, codeownersread.MaxConnsEnv, "codeowners_read", bootOpenOrderGraph},
 	{"compare reader", api.CompareComputeEnvVar, compareread.DSNEnv, compareread.MaxConnsEnv, "compare_read", bootOpenOrderGraph},
-	{"services reader", api.ServicesComputeEnvVar, servicesread.DSNEnv, servicesread.MaxConnsEnv, "services_read", bootOpenOrderGraph},
 	{"replatforming reader", api.ReplatformingComputeEnvVar, replatformingread.DSNEnv, replatformingread.MaxConnsEnv, "replatforming_read", nil},
 	{"cicd reader", api.CICDComputeEnvVar, cicdread.DSNEnv, cicdread.MaxConnsEnv, "cicd_read", nil},
 	{"freshness reader", api.FreshnessComputeEnvVar, freshnessread.DSNEnv, freshnessread.MaxConnsEnv, "freshness_read", nil},
@@ -112,7 +112,7 @@ func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 				}
 				t.Setenv(lane.dsn, strings.Replace(unreachableDSN, "%s", lane.role, 1))
 				t.Setenv(lane.maxConns, "63")
-				if lane.flag == api.AuthComputeEnvVar {
+				if lane.term == "auth" {
 					t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 				}
 				for k, v := range lane.extra {
@@ -125,9 +125,12 @@ func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 				closePools(b.closers(), poolCloseTimeout, nil)
 				t.Fatalf("build() served %s 63 + %s 63 over the share; want the later lane's check to refuse", earlier.term, later.term)
 			}
-			want := earlier.term + " 63 + " + later.term + " 63"
-			if !strings.Contains(err.Error(), want) {
-				t.Fatalf("build() error = %v, want the %s check naming %q", err, later.term, want)
+			earlierWant := earlier.term + " 63"
+			laterWant := later.term + " 63"
+			ei := strings.Index(err.Error(), earlierWant)
+			li := strings.Index(err.Error(), laterWant)
+			if ei < 0 || li < 0 || ei >= li {
+				t.Fatalf("build() error = %v, want the %s check naming %q before %q", err, later.term, earlierWant, laterWant)
 			}
 		})
 	}

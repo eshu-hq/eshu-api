@@ -57,7 +57,7 @@ func buildAuthG3(lib *libraryAuth, in authLibraryInputs) error {
 	}
 	store := coreserve.NewGovernanceAuditStore(adminRead, lib.telemetry.instruments, in.log)
 	if store == nil {
-		return fmt.Errorf("eshu-api: %s on: the auth-G3 governance audit store is unavailable", api.AuthComputeEnvVar)
+		return fmt.Errorf("eshu-api: auth: the auth-G3 governance audit store is unavailable")
 	}
 	mux, _, err := buildAuthLibraryMux(lib, in, lib.chain, authMuxClass{wave: "auth-G3", db: adminRead, audit: store})
 	if err != nil {
@@ -66,7 +66,7 @@ func buildAuthG3(lib *libraryAuth, in authLibraryInputs) error {
 	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
 		authwrite.AdminRead: authG3AdminReadPoolLabel,
 	}); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.g3 = mux
 	return nil
@@ -97,7 +97,7 @@ func authG3Absent(in authLibraryInputs, haveAdminRead bool) []string {
 func warnAuthG3Unmounted(log *slog.Logger, absent []string) {
 	log.Warn(authG3UnmountedPrefix+": the admin_read, session, and audit auth library DSNs and an auth enforcement source are required"+
 		"; "+strings.Join(api.AuthG3Routes(), ", ")+" answer the local 503",
-		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
+		"absent", strings.Join(absent, ","))
 }
 
 // authG3UnmountedPrefix opens the G3 unmounted WARN message.

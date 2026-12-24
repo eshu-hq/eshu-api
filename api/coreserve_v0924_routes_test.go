@@ -49,7 +49,6 @@ func v0924CoreMux(t *testing.T, graph coreserve.GraphQuery) http.Handler {
 
 func v0924Armed(coreMux http.Handler) http.Handler {
 	return NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, true).
 		WithWaveComputeHandler(WaveLaneCloudResources, coreMux).
 		WithWaveComputeReady(WaveLaneCloudResources, true).WithImpactLibrary(coreMux).
 		WithImpactGraphReady(true).WithImpactDBReady(false).
@@ -73,26 +72,22 @@ func TestV0924Routes_FlagReadinessAndAuthMatrix(t *testing.T) {
 	})
 
 	armed := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, true).
 		WithWaveComputeHandler(WaveLaneCloudResources, countedLib).
 		WithWaveComputeReady(WaveLaneCloudResources, true).WithImpactLibrary(countedLib).
 		WithImpactGraphReady(true).WithImpactDBReady(false).
 		Handler(DefaultV0Sunset)
 	off := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, false).
 		WithWaveComputeHandler(WaveLaneCloudResources, countedLib).
-		WithWaveComputeReady(WaveLaneCloudResources, true).
+		WithWaveComputeReady(WaveLaneCloudResources, false).
 		WithImpactLibrary(countedLib).
 		WithImpactGraphReady(false).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 	unready := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, true).
 		WithWaveComputeHandler(WaveLaneCloudResources, countedLib).
 		WithWaveComputeReady(WaveLaneCloudResources, false).WithImpactLibrary(countedLib).
 		WithImpactGraphReady(false).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 	unwired := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, true).
 		WithWaveComputeReady(WaveLaneCloudResources, true).WithImpactGraphReady(true).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -222,7 +217,6 @@ func TestV0924Routes_LaneIsolation(t *testing.T) {
 	})
 
 	cloudOnly := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, true).
 		WithWaveComputeHandler(WaveLaneCloudResources, cloudLib).
 		WithWaveComputeReady(WaveLaneCloudResources, true).
 		WithImpactLibrary(impactLib).
@@ -248,9 +242,8 @@ func TestV0924Routes_LaneIsolation(t *testing.T) {
 	impactCalls.Store(0)
 
 	impactOnly := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudResources, false).
 		WithWaveComputeHandler(WaveLaneCloudResources, cloudLib).
-		WithWaveComputeReady(WaveLaneCloudResources, true).WithImpactLibrary(impactLib).
+		WithWaveComputeReady(WaveLaneCloudResources, false).WithImpactLibrary(impactLib).
 		WithImpactGraphReady(true).WithImpactDBReady(false).
 		Handler(DefaultV0Sunset)
 	want := v0912DoReq(coreMux, http.MethodGet, cloudSecurityGroupRulesPath, "", skeletonTestKey, "")

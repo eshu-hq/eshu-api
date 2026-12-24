@@ -291,10 +291,8 @@ func newWorkloadsMux(t testing.TB, world *workloadsFakeWorld) http.Handler {
 func newWorkloadsOnServer(t testing.TB, upstreamURL string, library http.Handler) *Server {
 	t.Helper()
 	return NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneWorkloadsContext, true).
 		WithWaveComputeHandler(WaveLaneWorkloadsContext, library).
 		WithWaveComputeReady(WaveLaneWorkloadsContext, true).
-		WithWaveCompute(WaveLaneWorkloadsStory, true).
 		WithWaveComputeHandler(WaveLaneWorkloadsStory, library).
 		WithWaveComputeReady(WaveLaneWorkloadsStory, true)
 }

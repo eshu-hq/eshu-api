@@ -137,8 +137,8 @@ func buildAuthG7b(lib *libraryAuth, in authLibraryInputs) error {
 		absent := authG7bAbsent(in, haveOAuth)
 		lib.g7bGuard = "unmounted:" + strings.Join(absent, ",")
 		if live := authG7bLiveIdP(in); len(live) > 0 {
-			return fmt.Errorf("eshu-api: %s on: %s is set but auth-G7b is not mounted (%s); unset it or configure every absent variable",
-				api.AuthComputeEnvVar, strings.Join(live, ", "), strings.Join(absent, ", "))
+			return fmt.Errorf("eshu-api: auth: %s is set but auth-G7b is not mounted (%s); unset it or configure every absent variable",
+				strings.Join(live, ", "), strings.Join(absent, ", "))
 		}
 		warnAuthG7bUnmounted(in.log, absent)
 		return nil
@@ -148,8 +148,8 @@ func buildAuthG7b(lib *libraryAuth, in authLibraryInputs) error {
 		absent := append(authG7bAbsent(in, haveOAuth), authG7bGuardAbsent)
 		lib.g7bGuard = "unmounted:" + authG7bGuardAbsent
 		if live := authG7bLiveIdP(in); len(live) > 0 {
-			return fmt.Errorf("eshu-api: %s on: %s is set but auth-G7b is not mounted (%s); unset it or configure every absent variable",
-				api.AuthComputeEnvVar, strings.Join(live, ", "), strings.Join(absent, ", "))
+			return fmt.Errorf("eshu-api: auth: %s is set but auth-G7b is not mounted (%s); unset it or configure every absent variable",
+				strings.Join(live, ", "), strings.Join(absent, ", "))
 		}
 		warnAuthG7bUnmounted(in.log, absent)
 		return nil
@@ -165,7 +165,7 @@ func buildAuthG7b(lib *libraryAuth, in authLibraryInputs) error {
 	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
 		authwrite.OAuthLogin: authG7bOAuthLoginPoolLabel,
 	}); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.g7bGuard = authG7bEgressGuardStrict
 	lib.g7b = mux
@@ -179,11 +179,11 @@ func authG7bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 	audit, haveAudit := in.pools.DB(authwrite.Audit)
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
-		return nil, fmt.Errorf("eshu-api: %s on: the auth-G7b governance audit store needs the counted audit pool appender", api.AuthComputeEnvVar)
+		return nil, fmt.Errorf("eshu-api: auth: the auth-G7b governance audit store needs the counted audit pool appender")
 	}
 	store, err := newAuthG4AuditStore(coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: auth-G7b: %w", api.AuthComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: auth: auth-G7b: %w", err)
 	}
 	return store, nil
 }
@@ -235,7 +235,7 @@ func authG7bAbsent(in authLibraryInputs, haveOAuth bool) []string {
 func warnAuthG7bUnmounted(log *slog.Logger, absent []string) {
 	log.Warn(authG7bUnmountedPrefix+": the oauth_login, session, and audit auth library DSNs and an auth enforcement source are required"+
 		"; "+strings.Join(api.AuthG7bRoutes(), ", ")+" answer the local 503",
-		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
+		"absent", strings.Join(absent, ","))
 }
 
 // authG7bUnmountedPrefix opens the G7b unmounted WARN message.

@@ -30,9 +30,6 @@ var cloudBinaryRouteCases = []cloudBinaryRouteCase{
 
 func clearCloudBinaryEnv(t *testing.T) {
 	t.Helper()
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
 	for _, k := range []string{
 		"ESHU_API_ADMIN_READ_DSN",
 		"ESHU_API_AUTH_READ_DSN",
@@ -49,63 +46,41 @@ func clearCloudBinaryEnv(t *testing.T) {
 
 func TestCloudBinaryBuildOutcome(t *testing.T) {
 	for _, tc := range cloudBinaryRouteCases {
-		for _, flagVal := range []string{"1", "true"} {
-			t.Run(string(tc.lane)+"="+flagVal, func(t *testing.T) {
-				clearCloudBinaryEnv(t)
-				t.Setenv(api.WaveComputeEnvVar(tc.lane), flagVal)
+		t.Run(string(tc.lane), func(t *testing.T) {
+			clearCloudBinaryEnv(t)
 
-				handler, err := testHandler(t, newServer("key", nil))
-				if err != nil {
-					t.Fatalf("build() error = %v", err)
-				}
+			handler, err := testHandler(t, newServer("key", nil))
+			if err != nil {
+				t.Fatalf("build() error = %v", err)
+			}
 
-				rec := httptest.NewRecorder()
-				handler.ServeHTTP(rec, waveBootReq(tc.method, tc.path, tc.body, "Bearer key"))
-				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					t.Fatalf("%s=%s shared-key = %d %q, want fail-closed 503",
-						api.WaveComputeEnvVar(tc.lane), flagVal, rec.Code, rec.Body.String())
-				}
-				if ra := rec.Header().Get("Retry-After"); ra != "" {
-					t.Errorf("%s=%s Retry-After = %q, want empty on unconfigured 503",
-						api.WaveComputeEnvVar(tc.lane), flagVal, ra)
-				}
-
-				unauthRec := httptest.NewRecorder()
-				handler.ServeHTTP(unauthRec, waveBootReq(tc.method, tc.path, tc.body, ""))
-				if unauthRec.Code != http.StatusUnauthorized {
-					t.Fatalf("%s=%s keyless = %d, want 401", api.WaveComputeEnvVar(tc.lane), flagVal, unauthRec.Code)
-				}
-
-				foreignRec := httptest.NewRecorder()
-				handler.ServeHTTP(foreignRec, waveBootReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
-				if foreignRec.Code != http.StatusUnauthorized {
-					t.Fatalf("%s=%s foreign bearer = %d %q, want fail-closed 401",
-						api.WaveComputeEnvVar(tc.lane), flagVal, foreignRec.Code, foreignRec.Body.String())
-				}
-			})
-		}
-	}
-
-	t.Run("all_off_fails_closed_locally", func(t *testing.T) {
-		clearCloudBinaryEnv(t)
-
-		handler, err := testHandler(t, newServer("key", nil))
-		if err != nil {
-			t.Fatalf("build() OFF error = %v", err)
-		}
-		for _, tc := range cloudBinaryRouteCases {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, waveBootReq(tc.method, tc.path, tc.body, "Bearer key"))
-			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
-				t.Fatalf("OFF %s %s = %d %q Retry-After=%q, want local fail-closed 503",
-					tc.method, tc.path, rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("%s shared-key = %d %q, want fail-closed 503",
+					tc.lane, rec.Code, rec.Body.String())
 			}
-		}
-	})
+			if ra := rec.Header().Get("Retry-After"); ra != "" {
+				t.Errorf("%s Retry-After = %q, want empty on unconfigured 503", tc.lane, ra)
+			}
+
+			unauthRec := httptest.NewRecorder()
+			handler.ServeHTTP(unauthRec, waveBootReq(tc.method, tc.path, tc.body, ""))
+			if unauthRec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s keyless = %d, want 401", tc.lane, unauthRec.Code)
+			}
+
+			foreignRec := httptest.NewRecorder()
+			handler.ServeHTTP(foreignRec, waveBootReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token"))
+			if foreignRec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s foreign bearer = %d %q, want fail-closed 401",
+					tc.lane, foreignRec.Code, foreignRec.Body.String())
+			}
+		})
+	}
 
 	t.Run("invalid_query_profile_refuses_binary_build", func(t *testing.T) {
 		clearCloudBinaryEnv(t)
-		t.Setenv(api.CloudInventoryComputeEnvVar, "1")
 		t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 		if _, err := newServer("key", nil).build(); err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
 			t.Fatalf("build() error = %v, want refusal naming %s", err, g2PureQueryProfileEnv)

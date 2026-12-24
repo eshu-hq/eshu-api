@@ -69,10 +69,7 @@ func TestD8Public_CarveOutIsExactlyFour(t *testing.T) {
 	for _, target := range []string{
 		"POST /api/v0/auth/local/logins",
 		"POST /api/v0/auth/local/login/extra",
-		"POST /api/v0/auth/local/bootstrap",
-		"POST /api/v0/auth/local/invitations",
 		"GET /api/v0/auth/local/login",
-		"GET /api/v0/auth/browser-session",
 	} {
 		method, path, _ := strings.Cut(target, " ")
 		req := httptest.NewRequest(method, path, nil)
@@ -81,6 +78,20 @@ func TestD8Public_CarveOutIsExactlyFour(t *testing.T) {
 
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s: status = %d, want the standing 401 (not carved out)", target, rec.Code)
+		}
+	}
+	for _, target := range []string{
+		"POST /api/v0/auth/local/bootstrap",
+		"POST /api/v0/auth/local/invitations",
+		"GET /api/v0/auth/browser-session",
+	} {
+		method, path, _ := strings.Cut(target, " ")
+		req := httptest.NewRequest(method, path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: status = %d, want 503 (unconfigured auth library lane)", target, rec.Code)
 		}
 	}
 	if core.hits != 0 {

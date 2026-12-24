@@ -215,7 +215,6 @@ func rrLaneEnv(writerDSN, auditDSN string) map[string]string {
 		repositoryRetirementsWriterMaxConnsEnv: "",
 		repositoryRetirementsAuditDSNEnv:       auditDSN,
 		repositoryRetirementsAuditMaxConnsEnv:  "",
-		"ESHU_API_AUTH_COMPUTE":                "",
 		"ESHU_API_ADMIN_READ_DSN":              "",
 		"ESHU_API_AUTH_READ_DSN":               "",
 	}

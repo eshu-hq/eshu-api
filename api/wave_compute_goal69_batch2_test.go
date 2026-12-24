@@ -21,7 +21,7 @@ type goal69Batch2Case struct {
 var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneFactSchemaVersions, envVar: FactSchemaVersionsComputeEnvVar,
+			lane:   WaveLaneFactSchemaVersions,
 			method: http.MethodGet, concretePath: "/api/v0/fact-schema-versions", v1Path: "/api/v1/fact-schema-versions",
 			authorize: authorizeG2SharedKey, denyMessage: g2FamilyDenyMessage,
 			unconfMessage: "eshu-api: fact schema versions compute is not configured",
@@ -30,7 +30,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneFactSchemaVersionsKind, envVar: FactSchemaVersionsKindComputeEnvVar,
+			lane:   WaveLaneFactSchemaVersionsKind,
 			method: http.MethodGet, concretePath: "/api/v0/fact-schema-versions/file", v1Path: "/api/v1/fact-schema-versions/file",
 			authorize: authorizeG2SharedKey, denyMessage: g2FamilyDenyMessage,
 			unconfMessage: "eshu-api: fact schema versions kind compute is not configured",
@@ -39,7 +39,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneImages, envVar: ImagesComputeEnvVar,
+			lane:   WaveLaneImages,
 			method: http.MethodGet, concretePath: "/api/v0/images", v1Path: "/api/v1/images",
 			authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage,
 			unconfMessage: "eshu-api: images compute is not configured",
@@ -48,7 +48,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneImagesTagHistory, envVar: ImagesTagHistoryComputeEnvVar,
+			lane:   WaveLaneImagesTagHistory,
 			method: http.MethodGet, concretePath: "/api/v0/images/tag-history", v1Path: "/api/v1/images/tag-history",
 			authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage,
 			unconfMessage: "eshu-api: images tag history compute is not configured",
@@ -57,7 +57,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneInvestigationWorkflows, envVar: InvestigationWorkflowsComputeEnvVar,
+			lane:   WaveLaneInvestigationWorkflows,
 			method: http.MethodGet, concretePath: "/api/v0/investigation-workflows", v1Path: "/api/v1/investigation-workflows",
 			authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 			unconfMessage: "eshu-api: investigation workflows compute is not configured",
@@ -66,7 +66,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneInvestigationWorkflowsResolve, envVar: InvestigationWorkflowsResolveComputeEnvVar,
+			lane:   WaveLaneInvestigationWorkflowsResolve,
 			method: http.MethodPost, concretePath: "/api/v0/investigation-workflows/resolve", v1Path: "/api/v1/investigation-workflows/resolve",
 			body: `{"workflow_id":"w1"}`, authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 			unconfMessage: "eshu-api: investigation workflows resolve compute is not configured",
@@ -75,7 +75,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneQueryPlaybooks, envVar: QueryPlaybooksComputeEnvVar,
+			lane:   WaveLaneQueryPlaybooks,
 			method: http.MethodGet, concretePath: "/api/v0/query-playbooks", v1Path: "/api/v1/query-playbooks",
 			authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 			unconfMessage: "eshu-api: query playbooks compute is not configured",
@@ -84,7 +84,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneQueryPlaybooksResolve, envVar: QueryPlaybooksResolveComputeEnvVar,
+			lane:   WaveLaneQueryPlaybooksResolve,
 			method: http.MethodPost, concretePath: "/api/v0/query-playbooks/resolve", v1Path: "/api/v1/query-playbooks/resolve",
 			body: `{"playbook_id":"p1"}`, authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 			unconfMessage: "eshu-api: query playbooks resolve compute is not configured",
@@ -93,7 +93,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneRelationshipsCatalog, envVar: RelationshipsCatalogComputeEnvVar,
+			lane:   WaveLaneRelationshipsCatalog,
 			method: http.MethodPost, concretePath: "/api/v0/relationships/catalog", v1Path: "/api/v1/relationships/catalog",
 			body: `{}`, authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 			unconfMessage: "eshu-api: relationships catalog compute is not configured",
@@ -102,7 +102,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneRelationshipsEdges, envVar: RelationshipsEdgesComputeEnvVar,
+			lane:   WaveLaneRelationshipsEdges,
 			method: http.MethodPost, concretePath: "/api/v0/relationships/edges", v1Path: "/api/v1/relationships/edges",
 			body: `{"scope_id":"s1"}`, authorize: authorizeD4SharedKey, denyMessage: d4FamilyDenyMessage,
 			unconfMessage: "eshu-api: relationships edges compute is not configured",
@@ -111,7 +111,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneReportBundleCapture, envVar: ReportBundleCaptureComputeEnvVar,
+			lane:   WaveLaneReportBundleCapture,
 			method: http.MethodPost, concretePath: "/api/v0/report/bundle/capture", v1Path: "/api/v1/report/bundle/capture",
 			body: `{"surface":"x","target":"y","envelope":{}}`, authorize: authorizeLeafBSharedKey, denyMessage: leafbFamilyDenyMessage,
 			unconfMessage: "eshu-api: report bundle capture compute is not configured",
@@ -120,7 +120,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneReportBundleValidate, envVar: ReportBundleValidateComputeEnvVar,
+			lane:   WaveLaneReportBundleValidate,
 			method: http.MethodPost, concretePath: "/api/v0/report/bundle/validate", v1Path: "/api/v1/report/bundle/validate",
 			body: `{"bundle":{}}`, authorize: authorizeLeafBSharedKey, denyMessage: leafbFamilyDenyMessage,
 			unconfMessage: "eshu-api: report bundle validate compute is not configured",
@@ -129,7 +129,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneSemanticCodeHints, envVar: SemanticCodeHintsComputeEnvVar,
+			lane:   WaveLaneSemanticCodeHints,
 			method: http.MethodGet, concretePath: "/api/v0/semantic/code-hints", v1Path: "/api/v1/semantic/code-hints",
 			authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage,
 			unconfMessage: "eshu-api: semantic code hints compute is not configured",
@@ -138,7 +138,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneSemanticDocumentationObservations, envVar: SemanticDocumentationObservationsComputeEnvVar,
+			lane:   WaveLaneSemanticDocumentationObservations,
 			method: http.MethodGet, concretePath: "/api/v0/semantic/documentation-observations", v1Path: "/api/v1/semantic/documentation-observations",
 			authorize: authorizeW8bNarrowSharedKey, denyMessage: w8bNarrowFamilyDenyMessage,
 			unconfMessage: "eshu-api: semantic documentation observations compute is not configured",
@@ -147,7 +147,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneWorkloadsContext, envVar: WorkloadsContextComputeEnvVar,
+			lane:   WaveLaneWorkloadsContext,
 			method: http.MethodGet, concretePath: "/api/v0/workloads/wl-1/context", v1Path: "/api/v1/workloads/wl-1/context",
 			authorize: authorizeEntitySharedKey, denyMessage: entityFamilyDenyMessage,
 			unconfMessage: "eshu-api: workloads context compute is not configured",
@@ -156,7 +156,7 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 	{
 		goal69WaveSeamCase: goal69WaveSeamCase{
-			lane: WaveLaneWorkloadsStory, envVar: WorkloadsStoryComputeEnvVar,
+			lane:   WaveLaneWorkloadsStory,
 			method: http.MethodGet, concretePath: "/api/v0/workloads/wl-1/story", v1Path: "/api/v1/workloads/wl-1/story",
 			authorize: authorizeEntitySharedKey, denyMessage: entityFamilyDenyMessage,
 			unconfMessage: "eshu-api: workloads story compute is not configured",
@@ -165,78 +165,16 @@ var goal69Batch2WaveSeamCases = []goal69Batch2Case{
 	},
 }
 
-func TestGoal69Batch2WaveSeams_FlagsAndParsing(t *testing.T) {
+func TestGoal69Batch2WaveSeams_UnwiredFailClosedAndAuthBoundaries(t *testing.T) {
 	t.Parallel()
 	if len(goal69Batch2WaveSeamCases) != 16 {
 		t.Fatalf("goal69Batch2WaveSeamCases len = %d, want 16", len(goal69Batch2WaveSeamCases))
 	}
 	for _, tc := range goal69Batch2WaveSeamCases {
-		if got := WaveComputeEnvVar(tc.lane); got != tc.envVar {
-			t.Errorf("lane %s envVar = %q, want %q", tc.lane, got, tc.envVar)
-		}
-		for val, want := range map[string]bool{
-			"": false, "0": false, "false": false, "yes": false, "on": false,
-			"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-		} {
-			getenv := func(k string) string {
-				if k == tc.envVar {
-					return val
-				}
-				return ""
-			}
-			if got := WaveComputeEnabled(tc.lane, getenv); got != want {
-				t.Errorf("%s=%q: WaveComputeEnabled = %v, want %v", tc.envVar, val, got, want)
-			}
-		}
-		if WaveComputeEnabled(tc.lane, nil) {
-			t.Errorf("%s with nil getenv must default OFF", tc.envVar)
-		}
-	}
-}
-
-func TestGoal69Batch2WaveSeams_FlagOffAnswersLocal503(t *testing.T) {
-	t.Parallel()
-	for _, tc := range goal69Batch2WaveSeamCases {
-		t.Run(string(tc.lane), func(t *testing.T) {
-			t.Parallel()
-			var localHits atomic.Int64
-			local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				localHits.Add(1)
-				w.WriteHeader(http.StatusTeapot)
-			})
-			tel := NewTelemetry(nil)
-			srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-				WithWaveCompute(tc.lane, false).
-				WithWaveComputeHandler(tc.lane, local).
-				WithWaveComputeReady(tc.lane, true)
-			h := srv.Handler(DefaultV0Sunset)
-
-			for _, path := range []string{tc.concretePath, tc.concretePath + "/", tc.v1Path} {
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, waveReq(tc.method, path, tc.body, "Bearer "+skeletonTestKey, ""))
-				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					t.Fatalf("OFF %s: got %d %q, want fail-closed local 503", path, rec.Code, rec.Body.String())
-				}
-			}
-			if localHits.Load() != 0 {
-				t.Fatalf("OFF hits local=%d, want 0", localHits.Load())
-			}
-			fam := classifyFamily(tc.concretePath)
-			if got := tel.snapshot().dispatches[fam][viaNative][outcomeLocal503]; got != 3 {
-				t.Errorf("OFF native local_503 (%s) = %d, want 3", fam, got)
-			}
-		})
-	}
-}
-
-func TestGoal69Batch2WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testing.T) {
-	t.Parallel()
-	for _, tc := range goal69Batch2WaveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
 			tel := NewTelemetry(nil)
-			srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-				WithWaveCompute(tc.lane, true)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			h := srv.Handler(DefaultV0Sunset)
 
 			for _, badReq := range []*http.Request{
@@ -300,7 +238,7 @@ func TestGoal69Batch2WaveSeams_FlagOnUnwiredFailClosedAndAuthBoundaries(t *testi
 				t.Errorf("authorizer allow (%s) = %d, want 4", fam, got)
 			}
 
-			emptySrv := NewServer("").WithWaveCompute(tc.lane, true)
+			emptySrv := NewServer("")
 			rec := httptest.NewRecorder()
 			emptySrv.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
 			if rec.Code != http.StatusUnauthorized {
@@ -346,7 +284,6 @@ func TestGoal69Batch2WaveSeams_WiredHandlerReadyAndBudget(t *testing.T) {
 			})
 
 			srv := NewServer(skeletonTestKey).
-				WithWaveCompute(tc.lane, true).
 				WithWaveComputeHandler(tc.lane, local)
 			h := srv.Handler(DefaultV0Sunset)
 
@@ -379,7 +316,6 @@ func TestGoal69Batch2WaveSeams_WiredHandlerReadyAndBudget(t *testing.T) {
 			}
 
 			timeoutSrv := NewServer(skeletonTestKey).
-				WithWaveCompute(tc.lane, true).
 				WithWaveComputeRequestBudget(tc.lane, 5*time.Millisecond).
 				WithWaveComputeHandler(tc.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 					<-r.Context().Done()

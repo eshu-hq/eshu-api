@@ -135,8 +135,8 @@ func TestServiceReportBootEmptyAPIKeyLeavesLibraryNil(t *testing.T) {
 		t.Fatalf("build(): %v", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	if len(b.closers()) != 0 {
-		t.Fatalf("closers = %v, want 0 when apiKey is empty", b.closers())
+	if len(b.pools) != 0 || b.g2PureTel != nil {
+		t.Fatalf("pools=%v g2PureTel=%v, want none when apiKey is empty", b.pools, b.g2PureTel)
 	}
 	if !strings.Contains(buildLogs.String(), "enforcement source (shared key)") {
 		t.Fatalf("buildLogs = %s, want missing enforcement source", buildLogs.String())

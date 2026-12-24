@@ -57,7 +57,6 @@ func serveBootSetupState(t *testing.T, vars map[string]string) *httptest.Respons
 // and fails this test.
 func TestApplyAuthComputeEchoesBootstrapModeWhenOn(t *testing.T) {
 	rec := serveBootSetupState(t, map[string]string{
-		"ESHU_API_AUTH_COMPUTE":    "1",
 		api.BootstrapModeEnvVar:    "sso-only",
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
 	})
@@ -65,32 +64,15 @@ func TestApplyAuthComputeEchoesBootstrapModeWhenOn(t *testing.T) {
 		t.Fatalf("flag-ON setup-state = %d, want 200 from the wired store", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), `"bootstrap_mode":"sso-only"`) {
-		t.Fatalf("flag-ON body = %q, want the sso-only mode echo", rec.Body.String())
-	}
-}
-
-// TestApplyAuthComputeLeavesLaneDarkWhenOff pins P8 fail-closed posture
-// when flag is OFF: flag OFF never reads ESHU_BOOTSTRAP_MODE (bogus here)
-// and setup-state answers the local fail-closed 503.
-func TestApplyAuthComputeLeavesLaneDarkWhenOff(t *testing.T) {
-	rec := serveBootSetupState(t, map[string]string{
-		api.BootstrapModeEnvVar: "bogus",
-	})
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag-OFF setup-state = %d, want fail-closed local 503", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
-		t.Fatalf("flag-OFF body = %q, want backend_unavailable", rec.Body.String())
+		t.Fatalf("setup-state body = %q, want the sso-only mode echo", rec.Body.String())
 	}
 }
 
 // TestApplyAuthComputeRefusesBogusModeWhenOn pins the fail-closed
-// leg at the helper: flag ON with an invalid mode returns the error
-// that refuses the boot.
+// leg at the helper: an invalid mode returns the error that refuses boot.
 func TestApplyAuthComputeRefusesBogusModeWhenOn(t *testing.T) {
 	srv := api.NewServer("key")
 	_, err := applyAuthCompute(srv, bootEnv(map[string]string{
-		"ESHU_API_AUTH_COMPUTE": "1",
 		api.BootstrapModeEnvVar: "bogus",
 	}), "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil {

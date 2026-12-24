@@ -177,17 +177,19 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 	var missing []string
 	var graphQuery coreserve.GraphQuery
 	if mode != cloudModePGOnly {
-		_, enabled, err := deps.Graph.load()
-		if err != nil {
-			return nil, nil, err
-		}
-		if enabled {
-			opened, err := deps.Graph.open()
+		if envPresent(deps.Getenv, graphread.EnvURI) {
+			_, enabled, err := deps.Graph.load()
 			if err != nil {
 				return nil, nil, err
 			}
-			if opened != nil {
-				graphQuery = opened.QueryRunner().WithSpanName(cloudGraphSpanName)
+			if enabled {
+				opened, err := deps.Graph.open()
+				if err != nil {
+					return nil, nil, err
+				}
+				if opened != nil {
+					graphQuery = opened.QueryRunner().WithSpanName(cloudGraphSpanName)
+				}
 			}
 		}
 		if graphQuery == nil {
@@ -244,6 +246,9 @@ func (rt *cloudLaneRuntime) buildReader(deps waveLaneBootDeps) (*cloudReader, []
 	log := deps.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
+	}
+	if !envPresent(deps.Getenv, cloudread.DSNEnv) {
+		return nil, []string{"reader pool (" + cloudread.DSNEnv + ")"}, nil
 	}
 	cfg, err := cloudread.LoadConfig(deps.Getenv)
 	if err != nil {

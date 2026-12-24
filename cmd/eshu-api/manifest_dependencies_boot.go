@@ -46,9 +46,9 @@ func defaultManifestWireSeams() manifestWireSeams {
 }
 
 // wireManifestCompute is the Wave 2 lane wirer for
-// GET /api/v0/repository/manifest-dependencies (#268). applyWaveComputeLanes
-// invokes it only when ESHU_API_MANIFEST_COMPUTE is ON; OFF reads no DSN
-// and opens no pool.
+// GET /api/v0/repository/manifest-dependencies (#268). Unset DSN leaves
+// the lane unconfigured (local 503) without reading MAX_CONNS or
+// opening a pool.
 func wireManifestCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	seams := defaultManifestWireSeams()
 	if unified := deps.unifiedAuth(); unified != nil {
@@ -72,6 +72,9 @@ func wireManifestComputeWith(deps waveLaneBootDeps, seams manifestWireSeams) (ht
 	}
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
+	}
+	if !envPresent(deps.Getenv, manifestread.DSNEnv) {
+		return nil, []string{"reader pool (" + manifestread.DSNEnv + ")"}, nil
 	}
 	cfg, err := manifestread.LoadConfig(deps.Getenv)
 	if err != nil {

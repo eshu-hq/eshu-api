@@ -106,8 +106,7 @@ func newMetricsReaderRuntime(deps waveLaneBootDeps) *metricsReaderRuntime {
 }
 
 // wireMetricsCompute wires GET /api/v0/metrics/timeseries (and its /api/v1
-// alias) when ESHU_API_METRICS_COMPUTE is on. Invoked only when the flag is
-// enabled, so flag-OFF leaves collector env vars unread and builds nothing.
+// alias) unconditionally at boot.
 func wireMetricsCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	return newMetricsReaderRuntime(deps).wire()
 }

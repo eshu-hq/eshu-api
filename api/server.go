@@ -29,15 +29,9 @@ type Server struct {
 	unifiedAuth     bool
 	unifiedAuthDeps *coreserve.CoreServeDeps
 	localReadyCheck func(context.Context) error
-	// authCompute is the SINGLE G1-G7 compute flag (see
-	// api/auth_providers_compute.go). Default off: every leaf stays
-	// on its legacy core-fetch path. The binary wires it from
-	// ESHU_API_AUTH_COMPUTE at boot; tests toggle it directly.
-	authCompute bool
 	// authProviders is the PG-backed provider source behind the
-	// flag-gated providers lane (see
-	// api/auth_providers_compute.go). Nil is the unconfigured lane:
-	// flag-ON calls answer the local 503 and never forward.
+	// providers lane (see api/auth_providers_compute.go). Nil is the
+	// unconfigured lane: calls answer the local 503.
 	authProviders coreserve.AuthProviderStore
 	// authDefaultTenantID is the raw ESHU_DEFAULT_TENANT_ID value the
 	// providers lane resolves an empty tenant_id against (see

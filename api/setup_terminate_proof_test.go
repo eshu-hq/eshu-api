@@ -155,8 +155,8 @@ func TestSetupMFAIssuedSessionUsableThroughD8(t *testing.T) {
 	sessionsReq.Header.Set("Cookie", sessionCookie)
 	sessionsRec := httptest.NewRecorder()
 	handler.ServeHTTP(sessionsRec, sessionsReq)
-	if sessionsRec.Code != http.StatusUnauthorized {
-		t.Errorf("session-cookie without unifiedAuth status = %d, want 401 (no core relay)", sessionsRec.Code)
+	if sessionsRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("unconfigured G2 sessions status = %d, want 503 (no core relay)", sessionsRec.Code)
 	}
 	if got := hits.Load(); got != 0 {
 		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
@@ -166,8 +166,8 @@ func TestSetupMFAIssuedSessionUsableThroughD8(t *testing.T) {
 	junkReq.Header.Set("Cookie", "junk=value")
 	junkRec := httptest.NewRecorder()
 	handler.ServeHTTP(junkRec, junkReq)
-	if junkRec.Code != http.StatusUnauthorized {
-		t.Errorf("junk-cookie sessions status = %d, want the standing dest 401", junkRec.Code)
+	if junkRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("unconfigured G2 junk-cookie sessions status = %d, want 503", junkRec.Code)
 	}
 	if got := hits.Load(); got != 0 {
 		t.Errorf("upstream hits = %d, want 0 (junk never dispatches)", got)

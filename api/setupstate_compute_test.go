@@ -106,7 +106,7 @@ func TestSetupStateCompute_ZeroCore(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		srv := NewServer(skeletonTestKey)
 		store := seededSetupStateStore(want)
-		srv.WithAuthCompute(true).WithAuthProviderStore(store).WithBootstrapMode("generated")
+		srv.WithAuthProviderStore(store).WithBootstrapMode("generated")
 
 		rec := &RecordingStoreSpans{}
 		h := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -161,7 +161,7 @@ func TestSetupStateCompute_N4Proof(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
+	srv.WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -201,7 +201,7 @@ func TestSetupStateCompute_NilCoreFailsClosed(t *testing.T) {
 
 	srv := NewServer(skeletonTestKey)
 	store := seededSetupStateStore(true)
-	srv.WithAuthCompute(true).WithAuthProviderStore(store).WithBootstrapMode("generated")
+	srv.WithAuthProviderStore(store).WithBootstrapMode("generated")
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))

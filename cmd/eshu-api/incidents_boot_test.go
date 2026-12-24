@@ -44,8 +44,7 @@ func (c *incidentProbeCalls) probe(context.Context, *sql.DB) (incidentread.Repor
 
 func incidentEnv(extra map[string]string) func(string) string {
 	vars := map[string]string{
-		api.IncidentComputeEnvVar: "1",
-		incidentread.DSNEnv:       incidentReaderTestDSN,
+		incidentread.DSNEnv: incidentReaderTestDSN,
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -83,20 +82,16 @@ func TestIncidentComputeInitRegistersWaveLane(t *testing.T) {
 	}
 }
 
-func TestIncidentComputeBootOffReadsNoDSNAndOpensNothing(t *testing.T) {
-	var seenDSN atomic.Bool
-
+func TestIncidentComputeBootUnconfiguredOpensNothing(t *testing.T) {
 	srv := api.NewServer("shared-key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	getenv := func(k string) string {
-		if k == incidentread.DSNEnv {
-			seenDSN.Store(true)
-			return "not a dsn"
-		}
-		return ""
-	}
-	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+	getenv := bootEnv(map[string]string{
+		incidentread.MaxConnsEnv: "4",
+	})
+	if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+		api.WaveLaneIncident: wireIncidentCompute,
+	}, waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
 		Getenv: getenv,
@@ -105,18 +100,15 @@ func TestIncidentComputeBootOffReadsNoDSNAndOpensNothing(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("applyWaveComputeLanes: %v", err)
 	}
-	if seenDSN.Load() {
-		t.Fatal("flag OFF read DSN env")
-	}
 	if len(b.closers()) != 0 {
-		t.Fatalf("flag OFF opened %d pools, want 0", len(b.closers()))
+		t.Fatalf("unconfigured opened %d pools, want 0", len(b.closers()))
 	}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/incidents/P1/context", nil)
 	req.Header.Set("Authorization", "Bearer shared-key")
 	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, req)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("flag OFF = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
+		t.Fatalf("unconfigured = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 

@@ -7,10 +7,10 @@ import "net/http"
 
 // Live Kubernetes read routes mirrored at go/coreserve v0.9.14 (parent
 // 5bbb7e7a89bd, Refs eshu-hq/eshu#12232, #12426): three GETs, family
-// "kubernetes", mounted behind ESHU_API_KUBERNETES_COMPUTE
-// (WaveLaneKubernetes) over the shared correlations library mux, the
-// same lane and gate as GET /api/v0/kubernetes/correlations, with zero
-// new environment flags or PostgreSQL pools:
+// "kubernetes", mounted on WaveLaneKubernetes over the shared
+// correlations library mux, the same lane and gate as
+// GET /api/v0/kubernetes/correlations, with zero new environment flags
+// or PostgreSQL pools:
 //
 //   - GET /api/v0/kubernetes/resources and
 //     GET /api/v0/kubernetes/resources/summary read the
@@ -52,7 +52,6 @@ var v0914KubernetesReadRoutes = []v0914ReadRoute{
 func (s *Server) registerV0914KubernetesReadRoutes(mux *http.ServeMux) {
 	terminal := s.waveComputeSwitch(
 		mustWaveComputeLaneIndex(WaveLaneKubernetes),
-		s.serveW8bNarrowTerminated,
 		authorizeW8bNarrowSharedKey,
 		w8bNarrowFamilyDenyMessage,
 	)

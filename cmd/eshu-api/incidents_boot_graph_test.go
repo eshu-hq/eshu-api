@@ -54,8 +54,7 @@ func (h *incidentGraphHarness) wire(t *testing.T, b *boot, env map[string]string
 
 func incidentGraphEnv(extra map[string]string) map[string]string {
 	vars := map[string]string{
-		api.IncidentComputeEnvVar: "1",
-		incidentread.DSNEnv:       incidentBootGraphTestDSN,
+		incidentread.DSNEnv: incidentBootGraphTestDSN,
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -88,8 +87,8 @@ func TestIncidentBootRefusesBadGraphBeforePoolOpens(t *testing.T) {
 			env := incidentGraphEnv(extra)
 			var h incidentGraphHarness
 			_, _, _, err := h.wire(t, b, env, graph(b, env))
-			if err == nil || !strings.Contains(err.Error(), api.IncidentComputeEnvVar) {
-				t.Fatalf("err = %v, want refusal naming %s", err, api.IncidentComputeEnvVar)
+			if err == nil || !strings.Contains(err.Error(), "incident compute") {
+				t.Fatalf("err = %v, want incident compute refusal", err)
 			}
 			if name == "open failure" && !errors.Is(err, boom) {
 				t.Fatalf("err = %v, want wrapped %v", err, boom)

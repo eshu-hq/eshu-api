@@ -4,8 +4,7 @@
 package api
 
 // Auth-G6b L1 (eshu-hq/eshu-api#597, G6/G7 ruling sections 1 and 9): the
-// four provider-config write routes switch on the SINGLE G1-G7 compute
-// flag (AuthComputeEnvVar) through the G6 seam (api/auth_g6_seam.go) at
+// four provider-config write routes route through the G6 seam (api/auth_g6_seam.go) at
 // the provider-config loop they register in (api/router_auth.go):
 //
 //   - #340 POST /api/v0/auth/admin/provider-configs (create);

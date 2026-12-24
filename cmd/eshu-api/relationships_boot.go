@@ -24,10 +24,9 @@ import (
 // and #434 POST /api/v0/relationships/edges; census
 // docs/decisions/relationships-census.md).
 //
-// Strictly Neo4j-only (0 PostgreSQL connections, 0 poolbudget delta): when both
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE and ESHU_API_RELATIONSHIPS_EDGES_COMPUTE
-// are OFF (default), the wave dispatcher never calls either wirer and touches
-// neither graph config nor telemetry. When either flag is ON, this wirer:
+// Strictly Neo4j-only (0 PostgreSQL connections, 0 poolbudget delta):
+// when ESHU_API_GRAPH_READ_URI is unset, the lane stays unwired (local
+// 503). When configured, this wirer:
 //
 //   - Validates ESHU_QUERY_PROFILE (blank or "production" only).
 //   - Fails closed unwired when deps.APIKey is empty (zero graph opens; D4 gate
@@ -92,7 +91,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	if deps.Graph == nil {
+	if deps.Graph == nil || !envPresent(deps.Getenv, graphread.EnvURI) {
 		return nil, []string{graphread.EnvURI}, nil
 	}
 	_, enabled, err := deps.Graph.load()

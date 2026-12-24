@@ -100,63 +100,22 @@ func TestInvestigationWorkflowsInitRegistersWaveLaneWirers(t *testing.T) {
 	}
 }
 
-func TestInvestigationWorkflowsBootOffTouchesNothing(t *testing.T) {
+func TestInvestigationWorkflowsBootInvalidQueryProfileRefuses(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{}}
-	b := &boot{}
-	var telCalls int
-	srv := api.NewServer("key")
-	if err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
-		Boot:   b,
-		Server: srv,
-		Getenv: env.get,
-		APIKey: "key",
-		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
-			telCalls++
-			return nil, errors.New("unexpected telemetry build when OFF")
-		},
-	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
-	}
-	if telCalls != 0 {
-		t.Fatalf("OFF telemetry builds = %d, want 0", telCalls)
-	}
-	if names := closerNames(b); len(names) != 0 {
-		t.Fatalf("OFF closers = %v, want none", names)
-	}
-	h := srv.Handler(api.DefaultV0Sunset)
-	for _, tc := range []struct {
-		method, path, body string
-	}{
-		{http.MethodGet, invWorkflowsPath, ""},
-		{http.MethodPost, invWorkflowsResolvePath, `{"workflow_id":"w1"}`},
+	for _, lane := range []api.WaveComputeLane{
+		api.WaveLaneInvestigationWorkflows,
+		api.WaveLaneInvestigationWorkflowsResolve,
 	} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, invWorkflowsReq(tc.method, tc.path, tc.body, "Bearer key", ""))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s %s = %d %q, want local unconfigured 503", tc.method, tc.path, rec.Code, rec.Body.String())
-		}
-	}
-}
-
-func TestInvestigationWorkflowsBootOnInvalidQueryProfileRefuses(t *testing.T) {
-	t.Parallel()
-
-	for _, flag := range []string{
-		api.InvestigationWorkflowsComputeEnvVar,
-		api.InvestigationWorkflowsResolveComputeEnvVar,
-	} {
-		t.Run(flag, func(t *testing.T) {
+		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 			b := &boot{}
 			var telCalls int
 			srv := api.NewServer("key")
-			err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: invWorkflowsWirers()[lane]}, waveLaneBootDeps{
 				Boot:   b,
 				Server: srv,
 				Getenv: bootEnv(map[string]string{
-					flag:                 "1",
 					"ESHU_QUERY_PROFILE": "development",
 				}),
 				APIKey: "key",
@@ -165,8 +124,8 @@ func TestInvestigationWorkflowsBootOnInvalidQueryProfileRefuses(t *testing.T) {
 					return nil, nil
 				},
 			})
-			if err == nil || !strings.Contains(err.Error(), flag) || !strings.Contains(err.Error(), "ESHU_QUERY_PROFILE") {
-				t.Fatalf("err = %v, want boot refusal naming %s and ESHU_QUERY_PROFILE", err, flag)
+			if err == nil || !strings.Contains(err.Error(), string(lane)) || !strings.Contains(err.Error(), "ESHU_QUERY_PROFILE") {
+				t.Fatalf("err = %v, want boot refusal naming %s and ESHU_QUERY_PROFILE", err, lane)
 			}
 			if telCalls != 0 || len(closerNames(b)) != 0 {
 				t.Fatalf("invalid profile touched telemetry: telCalls=%d closers=%v", telCalls, closerNames(b))
@@ -175,14 +134,11 @@ func TestInvestigationWorkflowsBootOnInvalidQueryProfileRefuses(t *testing.T) {
 	}
 }
 
-func TestInvestigationWorkflowsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
+func TestInvestigationWorkflowsBootEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	get := bootEnv(map[string]string{
-		api.InvestigationWorkflowsComputeEnvVar:        "1",
-		api.InvestigationWorkflowsResolveComputeEnvVar: "1",
-	})
+	get := bootEnv(nil)
 	log, buf := bootLog()
 	var telCalls int
 	srv := api.NewServer("")
@@ -243,13 +199,11 @@ func TestInvestigationWorkflowsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	}
 }
 
-func TestInvestigationWorkflowsBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
+func TestInvestigationWorkflowsBootServesLocallyAndReusesTelemetry(t *testing.T) {
 	t.Parallel()
 
 	get := bootEnv(map[string]string{
-		api.InvestigationWorkflowsComputeEnvVar:        "true",
-		api.InvestigationWorkflowsResolveComputeEnvVar: "1",
-		"ESHU_QUERY_PROFILE":                           "production",
+		"ESHU_QUERY_PROFILE": "production",
 	})
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
@@ -342,7 +296,7 @@ func TestInvestigationWorkflowsBootOnServesLocallyAndReusesTelemetry(t *testing.
 func TestInvestigationWorkflowsBootOnErrorPropagation(t *testing.T) {
 	t.Parallel()
 
-	t.Run("telemetry build error refuses boot under flag name", func(t *testing.T) {
+	t.Run("telemetry build error refuses boot under lane name", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
 		errBoom := errors.New("otel boom")
@@ -350,14 +304,14 @@ func TestInvestigationWorkflowsBootOnErrorPropagation(t *testing.T) {
 		err := applyWaveComputeLanes(srv, invWorkflowsWirers(), waveLaneBootDeps{
 			Boot:   b,
 			Server: srv,
-			Getenv: bootEnv(map[string]string{api.InvestigationWorkflowsComputeEnvVar: "1"}),
+			Getenv: bootEnv(nil),
 			APIKey: "key",
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
 				return nil, errBoom
 			},
 		})
-		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), api.InvestigationWorkflowsComputeEnvVar) {
-			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.InvestigationWorkflowsComputeEnvVar)
+		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), string(api.WaveLaneInvestigationWorkflows)) {
+			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.WaveLaneInvestigationWorkflows)
 		}
 	})
 
@@ -376,18 +330,13 @@ func TestInvestigationWorkflowsBootOnErrorPropagation(t *testing.T) {
 }
 
 func TestInvestigationWorkflowsBinaryBuildFullStack(t *testing.T) {
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
-	t.Setenv(api.InvestigationWorkflowsComputeEnvVar, "1")
-	t.Setenv(api.InvestigationWorkflowsResolveComputeEnvVar, "1")
 	t.Setenv("ESHU_QUERY_PROFILE", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
 	h, err := testHandler(t, newServer("key", nil))
 	if err != nil {
-		t.Fatalf("build() with both flags ON = %v", err)
+		t.Fatalf("build() = %v", err)
 	}
 	_, resolveBody := pickRealWorkflowResolveBody(t, h, "Bearer key")
 
@@ -449,22 +398,5 @@ func TestInvestigationWorkflowsBinaryBuildFullStack(t *testing.T) {
 		if cRec.Code != http.StatusUnauthorized {
 			t.Fatalf("session cookie %s = %d %q, want 401", tc.path, cRec.Code, cRec.Body.String())
 		}
-	}
-
-	// Independent rollback: turn list OFF while resolve stays ON.
-	t.Setenv(api.InvestigationWorkflowsComputeEnvVar, "")
-	splitH, err := testHandler(t, newServer("key", nil))
-	if err != nil {
-		t.Fatalf("build(split rollback) = %v", err)
-	}
-	listRec := httptest.NewRecorder()
-	splitH.ServeHTTP(listRec, invWorkflowsReq(http.MethodGet, invWorkflowsPath, "", "Bearer key", ""))
-	if listRec.Code != http.StatusServiceUnavailable || !strings.Contains(listRec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("list OFF = %d %q, want local unconfigured 503", listRec.Code, listRec.Body.String())
-	}
-	resRec := httptest.NewRecorder()
-	splitH.ServeHTTP(resRec, invWorkflowsReq(http.MethodPost, invWorkflowsResolvePath, resolveBody, "Bearer key", ""))
-	if resRec.Code != http.StatusOK || strings.Contains(resRec.Body.String(), `"relayed":true`) {
-		t.Fatalf("resolve ON = %d %q, want 200 local", resRec.Code, resRec.Body.String())
 	}
 }

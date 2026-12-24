@@ -27,9 +27,8 @@ func TestV0920Wave3Routes_FlagOffAndUnreadyFailClosed(t *testing.T) {
 	})
 
 	srvOff := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudSSMHostInventory, false).
 		WithWaveComputeHandler(WaveLaneCloudSSMHostInventory, ssmLib).
-		WithWaveComputeReady(WaveLaneCloudSSMHostInventory, true).
+		WithWaveComputeReady(WaveLaneCloudSSMHostInventory, false).
 		WithSupplyChainLibrary(secLib).
 		WithSupplyChainStoreReady(false)
 	hOff := srvOff.Handler(DefaultV0Sunset)
@@ -57,7 +56,6 @@ func TestV0920Wave3Routes_FlagOffAndUnreadyFailClosed(t *testing.T) {
 	}
 
 	srvUnready := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneCloudSSMHostInventory, true).
 		WithWaveComputeHandler(WaveLaneCloudSSMHostInventory, ssmLib).
 		WithWaveComputeReady(WaveLaneCloudSSMHostInventory, false).
 		WithSupplyChainLibrary(secLib).

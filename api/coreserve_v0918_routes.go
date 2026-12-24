@@ -13,16 +13,16 @@ import "net/http"
 //   - GET /api/v0/observability/dashboards,
 //     GET /api/v0/observability/rules, and
 //     GET /api/v0/observability/signals (family "observability") mount
-//     behind ESHU_API_OBSERVABILITY_COMPUTE (WaveLaneObservability) over
-//     the shared correlations library mux (observability_assets_current
-//     plus optional graphread QueryRunner for repo/workload/service bindings).
+//     on WaveLaneObservability over the shared correlations library mux
+//     (observability_assets_current plus optional graphread QueryRunner
+//     for repo/workload/service bindings).
 //   - GET /api/v0/incidents,
 //     GET /api/v0/incidents/services,
 //     GET /api/v0/incidents/escalation-policies, and
-//     GET /api/v0/incidents/oncall (family "incidents") mount behind
-//     ESHU_API_INCIDENT_COMPUTE (WaveLaneIncident) over the incident
-//     library mux (incidents_current and pagerduty_entities_current plus
-//     optional graphread QueryRunner for cross-domain enrichment).
+//     GET /api/v0/incidents/oncall (family "incidents") mount on
+//     WaveLaneIncident over the incident library mux (incidents_current
+//     and pagerduty_entities_current plus optional graphread QueryRunner
+//     for cross-domain enrichment).
 //
 // Keeping these entries in their own table leaves the frozen W8b-narrow
 // and v0911..v0914 tables untouched while participating in
@@ -58,7 +58,6 @@ var v0918IncidentReadRoutes = []v0914ReadRoute{
 func (s *Server) registerV0918ReadRoutes(mux *http.ServeMux) {
 	obsTerminal := s.waveComputeSwitch(
 		mustWaveComputeLaneIndex(WaveLaneObservability),
-		s.serveW8bNarrowTerminated,
 		authorizeW8bNarrowSharedKey,
 		w8bNarrowFamilyDenyMessage,
 	)
@@ -71,7 +70,6 @@ func (s *Server) registerV0918ReadRoutes(mux *http.ServeMux) {
 
 	incTerminal := s.waveComputeSwitch(
 		mustWaveComputeLaneIndex(WaveLaneIncident),
-		s.serveW8bNarrowTerminated,
 		authorizeW8bNarrowSharedKey,
 		w8bNarrowFamilyDenyMessage,
 	)

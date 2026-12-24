@@ -250,8 +250,8 @@ func TestCorrelationsParityAndStoreErrors(t *testing.T) {
 	_, coreHits := newTripwireCore(t, http.StatusAccepted, `{"relayed":true}`)
 
 	srv := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(true).
-		WithObservabilityCompute(true).WithObservabilityHandler(lib).WithObservabilityReady(true)
+		WithKubernetesHandler(lib).WithKubernetesReady(true).
+		WithObservabilityHandler(lib).WithObservabilityReady(true)
 	h := srv.Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -304,8 +304,8 @@ func TestCorrelationsParityAndStoreErrors(t *testing.T) {
 	errWorld.err = errors.New("corr-backend-secret-marker")
 	errLib := corrLibraryMux(t, errWorld)
 	errSrv := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(errLib).
-		WithObservabilityCompute(true).WithObservabilityHandler(errLib)
+		WithKubernetesHandler(errLib).
+		WithObservabilityHandler(errLib)
 	errH := errSrv.Handler(DefaultV0Sunset)
 	for _, target := range []string{corrK8sPath + "?cluster_id=cluster-a&limit=5", corrObsPath + "?provider=aws_cloudwatch&limit=5"} {
 		got := corrServe(errH, target, "Bearer "+skeletonTestKey, "")
@@ -332,8 +332,8 @@ func TestCorrelationsDenialShapesAndZeroCoreTripwire(t *testing.T) {
 	_, coreHits := newTripwireCore(t, http.StatusAccepted, `{"relayed":true}`)
 
 	srv := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(true).
-		WithObservabilityCompute(true).WithObservabilityHandler(lib).WithObservabilityReady(true)
+		WithKubernetesHandler(lib).WithKubernetesReady(true).
+		WithObservabilityHandler(lib).WithObservabilityReady(true)
 	h := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -381,7 +381,6 @@ func TestCorrelationsDenialShapesAndZeroCoreTripwire(t *testing.T) {
 		srv.WithWaveComputeReady(tc.lane, true)
 		// 503 budget timeout.
 		slowSrv := NewServer(skeletonTestKey).
-			WithWaveCompute(tc.lane, true).
 			WithWaveComputeRequestBudget(tc.lane, 15*time.Millisecond).
 			WithWaveComputeHandler(tc.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 		tRec := corrServe(slowSrv.Handler(DefaultV0Sunset), tc.path+tc.query, "Bearer "+skeletonTestKey, "")
@@ -405,7 +404,7 @@ func BenchmarkKubernetesCorrelationsLocal(b *testing.B) {
 	w := newCorrScriptedWorld()
 	lib := corrLibraryMux(b, w)
 	srv := NewServer(skeletonTestKey).
-		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(true)
+		WithKubernetesHandler(lib).WithKubernetesReady(true)
 	h := srv.Handler(DefaultV0Sunset)
 	target := corrK8sPath + "?cluster_id=cluster-a&limit=10"
 	b.ReportAllocs()
@@ -422,7 +421,7 @@ func BenchmarkObservabilityCorrelationsLocal(b *testing.B) {
 	w := newCorrScriptedWorld()
 	lib := corrLibraryMux(b, w)
 	srv := NewServer(skeletonTestKey).
-		WithObservabilityCompute(true).WithObservabilityHandler(lib).WithObservabilityReady(true)
+		WithObservabilityHandler(lib).WithObservabilityReady(true)
 	h := srv.Handler(DefaultV0Sunset)
 	target := corrObsPath + "?provider=aws_cloudwatch&limit=10"
 	b.ReportAllocs()

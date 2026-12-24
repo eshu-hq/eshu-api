@@ -55,8 +55,6 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	t.Cleanup(func() { _ = neo4jLn.Close() })
 
 	semanticClearWaveAndFindingsEnv(t)
-	t.Setenv(api.SemanticCodeHintsComputeEnvVar, "1")
-	t.Setenv(api.SemanticDocumentationObservationsComputeEnvVar, "1")
 	t.Setenv(findingsread.DSNEnv, roleDSN)
 	t.Setenv(graphread.EnvURI, "bolt://"+neo4jLn.Addr().String())
 

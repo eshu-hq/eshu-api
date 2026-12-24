@@ -127,7 +127,6 @@ func backfillLaneEnv(writerDSN, auditDSN string) map[string]string {
 		replayWriterMaxConnsEnv:   "",
 		retireAuditDSNEnv:         auditDSN,
 		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_AUTH_COMPUTE":   "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 	} {

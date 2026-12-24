@@ -98,16 +98,11 @@ func buildCorrelationsLiveBoot(t *testing.T, coreURL, roleDSN string, k8sOn, obs
 	t.Helper()
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
+	if k8sOn || obsOn {
+		t.Setenv(correlationsread.DSNEnv, roleDSN)
+	} else {
+		t.Setenv(correlationsread.DSNEnv, "")
 	}
-	if k8sOn {
-		t.Setenv(api.KubernetesComputeEnvVar, "1")
-	}
-	if obsOn {
-		t.Setenv(api.ObservabilityComputeEnvVar, "1")
-	}
-	t.Setenv(correlationsread.DSNEnv, roleDSN)
 	t.Setenv(correlationsread.MaxConnsEnv, "")
 
 	b, err := newServer(corrLiveKey, nil).build()

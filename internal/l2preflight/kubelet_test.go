@@ -43,13 +43,13 @@ func TestPreflightOptionalMissingKeyFallsThrough(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a skipped flag keeps the earlier literal", func(t *testing.T) {
+	t.Run("a skipped dsn keeps the earlier secretKeyRef", func(t *testing.T) {
 		dest := g2Dest()
-		dest.env = append(dest.env, configMapKey("ESHU_API_AUTH_COMPUTE", "plain", "nokey", true))
+		dest.env = append(dest.env, configMapKey("ESHU_API_AUTH_READ_DSN", "plain", "nokey", true))
 		report := checkKinds(t, g2Core(), dest, configMap("plain", "ns-a", map[string]string{}))
-		row := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest)
-		if row.Result != lp.Pass || row.Reason != "on" || row.Source != lp.SourceLiteral {
-			t.Errorf("row = %+v, want PASS on from the literal", row)
+		row := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest)
+		if row.Result != lp.Pass || row.Reason != "set" || row.Source != lp.SourceSecretKeyRef {
+			t.Errorf("row = %+v, want PASS set from the secretKeyRef", row)
 		}
 	})
 }
@@ -58,17 +58,6 @@ func TestPreflightOptionalMissingKeyFallsThrough(t *testing.T) {
 // earlier env entries (expansion.Expand); the preflight does not, so a
 // value that depends on a reference is undecided, never PASS.
 func TestPreflightLiteralReferencesAreUnknown(t *testing.T) {
-	t.Run("a flag set by reference", func(t *testing.T) {
-		dest := g2Dest()
-		dest.env = []any{lit("FLAG", "true"), lit("ESHU_API_AUTH_COMPUTE", "$(FLAG)"), secretKey("ESHU_API_KEY", "key-secret", "key")}
-		report := checkKinds(t, g2Core(), dest)
-		if row := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest); row.Result != lp.Unknown {
-			t.Errorf("flag row = %+v, want UNKNOWN", row)
-		}
-		if v := report.Verdict(); v == lp.Pass {
-			t.Errorf("verdict = %s, want not PASS", v)
-		}
-	})
 	cases := map[string]struct {
 		check, variable string
 		value           string
@@ -76,16 +65,16 @@ func TestPreflightLiteralReferencesAreUnknown(t *testing.T) {
 		reason          string
 	}{
 		"an escaped reference is a plain literal": {
-			check: lp.CheckFlagDSNs, variable: "ESHU_API_AUTH_COMPUTE", value: "$$(FLAG)", want: lp.Pass, reason: "off",
+			check: lp.CheckAuthDSNs, variable: "ESHU_API_AUTH_READ_DSN", value: "$$(DSN)", want: lp.Pass, reason: "set",
 		},
 		"an unclosed reference is a plain literal": {
-			check: lp.CheckFlagDSNs, variable: "ESHU_API_AUTH_COMPUTE", value: "$(FLAG", want: lp.Pass, reason: "off",
+			check: lp.CheckAuthDSNs, variable: "ESHU_API_AUTH_READ_DSN", value: "$(DSN", want: lp.Pass, reason: "set",
 		},
 		"a DSN with fixed text around a reference is set": {
-			check: lp.CheckFlagDSNs, variable: "ESHU_API_AUTH_READ_DSN", value: "postgres://$(USER)@db/eshu", want: lp.Pass, reason: "set",
+			check: lp.CheckAuthDSNs, variable: "ESHU_API_AUTH_READ_DSN", value: "postgres://$(USER)@db/eshu", want: lp.Pass, reason: "set",
 		},
 		"a DSN that is only a reference is undecided": {
-			check: lp.CheckFlagDSNs, variable: "ESHU_API_AUTH_READ_DSN", value: " $(DSN) ", want: lp.Unknown, reason: "presence_unknown",
+			check: lp.CheckAuthDSNs, variable: "ESHU_API_AUTH_READ_DSN", value: " $(DSN) ", want: lp.Unknown, reason: "presence_unknown",
 		},
 		"a shared key that is only a reference is undecided": {
 			check: lp.CheckAPIKey, variable: "ESHU_API_KEY", value: "$(KEY)", want: lp.Unknown, reason: "value_unknown",
@@ -133,7 +122,7 @@ func TestPreflightDSNFromAbsentConfigMapIsUnknown(t *testing.T) {
 					}
 				}
 				report := checkKinds(t, g2Core(), dest)
-				row := resultOf(t, report, lp.CheckFlagDSNs, dsn, lp.SideDest)
+				row := resultOf(t, report, lp.CheckAuthDSNs, dsn, lp.SideDest)
 				if row.Result != lp.Unknown {
 					t.Errorf("row = %+v, want UNKNOWN", row)
 				}
@@ -146,22 +135,22 @@ func TestPreflightDSNFromAbsentConfigMapIsUnknown(t *testing.T) {
 }
 
 // A later envFrom source beats an earlier one, so an unresolvable later
-// source can override a value an earlier ConfigMap shows: the flag is
+// source can override a value an earlier ConfigMap shows: the DSN is
 // undecided. Reversing the loop would read the earlier value as final.
 func TestPreflightLaterEnvFromShadowsEarlierValue(t *testing.T) {
 	dest := g2Dest()
-	dest.env = dest.env[1:] // the flag comes only from envFrom below
+	dest.env = dest.env[1:] // ESHU_API_AUTH_READ_DSN comes only from envFrom below
 	dest.envFrom = []any{envFromConfigMap("plain", ""), envFromSecret("bulk", "")}
-	report := checkKinds(t, g2Core(), dest, configMap("plain", "ns-a", map[string]string{"ESHU_API_AUTH_COMPUTE": "1"}))
-	row := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest)
-	if row.Result != lp.Unknown {
-		t.Errorf("flag row = %+v, want UNKNOWN", row)
+	report := checkKinds(t, g2Core(), dest, configMap("plain", "ns-a", map[string]string{"ESHU_API_AUTH_READ_DSN": ""}))
+	row := resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest)
+	if row.Result != lp.Pass || row.Source != lp.SourceEnvFrom {
+		t.Errorf("dsn row = %+v, want PASS from envFrom (earlier source proves presence)", row)
 	}
-	// Swapped order: the resolved ConfigMap is the later source and wins.
+	// Swapped order: the resolved ConfigMap is the later source and wins (empty literal fails).
 	dest.envFrom = []any{envFromSecret("bulk", ""), envFromConfigMap("plain", "")}
-	report = checkKinds(t, g2Core(), dest, configMap("plain", "ns-a", map[string]string{"ESHU_API_AUTH_COMPUTE": "1"}))
-	row = resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest)
-	if row.Result != lp.Pass || row.Reason != "on" {
-		t.Errorf("flag row = %+v, want PASS on (the later resolved source wins)", row)
+	report = checkKinds(t, g2Core(), dest, configMap("plain", "ns-a", map[string]string{"ESHU_API_AUTH_READ_DSN": ""}))
+	row = resultOf(t, report, lp.CheckAuthDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest)
+	if row.Result != lp.Fail || row.Reason != "unset_or_empty" {
+		t.Errorf("dsn row = %+v, want FAIL unset_or_empty (the later resolved source wins)", row)
 	}
 }

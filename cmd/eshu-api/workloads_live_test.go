@@ -72,13 +72,13 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	seedWorkloadsLiveGraph(ctx, t, raw, seed)
 
 	makeEnv := func(on bool) map[string]string {
-		flagVal := ""
+		dsn := ""
 		if on {
-			flagVal = "true"
+			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
 			api.ServicesComputeEnvVar:   "",
-			servicesread.DSNEnv:         db.roleDSN(role, "auto"),
+			servicesread.DSNEnv:         dsn,
 			servicesread.MaxConnsEnv:    "",
 			api.CompareComputeEnvVar:    "",
 			compareread.DSNEnv:          "",
@@ -88,20 +88,18 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 			impactread.DSNEnv:           "",
 			statusread.DSNEnv:           "",
 			supplyread.DSNEnv:           "",
-			"ESHU_API_AUTH_COMPUTE":     "",
 			"ESHU_API_ADMIN_READ_DSN":   "",
 			"ESHU_API_AUTH_READ_DSN":    "",
 			ackFlag:                     "",
 			retireFlag:                  "",
 			scopedTokensFileEnv:         "",
 		}
-		for _, lane := range api.WaveComputeLanes() {
-			env[api.WaveComputeEnvVar(lane)] = ""
-		}
-		env[api.WorkloadsContextComputeEnvVar] = flagVal
-		env[api.WorkloadsStoryComputeEnvVar] = flagVal
-		for k, v := range statusGraphGates(neoURI, user, pass) {
-			env[k] = v
+		if on {
+			for k, v := range statusGraphGates(neoURI, user, pass) {
+				env[k] = v
+			}
+		} else {
+			env[graphread.EnvURI] = ""
 		}
 		return env
 	}

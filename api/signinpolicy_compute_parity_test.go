@@ -46,7 +46,7 @@ func signInPolicyOffOn(tb testing.TB, policyBody string, storeVal bool) (off, on
 	core = stubSignInPolicyCore(tb, policyBody)
 	off = NewServer(skeletonTestKey)
 	on = NewServer(skeletonTestKey)
-	on.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": storeVal}))
+	on.WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": storeVal}))
 	return off, on, core
 }
 
@@ -122,7 +122,7 @@ func TestSignInPolicyCompute_FailOpenBoundary(t *testing.T) {
 	}
 
 	on := NewServer(skeletonTestKey)
-	on.WithAuthCompute(true).WithAuthProviderStore(&policyErrStore{err: errors.New("sign-in-policy fetch failed")})
+	on.WithAuthProviderStore(&policyErrStore{err: errors.New("sign-in-policy fetch failed")})
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		onRec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil)
@@ -186,7 +186,7 @@ func TestSignInPolicyCompute_SharedFlagProvidersInterplay(t *testing.T) {
 	} {
 		store := &interplayStore{requireSSO: tc.requireSSO}
 		srv := NewServer(skeletonTestKey)
-		srv.WithAuthCompute(true).WithAuthProviderStore(store)
+		srv.WithAuthProviderStore(store)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		providersRec := httptest.NewRecorder()
@@ -222,7 +222,7 @@ func TestSignInPolicyCompute_TrailingSlashParity(t *testing.T) {
 
 	off := NewServer(skeletonTestKey)
 	on := NewServer(skeletonTestKey)
-	on.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": false}))
+	on.WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": false}))
 
 	for _, srv := range []struct {
 		name    string
@@ -253,7 +253,7 @@ func TestSignInPolicyCompute_NilCoreParity(t *testing.T) {
 		off.Handler(DefaultV0Sunset).ServeHTTP(offRec, offReq)
 
 		on := NewServer(skeletonTestKey)
-		on.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": true}))
+		on.WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": true}))
 		onRec := httptest.NewRecorder()
 		onReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil)
 		onReq.Header.Set("Accept", accept)
@@ -269,31 +269,26 @@ func TestSignInPolicyCompute_NilCoreParity(t *testing.T) {
 	}
 }
 
-// TestSignInPolicyCompute_FlagOffRollback rehearses the rollback:
-// with the flag explicitly OFF and a store wired, the route still
-// core-fetches (exactly 1 outbound call, the legacy shape — the
-// providers leaf fetches 2, this leaf fetches 1) and answers the
-// legacy bytes. The flag is the only switch; unsetting it restores
-// the pre-leaf behavior bit for bit.
+// TestSignInPolicyCompute_UnconfiguredFailsClosed verifies that with
+// no store wired, the route fails closed with 503.
 func TestSignInPolicyCompute_FlagOffRollback(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(false).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": false}))
 
 	recorder := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(recorder,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil))
 
 	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag-OFF status = %d, want fail-closed 503", recorder.Code)
+		t.Fatalf("unconfigured status = %d, want fail-closed 503", recorder.Code)
 	}
 }
 
 // TestSignInPolicyCompute_LocalVsFetchEvidence records ON local compute latency.
 func TestSignInPolicyCompute_LocalVsFetchEvidence(t *testing.T) {
 	onSrv := NewServer(skeletonTestKey)
-	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": false}))
+	onSrv.WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": false}))
 	on := onSrv.Handler(DefaultV0Sunset)
 
 	const iters = 50
@@ -322,7 +317,7 @@ func BenchmarkSignInPolicyCompute(b *testing.B) {
 
 	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	onSrv := NewServer(skeletonTestKey)
-	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": false}))
+	onSrv.WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": false}))
 	on := onSrv.Handler(DefaultV0Sunset)
 
 	offReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil)

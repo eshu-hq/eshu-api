@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 // Workloads boot (epic #69 Wave 2G, issues #314 GET /api/v0/workloads/{workload_id}/context,
@@ -42,7 +43,7 @@ func init() {
 	registerWaveLaneWirer(api.WaveLaneWorkloadsStory, wireWorkloadsStoryWaveLane)
 }
 
-type workloadsMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error)
+type workloadsMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error)
 
 type workloadsLaneRuntime struct {
 	buildMux workloadsMuxBuilder
@@ -57,10 +58,10 @@ var (
 )
 
 func workloadsRuntimeFor(deps waveLaneBootDeps) *workloadsLaneRuntime {
-	builder := buildWorkloadsMuxForFlag
+	builder := buildWorkloadsMuxForLane
 	if unified := deps.unifiedAuth(); unified != nil {
-		builder = func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-			return buildWorkloadsMuxForFlagWithUnified(unified, getenv, apiKey, db, graph, instruments, log, flag)
+		builder = func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+			return buildWorkloadsMuxForLaneWithUnified(unified, getenv, apiKey, db, graph, instruments, log, lane)
 		}
 	}
 	if deps.Boot == nil {
@@ -91,7 +92,6 @@ func wireWorkloadsStoryWaveLane(deps waveLaneBootDeps) (http.Handler, []string, 
 }
 
 func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (http.Handler, []string, error) {
-	flag := api.WaveComputeEnvVar(lane)
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
@@ -109,17 +109,19 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 
 	var missing []string
 	var query coreserve.GraphQuery
-	_, enabled, err := deps.Graph.load()
-	if err != nil {
-		return nil, nil, err
-	}
-	if enabled {
-		opened, err := deps.Graph.open()
+	if envPresent(deps.Getenv, graphread.EnvURI) {
+		_, enabled, err := deps.Graph.load()
 		if err != nil {
 			return nil, nil, err
 		}
-		if opened != nil {
-			query = opened.QueryRunner()
+		if enabled {
+			opened, err := deps.Graph.open()
+			if err != nil {
+				return nil, nil, err
+			}
+			if opened != nil {
+				query = opened.QueryRunner()
+			}
 		}
 	}
 	if query == nil {
@@ -130,9 +132,16 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 	if deps.Boot != nil && deps.Boot.servicesReader != nil {
 		src = deps.Boot.servicesReader.source
 	}
-	reader, readerMissing, err := servicesLaneReader(src)
-	if err != nil {
-		return nil, nil, err
+	var reader *servicesReader
+	var readerMissing []string
+	if envPresent(deps.Getenv, servicesread.DSNEnv) || src == nil {
+		var err error
+		reader, readerMissing, err = servicesLaneReader(src)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		readerMissing = []string{"reader pool (" + servicesread.DSNEnv + ")"}
 	}
 	missing = append(missing, readerMissing...)
 	if len(missing) > 0 || query == nil || reader == nil || reader.DB == nil {
@@ -158,20 +167,20 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 	}
 
 	rt := workloadsRuntimeFor(deps)
-	mux, err := rt.resolveMux(deps.Getenv, deps.APIKey, reader.DB, query, instruments, log, flag)
+	mux, err := rt.resolveMux(deps.Getenv, deps.APIKey, reader.DB, query, instruments, log, string(lane))
 	if err != nil {
 		return nil, nil, err
 	}
 	return mux, nil, nil
 }
 
-func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if rt.mux != nil {
 		return rt.mux, nil
 	}
-	mux, err := rt.buildMux(getenv, apiKey, db, graph, instruments, log, flag)
+	mux, err := rt.buildMux(getenv, apiKey, db, graph, instruments, log, lane)
 	if err != nil {
 		return nil, err
 	}
@@ -180,13 +189,13 @@ func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey st
 	return wrapped, nil
 }
 
-func buildWorkloadsMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	return buildWorkloadsMuxForFlagWithUnified(nil, getenv, apiKey, db, graph, instruments, log, flag)
+func buildWorkloadsMuxForLane(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+	return buildWorkloadsMuxForLaneWithUnified(nil, getenv, apiKey, db, graph, instruments, log, lane)
 }
 
-func buildWorkloadsMuxForFlagWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildWorkloadsMuxForLaneWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil || graph == nil {
-		return nil, fmt.Errorf("eshu-api: %s on: workloads library mux needs both the graph source and the reader pool", flag)
+		return nil, fmt.Errorf("eshu-api: %s: workloads library mux needs both the graph source and the reader pool", lane)
 	}
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
@@ -204,7 +213,7 @@ func buildWorkloadsMuxForFlagWithUnified(unified *unifiedAuthBoot, getenv func(s
 		GraphDriven:               false,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: workloads library mux: %w", flag, err)
+		return nil, fmt.Errorf("eshu-api: %s: workloads library mux: %w", lane, err)
 	}
 	return mux, nil
 }

@@ -101,7 +101,7 @@ func TestSetupNative_PublicWithoutCredential(t *testing.T) {
 				rec := httptest.NewRecorder()
 				setup.handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "auth compute store is not configured") {
 					t.Errorf("%s %s %q Accept %q: status = %d %q, want fail-closed 503 unconfigured (no dest 401)",
 						setup.name, spelling.method, spelling.path, accept, rec.Code, rec.Body.String())
 				}
@@ -113,8 +113,8 @@ func TestSetupNative_PublicWithoutCredential(t *testing.T) {
 		}
 
 		// The carve-out stops at the four routes: a neighboring
-		// RequireAuth route still denies without a credential.
-		req := httptest.NewRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy", nil)
+		// non-auth RequireAuth route still denies without a credential.
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/capabilities", nil)
 		req.Header.Set("Accept", accept)
 		rec := httptest.NewRecorder()
 		withKeyHandler.ServeHTTP(rec, req)

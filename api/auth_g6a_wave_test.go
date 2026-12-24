@@ -91,45 +91,13 @@ func TestAuthG6aRouteTableIsTheSixRoutes(t *testing.T) {
 	}
 }
 
-// TestAuthG6aFlagOffKeepsLegacyLanes pins the dark default: with the flag
-// off and a G6a library attached, every G6a spelling and credential class
-// answers exactly as a server without the library does, and the library
-// never runs.
-func TestAuthG6aFlagOffKeepsLegacyLanes(t *testing.T) {
-	lib := &recordingLibrary{}
-	withLib := NewServer(skeletonTestKey).WithAuthG6aLibrary(lib)
-	plain := NewServer(skeletonTestKey)
-	for _, p := range g6aProbes() {
-		for _, c := range g2Credentials() {
-			got := g2Serve(withLib, p.method, p.path, c.apply)
-			want := g2Serve(plain, p.method, p.path, c.apply)
-			if got.Code != want.Code || got.Body.String() != want.Body.String() {
-				t.Errorf("%s %s [%s] flag off = %d %q, want the legacy lane %d %q",
-					p.method, p.path, c.name, got.Code, got.Body.String(), want.Code, want.Body.String())
-			}
-			if g, w := g2HeadersSansDate(got.Header()), g2HeadersSansDate(want.Header()); g != w {
-				t.Errorf("%s %s [%s] flag off headers = %s, want the legacy lane %s", p.method, p.path, c.name, g, w)
-			}
-		}
-	}
-	if served := lib.served(); len(served) != 0 {
-		t.Fatalf("library served %v with the flag off, want nothing", served)
-	}
-	ctrl := g2Serve(plain, g6aProbes()[0].method, g6aProbes()[0].path, func(r *http.Request) {
-		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
-	})
-	if ctrl.Code != http.StatusServiceUnavailable {
-		t.Fatalf("flag-off control = %d %q, want local 503", ctrl.Code, ctrl.Body.String())
-	}
-}
-
 // TestAuthG6aFlagOnUnconfiguredAnswersG1Local503 pins the fail-closed
 // unconfigured lane: flag on with no G6a mux (every other wave's and
 // class's mux wired) answers the G1 local 503 bytes for every spelling and
 // credential class, never the relay, with zero core calls.
 func TestAuthG6aFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	core := newCountingCore(t)
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey)
 	others := g6aOtherLibraries(srv)
 	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
 	if g1.Code != http.StatusServiceUnavailable {
@@ -165,7 +133,7 @@ func TestAuthG6aFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 func TestAuthG6aFlagOnServesLibraryVerbatim(t *testing.T) {
 	core := newCountingCore(t)
 	lib := &laneLibrary{}
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey)
 	others := g6aOtherLibraries(srv)
 	srv.WithAuthG6aLibrary(lib)
 	want := 0
@@ -208,7 +176,7 @@ func TestAuthG6aFlagOnServesLibraryVerbatim(t *testing.T) {
 func TestAuthG6aFlagOnMountsNoOtherRoute(t *testing.T) {
 	_ = newCountingCore(t)
 	lib := &recordingLibrary{}
-	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey)
 	g6aOtherLibraries(srv)
 	srv.WithAuthG6aLibrary(lib)
 	key := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+skeletonTestKey) }

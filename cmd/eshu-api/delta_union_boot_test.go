@@ -324,7 +324,6 @@ func TestHandlerDeltaUnionOnWithoutReaderBoots(t *testing.T) {
 // refusal: a dedicated DSN with an invalid ceiling refuses the build.
 func TestBuildRefusesInvalidDeltaUnionReaderConfiguration(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv(deltaunionread.DSNEnv, "postgres://delta:5768/db?sslmode=disable")
 	t.Setenv(deltaunionread.MaxConnsEnv, "many")
 	t.Setenv(graphread.EnvURI, "")
@@ -340,7 +339,6 @@ func TestBuildRefusesInvalidDeltaUnionReaderConfiguration(t *testing.T) {
 // opens lazily.
 func TestBuildRefusesDeltaUnionPrimaryLineOverflow(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv(deltaunionread.DSNEnv, "postgres://delta:5768/db?sslmode=disable")
 	t.Setenv(deltaunionread.MaxConnsEnv, "125")
 	t.Setenv(graphBackendEnvVar, "neo4j")

@@ -39,7 +39,7 @@ func TestAuthComputeBootWiresSetupToken(t *testing.T) {
 		{"token", strings.Repeat("t", 32), "setup_token"},
 		{"no token", "", "generated_credential"},
 	} {
-		env := map[string]string{api.AuthComputeEnvVar: "true"}
+		env := map[string]string{}
 		if tc.token != "" {
 			env[api.SetupTokenEnvVar] = tc.token
 		}
@@ -58,8 +58,7 @@ func TestAuthComputeBootWiresSetupToken(t *testing.T) {
 		}
 	}
 	if _, _, _, err := g2Apply(t, map[string]string{
-		api.AuthComputeEnvVar: "true",
-		api.SetupTokenEnvVar:  "too-short",
+		api.SetupTokenEnvVar: "too-short",
 	}, nil); err == nil || strings.Contains(err.Error(), "too-short") {
 		t.Fatalf("short token boot = %v, want a refusal that does not echo the token", err)
 	}

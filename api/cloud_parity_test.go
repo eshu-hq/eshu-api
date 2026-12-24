@@ -146,18 +146,14 @@ func newCloudParityServer(tb testing.TB, coreURL string, on bool, pgMux, dualMux
 	if tel != nil {
 		srv.WithTelemetry(tel)
 	}
-	srv.WithWaveCompute(WaveLaneCloudInventory, on).
-		WithWaveComputeHandler(WaveLaneCloudInventory, pgMux).
-		WithWaveComputeReady(WaveLaneCloudInventory, true).
-		WithWaveCompute(WaveLaneCloudResources, on).
+	srv.WithWaveComputeHandler(WaveLaneCloudInventory, pgMux).
+		WithWaveComputeReady(WaveLaneCloudInventory, on).
 		WithWaveComputeHandler(WaveLaneCloudResources, dualMux).
-		WithWaveComputeReady(WaveLaneCloudResources, true).
-		WithWaveCompute(WaveLaneCloudSSMHostInventory, on).
+		WithWaveComputeReady(WaveLaneCloudResources, on).
 		WithWaveComputeHandler(WaveLaneCloudSSMHostInventory, ssmMux).
-		WithWaveComputeReady(WaveLaneCloudSSMHostInventory, true).
-		WithWaveCompute(WaveLaneCloudRuntimeDrift, on).
+		WithWaveComputeReady(WaveLaneCloudSSMHostInventory, on).
 		WithWaveComputeHandler(WaveLaneCloudRuntimeDrift, pgMux).
-		WithWaveComputeReady(WaveLaneCloudRuntimeDrift, true)
+		WithWaveComputeReady(WaveLaneCloudRuntimeDrift, on)
 	return srv
 }
 
@@ -282,7 +278,6 @@ func TestCloudDifferentialParity(t *testing.T) {
 		defer unsetUpstream.Close()
 
 		onUnset := NewServer(skeletonTestKey).
-			WithWaveCompute(WaveLaneCloudSSMHostInventory, true).
 			WithWaveComputeHandler(WaveLaneCloudSSMHostInventory, unsetSSM).
 			WithWaveComputeReady(WaveLaneCloudSSMHostInventory, true).
 			Handler(DefaultV0Sunset)

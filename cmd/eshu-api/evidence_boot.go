@@ -17,6 +17,8 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 // Wave 2B evidence compute boot wirers (epic #69):
@@ -181,17 +183,30 @@ func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.Cor
 	if deps.Boot != nil && deps.Boot.statusReader != nil {
 		readerSrc = deps.Boot.statusReader.source
 	}
-	reader, readerMissing, err := statusLaneReader(readerSrc)
-	if err != nil {
-		return nil, nil, err
+	var reader *statusReader
+	var readerMissing []string
+	var err error
+	if envPresent(getenv, statusread.DSNEnv) {
+		reader, readerMissing, err = statusLaneReader(readerSrc)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		readerMissing = []string{"reader pool (" + statusread.DSNEnv + ")"}
 	}
 	var graphSrc statusGraphSource
 	if deps.Boot != nil && deps.Boot.statusGraph != nil {
 		graphSrc = deps.Boot.statusGraph.source
 	}
-	graph, graphMissing, err := statusLaneGraph(graphSrc)
-	if err != nil {
-		return nil, nil, err
+	var graph coreserve.GraphQuery
+	var graphMissing []string
+	if envPresent(getenv, graphread.EnvURI) {
+		graph, graphMissing, err = statusLaneGraph(graphSrc)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		graphMissing = []string{"graph read (" + graphread.EnvURI + ")"}
 	}
 	if len(readerMissing) > 0 || len(graphMissing) > 0 {
 		missing := make([]string, 0, len(readerMissing)+len(graphMissing))

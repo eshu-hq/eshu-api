@@ -55,7 +55,7 @@ func TestProvidersCompute_DefaultTenantResolution(t *testing.T) {
 			t.Parallel()
 			store := seededComputeStore(parityProviderItem)
 			srv := NewServer(skeletonTestKey)
-			srv.WithAuthCompute(true).WithAuthProviderStore(store).WithAuthDefaultTenantID(tc.defaultTenant)
+			srv.WithAuthProviderStore(store).WithAuthDefaultTenantID(tc.defaultTenant)
 
 			rec := serveProvidersOnce(t, srv, tc.target)
 			if rec.Code != http.StatusOK {
@@ -80,7 +80,7 @@ func TestProvidersCompute_RequireSSOListsProvidersNoLocalLogin(t *testing.T) {
 	store := seededComputeStore(parityProviderItem)
 	store.requireSSO = true
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+	srv.WithAuthProviderStore(store)
 
 	spans := &RecordingStoreSpans{}
 	rec := httptest.NewRecorder()
@@ -112,11 +112,11 @@ func TestProvidersCompute_PolicyFailureFailsClosed(t *testing.T) {
 		errStore := seededComputeStore(parityProviderItem)
 		errStore.gateErr = errors.New("pool: connection refused")
 		errSrv := NewServer(skeletonTestKey)
-		errSrv.WithAuthCompute(true).WithAuthProviderStore(errStore)
+		errSrv.WithAuthProviderStore(errStore)
 
 		listOnly := &listOnlyStore{items: []coreserve.AuthProviderItem{parityProviderItem}}
 		missingSrv := NewServer(skeletonTestKey)
-		missingSrv.WithAuthCompute(true).WithAuthProviderStore(listOnly)
+		missingSrv.WithAuthProviderStore(listOnly)
 
 		for name, srv := range map[string]*Server{"policy error": errSrv, "policy port missing": missingSrv} {
 			rec := serveProvidersOnce(t, srv, target)
@@ -159,7 +159,7 @@ func TestProvidersCompute_PageParamValidation(t *testing.T) {
 		store := seededComputeStore(parityProviderItem)
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(skeletonTestKey)
-		srv.WithTelemetry(tel).WithAuthCompute(true).WithAuthProviderStore(store)
+		srv.WithTelemetry(tel).WithAuthProviderStore(store)
 
 		rec := serveProvidersOnce(t, srv, "/api/v0/auth/providers?tenant_id=t1&"+tc.query)
 		if rec.Code != tc.want {
@@ -216,7 +216,7 @@ func TestProvidersCompute_PagedStorePath(t *testing.T) {
 	store := &pagedComputeStore{computeFakeStore: seededComputeStore(parityProviderItem, second)}
 	store.requireSSO = true
 	srv := NewServer(skeletonTestKey)
-	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+	srv.WithAuthProviderStore(store)
 
 	rec := serveProvidersOnce(t, srv, "/api/v0/auth/providers?limit=1")
 	if rec.Code != http.StatusOK {

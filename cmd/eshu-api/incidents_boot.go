@@ -87,9 +87,8 @@ func newIncidentReaderRuntime(deps waveLaneBootDeps) *incidentReaderRuntime {
 
 // wireIncidentCompute wires GET /api/v0/incidents/{incident_id}/context plus
 // the v0.9.18 fleet incident & PagerDuty routes (/incidents, /incidents/services,
-// /incidents/escalation-policies, /incidents/oncall, and their /api/v1 aliases)
-// when ESHU_API_INCIDENT_COMPUTE is on. It is invoked only when the flag is
-// enabled, so flag-OFF leaves DSNs and graph config unread and opens no pool.
+// /incidents/escalation-policies, /incidents/oncall, and their /api/v1 aliases).
+// Unset DSN leaves the lane unconfigured (local 503) without opening a pool.
 func wireIncidentCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	return newIncidentReaderRuntime(deps).wire()
 }
@@ -101,6 +100,9 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 	}
 	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
+	}
+	if !envPresent(rt.getenv, incidentread.DSNEnv) {
+		return nil, []string{"reader pool (" + incidentread.DSNEnv + ")"}, nil
 	}
 	cfg, err := incidentread.LoadConfig(rt.getenv)
 	if err != nil {
@@ -179,15 +181,22 @@ func (rt *incidentReaderRuntime) incidentGraph() (coreserve.GraphQuery, error) {
 	if rt.graph == nil {
 		return nil, nil
 	}
+	if !envPresent(rt.getenv, graphread.EnvURI) {
+		if rt.log != nil {
+			rt.log.Warn("incident graph reads are unconfigured; graph-bound filters and graph enrichments degrade",
+				"missing", "graph read ("+graphread.EnvURI+")")
+		}
+		return nil, nil
+	}
 	_, enabled, err := rt.graph.load()
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: incident compute (%s): %w", api.IncidentComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: incident compute: %w", err)
 	}
 	var runner *graphread.QueryRunner
 	if enabled {
 		source, err := rt.graph.open()
 		if err != nil {
-			return nil, fmt.Errorf("eshu-api: incident compute (%s): %w", api.IncidentComputeEnvVar, err)
+			return nil, fmt.Errorf("eshu-api: incident compute: %w", err)
 		}
 		if source != nil {
 			runner = source.QueryRunner().WithSpanName(incidentGraphSpanName)
@@ -196,7 +205,6 @@ func (rt *incidentReaderRuntime) incidentGraph() (coreserve.GraphQuery, error) {
 	if runner == nil {
 		if rt.log != nil {
 			rt.log.Warn("incident graph reads are unconfigured; graph-bound filters and graph enrichments degrade",
-				"flag", api.IncidentComputeEnvVar,
 				"missing", "graph read ("+graphread.EnvURI+")")
 		}
 		return nil, nil
@@ -251,7 +259,7 @@ func incidentCoreServeDeps(cfg incidentMuxConfig) coreserve.CoreServeDeps {
 func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(cfg.unified, incidentCoreServeDeps(cfg))
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: incident compute (%s): %w", api.IncidentComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: incident compute: %w", err)
 	}
 	return mux, nil
 }

@@ -25,16 +25,15 @@ import (
 )
 
 type investigationsLaneCase struct {
-	lane   api.WaveComputeLane
-	envVar string
-	path   string
+	lane api.WaveComputeLane
+	path string
 }
 
 var investigationsLaneCases = []investigationsLaneCase{
-	{api.WaveLaneInvestigationsDeployableUnit, api.InvestigationsDeployableUnitComputeEnvVar, "/api/v0/investigations/deployable-unit/packet?scope_id=s1&generation_id=g1"},
-	{api.WaveLaneInvestigationsDrift, api.InvestigationsDriftComputeEnvVar, "/api/v0/investigations/drift/packet?scope_id=aws-1"},
-	{api.WaveLaneInvestigationsServices, api.InvestigationsServicesComputeEnvVar, "/api/v0/investigations/services/payments"},
-	{api.WaveLaneInvestigationsSupplyChainImpact, api.InvestigationsSupplyChainImpactComputeEnvVar, "/api/v0/investigations/supply-chain/impact/packet?finding_id=f1"},
+	{api.WaveLaneInvestigationsDeployableUnit, "/api/v0/investigations/deployable-unit/packet?scope_id=s1&generation_id=g1"},
+	{api.WaveLaneInvestigationsDrift, "/api/v0/investigations/drift/packet?scope_id=aws-1"},
+	{api.WaveLaneInvestigationsServices, "/api/v0/investigations/services/payments"},
+	{api.WaveLaneInvestigationsSupplyChainImpact, "/api/v0/investigations/supply-chain/impact/packet?finding_id=f1"},
 }
 
 func investigationsReadyEnv(extra map[string]string) map[string]string {
@@ -105,21 +104,31 @@ func TestInvestigationsBootRegisteredInInit(t *testing.T) {
 	}
 }
 
-func TestInvestigationsBootAllOffOpensNothing(t *testing.T) {
+func TestInvestigationsBootUnconfiguredOpensNothing(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: investigationsReadyEnv(map[string]string{contentQueryProfileEnv: "staging"})}
+	env := &recordingEnv{vars: map[string]string{
+		evidenceread.MaxConnsEnv: "4",
+		findingsread.MaxConnsEnv: "4",
+		impactread.MaxConnsEnv:   "4",
+		supplyread.MaxConnsEnv:   "4",
+		graphread.EnvMaxConns:    "4",
+	}}
 	b, _, graph, opens := wireTestInvestigationsBoot(t, env.get)
 	srv := api.NewServer("key")
 	b.api = srv
 
-	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+	wirers := map[api.WaveComputeLane]waveLaneWirer{}
+	for _, tc := range investigationsLaneCases {
+		wirers[tc.lane] = waveLaneWirers[tc.lane]
+	}
+	if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
-		t.Fatalf("OFF boot err = %v", err)
+		t.Fatalf("unconfigured boot err = %v", err)
 	}
 	if opens.Load() != 0 || graph.loadBuilt || graph.openBuilt || len(b.pools) != 0 {
-		t.Fatalf("OFF opened stores: opens=%d loadBuilt=%v openBuilt=%v pools=%d",
+		t.Fatalf("unconfigured opened stores: opens=%d loadBuilt=%v openBuilt=%v pools=%d",
 			opens.Load(), graph.loadBuilt, graph.openBuilt, len(b.pools))
 	}
 	h := srv.Handler(api.DefaultV0Sunset)
@@ -127,7 +136,7 @@ func TestInvestigationsBootAllOffOpensNothing(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveBootReq(http.MethodGet, tc.path, "", "Bearer key"))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
+			t.Fatalf("unconfigured %s = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -138,15 +147,14 @@ func TestInvestigationsBootInvalidProfileRefusesAllFour(t *testing.T) {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
 			vars := investigationsReadyEnv(map[string]string{
-				tc.envVar:              "1",
 				contentQueryProfileEnv: "staging",
 			})
 			b, srv, graph, opens := wireTestInvestigationsBoot(t, bootEnv(vars))
-			err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{tc.lane: waveLaneWirers[tc.lane]}, waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "key", Graph: graph,
 			})
-			if err == nil || !strings.Contains(err.Error(), contentQueryProfileEnv) || !strings.Contains(err.Error(), tc.envVar) {
-				t.Fatalf("err = %v, want refusal naming %s and %s", err, contentQueryProfileEnv, tc.envVar)
+			if err == nil || !strings.Contains(err.Error(), contentQueryProfileEnv) || !strings.Contains(err.Error(), string(tc.lane)) {
+				t.Fatalf("err = %v, want refusal naming %s and %s", err, contentQueryProfileEnv, tc.lane)
 			}
 			if opens.Load() != 0 || graph.loadBuilt {
 				t.Fatalf("invalid profile touched stores: opens=%d graphLoaded=%v", opens.Load(), graph.loadBuilt)
@@ -162,7 +170,7 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 	for _, tc := range investigationsLaneCases {
 		t.Run("missing_apikey/"+string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			vars := investigationsReadyEnv(map[string]string{tc.envVar: "true"})
+			vars := investigationsReadyEnv(nil)
 			b, srv, graph, opens := wireTestInvestigationsBoot(t, bootEnv(vars))
 			h, missing, err := waveLaneWirers[tc.lane](waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "", Graph: graph,
@@ -180,12 +188,12 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 	for _, tc := range investigationsLaneCases {
 		t.Run("missing_stores_503/"+string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			vars := map[string]string{tc.envVar: "true"}
+			vars := map[string]string{}
 			b, _, graph, opens := wireTestInvestigationsBoot(t, bootEnv(vars))
 			srv := api.NewServer("key")
 			b.api = srv
 			log, buf := bootLog()
-			if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+			if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{tc.lane: waveLaneWirers[tc.lane]}, waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "key", Graph: graph, Log: log,
 			}); err != nil {
 				t.Fatalf("missing stores must not refuse boot: %v", err)
@@ -230,8 +238,9 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 		if h, m, err := wireInvestigationsDriftCompute(waveLaneBootDeps{APIKey: "k", Getenv: bootEnv(nil)}); err != nil || h != nil || len(m) != 1 {
 			t.Fatalf("#241 nil boot = (%v, %v, %v), want missing", h, m, err)
 		}
-		bDriftErr := &boot{findingsReader: newFindingsReaderRuntime(&boot{}, nil, bootEnv(map[string]string{findingsread.DSNEnv: ":::bad"}), nil)}
-		if _, _, err := wireInvestigationsDriftCompute(waveLaneBootDeps{Boot: bDriftErr, APIKey: "k", Getenv: bootEnv(nil)}); err == nil {
+		badFindEnv := bootEnv(map[string]string{findingsread.DSNEnv: ":::bad"})
+		bDriftErr := &boot{findingsReader: newFindingsReaderRuntime(&boot{}, nil, badFindEnv, nil)}
+		if _, _, err := wireInvestigationsDriftCompute(waveLaneBootDeps{Boot: bDriftErr, APIKey: "k", Getenv: badFindEnv}); err == nil {
 			t.Fatal("#241 bad DSN must refuse boot")
 		}
 
@@ -258,12 +267,12 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 			if h, m, err := w(waveLaneBootDeps{Boot: bNoGraph, Server: srvNoGraph, APIKey: "k", Getenv: bootEnv(noGraphVars), Graph: gNoGraph}); err != nil || h != nil || len(m) != 1 || !strings.Contains(m[0], graphread.EnvURI) || opensNoGraph.Load() != 0 {
 				t.Fatalf("%s absent graph URI = (%v, %v, %v, opens=%d), want missing %s with 0 PG opens", lane, h, m, err, opensNoGraph.Load(), graphread.EnvURI)
 			}
-			// Absent graph URI with remaining ESHU_API_GRAPH_READ_* set and valid PG DSNs refuses boot without opening PG.
+			// Absent graph URI with remaining ESHU_API_GRAPH_READ_* set and valid PG DSNs returns missing (DERIVED-1 presence gate) without opening PG.
 			halfGraphVars := investigationsReadyEnv(nil)
 			delete(halfGraphVars, graphread.EnvURI)
 			bHalfGraph, srvHalfGraph, gHalfGraph, opensHalfGraph := wireTestInvestigationsBoot(t, bootEnv(halfGraphVars))
-			if _, _, err := w(waveLaneBootDeps{Boot: bHalfGraph, Server: srvHalfGraph, APIKey: "k", Getenv: bootEnv(halfGraphVars), Graph: gHalfGraph}); err == nil || opensHalfGraph.Load() != 0 {
-				t.Fatalf("%s missing graph URI with partial config = (err=%v, opens=%d), want error with 0 PG opens", lane, err, opensHalfGraph.Load())
+			if h, m, err := w(waveLaneBootDeps{Boot: bHalfGraph, Server: srvHalfGraph, APIKey: "k", Getenv: bootEnv(halfGraphVars), Graph: gHalfGraph}); err != nil || h != nil || len(m) != 1 || !strings.Contains(m[0], graphread.EnvURI) || opensHalfGraph.Load() != 0 {
+				t.Fatalf("%s missing graph URI with partial config = (%v, %v, %v, opens=%d), want missing %s with 0 PG opens", lane, h, m, err, opensHalfGraph.Load(), graphread.EnvURI)
 			}
 			// Valid graph + nil boot -> missing reader runtime.
 			goodGraph := newGraphReadRuntime(&boot{}, readyGraphEnv)
@@ -469,15 +478,15 @@ func TestInvestigationsBootLazyPrimaryLineOverflowRefused(t *testing.T) {
 	for _, tc := range investigationsLaneCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			vars := investigationsReadyEnv(map[string]string{tc.envVar: "1"})
+			vars := investigationsReadyEnv(nil)
 			b, srv, graph, _ := wireTestInvestigationsBoot(t, bootEnv(vars))
 			// Reserve share-1 on wavePrimaryPools so opening any 2-conn reader overflows share.
 			b.wavePrimaryPools = append(b.wavePrimaryPools, primaryLineTerm{name: "prior wave pool", conns: share - 1})
-			err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{tc.lane: waveLaneWirers[tc.lane]}, waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "key", Graph: graph,
 			})
-			if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") || !strings.Contains(err.Error(), tc.envVar) {
-				t.Fatalf("%s overflow err = %v, want primary-line refusal naming %s", tc.lane, err, tc.envVar)
+			if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") || !strings.Contains(err.Error(), string(tc.lane)) {
+				t.Fatalf("%s overflow err = %v, want primary-line refusal naming %s", tc.lane, err, tc.lane)
 			}
 		})
 	}

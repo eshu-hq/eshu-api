@@ -4,8 +4,7 @@
 package api
 
 // Auth-G7a L1 (eshu-hq/eshu-api#606, G6/G7 ruling sections 1, 5, 7 and 9):
-// the three SAML login routes switch on the SINGLE G1-G7 compute flag
-// (AuthComputeEnvVar) through the G7 seam (api/auth_g7_seam.go) at the
+// the three SAML login routes route through the G7 seam (api/auth_g7_seam.go) at the
 // SAML registration loop they ride (api/router_auth.go):
 //
 //   - #193 GET /api/v0/auth/saml/providers/{provider_id}/metadata (the SP

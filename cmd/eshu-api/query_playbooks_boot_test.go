@@ -100,56 +100,18 @@ func TestQueryPlaybooksInitRegistersWaveLaneWirers(t *testing.T) {
 	}
 }
 
-func TestQueryPlaybooksBootOffTouchesNothing(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{}}
-	b := &boot{}
-	var telCalls int
-	srv := api.NewServer("key")
-	if err := applyWaveComputeLanes(srv, queryPlaybooksWirers(), waveLaneBootDeps{
-		Boot:   b,
-		Server: srv,
-		Getenv: env.get,
-		APIKey: "key",
-		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
-			telCalls++
-			return nil, errors.New("unexpected telemetry build when OFF")
-		},
-	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
-	}
-	if telCalls != 0 {
-		t.Fatalf("OFF telemetry builds = %d, want 0", telCalls)
-	}
-	if names := closerNames(b); len(names) != 0 {
-		t.Fatalf("OFF closers = %v, want none", names)
-	}
-	if len(b.wavePrimaryPools) != 0 {
-		t.Fatalf("OFF wavePrimaryPools = %v, want none", b.wavePrimaryPools)
-	}
-	handler := srv.Handler(api.DefaultV0Sunset)
-	rec1 := httptest.NewRecorder()
-	handler.ServeHTTP(rec1, queryPlaybooksReq(http.MethodGet, queryPlaybooksPath, "", "Bearer key"))
-	rec2 := httptest.NewRecorder()
-	handler.ServeHTTP(rec2, queryPlaybooksReq(http.MethodPost, queryPlaybooksResolvePath, `{"playbook_id":"p1"}`, "Bearer key"))
-	if rec1.Code != http.StatusServiceUnavailable || rec2.Code != http.StatusServiceUnavailable {
-		t.Fatalf("OFF responses = (%d, %d), want local 503/503", rec1.Code, rec2.Code)
-	}
-}
-
 func TestQueryPlaybooksBootRefusesNonProductionQueryProfile(t *testing.T) {
 	t.Parallel()
 
-	for _, flag := range []string{api.QueryPlaybooksComputeEnvVar, api.QueryPlaybooksResolveComputeEnvVar} {
+	for _, lane := range []api.WaveComputeLane{api.WaveLaneQueryPlaybooks, api.WaveLaneQueryPlaybooksResolve} {
 		for _, invalid := range []string{"local_lightweight", "staging", "PRODUCTION"} {
 			b := &boot{}
 			var telCalls int
 			srv := api.NewServer("key")
-			err := applyWaveComputeLanes(srv, queryPlaybooksWirers(), waveLaneBootDeps{
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: queryPlaybooksWirers()[lane]}, waveLaneBootDeps{
 				Boot:   b,
 				Server: srv,
-				Getenv: bootEnv(map[string]string{flag: "1", g2PureQueryProfileEnv: invalid}),
+				Getenv: bootEnv(map[string]string{g2PureQueryProfileEnv: invalid}),
 				APIKey: "key",
 				buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
 					telCalls++
@@ -157,23 +119,20 @@ func TestQueryPlaybooksBootRefusesNonProductionQueryProfile(t *testing.T) {
 				},
 			})
 			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), invalid) {
-				t.Fatalf("%s profile=%q: err = %v, want refusal naming %s and %q", flag, invalid, err, g2PureQueryProfileEnv, invalid)
+				t.Fatalf("%s profile=%q: err = %v, want refusal naming %s and %q", lane, invalid, err, g2PureQueryProfileEnv, invalid)
 			}
 			if telCalls != 0 || len(closerNames(b)) != 0 {
-				t.Fatalf("%s profile=%q: touched telemetry telCalls=%d closers=%v", flag, invalid, telCalls, closerNames(b))
+				t.Fatalf("%s profile=%q: touched telemetry telCalls=%d closers=%v", lane, invalid, telCalls, closerNames(b))
 			}
 		}
 	}
 }
 
-func TestQueryPlaybooksBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
+func TestQueryPlaybooksBootEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	get := bootEnv(map[string]string{
-		api.QueryPlaybooksComputeEnvVar:        "1",
-		api.QueryPlaybooksResolveComputeEnvVar: "true",
-	})
+	get := bootEnv(nil)
 	log, buf := bootLog()
 	var telCalls int
 	srv := api.NewServer("")
@@ -256,35 +215,13 @@ func TestQueryPlaybooksBootOnIndependentLanesAndSharedTelemetry(t *testing.T) {
 		t.Fatalf("mux deps auth/profile mismatch: %+v", deps)
 	}
 
-	// Independent lane toggle: GET ON, POST OFF -> GET local 200, POST fails closed locally with 503.
-	bA := &boot{}
-	t.Cleanup(func() { closePools(bA.closers(), poolCloseTimeout, nil) })
-	srvA := api.NewServer("key")
-	if err := applyWaveComputeLanes(srvA, queryPlaybooksWirers(), waveLaneBootDeps{
-		Boot:   bA,
-		Server: srvA,
-		Getenv: bootEnv(map[string]string{api.QueryPlaybooksComputeEnvVar: "1"}),
-		APIKey: "key",
-	}); err != nil {
-		t.Fatalf("GET-only applyWaveComputeLanes = %v", err)
-	}
-	hA := srvA.Handler(api.DefaultV0Sunset)
-	pbID, resolveBody := firstPlaybookResolveBodyFromList(t, hA, "Bearer key")
-	recPostOff := httptest.NewRecorder()
-	hA.ServeHTTP(recPostOff, queryPlaybooksReq(http.MethodPost, queryPlaybooksResolvePath, resolveBody, "Bearer key"))
-	if recPostOff.Code != http.StatusServiceUnavailable || !strings.Contains(recPostOff.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("POST OFF while GET ON = %d %q, want local unconfigured 503", recPostOff.Code, recPostOff.Body.String())
-	}
-
-	// Both ON on one *boot: single OTEL closer, 0 PG/Neo4j/poolbudget, telemetry built once.
+	// Both lanes wired on one *boot: single OTEL closer, 0 PG/Neo4j/poolbudget, telemetry built once.
 	bBoth := &boot{}
 	t.Cleanup(func() { closePools(bBoth.closers(), poolCloseTimeout, nil) })
 	var telBuilds atomic.Int32
 	srvBoth := api.NewServer("key")
 	getBoth := bootEnv(map[string]string{
-		api.QueryPlaybooksComputeEnvVar:        "true",
-		api.QueryPlaybooksResolveComputeEnvVar: "1",
-		g2PureQueryProfileEnv:                  " production ",
+		g2PureQueryProfileEnv: " production ",
 	})
 	if err := applyWaveComputeLanes(srvBoth, queryPlaybooksWirers(), waveLaneBootDeps{
 		Boot:   bBoth,
@@ -296,8 +233,9 @@ func TestQueryPlaybooksBootOnIndependentLanesAndSharedTelemetry(t *testing.T) {
 			return telemetryBuilder(g, l)
 		},
 	}); err != nil {
-		t.Fatalf("both-ON applyWaveComputeLanes = %v", err)
+		t.Fatalf("both-wired applyWaveComputeLanes = %v", err)
 	}
+	pbID, resolveBody := firstPlaybookResolveBodyFromList(t, srvBoth.Handler(api.DefaultV0Sunset), "Bearer key")
 	if telBuilds.Load() != 1 {
 		t.Fatalf("telemetry built %d times across 2 lanes, want 1", telBuilds.Load())
 	}
@@ -346,21 +284,21 @@ func TestQueryPlaybooksBootOnIndependentLanesAndSharedTelemetry(t *testing.T) {
 func TestQueryPlaybooksBootOnErrorPropagation(t *testing.T) {
 	t.Parallel()
 
-	t.Run("telemetry build error refuses boot under flag name", func(t *testing.T) {
+	t.Run("telemetry build error refuses boot under lane name", func(t *testing.T) {
 		t.Parallel()
 		errBoom := errors.New("otel boom")
 		srv := api.NewServer("key")
 		err := applyWaveComputeLanes(srv, queryPlaybooksWirers(), waveLaneBootDeps{
 			Boot:   &boot{},
 			Server: srv,
-			Getenv: bootEnv(map[string]string{api.QueryPlaybooksComputeEnvVar: "1"}),
+			Getenv: bootEnv(nil),
 			APIKey: "key",
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
 				return nil, errBoom
 			},
 		})
-		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), api.QueryPlaybooksComputeEnvVar) {
-			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.QueryPlaybooksComputeEnvVar)
+		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), string(api.WaveLaneQueryPlaybooks)) {
+			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.WaveLaneQueryPlaybooks)
 		}
 	})
 
@@ -380,18 +318,13 @@ func TestQueryPlaybooksBootOnErrorPropagation(t *testing.T) {
 }
 
 func TestQueryPlaybooksBinaryBuildFullStack(t *testing.T) {
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
-	t.Setenv(api.QueryPlaybooksComputeEnvVar, "1")
-	t.Setenv(api.QueryPlaybooksResolveComputeEnvVar, "true")
 	t.Setenv("ESHU_QUERY_PROFILE", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", nil))
 	if err != nil {
-		t.Fatalf("build() with flags ON = %v", err)
+		t.Fatalf("build() = %v", err)
 	}
 
 	pbID, resolveBody := firstPlaybookResolveBodyFromList(t, handler, "Bearer key")

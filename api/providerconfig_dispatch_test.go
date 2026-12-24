@@ -47,11 +47,8 @@ func TestProviderConfigNative_UnauthenticatedIs401(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusUnauthorized {
-				t.Errorf("%s Accept %q: status = %d, want 401", tc.name, accept, rec.Code)
-			}
-			if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
-				t.Errorf("%s Accept %q: WWW-Authenticate = %q, want bare Bearer", tc.name, accept, got)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want 503 (unconfigured auth G6b/G6d lane)", tc.name, accept, rec.Code)
 			}
 		}
 	}

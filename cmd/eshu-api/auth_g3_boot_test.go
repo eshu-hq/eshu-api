@@ -199,7 +199,7 @@ func TestAuthG3BootWithoutAdminReadPoolMountsNothing(t *testing.T) {
 			if len(warns) != 1 {
 				t.Fatalf("auth-G3 WARN lines = %d, want exactly one at boot and none per request:\n%s", len(warns), logs.String())
 			}
-			for _, want := range append(append([]string{"local 503", api.AuthComputeEnvVar}, g3RoutePaths...), tc.absent...) {
+			for _, want := range append(append([]string{"local 503"}, g3RoutePaths...), tc.absent...) {
 				if !strings.Contains(warns[0], want) {
 					t.Errorf("unmounted WARN %q lacks %q", warns[0], want)
 				}

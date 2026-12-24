@@ -11,17 +11,10 @@ import (
 )
 
 // G1 sign-in-policy compute leaf (Refs eshu-hq/eshu-api#196, second
-// of the G1 trio, after #191 providers): flag-gated local
-// computation of the public sign-in-policy read
-// (GET /api/v0/auth/sign-in-policy).
-//
-// The SINGLE G1-G7 compute flag (AuthComputeEnvVar) rides dark:
-// default OFF means byte-for-byte the current core-fetch behavior
-// (servePublicSignInPolicy, untouched). Flag ON serves
-// servePublicSignInPolicyLocal from the PG-backed store behind the
-// consumer port below. ON with the store absent, unreadable, or
-// unreachable fails closed with the permanent local 503 and NEVER
-// falls back to the core fetch.
+// of the G1 trio, after #191 providers): local computation of the
+// public sign-in-policy read (GET /api/v0/auth/sign-in-policy) from
+// the PG-backed store behind the consumer port below. Store absent,
+// unreadable, or unreachable fails closed with the permanent local 503.
 //
 // Forced N1 deviation (recorded, not hidden): dest synthesis
 // pre-exists in the legacy lane — the OFF path already terminates
@@ -47,18 +40,10 @@ import (
 // No new Server field, setter, DSN, pool, flag, or cmd wiring: the
 // lane reuses the #191 store, pool, and budget byte for byte.
 
-// servePublicSignInPolicyRouted is the flag switch for GET
-// /api/v0/auth/sign-in-policy: flag OFF serves the legacy
-// core-fetch handler untouched (byte-for-byte current behavior);
-// flag ON serves the local PG-backed lane. The two closures stay
-// textually separate so the route census can certify the ON lane
-// core-free while the OFF lane keeps its documented fetch.
+// servePublicSignInPolicyRouted serves GET /api/v0/auth/sign-in-policy
+// via the local PG-backed lane.
 func (s *Server) servePublicSignInPolicyRouted(w http.ResponseWriter, r *http.Request) {
-	if s.authCompute {
-		s.servePublicSignInPolicyLocal(w, r)
-		return
-	}
-	s.servePublicSignInPolicy(w, r)
+	s.servePublicSignInPolicyLocal(w, r)
 }
 
 // publicSignInPolicyReader is the consumer-port read behind the

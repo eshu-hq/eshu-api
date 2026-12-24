@@ -18,10 +18,7 @@ import (
 // docs/decisions/investigation-render-census.md).
 //
 // Pure stateless renderer (0 PostgreSQL connections, 0 Neo4j connections,
-// 0 HTTP egress, 0 poolbudget terms): when
-// ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE is OFF (default), the wave
-// dispatcher never calls wireInvestigationPacketRenderLane and builds
-// neither telemetry nor a handler mux. When ON, this wirer:
+// 0 HTTP egress, 0 poolbudget terms). At boot, this wirer:
 //
 //   - Fails closed unwired when deps.APIKey is empty (missing enforcement
 //     source), so leafbWaveGate rejects external callers with 401 and

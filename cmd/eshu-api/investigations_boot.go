@@ -14,7 +14,10 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // Investigations family boot (epic #69, Wave 2D: #240 deployable-unit packet,
@@ -52,7 +55,7 @@ func init() {
 type investigationsMuxBuilder func(coreserve.CoreServeDeps) (http.Handler, error)
 
 type investigationsMuxConfig struct {
-	flag         string
+	lane         string
 	rawGetenv    func(string) string
 	muxGetenv    func(string) string
 	apiKey       string
@@ -103,7 +106,7 @@ func buildInvestigationsMuxWith(cfg investigationsMuxConfig, build investigation
 		Logger:                    cfg.log,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: investigations library mux: %w", cfg.flag, err)
+		return nil, fmt.Errorf("eshu-api: %s: investigations library mux: %w", cfg.lane, err)
 	}
 	return mux, nil
 }
@@ -132,7 +135,7 @@ func wireInvestigationsDeployableUnitWith(
 		return nil, []string{"evidence reader (source returned none)"}, nil
 	}
 	mux, err := buildInvestigationsMuxWith(investigationsMuxConfig{
-		flag:        api.InvestigationsDeployableUnitComputeEnvVar,
+		lane:        string(api.WaveLaneInvestigationsDeployableUnit),
 		rawGetenv:   deps.Getenv,
 		muxGetenv:   investigationsEmptyGetenv,
 		apiKey:      deps.APIKey,
@@ -158,6 +161,9 @@ func wireInvestigationsDriftWith(deps waveLaneBootDeps, build investigationsMuxB
 	if deps.Boot == nil || deps.Boot.findingsReader == nil {
 		return nil, []string{"findings reader (no runtime in this build)"}, nil
 	}
+	if !envPresent(deps.Getenv, findingsread.DSNEnv) {
+		return nil, []string{"reader pool (" + findingsread.DSNEnv + ")"}, nil
+	}
 	reader, missing, err := findingsLaneReader(deps.Boot.findingsReader.source)
 	if err != nil {
 		return nil, nil, err
@@ -166,7 +172,7 @@ func wireInvestigationsDriftWith(deps waveLaneBootDeps, build investigationsMuxB
 		return nil, missing, nil
 	}
 	mux, err := buildInvestigationsMuxWith(investigationsMuxConfig{
-		flag:        api.InvestigationsDriftComputeEnvVar,
+		lane:        string(api.WaveLaneInvestigationsDrift),
 		rawGetenv:   deps.Getenv,
 		muxGetenv:   investigationsEmptyGetenv,
 		apiKey:      deps.APIKey,
@@ -180,8 +186,8 @@ func wireInvestigationsDriftWith(deps waveLaneBootDeps, build investigationsMuxB
 	return mux, nil, nil
 }
 
-func loadInvestigationsGraphEnabled(graph *graphReadRuntime) ([]string, error) {
-	if graph == nil {
+func loadInvestigationsGraphEnabled(getenv func(string) string, graph *graphReadRuntime) ([]string, error) {
+	if graph == nil || !envPresent(getenv, graphread.EnvURI) {
 		return []string{"graph read (" + graphread.EnvURI + ")"}, nil
 	}
 	_, enabled, err := graph.load()
@@ -214,11 +220,14 @@ func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsM
 	if missing, err := checkInvestigationsPrereqs("investigations services compute", deps); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
-	if missing, err := loadInvestigationsGraphEnabled(deps.Graph); err != nil || len(missing) > 0 {
+	if missing, err := loadInvestigationsGraphEnabled(deps.Getenv, deps.Graph); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if deps.Boot == nil || deps.Boot.impactReader == nil {
 		return nil, []string{"impact reader (no runtime in this build)"}, nil
+	}
+	if !envPresent(deps.Getenv, impactread.DSNEnv) {
+		return nil, []string{"reader pool (" + impactread.DSNEnv + ")"}, nil
 	}
 	reader, missing, err := impactLaneReader(deps.Boot.impactReader.source)
 	if err != nil {
@@ -232,7 +241,7 @@ func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsM
 		return nil, graphMissing, err
 	}
 	mux, err := buildInvestigationsMuxWith(investigationsMuxConfig{
-		flag:         api.InvestigationsServicesComputeEnvVar,
+		lane:         string(api.WaveLaneInvestigationsServices),
 		rawGetenv:    deps.Getenv,
 		muxGetenv:    investigationsEmptyGetenv,
 		apiKey:       deps.APIKey,
@@ -257,11 +266,14 @@ func wireInvestigationsSupplyChainImpactWith(deps waveLaneBootDeps, build invest
 	if missing, err := checkInvestigationsPrereqs("investigations supply-chain impact compute", deps); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
-	if missing, err := loadInvestigationsGraphEnabled(deps.Graph); err != nil || len(missing) > 0 {
+	if missing, err := loadInvestigationsGraphEnabled(deps.Getenv, deps.Graph); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if deps.Boot == nil || deps.Boot.supplyChainReader == nil {
 		return nil, []string{"supply-chain reader (no runtime in this build)"}, nil
+	}
+	if !envPresent(deps.Getenv, supplyread.DSNEnv) {
+		return nil, []string{"reader pool (" + supplyread.DSNEnv + ")"}, nil
 	}
 	reader, missing, err := supplyChainLaneReader(deps.Boot.supplyChainReader.source)
 	if err != nil {
@@ -275,7 +287,7 @@ func wireInvestigationsSupplyChainImpactWith(deps waveLaneBootDeps, build invest
 		return nil, graphMissing, err
 	}
 	mux, err := buildInvestigationsMuxWith(investigationsMuxConfig{
-		flag:         api.InvestigationsSupplyChainImpactComputeEnvVar,
+		lane:         string(api.WaveLaneInvestigationsSupplyChainImpact),
 		rawGetenv:    deps.Getenv,
 		muxGetenv:    supplyChainGateGetenv(deps.Getenv),
 		apiKey:       deps.APIKey,

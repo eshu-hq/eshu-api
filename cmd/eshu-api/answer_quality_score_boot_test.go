@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -82,43 +81,11 @@ func TestAnswerQualityScoreInitRegistersWaveLaneWirer(t *testing.T) {
 	}
 }
 
-func TestAnswerQualityScoreBootOffTouchesNothing(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{
-		g2PureQueryProfileEnv: "local_lightweight",
-	}}
-	b := &boot{}
-	var telCalls int
-	srv := api.NewServer("key")
-	if err := applyWaveComputeLanes(srv, answerQualityWirers(), waveLaneBootDeps{
-		Boot: b, Server: srv, Getenv: env.get, APIKey: "key",
-		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
-			telCalls++
-			return nil, errors.New("unexpected telemetry build when OFF")
-		},
-	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
-	}
-	if slices.Contains(env.read, g2PureQueryProfileEnv) {
-		t.Fatalf("OFF unexpectedly read %s (read=%v)", g2PureQueryProfileEnv, env.read)
-	}
-	if telCalls != 0 || len(closerNames(b)) != 0 {
-		t.Fatalf("OFF touched state: telCalls=%d closers=%v", telCalls, closerNames(b))
-	}
-	h := srv.Handler(api.DefaultV0Sunset)
-	if rec := serveAnswerQuality(h, answerQualityScorePath, answerQualitySampleBody(t), "Bearer key"); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("OFF status = %d %q, want local 503", rec.Code, rec.Body.String())
-	}
-}
-
-func TestAnswerQualityScoreBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
+func TestAnswerQualityScoreBootEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	get := bootEnv(map[string]string{
-		api.AnswerQualityScoreComputeEnvVar: "1",
-	})
+	get := bootEnv(nil)
 	log, buf := bootLog()
 	var telCalls int
 	srv := api.NewServer("")
@@ -158,12 +125,10 @@ func TestAnswerQualityScoreBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	}
 }
 
-func TestAnswerQualityScoreBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
+func TestAnswerQualityScoreBootServesLocallyAndReusesTelemetry(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{
-		api.AnswerQualityScoreComputeEnvVar: "true",
-	})
+	get := bootEnv(nil)
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
@@ -246,17 +211,17 @@ func TestAnswerQualityScoreBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
 func TestAnswerQualityScoreBootOnErrorPropagation(t *testing.T) {
 	t.Parallel()
 
-	t.Run("telemetry build error propagates naming env var", func(t *testing.T) {
+	t.Run("telemetry build error propagates naming lane", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
 		srv := api.NewServer("key")
 		errBoom := errors.New("otel boom")
 		err := applyWaveComputeLanes(srv, answerQualityWirers(), waveLaneBootDeps{
-			Boot: b, Server: srv, Getenv: bootEnv(map[string]string{api.AnswerQualityScoreComputeEnvVar: "1"}), APIKey: "key",
+			Boot: b, Server: srv, Getenv: bootEnv(nil), APIKey: "key",
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, errBoom },
 		})
-		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), api.AnswerQualityScoreComputeEnvVar) {
-			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.AnswerQualityScoreComputeEnvVar)
+		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), string(api.WaveLaneAnswerQualityScore)) {
+			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.WaveLaneAnswerQualityScore)
 		}
 	})
 
@@ -289,8 +254,7 @@ func TestAnswerQualityScoreQueryProfileAcceptedAndRefused(t *testing.T) {
 			err := applyWaveComputeLanes(srv, answerQualityWirers(), waveLaneBootDeps{
 				Boot: b, Server: srv, APIKey: "key",
 				Getenv: bootEnv(map[string]string{
-					api.AnswerQualityScoreComputeEnvVar: "1",
-					g2PureQueryProfileEnv:               profile,
+					g2PureQueryProfileEnv: profile,
 				}),
 			})
 			if err != nil {
@@ -341,17 +305,13 @@ func TestAnswerQualityScoreNilGetenvDefaultsToProcessEnv(t *testing.T) {
 }
 
 func TestAnswerQualityScoreBinaryBuildFullStack(t *testing.T) {
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
 	// Non-production ESHU_QUERY_PROFILE refuses boot.
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
-	t.Setenv(api.AnswerQualityScoreComputeEnvVar, "1")
 	if _, err := testHandler(t, newServer("key", nil)); err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
-		t.Fatalf("build(ON, non-production profile) err = %v, want %s refusal", err, g2PureQueryProfileEnv)
+		t.Fatalf("build(non-production profile) err = %v, want %s refusal", err, g2PureQueryProfileEnv)
 	}
 
 	// ON with blank profile serves v0/v1 locally with zero core calls.

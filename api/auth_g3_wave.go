@@ -6,8 +6,8 @@ package api
 import "net/http"
 
 // Auth-G3 L1 (eshu-hq/eshu-api#557, epic eshu-hq/eshu-api#69): the nine
-// admin reads switch on the SINGLE G1-G7 compute flag (AuthComputeEnvVar)
-// through one seam, authG3Seam, at their two registration sites:
+// admin reads route through one seam, authG3Seam, at their two
+// registration sites:
 //
 //   - the d3 loop (api/router.go) for the eight d3Wave rows: #172
 //     api-tokens, #175 idp-group-mappings, #176 idp-providers, #180
@@ -97,18 +97,12 @@ func (s *Server) authG3Seam(route string, legacy http.Handler) http.Handler {
 		return legacy
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.serveAuthG3Routed(w, r, legacy)
+		s.serveAuthG3Routed(w, r)
 	})
 }
 
-// serveAuthG3Routed is the flag switch for the G3 routes: flag OFF hands
-// the request to the untouched legacy lane; flag ON serves the G3 library
-// through the shared lane. The two branches stay textually separate so the
-// census can certify the ON lane core-free.
-func (s *Server) serveAuthG3Routed(w http.ResponseWriter, r *http.Request, legacy http.Handler) {
-	if s.authCompute {
-		s.serveAuthLibraryLocal(w, r, s.authG3Library)
-		return
-	}
-	legacy.ServeHTTP(w, r)
+// serveAuthG3Routed serves the G3 routes from the G3 library through
+// the shared auth library lane.
+func (s *Server) serveAuthG3Routed(w http.ResponseWriter, r *http.Request) {
+	s.serveAuthLibraryLocal(w, r, s.authG3Library)
 }

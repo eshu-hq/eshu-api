@@ -67,16 +67,12 @@ func TestInfraLocalZeroCoreAndTelemetry(t *testing.T) {
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithWaveCompute(WaveLaneInfraResourcesCount, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesCount, aggMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesCount, true).
-		WithWaveCompute(WaveLaneInfraResourcesInventory, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesInventory, aggMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesInventory, true).
-		WithWaveCompute(WaveLaneInfraRelationships, true).
 		WithWaveComputeHandler(WaveLaneInfraRelationships, graphMux).
 		WithWaveComputeReady(WaveLaneInfraRelationships, true).
-		WithWaveCompute(WaveLaneInfraResourcesSearch, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesSearch, graphMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesSearch, true)
 	h := srv.Handler(DefaultV0Sunset)
@@ -116,16 +112,16 @@ func TestInfraLocalZeroCoreAndTelemetry(t *testing.T) {
 	}
 	http.DefaultTransport = original
 
-	// Flag OFF fails closed locally with 503 and zero core hits.
+	// Unready fails closed locally with 503 and zero core hits.
 	offSrv := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneInfraResourcesCount, false).
 		WithWaveComputeHandler(WaveLaneInfraResourcesCount, aggMux).
-		WithWaveCompute(WaveLaneInfraResourcesInventory, false).
+		WithWaveComputeReady(WaveLaneInfraResourcesCount, false).
 		WithWaveComputeHandler(WaveLaneInfraResourcesInventory, aggMux).
-		WithWaveCompute(WaveLaneInfraRelationships, false).
+		WithWaveComputeReady(WaveLaneInfraResourcesInventory, false).
 		WithWaveComputeHandler(WaveLaneInfraRelationships, graphMux).
-		WithWaveCompute(WaveLaneInfraResourcesSearch, false).
-		WithWaveComputeHandler(WaveLaneInfraResourcesSearch, graphMux)
+		WithWaveComputeReady(WaveLaneInfraRelationships, false).
+		WithWaveComputeHandler(WaveLaneInfraResourcesSearch, graphMux).
+		WithWaveComputeReady(WaveLaneInfraResourcesSearch, false)
 	offH := offSrv.Handler(DefaultV0Sunset)
 	for _, rt := range infraWaveRoutes {
 		rec := httptest.NewRecorder()
@@ -152,7 +148,7 @@ func TestInfraAuthBoundariesBudgetAndSiblingIsolation(t *testing.T) {
 
 	srv := NewServer(skeletonTestKey)
 	for _, rt := range infraWaveRoutes {
-		srv.WithWaveCompute(rt.lane, true).
+		srv.
 			WithWaveComputeHandler(rt.lane, okLocal).
 			WithWaveComputeReady(rt.lane, true)
 	}
@@ -226,7 +222,7 @@ func TestInfraAuthBoundariesBudgetAndSiblingIsolation(t *testing.T) {
 	budgetTel := NewTelemetry(nil)
 	budgetSrv := NewServer(skeletonTestKey).WithTelemetry(budgetTel)
 	for _, rt := range infraWaveRoutes {
-		budgetSrv.WithWaveCompute(rt.lane, true).
+		budgetSrv.
 			WithWaveComputeHandler(rt.lane, slow).
 			WithWaveComputeReady(rt.lane, true).
 			WithWaveComputeRequestBudget(rt.lane, 15*time.Millisecond)
@@ -255,7 +251,6 @@ func TestInfraAuthBoundariesBudgetAndSiblingIsolation(t *testing.T) {
 func BenchmarkInfraResourcesCountLocal(b *testing.B) {
 	aggMux, _ := newInfraParityMuxes(b)
 	h := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneInfraResourcesCount, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesCount, aggMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesCount, true).
 		Handler(DefaultV0Sunset)
@@ -273,7 +268,6 @@ func BenchmarkInfraResourcesCountLocal(b *testing.B) {
 func BenchmarkInfraResourcesSearchLocal(b *testing.B) {
 	_, graphMux := newInfraParityMuxes(b)
 	h := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneInfraResourcesSearch, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesSearch, graphMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesSearch, true).
 		Handler(DefaultV0Sunset)

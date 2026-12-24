@@ -75,57 +75,28 @@ func TestFactSchemaVersionsInitRegistersWaveLaneWirers(t *testing.T) {
 	}
 }
 
-func TestFactSchemaVersionsBootOffTouchesNothing(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{}}
-	b := &boot{}
-	var telCalls int
-	srv := api.NewServer("key")
-	if err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
-		Boot: b, Server: srv, Getenv: env.get, APIKey: "key",
-		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
-			telCalls++
-			return nil, errors.New("unexpected telemetry build when OFF")
-		},
-	}); err != nil {
-		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
-	}
-	if telCalls != 0 || len(closerNames(b)) != 0 {
-		t.Fatalf("OFF telemetry=%d closers=%v, want 0 and none", telCalls, closerNames(b))
-	}
-	h := srv.Handler(api.DefaultV0Sunset)
-	for _, target := range []string{factSchemaVersionsPath, factSchemaVersionsMissingPath} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, factSchemaReq(target, "Bearer key", ""))
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("OFF %s status = %d %q, want local 503", target, rec.Code, rec.Body.String())
-		}
-	}
-}
-
 func TestFactSchemaVersionsBootRefusesNonProductionQueryProfile(t *testing.T) {
 	t.Parallel()
 
 	invalid := []string{"local_lightweight", "staging", "PRODUCTION", "dev"}
 	valid := []string{"", "   ", "production", "  production  "}
-	for _, flag := range []string{api.FactSchemaVersionsComputeEnvVar, api.FactSchemaVersionsKindComputeEnvVar} {
+	for _, lane := range []api.WaveComputeLane{api.WaveLaneFactSchemaVersions, api.WaveLaneFactSchemaVersionsKind} {
 		for _, prof := range invalid {
-			t.Run(flag+"="+prof, func(t *testing.T) {
+			t.Run(string(lane)+"="+prof, func(t *testing.T) {
 				t.Parallel()
 				b := &boot{}
 				var telCalls int
 				srv := api.NewServer("key")
-				err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
+				err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: wireFactSchemaVersionsLane}, waveLaneBootDeps{
 					Boot: b, Server: srv, APIKey: "key",
-					Getenv: bootEnv(map[string]string{flag: "1", g2PureQueryProfileEnv: prof}),
+					Getenv: bootEnv(map[string]string{g2PureQueryProfileEnv: prof}),
 					buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
 						telCalls++
 						return nil, errors.New("should not build telemetry for invalid profile")
 					},
 				})
-				if err == nil || !strings.Contains(err.Error(), flag) || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), prof) {
-					t.Fatalf("err = %v, want flag, profile var, and value named", err)
+				if err == nil || !strings.Contains(err.Error(), string(lane)) || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), prof) {
+					t.Fatalf("err = %v, want lane, profile var, and value named", err)
 				}
 				if telCalls != 0 || len(closerNames(b)) != 0 {
 					t.Fatalf("invalid profile touched telemetry: telCalls=%d closers=%v", telCalls, closerNames(b))
@@ -133,14 +104,14 @@ func TestFactSchemaVersionsBootRefusesNonProductionQueryProfile(t *testing.T) {
 			})
 		}
 		for _, prof := range valid {
-			t.Run("valid_"+flag+"_"+prof, func(t *testing.T) {
+			t.Run("valid_"+string(lane)+"_"+prof, func(t *testing.T) {
 				t.Parallel()
 				b := &boot{}
 				t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 				srv := api.NewServer("key")
-				if err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
+				if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: wireFactSchemaVersionsLane}, waveLaneBootDeps{
 					Boot: b, Server: srv, APIKey: "key",
-					Getenv: bootEnv(map[string]string{flag: "true", g2PureQueryProfileEnv: prof}),
+					Getenv: bootEnv(map[string]string{g2PureQueryProfileEnv: prof}),
 				}); err != nil {
 					t.Fatalf("unexpected error for %s=%q: %v", g2PureQueryProfileEnv, prof, err)
 				}
@@ -149,14 +120,11 @@ func TestFactSchemaVersionsBootRefusesNonProductionQueryProfile(t *testing.T) {
 	}
 }
 
-func TestFactSchemaVersionsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
+func TestFactSchemaVersionsBootEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	get := bootEnv(map[string]string{
-		api.FactSchemaVersionsComputeEnvVar:     "1",
-		api.FactSchemaVersionsKindComputeEnvVar: "true",
-	})
+	get := bootEnv(nil)
 	log, buf := bootLog()
 	var telCalls int
 	srv := api.NewServer("")
@@ -206,10 +174,7 @@ func TestFactSchemaVersionsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 func TestFactSchemaVersionsBootOnSharedMuxTelemetryAndDirectV1(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{
-		api.FactSchemaVersionsComputeEnvVar:     "1",
-		api.FactSchemaVersionsKindComputeEnvVar: "true",
-	})
+	get := bootEnv(nil)
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
@@ -308,47 +273,23 @@ func TestFactSchemaVersionsBootOnSharedMuxTelemetryAndDirectV1(t *testing.T) {
 	}
 }
 
-func TestFactSchemaVersionsBootIndependentToggleAndErrorPropagation(t *testing.T) {
+func TestFactSchemaVersionsBootErrorPropagation(t *testing.T) {
 	t.Parallel()
 
-	t.Run("list ON kind OFF toggles independently", func(t *testing.T) {
-		t.Parallel()
-		b := &boot{}
-		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-		srv := api.NewServer("key")
-		if err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
-			Boot: b, Server: srv, APIKey: "key",
-			Getenv: bootEnv(map[string]string{api.FactSchemaVersionsComputeEnvVar: "1"}),
-		}); err != nil {
-			t.Fatalf("applyWaveComputeLanes = %v", err)
-		}
-		h := srv.Handler(api.DefaultV0Sunset)
-		recList := httptest.NewRecorder()
-		h.ServeHTTP(recList, factSchemaReq(factSchemaVersionsPath, "Bearer key", ""))
-		if recList.Code != http.StatusOK {
-			t.Fatalf("list ON = %d, want 200", recList.Code)
-		}
-		recKind := httptest.NewRecorder()
-		h.ServeHTTP(recKind, factSchemaReq(factSchemaVersionsMissingPath, "Bearer key", ""))
-		if recKind.Code != http.StatusServiceUnavailable || !strings.Contains(recKind.Body.String(), `"reason":"unconfigured"`) {
-			t.Fatalf("kind OFF = %d %q, want local 503", recKind.Code, recKind.Body.String())
-		}
-	})
-
-	t.Run("telemetry error refuses boot under flag name", func(t *testing.T) {
+	t.Run("telemetry error refuses boot under lane name", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
 		srv := api.NewServer("key")
 		errBoom := errors.New("otel boom")
 		err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
 			Boot: b, Server: srv, APIKey: "key",
-			Getenv: bootEnv(map[string]string{api.FactSchemaVersionsComputeEnvVar: "1"}),
+			Getenv: bootEnv(nil),
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
 				return nil, errBoom
 			},
 		})
-		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), api.FactSchemaVersionsComputeEnvVar) {
-			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.FactSchemaVersionsComputeEnvVar)
+		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), string(api.WaveLaneFactSchemaVersions)) {
+			t.Fatalf("err = %v, want %v naming %s", err, errBoom, api.WaveLaneFactSchemaVersions)
 		}
 	})
 
@@ -378,11 +319,6 @@ func TestFactSchemaVersionsBootIndependentToggleAndErrorPropagation(t *testing.T
 }
 
 func TestFactSchemaVersionsBinaryBuildFullStack(t *testing.T) {
-	for _, lane := range api.WaveComputeLanes() {
-		t.Setenv(api.WaveComputeEnvVar(lane), "")
-	}
-	t.Setenv(api.FactSchemaVersionsComputeEnvVar, "1")
-	t.Setenv(api.FactSchemaVersionsKindComputeEnvVar, "true")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_QUERY_PROFILE", "")

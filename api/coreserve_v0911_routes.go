@@ -10,21 +10,21 @@ import "net/http"
 // compute lanes with zero new environment flags or PostgreSQL pools.
 //
 //   - GET /api/v0/repositories/{repo_id}/deployed-infrastructure
-//     (#12222/#12368, trace_repo_to_infrastructure): rides
-//     ESHU_API_REPOSITORIES_COMPUTE over s.repositoriesLibrary
-//     (needsDB=true, graph + repositoriesread ContentReader).
+//     (#12222/#12368, trace_repo_to_infrastructure): serves over
+//     s.repositoriesLibrary (needsDB=true, graph + repositoriesread
+//     ContentReader).
 //   - POST /api/v0/deployment-config/query (#12308,
-//     listDeploymentConfigInventory): rides ESHU_API_REPOSITORIES_COMPUTE
-//     over s.repositoriesLibrary (needsDB=true, needsGraph=true, graph +
-//     repositoriesread pgdeployconfig / ContentReader).
+//     listDeploymentConfigInventory): serves over s.repositoriesLibrary
+//     (needsDB=true, needsGraph=true, graph + repositoriesread
+//     pgdeployconfig / ContentReader).
 //   - GET /api/v0/cloud/dns-records (#12224, list_dns_records) and
-//     GET /api/v0/cloud/resources/summary (#12223/#12269): ride
-//     ESHU_API_CLOUD_RESOURCES_COMPUTE (WaveLaneCloudResources) over
-//     the shared dual-store cloud library mux (cloudread + Neo4j).
+//     GET /api/v0/cloud/resources/summary (#12223/#12269): serve on
+//     WaveLaneCloudResources over the shared dual-store cloud library
+//     mux (cloudread + Neo4j).
 //   - GET /api/v0/terraform/providers and GET /api/v0/terraform/modules
 //     (#12225/#12342, list_terraform_providers / list_terraform_modules):
-//     ride ESHU_API_IAC_COMPUTE over s.findingsLibrary (needsDB=true,
-//     needsGraph=false, findingsread Postgres catalog tables).
+//     serve over s.findingsLibrary (needsDB=true, needsGraph=false,
+//     findingsread Postgres catalog tables).
 //
 // Keeping these entries in their own table preserves the frozen D4,
 // story, Wave 2, and W3 IaC wave tables untouched while participating
@@ -84,7 +84,6 @@ func (s *Server) v0911ReadTerminal(entry v0911ReadRoute) http.HandlerFunc {
 	case cloudDNSRecordsPath, cloudResourcesSummaryPath:
 		return s.waveComputeSwitch(
 			mustWaveComputeLaneIndex(WaveLaneCloudResources),
-			s.serveD4Terminated,
 			authorizeD4SharedKey,
 			d4FamilyDenyMessage,
 		)

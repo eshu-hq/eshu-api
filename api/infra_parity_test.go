@@ -292,16 +292,12 @@ func TestInfraDifferentialParity(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	onHandler := NewServer(skeletonTestKey).
-		WithWaveCompute(WaveLaneInfraResourcesCount, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesCount, aggMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesCount, true).
-		WithWaveCompute(WaveLaneInfraResourcesInventory, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesInventory, aggMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesInventory, true).
-		WithWaveCompute(WaveLaneInfraRelationships, true).
 		WithWaveComputeHandler(WaveLaneInfraRelationships, graphMux).
 		WithWaveComputeReady(WaveLaneInfraRelationships, true).
-		WithWaveCompute(WaveLaneInfraResourcesSearch, true).
 		WithWaveComputeHandler(WaveLaneInfraResourcesSearch, graphMux).
 		WithWaveComputeReady(WaveLaneInfraResourcesSearch, true).
 		Handler(DefaultV0Sunset)

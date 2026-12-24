@@ -136,11 +136,18 @@ func TestLeafBGated_UnauthenticatedIs401(t *testing.T) {
 			continue
 		}
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
-			req := httptest.NewRequest(entry.Method, leafbConcretePaths[entry.Method+" "+entry.Path], nil)
+			key := entry.Method + " " + entry.Path
+			req := httptest.NewRequest(entry.Method, leafbConcretePaths[key], nil)
 			req.Header.Set("Accept", accept)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
+			if authG6cRouteSet[key] {
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: status = %d, want 503 (unconfigured auth G6c lane)", entry.Method, entry.Path, accept, rec.Code)
+				}
+				continue
+			}
 			if rec.Code != http.StatusUnauthorized {
 				t.Errorf("%s %s Accept %q: status = %d, want 401", entry.Method, entry.Path, accept, rec.Code)
 			}

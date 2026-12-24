@@ -129,6 +129,9 @@ func (rt *evidenceReaderRuntime) resolve(b *boot) (*evidenceReader, []string, er
 }
 
 func (rt *evidenceReaderRuntime) build(b *boot) (*evidenceReader, []string, error) {
+	if !envPresent(rt.getenv, evidenceread.DSNEnv) {
+		return nil, []string{"reader pool (" + evidenceread.DSNEnv + ")"}, nil
+	}
 	cfg, err := evidenceread.LoadConfig(rt.getenv)
 	if err != nil {
 		return nil, nil, err

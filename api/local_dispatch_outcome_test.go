@@ -83,7 +83,7 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			path:   "/api/v0/metrics/timeseries",
 			family: "metrics",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithWaveCompute(WaveLaneMetrics, true).WithWaveComputeHandler(WaveLaneMetrics, h)
+				srv.WithWaveComputeHandler(WaveLaneMetrics, h)
 			},
 		},
 		{

@@ -205,7 +205,6 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithTelemetry(nil).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(deps).
-		WithAuthCompute(true).
 		WithAuthProviderStore(authProviders).
 		WithAuthG2Library(wrappedLibrary).
 		WithAuthG3Library(wrappedLibrary).
@@ -224,10 +223,10 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithFreshnessCompute(true).WithFreshnessComputeLibrary(wrappedLibrary).WithFreshnessDBReady(true).
 		WithEntitiesCompute(true).WithEntitiesLibrary(wrappedLibrary).WithEntitiesGraphReady(true).WithEntitiesDBReady(true).
 		WithCompareCompute(true).WithCompareLibrary(wrappedLibrary).WithCompareGraphReady(true).WithCompareDBReady(true).
-		WithWaveCompute(WaveLaneCloudRuntimeDrift, true).WithWaveComputeHandler(WaveLaneCloudRuntimeDrift, wrappedLibrary).WithWaveComputeReady(WaveLaneCloudRuntimeDrift, true).
-		WithWaveCompute(WaveLaneInvestigationsSupplyChainImpact, true).WithWaveComputeHandler(WaveLaneInvestigationsSupplyChainImpact, wrappedLibrary).WithWaveComputeReady(WaveLaneInvestigationsSupplyChainImpact, true).
-		WithWaveCompute(WaveLaneRelationshipsCatalog, true).WithWaveComputeHandler(WaveLaneRelationshipsCatalog, wrappedLibrary).WithWaveComputeReady(WaveLaneRelationshipsCatalog, true).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
+		WithWaveComputeHandler(WaveLaneCloudRuntimeDrift, wrappedLibrary).WithWaveComputeReady(WaveLaneCloudRuntimeDrift, true).
+		WithWaveComputeHandler(WaveLaneInvestigationsSupplyChainImpact, wrappedLibrary).WithWaveComputeReady(WaveLaneInvestigationsSupplyChainImpact, true).
+		WithWaveComputeHandler(WaveLaneRelationshipsCatalog, wrappedLibrary).WithWaveComputeReady(WaveLaneRelationshipsCatalog, true).
+		WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
 		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).WithAskHandler(echoMux).
 		WithServiceReportCompute(true).WithServiceReportLibrary(echoMux).
 		WithContentLibrary(wrappedLibrary).

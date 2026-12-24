@@ -185,7 +185,6 @@ func TestIncidentContextLive(t *testing.T) {
 
 	bootHandler := func(t *testing.T, on string) (http.Handler, *bytes.Buffer) {
 		t.Helper()
-		t.Setenv(api.IncidentComputeEnvVar, on)
 		if on == "1" {
 			t.Setenv(incidentread.DSNEnv, roleDSN)
 		} else {
