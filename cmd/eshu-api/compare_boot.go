@@ -22,7 +22,7 @@ import (
 // docs/decisions/compare-census.md, Option A): builds the
 // compare-specific coreserve library mux over the shared graph
 // QueryRunner and the probed
-// internal/compareread pool, only when BOTH graphReady && dbReady hold
+// cohesive read pool, only when BOTH graphReady && dbReady hold
 // so both the nil-Neo4j panic trap and the silent nil-DB downgrade trap
 // in pinned CompareHandler are unreachable.
 

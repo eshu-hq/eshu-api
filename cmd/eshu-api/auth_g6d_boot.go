@@ -53,8 +53,8 @@ import (
 //     and scoped tokens over the session pool.
 //   - Read-your-writes (a config created or updated on provider_write,
 //     tested and enabled by the next request on provider_probe) holds
-//     because every auth library pool is primary-pinned (authwrite.Open
-//     opens each through the pgpools primary pin).
+//     because every auth library pool is primary-pinned (pgpools.Open
+//     opens each through the primary pin).
 //   - Any precondition absent (the provider_probe DSN, a G2 DSN, an
 //     enforcement source, or the probe client) leaves the mux unbuilt:
 //     the two routes answer the G1 local 503, never the relay, and the

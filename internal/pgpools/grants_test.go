@@ -9,32 +9,6 @@ import (
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/cicdread"
-	"github.com/eshu-hq/eshu-api/internal/cloudread"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
-	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
-	"github.com/eshu-hq/eshu-api/internal/entityread"
-	"github.com/eshu-hq/eshu-api/internal/evidenceread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
-	"github.com/eshu-hq/eshu-api/internal/freshnessread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/incidentread"
-	"github.com/eshu-hq/eshu-api/internal/infraread"
-	"github.com/eshu-hq/eshu-api/internal/manifestread"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
-	"github.com/eshu-hq/eshu-api/internal/replatformingread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
-	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
-	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
 
 // grantUnit is one (object, privilege, column) atom. A columnless
@@ -104,32 +78,27 @@ func hasUnit(grants []coreserve.AdminMutationGrant, table string, priv coreserve
 }
 
 // TestReadGrantsComplete proves the read census is a superset of
-// every legacy reader manifest, unit for unit. Phase 3 of #889
-// deletes the legacy packages; the generated census then stands on
-// the digest this test enforced at consolidation time.
+// every coreserve reader manifest, unit for unit, and pins its
+// frozen size: the row and unit counts are the digest the Phase 1
+// completeness proof enforced against the 23 retired per-lane
+// manifests at consolidation time (#889), so a census edit that
+// drops or widens a grant fails here until the counts move with it.
 func TestReadGrantsComplete(t *testing.T) {
 	t.Parallel()
 	read := ReadGrants()
 	assertCensusShape(t, "ReadGrants", read)
-	legacy := map[string][]coreserve.AdminMutationGrant{
-		"cicdread": cicdread.Grants(), "cloudread": cloudread.Grants(),
-		"codeownersread": codeownersread.Grants(), "compareread": compareread.Grants(),
-		"contentread": contentread.Grants(), "correlationsread": correlationsread.Grants(),
-		"deltaunionread": deltaunionread.ReadGrants(), "entityread": entityread.Grants(),
-		"evidenceread": evidenceread.Grants(), "findingsread": findingsread.Grants(),
-		"freshnessread": freshnessread.Grants(), "impactread": impactread.Grants(),
-		"incidentread": incidentread.Grants(), "infraread": infraread.Grants(),
-		"manifestread": manifestread.Grants(), "packageregistryread": packageregistryread.Grants(),
-		"replatformingread": replatformingread.Grants(), "repositoriesread": repositoriesread.Grants(),
-		"searchread": searchread.Grants(), "servicecatalogread": servicecatalogread.Grants(),
-		"servicesread": servicesread.Grants(), "statusread": statusread.Grants(),
-		"supplyread": supplyread.Grants(), "workitemread": workitemread.Grants(),
+	if len(read) != 137 {
+		t.Fatalf("ReadGrants rows = %d, want the frozen 137", len(read))
+	}
+	if units := grantUnits(read); len(units) != 1373 {
+		t.Fatalf("ReadGrants units = %d, want the frozen 1373", len(units))
+	}
+	for name, grants := range map[string][]coreserve.AdminMutationGrant{
 		"coreserve CodeFlowReadGrants":                 coreserve.CodeFlowReadGrants(),
 		"coreserve CodeContentReadGrants":              coreserve.CodeContentReadGrants(),
 		"coreserve CollectorFailureReadGrants":         coreserve.CollectorFailureReadGrants(),
 		"coreserve SecurityFindingsCoverageReadGrants": coreserve.SecurityFindingsCoverageReadGrants(),
-	}
-	for name, grants := range legacy {
+	} {
 		assertSubset(t, name, grants, read)
 	}
 	// Least privilege: zero write privileges anywhere.
@@ -241,7 +210,7 @@ func TestAdminAndAuditGrantsInvariants(t *testing.T) {
 		for _, op := range coreserve.AdminMutationOperations() {
 			assertSubset(t, string(op.ID), op.Grants, grants)
 		}
-		assertSubset(t, "supplywrite", supplywrite.Grants(), grants)
+		assertSubset(t, "supplywrite census data", supplyWriteGrantsData, grants)
 		assertSubset(t, "schema probe", coreserve.AdminMutationSchemaProbeGrants(), grants)
 		if includeAudit {
 			assertSubset(t, "audit append", coreserve.GovernanceAuditAppendGrants(), grants)

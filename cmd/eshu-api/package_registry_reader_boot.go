@@ -18,7 +18,7 @@ import (
 // package-registry mux build: the reader pool (CoreServeDeps.DB,
 // from which the library builds the correlation store, the
 // collector-readiness store, and the Content store the repository
-// selector reads; see internal/packageregistryread/doc.go) and the
+// selector reads) and the
 // lane telemetry's
 // Instruments (CoreServeDeps.Instruments, so store-query spans
 // emit on the boot's providers — the supply-chain wiring).
@@ -94,41 +94,10 @@ func (rt *packageRegistryReaderRuntime) source() (*packageRegistryReader, []stri
 	return rt.reader, rt.missing, rt.err
 }
 
-// build runs the reader boot steps in order:
-//
-//  1. Load the reader configuration. Invalid input refuses the boot; an
-//     unset DSN is the PG-legged routes' missing piece and opens
-//     nothing.
-//  2. Validate the joint primary-line demand of every primary-line
-//     pool the boot opened — auth library, admin mutation writers,
-//     delta-union reader, collector-failure reader, supply-chain
-//     reader, supply-chain suppression writer, code-flow reader,
-//     code-content reader, status reader, impact reader,
-//     repositories reader, findings reader — plus this one.
-//     Overflow refuses the boot. This lane opens thirteenth, so it
-//     validates the thirteen-term prefix; the content, semantic
-//     search, work-item evidence, service-catalog, Wave 2
-//     manifest/correlations/incident, and codeowners readers open
-//     after it, and the compare reader opens last and validates the
-//     full twenty-two-term sum.
-//  3. Acquire telemetry: an earlier lane's, else lane-owned providers
-//     whose closer is recorded.
-//  4. Open the pool lazily with core's bounded connector, counting
-//     connect failures by closed reason, record its closer, and
-//     publish its gauges.
-//  5. Probe the role against packageregistryread.Grants with the
-//     dest-owned probe (packageregistryread.Probe; the pinned
-//     coreserve probe cannot judge these columns — see
-//     internal/packageregistryread/probe.go). Only a compatible
-//     verdict serves; any other outcome is a missing piece, so
-//     every flipped PG-legged route answers the local 503 until the
-//     next restart. The library mux is built only with both graph
-//     and this probed pool; every package-registry route is
-//     flipped (all seven leaves), so a missing piece turns each of
-//     them into the local 503, never a forward. The
-//     graph-only count and inventory routes are not exempt until a
-//     leaf builds the mux with a nil DB and proves they never touch
-//     PG.
+// build returns the lane reader over the cohesive read pool:
+// pgpools_boot.go opened and probed the shared read pool once
+// (internal/pgpools, #889), so this resolves that pool (or its
+// missing pieces) and acquires lane telemetry.
 func (rt *packageRegistryReaderRuntime) build() (*packageRegistryReader, []string, error) {
 	db, missing := rt.b.pgRead()
 	if len(missing) > 0 {

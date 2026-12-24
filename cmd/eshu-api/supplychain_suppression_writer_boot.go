@@ -78,35 +78,11 @@ func (rt *supplyChainSuppressionWriterRuntime) source() (*supplyChainSuppression
 	return rt.writer, rt.missing, rt.err
 }
 
-// build runs the writer boot steps in order:
-//
-//  1. Load the writer configuration. Invalid input refuses the
-//     boot; an unset DSN is the lane's missing piece and opens
-//     nothing.
-//  2. Validate the joint primary-line demand of the auth library
-//     pools, the admin mutation pools, the delta-union reader pool,
-//     the collector-failure reader pool, the supply-chain reader
-//     pool, and the suppression writer pool. Overflow refuses the
-//     boot. This lane opens sixth of the twenty-two primary-line
-//     consumers, so it validates its six-term prefix and publishes
-//     its demand (through rt.db's ceiling) for the later openers'
-//     sums; every earlier opener validates its own prefix.
-//  3. Acquire telemetry: the auth library's, else the mutation
-//     runtime's, else the collector-failure reader's, else the
-//     supply-chain reader's, else lane-owned providers whose
-//     closer is recorded. The owned leg is what makes telemetry
-//     acquisition work with the read flag OFF: no earlier lane
-//     need have run.
-//  4. Open the pool lazily with core's bounded connector, counting
-//     connect failures by closed reason, record its closer, and
-//     publish its gauges.
-//  5. Probe the role against supplywrite.Grants with the dest-owned
-//     probe (supplywrite.Probe; see internal/supplywrite/probe.go
-//     for why the pinned coreserve probe is not the judge). Only a
-//     compatible verdict serves; any other outcome is a missing
-//     piece, so the upsert answers the local 503 until the next
-//     restart and the writer mux is never built over an unprobed
-//     pool.
+// build returns the suppression writer over the cohesive admin
+// writer pool: pgpools_boot.go opened and probed it once
+// (internal/pgpools, #889), so this resolves that pool (or its
+// missing pieces) and acquires lane telemetry. The writer mux is
+// never built over an unprobed pool.
 func (rt *supplyChainSuppressionWriterRuntime) build() (*supplyChainSuppressionWriter, []string, error) {
 	db, missing := rt.b.pgAdminWrite()
 	if len(missing) > 0 {

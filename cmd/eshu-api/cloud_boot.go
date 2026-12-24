@@ -30,9 +30,9 @@ import (
 // (eshu#13059) and GET /api/v0/cloud/resources/{id}/relationships
 // (eshu#13062) with no new pool, flag, or grant table (the
 // resource-types Postgres leg reuses the censused graph_node_owner and
-// fact_records columns; see internal/cloudread).
+// fact_records columns of the cohesive read census).
 //
-// All four lanes share one per-*boot weak-memoized cloudread pool
+// All four lanes share the per-*boot weak-memoized cohesive read pool
 // (cloud_read_pool closer) so enabling any subset opens at most one primary-line
 // PostgreSQL reader pool. Dual-store lanes (#203, #204) also obtain the shared
 // graphread QueryRunner and the

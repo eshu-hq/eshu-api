@@ -69,12 +69,10 @@ func (rt *servicesReaderRuntime) source() (*servicesReader, []string, error) {
 	return rt.reader, rt.missing, rt.err
 }
 
-// build runs the services reader boot steps in order:
-//  1. Load servicesread.Config (invalid refuses boot; unset DSN is a missing piece).
-//  2. Validate the full twenty-three-term primary-line budget sum.
-//  3. Acquire shared or lane-owned telemetry providers.
-//  4. Open the lazily connecting primary-pinned pool with core's bounded connector.
-//  5. Probe the role against servicesread.Grants with servicesread.Probe.
+// build returns the lane reader over the cohesive read pool:
+// pgpools_boot.go opened and probed the shared read pool once
+// (internal/pgpools, #889), so this resolves that pool (or its
+// missing pieces) and acquires lane telemetry.
 func (rt *servicesReaderRuntime) build() (*servicesReader, []string, error) {
 	db, missing := rt.b.pgRead()
 	if len(missing) > 0 {

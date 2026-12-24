@@ -4,26 +4,14 @@
 package poolbudget
 
 // Live primary-line inputs. They are census constants, not environment
-// knobs, and this is their only source: every primary-line consumer
-// (the authwrite library pools, the adminwrite writer pools, the
-// delta-union reader pool, the collector-failure reader pool, the
-// supply-chain reader pool, the supply-chain suppression writer
-// pool, the code-flow reader pool, the code-content reader pool,
-// the status reader pool, the impact reader pool, the repositories
-// reader pool, the findings reader pool, the package-registry reader
-// pool, the content reader pool, the semantic search reader pool, the
-// work-item evidence reader pool, the service-catalog reader pool, the
-// manifest reader pool, the correlations reader pool, the incident
-// reader pool, the codeowners reader pool, the compare reader pool,
-// and the services, cloud, evidence, infra, replatforming, cicd,
-// freshness, and entity reader pools) sizes against PrimaryLine, and
-// the boot validates their summed per-replica demand. At the sibling
-// defaults that sum is
-// 26 + 28 + 3 + 27*2 = 111
-// per replica (PrimaryDefaultDemand), counting all 13 adminwrite
-// operations plus the audit pool (13*2 + 2 = 28), fitting inside the
-// 124 share below with 13 connections per replica to spare (974 of
-// 1000 server connections across 1 + 1 replicas).
+// knobs, and this is their only source: the cohesive Postgres pools
+// (internal/pgpools, #889) size against PrimaryLine, and the boot
+// validates their summed per-replica demand. At the cohesive
+// defaults that sum is 12 + 6 + 4 = 22 per replica
+// (PrimaryDefaultDemand; 24 with the optional audit pool), fitting
+// inside the 124 share below with 100 connections per replica to
+// spare (800 of 1000 server connections across 1 + 1 replicas at
+// the audit-inclusive demand).
 //
 // Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
 // replacing the pre-cap eshu#11301 standing-fleet number of 873; follows
@@ -70,51 +58,6 @@ const (
 	PrimaryMaxReplicas = 1
 	// PrimarySurgeReplicas is the rollout surge above PrimaryMaxReplicas.
 	PrimarySurgeReplicas = 1
-	// ManifestReadDefaultMaxConns is the default per-replica pool ceiling
-	// of the eighteenth primary-line consumer (internal/manifestread, #268).
-	ManifestReadDefaultMaxConns = 2
-	// CorrelationsReadDefaultMaxConns is the default per-replica ceiling
-	// of the nineteenth primary-line consumer (internal/correlationsread,
-	// shared by the kubernetes #244 and observability #246 Wave 2 lanes).
-	CorrelationsReadDefaultMaxConns = 2
-	// IncidentReadDefaultMaxConns is the default per-replica pool ceiling
-	// of the twentieth primary-line consumer (internal/incidentread, #233).
-	IncidentReadDefaultMaxConns = 2
-	// CodeownersReadConns is the default per-replica pool ceiling of
-	// the twenty-first primary-line consumer (internal/codeownersread, #205).
-	CodeownersReadConns = 2
-	// CompareReadConns is the default per-replica pool ceiling of
-	// the twenty-second primary-line consumer (internal/compareread, #399).
-	CompareReadConns = 2
-	// ServicesReadConns is the default per-replica pool ceiling of
-	// the twenty-third primary-line consumer
-	// (internal/servicesread, #277/#278/#279/#281).
-	ServicesReadConns = 2
-	// CloudReadDefaultMaxConns is the default per-replica pool ceiling
-	// of the twenty-fourth primary-line consumer (internal/cloudread).
-	CloudReadDefaultMaxConns = 2
-	// EvidenceReadDefaultMaxConns is the default per-replica pool ceiling
-	// of the twenty-fifth primary-line consumer (internal/evidenceread).
-	EvidenceReadDefaultMaxConns = 2
-	// InfraReadDefaultMaxConns is the default per-replica pool ceiling
-	// of the twenty-sixth primary-line consumer (internal/infraread).
-	InfraReadDefaultMaxConns = 2
-	// ReplatformingReadConns is the default per-replica pool ceiling
-	// of the twenty-seventh primary-line consumer
-	// (internal/replatformingread, #256/#435/#436/#437).
-	ReplatformingReadConns = 2
-	// CicdReadConns is the default per-replica pool ceiling of the
-	// twenty-eighth primary-line consumer
-	// (internal/cicdread, #199/#200/#201).
-	CicdReadConns = 2
-	// FreshnessReadConns is the default per-replica pool ceiling
-	// of the twenty-ninth primary-line consumer
-	// (internal/freshnessread, #226/#227/#228).
-	FreshnessReadConns = 2
-	// EntityReadConns is the default per-replica pool ceiling of the
-	// thirtieth and final primary-line consumer
-	// (internal/entityread, #220/#408).
-	EntityReadConns = 2
 	// ReadDefaultMaxConns is the default ceiling of the cohesive
 	// read pool (internal/pgpools, #889).
 	ReadDefaultMaxConns = 12
@@ -132,21 +75,9 @@ const (
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 124 today. All thirty primary-line
-// consumers (authwrite, adminwrite, the delta-union reader, the
-// collector-failure reader, the supply-chain reader, the supply-chain
-// suppression writer, the code-flow reader, the code-content reader,
-// the status reader, the impact reader, the repositories reader, the
-// findings reader, the package-registry reader, the content reader, the
-// semantic search reader, the work-item evidence reader, the
-// service-catalog reader, the manifest reader, the correlations reader,
-// the incident reader, the codeowners reader, the compare reader, the
-// services reader, the cloud reader, the evidence reader, the infra
-// reader, the replatforming reader, the cicd reader, the freshness
-// reader, and the entity reader —
-// 26 + 28 + 3 + 27*2 = 111
-// at their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults fits with 13 per replica to spare.
+// PrimarySurgeReplicas), 124 today. The cohesive pools split it at
+// 22 per replica by default (24 with the optional audit pool), so
+// the full set at defaults fits with 100 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)
@@ -155,10 +86,7 @@ func PrimaryPerReplicaShare() int {
 // PrimaryDefaultDemand is the summed per-replica demand of the
 // cohesive pools (internal/pgpools, #889) at their defaults:
 // read 12 + auth writer 6 + admin writer 4 = 22, inside the 24
-// ceiling #889 sets and far inside the 124 share. Phase 1 lands
-// this target beside the still-live legacy demand
-// (LegacyPrimaryDefaultDemand); Phase 3 of #889 removes the legacy
-// function and constants when the boot finishes migrating.
+// ceiling #889 sets and far inside the 124 share.
 func PrimaryDefaultDemand() int {
 	return ReadDefaultMaxConns + AuthWriteDefaultMaxConns + AdminWriteDefaultMaxConns
 }
@@ -167,22 +95,6 @@ func PrimaryDefaultDemand() int {
 // optional audit pool: 22 + 2 = 24, still <= 24 per replica.
 func PrimaryDefaultDemandWithAudit() int {
 	return PrimaryDefaultDemand() + AuditWriteDefaultMaxConns
-}
-
-// LegacyPrimaryDefaultDemand is the summed per-replica demand of
-// the thirty legacy primary-line consumers at their defaults:
-// authwrite 26, adminwrite 28, delta-union 3, then 2 each for the
-// remaining readers and the suppression writer, 111 in all. It is
-// the live boot demand until Phase 2 of #889 rewires the boot onto
-// the cohesive pools, and Phase 3 deletes it with the legacy
-// constants above.
-func LegacyPrimaryDefaultDemand() int {
-	return 26 + 28 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
-		ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns +
-		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns +
-		ServicesReadConns + CloudReadDefaultMaxConns +
-		EvidenceReadDefaultMaxConns + InfraReadDefaultMaxConns +
-		ReplatformingReadConns + CicdReadConns + FreshnessReadConns + EntityReadConns
 }
 
 // PrimaryLine returns the live primary-line budget for a per-replica

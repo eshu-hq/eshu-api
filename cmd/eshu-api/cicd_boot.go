@@ -20,7 +20,7 @@ import (
 // CI/CD boot (epic #69, issues #199 run-correlations, #200
 // run-correlations/count, #201 run-correlations/inventory; census
 // docs/decisions/ci-cd-census.md): builds the CI/CD coreserve library
-// mux over the probed internal/cicdread pool (zero Neo4j handles),
+// mux over the probed cohesive read pool (zero Neo4j handles),
 // only when dbReady holds so the nil-DB 500/404 degradation paths are
 // unreachable.
 //

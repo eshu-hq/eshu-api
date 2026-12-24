@@ -95,9 +95,9 @@ func adminMutationFindingCounts(report coreserve.AdminMutationSchemaReport) stri
 }
 
 // adminMutationProbeReason classifies a probe error into a closed label:
-// input, timeout, canceled, connect_<adminwrite reason>, or failed. A
+// input, timeout, canceled, connect_<pgpools reason>, or failed. A
 // connect error exposes its closed reason through a Reason method
-// (adminwrite.ConnectError), so this file needs no adminwrite import.
+// (pgpools.ConnectError), so this file needs no pgpools import.
 func adminMutationProbeReason(err error) string {
 	var connect interface{ Reason() string }
 	switch {

@@ -21,7 +21,7 @@ import (
 // Codeowners boot (epic #69, issue #205, census
 // docs/decisions/codeowners-census.md, Option 3A): builds the
 // codeowners-specific coreserve library mux over the shared graph
-// QueryRunner and the probed internal/codeownersread pool, only when
+// QueryRunner and the probed cohesive read pool, only when
 // BOTH graphReady && dbReady hold so the boxed-nil
 // ServiceCatalogCorrelationStore 500 trap in pinned serve_router.go is
 // unreachable.

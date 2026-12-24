@@ -22,7 +22,7 @@ import (
 // and #408 POST /api/v0/entities/resolve; census docs/decisions/entities-census.md):
 // builds the entities coreserve library mux over the shared graph QueryRunner
 // derived via ForEntitiesLane (EntitiesSpanName + core's caller-deadline
-// policy) and the probed internal/entityread pool, ONLY when BOTH
+// policy) and the probed cohesive read pool, ONLY when BOTH
 // graphReady && dbReady hold so neither the nil-Neo4j nor the nil-DB
 // degradation path is reachable.
 //

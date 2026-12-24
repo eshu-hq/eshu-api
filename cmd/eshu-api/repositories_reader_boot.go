@@ -104,34 +104,10 @@ func (rt *repositoriesReaderRuntime) readyReader() *repositoriesReader {
 	return rt.reader
 }
 
-// build runs the reader boot steps in order:
-//
-//  1. Load the reader configuration. Invalid input refuses the boot; an
-//     unset DSN is the PG-legged routes' missing piece and opens
-//     nothing.
-//  2. Validate the joint primary-line demand of every primary-line
-//     pool the boot opened — auth library, admin mutation writers,
-//     delta-union reader, collector-failure reader, supply-chain
-//     reader, supply-chain suppression writer, code-flow reader,
-//     code-content reader, status reader, impact reader — plus this
-//     one. Overflow refuses the boot. The findings, package-registry,
-//     content, semantic search, work-item evidence, service-catalog,
-//     Wave 2 manifest/correlations/incident, codeowners, and compare
-//     readers open after this lane, and the compare reader validates
-//     the full twenty-two-term sum; this check
-//     validates its eleven-term prefix.
-//  3. Acquire telemetry: an earlier lane's, else lane-owned providers
-//     whose closer is recorded.
-//  4. Open the pool lazily with core's bounded connector, counting
-//     connect failures by closed reason, record its closer, and
-//     publish its gauges.
-//  5. Probe the role against repositoriesread.Grants with the
-//     dest-owned probe (repositoriesread.Probe; the pinned
-//     coreserve probe cannot judge these columns — see
-//     internal/repositoriesread/probe.go). Only a compatible
-//     verdict serves; any other outcome is a missing piece, so
-//     the PG-legged routes answer the local 503 until the next
-//     restart while the graph-only routes keep serving.
+// build returns the lane reader over the cohesive read pool:
+// pgpools_boot.go opened and probed the shared read pool once
+// (internal/pgpools, #889), so this resolves that pool (or its
+// missing pieces) and acquires lane telemetry.
 func (rt *repositoriesReaderRuntime) build() (*repositoriesReader, []string, error) {
 	db, missing := rt.b.pgRead()
 	if len(missing) > 0 {

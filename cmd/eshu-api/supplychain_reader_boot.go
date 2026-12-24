@@ -81,37 +81,10 @@ func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, erro
 	return rt.reader, rt.missing, rt.err
 }
 
-// build runs the reader boot steps in order:
-//
-//  1. Load the reader configuration. Invalid input refuses the boot; an
-//     unset DSN is the store-backed routes' missing piece and opens
-//     nothing.
-//  2. Validate the joint primary-line demand of the auth library pools,
-//     the admin mutation pools, the delta-union reader pool, the
-//     collector-failure reader pool, and the supply-chain reader pool.
-//     Overflow refuses the boot. Later openers (suppression writer,
-//     code-flow reader, code-content reader, status reader, impact
-//     reader, repositories reader, findings reader, package-registry
-//     reader, content reader, semantic search reader, work-item
-//     evidence reader, service-catalog reader, Wave 2
-//     manifest/correlations/incident readers, codeowners reader, and
-//     compare reader) extend this five-term prefix toward the full
-//     twenty-two-term demand; every earlier opener validates its own prefix.
-//  3. Acquire telemetry: the auth library's, else the mutation
-//     runtime's, else the collector-failure reader's, else
-//     lane-owned providers whose closer is recorded. (The delta-union
-//     reader owns no providers — delta_union_reader_boot.go opens its
-//     pool with no telemetry — so there is no delta set to consult.)
-//  4. Open the pool lazily with core's bounded connector, counting
-//     connect failures by closed reason, record its closer, and publish
-//     its gauges.
-//  5. Probe the role against supplyread.Grants with the dest-owned
-//     probe (supplyread.Probe; the pinned coreserve probe cannot
-//     judge these columns — see internal/supplyread/probe.go). Only
-//     a compatible verdict serves (owner decision 8); any other
-//     outcome is a missing piece, so the store-backed routes
-//     answer the local 503 until the next restart while the
-//     static scanner route keeps serving.
+// build returns the lane reader over the cohesive read pool:
+// pgpools_boot.go opened and probed the shared read pool once
+// (internal/pgpools, #889), so this resolves that pool (or its
+// missing pieces) and acquires lane telemetry.
 func (rt *supplyChainReaderRuntime) build() (*supplyChainReader, []string, error) {
 	db, missing := rt.b.pgRead()
 	if len(missing) > 0 {

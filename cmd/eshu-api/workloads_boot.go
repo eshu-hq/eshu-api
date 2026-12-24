@@ -26,7 +26,7 @@ import (
 // #315 GET /api/v0/workloads/{workload_id}/story; census docs/decisions/workloads-census.md):
 //
 // Reuses the shared graphread QueryRunner and the
-// lazily initialized internal/servicesread pool (b.servicesReader.source(), +0 tables,
+// lazily initialized cohesive read pool (b.servicesReader.source(), +0 tables,
 // +0 columns, +0 functions, +0 poolbudget terms). Both lanes fail closed unwired
 // (local 503, zero core calls) unless ALL of deps.APIKey != "", graphReady, and
 // dbReady hold so neither the nil-Graph panic in lookupWorkloadRows nor the silent

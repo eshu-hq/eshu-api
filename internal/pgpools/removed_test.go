@@ -10,9 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu-api/internal/adminwrite"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // TestRemovedRegistryShape pins the frozen registry: 56 DSNs and 56
@@ -66,20 +63,21 @@ func TestRemovedRegistryShape(t *testing.T) {
 	}
 }
 
-// TestRemovedRegistryIsComplete censuses the legacy packages: every
-// quoted ESHU_API_*_DSN / _MAX_CONNS literal in a non-test internal
-// source (the graph reader's Neo4j ceiling excluded), plus the
-// dynamically built adminwrite operation and audit names and the
-// authwrite pool names, must be in the registry — and nothing else.
-// Phase 3 of #889 deletes the legacy packages; this census then
-// reduces to the frozen list alone and this test retires with them.
+// TestRemovedRegistryIsComplete censuses the surviving internal
+// packages: every quoted ESHU_API_*_DSN / _MAX_CONNS literal in a
+// non-test internal source outside this package is a cohesive
+// variable (the graph reader's Neo4j ceiling aside), so no legacy
+// per-lane variable survives as live configuration. The frozen
+// registry itself is pinned by TestRemovedRegistryShape and spot
+// mappings in TestValidateRemovedDSNs; the Phase 1 census proved
+// it name-for-name against the then-live legacy packages before
+// Phase 3 of #889 deleted them.
 func TestRemovedRegistryIsComplete(t *testing.T) {
 	t.Parallel()
-	want := map[string]bool{}
+	legacy := map[string]bool{}
 	for _, r := range RemovedDSNNames() {
-		want[r.Name] = true
+		legacy[r.Name] = true
 	}
-	got := map[string]bool{}
 	lit := regexp.MustCompile(`"(ESHU_API_[A-Z0-9_]+(?:_DSN|_MAX_CONNS))"`)
 	root := filepath.Join("..")
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -100,51 +98,14 @@ func TestRemovedRegistryIsComplete(t *testing.T) {
 			return err
 		}
 		for _, m := range lit.FindAllStringSubmatch(string(src), -1) {
-			got[m[1]] = true
+			if legacy[m[1]] {
+				t.Errorf("%s: legacy variable %s survives as a live literal", path, m[1])
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	delete(got, "ESHU_API_GRAPH_READ_MAX_CONNS") // Neo4j, not Postgres
-	// The cohesive replacements legitimately appear in migrated
-	// callers (l2preflight); they are targets, never legacy sources.
-	for _, name := range []string{
-		ReadDSNEnv, ReadMaxConnsEnv, AuthWriteDSNEnv, AuthWriteMaxConnsEnv,
-		AdminWriteDSNEnv, AdminWriteMaxConnsEnv, AuditWriteDSNEnv, AuditWriteMaxConnsEnv,
-	} {
-		delete(got, name)
-	}
-	// The adminread/authread/failureread variables lost their literal
-	// sources when Phase 2A (#889) deleted those packages' DSN
-	// configs; the registry still refuses them at boot.
-	for _, name := range []string{
-		"ESHU_API_ADMIN_READ_DSN", "ESHU_API_ADMIN_READ_MAX_CONNS",
-		"ESHU_API_AUTH_READ_DSN", "ESHU_API_AUTH_READ_MAX_CONNS",
-		"ESHU_API_COLLECTOR_FAILURE_READ_DSN", "ESHU_API_COLLECTOR_FAILURE_READ_MAX_CONNS",
-	} {
-		got[name] = true
-	}
-	for _, op := range adminwrite.Operations() {
-		got[op.DSNEnv()] = true
-		got[op.MaxConnsEnv()] = true
-	}
-	got[adminwrite.AuditDSNEnv] = true
-	got[adminwrite.AuditMaxConnsEnv] = true
-	for _, p := range authwrite.All() {
-		got[p.DSNEnv()] = true
-		got[p.MaxConnsEnv()] = true
-	}
-	for name := range got {
-		if !want[name] {
-			t.Errorf("legacy variable %s is missing from the removed registry", name)
-		}
-	}
-	for name := range want {
-		if !got[name] {
-			t.Errorf("registry variable %s has no legacy source", name)
-		}
 	}
 }
 

@@ -103,3 +103,45 @@ func TestGuardProbeIsReadOnly(t *testing.T) {
 		t.Fatal("probe must judge through pg_catalog")
 	}
 }
+
+// TestGuardSinglePoolOpenHome proves cmd/eshu-api/pgpools_boot.go is
+// the only production file in cmd/eshu-api that opens a Postgres
+// pool: no other non-test file may call pgpools.Open/OpenPinned,
+// database/sql's openers, or pgxpool. Comment lines may name them.
+func TestGuardSinglePoolOpenHome(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("..", "..", "cmd", "eshu-api")
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("glob: %v (%d)", err, len(files))
+	}
+	openers := []string{"pgpools.Open", "sql.Open(", "sql.OpenDB(", "pgxpool.New"}
+	sawHome := false
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		isHome := filepath.Base(f) == "pgpools_boot.go"
+		sawHome = sawHome || isHome
+		for i, line := range strings.Split(string(src), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "//") {
+				continue
+			}
+			for _, opener := range openers {
+				if strings.Contains(line, opener) && !isHome {
+					t.Errorf("%s:%d opens a pool outside pgpools_boot.go: %s", f, i+1, strings.TrimSpace(line))
+				}
+			}
+		}
+		if isHome && !strings.Contains(string(src), "pgpools.Open") {
+			t.Errorf("%s must stay the pgpools.Open home", f)
+		}
+	}
+	if !sawHome {
+		t.Fatal("cmd/eshu-api/pgpools_boot.go not found")
+	}
+}

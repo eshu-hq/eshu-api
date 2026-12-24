@@ -22,7 +22,7 @@ import (
 // #279 downstream-consumers, #281 story; census docs/decisions/services-census.md):
 // builds the services-specific coreserve library mux over the shared graph
 // QueryRunner and the probed
-// internal/servicesread pool, only when BOTH graphReady && dbReady hold so
+// cohesive read pool, only when BOTH graphReady && dbReady hold so
 // neither the nil-Neo4j nor the nil-DB degradation path is reachable.
 //
 // ScopedTokenResolver stays nil (shared-key carve-out behind entityReadGate;

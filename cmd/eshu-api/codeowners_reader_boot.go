@@ -80,12 +80,10 @@ func (rt *codeownersReaderRuntime) source() (*codeownersReader, []string, error)
 	return rt.reader, rt.missing, rt.err
 }
 
-// build runs the codeowners reader boot steps in order:
-//  1. Load codeownersread.Config (invalid refuses boot; unset DSN is a missing piece).
-//  2. Validate the twenty-one-term primary-line budget prefix.
-//  3. Acquire shared or lane-owned telemetry providers.
-//  4. Open the lazily connecting primary-pinned pool with core's bounded connector.
-//  5. Probe the role against codeownersread.Grants with codeownersread.Probe.
+// build returns the lane reader over the cohesive read pool:
+// pgpools_boot.go opened and probed the shared read pool once
+// (internal/pgpools, #889), so this resolves that pool (or its
+// missing pieces) and acquires lane telemetry.
 func (rt *codeownersReaderRuntime) build() (*codeownersReader, []string, error) {
 	db, missing := rt.b.pgRead()
 	if len(missing) > 0 {

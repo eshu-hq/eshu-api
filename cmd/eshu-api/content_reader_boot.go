@@ -84,35 +84,10 @@ func (rt *contentReaderRuntime) source() (*contentReader, []string, error) {
 	return rt.reader, rt.missing, rt.err
 }
 
-// build runs the reader boot steps in order:
-//
-//  1. Load the reader configuration. Invalid input refuses the boot; an
-//     unset DSN is the lane's missing piece and opens nothing.
-//  2. Validate the joint primary-line demand of every primary-line
-//     pool the boot opened — auth library, admin mutation writers,
-//     delta-union reader, collector-failure reader, supply-chain
-//     reader, supply-chain suppression writer, code-flow reader,
-//     code-content reader, status reader, impact reader, repositories
-//     reader, findings reader, package-registry reader — plus this
-//     one. Overflow refuses the boot. This lane opens fourteenth, so
-//     it validates the fourteen-term prefix; semantic search validates
-//     fifteen, work-item evidence sixteen, service-catalog seventeen,
-//     Wave 2's manifest reader eighteen, Wave 2's correlations reader
-//     nineteen, Wave 2's incident reader twenty, codeowners twenty-one,
-//     and the compare reader opens last and validates the full
-//     twenty-two-term sum.
-//  3. Acquire telemetry: an earlier lane's, else lane-owned providers
-//     whose closer is recorded.
-//  4. Open the pool lazily with core's bounded connector, counting
-//     connect failures by closed reason, record its closer, and
-//     publish its gauges.
-//  5. Probe the role against contentread.Grants with the dest-owned
-//     probe (contentread.Probe; see internal/contentread/probe.go).
-//     Only a compatible verdict serves; any other outcome (a
-//     superuser or standby refusal at connect, a missing grant, a
-//     revoked EXECUTE) is a missing piece, so every flipped ON content
-//     route answers the local 503 until the next restart, never a
-//     forward; a route whose leaf has not merged keeps the core forward.
+// build returns the lane reader over the cohesive read pool:
+// pgpools_boot.go opened and probed the shared read pool once
+// (internal/pgpools, #889), so this resolves that pool (or its
+// missing pieces) and acquires lane telemetry.
 func (rt *contentReaderRuntime) build() (*contentReader, []string, error) {
 	db, missing := rt.b.pgRead()
 	if len(missing) > 0 {
