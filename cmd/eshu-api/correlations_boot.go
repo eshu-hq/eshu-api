@@ -20,13 +20,9 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// correlationsReadPoolCloser is the drain closer name of the shared
-// correlations reader pool (epic eshu-hq/eshu-api#69 Wave 2:
-// kubernetes #244 and observability #246).
 const (
-	correlationsReadPoolCloser = "correlations_read_pool"
-	correlationsProbeRole      = "correlations reader"
-	correlationsQueryProfile   = coreserve.QueryProfile("production")
+	correlationsProbeRole    = "correlations reader"
+	correlationsQueryProfile = coreserve.QueryProfile("production")
 	// kubernetesGraphSpanName is the store span recorded on the shared
 	// graphread QueryRunner for correlations graph reads.
 	kubernetesGraphSpanName = "kubernetes graph read"

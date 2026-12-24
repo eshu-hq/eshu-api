@@ -139,10 +139,10 @@ func roleNames(roles []Role) []string {
 // LoadConfig refuses: a MAX_CONNS value without its DSN, a DSN pgx
 // cannot parse, a MAX_CONNS value that is not an integer from the
 // role's minimum to poolbudget.PrimaryPerReplicaShare, two
-// configured roles that resolve to the same login identity, and a
-// summed per-replica demand the primary line refuses. No error
-// echoes an environment value or wraps pgx parse text, which prints
-// the user, host, and database.
+// configured roles that resolve to the same effective role (see
+// effectiveRole), and a summed per-replica demand the primary line
+// refuses. No error echoes an environment value or wraps pgx parse
+// text, which prints the user, host, and database.
 func LoadConfig(getenv func(string) string) (Config, error) {
 	if getenv == nil {
 		getenv = os.Getenv
@@ -157,7 +157,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		if !ok {
 			continue
 		}
-		id := rc.conn.User + "\x00" + rc.conn.RuntimeParams["role"]
+		id := effectiveRole(rc.conn)
 		if prev, dup := identities[id]; dup {
 			return Config{}, fmt.Errorf("pgpools: %s and %s pools share a login identity", prev, role)
 		}
@@ -170,6 +170,28 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// effectiveRole is the session role a connection runs as: the DSN's
+// role startup parameter when it names one, else the login user.
+// pgx keeps DSN keys as written, so the lookup folds case the way
+// connConfigFor folds search_path; an empty role value means the
+// login user, making "postgres://u@h/db" and
+// "postgres://u@h/db?role=u" (or ?ROLE=u) the same identity.
+func effectiveRole(conn *pgx.ConnConfig) string {
+	role, ok := conn.RuntimeParams["role"]
+	if !ok {
+		for k, v := range conn.RuntimeParams {
+			if strings.EqualFold(k, "role") {
+				role, ok = v, true
+				break
+			}
+		}
+	}
+	if !ok || role == "" {
+		return conn.User
+	}
+	return role
 }
 
 // loadRole reads one role's two variables. ok is false when the role

@@ -163,11 +163,26 @@ func ProbeAuthWrite(ctx context.Context, db *sql.DB, includeAudit bool) (Report,
 	return probe(ctx, db, AuthWrite, buildProbeSpec(AuthWriteGrants(includeAudit), forbiddenAny(authForbiddenCoreTables), nil))
 }
 
+// adminForbiddenChecks returns the admin writer's forbidden
+// sentinels: any write on an auth sentinel, plus — when a separate
+// audit pool owns the audit INSERT (includeAudit false) — any
+// privilege at all on governance_audit_events, so a stale admin
+// grant there cannot survive the move to audit isolation.
+func adminForbiddenChecks(includeAudit bool) []forbiddenCheck {
+	forbidden := forbiddenWrites(adminForbiddenAuthTables)
+	if !includeAudit {
+		forbidden = append(forbidden, forbiddenAny([]string{"governance_audit_events"})...)
+	}
+	return forbidden
+}
+
 // ProbeAdminWrite judges db's role against AdminWriteGrants, the
 // ON CONFLICT arbiter indexes, and the activation-epoch sequence,
 // and files any write privilege on an auth sentinel as excess.
+// Without the audit census it also files any privilege on
+// governance_audit_events as excess.
 func ProbeAdminWrite(ctx context.Context, db *sql.DB, includeAudit bool) (Report, error) {
-	return probe(ctx, db, AdminWrite, buildProbeSpec(AdminWriteGrants(includeAudit), forbiddenWrites(adminForbiddenAuthTables), arbiterTables))
+	return probe(ctx, db, AdminWrite, buildProbeSpec(AdminWriteGrants(includeAudit), adminForbiddenChecks(includeAudit), arbiterTables))
 }
 
 // ProbeAuditWrite judges db's role against AuditWriteGrants and

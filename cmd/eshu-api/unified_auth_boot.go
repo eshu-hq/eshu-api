@@ -21,8 +21,8 @@ import (
 const unifiedReadyTimeout = 2 * time.Second
 
 // unifiedAuthBoot holds the single shared coreserve auth chain built at
-// boot from libraryAuth (auth_session + auth_audit pools) when
-// ESHU_API_UNIFIED_AUTH=1. Zero additional pools are opened.
+// boot from libraryAuth (the cohesive auth writer and audit pools,
+// #889) when ESHU_API_UNIFIED_AUTH=1. Zero additional pools are opened.
 type unifiedAuthBoot struct {
 	apiKey        string
 	scoped        coreserve.ScopedTokenAuth

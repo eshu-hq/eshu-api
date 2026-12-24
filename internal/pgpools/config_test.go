@@ -120,6 +120,18 @@ func TestLoadConfigCeilings(t *testing.T) {
 		"shared identity read":  {ReadDSNEnv: dsnFor("same"), AuthWriteDSNEnv: dsnFor("same")},
 		"shared identity audit": {AuthWriteDSNEnv: dsnFor("same"), AuditWriteDSNEnv: dsnFor("same")},
 		"shared identity admin": {AdminWriteDSNEnv: dsnFor("same"), AuditWriteDSNEnv: dsnFor("same")},
+		"shared identity ROLE case": {
+			ReadDSNEnv:      "postgres://u:secretpw@db.invalid/core?sslmode=disable&ROLE=sharedrole",
+			AuthWriteDSNEnv: "postgres://u:secretpw@db.invalid/core?sslmode=disable&role=sharedrole",
+		},
+		"shared identity user vs role=user": {
+			ReadDSNEnv:      "postgres://sameuser:secretpw@db.invalid/core?sslmode=disable",
+			AuthWriteDSNEnv: "postgres://sameuser:secretpw@db.invalid/core?sslmode=disable&role=sameuser",
+		},
+		"shared identity empty role": {
+			ReadDSNEnv:      "postgres://sameuser:secretpw@db.invalid/core?sslmode=disable&role=",
+			AuthWriteDSNEnv: "postgres://sameuser:secretpw@db.invalid/core?sslmode=disable",
+		},
 		"budget overflow": {
 			ReadDSNEnv: dsnFor("r"), ReadMaxConnsEnv: "124",
 			AuthWriteDSNEnv: dsnFor("a"), AuthWriteMaxConnsEnv: "124",
@@ -144,6 +156,15 @@ func TestLoadConfigCeilings(t *testing.T) {
 	}))
 	if err != nil || !cfg.Has(Read) || !cfg.Has(AuthWrite) {
 		t.Fatalf("role-distinct identity = (%v, %v)", cfg, err)
+	}
+	// Distinct SET ROLE targets on one login user stay distinct,
+	// including under a differently cased ROLE key.
+	cfg, err = LoadConfig(envOf(map[string]string{
+		ReadDSNEnv:      "postgres://shared:secretpw@db.invalid/core?sslmode=disable&ROLE=role_a",
+		AuthWriteDSNEnv: "postgres://shared:secretpw@db.invalid/core?sslmode=disable&role=role_b",
+	}))
+	if err != nil || !cfg.Has(Read) || !cfg.Has(AuthWrite) {
+		t.Fatalf("distinct effective roles = (%v, %v)", cfg, err)
 	}
 }
 

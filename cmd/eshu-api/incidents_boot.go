@@ -23,11 +23,10 @@ func init() {
 }
 
 const (
-	incidentReadPoolCloser = "incident_read_pool"
-	incidentProbeRole      = "incident reader"
-	incidentQueryProfile   = coreserve.QueryProfile("production")
-	incidentGraphSpanName  = "incident graph read"
-	incidentGraphBackend   = coreserve.GraphBackendNeo4j
+	incidentProbeRole     = "incident reader"
+	incidentQueryProfile  = coreserve.QueryProfile("production")
+	incidentGraphSpanName = "incident graph read"
+	incidentGraphBackend  = coreserve.GraphBackendNeo4j
 )
 
 type incidentMuxConfig struct {

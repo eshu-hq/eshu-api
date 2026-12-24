@@ -54,15 +54,10 @@ type contentReaderRuntime struct {
 }
 
 // newContentReaderRuntime returns a runtime over the production seams.
-// It must be built after the package-registry reader lane, whose pool
-// it budgets with, and before the semantic search, work-item evidence,
-// service-catalog, Wave 2 manifest/correlations/incident, codeowners,
-// and compare reader lanes: its joint check validates the fourteen-term
-// primary-line prefix (the package-registry lane's thirteen-term check
-// becomes a prefix, search validates fifteen, work-item evidence
-// sixteen, service-catalog seventeen, Wave 2 manifest eighteen, Wave 2
-// correlations nineteen, Wave 2 incident twenty, codeowners twenty-one,
-// and compare twenty-two as final).
+// It is built after the package-registry reader lane and before the
+// semantic search, work-item evidence, service-catalog, Wave 2,
+// codeowners, and compare reader lanes, all over the one cohesive
+// read pool (#889).
 func newContentReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *contentReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

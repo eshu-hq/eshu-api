@@ -49,11 +49,10 @@ import (
 // session cookies relay explicitly to core) and GovernanceAudit stays nil (zero
 // read-authz audit writes on the local lane).
 const (
-	cloudReadPoolCloser = "cloud_read_pool"
-	cloudProbeRole      = "cloud reader"
-	cloudQueryProfile   = coreserve.QueryProfile("production")
-	cloudGraphBackend   = coreserve.GraphBackendNeo4j
-	cloudGraphSpanName  = "cloud graph read"
+	cloudProbeRole     = "cloud reader"
+	cloudQueryProfile  = coreserve.QueryProfile("production")
+	cloudGraphBackend  = coreserve.GraphBackendNeo4j
+	cloudGraphSpanName = "cloud graph read"
 
 	cloudSSMMaxCaptureAgeEnv     = "ESHU_SSM_HOST_MAX_CAPTURE_AGE"
 	cloudSSMMaxCrossTypeSkewEnv  = "ESHU_SSM_HOST_MAX_CROSS_TYPE_SKEW"

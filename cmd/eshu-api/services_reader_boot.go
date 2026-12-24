@@ -45,9 +45,8 @@ type servicesReaderRuntime struct {
 }
 
 // newServicesReaderRuntime returns a runtime over the production seams.
-// It must be built after applyCompareCompute, whose pool it budgets with:
-// it opens twenty-third and last among the primary-line consumers, so its
-// joint check validates the final full twenty-three-term primary-line sum.
+// It is built after applyCompareCompute, over the one cohesive read
+// pool (#889).
 func newServicesReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *servicesReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

@@ -88,7 +88,13 @@ func specFor(role Role, includeAudit bool) probeSpec {
 	case AuthWrite:
 		return buildProbeSpec(AuthWriteGrants(includeAudit), forbiddenAny(authForbiddenCoreTables), nil)
 	case AdminWrite:
-		return buildProbeSpec(AdminWriteGrants(includeAudit), forbiddenWrites(adminForbiddenAuthTables), arbiterTables)
+		// Written out independently of adminForbiddenChecks so a
+		// dropped forbidden row in the probe shifts the row count.
+		forbidden := forbiddenWrites(adminForbiddenAuthTables)
+		if !includeAudit {
+			forbidden = append(forbidden, forbiddenAny([]string{"governance_audit_events"})...)
+		}
+		return buildProbeSpec(AdminWriteGrants(includeAudit), forbidden, arbiterTables)
 	default:
 		return buildProbeSpec(AuditWriteGrants(), forbiddenAny(auditForbiddenTables), nil)
 	}
@@ -175,6 +181,41 @@ func TestProbeCompatibleAllRoles(t *testing.T) {
 			if err != nil || viaRole.Verdict != VerdictCompatible {
 				t.Errorf("%s via ProbeRole: (%v, %v)", role, viaRole, err)
 			}
+		}
+	}
+}
+
+// TestProbeAdminWriteAuditIsolatedForbidden pins the 4-role mode:
+// with a separate audit pool (includeAudit=false) the admin writer
+// must hold zero privileges on governance_audit_events, so any
+// excess privilege there files VerdictIncompatible. With
+// includeAudit=true the audit INSERT is censused instead and no
+// forbidden-any row rides the spec.
+func TestProbeAdminWriteAuditIsolatedForbidden(t *testing.T) {
+	t.Parallel()
+	spec := specFor(AdminWrite, false)
+	found := false
+	for i, table := range spec.forbTables {
+		if table == "governance_audit_events" && spec.forbSchemas[i] == "public" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("admin spec without audit must forbid governance_audit_events")
+	}
+	for _, tc := range []struct{ privilege string }{{"INSERT"}, {"UPDATE"}, {"DELETE"}, {"SELECT"}} {
+		rows := fullRows(spec)
+		rows[len(rows)-1] = []driver.Value{"excess", "forbidden table governance_audit_events " + tc.privilege, true, true, true}
+		report, err := ProbeAdminWrite(context.Background(), probeDB(t, probeScript{rows: rows}), false)
+		want := "excess forbidden table governance_audit_events " + tc.privilege
+		if err != nil || report.Verdict != VerdictIncompatible || !slices.Contains(report.Missing, want) {
+			t.Errorf("%s excess = (%v, %v), want incompatible naming %q", tc.privilege, report, err, want)
+		}
+	}
+	// includeAudit=true carries no governance_audit_events forbidden row.
+	for _, table := range specFor(AdminWrite, true).forbTables {
+		if table == "governance_audit_events" {
+			t.Error("admin spec with audit must not forbid governance_audit_events")
 		}
 	}
 }

@@ -52,11 +52,9 @@ type statusReaderRuntime struct {
 }
 
 // newStatusReaderRuntime returns a runtime over the production
-// seams. It must be built after the code-stores runtime, whose
-// content pool it budgets with, and before the impact reader
-// lane, whose joint check extends toward the compare lane's
-// final twenty-two-term full-sum validation; this lane validates its
-// nine-term prefix.
+// seams. It is built after the code-stores runtime and before the
+// impact reader lane, all over the one cohesive read pool, opened
+// and probed once (#889).
 func newStatusReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *statusReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

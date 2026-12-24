@@ -112,306 +112,46 @@ and recover-generations (`#327`) emit
 outcome) and `eshu_dp_repository_retirements_purged_total`; reindex
 (`#329`) emits no `eshu_dp_*` series on the lane instruments.
 
-The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
-flag on) registers as `collector_failure_read`, adds 2 at the default
-ceiling to the same joint primary-line check, and reuses the auth
-library's or the mutation lanes' providers before building its own.
-The code-flow reader pool (`eshu-hq/eshu-api#383`, any code-flow
-compute flag on) registers as `code_flow_read`, adds 2 at the default ceiling to
-the same joint primary-line check (it validates its seven-term
-prefix; later openers extend the sum), and reuses an earlier lane's
-providers before building its own.
-The findings reader pool (findings drive PR1, opened when any of the six
-findings compute flags or `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`)
-is on, or lazily via `b.findingsReader.source()` when
-`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` or
-`ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` is on with
-`ESHU_API_KEY` set) registers as `findings_read` (store span name
-`"findings read"`, shared by the findings lanes, investigations drift
-(`#241`), and Wave 2 semantic evidence routes `#274`/`#275` at `+0` grants
-and `+0` `poolbudget` terms), adds 2 at the default ceiling as the twelfth
-term of the same joint primary-line check (51 of 124 at full sibling
-defaults under the 2026-12-05 ops-qa re-census; its check validates that
-twelve-term prefix), and reuses an earlier lane's providers (including
-`b.waveTelemetry` if lazily warmed later) while exposing
-`b.findingsReader.tel` through `existingWaveTelemetry` before building
-its own. The package-registry reader
-pool (#248-#254, its compute flag on) registers as
-`package_registry_read`, adds 2 at the default ceiling as the
-thirteenth term (53 of 124 at full sibling defaults; its check
-validates that thirteen-term prefix), and reuses an earlier lane's
-providers, the findings reader's included, before building its own.
-The content reader pool (`eshu-hq/eshu-api#400`-`#406`, any content
-compute flag on with a valid local embedder value, a blank or
-`production` `ESHU_QUERY_PROFILE`, a shared key and a set
-`ESHU_API_CONTENT_READ_DSN`) registers as `content_read`, adds 2
-at the default ceiling as the fourteenth term of the same joint
-primary-line check (55 across the fourteen-term prefix against the 124
-share; its check validates that fourteen-term prefix), and reuses an
-earlier lane's providers, the findings and package-registry readers'
-included, before building its own. The semantic search reader pool
-(`eshu-hq/eshu-api#441`, `ESHU_API_SEMANTIC_SEARCH_COMPUTE` on with a
-valid local embedder value, a blank or `production`
-`ESHU_QUERY_PROFILE`, a shared key, no provider-profiles block, and a
-set `ESHU_API_SEARCH_READ_DSN`) registers as `search_read`, adds 2 at
-the default ceiling as the fifteenth term of the same joint
-primary-line check (57 across the fifteen-term prefix against the 124
-share; its check validates that fifteen-term prefix), and reuses an
-earlier lane's providers, the content reader's included, before
-building its own. The work-item evidence reader pool
-(`eshu-hq/eshu-api#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` on with
-a blank or `production` `ESHU_QUERY_PROFILE`, a shared key, and a set
-`ESHU_API_WORK_ITEMS_READ_DSN`) registers as `work_items_read`, adds 2
-at the default ceiling as the sixteenth term of the same joint
-primary-line check (59 across the sixteen-term prefix against the 124
-share; its check validates that sixteen-term prefix), and reuses an
-earlier lane's providers before building its own. The service-catalog
-reader pool (`eshu-hq/eshu-api#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`
-on with a blank or `production` `ESHU_QUERY_PROFILE`, a shared key, and
-a set `ESHU_API_SERVICE_CATALOG_READ_DSN`) registers as
-`service_catalog_read`, adds 2 at the default ceiling as the
-seventeenth term of the same joint primary-line check (61 across the
-seventeen-term prefix against the 124 share; its check validates that
-seventeen-term prefix), and reuses an earlier lane's providers before
-building its own. The Wave 2 manifest reader pool
-(`eshu-hq/eshu-api#268`, `ESHU_API_MANIFEST_COMPUTE` on with a shared
-key and a set `ESHU_API_MANIFEST_READ_DSN`) registers as
-`manifest_read`, adds 2 at the default ceiling via
-`reservePrimaryLinePool` as the eighteenth term (63 across the
-eighteen-term prefix against the 124 share; its check validates that
-eighteen-term prefix), and reuses an earlier lane's providers before
-building its own. The Wave 2 correlations reader pool
-(`eshu-hq/eshu-api#244`, `#246`, `ESHU_API_KUBERNETES_COMPUTE` or
-`ESHU_API_OBSERVABILITY_COMPUTE` on with a shared key and a set
-`ESHU_API_CORRELATIONS_READ_DSN`) registers as `correlations_read`,
-adds 2 at the default ceiling via `reservePrimaryLinePool` as the
-nineteenth term (65 across the nineteen-term prefix against the 124
-share; its check validates that nineteen-term prefix), and reuses an
-earlier lane's providers before building its own. With `ESHU_API_KUBERNETES_COMPUTE` or `ESHU_API_OBSERVABILITY_COMPUTE` on and
-`ESHU_API_GRAPH_READ_*` set (`go/coreserve v0.9.14` / `v0.9.18`,
-`eshu-hq/eshu#12426`, `#12237`), the shared mux's kubernetes topology /
-`repo_id` reads and fleet observability graph-bound filters emit Neo4j store
-spans under `"kubernetes graph read"` (when kubernetes compute is on) or
-`"observability graph read"` (when only observability compute is on) on the
-shared `graphread` `QueryRunner`; with the graph opt-in absent the boot logs
-`correlations graph reads are unconfigured` (`flag`, `missing`) at warn, and
-those graph-backed reads answer core's 503. The Wave 2 incident reader pool
-(`eshu-hq/eshu-api#233`, `ESHU_API_INCIDENT_COMPUTE` on with a shared key and
-a set `ESHU_API_INCIDENT_READ_DSN`) registers as `incident_read`, adds 2 at
-the default ceiling via `reservePrimaryLinePool` as the twentieth term (67
-across the twenty-term prefix against the 124 share; its check validates that
-twenty-term prefix), and reuses an earlier lane's providers before building
-its own; when `ESHU_API_GRAPH_READ_*` is set (`go/coreserve v0.9.18`),
-incident graph enrichment emits Neo4j store spans under `"incident graph read"`,
-and with the graph opt-in absent the boot logs
-`incident graph reads are unconfigured` (`flag`, `missing`) at warn while
-serving degraded Postgres-only incident reads. The codeowners reader pool
-(`eshu-hq/eshu-api#205`, `ESHU_API_CODEOWNERS_COMPUTE` on with an
-enforcement source and a set `ESHU_API_CODEOWNERS_READ_DSN`) registers
-as `codeowners_read`, adds 2 at the default ceiling as the twenty-first
-term of the same joint primary-line check (69 across the
-twenty-one-term prefix against the 124 share; its check validates that
-twenty-one-term prefix), and reuses an earlier lane's providers, the
-findings, package-registry, content, semantic search, work-item
-evidence, service-catalog, Wave 2 manifest, Wave 2 correlations, and
-Wave 2 incident readers' included, before building its own. The compare
-reader pool (`eshu-hq/eshu-api#399`, `ESHU_API_COMPARE_COMPUTE` on with
-an enforcement source and a set `ESHU_API_COMPARE_READ_DSN`) registers
-as `compare_read` (store span name `"compare read"`), adds 2 at the
-default ceiling as the twenty-second term of the same joint
-primary-line check (71 across the twenty-two-term prefix against the 124
-share; its check validates that twenty-two-term prefix), and
-reuses an earlier lane's providers (work-item evidence, service-catalog,
-Wave 2, and codeowners included) before building its own. The services
-reader pool (`eshu-hq/eshu-api#277,#278,#279,#281`,
-`ESHU_API_SERVICES_COMPUTE` on with a shared key (`ESHU_API_KEY`) and a set
-`ESHU_API_SERVICES_READ_DSN`, or lazily warmed via `b.servicesReader` by a
-consuming Wave 2 lane during `applyWaveComputeLanes`) registers as `services_read` (store span
-name `"services read"`), adds 2 at the default ceiling as the
-twenty-third term of the same joint primary-line check (and is included
-in `validateCurrentPrimaryLine`, `reservePrimaryLinePool`,
-`codeownersPrimaryLine`, and `comparePrimaryLine` whenever lazily opened
-before `applyServicesCompute`), logs `services schema probe
-passed` / `services schema probe failed` / `services schema probe did
-not pass` and `services compute lane wired` (closed vocabularies, never
-DSNs), and reuses an earlier lane's providers (work-item evidence,
-service-catalog, Wave 2, codeowners, and compare included) before building its own (via
-`existingPostServicesTelemetry`, sharing `b.wave5Telemetry` as well and
-exposing `b.servicesReader.tel` through `existingWaveTelemetry` and
-`existingPostServicesTelemetry` when lazily warmed first). Likewise,
-lazy `supply_chain_read` (`supplyChainReaderRuntime`, serialized with
-`sync.Mutex`) consults `existingPostServicesTelemetry` when opened lazily
-in Wave 5 (for `#280` `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`) so
-both `services_read` and `supply_chain_read` share a single OTEL set and
-never replace an earlier `/metrics` appender.
-The remaining 13 Unit 1A default-OFF dark-compute route seams
-(`ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE`,
-`ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE`, `ESHU_API_IMAGES_COMPUTE`,
-`ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`,
-`ESHU_API_INVESTIGATION_WORKFLOWS_COMPUTE`,
-`ESHU_API_INVESTIGATION_WORKFLOWS_RESOLVE_COMPUTE`,
-`ESHU_API_QUERY_PLAYBOOKS_COMPUTE`,
-`ESHU_API_QUERY_PLAYBOOKS_RESOLVE_COMPUTE`,
-`ESHU_API_REPORT_BUNDLE_CAPTURE_COMPUTE`,
-`ESHU_API_REPORT_BUNDLE_VALIDATE_COMPUTE`,
-`ESHU_API_ANSWER_QUALITY_SCORE_COMPUTE`,
-`ESHU_API_WORKLOADS_CONTEXT_COMPUTE`, and
-`ESHU_API_WORKLOADS_STORY_COMPUTE`) add zero new PostgreSQL pools (`+0`
-`poolbudget` terms — nine storeless lanes open no backends, `images`
-reuses `graphread.QueryRunner` under `"images graph read"`, and
-`workloads` lazily reuses `b.servicesReader` + `graphread.QueryRunner`)
-and record standard `via="native"` dispatch and
-authorizer metrics at `waveComputeTerminal` (flag-OFF fallback delegates
-locally and fails closed with `outcome="local_503"`, zero core relay). The Wave 2
-semantic evidence lanes (`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` for
-`#274` and `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` for
-`#275`, `cmd/eshu-api/semantic_boot.go`, family `semantic`) are wired
-via lazy reuse of `b.findingsReader.source()` (`findings_read` pool,
-`"findings read"` `postgresql/read` store spans, `+0` grants / `+0`
-`poolbudget` terms; `findingsReaderRuntime.build()` reuses an earlier
-lane's OTEL providers or builds `otel_providers` once alongside
-`findings_read_pool` before `findingsread.Probe`, and `waveTelemetry`
-then reuses `existingWaveTelemetry`, including `b.findingsReader.tel`,
-after reader readiness), recording `via="native"`
-(`local_ok`, `local_503`, `local_retryable_503` on 30 s budget expiry,
-`denied`) with `core_latency_ms=0` on `via="native"` at `waveComputeTerminal`
-(flag-OFF fallback fails closed locally with `outcome="local_503"`, zero core relay). The shared cloud reader pool (`internal/cloudread`,
-`ESHU_API_CLOUD_READ_DSN`, opened at most once per boot via
-`cloudLaneRuntime` for Wave 2A cloud routes `#202`, `#203`, `#204`, and
-`#370`) registers as `cloud_read` (store span name `"cloud read"`,
-connect-failure counter keyed by closed `adminwrite.ConnectReason`,
-drain closer `cloud_read_pool`), adds 2 at the default ceiling via
-`reservePrimaryLinePool` as the twenty-fourth primary-line consumer,
-logs `cloud reader pool configured` and `cloud schema probe passed` /
-`cloud schema probe failed` / `cloud schema probe did not pass` (closed
-vocabularies, never DSNs), and reuses an earlier lane's providers before
-building its own; dual-store cloud lanes (`#203`, `#204`) emit Neo4j
-store spans under `"cloud graph read"` on the shared `graphread`
-`QueryRunner`. The shared evidence reader pool (`internal/evidenceread`,
-`ESHU_API_EVIDENCE_READ_DSN`, opened at most once per boot via
-`evidenceReaderFor` for consuming Wave 2 evidence `#221/#223/#409` and
-deployable-unit `#240` lanes) registers as `evidence_read` (store span
-name `"evidence read"`), adds 2 at the default ceiling via
-`reservePrimaryLinePool` as the twenty-fifth primary-line consumer
-alongside pre-allocated `cloud_read` (twenty-fourth, +2) and `infra_read`
-(twenty-sixth, +2) — bringing the twenty-six-consumer prefix to 79 of
-124 per replica — logs `evidence reader pool configured` and `evidence
-schema probe passed` / `evidence schema probe failed` / `evidence schema
-probe did not pass` (closed vocabularies, never DSNs), and reuses an
-earlier lane's providers before building its own. The live evidence
-bundle lane (`eshu-hq/eshu-api#222`, `ESHU_API_EVIDENCE_BUNDLE_COMPUTE`)
-opens no new reader package or `poolbudget` term; it reuses `status_read`
-(`statusReaderRuntime`, preserving `b.waveTelemetry` on lazy warm) and
-`status_graph_read` (`statusGraphRuntime`), failing closed `503` unless
-both stores are ready. The infra aggregate reader pool
-(`internal/infraread`, `ESHU_API_INFRA_READ_DSN`, opened at most once
-per boot by `cmd/eshu-api/infra_boot.go` when
-`ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE` (`#235`) or
-`ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE` (`#236`) is on with a
-shared key; never opened when only `#428` relationships and/or `#429`
-resources/search are on) registers as `infra_read` (PostgreSQL store
-span name `"infra read"`), adds 2 at the default ceiling via
-`reservePrimaryLinePool` as the twenty-sixth primary-line consumer
-(`poolbudget.InfraReadDefaultMaxConns = 2`; 26-consumer prefix `79`
-under single-admin-lane accounting, full 30-consumer
-`PrimaryDefaultDemand() = 107` of `124`), logs `infra
-reader pool configured` and `infra schema probe passed` / `infra schema
-probe failed` / `infra schema probe did not pass` (closed vocabularies,
-never DSNs), and reuses an earlier lane's providers before building its
-own; all four Wave 2C infra routes (`#235`, `#236`, `#428`, `#429`) emit
-Neo4j read store spans named `"infra graph read"` over the shared
-`graphread.QueryRunner`. The replatforming reader pool
-(`ESHU_API_REPLATFORMING_COMPUTE` on with `ESHU_API_KEY` and
-`ESHU_API_REPLATFORMING_READ_DSN` set) registers as
-`replatforming_read` (store span name `"replatforming read"`), adds 2 at
-the default ceiling via `postServicesPrimaryLineTerms` as the
-twenty-seventh primary-line consumer (27-term prefix 81 of 124 per
-replica on `1 + 1` replicas, 914 of 1000 server connections, and
-`81 <= 82` / 995 of 1000 on `2 + 1` replicas), logs `replatforming
-reader pool configured` and `replatforming schema probe passed` /
-`replatforming schema probe failed` / `replatforming schema probe did
-not pass` (closed vocabularies, never DSNs), and reuses an earlier
-lane's providers via `existingPostServicesTelemetry` (caching on
-`wave5Telemetry`) before building its own. The CI/CD reader pool
-(`internal/cicdread`, `ESHU_API_CICD_COMPUTE` on with a blank or
-`production` `ESHU_QUERY_PROFILE`, shared key, and set
-`ESHU_API_CICD_READ_DSN`) registers as `cicd_read` (store span name
-`"cicd read"`), adds `CicdReadConns = 2` via
-`postServicesPrimaryLineTerms` as the twenty-eighth primary-line
-consumer (28-term prefix 83 of 124 per replica, 918 of 1000 across
-`1 + 1` replicas; on `2 + 1` replicas 83 exceeds the 82 share at
-1001 > 1000), logs `cicd reader pool configured`, `cicd schema probe
-passed` / `cicd schema probe failed` / `cicd schema probe did not pass`,
-and `cicd compute lane wired` (closed vocabularies, never DSNs), and
-reuses an earlier lane's providers via `existingPostServicesTelemetry`
-(cached on `wave5Telemetry`) before building its own. The four Wave 2D
-investigations compute lanes
-(`ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE` `#240`,
-`ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` `#241`,
-`ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` `#242`, and
-`ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` `#243`) add zero new
-pools (`+0` primary-line demand), reusing `evidence_read` (opened when an
-evidence or `#240` compute flag is on), `findings_read` (opened when any
-findings compute flag or `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` `#241` is
-on), `impact_read` (opened when `ESHU_API_IMPACT_COMPUTE` or
-`ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` `#242` is on), and
-`supply_chain_read` (opened when `ESHU_API_SUPPLY_CHAIN_COMPUTE` or
-`ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` `#243` is on)
-respectively (all preserving any prior `waveTelemetry` providers) and
-emitting graph store spans `"investigations services graph read"` (`#242`)
-and `"investigations supply-chain graph read"` (`#243`) on the shared
-`graph_read` slots semaphore. The freshness reader pool (`internal/freshnessread`,
-`ESHU_API_FRESHNESS_READ_DSN`, opened when `ESHU_API_FRESHNESS_COMPUTE`
-is on with `ESHU_API_KEY`) registers as `freshness_read` (store span
-name `"freshness read"`), adds 2 at the default ceiling via
-`postServicesPrimaryLineTerms` as the twenty-ninth primary-line consumer
-(`FreshnessReadConns = 2`; 29-term prefix 85 of 124 per replica, 922 of
-1000 across `1 + 1` replicas), logs `freshness reader pool configured`
-and `freshness schema probe passed` / `freshness schema probe failed` /
-`freshness schema probe did not pass` (closed vocabularies, never DSNs),
-and reuses `existingPostServicesTelemetry` before building its own
-`wave5Telemetry`. The strictly Neo4j-only Wave 2E relationships lanes
-(`#433` `POST /api/v0/relationships/catalog` behind
-`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE` and `#434` `POST
-/api/v0/relationships/edges` behind
-`ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`, wired in
-`cmd/eshu-api/relationships_boot.go`) open zero PostgreSQL pools (zero
-`poolbudget` delta), reuse `deps.waveTelemetry()` (or build lane-owned
-`otel_providers` closed via `otel_providers`), emit Neo4j read store
-spans named `"relationships graph read"` over the shared
-`graphread.QueryRunner`, and wrap `coreserve` with
-`relationshipsBudgetWriter` so `WaveComputeRequestBudget` (`30s`) expiry
-answers `503 backend_unavailable` + `Retry-After: 1`
-(`outcome="local_retryable_503"`) while non-budget `500`s, `504`s, and
-`503`s pass through unchanged. The entity reader pool
-(`eshu-hq/eshu-api#220,#408`, `ESHU_API_ENTITIES_COMPUTE` on with
-`ESHU_API_KEY` and `ESHU_API_ENTITY_READ_DSN`) registers as `entity_read`
-(store span name `"entity read"`), adds `EntityReadConns = 2` via
-`postServicesPrimaryLineTerms` as the thirtieth and final primary-line
-consumer — bringing the thirty-consumer `PrimaryDefaultDemand()` (with
-all eleven admin-mutation writer pools plus audit, `24`) to 107 of 124
-per replica (leaving 17 spare, 966 of 1000 on `1 + 1` replicas; a
-hypothetical `2 + 1` surge share of 82 refuses at 107 / 1073 of 1000
-while 82 passes at 998) — logs `entity reader pool configured`, `entity
-schema probe passed` / `entity schema probe failed` / `entity schema
-probe did not pass`, and `entities compute lane wired` (closed
-vocabularies, never DSNs), and reuses `existingPostServicesTelemetry`
-before building its own.
-Connection budget: the auth library pools' `max_open` ceilings sum
-to the per-replica primary-line demand, 26 at the defaults with all
-twelve set (session 4, audit 2, admin read 2, session write 2, identity
-login 2, identity write 2, admin write 2, provider write 2, provider
-read 2, provider probe 2, SAML login 2, OAuth login 2; 14 before the
-six G6/G7 pools), out of the 124-per-replica share (2026-12-05 ops-qa
-re-census: 1000 max_connections, 692 standing fleet, 60 headroom,
-1 + 1 replicas) they split with the admin writer pools and reader
-lanes. Only configured pools count. One enabled admin mutation lane
-reserves 4 at the defaults (30 of 124 with these pools) and each
-further lane adds its own, with 98 the ceiling the joint check admits
-next to the twelve auth pools. Re-census before enabling primary-line
-pools on another cluster or after changing standing-fleet pool maxima;
-capture the live `max_connections` and standing fleet, the backends
-per role, the auth audit pool wait (`eshu_api_db_pool_wait_duration_seconds_total{pool="pg_audit_write"}`),
+Every read lane that used to open its own reader pool now resolves
+the one cohesive read pool: `pg_read` over `ESHU_API_READ_DSN`,
+opened and probed once per boot in `cmd/eshu-api/pgpools_boot.go`
+alongside `pg_auth_write` (`ESHU_API_AUTH_WRITE_DSN`),
+`pg_admin_write` (`ESHU_API_ADMIN_WRITE_DSN`), and the optional
+`pg_audit_write` (`ESHU_API_AUDIT_WRITE_DSN`). The boot logs `pg
+pools configured` (info) with `configured` (the role names) and
+`per_replica_conns`, then one probe line per configured role: `pg
+pool schema probe passed` (info), `pg pool schema probe did not
+pass; role lanes left unconfigured` (warn), or `pg pool schema probe
+failed` (warn), each with `role` (`read role`, `auth_write role`,
+`admin_write role`, `audit_write role`), `verdict`, `missing` (a
+count; `reason` on `failed` only), and `duration_ms` — closed
+vocabularies and integers, never DSNs. A role whose probe does not
+pass leaves its lanes unconfigured (the local 503) without refusing
+the boot. Read-lane pool gauges and connect failures all register
+under `pool="pg_read"`; writers under their cohesive labels above.
+No lane adds a connection-budget term beyond the cohesive pools:
+storeless lanes open no Postgres pool at all, and graph-backed lanes
+keep emitting their Neo4j store spans over the shared `graphread`
+`QueryRunner` under their lane names (`"kubernetes graph read"`,
+`"incident graph read"`, `"cloud graph read"`, `"infra graph read"`,
+`"relationships graph read"`, `"investigations services graph
+read"`, `"investigations supply-chain graph read"`, `"images graph
+read"`). With the graph opt-in absent, the correlations and incident
+boots log `correlations graph reads are unconfigured` /
+`incident graph reads are unconfigured` at warn and their
+graph-backed reads degrade or answer 503 as each lane documents.
+Connection budget: the cohesive ceilings sum to the per-replica
+primary-line demand — read 12 + auth writer 6 + admin writer 4 = 22
+at the defaults, 24 with the optional audit pool
+(`poolbudget.PrimaryDefaultDemand()` /
+`PrimaryDefaultDemandWithAudit()`) — inside the 124-per-replica
+share (2026-12-05 ops-qa re-census: 1000 max_connections, 692
+standing fleet, 60 headroom, 1 + 1 replicas). Only configured pools
+count. Re-census before enabling the pools on another cluster or
+after changing standing-fleet pool maxima; capture the live
+`max_connections` and standing fleet, the backends per role, the
+auth audit pool wait
+(`eshu_api_db_pool_wait_duration_seconds_total{pool="pg_audit_write"}`),
 and login p99 with pod CPU throttling at 10 logins/s
 ([configuration](reference/configuration.md)). A pool closed during
 the drain keeps reporting its final counts.
@@ -419,11 +159,10 @@ the drain keeps reporting its final counts.
 An admin mutation lane turned ON (`eshu-hq/eshu-api#336`) logs two boot
 events, both from closed vocabularies and integers (no DSN, role login,
 or error text). `admin mutation pools configured` (info) carries
-`configured` and `missing` (the operation names with and without a
-writer DSN), `audit` (whether the audit DSN is present),
-`opens_pools` (false when no writer DSN is set, so no pool opens even if
-the audit DSN is present), `per_replica_conns`, and `primary_line_total` (the joint primary-line
-demand with the auth library pools). `admin mutation schema probe
+`configured` (whether the cohesive `pg_admin_write` pool is
+configured), `audit` (whether the optional `pg_audit_write` pool is
+present), `per_replica_conns`, and `primary_line_total` (the
+cohesive pools' joint primary-line demand). `admin mutation schema probe
 passed` (info), `admin mutation schema probe unknown: the database is
 ahead of the pinned core; lane left unconfigured` (warn), `admin mutation schema probe
 incompatible` (warn) and `admin mutation schema probe failed` (warn) each
@@ -855,18 +594,13 @@ are not exported). The acknowledgement reason, actor class, stored
 correlation ID, scope ids, and work item ids never reach a log. Its
 store spans are `admin collector-acks primary-check` and
 `admin collector-acks read`.
-The shared collector-failure reader pool (both lanes, opened once when
-either flag is on) logs `collector-failure reader pool configured` with
-`per_replica_conns` and `primary_line_total` at boot, and its schema
-probe logs the admin mutation probe lines with `role`
-`collector_failure reader`. Its gauges and
+Both collector-failure lanes and the delta-union lane read through
+the cohesive `pg_read` pool: the boot logs `pg pools configured` and
+the `read role` probe line once for it (see the cohesive-pool
+paragraph above), its gauges and
 `eshu_api_db_pool_connect_failures_total` register under
-`pool="collector_failure_read"`. The dedicated delta-union reader pool
-logs `delta-union reader pool configured` with `per_replica_conns` and
-`primary_line_total` at boot, and the wired lane logs `delta-union
-compute lane wired`; no `eshu_api_db_pool_*` series and no
-connect-failure counter exist for `delta_union_read` (pgxpool exposes
-no `sql.DB` for `RegisterDBStats` and no connector hook).
+`pool="pg_read"`, and the wired delta-union lane logs `delta-union
+compute lane wired`.
 The flag-on code-flow lanes (`eshu-hq/eshu-api#383`, `#384`, `#386`) add no log
 line of its own per query: the request line files its dispatch
 outcome on the native lane (`local_ok` for non-5xx library answers,
@@ -877,12 +611,9 @@ span is one `postgresql/read` per statement core's reader runs
 (`code-flow read`, emitted at the pool connector). Core's bounded
 connector on the reader pool also writes its own
 `postgres.store.error` record for a failed statement, as on the
-sibling reader lanes. The code-flow reader pool logs
-`code-flow reader pool configured` with `per_replica_conns` and
-`primary_line_total` at boot, and its schema probe logs the admin
-mutation probe lines with `role` `code-flow reader`. Its gauges
-and `eshu_api_db_pool_connect_failures_total` register under
-`pool="code_flow_read"`.
+sibling reader lanes. Its pool gauges and
+`eshu_api_db_pool_connect_failures_total` register under
+`pool="pg_read"`, probed once as the `read role`.
 The flag-on findings lanes (findings drive: the five secrets/IAM GETs
 and the six documentation GETs) add no log line of their own per
 query. The request line files its dispatch outcome on the native lane
@@ -909,17 +640,12 @@ per graph statement attempt (five on success; none on a 401 or a local
 503). The connector covers statements core's library leaves unspanned
 (the documentation aggregate store and the scope and generation label
 reads).
-Core's handlers also open their own route spans. The findings reader
-pool logs `findings reader pool configured` with `per_replica_conns`
-and `primary_line_total` at boot; its schema probe logs `findings
-schema probe passed` (info) or `findings schema probe did not pass;
-PG-legged reads left unconfigured` / `findings schema probe failed`
-(warn) with `role` `findings reader`, `verdict`, `missing` (a count),
-`reason` (failed only), and `duration_ms`. The boot logs `findings
-compute lane wired` with `flag`, `db_ready`, `graph_ready`, and
-`request_budget_ms`, or one error line naming the missing piece. Its
-gauges and `eshu_api_db_pool_connect_failures_total` register under
-`pool="findings_read"`.
+Core's handlers also open their own route spans. The boot logs
+`findings compute lane wired` with `flag`, `db_ready`,
+`graph_ready`, and `request_budget_ms`, or one error line naming the
+missing piece. Its pool gauges and
+`eshu_api_db_pool_connect_failures_total` register under
+`pool="pg_read"`, probed once as the `read role`.
 The flag-on IaC findings lane (`ESHU_API_IAC_COMPUTE`:
 `GET /api/v0/iac/resources` and the four management POSTs) files the
 same outcomes under family `iac` on the native lane: `local_ok`,
@@ -976,19 +702,12 @@ and `denied` on the family authorizer's deny branch) with
 `core_latency_ms` 0. Its store spans are one `postgresql/read` per
 statement core's reader runs (`search read`, emitted at the pool
 connector), and core's bounded connector also writes `postgres.store.error`
-for failed statements. The search reader pool logs
-`search reader pool configured` (info) with `per_replica_conns` and
-`primary_line_total` at boot, and its schema probe logs
-`search schema probe passed` (info), `search schema probe did not pass;
-semantic search reads left unconfigured` (warn), or
-`search schema probe failed` (warn) with `role` `search reader`,
-`verdict`, `missing` (a count; `reason` on `failed` only), and
-`duration_ms`. The boot logs `semantic search compute lane wired` (info)
+for failed statements. The boot logs `semantic search compute lane wired` (info)
 with `library_ready`, or one error line naming the missing piece
 (`enforcement source (shared key)`, `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`
-with blank embedder, or `missing` reader items). Its gauges and
+with blank embedder, or `missing` reader items). Its pool gauges and
 `eshu_api_db_pool_connect_failures_total` register under
-`pool="search_read"`.
+`pool="pg_read"`, probed once as the `read role`.
 
 The flag-on work-item evidence (`ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`,
 `eshu-hq/eshu-api#313`, `GET /api/v0/work-items/evidence`, family
@@ -1011,7 +730,7 @@ example `500`, passes through unchanged with no `Retry-After`), and
 `denied` on the family authorizer's deny branch. Their store spans are
 `work item read` and `service catalog read` `postgresql/read` spans, and
 their pool stats and connect failures register under
-`pool="work_items_read"` and `pool="service_catalog_read"`.
+`pool="pg_read"`.
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
@@ -1028,69 +747,17 @@ three, since no request was forced.
 `second_signal`), `forced_requests` (in flight when the forced close
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
-timed out` (error) carries `pool` (`otel_providers`, `pg_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `impact_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `freshness_read_pool`, `entity_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+timed out` (error) carries `pool` (`otel_providers`, `pg_pools`,
+`graph_read`, `status_graph_read`, `code_stores_graph`,
+`metrics_http_client`) for each closer not finished
 within the 5 s bound. `pg_pools` is the one closer for every cohesive
 Postgres pool (`#889`): read, auth writer, admin writer, and the
 optional audit writer close together, in reverse open order.
-`collector_failure_read_pool` is the collector-failure reader pool, opened
-only when a collector-failure read flag is on and
-`ESHU_API_COLLECTOR_FAILURE_READ_DSN` is set. `delta_union_read_pool`
-is the delta-union reader pool, opened only when
-`ESHU_API_DELTA_UNION_COMPUTE` is on and
-`ESHU_API_DELTA_UNION_READ_DSN` is set. `code_flow_read_pool` is
-the code-flow reader pool, opened only when
-`ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE`,
-`ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE`, or
-`ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE`, or
-`ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` is on and
-`ESHU_API_CODE_FLOW_READ_DSN` is set. `supply_chain_read_pool` is the
-supply-chain reader pool, opened only when `ESHU_API_SUPPLY_CHAIN_COMPUTE`
-or `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` (`#243`) is on
-and `ESHU_API_SUPPLY_CHAIN_READ_DSN` is set. `impact_read_pool` is the
-impact reader pool, opened only when `ESHU_API_IMPACT_COMPUTE` or
-`ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`) is on and
-`ESHU_API_IMPACT_READ_DSN` is set. `findings_read_pool` is the
-findings reader pool, opened only when a findings compute flag or
-`ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`) is on (or lazily via
-`b.findingsReader.source()` when `ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` or
-`ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` is on with
-`ESHU_API_KEY` set) and `ESHU_API_FINDINGS_READ_DSN` is set. `search_read_pool` is the
-semantic search reader pool, opened only when
-`ESHU_API_SEMANTIC_SEARCH_COMPUTE` is on (with valid embedder/profile,
-shared key, and no provider-profiles block) and
-`ESHU_API_SEARCH_READ_DSN` is set. `compare_read_pool` is the compare
-reader pool, opened only when `ESHU_API_COMPARE_COMPUTE` is on (with an
-enforcement source) and `ESHU_API_COMPARE_READ_DSN` is set.
-`services_read_pool` is the services reader pool, constructed lazily
-before `applyWaveComputeLanes` (zero DSN reads or opens when OFF) and
-opened at most once per boot when `ESHU_API_SERVICES_COMPUTE` is on (with
-an enforcement source), `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`
-is on, or a consuming Wave 2 lane warms `b.servicesReader` with
-`ESHU_API_SERVICES_READ_DSN` set (likewise `supply_chain_read_pool` may
-open lazily in Wave 5 for `#280`, sharing telemetry via
-`existingPostServicesTelemetry` under `sync.Mutex`). `replatforming_read_pool` is the
-replatforming reader pool, opened only when
-`ESHU_API_REPLATFORMING_COMPUTE` is on (with an enforcement source) and
-`ESHU_API_REPLATFORMING_READ_DSN` is set. `entity_read_pool` is the entity
-reader pool, opened only when `ESHU_API_ENTITIES_COMPUTE` is on (with an
-enforcement source) and `ESHU_API_ENTITY_READ_DSN` is set. `evidence_read_pool` is the shared
-evidence reader pool, opened at most once per boot when a consuming
-evidence or deployable-unit compute flag is on and
-`ESHU_API_EVIDENCE_READ_DSN` is set. `infra_read_pool` is the infra
-aggregate reader pool, opened at most once per boot when
-`ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE` (`#235`) or
-`ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE` (`#236`) is on (with a
-shared key `ESHU_API_KEY`) and `ESHU_API_INFRA_READ_DSN` is set (never
-opened when only `ESHU_API_INFRA_RELATIONSHIPS_COMPUTE` (`#428`) and/or
-`ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE` (`#429`) are on). `cicd_read_pool`
-is the CI/CD reader pool, opened only when `ESHU_API_CICD_COMPUTE` is on
-(with an enforcement source) and `ESHU_API_CICD_READ_DSN` is set.
-`freshness_read_pool` is the freshness reader pool, opened only when
-`ESHU_API_FRESHNESS_COMPUTE` is on (with an enforcement source) and
-`ESHU_API_FRESHNESS_READ_DSN` is set. When the
-reader builds its own
-OTEL providers (no auth library and no mutation runtime), `otel_providers` is
-opened first and closes after this pool, which closes in reverse open order.
+`graph_read`, `status_graph_read`, and `code_stores_graph` are the
+Neo4j runner closers; `metrics_http_client` closes the metrics
+scrape client's idle connections. `otel_providers` closes first
+whenever a lane built its own OTEL providers, ahead of the pools
+behind it.
 The storeless local compute lanes (`ESHU_API_SURFACE_INVENTORY_COMPUTE`,
 `ESHU_API_VISUALIZATIONS_COMPUTE`, `ESHU_API_SERVICE_REPORT_COMPUTE`,
 `ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE`,

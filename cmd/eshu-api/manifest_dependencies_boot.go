@@ -19,10 +19,9 @@ import (
 )
 
 const (
-	manifestReadPoolCloser = "manifest_read_pool"
-	manifestProbeRole      = "manifest reader"
-	manifestQueryProfile   = coreserve.QueryProfile("production")
-	manifestQueryEnv       = "ESHU_QUERY_PROFILE"
+	manifestProbeRole    = "manifest reader"
+	manifestQueryProfile = coreserve.QueryProfile("production")
+	manifestQueryEnv     = "ESHU_QUERY_PROFILE"
 )
 
 func init() {

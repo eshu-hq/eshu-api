@@ -48,17 +48,8 @@ type codeownersReaderRuntime struct {
 }
 
 // newCodeownersReaderRuntime returns a runtime over the production
-// seams. It must be built after applyWaveComputeLanes, whose primary-line
-// pools (the manifest, correlations, and incident readers) it budgets
-// with, and before the compare reader lane: its joint check validates
-// the twenty-one-term primary-line prefix (the content reader's
-// fourteen-term check, the semantic search reader's fifteen-term check,
-// the work-item evidence reader's sixteen-term check, the
-// service-catalog reader's seventeen-term check, the Wave 2 manifest
-// reader's eighteen-term check, the Wave 2 correlations reader's
-// nineteen-term check, and the Wave 2 incident reader's twenty-term
-// check are earlier prefixes), and the compare reader's twenty-two-term
-// check is the final full sum.
+// seams. It is built after applyWaveComputeLanes and before the
+// compare reader lane, all over the one cohesive read pool (#889).
 func newCodeownersReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeownersReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

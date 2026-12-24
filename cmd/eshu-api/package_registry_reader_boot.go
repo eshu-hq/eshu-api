@@ -62,17 +62,10 @@ type packageRegistryReaderRuntime struct {
 	err     error
 }
 
-// newPackageRegistryReaderRuntime returns a runtime over the production
-// seams. It must be built after the findings reader lane, whose pool
-// it budgets with, and before the content, semantic search, Wave 2
-// manifest/correlations/incident, codeowners, and compare reader
-// lanes: its joint check validates the thirteen-term primary-line
-// prefix (the findings lane's twelve-term check becomes a prefix too),
-// content validates fourteen, semantic search fifteen, work-item
-// evidence sixteen, service-catalog seventeen, Wave 2 manifest
-// eighteen, Wave 2 correlations nineteen, Wave 2 incident twenty,
-// codeowners twenty-one, and the compare reader's twenty-two-term
-// check is the final full sum.
+// newPackageRegistryReaderRuntime returns a runtime over the
+// production seams. It is built after the findings reader lane and
+// before the content, semantic search, Wave 2, codeowners, and
+// compare reader lanes, all over the one cohesive read pool (#889).
 func newPackageRegistryReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *packageRegistryReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

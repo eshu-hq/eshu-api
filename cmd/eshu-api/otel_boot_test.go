@@ -23,6 +23,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // Issue #513: with auth compute lane on, the boot builds the OTEL
@@ -52,8 +53,10 @@ func restoreOtelGlobal(t *testing.T) {
 // bootFlag clears the pool DSNs for one build.
 func bootFlag(t *testing.T, _ bool) {
 	t.Helper()
-	t.Setenv("ESHU_API_READ_DSN", "")
-	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv(pgpools.ReadDSNEnv, "")
+	t.Setenv(pgpools.AuthWriteDSNEnv, "")
+	t.Setenv(pgpools.AdminWriteDSNEnv, "")
+	t.Setenv(pgpools.AuditWriteDSNEnv, "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv(otelsdk.EndpointEnv, "")
 	t.Setenv(otelsdk.TracesEndpointEnv, "")

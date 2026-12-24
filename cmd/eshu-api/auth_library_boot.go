@@ -16,14 +16,16 @@ import (
 )
 
 // libraryAuth is the pinned coreserve auth wiring the flag-ON boot
-// builds (issue #508). With both auth library pools configured (issue
-// #514, auth-G2 L1) it also carries the one library mux the G2 seam
+// builds (issue #508). With the cohesive auth writer and audit pools
+// configured (issue #514, auth-G2 L1; #889) it also carries the one
+// library mux the G2 seam
 // serves; otherwise no route mounts it and the wiring only proves at
 // boot that the deployment's auth configuration is one the library
 // accepts, the same startup check core-api runs.
 type libraryAuth struct {
 	// wiring is the auth-family handler set from BuildAuthWiring: over
-	// the session pool when g2 is mounted, over a nil database
+	// the cohesive auth writer pool when g2 is mounted, over a nil
+	// database
 	// otherwise (every DB-backed route it holds would fail closed).
 	wiring *coreserve.CoreAuthWiring
 	// governance is the hosted-governance posture for
@@ -38,29 +40,31 @@ type libraryAuth struct {
 	// was built with (issue #513). The drain shuts it down first.
 	telemetry *telemetry
 	// g2 is the NewCoreServeMux behind the G2 seam (issue #514), or nil
-	// when a pool is absent: the G2 routes then answer the G1 local 503.
+	// when a cohesive pool is absent: the G2 routes then answer the G1
+	// local 503.
 	g2 http.Handler
-	// g3 is the NewCoreServeMux over the admin_read pool behind the G3
-	// seam (issue #557), or nil when its pool, a G2 pool, or an
+	// g3 is the NewCoreServeMux over the cohesive auth writer pool
+	// behind the G3 seam (issue #557), or nil when that pool, a G2 pool,
+	// or an
 	// enforcement source is absent: the nine G3 reads then answer the G1
 	// local 503.
 	g3 http.Handler
-	// g4 is the NewCoreServeMux over the session_write pool behind the G4
-	// seam (issue #569), or nil when its pool, a G2 pool, or an
-	// enforcement source is absent: the seven G4 session and token
+	// g4 is the NewCoreServeMux over the cohesive auth writer pool
+	// behind the G4 seam (issue #569), or nil when that pool, a G2 pool,
+	// or an enforcement source is absent: the seven G4 session and token
 	// lifecycle routes then answer the G1 local 503.
 	g4 http.Handler
-	// g5a and g5b are the NewCoreServeMux over the identity_login and
-	// identity_write pools behind the G5 seam (G5 ruling section 10), or
+	// g5a and g5b are the NewCoreServeMux over the cohesive auth writer
+	// pool behind the G5 seam (G5 ruling section 10), or
 	// nil when unbuilt: the G5 routes then answer the G1 local 503.
 	// buildAuthG5a and buildAuthG5b (auth_g5a_boot.go, auth_g5b_boot.go)
 	// build nothing until the G5 L1 leaves land.
 	g5a http.Handler
 	g5b http.Handler
-	// g6a..g6d are the NewCoreServeMux over the admin_write,
-	// provider_write, provider_read, and provider_probe pools behind the G6
-	// seam, and g7a and g7b the muxes over the saml_login and oauth_login
-	// pools behind the G7 seam (G6/G7 ruling section 9), or nil when
+	// g6a..g6d are the NewCoreServeMux over the cohesive auth writer
+	// pool behind the G6 seam, and g7a and g7b the muxes over
+	// the cohesive auth writer pool behind the G7 seam (G6/G7 ruling
+	// section 9), or nil when
 	// unbuilt: those routes then answer the G1 local 503. Each class's
 	// build step (auth_g6a_boot.go .. auth_g7b_boot.go) builds nothing
 	// until its L1 leaf lands.
@@ -83,7 +87,7 @@ type libraryAuth struct {
 	chain *authLibraryChain
 }
 
-// applyAuthComputeWith is applyAuthCompute with the auth library pools
+// applyAuthComputeWith is applyAuthCompute with the cohesive pools
 // the boot opened (nil when none). With the flag on it attaches every
 // wave library mux the boot built to srv.
 func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authPools, log *slog.Logger) (*libraryAuth, error) {
@@ -173,17 +177,18 @@ func applyAuthComputeWithTel(srv *api.Server, getenv func(string) string, apiKey
 // governance audit store, so any provider-login configuration (OIDC,
 // GitHub, SAML), which needs Postgres, refuses the boot exactly as
 // before: G2 keeps the login flows dark. The exceptions are SAML with
-// the saml_login pool configured (auth-G7a) and OIDC/GitHub with the
-// oauth_login pool configured (auth-G7b): the probe does not see those
+// the cohesive auth writer pool configured (auth-G7a) and OIDC/GitHub
+// with the same pool configured (auth-G7b): the probe does not see those
 // activation variables, and the wave wirings parse them instead
-// (authLibraryProbeGetenv). With both pools configured the
-// boot then builds the G2 library mux (buildAuthG2): a second wiring
-// over the session pool, the governance audit store over the audit
-// pool, and the G2 NewCoreServeMux. With the admin_read pool configured
-// too it builds the G3 library mux (buildAuthG3): a third wiring over the
-// admin_read pool on the same auth chain. With the session_write pool
-// configured it builds the G4 library mux (buildAuthG4): a wiring over the
-// session_write pool, again on the same chain. The G5a and G5b steps
+// (authLibraryProbeGetenv). With the auth writer and audit pools
+// configured the boot then builds the G2 library mux (buildAuthG2): a
+// second wiring over the auth writer pool, the governance audit store
+// over the audit pool, and the G2 NewCoreServeMux. It then builds the
+// G3 library mux (buildAuthG3): a third wiring over the auth writer
+// pool on the same auth chain. With the
+// auth writer pool configured it builds the G4 library mux
+// (buildAuthG4): a wiring over the auth writer pool, again on the same
+// chain. The G5a and G5b steps
 // (buildAuthG5a, buildAuthG5b) follow on the same chain, then the six G6
 // and G7 class steps (buildAuthG6a .. buildAuthG7b), which build nothing
 // until their L1 leaves land. Every error names the compute flag and never

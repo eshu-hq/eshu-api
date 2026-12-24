@@ -42,10 +42,8 @@ const (
 
 // applyImpactCompute reads the impact compute flag once at boot
 // and wires the lane. It runs after the status reader, before
-// localAuth; its reader pool (impact_reader_boot.go) joins the
-// primary line as the tenth term, so this lane's joint check
-// validates its ten-term prefix (the status lane's nine-term
-// check becomes a prefix).
+// localAuth, over the one cohesive read pool (impact_reader_boot.go,
+// #889).
 //
 //   - OFF (default): only the flag is read; no mux is built, the
 //     graph source is never asked, and the family keeps its core
@@ -66,8 +64,8 @@ const (
 //   - DB is the impact reader's own probed pool (ruling Q2.4):
 //     source is asked only here, after the graph check, so an
 //     invalid graph config refuses before any pool opens.
-//     Invalid reader configuration or a primary-line overflow
-//     refuses the boot. With a missing piece (no reader DSN, a
+//     A reader refusal refuses the boot. With a missing piece (no
+//     cohesive read DSN, a
 //     probe that did not pass) one error-level line names it
 //     and the mux builds with no DB: graph-only routes serve
 //     locally while PG-legged routes answer the local 503 at

@@ -28,18 +28,16 @@ const graphBackendEnvVar = "ESHU_GRAPH_BACKEND"
 //   - OFF (default): only the flag is read and the route keeps its core
 //     forward; source is never called, so nothing else is read or opened.
 //   - ON: the graph-read config loads; any config error refuses the
-//     boot. With the graph opt-in absent or the dedicated reader unset
+//     boot. With the graph opt-in absent or the read pool unset
 //     the lane stays unconfigured (the core-shaped 503, never a forward)
 //     and one error-level line names the missing halves. With both
 //     present the lazy runner opens (no dial: a graph outage never blocks
-//     the API) and the pinned apilib checker composes the dedicated
-//     reader and the runner behind the lane's admission decorator.
+//     the API) and the pinned apilib checker composes the reader and
+//     the runner behind the lane's admission decorator.
 //
-// source is the boot's memoized dedicated reader
-// (delta_union_reader_boot.go). It never names the shared admin reader:
-// the lane serves only from its own primary-pinned pool
-// (ESHU_API_DELTA_UNION_READ_DSN), never from ESHU_API_ADMIN_READ_DSN.
-// deltaMaxConns is that pool's per-replica ceiling. The boot refuses an
+// source is the boot's memoized reader over the cohesive
+// primary-pinned read pool (delta_union_reader_boot.go,
+// ESHU_API_READ_DSN). deltaMaxConns is that pool's per-replica ceiling. The boot refuses an
 // admission below api.MinDeltaUnionAdmission and a reader pool not
 // larger than the admission, so two checks can never take every reader
 // connection: admission 2 checks each hold at most one connection (the

@@ -45,11 +45,8 @@ const (
 // flags once at boot and wires the shared lane. It runs after the
 // impact reader, before the findings, package-registry, content,
 // semantic search, work-item evidence, service-catalog, Wave 2
-// manifest/correlations/incident, codeowners, and compare readers; its
-// reader pool (repositories_reader_boot.go) joins the primary line as
-// the eleventh of twenty-two terms, so this lane's joint check
-// validates its eleven-term prefix (the compare lane's twenty-two-term
-// check is the final full-sum validation).
+// manifest/correlations/incident, codeowners, and compare readers,
+// over the one cohesive read pool (repositories_reader_boot.go, #889).
 //
 //   - Both OFF (default): only the two flags are read; no mux is
 //     built, the graph source and reader pool are never asked, and
@@ -69,9 +66,9 @@ const (
 //     the graph open, the mux builds over its QueryRunner.
 //   - DB is the repositories reader's own probed pool: source is
 //     asked only here, after the graph check, so an invalid
-//     graph config refuses before any pool opens. Invalid
-//     reader configuration or a primary-line overflow refuses
-//     the boot. With a missing piece (no reader DSN, a probe
+//     graph config refuses before any pool opens. A reader
+//     refusal refuses the boot. With a missing piece (no cohesive
+//     read DSN, a probe
 //     that did not pass) one error-level line names it and the
 //     mux builds with no DB: graph-only flipped routes serve
 //     locally while PG-legged routes (including catalog) answer the

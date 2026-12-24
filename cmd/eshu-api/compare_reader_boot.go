@@ -46,16 +46,8 @@ type compareReaderRuntime struct {
 }
 
 // newCompareReaderRuntime returns a runtime over the production seams.
-// It must be built after applyWaveComputeLanes and the codeowners
-// reader lane, whose pools it budgets with: it opens twenty-second and
-// last among the primary-line consumers, so its joint check validates
-// the final full twenty-two-term primary-line sum (the content reader's
-// fourteen-term check, the semantic search reader's fifteen-term check,
-// the work-item evidence reader's sixteen-term check, the
-// service-catalog reader's seventeen-term check, the Wave 2 manifest
-// reader's eighteen-term check, the Wave 2 correlations reader's
-// nineteen-term check, the Wave 2 incident reader's twenty-term check,
-// and the codeowners reader's twenty-one-term check are prefixes).
+// It is built after applyWaveComputeLanes and the codeowners reader
+// lane, over the one cohesive read pool (#889).
 func newCompareReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *compareReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

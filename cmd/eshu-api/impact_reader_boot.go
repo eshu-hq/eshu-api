@@ -53,14 +53,10 @@ type impactReaderRuntime struct {
 }
 
 // newImpactReaderRuntime returns a runtime over the production
-// seams. It must be built after the status reader lane, whose
-// pool it budgets with, and before the repositories, findings,
-// package-registry, content, semantic search, work-item evidence,
-// service-catalog, Wave 2 manifest/correlations/incident, codeowners,
-// and compare reader lanes, which extend the sum to twenty-two terms;
-// the compare lane's joint check validates the full twenty-two-term
-// primary-line sum: this lane validates its ten-term prefix (the status
-// lane's nine-term check becomes a prefix too).
+// seams. It is built after the status reader lane and before the
+// repositories, findings, package-registry, content, semantic search,
+// work-item evidence, service-catalog, Wave 2, codeowners, and compare
+// reader lanes, all over the one cohesive read pool (#889).
 func newImpactReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *impactReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

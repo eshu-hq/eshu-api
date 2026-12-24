@@ -51,20 +51,9 @@ type findingsReaderRuntime struct {
 }
 
 // newFindingsReaderRuntime returns a runtime over the production seams.
-// It must be built after the repositories reader lane and before the
-// package-registry reader lane: its joint check validates the
-// twelve-term prefix (the repositories lane's check becomes a prefix
-// too), the package-registry reader's check validates the
-// thirteen-term prefix, the content reader's validates the
-// fourteen-term prefix, the semantic search reader's validates the
-// fifteen-term prefix, the work-item evidence reader's validates the
-// sixteen-term prefix, the service-catalog reader's validates the
-// seventeen-term prefix, the Wave 2 manifest reader's validates the
-// eighteen-term prefix, the Wave 2 correlations reader's validates the
-// nineteen-term prefix, the Wave 2 incident reader's validates the
-// twenty-term prefix, the codeowners reader's validates the
-// twenty-one-term prefix, and the compare reader's twenty-two-term
-// check is the final full sum.
+// It is built after the repositories reader lane and before the
+// package-registry reader lane, all over the one cohesive read pool
+// (#889).
 func newFindingsReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *findingsReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -86,7 +75,8 @@ func (rt *findingsReaderRuntime) source() (*findingsReader, []string, error) {
 	return rt.reader, rt.missing, rt.err
 }
 
-// primaryLineTerm is one named per-replica demand of the joint check.
+// primaryLineTerm is one named per-replica demand of the primary-line
+// budget check.
 type primaryLineTerm struct {
 	name  string
 	conns int

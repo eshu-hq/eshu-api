@@ -45,10 +45,8 @@ type codeFlowReaderRuntime struct {
 }
 
 // newCodeFlowReaderRuntime returns a runtime over the production
-// seams. It must be built after the supply-chain reader lane,
-// whose pool it budgets with, and before the status reader lane,
-// whose joint check sums its demand into the next primary-line
-// prefix.
+// seams. It is built after the supply-chain reader lane and before
+// the status reader lane, all over the one cohesive read pool (#889).
 func newCodeFlowReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeFlowReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -106,19 +104,9 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //  1. Load the reader configuration. Invalid input refuses the
 //     boot; an unset DSN is the lane's missing piece and opens
 //     nothing (the lane serves core's 503 over a nil reader).
-//  2. Validate the joint primary-line demand of every primary-line
-//     pool the boot opened — auth library, admin mutation writers,
-//     delta-union reader, collector-failure reader, supply-chain
-//     reader, supply-chain suppression writer — plus this one, in
-//     one SaturatingAdd sum against PrimaryLine().Validate().
-//     Overflow refuses the boot. The code-stores runtime opens after
-//     this lane, then the status reader, then the impact,
-//     repositories, findings, package-registry, content, semantic
-//     search, work-item evidence, service-catalog, Wave 2
-//     manifest/correlations/incident, codeowners, and compare readers
-//     toward the full twenty-two-term demand.
-//     This check validates its seven-term prefix, as every
-//     earlier opener validated its own.
+//  2. Resolve the cohesive read pool, opened and probed once by
+//     openPGPools (#889); its primary-line demand was validated by
+//     LoadConfig before any lane ran.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned
 //     providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector (inside

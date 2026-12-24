@@ -74,8 +74,9 @@ func (rt *collectorFailureReaderRuntime) source() (*failureread.Store, []string,
 //
 //  1. Load the reader configuration. Invalid input refuses the boot; an
 //     unset DSN is the lanes' missing piece and opens nothing.
-//  2. Validate the joint primary-line demand of the auth library pools, the
-//     admin mutation pools, and the reader pool. Overflow refuses the boot.
+//  2. Resolve the cohesive read pool, opened and probed once by
+//     openPGPools (#889); its primary-line demand was validated by
+//     LoadConfig before any lane ran.
 //  3. Acquire telemetry: the auth library's, else the mutation runtime's,
 //     else lane-owned providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting connect

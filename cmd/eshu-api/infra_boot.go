@@ -27,12 +27,12 @@ import (
 //
 // Two independently memoized coreserve muxes per *boot:
 //
-//   - Aggregate mux (#235, #236): dual-store (infraread PG pool +
+//   - Aggregate mux (#235, #236): dual-store (the cohesive read pool +
 //     shared graphread QueryRunner). Fails closed (returns missing ->
 //     local 503) unless BOTH dbReady && graphReady hold, so an unready
 //     PG pool never silently downgrades to a full-graph scan.
 //   - Graph-only mux (#428, #429): Neo4j-only (DB: nil, Graph: shared
-//     QueryRunner). Never reads ESHU_API_INFRA_READ_DSN or opens any
+//     QueryRunner). Never reads any Postgres DSN or opens any
 //     PostgreSQL pool. Fails closed unless graphReady holds.
 //
 // Both muxes pin GraphBackendNeo4j, GraphDriven: false, Profile:
@@ -42,7 +42,6 @@ import (
 // fulltext.Readiness.Watch goroutine and graphread/cypher_scan.go never
 // sees CALL db.index.fulltext.queryNodes).
 const (
-	infraReadPoolCloser    = "infra_read_pool"
 	infraProbeRole         = "infra reader"
 	infraGraphReadSpanName = "infra graph read"
 	infraQueryProfile      = coreserve.QueryProfile("production")

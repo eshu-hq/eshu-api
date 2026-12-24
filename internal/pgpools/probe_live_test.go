@@ -379,6 +379,21 @@ func TestProbeLiveRoles(t *testing.T) {
 		requireCompatible(t, AuditWrite, db.probeRole(t, AuditWrite, auditPool, false))
 	})
 
+	t.Run("audit-isolated admin must not retain governance_audit_events", func(t *testing.T) {
+		// 4-role mode: a clean admin census without the audit INSERT
+		// passes with includeAudit=false, but a stale grant on the
+		// audit table files incompatible under the same probe.
+		isolatedName, _, isolatedPool := db.createRole(t, AdminWrite, false)
+		requireCompatible(t, AdminWrite, db.probeRole(t, AdminWrite, isolatedPool, false))
+		for _, priv := range []string{"INSERT", "UPDATE", "SELECT"} {
+			db.exec(t, "GRANT "+priv+" ON public.governance_audit_events TO "+isolatedName)
+			requireMissing(t, AdminWrite, db.probeRole(t, AdminWrite, isolatedPool, false), VerdictIncompatible,
+				"excess forbidden table governance_audit_events "+priv)
+			db.exec(t, "REVOKE "+priv+" ON public.governance_audit_events FROM "+isolatedName)
+		}
+		requireCompatible(t, AdminWrite, db.probeRole(t, AdminWrite, isolatedPool, false))
+	})
+
 	t.Run("NOINHERIT group membership files excess", func(t *testing.T) {
 		group := "pgl_grp_" + liveHex(t, 4)
 		db.exec(t, "CREATE ROLE "+group+" NOLOGIN NOSUPERUSER")

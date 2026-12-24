@@ -62,13 +62,10 @@ type repositoriesReaderRuntime struct {
 }
 
 // newRepositoriesReaderRuntime returns a runtime over the production
-// seams. It must be built after the impact reader lane, whose pool
-// it budgets with, and before the findings, package-registry, content,
-// semantic search, work-item evidence, service-catalog, Wave 2
-// manifest/correlations/incident, codeowners, and compare reader
-// lanes: its joint check validates its eleven-term primary-line prefix
-// (the impact lane's ten-term check becomes a prefix; the compare
-// lane's twenty-two-term check is the final full sum).
+// seams. It is built after the impact reader lane and before the
+// findings, package-registry, content, semantic search, work-item
+// evidence, service-catalog, Wave 2, codeowners, and compare reader
+// lanes, all over the one cohesive read pool (#889).
 func newRepositoriesReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *repositoriesReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

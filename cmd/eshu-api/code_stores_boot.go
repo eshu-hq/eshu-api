@@ -79,10 +79,8 @@ type codeStoresRuntime struct {
 }
 
 // newCodeStoresRuntime returns a runtime over the production
-// seams. It is built after the code-flow lanes, whose pool its
-// joint check budgets with, and before the status reader lane,
-// whose joint check sums its demand; the compare reader lane
-// validates the final twenty-two-term full sum.
+// seams. It is built after the code-flow lanes and before the
+// status reader lane, all over the one cohesive read pool (#889).
 func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeStoresRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -105,7 +103,7 @@ func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, 
 }
 
 // buildCodeStoresHandler returns the shared code-stores mux. It
-// mounts NOTHING yet: the per-lane leaves add their coreserve
+// mounts NOTHING yet: the lane leaves add their coreserve
 // mounts here (over stores.graph.Reader(), stores.graph.Backend()
 // gated on non-nil, and
 // coreserve.NewCodeContentReader(stores.contentDB, nil)), one route
@@ -129,51 +127,24 @@ func (rt *codeStoresRuntime) source() (http.Handler, *codeStores, []string, erro
 
 // build runs the stores boot steps in order:
 //
-//  1. Load the content reader configuration. Invalid input refuses
-//     the boot; an unset DSN is the lane's missing piece and the
-//     pool opens nothing (content lanes degrade; the graph still
-//     opens because every lane needs it).
-//  2. Validate the joint primary-line demand of every primary-line
-//     pool the boot opened — auth library, admin mutation writers,
-//     delta-union reader, collector-failure reader, supply-chain
-//     reader, supply-chain suppression writer, code-flow reader —
-//     plus this content pool (zero when unconfigured), in one
-//     SaturatingAdd sum against PrimaryLine().Validate().
-//     Overflow refuses the boot before any open; a zero total
-//     (no primary-line pool open yet, or none while the content
-//     DSN is unset) skips the check — there is no demand to
-//     refuse. The status reader opens after this lane, then the
-//     impact, repositories, findings, package-registry, content,
-//     semantic search, work-item evidence, service-catalog, Wave 2
-//     manifest/correlations/incident, codeowners, and compare readers
-//     toward the compare lane's final twenty-two-term full-sum validation;
-//     this check validates its eight-term prefix, as every earlier
-//     opener validated its own. The graph handle's MaxConns joins
-//     NO primary-line sum: it sizes the Neo4j driver, not Postgres
-//     (its upstream default is 100, which would refuse every boot
-//     on this line); it is logged and exposed for the fleet
+//  1. Resolve the cohesive read pool, opened and probed once by
+//     openPGPools (#889). An unset DSN or a probe that did not pass
+//     is the lane's missing piece and opens nothing here (content
+//     lanes degrade; the graph still opens because every lane
+//     needs it). The graph handle's MaxConns sizes the Neo4j
+//     driver, not Postgres; it is logged and exposed for the fleet
 //     ceiling instead.
-//  3. Acquire telemetry: an earlier lane's, else lane-owned
+//  2. Acquire telemetry: an earlier lane's, else lane-owned
 //     providers whose closer is recorded.
-//  4. Open the lazy graph handle (never dials: a graph outage
-//     never blocks the boot). Invalid graph env refuses the boot;
-//     record its closer.
-//  5. Open the content pool lazily with core's bounded connector
-//     (inside codecontentread's span connector, relabeled
-//     "code-content read"), counting connect failures by closed
-//     reason, record its closer, and publish its gauges. Skipped
-//     when unconfigured.
-//  6. Verify graph connectivity once. On failure: retain the
+//  3. Open the lazy graph handle when its URI is configured (never
+//     dials: a graph outage never blocks the boot). Invalid graph
+//     env refuses the boot; record its closer.
+//  4. Verify graph connectivity once. On failure: retain the
 //     registered drain closer as the handle's owner, leave
-//     stores.graph nil, and keep the content pool open — the
-//     lane degrades (empty mux + missing piece), never a
-//     forward, never process death (the delta-union posture).
-//  7. Probe the content role against CodeContentReadGrants. Only
-//     a compatible verdict serves content; any other outcome is
-//     a missing piece (the pool stays open for its closer), so
-//     content lanes degrade until the next restart. Skipped when
-//     unconfigured.
-//  8. Build the (today empty) mount mux.
+//     stores.graph nil, and keep the read pool — the lane degrades
+//     (empty mux + missing piece), never a forward, never process
+//     death (the delta-union posture).
+//  5. Build the (today empty) mount mux.
 func (rt *codeStoresRuntime) build() (http.Handler, *codeStores, []string, error) {
 	stores := &codeStores{}
 	var missing []string
@@ -276,7 +247,7 @@ func codeStoresHandler(source codeStoresSource) (http.Handler, *codeStores, []st
 // applyCodeStoresCompute reads the 24 code dark-lane compute flags
 // once at boot (epic #69) and wires the shared stores runtime: the
 // mux attaches to the server for the lane leaves to route into. No
-// per-lane routes change here; the lane leaves add their own
+// lane routes change here; the lane leaves add their own
 // applicators over the same source.
 //
 //   - OFF everywhere (default): only the flags are read and every
@@ -287,8 +258,8 @@ func codeStoresHandler(source codeStoresSource) (http.Handler, *codeStores, []st
 //     names the missing pieces and the empty mux attaches, so
 //     flag-ON lanes answer the dest local 503, never a forward.
 //     The boot continues.
-//   - Any ON with invalid content configuration, invalid graph
-//     env, or a primary-line overflow: the boot refuses.
+//   - Any ON with invalid content configuration or invalid graph
+//     env: the boot refuses.
 //   - Any ON with stores: the shared mux attaches and the wired
 //     line logs once.
 //
