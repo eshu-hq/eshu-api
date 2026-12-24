@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,9 +41,17 @@ const (
 // liveProbeDB is one bootstrapped scratch database plus its owner
 // pool.
 type liveProbeDB struct {
-	base  *url.URL
-	name  string
-	owner *sql.DB
+	base    *url.URL
+	name    string
+	owner   *sql.DB
+	rolesMu sync.Mutex
+	roles   []string
+}
+
+func (db *liveProbeDB) trackRole(name string) {
+	db.rolesMu.Lock()
+	db.roles = append(db.roles, name)
+	db.rolesMu.Unlock()
 }
 
 func liveHex(t *testing.T, n int) string {
@@ -73,6 +82,7 @@ func newLiveProbeDB(t *testing.T, baseDSN string) *liveProbeDB {
 	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatalf("create scratch database: %v", err)
 	}
+	db := &liveProbeDB{base: base, name: name}
 	t.Cleanup(func() {
 		c, err := sql.Open("pgx", baseDSN)
 		if err != nil {
@@ -83,8 +93,15 @@ func newLiveProbeDB(t *testing.T, baseDSN string) *liveProbeDB {
 		if _, err := c.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)"); err != nil {
 			t.Errorf("drop scratch database: %v", err)
 		}
+		db.rolesMu.Lock()
+		roles := append([]string(nil), db.roles...)
+		db.rolesMu.Unlock()
+		if len(roles) > 0 {
+			if _, err := c.ExecContext(context.Background(), "DROP ROLE IF EXISTS "+strings.Join(roles, ", ")); err != nil {
+				t.Errorf("drop scratch roles: %v", err)
+			}
+		}
 	})
-	db := &liveProbeDB{base: base, name: name}
 	db.bootstrap(t, ctx)
 	owner, err := sql.Open("pgx", db.dsn("", ""))
 	if err != nil {
@@ -154,21 +171,18 @@ func (db *liveProbeDB) createRole(t *testing.T, role Role, includeAudit bool) (s
 	t.Helper()
 	name := "pgl_" + strings.ReplaceAll(string(role), "-", "_") + "_" + liveHex(t, 4)
 	password := liveHex(t, 12)
-	db.exec(t, fmt.Sprintf("CREATE ROLE %s LOGIN NOSUPERUSER PASSWORD '%s'", name, password))
-	t.Cleanup(func() {
-		for _, stmt := range []string{"DROP OWNED BY " + name, "DROP ROLE IF EXISTS " + name} {
-			if _, err := db.owner.ExecContext(context.Background(), stmt); err != nil {
-				t.Errorf("cleanup %s: %v", stmt, err)
-			}
-		}
-	})
-	for _, g := range grantsFor(role, includeAudit) {
+	grants := grantsFor(role, includeAudit)
+	stmts := make([]string, 0, len(grants)+1)
+	stmts = append(stmts, fmt.Sprintf("CREATE ROLE %s LOGIN NOSUPERUSER PASSWORD '%s'", name, password))
+	for _, g := range grants {
 		stmt, err := g.Statement(name)
 		if err != nil {
 			t.Fatalf("render grant %+v: %v", g, err)
 		}
-		db.exec(t, stmt)
+		stmts = append(stmts, stmt)
 	}
+	db.exec(t, strings.Join(stmts, ";\n"))
+	db.trackRole(name)
 	dsn := db.dsn(name, password)
 	cfg, err := LoadConfig(func(k string) string {
 		if k == role.DSNEnv() {
@@ -397,13 +411,7 @@ func TestProbeLiveRoles(t *testing.T) {
 	t.Run("NOINHERIT group membership files excess", func(t *testing.T) {
 		group := "pgl_grp_" + liveHex(t, 4)
 		db.exec(t, "CREATE ROLE "+group+" NOLOGIN NOSUPERUSER")
-		t.Cleanup(func() {
-			for _, stmt := range []string{"DROP OWNED BY " + group, "DROP ROLE IF EXISTS " + group} {
-				if _, err := db.owner.ExecContext(context.Background(), stmt); err != nil {
-					t.Errorf("cleanup %s: %v", stmt, err)
-				}
-			}
-		})
+		db.trackRole(group)
 		db.exec(t, "GRANT DELETE ON public.fact_records TO "+group)
 		db.exec(t, "GRANT "+group+" TO "+readName+" WITH INHERIT FALSE")
 		if got := sqlStateAs(t, readPool, `DELETE FROM public.fact_records WHERE false`); got != sqlStateLiveDeniedCode {

@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -275,22 +276,25 @@ func TestReplatformingLive(t *testing.T) {
 		// Dropping any single lane column from the cohesive census
 		// fails Probe with VerdictIncompatible naming exactly it.
 		allGrants := pgpools.ReadGrants()
+		sweepRole := db.createLoginRole(t, "part", allGrants)
+		pDB := openCohesiveReadPool(t, db.roleDSN(sweepRole, "auto"))
 		for _, g := range laneGrants(t, "replatforming") {
 			if g.Table == "" {
 				continue
 			}
 			for _, col := range g.Columns {
-				trimmed := withoutColumn(allGrants, g.Table, coreserve.AdminMutationPrivilegeSelect, col)
-				partialRole := db.createLoginRole(t, "part", trimmed)
-				pDB := openCohesiveReadPool(t, db.roleDSN(partialRole, "auto"))
+				db.exec(t, fmt.Sprintf(`REVOKE SELECT (%q) ON TABLE %q.%q FROM %q`, col, g.Schema, g.Table, sweepRole.name))
 				rep, pErr := pgpools.ProbeRead(context.Background(), pDB)
-				_ = pDB.Close()
+				db.exec(t, fmt.Sprintf(`GRANT SELECT (%q) ON TABLE %q.%q TO %q`, col, g.Schema, g.Table, sweepRole.name))
 				want := g.Table + "." + col + " SELECT"
 				if pErr != nil || rep.Verdict != pgpools.VerdictIncompatible || len(rep.Missing) != 1 || rep.Missing[0] != want {
 					t.Fatalf("dropped %s.%s: Probe = (%+v, %v), want incompatible [%s]",
 						g.Table, col, rep, pErr, want)
 				}
 			}
+		}
+		if rep, pErr := pgpools.ProbeRead(context.Background(), pDB); pErr != nil || rep.Verdict != pgpools.VerdictCompatible || len(rep.Missing) != 0 {
+			t.Fatalf("after column sweep: Probe = (%+v, %v), want compatible", rep, pErr)
 		}
 
 		// Missing column in full boot fails closed 503 with zero core hits and no nil-DB panic.

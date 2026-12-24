@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,10 +38,18 @@ const (
 // retireLiveDB is one bootstrapped scratch database on the fixture
 // cluster, with a superuser pool on it.
 type retireLiveDB struct {
-	ctx   context.Context
-	base  *url.URL
-	name  string
-	admin *pgxpool.Pool
+	ctx     context.Context
+	base    *url.URL
+	name    string
+	admin   *pgxpool.Pool
+	rolesMu sync.Mutex
+	roles   []string
+}
+
+func (db *retireLiveDB) trackRole(name string) {
+	db.rolesMu.Lock()
+	db.roles = append(db.roles, name)
+	db.rolesMu.Unlock()
 }
 
 func liveHex(t *testing.T, n int) string {
@@ -74,6 +83,7 @@ func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
 	if _, err := server.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatalf("create scratch database: %v", err)
 	}
+	db := &retireLiveDB{ctx: ctx, base: base, name: name}
 	t.Cleanup(func() {
 		c, err := pgx.Connect(context.Background(), baseDSN)
 		if err != nil {
@@ -84,8 +94,15 @@ func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
 		if _, err := c.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)"); err != nil {
 			t.Errorf("drop scratch database: %v", err)
 		}
+		db.rolesMu.Lock()
+		roles := append([]string(nil), db.roles...)
+		db.rolesMu.Unlock()
+		if len(roles) > 0 {
+			if _, err := c.Exec(context.Background(), "DROP ROLE IF EXISTS "+strings.Join(roles, ", ")); err != nil {
+				t.Errorf("drop scratch roles: %v", err)
+			}
+		}
 	})
-	db := &retireLiveDB{ctx: ctx, base: base, name: name}
 	db.bootstrap(t)
 	admin, err := pgxpool.New(ctx, db.dsn("", "", nil))
 	if err != nil {
@@ -164,28 +181,40 @@ type liveRole struct {
 	name, password string
 }
 
+// execGrants renders every grant row onto role and applies them in one
+// multi-statement simple-protocol exec (one round-trip, one WAL commit).
+func (db *retireLiveDB) execGrants(t *testing.T, role string, grants []coreserve.AdminMutationGrant) {
+	t.Helper()
+	if len(grants) == 0 {
+		return
+	}
+	stmts := make([]string, 0, len(grants))
+	for _, g := range grants {
+		stmt, err := g.Statement(role)
+		if err != nil {
+			t.Fatalf("render grant %+v: %v", g, err)
+		}
+		stmts = append(stmts, stmt)
+	}
+	db.exec(t, strings.Join(stmts, ";\n"))
+}
+
 // createLoginRole creates a login role holding exactly the rendered rows of
 // grants, each from Grant.Statement, plus nothing else.
 func (db *retireLiveDB) createLoginRole(t *testing.T, prefix string, grants []coreserve.AdminMutationGrant) liveRole {
 	t.Helper()
 	r := liveRole{name: prefix + "_" + liveHex(t, 5), password: liveHex(t, 12)}
-	db.exec(t, fmt.Sprintf(`CREATE ROLE %s LOGIN NOSUPERUSER PASSWORD '%s'`, r.name, r.password))
-	// Runs before the scratch database drops (cleanups run last in,
-	// first out), while the superuser pool is still open.
-	t.Cleanup(func() {
-		for _, stmt := range []string{"DROP OWNED BY " + r.name, "DROP ROLE IF EXISTS " + r.name} {
-			if _, err := db.admin.Exec(context.Background(), stmt); err != nil {
-				t.Errorf("cleanup %s: %v", stmt, err)
-			}
-		}
-	})
+	stmts := make([]string, 0, len(grants)+1)
+	stmts = append(stmts, fmt.Sprintf(`CREATE ROLE %s LOGIN NOSUPERUSER PASSWORD '%s'`, r.name, r.password))
 	for _, g := range grants {
 		stmt, err := g.Statement(r.name)
 		if err != nil {
 			t.Fatalf("render grant %+v: %v", g, err)
 		}
-		db.exec(t, stmt)
+		stmts = append(stmts, stmt)
 	}
+	db.exec(t, strings.Join(stmts, ";\n"))
+	db.trackRole(r.name)
 	return r
 }
 

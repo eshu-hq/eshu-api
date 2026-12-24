@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -206,34 +207,48 @@ func TestManifestDependenciesLive(t *testing.T) {
 			"/api/v0/repository/manifest-dependencies?repository_id=repo-manifest-full&include_dev_dependencies=true",
 			"/api/v0/repository/manifest-dependencies?repository_id=repo-manifest-delta",
 		}
+		sweepRole := db.createLoginRole(t, "mns", grants)
+		sweepPool := openManifestRolePool(t, db.roleDSN(sweepRole, "auto"))
+		sweepMux, err := buildManifestMux(bootEnv(nil), manifestLiveKey, sweepPool, nil, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatalf("sweep buildManifestMux: %v", err)
+		}
 		for _, g := range laneGrants(t, "manifest") {
 			switch g.Kind {
 			case coreserve.AdminMutationObjectSchema:
 				short := withoutGrantRow(grants, g)
-				assertManifestPieceNecessary(t, db, short, "schema "+g.Schema, corpusPaths)
+				r := db.createLoginRole(t, "mn", short)
+				pool := openManifestRolePool(t, db.roleDSN(r, "auto"))
+				mux, err := buildManifestMux(bootEnv(nil), manifestLiveKey, pool, nil, slog.New(slog.DiscardHandler))
+				if err != nil {
+					t.Fatalf("without schema %s: buildManifestMux: %v", g.Schema, err)
+				}
+				assertManifestPieceDenied(t, pool, mux, "schema "+g.Schema, corpusPaths)
 			case coreserve.AdminMutationObjectTable:
 				for _, col := range g.Columns {
-					short := withoutColumn(grants, g.Table, coreserve.AdminMutationPrivilegeSelect, col)
-					assertManifestPieceNecessary(t, db, short, g.Table+"."+col+" SELECT", corpusPaths)
+					piece := g.Table + "." + col + " SELECT"
+					db.exec(t, fmt.Sprintf(`REVOKE SELECT (%q) ON TABLE %q.%q FROM %q`, col, g.Schema, g.Table, sweepRole.name))
+					assertManifestPieceDenied(t, sweepPool, sweepMux, piece, corpusPaths)
+					db.exec(t, fmt.Sprintf(`GRANT SELECT (%q) ON TABLE %q.%q TO %q`, col, g.Schema, g.Table, sweepRole.name))
 				}
 			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		report, err := pgpools.ProbeRead(ctx, sweepPool)
+		cancel()
+		if err != nil || report.Verdict != pgpools.VerdictCompatible || len(report.Missing) != 0 {
+			t.Fatalf("after sweep: Probe = (%+v, %v), want compatible", report, err)
 		}
 	})
 }
 
-func assertManifestPieceNecessary(t *testing.T, db *retireLiveDB, short []coreserve.AdminMutationGrant, piece string, paths []string) {
+func assertManifestPieceDenied(t *testing.T, pool *sql.DB, mux http.Handler, piece string, paths []string) {
 	t.Helper()
-	r := db.createLoginRole(t, "mn", short)
-	pool := openManifestRolePool(t, db.roleDSN(r, "auto"))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	report, err := pgpools.ProbeRead(ctx, pool)
 	cancel()
 	if err != nil || report.Verdict != pgpools.VerdictIncompatible || !slices.Contains(report.Missing, piece) {
 		t.Errorf("without %s: Probe = (%+v, %v), want incompatible naming %s", piece, report, err, piece)
-	}
-	mux, err := buildManifestMux(bootEnv(nil), manifestLiveKey, pool, nil, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatalf("without %s: buildManifestMux: %v", piece, err)
 	}
 	failed := false
 	for _, p := range paths {
