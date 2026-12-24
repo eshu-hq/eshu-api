@@ -59,6 +59,9 @@ func runtimeDeclarationsGateGetenv() func(string) string {
 
 func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	lane := string(api.WaveLaneRuntimeDeclarations)
+	if !envPresent(deps.Getenv, graphread.EnvURI) {
+		return nil, []string{graphread.EnvURI}, nil
+	}
 	if err := validateProductionQueryProfile(deps.Getenv, "runtime declarations compute"); err != nil {
 		return nil, nil, err
 	}
@@ -69,7 +72,7 @@ func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []stri
 	if scoped == nil {
 		return nil, []string{"enforcement source (shared key or " + scopedTokensFileEnv + ")"}, nil
 	}
-	if deps.Graph == nil || !envPresent(deps.Getenv, graphread.EnvURI) {
+	if deps.Graph == nil {
 		return nil, []string{graphread.EnvURI}, nil
 	}
 	_, enabled, err := deps.Graph.load()

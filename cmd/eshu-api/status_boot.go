@@ -90,8 +90,10 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "status compute"); err != nil {
-		return err
+	if envPresent(getenv, statusread.DSNEnv) || envPresent(getenv, graphread.EnvURI) {
+		if err := validateProductionQueryProfile(getenv, "status compute"); err != nil {
+			return err
+		}
 	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "status")
 	if err != nil {

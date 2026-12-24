@@ -166,6 +166,16 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
+	hasDSN := envPresent(deps.Getenv, cloudread.DSNEnv)
+	hasGraph := mode != cloudModePGOnly && envPresent(deps.Getenv, graphread.EnvURI)
+	if !hasDSN && !hasGraph {
+		var missing []string
+		if mode != cloudModePGOnly {
+			missing = append(missing, "graph read ("+graphread.EnvURI+")")
+		}
+		missing = append(missing, "reader pool ("+cloudread.DSNEnv+")")
+		return nil, missing, nil
+	}
 	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), cloudQueryProfile)

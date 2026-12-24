@@ -168,6 +168,7 @@ func TestCloudBootInvalidProfileRefusesBoot(t *testing.T) {
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 			env := bootEnv(map[string]string{
+				cloudread.DSNEnv:      "postgres://cloud:pw@127.0.0.1:5432/eshu",
 				g2PureQueryProfileEnv: "local_lightweight",
 			})
 			srv := api.NewServer("key")

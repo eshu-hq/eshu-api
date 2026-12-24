@@ -112,6 +112,9 @@ func wireImagesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if !envPresent(getenv, graphread.EnvURI) {
+		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil
+	}
 	if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), imagesQueryProfile)
@@ -119,7 +122,7 @@ func wireImagesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	if deps.Graph == nil || !envPresent(getenv, graphread.EnvURI) {
+	if deps.Graph == nil {
 		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil
 	}
 	_, enabled, err := deps.Graph.load()

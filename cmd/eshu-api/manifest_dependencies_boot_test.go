@@ -54,7 +54,10 @@ func TestManifestBootWireBranches(t *testing.T) {
 	t.Run("invalid query profile refuses boot", func(t *testing.T) {
 		t.Parallel()
 		_, _, err := wireManifestComputeWith(waveLaneBootDeps{
-			Getenv: bootEnv(map[string]string{manifestQueryEnv: "minimal"}),
+			Getenv: bootEnv(map[string]string{
+				manifestread.DSNEnv: manifestTestDSN,
+				manifestQueryEnv:    "minimal",
+			}),
 			APIKey: "key",
 		}, defaultManifestWireSeams())
 		if err == nil || !strings.Contains(err.Error(), "minimal") {

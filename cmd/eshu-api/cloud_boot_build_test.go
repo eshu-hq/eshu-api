@@ -90,6 +90,7 @@ func TestCloudBinaryBuildOutcome(t *testing.T) {
 
 func TestCloudWireNilGetenvDefaultsToProcessEnv(t *testing.T) {
 	clearCloudBinaryEnv(t)
+	t.Setenv(cloudread.DSNEnv, "postgres://cloud:pw@127.0.0.1:5432/eshu")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 	_, _, err := wireCloudInventoryWaveLane(waveLaneBootDeps{APIKey: "key"})
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {

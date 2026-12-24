@@ -14,6 +14,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/evidenceread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
@@ -78,7 +79,27 @@ func normalizeInvestigationsDeps(deps waveLaneBootDeps) waveLaneBootDeps {
 	return deps
 }
 
-func checkInvestigationsPrereqs(laneName string, deps waveLaneBootDeps) ([]string, error) {
+func checkInvestigationsPrereqs(laneName string, deps waveLaneBootDeps, primaryEnvKeys ...string) ([]string, error) {
+	if len(primaryEnvKeys) > 0 {
+		anyPresent := false
+		for _, key := range primaryEnvKeys {
+			if envPresent(deps.Getenv, key) {
+				anyPresent = true
+				break
+			}
+		}
+		if !anyPresent {
+			missing := make([]string, 0, len(primaryEnvKeys))
+			for _, key := range primaryEnvKeys {
+				if key == graphread.EnvURI {
+					missing = append(missing, "graph read ("+key+")")
+				} else {
+					missing = append(missing, "reader pool ("+key+")")
+				}
+			}
+			return missing, nil
+		}
+	}
 	if profile := deps.Getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
 		return nil, fmt.Errorf("%s: %s=%q in eshu-api's environment; the lane answers as the %s profile only (unset it or set %s)",
 			laneName, contentQueryProfileEnv, strings.TrimSpace(profile), investigationsQueryProfile, investigationsQueryProfile)
@@ -121,7 +142,7 @@ func wireInvestigationsDeployableUnitWith(
 	build investigationsMuxBuilder,
 ) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations deployable-unit compute", deps); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations deployable-unit compute", deps, evidenceread.DSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	reader, missing, err := loadReader(deps)
@@ -155,7 +176,7 @@ func wireInvestigationsDriftCompute(deps waveLaneBootDeps) (http.Handler, []stri
 
 func wireInvestigationsDriftWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations drift compute", deps); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations drift compute", deps, findingsread.DSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if deps.Boot == nil || deps.Boot.findingsReader == nil {
@@ -217,7 +238,7 @@ func wireInvestigationsServicesCompute(deps waveLaneBootDeps) (http.Handler, []s
 
 func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations services compute", deps); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations services compute", deps, graphread.EnvURI, impactread.DSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if missing, err := loadInvestigationsGraphEnabled(deps.Getenv, deps.Graph); err != nil || len(missing) > 0 {
@@ -263,7 +284,7 @@ func wireInvestigationsSupplyChainImpactCompute(deps waveLaneBootDeps) (http.Han
 
 func wireInvestigationsSupplyChainImpactWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations supply-chain impact compute", deps); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations supply-chain impact compute", deps, graphread.EnvURI, supplyread.DSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if missing, err := loadInvestigationsGraphEnabled(deps.Getenv, deps.Graph); err != nil || len(missing) > 0 {

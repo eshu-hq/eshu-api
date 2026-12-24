@@ -254,7 +254,10 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 		_, _, err := wireSemanticCodeHintsCompute(waveLaneBootDeps{
 			Boot:   b,
 			APIKey: "key",
-			Getenv: bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "development"}),
+			Getenv: bootEnv(map[string]string{
+				findingsread.DSNEnv:  "postgres://findings:pw@127.0.0.1:5432/eshu",
+				"ESHU_QUERY_PROFILE": "development",
+			}),
 		})
 		if err == nil || !strings.Contains(err.Error(), "ESHU_QUERY_PROFILE") {
 			t.Fatalf("invalid profile err = %v, want ESHU_QUERY_PROFILE refusal", err)
@@ -276,6 +279,7 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 	})
 
 	t.Run("nil Getenv falls back to os.Getenv safely", func(t *testing.T) {
+		t.Setenv(findingsread.DSNEnv, "postgres://findings:pw@127.0.0.1:5432/eshu")
 		t.Setenv("ESHU_QUERY_PROFILE", "sandbox")
 		_, _, err := wireSemanticCodeHintsCompute(waveLaneBootDeps{APIKey: "key"})
 		if err == nil || !strings.Contains(err.Error(), "ESHU_QUERY_PROFILE") {

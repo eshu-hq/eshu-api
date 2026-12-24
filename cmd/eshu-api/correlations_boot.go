@@ -148,14 +148,14 @@ func (rt *correlationsLaneRuntime) resolve(b *boot) (http.Handler, []string, err
 }
 
 func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error) {
+	if !envPresent(rt.getenv, correlationsread.DSNEnv) {
+		return nil, []string{"reader pool (" + correlationsread.DSNEnv + ")"}, nil
+	}
 	if err := validateProductionQueryProfile(rt.getenv, "correlations compute"); err != nil {
 		return nil, nil, err
 	}
 	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
-	}
-	if !envPresent(rt.getenv, correlationsread.DSNEnv) {
-		return nil, []string{"reader pool (" + correlationsread.DSNEnv + ")"}, nil
 	}
 	cfg, err := correlationsread.LoadConfig(rt.getenv)
 	if err != nil {

@@ -84,6 +84,9 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
+	if !envPresent(deps.Getenv, graphread.EnvURI) {
+		return nil, []string{graphread.EnvURI}, nil
+	}
 	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), relationshipsQueryProfile)
@@ -91,7 +94,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	if deps.Graph == nil || !envPresent(deps.Getenv, graphread.EnvURI) {
+	if deps.Graph == nil {
 		return nil, []string{graphread.EnvURI}, nil
 	}
 	_, enabled, err := deps.Graph.load()

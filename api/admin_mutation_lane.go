@@ -172,7 +172,7 @@ func (s *Server) WithAdminMutationAuthContext(fn func(context.Context) context.C
 }
 
 // adminMutationTerminal picks the terminal behind RequireAuth for one
-// mutation route: a table route gets the per-request flag switch, any
+// mutation route: a table route gets the local mutation terminal, any
 // other route keeps legacy.
 func (s *Server) adminMutationTerminal(route string, legacy http.HandlerFunc) http.HandlerFunc {
 	op, ok := adminMutationOpForRoute(route)

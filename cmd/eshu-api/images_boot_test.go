@@ -82,6 +82,7 @@ func TestImagesBootInvalidProfileRefusesBoot(t *testing.T) {
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 			env := bootEnv(map[string]string{
+				graphread.EnvURI:      "bolt://127.0.0.1:7687",
 				g2PureQueryProfileEnv: "local_lightweight",
 			})
 			srv := api.NewServer("key")

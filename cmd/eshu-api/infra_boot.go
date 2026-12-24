@@ -200,6 +200,9 @@ func installOwnedInfraTelemetry(srv *api.Server, tel *telemetry, owned bool) {
 }
 
 func (rt *infraLaneRuntime) buildGraph(deps waveLaneBootDeps) (http.Handler, []string, error) {
+	if !envPresent(deps.Getenv, graphread.EnvURI) {
+		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil
+	}
 	if err := validateInfraQueryProfile(deps.Getenv); err != nil {
 		return nil, nil, err
 	}
@@ -230,6 +233,12 @@ func (rt *infraLaneRuntime) buildGraph(deps waveLaneBootDeps) (http.Handler, []s
 }
 
 func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler, []string, error) {
+	if !envPresent(deps.Getenv, infraread.DSNEnv) && !envPresent(deps.Getenv, graphread.EnvURI) {
+		return nil, []string{
+			"graph read (" + graphread.EnvURI + ")",
+			"reader pool (" + infraread.DSNEnv + ")",
+		}, nil
+	}
 	if err := validateInfraQueryProfile(deps.Getenv); err != nil {
 		return nil, nil, err
 	}

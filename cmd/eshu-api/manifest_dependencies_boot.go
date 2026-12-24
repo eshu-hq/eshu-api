@@ -66,15 +66,15 @@ func wireManifestComputeWith(deps waveLaneBootDeps, seams manifestWireSeams) (ht
 	if deps.Log == nil {
 		deps.Log = slog.New(slog.DiscardHandler)
 	}
-	if profile := deps.Getenv(manifestQueryEnv); !manifestQueryProfileValid(profile) {
-		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the manifest lane answers as the production profile only (unset it or set production)",
-			manifestQueryEnv, profile)
-	}
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	if !envPresent(deps.Getenv, manifestread.DSNEnv) {
 		return nil, []string{"reader pool (" + manifestread.DSNEnv + ")"}, nil
+	}
+	if profile := deps.Getenv(manifestQueryEnv); !manifestQueryProfileValid(profile) {
+		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the manifest lane answers as the production profile only (unset it or set production)",
+			manifestQueryEnv, profile)
 	}
 	cfg, err := manifestread.LoadConfig(deps.Getenv)
 	if err != nil {

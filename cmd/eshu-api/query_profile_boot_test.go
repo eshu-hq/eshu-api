@@ -12,11 +12,14 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/codeownersread"
 	"github.com/eshu-hq/eshu-api/internal/compareread"
+	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
+	"github.com/eshu-hq/eshu-api/internal/statusread"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
@@ -146,8 +149,8 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name:     "correlations_kubernetes",
-			alwaysOn: true,
+			name:  "correlations_kubernetes",
+			onEnv: map[string]string{correlationsread.DSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
@@ -158,8 +161,8 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name:     "correlations_observability",
-			alwaysOn: true,
+			name:  "correlations_observability",
+			onEnv: map[string]string{correlationsread.DSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
@@ -202,8 +205,8 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name:     "runtime_declarations",
-			alwaysOn: true,
+			name:  "runtime_declarations",
+			onEnv: map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
@@ -214,16 +217,16 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name:     "status",
-			alwaysOn: true,
+			name:  "status",
+			onEnv: map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyStatusCompute(srv, get, "", nil, discard)
 			},
 		},
 		{
-			name:     "supply_chain",
-			alwaysOn: true,
+			name:  "supply_chain",
+			onEnv: map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applySupplyChainCompute(srv, get, "", nil, discard)
@@ -281,4 +284,75 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestReorderedLanesIgnoreProfileWhenPrimaryInputAbsent pins ADR-0003 §2
+// across every store-backed lane reordered to check DSN / graph URI
+// presence before validating ESHU_QUERY_PROFILE.
+func TestReorderedLanesIgnoreProfileWhenPrimaryInputAbsent(t *testing.T) {
+	t.Parallel()
+
+	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
+	env := bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"})
+
+	waveLanes := []api.WaveComputeLane{
+		api.WaveLaneKubernetes,
+		api.WaveLaneObservability,
+		api.WaveLaneImages,
+		api.WaveLaneImagesTagHistory,
+		api.WaveLaneIncident,
+		api.WaveLaneRelationshipsCatalog,
+		api.WaveLaneRelationshipsEdges,
+		api.WaveLaneRuntimeDeclarations,
+		api.WaveLaneCloudInventory,
+		api.WaveLaneCloudResources,
+		api.WaveLaneCloudSSMHostInventory,
+		api.WaveLaneCloudRuntimeDrift,
+		api.WaveLaneManifest,
+		api.WaveLaneEvidenceAdmissionDecisions,
+		api.WaveLaneEvidenceBundle,
+		api.WaveLaneEvidenceRelationships,
+		api.WaveLaneEvidenceCitations,
+		api.WaveLaneWorkloadsContext,
+		api.WaveLaneWorkloadsStory,
+		api.WaveLaneSemanticCodeHints,
+		api.WaveLaneSemanticDocumentationObservations,
+		api.WaveLaneInfraResourcesCount,
+		api.WaveLaneInfraResourcesInventory,
+		api.WaveLaneInfraRelationships,
+		api.WaveLaneInfraResourcesSearch,
+		api.WaveLaneInvestigationsDeployableUnit,
+		api.WaveLaneInvestigationsDrift,
+		api.WaveLaneInvestigationsServices,
+		api.WaveLaneInvestigationsSupplyChainImpact,
+	}
+	for _, lane := range waveLanes {
+		t.Run(string(lane), func(t *testing.T) {
+			t.Parallel()
+			srv := api.NewServer("key")
+			b := &boot{api: srv}
+			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+				lane: waveLaneWirers[lane],
+			}, waveLaneBootDeps{
+				Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: discard,
+			})
+			if err != nil {
+				t.Fatalf("lane %s with absent DSN/graph URI refused non-production profile: %v", lane, err)
+			}
+		})
+	}
+	t.Run("status", func(t *testing.T) {
+		t.Parallel()
+		srv := api.NewServer("key")
+		if err := applyStatusCompute(srv, env, "key", nil, discard); err != nil {
+			t.Fatalf("status with absent DSN/graph URI refused non-production profile: %v", err)
+		}
+	})
+	t.Run("supply_chain", func(t *testing.T) {
+		t.Parallel()
+		srv := api.NewServer("key")
+		if err := applySupplyChainCompute(srv, env, "key", nil, discard); err != nil {
+			t.Fatalf("supply_chain with absent DSN/graph URI refused non-production profile: %v", err)
+		}
+	})
 }

@@ -17,6 +17,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/evidenceread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
@@ -133,12 +134,15 @@ func normalizeEvidenceDeps(deps waveLaneBootDeps) (waveLaneBootDeps, func(string
 
 func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreServeDeps) (http.Handler, error)) (http.Handler, []string, error) {
 	deps, getenv, log := normalizeEvidenceDeps(deps)
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
+		return nil, []string{"enforcement source (shared key)"}, nil
+	}
+	if !envPresent(getenv, evidenceread.DSNEnv) {
+		return nil, []string{"reader pool (" + evidenceread.DSNEnv + ")"}, nil
+	}
 	if profile := getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the evidence lane answers as the %s profile only (unset it or set %s)",
 			contentQueryProfileEnv, strings.TrimSpace(profile), evidenceQueryProfile, evidenceQueryProfile)
-	}
-	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
-		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	reader, missing, err := evidenceReaderFor(deps)
 	if err != nil {
@@ -172,12 +176,18 @@ func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreSer
 
 func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreServeDeps) (http.Handler, error)) (http.Handler, []string, error) {
 	deps, getenv, log := normalizeEvidenceDeps(deps)
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
+		return nil, []string{"enforcement source (shared key)"}, nil
+	}
+	if !envPresent(getenv, statusread.DSNEnv) && !envPresent(getenv, graphread.EnvURI) {
+		return nil, []string{
+			"reader pool (" + statusread.DSNEnv + ")",
+			"graph read (" + graphread.EnvURI + ")",
+		}, nil
+	}
 	if profile := getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the evidence bundle lane answers as the %s profile only (unset it or set %s)",
 			contentQueryProfileEnv, strings.TrimSpace(profile), evidenceQueryProfile, evidenceQueryProfile)
-	}
-	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
-		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	var readerSrc statusReaderSource
 	if deps.Boot != nil && deps.Boot.statusReader != nil {

@@ -95,6 +95,12 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
+	if !envPresent(deps.Getenv, graphread.EnvURI) && !envPresent(deps.Getenv, servicesread.DSNEnv) {
+		return nil, []string{
+			"graph read (" + graphread.EnvURI + ")",
+			"reader pool (" + servicesread.DSNEnv + ")",
+		}, nil
+	}
 	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), workloadsQueryProfile)

@@ -84,8 +84,10 @@ func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) strin
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "supply-chain compute"); err != nil {
-		return err
+	if envPresent(getenv, supplyread.DSNEnv) || envPresent(getenv, graphread.EnvURI) {
+		if err := validateProductionQueryProfile(getenv, "supply-chain compute"); err != nil {
+			return err
+		}
 	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "supply-chain")
 	if err != nil {

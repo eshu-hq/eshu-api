@@ -94,7 +94,12 @@ func TestEvidenceBootInvalidQueryProfileRefusesBoot(t *testing.T) {
 			t.Parallel()
 			srv := api.NewServer("key")
 			b := &boot{api: srv}
-			env := bootEnv(map[string]string{contentQueryProfileEnv: "local_lightweight"})
+			env := bootEnv(map[string]string{
+				evidenceread.DSNEnv:    "postgres://ev:pw@127.0.0.1:5432/eshu",
+				statusread.DSNEnv:      evidenceBundleStatusTestDSN,
+				graphread.EnvURI:       "bolt://127.0.0.1:7687",
+				contentQueryProfileEnv: "local_lightweight",
+			})
 			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{lane: waveLaneWirers[lane]}, waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key"})
 			if err == nil || !strings.Contains(err.Error(), contentQueryProfileEnv) || !strings.Contains(err.Error(), string(lane)) {
 				t.Fatalf("invalid profile err = %v, want refusal naming %s and %s", err, contentQueryProfileEnv, lane)
@@ -220,7 +225,11 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 
 		// Defensive guard when cached evidenceReader carries a nil DB.
 		bNilDB := &boot{}
-		depsNilDB := waveLaneBootDeps{Boot: bNilDB, Getenv: bootEnv(nil), APIKey: "key"}
+		depsNilDB := waveLaneBootDeps{
+			Boot:   bNilDB,
+			Getenv: bootEnv(map[string]string{evidenceread.DSNEnv: "postgres://ev:pw@127.0.0.1:5432/eshu"}),
+			APIKey: "key",
+		}
 		rt := evidenceRuntimeFor(depsNilDB)
 		rt.built = true
 		rt.reader = &evidenceReader{DB: nil}
@@ -242,7 +251,11 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 		// PG mux build failure propagates error.
 		boom := errors.New("mux init boom")
 		bErr := &boot{}
-		depsErr := waveLaneBootDeps{Boot: bErr, Getenv: bootEnv(nil), APIKey: "key"}
+		depsErr := waveLaneBootDeps{
+			Boot:   bErr,
+			Getenv: bootEnv(map[string]string{evidenceread.DSNEnv: "postgres://ev:pw@127.0.0.1:5432/eshu"}),
+			APIKey: "key",
+		}
 		rtErr := evidenceRuntimeFor(depsErr)
 		rtErr.built = true
 		rtErr.reader = &evidenceReader{DB: newCorrStubDB(t, 2)}

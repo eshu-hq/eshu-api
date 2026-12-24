@@ -217,17 +217,18 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 		t.Parallel()
 		// #240 nil reader / nil DB / reader error.
 		boom := errors.New("evidence boom")
+		evEnv := bootEnv(map[string]string{evidenceread.DSNEnv: "postgres://ev:pw@127.0.0.1:1/eshu?sslmode=disable"})
 		for name, fn := range map[string]func(waveLaneBootDeps) (*evidenceReader, []string, error){
 			"nil_reader": func(waveLaneBootDeps) (*evidenceReader, []string, error) { return nil, nil, nil },
 			"nil_db":     func(waveLaneBootDeps) (*evidenceReader, []string, error) { return &evidenceReader{}, nil, nil },
 		} {
-			h, m, err := wireInvestigationsDeployableUnitWith(waveLaneBootDeps{APIKey: "k", Getenv: bootEnv(nil)}, fn, coreserve.NewCoreServeMux)
+			h, m, err := wireInvestigationsDeployableUnitWith(waveLaneBootDeps{APIKey: "k", Getenv: evEnv}, fn, coreserve.NewCoreServeMux)
 			if err != nil || h != nil || len(m) != 1 {
 				t.Fatalf("#240 %s = (%v, %v, %v), want missing", name, h, m, err)
 			}
 		}
 		if _, _, err := wireInvestigationsDeployableUnitWith(
-			waveLaneBootDeps{APIKey: "k", Getenv: bootEnv(nil)},
+			waveLaneBootDeps{APIKey: "k", Getenv: evEnv},
 			func(waveLaneBootDeps) (*evidenceReader, []string, error) { return nil, nil, boom },
 			coreserve.NewCoreServeMux,
 		); !errors.Is(err, boom) {

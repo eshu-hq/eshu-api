@@ -12,9 +12,10 @@ import (
 // validateProductionQueryProfile refuses boot when ESHU_QUERY_PROFILE
 // in eshu-api's environment is trimmed to anything other than "" or
 // "production". Production-profile local compute lanes call this when
-// their compute flag is ON (before opening pools, graph handles, or
-// telemetry) so enveloped truth.profile answers cannot silently diverge
-// from a core-api running on a different query profile (#719).
+// their primary input (DSN or graph URI) is configured (before opening
+// pools, graph handles, or telemetry) so enveloped truth.profile answers
+// cannot silently diverge from a core-api running on a different query
+// profile (#719).
 func validateProductionQueryProfile(getenv func(string) string, lane string) error {
 	if getenv == nil {
 		getenv = os.Getenv

@@ -452,6 +452,7 @@ func TestWorkloadsBootBinaryBuildFullStack(t *testing.T) {
 
 	t.Run("nil Getenv defaults to process env on profile refusal", func(t *testing.T) {
 		clearWorkloadsBinaryEnv(t)
+		t.Setenv(graphread.EnvURI, "bolt://127.0.0.1:7687")
 		t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 		if _, _, err := wireWorkloadsContextWaveLane(waveLaneBootDeps{APIKey: "key"}); err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
 			t.Fatalf("wireWorkloadsContextWaveLane(nil Getenv) = %v, want %s refusal", err, g2PureQueryProfileEnv)

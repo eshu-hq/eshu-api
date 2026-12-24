@@ -241,6 +241,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 		t.Parallel()
 		for _, lane := range []api.WaveComputeLane{api.WaveLaneRelationshipsCatalog, api.WaveLaneRelationshipsEdges} {
 			env := bootEnv(map[string]string{
+				graphread.EnvURI:      "bolt://127.0.0.1:7687",
 				g2PureQueryProfileEnv: "local_lightweight",
 			})
 			srv := api.NewServer("key")
@@ -449,6 +450,7 @@ func TestRelationshipsBinaryBuildOutcome(t *testing.T) {
 	})
 
 	t.Run("nil Getenv falls back to os.Getenv for profile refusal", func(t *testing.T) {
+		t.Setenv(graphread.EnvURI, "bolt://127.0.0.1:7687")
 		t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 		_, _, err := wireRelationshipsEdgesCompute(waveLaneBootDeps{APIKey: "key"})
 		if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {

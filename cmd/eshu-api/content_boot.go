@@ -64,42 +64,40 @@ const contentQueryProfileEnv = "ESHU_QUERY_PROFILE"
 // filters what the mux itself may read. db is the probed content pool.
 type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
 
-// applyContentCompute reads the seven content compute flags once at
-// boot and wires the lane. It runs after the package-registry reader
-// and before the semantic search, Wave 2 manifest/correlations/incident,
-// codeowners, and compare lanes; its pool joins the primary line as the
-// fourteenth term, so its joint check validates the fourteen-term
-// prefix ahead of search (fifteenth), work-item evidence (sixteenth),
-// service-catalog (seventeenth), Wave 2 manifest (eighteenth), Wave 2
-// correlations (nineteenth), Wave 2 incident (twentieth), codeowners
-// (twenty-first), and compare (twenty-second and final full-sum
-// validation).
+// applyContentCompute wires the seven content routes when
+// ESHU_API_CONTENT_READ_DSN is configured. It runs after the
+// package-registry reader and before the semantic search, Wave 2
+// manifest/correlations/incident, codeowners, and compare lanes; its
+// pool joins the primary line as the fourteenth term, so its joint
+// check validates the fourteen-term prefix ahead of search (fifteenth),
+// work-item evidence (sixteenth), service-catalog (seventeenth), Wave 2
+// manifest (eighteenth), Wave 2 correlations (nineteenth), Wave 2
+// incident (twentieth), codeowners (twenty-first), and compare
+// (twenty-second and final full-sum validation).
 //
-//   - Every flag OFF (default): only the seven flags are read; the
-//     pool source and the mux builder are never called, and every
-//     content route keeps its core forward byte-for-byte.
-//   - Any flag ON with an invalid embedder value refuses the boot
+//   - Absent ESHU_API_CONTENT_READ_DSN: the pool source and the mux
+//     builder are never called, and every content route answers local
+//     503 backend_unavailable.
+//   - Present DSN with an invalid embedder value refuses the boot
 //     before the content pool opens (the library would refuse the same
 //     value at mux build).
-//   - Any flag ON with ESHU_QUERY_PROFILE in eshu-api's environment
+//   - Present DSN with ESHU_QUERY_PROFILE in eshu-api's environment
 //     neither blank nor production (after trimming) refuses the boot
 //     before the content pool opens: the content mux answers as
 //     production only. The error names the value; it is a profile
 //     name, not a credential.
-//   - ON with no shared key: no enforcement source (scoped resolution
-//     is excluded), so one error-level line names it and nothing
-//     opens. The wave gates answer 401 on every content route,
-//     flipped or not: no local 503 and no forward.
-//   - ON with a non-empty provider-profile registry and the embedder
-//     unset or blank: one error-level line; flipped ON files and
-//     entities search answer the local 503, the other routes are unaffected. The
+//   - Present DSN with no shared key: no enforcement source (scoped
+//     resolution is excluded), so one error-level line names it and
+//     nothing opens. The wave gates answer 401 on every content route.
+//   - Present DSN with a non-empty provider-profile registry and the
+//     embedder unset or blank: one error-level line; files and entities
+//     search answer the local 503, the other routes are unaffected. The
 //     registry never reaches the mux in any case.
-//   - ON asks source: invalid reader configuration or a primary-line
-//     overflow refuses the boot; a missing piece (no DSN, a probe that
-//     did not pass) logs one error-level line and builds no mux, so
-//     every flipped ON route answers the local 503, never a forward; a
-//     route whose leaf has not merged keeps the core forward. With the
-//     reader, build runs over its pool.
+//   - Present DSN asks source: invalid reader configuration or a
+//     primary-line overflow refuses the boot; a missing piece (a probe
+//     that did not pass) logs one error-level line and builds no mux, so
+//     every content route answers the local 503. With the reader, build
+//     runs over its pool.
 //
 // Values are never logged; the query-profile refusal is the one error
 // that quotes its value.

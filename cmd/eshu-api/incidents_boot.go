@@ -94,15 +94,15 @@ func wireIncidentCompute(deps waveLaneBootDeps) (http.Handler, []string, error) 
 }
 
 func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
+	if !envPresent(rt.getenv, incidentread.DSNEnv) {
+		return nil, []string{"reader pool (" + incidentread.DSNEnv + ")"}, nil
+	}
 	if profile := rt.getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("incident compute: %s=%q in eshu-api's environment; the incident lane answers as the %s profile only (unset it or set %s)",
 			contentQueryProfileEnv, profile, incidentQueryProfile, incidentQueryProfile)
 	}
 	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
-	}
-	if !envPresent(rt.getenv, incidentread.DSNEnv) {
-		return nil, []string{"reader pool (" + incidentread.DSNEnv + ")"}, nil
 	}
 	cfg, err := incidentread.LoadConfig(rt.getenv)
 	if err != nil {
