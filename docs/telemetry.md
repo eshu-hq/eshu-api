@@ -170,7 +170,8 @@ carry `role` (`audit`, or `<operation> writer` for a lane's writer role,
 for example `replay writer`), `verdict` (`compatible`,
 `unknown`, `incompatible`, `failed`), `duration_ms`, and, except `failed`,
 the integers `migrations_expected`, `migrations_missing`,
-`migrations_changed`, `migrations_unrecognized` and `findings`; `failed`
+`migrations_changed`, `migrations_unrecognized`, `migrations_floor`, and
+`findings`; `failed`
 carries `reason` instead (`input`, `connect_<connect reason>`, `timeout`,
 `canceled`, `failed`). `incompatible`, `unknown` and `failed` leave that
 lane's route answering the local `503` (`"reason":"unconfigured"`); only
