@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 type compareParityInput struct {

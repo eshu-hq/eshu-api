@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // errFakeInputInvalidExhausted fails a Scan that arrives with no row

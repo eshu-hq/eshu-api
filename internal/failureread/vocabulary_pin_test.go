@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // The pins below are the vocabulary and window core's reader applies at

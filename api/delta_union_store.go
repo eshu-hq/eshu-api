@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // DefaultDeltaUnionAdmission is the per-replica cap on in-flight

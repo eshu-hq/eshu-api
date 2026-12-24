@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 

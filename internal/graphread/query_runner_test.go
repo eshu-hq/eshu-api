@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // smallConfig returns a valid Config with a one-slot semaphore.

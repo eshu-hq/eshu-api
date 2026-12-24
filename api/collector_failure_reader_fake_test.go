@@ -86,5 +86,5 @@ func readerProofStore(t *testing.T, class string) (*failureread.Store, *readerPr
 	d := &readerProofDB{class: class}
 	db := sql.OpenDB(d)
 	t.Cleanup(func() { _ = db.Close() })
-	return failureread.NewStore(db, coreserve.NewCollectorFailureReader(db)), d
+	return failureread.NewStore(db, failureread.AdaptCoreReader(coreserve.NewCollectorFailureReader(db))), d
 }

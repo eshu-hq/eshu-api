@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // Admin changed-since poisoned-links query bounded-list parity

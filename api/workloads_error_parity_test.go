@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"

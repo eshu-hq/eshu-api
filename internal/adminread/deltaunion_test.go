@@ -18,7 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/internal/storespans"

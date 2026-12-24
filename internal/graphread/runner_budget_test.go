@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // TestRunner_TxTimeoutIsBoundedByReadTimeout pins that a far caller

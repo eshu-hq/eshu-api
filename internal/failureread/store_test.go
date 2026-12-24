@@ -14,7 +14,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -61,7 +61,7 @@ func ackRow(instance, class string) []driver.Value {
 func newReaderStore(t *testing.T, f *fakeDB) *Store {
 	t.Helper()
 	db := f.sqlDB(t)
-	s := NewStore(db, coreserve.NewCollectorFailureReader(db))
+	s := NewStore(db, AdaptCoreReader(coreserve.NewCollectorFailureReader(db)))
 	if s == nil {
 		t.Fatal("NewStore returned nil over a db and a reader")
 	}
@@ -303,7 +303,7 @@ func TestCoreReadReachingAStandbyIsReplica(t *testing.T) {
 	}
 	db := f.sqlDB(t)
 	db.SetMaxIdleConns(0)
-	_, err := NewStore(db, coreserve.NewCollectorFailureReader(db)).ListTerminalFailures(context.Background(), failuresFilter())
+	_, err := NewStore(db, AdaptCoreReader(coreserve.NewCollectorFailureReader(db))).ListTerminalFailures(context.Background(), failuresFilter())
 	requireReplica(t, err)
 	if got := statementsOf(f.log()); got != "primary" {
 		t.Fatalf("statements = %s, want only the primary check", got)
@@ -321,7 +321,7 @@ func TestPrimaryCheckScanFailure(t *testing.T) {
 
 func TestNilStoresRefuse(t *testing.T) {
 	db := (&fakeDB{answer: script(nil)}).sqlDB(t)
-	if NewStore(nil, coreserve.NewCollectorFailureReader(db)) != nil || NewStore(db, nil) != nil {
+	if NewStore(nil, AdaptCoreReader(coreserve.NewCollectorFailureReader(db))) != nil || NewStore(db, nil) != nil {
 		t.Fatal("NewStore must return nil without a db or a reader")
 	}
 	for name, s := range map[string]*Store{"nil": nil, "zero": {}} {

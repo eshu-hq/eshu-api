@@ -6,7 +6,7 @@ package graphread
 import (
 	"errors"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // AllowedStatement is the single Cypher statement the runner accepts: the

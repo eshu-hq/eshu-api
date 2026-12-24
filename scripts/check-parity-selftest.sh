@@ -2,23 +2,22 @@
 # Self-test for the pinned-library exemptions in scripts/check-parity.sh
 # (eshu-hq/eshu-api#465, follow-up to the arbiter verdict on #171).
 #
-# The gate's no-core-import block asserts, for the two exempt modules
-# github.com/eshu-hq/eshu/go/apilib and go/coreserve: exact pinned
-# versions, no replace, stdlib-only apilib closure, no other
-# eshu-hq/eshu import in the runtime packages, and a byte-exact
-# transitive-closure golden. Those asserts were proven by hand-run
-# mutations; this script pins them in the repo. It drives the real
-# block through the gate's CHECK_PARITY_APILIB_ONLY mode (name retained
-# from #465; the mode drives the whole exemption block), so the asserts
-# under test are the ones the gate runs, not a copy.
+# The gate's no-core-import block asserts: zero direct imports of
+# github.com/eshu-hq/eshu/go/apilib (ported into internal/adminapi under
+# eshu-hq/eshu-api#890 Wave 1), exact pinned go/coreserve version with
+# no replace, no other eshu-hq/eshu direct import in runtime packages,
+# and a byte-exact transitive-closure golden. Those asserts were proven
+# by hand-run mutations; this script pins them in the repo. It drives
+# the real block through the gate's CHECK_PARITY_APILIB_ONLY mode (name
+# retained from #465; the mode drives the whole exemption block), so the
+# asserts under test are the ones the gate runs, not a copy.
 #
-# Legs: green on the real repo module, green on synthetic stdlib-only
-# modules at the pinned versions (the control for the red legs), then
-# red on each mutation — hostile non-library eshu import, apilib or
-# coreserve replace, wrong apilib or coreserve version, non-stdlib
-# apilib closure (slim rule), closure-golden growth, shrinkage, and
-# missing golden. Each red leg must fail with the gate's own message
-# for that assert.
+# Legs: green on the real repo module, green on a synthetic stdlib-only
+# module at the pinned coreserve version (the control for the red legs),
+# then red on each mutation — direct go/apilib import, hostile
+# non-library eshu import, coreserve replace, wrong coreserve version,
+# closure-golden growth, shrinkage, and missing golden. Each red leg
+# must fail with the gate's own message for that assert.
 #
 # Scratch legs are hermetic: synthetic modules are served from a local
 # file:// module proxy with per-leg GOPATH and module cache, so no leg
@@ -45,20 +44,13 @@ command -v python3 >/dev/null 2>&1 || {
 	exit 1
 }
 
-# The pinned versions, single-sourced from go.mod.
-PIN="$(awk '$1 == "github.com/eshu-hq/eshu/go/apilib" {print $2}' go.mod)"
-if [ -z "$PIN" ]; then
-	echo "FAIL: go.mod does not require github.com/eshu-hq/eshu/go/apilib" >&2
-	exit 1
-fi
+# The pinned coreserve version, single-sourced from go.mod.
 COREPIN="$(awk '$1 == "github.com/eshu-hq/eshu/go/coreserve" {print $2}' go.mod)"
 if [ -z "$COREPIN" ]; then
 	echo "FAIL: go.mod does not require github.com/eshu-hq/eshu/go/coreserve" >&2
 	exit 1
 fi
-# Versions that are never the pins, for the wrong-version legs.
-WRONG="v0.2.0"
-[ "$PIN" = "$WRONG" ] && WRONG="v0.3.0"
+# Version that is never the pin, for the wrong-version leg.
 COREWRONG="v0.0.9"
 [ "$COREPIN" = "$COREWRONG" ] && COREWRONG="v0.2.0"
 
@@ -106,20 +98,17 @@ with zipfile.ZipFile(out, "w") as z:
 PY
 }
 
-# mkscratch DIR APIVERSION COREVERSION [EXTRA-IMPORT] — a scratch module
-# shaped like the gate's runtime roots (api/, internal/, cmd/) whose api
-# package blank-imports apilib at APIVERSION and coreserve at COREVERSION
-# plus any extra import, with a closure golden matching exactly the
-# exempt eshu packages the scratch closure reaches.
+# mkscratch DIR COREVERSION [EXTRA-IMPORT] — a scratch module shaped
+# like the gate's runtime roots (api/, internal/, cmd/, openapi/) whose
+# api package blank-imports coreserve at COREVERSION plus any extra
+# import, with a closure golden matching the exempt eshu package.
 mkscratch() {
-	local dir="$1" ver="$2" corever="$3" extra="${4:-}"
-	mkdir -p "$dir/api" "$dir/internal/x" "$dir/cmd/x" "$dir/scripts"
+	local dir="$1" corever="$2" extra="${3:-}"
+	mkdir -p "$dir/api" "$dir/internal/x" "$dir/cmd/x" "$dir/openapi" "$dir/scripts"
 	{
 		echo 'module example.com/scratch'
 		echo ''
 		echo 'go 1.21'
-		echo ''
-		echo "require github.com/eshu-hq/eshu/go/apilib $ver"
 		echo ''
 		echo "require github.com/eshu-hq/eshu/go/coreserve $corever"
 	} >"$dir/go.mod"
@@ -127,15 +116,14 @@ mkscratch() {
 		echo 'package api'
 		echo ''
 		echo 'import ('
-		echo '	_ "github.com/eshu-hq/eshu/go/apilib"'
 		echo '	_ "github.com/eshu-hq/eshu/go/coreserve"'
 		[ -n "$extra" ] && echo "	_ \"$extra\""
 		echo ')'
 	} >"$dir/api/api.go"
 	echo 'package x' >"$dir/internal/x/x.go"
 	printf 'package main\n\nfunc main() {}\n' >"$dir/cmd/x/main.go"
+	echo 'package openapi' >"$dir/openapi/openapi.go"
 	{
-		echo 'github.com/eshu-hq/eshu/go/apilib'
 		echo 'github.com/eshu-hq/eshu/go/coreserve'
 	} >"$dir/scripts/coreserve-v0.9.29-closure.txt"
 }
@@ -166,11 +154,11 @@ leg() {
 	fi
 }
 
-# Synthetic library sources: stdlib-only apilib and coreserve builds
-# (served at the pin and at the wrong version) and a fat apilib build
-# importing example.com/fat.
-mkdir -p "$TMP/src-slim" "$TMP/src-fat" "$TMP/src-fatext"
-mkdir -p "$TMP/src-core-slim" "$TMP/src-evil" "$TMP/src-core-evil"
+# Synthetic library sources: stdlib-only coreserve builds (served at the
+# pin and at the wrong version), a synthetic apilib module for the
+# direct-import ban red leg, and a growth coreserve pulling an unrecorded
+# eshu package.
+mkdir -p "$TMP/src-apilib" "$TMP/src-core-slim" "$TMP/src-evil" "$TMP/src-core-evil"
 cat >"$TMP/src-core-slim/go.mod" <<'EOF'
 module github.com/eshu-hq/eshu/go/coreserve
 
@@ -218,63 +206,29 @@ import "github.com/eshu-hq/eshu/go/evil"
 // N exposes the transitive dependency.
 const N = evil.Marker
 EOF
-cat >"$TMP/src-slim/go.mod" <<'EOF'
+cat >"$TMP/src-apilib/go.mod" <<'EOF'
 module github.com/eshu-hq/eshu/go/apilib
 
 go 1.21
 EOF
-cat >"$TMP/src-slim/apilib.go" <<'EOF'
-// Package apilib is a synthetic stdlib-only stand-in for the self-test.
-package apilib
+mkdir -p "$TMP/src-apilib/admin"
+cat >"$TMP/src-apilib/admin/admin.go" <<'EOF'
+// Package admin is a synthetic apilib/admin stand-in for the direct-import ban leg.
+package admin
 
-import "fmt"
-
-// Hello returns a greeting.
-func Hello() string { return fmt.Sprint("hi") }
+// Marker is exported so importers keep the import.
+const Marker = 1
 EOF
-cat >"$TMP/src-fatext/go.mod" <<'EOF'
-module example.com/fat
-
-go 1.21
-EOF
-cat >"$TMP/src-fatext/fat.go" <<'EOF'
-// Package fat is a synthetic non-stdlib dependency for the slim leg.
-package fat
-
-// X is a marker constant.
-const X = 1
-EOF
-cat >"$TMP/src-fat/go.mod" <<'EOF'
-module github.com/eshu-hq/eshu/go/apilib
-
-go 1.21
-
-require example.com/fat v0.1.0
-EOF
-cat >"$TMP/src-fat/apilib.go" <<'EOF'
-// Package apilib is a synthetic non-stdlib-closure stand-in.
-package apilib
-
-import "example.com/fat"
-
-// N exposes the non-stdlib dependency.
-const N = fat.X
-EOF
-mkmodzip "$TMP/proxy-slim" "github.com/eshu-hq/eshu/go/apilib" "$PIN" "$TMP/src-slim"
-mkmodzip "$TMP/proxy-slim" "github.com/eshu-hq/eshu/go/apilib" "$WRONG" "$TMP/src-slim"
+mkmodzip "$TMP/proxy-slim" "github.com/eshu-hq/eshu/go/apilib" "v0.5.2" "$TMP/src-apilib"
 mkmodzip "$TMP/proxy-slim" "github.com/eshu-hq/eshu/go/coreserve" "$COREPIN" "$TMP/src-core-slim"
 mkmodzip "$TMP/proxy-slim" "github.com/eshu-hq/eshu/go/coreserve" "$COREWRONG" "$TMP/src-core-slim"
-mkmodzip "$TMP/proxy-fat" "github.com/eshu-hq/eshu/go/apilib" "$PIN" "$TMP/src-fat"
-mkmodzip "$TMP/proxy-fat" "github.com/eshu-hq/eshu/go/coreserve" "$COREPIN" "$TMP/src-core-slim"
-mkmodzip "$TMP/proxy-fat" "example.com/fat" "v0.1.0" "$TMP/src-fatext"
 # Growth proxy: the pinned coreserve whose own deps pull an unrecorded
-# eshu package. Kept separate so the slim proxies keep serving the
-# clean coreserve at the same version.
-mkmodzip "$TMP/proxy-growth" "github.com/eshu-hq/eshu/go/apilib" "$PIN" "$TMP/src-slim"
+# eshu package. Kept separate so the slim proxy keeps serving the clean
+# coreserve at the same version.
 mkmodzip "$TMP/proxy-growth" "github.com/eshu-hq/eshu/go/coreserve" "$COREPIN" "$TMP/src-core-evil"
 mkmodzip "$TMP/proxy-growth" "github.com/eshu-hq/eshu/go/evil" "v0.1.0" "$TMP/src-evil"
 
-OKLINE="OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib $PIN and go/coreserve $COREPIN"
+OKLINE="OK: runtime packages import no eshu-hq/eshu code outside pinned go/coreserve $COREPIN (zero direct go/apilib imports)"
 
 # --- green: the real repo module at the pin ---
 # Runs with the caller's module environment, exactly like the gate; a
@@ -287,17 +241,24 @@ else
 	bad "green pinned path (real module)"
 fi
 
-# --- green: synthetic stdlib-only modules at the pins (red-leg control) ---
-mkscratch "$TMP/green" "$PIN" "$COREPIN"
+# --- green: synthetic stdlib-only module at the pin (red-leg control) ---
+mkscratch "$TMP/green" "$COREPIN"
 leg "green pinned path (synthetic control)" ok "$OKLINE" \
 	"$TMP/green" "$TMP/proxy-slim"
+
+# --- direct apilib import: banned after internal/adminapi port ---
+mkscratch "$TMP/directapilib" "$COREPIN" "github.com/eshu-hq/eshu/go/apilib/admin"
+printf '\nrequire github.com/eshu-hq/eshu/go/apilib v0.5.2\n' >>"$TMP/directapilib/go.mod"
+leg "direct apilib import red leg" fail \
+	"runtime packages must not directly import github.com/eshu-hq/eshu/go/apilib" \
+	"$TMP/directapilib" "$TMP/proxy-slim"
 
 # --- hostile: a non-library eshu import stays banned ---
 mkdir -p "$TMP/hostilemod/go/hostile"
 printf 'module github.com/eshu-hq/eshu\n\ngo 1.21\n' >"$TMP/hostilemod/go.mod"
 printf '// Package hostile is a synthetic non-library core package.\npackage hostile\n' \
 	>"$TMP/hostilemod/go/hostile/hostile.go"
-mkscratch "$TMP/hostile" "$PIN" "$COREPIN" "github.com/eshu-hq/eshu/go/hostile"
+mkscratch "$TMP/hostile" "$COREPIN" "github.com/eshu-hq/eshu/go/hostile"
 {
 	echo ''
 	echo 'require github.com/eshu-hq/eshu v0.0.0'
@@ -308,38 +269,18 @@ leg "hostile-path retention" fail \
 	"runtime packages import eshu-hq/eshu code outside the pinned libraries" \
 	"$TMP/hostile" "$TMP/proxy-slim"
 
-# --- replace: a replaced apilib loses the exemption ---
-mkdir -p "$TMP/fakeapilib"
-printf 'module github.com/eshu-hq/eshu/go/apilib\n\ngo 1.21\n' >"$TMP/fakeapilib/go.mod"
-cp "$TMP/src-slim/apilib.go" "$TMP/fakeapilib/apilib.go"
-mkscratch "$TMP/replace" "$PIN" "$COREPIN"
-printf '\nreplace github.com/eshu-hq/eshu/go/apilib => %s\n' \
-	"$TMP/fakeapilib" >>"$TMP/replace/go.mod"
-leg "replace red leg" fail "got: $PIN replaced" \
-	"$TMP/replace" "$TMP/proxy-slim"
-
-# --- version: a wrong-version apilib loses the exemption ---
-mkscratch "$TMP/version" "$WRONG" "$COREPIN"
-leg "version red leg" fail "got: $WRONG clean" \
-	"$TMP/version" "$TMP/proxy-slim"
-
-# --- slim: a non-stdlib apilib closure loses the exemption ---
-mkscratch "$TMP/slim" "$PIN" "$COREPIN"
-leg "slim red leg" fail "pinned apilib closure is not stdlib-only" \
-	"$TMP/slim" "$TMP/proxy-fat"
-
 # --- coreserve replace: a replaced coreserve loses the exemption ---
 mkdir -p "$TMP/fakecoreserve"
 printf 'module github.com/eshu-hq/eshu/go/coreserve\n\ngo 1.21\n' >"$TMP/fakecoreserve/go.mod"
 cp "$TMP/src-core-slim/coreserve.go" "$TMP/fakecoreserve/coreserve.go"
-mkscratch "$TMP/corereplace" "$PIN" "$COREPIN"
+mkscratch "$TMP/corereplace" "$COREPIN"
 printf '\nreplace github.com/eshu-hq/eshu/go/coreserve => %s\n' \
 	"$TMP/fakecoreserve" >>"$TMP/corereplace/go.mod"
 leg "coreserve replace red leg" fail "got: $COREPIN replaced" \
 	"$TMP/corereplace" "$TMP/proxy-slim"
 
 # --- coreserve version: a wrong-version coreserve loses the exemption ---
-mkscratch "$TMP/coreversion" "$PIN" "$COREWRONG"
+mkscratch "$TMP/coreversion" "$COREWRONG"
 leg "coreserve version red leg" fail "got: $COREWRONG clean" \
 	"$TMP/coreversion" "$TMP/proxy-slim"
 
@@ -348,13 +289,13 @@ leg "coreserve version red leg" fail "got: $COREWRONG clean" \
 # imports, so a pinned library whose own deps pull an unrecorded eshu
 # package sails past it; the transitive-closure golden must catch the
 # growth. This is the golden's reason to exist alongside the ban.)
-mkscratch "$TMP/growth" "$PIN" "$COREPIN"
+mkscratch "$TMP/growth" "$COREPIN"
 leg "golden growth red leg" fail \
 	"transitive eshu closure differs from scripts/coreserve-v0.9.29-closure.txt" \
 	"$TMP/growth" "$TMP/proxy-growth"
 
 # --- golden shrinkage: a golden entry with no live package fails ---
-mkscratch "$TMP/shrink" "$PIN" "$COREPIN"
+mkscratch "$TMP/shrink" "$COREPIN"
 printf 'github.com/eshu-hq/eshu/go/zzstale\n' \
 	>>"$TMP/shrink/scripts/coreserve-v0.9.29-closure.txt"
 leg "golden shrinkage red leg" fail \
@@ -362,7 +303,7 @@ leg "golden shrinkage red leg" fail \
 	"$TMP/shrink" "$TMP/proxy-slim"
 
 # --- golden missing: no golden file fails the gate ---
-mkscratch "$TMP/nogolden" "$PIN" "$COREPIN"
+mkscratch "$TMP/nogolden" "$COREPIN"
 rm "$TMP/nogolden/scripts/coreserve-v0.9.29-closure.txt"
 leg "golden missing red leg" fail \
 	"scripts/coreserve-v0.9.29-closure.txt is missing or empty" \

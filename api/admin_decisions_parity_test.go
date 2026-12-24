@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // TestAdminDecisionsV1AliasServesLocal pins that the v1 alias

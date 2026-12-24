@@ -54,7 +54,7 @@ func emptyReaderStore(t *testing.T) (*failureread.Store, *emptyRowsDB) {
 	e := &emptyRowsDB{}
 	db := sql.OpenDB(e)
 	t.Cleanup(func() { _ = db.Close() })
-	return failureread.NewStore(db, coreserve.NewCollectorFailureReader(db)), e
+	return failureread.NewStore(db, failureread.AdaptCoreReader(coreserve.NewCollectorFailureReader(db))), e
 }
 
 // countingSource answers store, missing, and err and counts its calls.
