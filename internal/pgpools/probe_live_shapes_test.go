@@ -39,12 +39,6 @@ func TestProbeLiveSchemaShapes(t *testing.T) {
 		requireCompatible(t, AdminWrite, db.probeRole(t, AdminWrite, adminPool, false))
 	})
 
-	t.Run("absent census table files absent", func(t *testing.T) {
-		db.exec(t, `DROP TABLE public.eshu_search_index_stats CASCADE`)
-		report := db.probeRole(t, Read, readPool, false)
-		requireMissing(t, Read, report, VerdictAbsent, "table eshu_search_index_stats")
-	})
-
 	t.Run("view exception is exact", func(t *testing.T) {
 		// Replace the security-invoker view with a same-shaped
 		// ordinary table: the read probe must file the table, not
@@ -73,5 +67,11 @@ func TestProbeLiveSchemaShapes(t *testing.T) {
 		db.exec(t, "GRANT SELECT ("+strings.Join(cols, ", ")+") ON public.container_image_identity_current_supports TO "+readName)
 		report := db.probeRole(t, Read, readPool, false)
 		requireMissing(t, Read, report, VerdictIncompatible, "table container_image_identity_current_supports")
+	})
+
+	t.Run("absent census table files absent", func(t *testing.T) {
+		db.exec(t, `DROP TABLE public.eshu_search_index_stats CASCADE`)
+		report := db.probeRole(t, Read, readPool, false)
+		requireMissing(t, Read, report, VerdictAbsent, "table eshu_search_index_stats")
 	})
 }

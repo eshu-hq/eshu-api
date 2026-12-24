@@ -27,7 +27,9 @@ package pgpools
 // live, ready, immediate, non-partial 2-key unique index on
 // (domain_family, fact_id) for fact_records, single-key on
 // work_item_id for fact_work_items, single-key on scope_id for the
-// rest. Column shape: payload, winning_row, and labels columns must
+// rest. Column shape: payload and winning_row columns, and
+// kubernetes_live_objects_current.labels (the one labels column
+// jsonb operators read; work_items_current.labels is text[]), must
 // be pg_catalog.jsonb (the namespace check keeps a same-named user
 // domain from passing and failing later on jsonb operators).
 //
@@ -109,6 +111,7 @@ SELECT 'column',
             WHEN a.attnum IS NULL THEN FALSE
             ELSE has_column_privilege(rel.relid, a.attnum, want.privilege_name) END,
        CASE WHEN want.column_name NOT IN ('payload', 'winning_row', 'labels') THEN TRUE
+            WHEN want.column_name = 'labels' AND want.table_name <> 'kubernetes_live_objects_current' THEN TRUE
             ELSE COALESCE(t.typname = 'jsonb' AND t.typnamespace = 'pg_catalog'::regnamespace, FALSE) END
 FROM want
 JOIN rel ON rel.schema_name = want.schema_name AND rel.table_name = want.table_name

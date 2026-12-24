@@ -352,6 +352,7 @@ func TestProbeSQLPins(t *testing.T) {
 		"rel.relkind IN ('r', 'p')",
 		"t.typnamespace = 'pg_catalog'::regnamespace",
 		"'payload', 'winning_row', 'labels'",
+		"want.table_name <> 'kubernetes_live_objects_current'",
 		"i.indnkeyatts = 2",
 		"i.indnkeyatts = 1",
 		"a.attname = 'domain_family'",
