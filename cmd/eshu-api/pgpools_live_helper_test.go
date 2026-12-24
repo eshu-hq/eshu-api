@@ -10,8 +10,11 @@ package main
 
 import (
 	"database/sql"
+	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/api"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -95,4 +98,16 @@ func openCohesiveAdminPool(t *testing.T, dsn string) *sql.DB {
 		}
 		return ""
 	})
+}
+
+// stagePGPools opens the cohesive pools on a test-built boot the
+// way boot.go does first in production (#889), so lane runtimes
+// built over a bare &boot{} resolve their pools from getenv.
+func stagePGPools(t *testing.T, b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) {
+	t.Helper()
+	pg, err := openPGPools(b, srv, getenv, log)
+	if err != nil {
+		t.Fatalf("openPGPools: %v", err)
+	}
+	b.pgPools = pg
 }

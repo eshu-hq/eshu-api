@@ -86,6 +86,7 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 	if !opts.bare {
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+		stagePGPools(t, b, srv, getenv, log)
 		rt := newContentReaderRuntime(b, srv, getenv, log)
 		d.rt = rt
 		build := func(getenv func(string) string, apiKey string, pool *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {

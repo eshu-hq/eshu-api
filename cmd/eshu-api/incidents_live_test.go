@@ -203,7 +203,7 @@ func TestIncidentContextLive(t *testing.T) {
 
 	onBoot, onLogs := bootHandler(t, "1")
 	onHandler := onBoot.handler
-	if !strings.Contains(onLogs.String(), `"lane":"incident"`) || !strings.Contains(onLogs.String(), "incident schema probe passed") {
+	if !strings.Contains(onLogs.String(), `"lane":"incident"`) || !strings.Contains(onLogs.String(), "pg pool schema probe passed") {
 		t.Fatalf("expected incident lane wired in boot logs:\n%s", onLogs.String())
 	}
 

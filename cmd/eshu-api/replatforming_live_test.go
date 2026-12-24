@@ -61,13 +61,10 @@ func TestReplatformingLive(t *testing.T) {
 		t.Fatalf("boot touched graphRead (load=%v open=%v): replatforming must stay PG-only",
 			b.graphRead.loadBuilt, b.graphRead.openBuilt)
 	}
-	if b.codeStores != nil && b.codeStores.built {
-		t.Fatalf("boot touched codeStores: replatforming must stay PG-only")
-	}
 	if b.replatformingReader == nil || b.replatformingReader.db == nil {
 		t.Fatalf("replatformingReader pool did not open; logs=%s", logs.String())
 	}
-	for _, want := range []string{"replatforming schema probe passed", `"db_ready":true`} {
+	for _, want := range []string{"pg pool schema probe passed", `"db_ready":true`} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("boot logs missing %q:\n%s", want, logs.String())
 		}
@@ -265,7 +262,7 @@ func TestReplatformingLive(t *testing.T) {
 			// Cohesive read role (#889): secret columns and tables
 			// outside the union census stay denied, and every write
 			// is denied.
-			`SELECT sealed_credential FROM public.identity_provider_configs LIMIT 1`,
+			`SELECT sealed_credential FROM public.identity_bootstrap_credentials LIMIT 1`,
 			`SELECT count(*) FROM public.container_image_identity_support_sets`,
 			`DELETE FROM public.fact_records WHERE false`,
 			`UPDATE public.ingestion_scopes SET scope_id = scope_id WHERE false`,

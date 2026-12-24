@@ -43,7 +43,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 	// Real boot with ONLY terraform-drift compute lane, NO Neo4j,
 	// and an unreachable core origin so any accidental forward fails.
 	bOn, logsOn := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
-	for _, want := range []string{`"findings schema probe passed"`, `"db_ready":true`, `"graph_ready":false`} {
+	for _, want := range []string{`"pg pool schema probe passed"`, `"db_ready":true`, `"graph_ready":false`} {
 		if !strings.Contains(logsOn.String(), want) {
 			t.Fatalf("boot logs missing %s:\n%s", want, logsOn.String())
 		}
