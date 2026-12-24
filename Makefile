@@ -28,7 +28,7 @@ SATELLITE_PKGS := . ./api/... ./cmd/... ./openapi/... \
 MOVED_PKGS := ./internal/authsafe ./internal/capabilitycatalog ./internal/clock \
   ./internal/environment ./internal/failureclass ./internal/invariant \
   ./internal/pgstore/... ./internal/query/... ./internal/queue \
-  ./internal/recovery ./internal/samlauth ./internal/secretcrypto \
+  ./internal/recovery ./internal/redact ./internal/samlauth ./internal/secretcrypto \
   ./internal/semanticguard ./internal/semanticpolicy ./internal/semanticprofile \
   ./internal/semanticqueue ./internal/testutil/... ./internal/totp
 
