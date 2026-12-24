@@ -104,7 +104,7 @@ PY
 # import, with a closure golden matching the exempt eshu package.
 mkscratch() {
 	local dir="$1" corever="$2" extra="${3:-}"
-	mkdir -p "$dir/api" "$dir/internal/x" "$dir/cmd/x" "$dir/openapi" "$dir/scripts"
+	mkdir -p "$dir/api" "$dir/internal/x" "$dir/cmd/x" "$dir/openapi" "$dir/scripts" "$dir/tools/corebootstrap"
 	{
 		echo 'module example.com/scratch'
 		echo ''
@@ -112,6 +112,13 @@ mkscratch() {
 		echo ''
 		echo "require github.com/eshu-hq/eshu/go/coreserve $corever"
 	} >"$dir/go.mod"
+	{
+		echo 'module example.com/scratch/tools/corebootstrap'
+		echo ''
+		echo 'go 1.21'
+		echo ''
+		echo "require github.com/eshu-hq/eshu/go/coreserve $corever"
+	} >"$dir/tools/corebootstrap/go.mod"
 	{
 		echo 'package api'
 		echo ''
@@ -252,6 +259,37 @@ printf '\nrequire github.com/eshu-hq/eshu/go/apilib v0.5.2\n' >>"$TMP/directapil
 leg "direct apilib import red leg" fail \
 	"runtime packages must not directly import github.com/eshu-hq/eshu/go/apilib" \
 	"$TMP/directapilib" "$TMP/proxy-slim"
+
+# --- root-package test direct apilib import: banned across ./... ---
+mkscratch "$TMP/rootapilib" "$COREPIN"
+printf '\nrequire github.com/eshu-hq/eshu/go/apilib v0.5.2\n' >>"$TMP/rootapilib/go.mod"
+cat >"$TMP/rootapilib/ci_test.go" <<'EOF'
+package rootpkg
+
+import (
+	"testing"
+
+	_ "github.com/eshu-hq/eshu/go/apilib/admin"
+)
+
+func TestNoop(t *testing.T) {}
+EOF
+leg "root package direct apilib import red leg" fail \
+	"runtime packages must not directly import github.com/eshu-hq/eshu/go/apilib" \
+	"$TMP/rootapilib" "$TMP/proxy-slim"
+
+# --- tools/corebootstrap pin drift: nested tool module must match root pin ---
+mkscratch "$TMP/toolmoddrift" "$COREPIN"
+{
+	echo 'module example.com/scratch/tools/corebootstrap'
+	echo ''
+	echo 'go 1.21'
+	echo ''
+	echo "require github.com/eshu-hq/eshu/go/coreserve $COREWRONG"
+} >"$TMP/toolmoddrift/tools/corebootstrap/go.mod"
+leg "tools/corebootstrap coreserve pin drift red leg" fail \
+	"tools/corebootstrap/go.mod coreserve pin drift: want $COREPIN clean, got: $COREWRONG clean" \
+	"$TMP/toolmoddrift" "$TMP/proxy-slim"
 
 # --- hostile: a non-library eshu import stays banned ---
 mkdir -p "$TMP/hostilemod/go/hostile"

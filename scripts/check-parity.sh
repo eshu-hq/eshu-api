@@ -117,7 +117,20 @@ check_no_core_import() {
     echo "FAIL: coreserve exemption needs exactly ${coreserve_want} with no replace, got: ${coreserve_pin}" >&2
     exit 1
   fi
-  if ! (cd "${root}" && go list -f '{{range .Imports}}{{println .}}{{end}}{{range .TestImports}}{{println .}}{{end}}{{range .XTestImports}}{{println .}}{{end}}' ./api/... ./internal/... ./cmd/... ./openapi/...) >"${tmpdir}/direct" 2>"${tmpdir}/direct.err"; then
+  for nested in tools/corebootstrap coreserveconsumer; do
+    if [ -f "${root}/${nested}/go.mod" ]; then
+      nested_pin="$(cd "${root}/${nested}" && go list -m -f '{{.Version}} {{if .Replace}}replaced{{else}}clean{{end}}' github.com/eshu-hq/eshu/go/coreserve 2>"${tmpdir}/nested.err")" || {
+        echo "FAIL: go list -m coreserve in ${nested} failed" >&2
+        cat "${tmpdir}/nested.err" >&2
+        exit 1
+      }
+      if [ "${nested_pin}" != "${coreserve_want} clean" ]; then
+        echo "FAIL: ${nested}/go.mod coreserve pin drift: want ${coreserve_want} clean, got: ${nested_pin}" >&2
+        exit 1
+      fi
+    fi
+  done
+  if ! (cd "${root}" && go list -f '{{range .Imports}}{{println .}}{{end}}{{range .TestImports}}{{println .}}{{end}}{{range .XTestImports}}{{println .}}{{end}}' ./...) >"${tmpdir}/direct" 2>"${tmpdir}/direct.err"; then
     echo "FAIL: go list direct imports failed, no-core-import unproven" >&2
     cat "${tmpdir}/direct.err" >&2
     exit 1

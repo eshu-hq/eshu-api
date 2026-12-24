@@ -138,6 +138,88 @@ func (*badItemsOutSig) ListTerminalFailureAcks(context.Context, foreignAckFilter
 	return nil, nil
 }
 
+type missingTruncatedPage struct {
+	Items      []foreignItem
+	NextCursor string
+}
+
+type badMissingTruncatedSig struct{}
+
+func (*badMissingTruncatedSig) ListTerminalFailures(context.Context, foreignFilter) (missingTruncatedPage, error) {
+	return missingTruncatedPage{}, nil
+}
+
+func (*badMissingTruncatedSig) ListTerminalFailureAcks(context.Context, foreignAckFilter) ([]foreignAckRecord, error) {
+	return nil, nil
+}
+
+type wrongTruncatedKindPage struct {
+	Items      []foreignItem
+	Truncated  string
+	NextCursor string
+}
+
+type badWrongTruncatedKindSig struct{}
+
+func (*badWrongTruncatedKindSig) ListTerminalFailures(context.Context, foreignFilter) (wrongTruncatedKindPage, error) {
+	return wrongTruncatedKindPage{}, nil
+}
+
+func (*badWrongTruncatedKindSig) ListTerminalFailureAcks(context.Context, foreignAckFilter) ([]foreignAckRecord, error) {
+	return nil, nil
+}
+
+type missingNextCursorPage struct {
+	Items     []foreignItem
+	Truncated bool
+}
+
+type badMissingNextCursorSig struct{}
+
+func (*badMissingNextCursorSig) ListTerminalFailures(context.Context, foreignFilter) (missingNextCursorPage, error) {
+	return missingNextCursorPage{}, nil
+}
+
+func (*badMissingNextCursorSig) ListTerminalFailureAcks(context.Context, foreignAckFilter) ([]foreignAckRecord, error) {
+	return nil, nil
+}
+
+type wrongNextCursorKindPage struct {
+	Items      []foreignItem
+	Truncated  bool
+	NextCursor int
+}
+
+type badWrongNextCursorKindSig struct{}
+
+func (*badWrongNextCursorKindSig) ListTerminalFailures(context.Context, foreignFilter) (wrongNextCursorKindPage, error) {
+	return wrongNextCursorKindPage{}, nil
+}
+
+func (*badWrongNextCursorKindSig) ListTerminalFailureAcks(context.Context, foreignAckFilter) ([]foreignAckRecord, error) {
+	return nil, nil
+}
+
+type embeddedPageFields struct {
+	Items      []foreignItem
+	Truncated  bool
+	NextCursor string
+}
+
+type embeddedPtrPage struct {
+	*embeddedPageFields
+}
+
+type badEmbeddedPageSig struct{}
+
+func (*badEmbeddedPageSig) ListTerminalFailures(context.Context, foreignFilter) (embeddedPtrPage, error) {
+	return embeddedPtrPage{}, nil
+}
+
+func (*badEmbeddedPageSig) ListTerminalFailureAcks(context.Context, foreignAckFilter) ([]foreignAckRecord, error) {
+	return nil, nil
+}
+
 type badAckOutSig struct{}
 
 func (*badAckOutSig) ListTerminalFailures(context.Context, foreignFilter) (foreignPage, error) {
@@ -154,17 +236,22 @@ func TestAdaptCoreReader(t *testing.T) {
 	var nilDirect *directStoreStub
 	var nilForeign *foreignStoreStub
 	for name, bad := range map[string]any{
-		"nil":            nil,
-		"nil direct":     nilDirect,
-		"nil foreign":    nilForeign,
-		"no methods":     struct{}{},
-		"bad list sig":   &badSigA{},
-		"bad acks sig":   &badSigB{},
-		"bad filter":     &badFilterSig{},
-		"bad ack filter": &badAckFilterSig{},
-		"bad page out":   &badPageOutSig{},
-		"bad items out":  &badItemsOutSig{},
-		"bad ack out":    &badAckOutSig{},
+		"nil":                     nil,
+		"nil direct":              nilDirect,
+		"nil foreign":             nilForeign,
+		"no methods":              struct{}{},
+		"bad list sig":            &badSigA{},
+		"bad acks sig":            &badSigB{},
+		"bad filter":              &badFilterSig{},
+		"bad ack filter":          &badAckFilterSig{},
+		"bad page out":            &badPageOutSig{},
+		"bad items out":           &badItemsOutSig{},
+		"missing truncated":       &badMissingTruncatedSig{},
+		"wrong truncated kind":    &badWrongTruncatedKindSig{},
+		"missing next cursor":     &badMissingNextCursorSig{},
+		"wrong next cursor kind":  &badWrongNextCursorKindSig{},
+		"embedded pointer fields": &badEmbeddedPageSig{},
+		"bad ack out":             &badAckOutSig{},
 	} {
 		if got := AdaptCoreReader(bad); got != nil {
 			t.Errorf("%s: AdaptCoreReader = %T, want nil", name, got)

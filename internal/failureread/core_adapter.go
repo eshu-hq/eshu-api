@@ -62,7 +62,15 @@ func AdaptCoreReader(raw any) apilibadmin.TerminalFailureReadStore {
 		return nil
 	}
 	itemsF, ok := outPageT.FieldByName("Items")
-	if !ok || itemsF.Type.Kind() != reflect.Slice || !itemsF.Type.Elem().ConvertibleTo(localItemType) {
+	if !ok || !itemsF.IsExported() || len(itemsF.Index) != 1 || itemsF.Type.Kind() != reflect.Slice || !itemsF.Type.Elem().ConvertibleTo(localItemType) {
+		return nil
+	}
+	truncF, ok := outPageT.FieldByName("Truncated")
+	if !ok || !truncF.IsExported() || len(truncF.Index) != 1 || truncF.Type.Kind() != reflect.Bool {
+		return nil
+	}
+	cursorF, ok := outPageT.FieldByName("NextCursor")
+	if !ok || !cursorF.IsExported() || len(cursorF.Index) != 1 || cursorF.Type.Kind() != reflect.String {
 		return nil
 	}
 	if acksT.Out(0).Kind() != reflect.Slice || !acksT.Out(0).Elem().ConvertibleTo(localAckItemType) {

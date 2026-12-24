@@ -4,6 +4,7 @@
 package pgbootstrap
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -108,8 +109,11 @@ func Resolve(repoRoot string, getenv func(string) string) (Config, error) {
 	toolDir := filepath.Join(root, filepath.FromSlash(ToolModuleRelDir))
 	modFile := filepath.Join(toolDir, "go.mod")
 	info, err := os.Stat(modFile)
-	if err != nil || info.IsDir() {
-		return Config{}, fmt.Errorf("pgbootstrap: nested tool module missing at %s", modFile)
+	if err != nil {
+		return Config{}, fmt.Errorf("pgbootstrap: nested tool module missing at %s: %w", modFile, err)
+	}
+	if info.IsDir() {
+		return Config{}, fmt.Errorf("pgbootstrap: nested tool module path %s is a directory", modFile)
 	}
 	return Config{Mode: ModeCoreBootstrap, ToolDir: toolDir}, nil
 }
@@ -143,6 +147,7 @@ func Apply(ctx context.Context, cfg Config, targetDSN string) (Result, error) {
 		if strings.TrimSpace(cfg.BootstrapBin) == "" {
 			return Result{}, errors.New("pgbootstrap: bootstrap binary path is empty")
 		}
+		// #nosec G204 -- test-only bootstrap harness executing the operator/test-controlled ESHU_BOOTSTRAP_BIN binary with fixed "-disposable" argument.
 		cmd := exec.CommandContext(ctx, cfg.BootstrapBin, "-disposable")
 		cmd.Env = append(os.Environ(), "ESHU_POSTGRES_DSN="+targetDSN)
 		out, err := cmd.CombinedOutput()
@@ -169,14 +174,18 @@ func applyCoreBootstrap(ctx context.Context, cfg Config, targetDSN string, start
 			return Result{}, fmt.Errorf("pgbootstrap: locate go binary: %w", err)
 		}
 	}
+	var listStderr bytes.Buffer
+	// #nosec G204 -- test-only bootstrap harness executing the resolved go toolchain binary with fixed module-query arguments.
 	list := exec.CommandContext(ctx, goBin, "list", "-m", "-f", "{{.Version}}", CoreParentModule)
 	list.Dir = cfg.ToolDir
 	list.Env = append(os.Environ(), "GOFLAGS=-mod=readonly")
+	list.Stderr = &listStderr
 	pinBytes, err := list.Output()
 	if err != nil {
-		return Result{}, fmt.Errorf("pgbootstrap: resolve pinned parent in %s: %w", cfg.ToolDir, err)
+		return Result{}, fmt.Errorf("pgbootstrap: resolve pinned parent in %s: %w\n%s", cfg.ToolDir, err, strings.TrimSpace(listStderr.String()))
 	}
 	pin := strings.TrimSpace(string(pinBytes))
+	// #nosec G204 -- test-only bootstrap harness executing the resolved go toolchain binary with fixed corebootstrap package and "-disposable" arguments.
 	run := exec.CommandContext(ctx, goBin, "run", CoreBootstrapPkg, "-disposable")
 	run.Dir = cfg.ToolDir
 	run.Env = append(os.Environ(), "GOFLAGS=-mod=readonly", "ESHU_POSTGRES_DSN="+targetDSN)
