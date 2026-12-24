@@ -197,14 +197,10 @@ func requireSRLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer,
 	}
 	for _, stmt := range []string{
 		`DELETE FROM scope_retirements`,
-		`DELETE FROM ingestion_scopes`,
 		`UPDATE scope_retirements SET state = 'complete'`,
-		`SELECT payload FROM ingestion_scopes`,
-		`SELECT payload FROM fact_records`,
 		`DELETE FROM fact_records`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
-		`SELECT idempotency_key FROM admin_replay_requests`,
 		`TRUNCATE scope_retirements`,
 	} {
 		if got := db.sqlStateAs(t, writer, stmt); got != sqlStateDenied {

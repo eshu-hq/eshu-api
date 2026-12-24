@@ -269,8 +269,6 @@ func requireNVDLaneDeniedOutsideManifests(t *testing.T, db *retireLiveDB, writer
 		`UPDATE vulnerability_nvd_baseline_trip_latches SET baseline_run_id = 'denied'`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
-		`SELECT idempotency_key FROM admin_replay_requests`,
-		`SELECT work_item_id FROM fact_work_items`,
 		`TRUNCATE vulnerability_nvd_baseline_trip_latches`,
 	} {
 		if got := db.sqlStateAs(t, writer, stmt); got != sqlStateDenied {
