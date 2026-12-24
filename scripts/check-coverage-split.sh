@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Split coverage gate for eshu-hq/eshu-api#890 Wave 2+:
-# Runs ONE unit-only `go test ./... -race -count=1 -covermode=atomic -coverprofile=...`
+# Runs ONE unit-only `go test -timeout 20m ./... -race -count=1 -covermode=atomic -coverprofile=...`
 # pass (or evaluates a pre-generated profile when SPLIT_COV_PROFILE is set for
 # selftest), proves fail-closed partition completeness against `go list ./...`
 # (SATELLITE_PKGS ∪ MOVED_PKGS == universe, SATELLITE_PKGS ∩ MOVED_PKGS == ∅),
@@ -149,10 +149,11 @@ if [ -n "${PROFILE_OUT}" ]; then
   cover_profile="${PROFILE_OUT}"
 else
   cover_profile="${WORKDIR}/coverage.out"
-  # Unit-only, no DSN, single run with identical flags to CI race lane.
+  # Unit-only, no DSN, single run with -timeout 20m so large packages like
+  # ./api do not hit Go's default 10m per-package cap under -race on GHA.
   env -u ESHU_TEST_PG_DSN -u ESHU_TEST_NEO4J_URI -u ESHU_POSTGRES_DSN -u ESHU_POSTGRES_TEST_DSN \
     CGO_CFLAGS="${CGO_CFLAGS:--std=gnu17}" \
-    go test ./... -race -count=1 -covermode=atomic -coverprofile="${cover_profile}"
+    go test -timeout 20m ./... -race -count=1 -covermode=atomic -coverprofile="${cover_profile}"
 fi
 
 # Verify every coverage profile package belongs to universe and split into

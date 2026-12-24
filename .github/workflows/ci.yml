@@ -475,7 +475,8 @@ jobs:
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # ./api under -race can take ~10-12m on 4-vCPU GHA runners (go test uses -timeout 20m).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Go

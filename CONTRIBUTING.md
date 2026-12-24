@@ -281,7 +281,11 @@ runs standalone and leaves the tree as it found it.
     a reviewed `#890` migration wave PR while `SATELLITE_COVERAGE_FLOOR`
     remains `>= 96.5%` and the partition is complete; once `#890` completes
     porting DB-backed core packages, combined `COVERAGE_FLOOR` returns to
-    monotonic may-only-rise.
+    monotonic may-only-rise. Committed exception record: approved by
+    arbiter-eshu (independent Muse arbiter ruling, 2026-12-24), scope
+    `eshu-hq/eshu-api#890` core-code migration waves only, expiry/ratchet:
+    combined `COVERAGE_FLOOR` returns to monotonic may-only-rise upon `#890`
+    closure while `SATELLITE_COVERAGE_FLOOR` stays pinned `>= 96.5%`.
 - Fork PRs run the required lanes on a read-only token with no secrets.
 - A test that reads `ESHU_TEST_PG_DSN` reads it inside a top-level `Test`
   function whose name contains `Live`, in a package exactly one of the
