@@ -20,6 +20,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
@@ -56,8 +58,8 @@ func TestAdminMutationWorkflowRetireUnclaimedLive(t *testing.T) {
 		t.Fatal("coreserve lists no workflow_retire_unclaimed manifest")
 	}
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "retire_w", slices.Concat(manifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "retire_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "retire_w", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "retire_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -126,7 +128,7 @@ func requireRetireLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveR
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"workflow_retire_unclaimed"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 2 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(retireOp)
