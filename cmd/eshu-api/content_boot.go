@@ -13,6 +13,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // Content boot (epic eshu-hq/eshu-api#69 content section, #400-#406;
@@ -107,8 +108,7 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 }
 
 func applyContentComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source contentReaderSource, build contentMuxBuilder, unified *unifiedAuthBoot, log *slog.Logger) error {
-	srv.WithContentComputeFlags(getenv)
-	if !api.AnyContentComputeEnabled(getenv) {
+	if !envPresent(getenv, contentread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
@@ -121,14 +121,16 @@ func applyContentComputeUnified(srv *api.Server, getenv func(string) string, api
 		return fmt.Errorf("eshu-api: content compute: %s=%q in eshu-api's environment; the content lane answers as the production profile only (unset it or set production, and run core-api on production)", contentQueryProfileEnv, profile)
 	}
 	if !laneEnforcementConfigured(unified, apiKey) {
-		log.Error("content compute is on but there is no shared key; nothing opens and every content route answers 401",
+		log.Error("content compute lane is unconfigured; there is no shared key; nothing opens and every content route answers 401",
+			"lane", "content",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
 	semanticRefused := contentSemanticSearchRefused(getenv)
 	if semanticRefused {
 		srv.WithContentProviderProfiles(true)
-		log.Error("content compute is on with governed semantic provider profiles and no local embedder; flipped ON files and entities search routes answer the local 503 (set "+contentEmbedderEnv+" to auto_hash on both deployments)",
+		log.Error("content compute has governed semantic provider profiles and no local embedder; files and entities search routes answer the local 503 (set "+contentEmbedderEnv+" to auto_hash on both deployments)",
+			"lane", "content",
 			"env", contentProviderProfilesEnv)
 	}
 	reader, missing, err := contentLaneReader(source)
@@ -136,9 +138,10 @@ func applyContentComputeUnified(srv *api.Server, getenv func(string) string, api
 		return fmt.Errorf("eshu-api: content compute: %w", err)
 	}
 	if len(missing) > 0 {
-		log.Error("content compute is on but the content reads are unconfigured; flipped ON routes answer the local 503; a route whose leaf has not merged keeps the core forward",
+		log.Error("content reads are unconfigured; content routes answer the local 503",
+			"lane", "content",
 			"missing", strings.Join(missing, ", "))
-		log.Info("content compute lane wired", "library_ready", false, "semantic_search_refused", semanticRefused)
+		log.Info("content compute lane wired", "lane", "content", "library_ready", false, "semantic_search_refused", semanticRefused)
 		return nil
 	}
 	mux, err := build(getenv, apiKey, reader.DB, reader.Instruments, log)
@@ -147,6 +150,7 @@ func applyContentComputeUnified(srv *api.Server, getenv func(string) string, api
 	}
 	srv.WithContentLibrary(mux)
 	log.Info("content compute lane wired",
+		"lane", "content",
 		"library_ready", true,
 		"semantic_search_refused", semanticRefused,
 		"request_budget_ms", api.ContentRequestBudget.Milliseconds())

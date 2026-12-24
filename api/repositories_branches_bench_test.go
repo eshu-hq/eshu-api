@@ -40,7 +40,7 @@ func BenchmarkRepositoriesBranchesLocalRead(b *testing.B) {
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).WithRepositoriesGraphReady(true).
+		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).
 		WithRepositoriesLibrary(&countingLibrary{body: `{"local":true}`})
 	handler := srv.Handler(DefaultV0Sunset)

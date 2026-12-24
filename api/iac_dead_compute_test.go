@@ -68,57 +68,7 @@ resource "aws_s3_bucket" "orphan" { bucket = "orphan-bucket" }`,
 
 func iacDeadServer(t *testing.T, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
-	srv, handler, core := iacServer(t, library, dbReady, graphReady)
-	srv.WithFindingsFlags(FindingsFlags{IaCDead: true})
-	return srv, handler, core
-}
-
-// TestIaCDeadFlagIndependence pins flag isolation:
-//   - IaCDead=true alone routes POST /api/v0/iac/dead (and /api/v1/iac/dead)
-//     locally while the five ESHU_API_IAC_COMPUTE routes keep forwarding.
-//   - IaCDead=false (even with all five sibling flags ON, including IaC=true)
-//     forwards POST /api/v0/iac/dead and /api/v1/iac/dead byte-for-byte.
-func TestIaCDeadFlagIndependence(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core := iacDeadServer(t, library, true, false)
-
-	for _, target := range []string{iacDeadCanonicalPath, iacDeadV1Path} {
-		beforeLib, beforeCore := library.callCount(), core.hits
-		rec := serveIaC(handler, iacRequest{"dead", http.MethodPost, target, iacDeadPayload}, "", nil)
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` || library.callCount() != beforeLib+1 || core.hits != beforeCore {
-			t.Fatalf("IaCDead=true %s = %d %q (lib %d->%d, core %d->%d), want local 200",
-				target, rec.Code, rec.Body.String(), beforeLib, library.callCount(), beforeCore, core.hits)
-		}
-	}
-
-	for _, in := range iacValidRequests() {
-		beforeLib, beforeCore := library.callCount(), core.hits
-		rec := serveIaC(handler, in, "", nil)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) ||
-			core.hits != beforeCore || library.callCount() != beforeLib {
-			t.Errorf("IaCDead=true sibling %s = %d %q (core %d->%d, lib %d->%d), want fail-closed local 503",
-				in.name, rec.Code, rec.Body.String(), beforeCore, core.hits, beforeLib, library.callCount())
-		}
-	}
-
-	offLib := &countingLibrary{body: `{"local":true}`}
-	offSrv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{
-			Documentation: true, SecretsIAM: true, IaC: true,
-			IaCDead: false, TerraformDrift: true, AWSRuntimeDrift: true,
-		}).
-		WithFindingsLibrary(offLib).WithFindingsDBReady(true).WithFindingsGraphReady(true)
-	offHandler := offSrv.Handler(DefaultV0Sunset)
-
-	for _, target := range []string{iacDeadCanonicalPath, iacDeadV1Path, iacDeadCanonicalPath + "/"} {
-		rec := serveIaC(offHandler, iacRequest{"dead-off", http.MethodPost, target, iacDeadPayload}, "", nil)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || offLib.callCount() != 0 {
-			t.Errorf("IaCDead=false %s = %d %q (lib %d), want fail-closed local 503",
-				target, rec.Code, rec.Body.String(), offLib.callCount())
-		}
-	}
+	return iacServer(t, library, dbReady, graphReady)
 }
 
 // TestIaCDeadProofRead is the runtime P-READ proof over the real
@@ -142,7 +92,6 @@ func TestIaCDeadProofRead(t *testing.T) {
 			t.Parallel()
 			library := iacSeededMux(t, tc.seed, &iacGraphFake{})
 			srv := NewServer(skeletonTestKey).
-				WithFindingsFlags(FindingsFlags{IaCDead: true}).
 				WithFindingsLibrary(library).WithFindingsDBReady(true)
 			rec := &RecordingStoreSpans{}
 			handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -172,17 +121,6 @@ func TestIaCDeadProofRead(t *testing.T) {
 	}
 }
 
-// TestIaCDeadProofPositiveControl pins that flag-OFF forwarding on the
-// same server increments the CoreCallCounter by 1 with 0 library calls.
-func TestIaCDeadProofPositiveControl(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, _ := iacDeadServer(t, library, true, false)
-	srv.WithFindingsFlags(FindingsFlags{})
-	_ = serveIaC(handler, iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
-}
-
 // TestIaCDeadFlagOnKeepsAuthGate pins RequireAuth on POST /api/v0/iac/dead
 // (and /api/v1/iac/dead) when ESHU_API_IAC_DEAD_COMPUTE is on: every
 // credential other than the shared key answers local 401 with zero core
@@ -207,7 +145,6 @@ func TestIaCDeadFlagOnKeepsAuthGate(t *testing.T) {
 		}
 	}
 	emptySrv := NewServer("").
-		WithFindingsFlags(FindingsFlags{IaCDead: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	if rec := serveIaC(emptySrv.Handler(DefaultV0Sunset), iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("empty key = %d, want 401", rec.Code)
@@ -225,7 +162,6 @@ func TestIaCDeadFailClosedAndGraphIndependence(t *testing.T) {
 	// Wired server without any core origin answers locally when DB is ready.
 	noCoreLib := &countingLibrary{body: `{"local":true}`}
 	noCoreSrv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaCDead: true}).
 		WithFindingsLibrary(noCoreLib).WithFindingsDBReady(true)
 	rec := serveIaC(noCoreSrv.Handler(DefaultV0Sunset), iacRequest{"dead", http.MethodPost, iacDeadCanonicalPath, iacDeadPayload}, "", nil)
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` || noCoreLib.callCount() != 1 {
@@ -337,12 +273,12 @@ func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
 					t.Errorf("%s: /api/v1 response must not carry Deprecation header", name)
 				}
 
-				fwd.WithFindingsFlags(FindingsFlags{})
+				fwd.WithFindingsLibrary(nil)
 				off := serveIaC(fwdHandler, in, accept, nil)
 				if off.Code != http.StatusServiceUnavailable {
-					t.Errorf("%s: OFF leg = %d, want local 503", name, off.Code)
+					t.Errorf("%s: unconfigured leg = %d, want local 503", name, off.Code)
 				}
-				fwd.WithFindingsFlags(FindingsFlags{IaCDead: true})
+				fwd.WithFindingsLibrary(library)
 				on := serveIaC(fwdHandler, in, accept, nil)
 				assertRepositoriesParity(t, name+"/standalone-toggle", on, want)
 			}

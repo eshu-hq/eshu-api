@@ -392,7 +392,6 @@ func iacServer(t testing.TB, library http.Handler, dbReady, graphReady bool) (*S
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(dbReady).WithFindingsGraphReady(graphReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
 }

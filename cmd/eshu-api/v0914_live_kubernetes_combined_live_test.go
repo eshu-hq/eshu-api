@@ -92,7 +92,6 @@ func runV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T, base, neoURI, us
 	seedK8sLiveGraph(ctx, t, raw, k8s)
 
 	env := impactLiveEnv(db.roleDSN(impactRole, "auto"), neoURI, user, pass, true)
-	env[api.RepositoriesComputeEnvVar] = "true"
 	env[repositoriesread.DSNEnv] = db.roleDSN(reposRole, "auto")
 	env[api.ServicesComputeEnvVar] = "true"
 	env[servicesread.DSNEnv] = db.roleDSN(svcRole, "auto")

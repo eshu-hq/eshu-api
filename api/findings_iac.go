@@ -38,17 +38,17 @@ const (
 func (s *Server) iacTerminal(path string) http.HandlerFunc {
 	switch path {
 	case iacResourcesPath:
-		return s.serveIaCResourcesRouted
+		return s.serveIaCResourcesLocal
 	case iacUnmanagedResourcesPath:
-		return s.serveIaCUnmanagedResourcesRouted
+		return s.serveIaCUnmanagedResourcesLocal
 	case iacManagementStatusPath:
-		return s.serveIaCManagementStatusRouted
+		return s.serveIaCManagementStatusLocal
 	case iacManagementStatusExplainPath:
-		return s.serveIaCManagementStatusExplainRouted
+		return s.serveIaCManagementStatusExplainLocal
 	case iacTerraformImportPlanCandidatesPath:
-		return s.serveIaCTerraformImportPlanCandidatesRouted
+		return s.serveIaCTerraformImportPlanCandidatesLocal
 	case iacDeadPath:
-		return s.serveIaCDeadRouted
+		return s.serveIaCDeadLocal
 	default:
 		return nil
 	}
@@ -69,59 +69,6 @@ func (s *Server) iacPatternTerminal(pattern string) http.HandlerFunc {
 		}
 	}
 	return nil
-}
-
-// The routed terminals are the flag switches: OFF serves the IaC
-// write-through forward (iacForward) untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the ON
-// lane core-free.
-
-func (s *Server) serveIaCResourcesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCResourcesLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCUnmanagedResourcesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCUnmanagedResourcesLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCManagementStatusRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCManagementStatusLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCManagementStatusExplainRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCManagementStatusExplainLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCTerraformImportPlanCandidatesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCTerraformImportPlanCandidatesLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
-}
-
-func (s *Server) serveIaCDeadRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaCDead {
-		s.serveIaCDeadLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
 }
 
 // The local terminals serve one shared-key call with zero core contact.

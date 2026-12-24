@@ -64,12 +64,12 @@ func runRepositoriesCatalogDifferential(t *testing.T, label string, inputs []rep
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range inputs {
 		want := serveRepositoriesIdentical(standalone, in.target, in.accept)
-		fwd.WithCatalogCompute(false)
+		fwd.WithRepositoriesLibrary(nil)
 		off := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", label, in.name, off.Code, off.Body.String())
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), "catalog compute is not configured") {
+			t.Errorf("%s/%s: unconfigured status = %d %q, want local 503", label, in.name, off.Code, off.Body.String())
 		}
-		fwd.WithCatalogCompute(true)
+		fwd.WithRepositoriesLibrary(library)
 		got := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
 		if hits := coreHits.callCount(); hits != 0 {
 			t.Errorf("%s/%s: core-origin hits = %d, want 0", label, in.name, hits)

@@ -208,7 +208,7 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 	repos := &countingLibrary{body: `{"repos":true}`}
 	pkgs := &countingLibrary{body: `{"pkgs":true}`}
 	handler := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).WithRepositoriesLibrary(repos).
+		WithRepositoriesLibrary(repos).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).
 		WithPackageRegistryCompute(true).WithPackageRegistryLibrary(pkgs).
 		WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true).

@@ -323,10 +323,6 @@ func packageRegistryLiveEnv(dsn, uri, user, pass string, on bool) map[string]str
 		impactread.DSNEnv:                "",
 		statusread.DSNEnv:                "",
 		supplyread.DSNEnv:                "",
-		api.DocumentationComputeEnvVar:   "",
-		api.SecretsIAMComputeEnvVar:      "",
-		api.IaCComputeEnvVar:             "",
-		api.IaCDeadComputeEnvVar:         "",
 		findingsread.DSNEnv:              "",
 		contentread.DSNEnv:               "",
 		"ESHU_API_AUTH_COMPUTE":          "",
@@ -335,9 +331,6 @@ func packageRegistryLiveEnv(dsn, uri, user, pass string, on bool) map[string]str
 		ackFlag:                          "",
 		retireFlag:                       "",
 		scopedTokensFileEnv:              "",
-	}
-	for _, k := range api.ContentComputeEnvVars() {
-		env[k] = ""
 	}
 	for k, v := range statusGraphGates(uri, user, pass) {
 		env[k] = v

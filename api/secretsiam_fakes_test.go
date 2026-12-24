@@ -218,7 +218,6 @@ func secretsIAMServer(t testing.TB, library http.Handler, dbReady bool) (*Server
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(dbReady).WithFindingsGraphReady(dbReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
 }

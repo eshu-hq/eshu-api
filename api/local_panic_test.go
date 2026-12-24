@@ -47,8 +47,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   "/api/v0/repositories",
 			family: "repositories",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithRepositoriesCompute(true).
-					WithRepositoriesLibrary(h).
+				srv.WithRepositoriesLibrary(h).
 					WithRepositoriesGraphReady(true).
 					WithRepositoriesDBReady(true)
 			},

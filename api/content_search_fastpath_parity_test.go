@@ -186,9 +186,6 @@ func TestContentFilesSearchFastPathCoreserveParity(t *testing.T) {
 
 	library, store := newContentSearchFastPathLibrary(t)
 	onHandler := NewServer(skeletonTestKey).
-		WithContentComputeFlags(contentEnvOf(map[string]string{
-			ContentFilesSearchComputeEnvVar: "1",
-		})).
 		WithContentLibrary(library).
 		Handler(DefaultV0Sunset)
 

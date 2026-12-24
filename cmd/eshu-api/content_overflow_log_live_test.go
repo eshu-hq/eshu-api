@@ -117,7 +117,7 @@ func TestContentPointReadOverflowLive(t *testing.T) {
 
 	const control = "content point read default log control"
 	for _, request := range contentPointOverflowRequests {
-		on := h.dest(t, contentDestOptions{env: onlyContentFlag(request.route, "true"), coreDown: true})
+		on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 		before := len(canary.ended(t, on.rt.tel))
 		logBefore, defaultBefore := on.logs.Len(), defaultLog.Len()
 		got, core, library := on.serve(contentLivePost(request.route, request.body))
@@ -194,8 +194,8 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 		},
 	} {
 		t.Run(c.route, func(t *testing.T) {
-			off := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "false")})
-			on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
+			off := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, noDSN: true})
+			on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 			start := len(canary.ended(t, on.rt.tel))
 			offGot, forwarded, _ := off.serve(contentLivePost(c.route, c.body))
 			before := len(canary.ended(t, on.rt.tel))

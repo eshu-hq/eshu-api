@@ -108,7 +108,7 @@ var storyWave = []storyRoute{
 func (s *Server) registerStoryWave(mux *http.ServeMux) {
 	for _, entry := range storyWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.storyReadGate(http.HandlerFunc(s.serveRepositoriesStoryRouted)))
+		gated := s.instrumented(viaNative, s.storyReadGate(http.HandlerFunc(s.serveRepositoriesStoryLocal)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

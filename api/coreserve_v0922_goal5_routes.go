@@ -69,13 +69,13 @@ var v0922Goal5ReadSpecKeys = []string{
 // documentation search, and Jira work-items read-model routes ahead of
 // the /api/ catch-all fallback.
 func (s *Server) registerV0922Goal5Routes(mux *http.ServeMux) {
-	vaultGated := s.instrumented(viaNative, s.w8aReadGate(http.HandlerFunc(s.serveVaultInventoryRouted)))
+	vaultGated := s.instrumented(viaNative, s.w8aReadGate(http.HandlerFunc(s.serveVaultInventoryLocal)))
 	for _, entry := range v0922Goal5VaultRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, vaultGated)
 		mux.Handle(pattern+"/", vaultGated)
 	}
-	docGated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveDocumentationSearchRouted)))
+	docGated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveDocumentationSearchLocal)))
 	for _, entry := range v0922Goal5DocumentationRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, docGated)
@@ -93,24 +93,8 @@ func (s *Server) registerV0922Goal5Routes(mux *http.ServeMux) {
 	mux.Handle(http.MethodGet+" "+workItemDetailPath+"/", workItemDetailGated)
 }
 
-func (s *Server) serveVaultInventoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.SecretsIAM {
-		s.serveVaultInventoryLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
 func (s *Server) serveVaultInventoryLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveFindingsLocalAs(w, r, true, true, false)
-}
-
-func (s *Server) serveDocumentationSearchRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.Documentation {
-		s.serveDocumentationSearchLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 func (s *Server) serveDocumentationSearchLocal(w http.ResponseWriter, r *http.Request) {

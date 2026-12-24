@@ -33,13 +33,11 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name  string
-		flags FindingsFlags
+		wired bool
 		want  int
 	}{
-		{"both on", FindingsFlags{IaC: true, IaCDead: true}, 6},
-		{"iac only", FindingsFlags{IaC: true}, 5},
-		{"dead only", FindingsFlags{IaCDead: true}, 1},
-		{"both off", FindingsFlags{}, 0},
+		{"wired", true, 6},
+		{"unconfigured", false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -48,23 +46,25 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 				method, path, _ := strings.Cut(route, " ")
 				for _, target := range []string{path, path + "/", path + "/extra"} {
 					library := &countingLibrary{body: `{"local":true}`}
-					srv, handler, core := iacServer(t, library, true, true)
-					srv.WithFindingsFlags(tc.flags)
+					var lib http.Handler
+					if tc.wired {
+						lib = library
+					}
+					_, handler, core := iacServer(t, lib, tc.wired, tc.wired)
 					body := ""
 					if method == http.MethodPost {
 						body = `{}`
 					}
 					rec := serveIaC(handler, iacRequest{route, method, target, body}, "", nil)
-					wantLocal := (route == iacDeadRoute && tc.flags.IaCDead) || (route != iacDeadRoute && tc.flags.IaC)
 					gotLocal := library.callCount() == 1 && core.hits == 0
 					gotLocal503 := rec.Code == http.StatusServiceUnavailable && library.callCount() == 0 && core.hits == 0
 					switch {
-					case wantLocal && !gotLocal:
+					case tc.wired && !gotLocal:
 						t.Errorf("%s %s: library %d core %d (%d), want the local terminal", method, target, library.callCount(), core.hits, rec.Code)
-					case !wantLocal && !gotLocal503:
+					case !tc.wired && !gotLocal503:
 						t.Errorf("%s %s: library %d core %d (%d), want fail-closed 503 without core or library", method, target, library.callCount(), core.hits, rec.Code)
 					}
-					if wantLocal && gotLocal && target == path {
+					if tc.wired && gotLocal && target == path {
 						flipped++
 					}
 				}
@@ -77,13 +77,12 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 }
 
 // TestIaCSlashTwinsAnswerTheLibrary404 pins the census trailing-slash
-// row through the real library: ON, each flipped route's slash twin and
+// row through the real library: each route's slash twin and
 // subtree spelling answer the library's 404 locally.
 func TestIaCSlashTwinsAnswerTheLibrary404(t *testing.T) {
 	t.Parallel()
 
-	srv, handler, core := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
-	srv.WithFindingsFlags(FindingsFlags{IaC: true, IaCDead: true})
+	_, handler, core := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
 	allReqs := append(iacValidRequests(), iacRequest{"dead", http.MethodPost, iacRoutePath(iacDeadRoute), `{"repo_ids":["repository:r1"]}`})
 	for _, in := range allReqs {
 		path, _, _ := strings.Cut(in.target, "?")

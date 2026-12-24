@@ -32,31 +32,6 @@ import (
 // reads, and this table, the server field, and the switch seam are
 // owned here. Leaves add their own files only.
 
-// The seven canonical content compute flags, pinned by
-// TestContentComputeFlagsAreCanonical. "1" or "true" (trimmed, any
-// case) arms the route; anything else keeps the forward.
-const (
-	// ContentFilesReadComputeEnvVar gates POST /api/v0/content/files/read.
-	ContentFilesReadComputeEnvVar = "ESHU_API_CONTENT_FILES_READ_COMPUTE"
-	// ContentFilesLinesComputeEnvVar gates POST /api/v0/content/files/lines.
-	ContentFilesLinesComputeEnvVar = "ESHU_API_CONTENT_FILES_LINES_COMPUTE"
-	// ContentEntitiesReadComputeEnvVar gates POST
-	// /api/v0/content/entities/read.
-	ContentEntitiesReadComputeEnvVar = "ESHU_API_CONTENT_ENTITIES_READ_COMPUTE"
-	// ContentFilesSearchComputeEnvVar gates POST
-	// /api/v0/content/files/search.
-	ContentFilesSearchComputeEnvVar = "ESHU_API_CONTENT_FILES_SEARCH_COMPUTE"
-	// ContentEntitiesSearchComputeEnvVar gates POST
-	// /api/v0/content/entities/search.
-	ContentEntitiesSearchComputeEnvVar = "ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE"
-	// ContentDockerfileInstallsSearchComputeEnvVar gates POST
-	// /api/v0/content/dockerfile-installs/search.
-	ContentDockerfileInstallsSearchComputeEnvVar = "ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE"
-	// ContentPHPConfigSearchComputeEnvVar gates POST
-	// /api/v0/content/php-config/search.
-	ContentPHPConfigSearchComputeEnvVar = "ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE"
-)
-
 // ContentRequestBudget bounds one local content library call end to
 // end. It equals the relay dispatch timeout and the code dark-lane
 // budget, and stays under the server write timeout. The library's own
@@ -69,8 +44,6 @@ type contentComputeRoute struct {
 	op string
 	// path is the exact wave route path.
 	path string
-	// envVar is the route's compute flag.
-	envVar string
 	// search marks a W4 search-wave route: it takes the search lane's
 	// authorizer and deny text.
 	search bool
@@ -84,13 +57,13 @@ type contentComputeRoute struct {
 // TestContentComputeRoutesMatchTheWaves pins it against the two wave
 // tables.
 var contentComputeRoutes = [...]contentComputeRoute{
-	{op: "files read", path: contentFilesReadPath, envVar: ContentFilesReadComputeEnvVar},
-	{op: "files lines", path: contentFilesLinesPath, envVar: ContentFilesLinesComputeEnvVar},
-	{op: "entities read", path: contentEntitiesReadPath, envVar: ContentEntitiesReadComputeEnvVar},
-	{op: "files search", path: contentFilesSearchPath, envVar: ContentFilesSearchComputeEnvVar, search: true, semantic: true},
-	{op: "entities search", path: contentEntitiesSearchPath, envVar: ContentEntitiesSearchComputeEnvVar, search: true, semantic: true},
-	{op: "dockerfile-installs search", path: contentDockerfileInstallsSearchPath, envVar: ContentDockerfileInstallsSearchComputeEnvVar, search: true},
-	{op: "php-config search", path: contentPHPConfigSearchPath, envVar: ContentPHPConfigSearchComputeEnvVar, search: true},
+	{op: "files read", path: contentFilesReadPath},
+	{op: "files lines", path: contentFilesLinesPath},
+	{op: "entities read", path: contentEntitiesReadPath},
+	{op: "files search", path: contentFilesSearchPath, search: true, semantic: true},
+	{op: "entities search", path: contentEntitiesSearchPath, search: true, semantic: true},
+	{op: "dockerfile-installs search", path: contentDockerfileInstallsSearchPath, search: true},
+	{op: "php-config search", path: contentPHPConfigSearchPath, search: true},
 }
 
 // Content search route paths. The W4 wave table spells the same
@@ -102,46 +75,17 @@ const (
 	contentPHPConfigSearchPath          = "/api/v0/content/php-config/search"
 )
 
-// ContentComputeEnvVars returns the seven canonical flags in table
-// order. The slice is a copy.
-func ContentComputeEnvVars() []string {
-	out := make([]string, len(contentComputeRoutes))
-	for i, r := range contentComputeRoutes {
-		out[i] = r.envVar
-	}
-	return out
-}
-
-// AnyContentComputeEnabled reports whether any content compute flag is
-// on. The boot reads it once: all OFF opens nothing and builds no mux.
-// With any ON, a valid embedder, a blank or production query profile and
-// a shared key, the boot asks for the shared content reader; the pool
-// opens only with a set DSN, and the mux is built only after a
-// compatible probe.
-func AnyContentComputeEnabled(getenv func(string) string) bool {
-	for _, r := range contentComputeRoutes {
-		if codeFlowComputeEnabled(getenv, r.envVar) {
-			return true
-		}
-	}
-	return false
-}
-
-// contentComputeHost is the per-route content lane state. The zero
-// value is every route OFF with no library. The boot wires it once; it
-// is read-only while serving.
+// contentComputeHost is the content lane state. The boot wires it once;
+// it is read-only while serving.
 type contentComputeHost struct {
-	// on holds each route's flag, in table order.
-	on [len(contentComputeRoutes)]bool
 	// library is the coreserve.NewCoreServeMux the boot built over the
-	// content pool. Nil is the unconfigured lane: flipped ON routes
-	// answer the local 503 and never forward; an unflipped route keeps
-	// the forward.
+	// content pool. Nil is the unconfigured lane: calls answer the local
+	// 503.
 	library http.Handler
 	// providerProfiles reports that the boot found governed semantic
 	// provider profiles with the local embedder unset or blank: the
-	// flipped ON semantic search routes then answer the local 503 (the
-	// mux never sees the profiles); an unflipped route keeps the forward.
+	// semantic search routes then answer the local 503 (the mux never
+	// sees the profiles).
 	providerProfiles bool
 	// budget overrides ContentRequestBudget when positive (tests).
 	budget time.Duration
@@ -160,28 +104,12 @@ func contentComputeIndex(path string) (int, bool) {
 	return 0, false
 }
 
-// enabled reports whether the route at path is armed.
-func (h *contentComputeHost) enabled(path string) bool {
-	i, ok := contentComputeIndex(path)
-	return ok && h.on[i]
-}
-
 // requestBudget returns the local call budget.
 func (h *contentComputeHost) requestBudget() time.Duration {
 	if h.budget > 0 {
 		return h.budget
 	}
 	return ContentRequestBudget
-}
-
-// WithContentComputeFlags reads every content compute flag once from
-// getenv (nil reads the process environment) and arms each route from
-// its own flag. It returns the server for chaining.
-func (s *Server) WithContentComputeFlags(getenv func(string) string) *Server {
-	for i, r := range contentComputeRoutes {
-		s.contentCompute.on[i] = codeFlowComputeEnabled(getenv, r.envVar)
-	}
-	return s
 }
 
 // WithContentLibrary attaches h as the content library mux and returns

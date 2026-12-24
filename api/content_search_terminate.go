@@ -95,13 +95,13 @@ func (s *Server) serveContentSearchTerminatedAs(w http.ResponseWriter, r *http.R
 func (s *Server) contentSearchTerminatedHandler(route string) func(http.ResponseWriter, *http.Request) {
 	switch route {
 	case contentFilesSearchPath:
-		return s.contentLocalTerminal(contentFilesSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentFilesSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	case contentEntitiesSearchPath:
-		return s.contentLocalTerminal(contentEntitiesSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentEntitiesSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	case contentDockerfileInstallsSearchPath:
-		return s.contentLocalTerminal(contentDockerfileInstallsSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentDockerfileInstallsSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	case contentPHPConfigSearchPath:
-		return s.contentLocalTerminal(contentPHPConfigSearchPath, s.serveContentSearchTerminated)
+		return s.contentLocalTerminal(contentPHPConfigSearchPath, s.serveContentSearchUnknownRouteTerminated)
 	default:
 		return s.serveContentSearchUnknownRouteTerminated
 	}

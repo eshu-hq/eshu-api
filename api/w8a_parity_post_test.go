@@ -67,11 +67,10 @@ func TestW8aPostTerminatedMatchesUnconfigured503(t *testing.T) {
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
-					}
-					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
-						t.Errorf("native body = %q, want unconfigured 503", nativeBody)
+					for side, b := range map[string]string{"native": string(nativeBody), "relay": string(relayBody)} {
+						if !strings.Contains(b, backendUnavailableCode) || !strings.Contains(b, `"reason":"unconfigured"`) {
+							t.Errorf("%s body = %q, want backend_unavailable unconfigured 503", side, b)
+						}
 					}
 					if nativeCore.hits != 0 || relayCore.hits != 0 {
 						t.Errorf("upstream hits native=%d relay=%d, want 0 (zero core relay)", nativeCore.hits, relayCore.hits)

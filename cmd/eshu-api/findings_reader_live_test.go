@@ -213,8 +213,8 @@ func findingsLiveServerWithDSN(t *testing.T, dsn string, role liveRole, graph *f
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	vars := map[string]string{
-		api.SecretsIAMComputeEnvVar: "1",
-		findingsread.DSNEnv:         dsn,
+		findingsread.DSNEnv:      dsn,
+		findingsread.MaxConnsEnv: "4",
 	}
 	if graph != nil {
 		vars = graphEnv(vars)

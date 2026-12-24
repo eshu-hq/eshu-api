@@ -129,17 +129,17 @@ func runSecretsIAMLibraryDifferential(t *testing.T, label string, library http.H
 				got := serveSecretsIAMIdentical(handler, in.target, accept, headers)
 				assertRepositoriesParity(t, name+"/standalone", got, want)
 			}
-			fwd.WithFindingsFlags(FindingsFlags{})
+			fwd.WithFindingsLibrary(nil)
 			off := serveSecretsIAMIdentical(fwdHandler, in.target, accept, headers)
-			fwd.WithFindingsFlags(FindingsFlags{SecretsIAM: true})
+			fwd.WithFindingsLibrary(library)
 			on := serveSecretsIAMIdentical(fwdHandler, in.target, accept, headers)
 			if hits := coreHits.callCount(); hits != 0 {
 				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)
 			}
 			if wantLocal {
 				want := serveSecretsIAMIdentical(standalone, in.target, accept, headers)
-				if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-					t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+				if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), "findings compute is not configured") {
+					t.Errorf("%s: unconfigured status = %d %q, want local 503", name, off.Code, off.Body.String())
 				}
 				assertRepositoriesParity(t, name+"/re-enabled", on, want)
 			} else {

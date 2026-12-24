@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 )
 
 // Repositories boot (epic #69, repositories wave L0, census
@@ -77,86 +78,82 @@ const (
 //     builds over its pool and PG legs serve. No lane rides another
 //     lane's role. Values are never logged.
 func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source repositoriesReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	repoOn := api.RepositoriesComputeEnabled(getenv)
-	catalogOn := api.CatalogComputeEnabled(getenv)
-	srv.WithRepositoriesCompute(repoOn).WithCatalogCompute(catalogOn)
-	if !repoOn && !catalogOn {
+	hasGraph := envPresent(getenv, graphread.EnvURI)
+	hasDSN := envPresent(getenv, repositoriesread.DSNEnv)
+	if !hasGraph && !hasDSN {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	flag := repositoriesFlagLabel(repoOn, catalogOn)
-	if err := validateProductionQueryProfile(getenv, "repositories compute ("+flag+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "repositories compute"); err != nil {
 		return err
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, flag)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "repositories")
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
-		log.Error("repositories compute is on but the lane is unconfigured",
-			"flag", flag,
+		log.Error("repositories compute lane is unconfigured",
+			"lane", "repositories",
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	_, enabled, err := graph.load()
-	if err != nil {
-		return fmt.Errorf("eshu-api: repositories compute (%s): %w", flag, err)
-	}
 	var query coreserve.GraphQuery
 	graphReady := false
-	if enabled {
-		source, err := graph.open()
+	if hasGraph {
+		_, enabled, err := graph.load()
 		if err != nil {
-			return fmt.Errorf("eshu-api: repositories compute (%s): %w", flag, err)
+			return fmt.Errorf("eshu-api: repositories compute: %w", err)
 		}
-		if source != nil {
-			query = source.QueryRunner()
-			graphReady = true
+		if enabled {
+			src, err := graph.open()
+			if err != nil {
+				return fmt.Errorf("eshu-api: repositories compute: %w", err)
+			}
+			if src != nil {
+				query = src.QueryRunner()
+				graphReady = true
+			}
 		}
 	}
 	if !graphReady {
-		log.Error("repositories compute is on but the graph reads are unconfigured; flipped routes answer the local 503",
-			"flag", flag,
+		log.Error("repositories graph reads are unconfigured; graph-legged routes answer the local 503",
+			"lane", "repositories",
 			"missing", "graph read ("+graphread.EnvURI+")")
 	}
-	reader, missing, err := repositoriesLaneReader(source)
-	if err != nil {
-		return fmt.Errorf("eshu-api: repositories compute (%s): %w", flag, err)
+	var (
+		reader  *repositoriesReader
+		missing []string
+	)
+	if hasDSN {
+		reader, missing, err = repositoriesLaneReader(source)
+		if err != nil {
+			return fmt.Errorf("eshu-api: repositories compute: %w", err)
+		}
+	} else {
+		missing = []string{"reader pool (" + repositoriesread.DSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments
 	if len(missing) > 0 {
-		log.Error("repositories compute is on but the PG-legged reads are unconfigured; graph-only flipped routes still serve locally",
-			"flag", flag,
+		log.Error("repositories PG-legged reads are unconfigured; graph-only routes still serve locally",
+			"lane", "repositories",
 			"missing", strings.Join(missing, ", "))
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildRepositoriesMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, flag)
+	mux, err := buildRepositoriesMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log)
 	if err != nil {
 		return err
 	}
 	srv.WithRepositoriesLibrary(mux).WithRepositoriesGraphReady(graphReady).WithRepositoriesDBReady(len(missing) == 0)
 	log.Info("repositories compute lane wired",
-		"flag", flag,
+		"lane", "repositories",
 		"graph_ready", graphReady,
 		"db_ready", len(missing) == 0,
 		"request_budget_ms", api.RepositoriesRequestBudget.Milliseconds())
 	return nil
-}
-
-// repositoriesFlagLabel names the active flag(s) in errors and logs.
-func repositoriesFlagLabel(repoOn, catalogOn bool) string {
-	switch {
-	case repoOn && catalogOn:
-		return api.RepositoriesComputeEnvVar + "," + api.CatalogComputeEnvVar
-	case catalogOn:
-		return api.CatalogComputeEnvVar
-	default:
-		return api.RepositoriesComputeEnvVar
-	}
 }
 
 // repositoriesGateGetenv is the getenv the repositories mux may
@@ -178,7 +175,7 @@ func repositoriesGateGetenv() func(string) string {
 // pool (nil on the missing-reader build, whose PG-legged routes
 // the seam keeps on the local 503), Profile and GraphBackend the
 // pin deployment values, GovernanceAudit populated by unified auth when enabled.
-func buildRepositoriesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildRepositoriesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
@@ -194,7 +191,7 @@ func buildRepositoriesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *corese
 		GraphBackend:              repositoriesGraphBackend,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: repositories library mux: %w", flag, err)
+		return nil, fmt.Errorf("eshu-api: repositories library mux: %w", err)
 	}
 	return mux, nil
 }

@@ -78,7 +78,7 @@ func TestDispatchFailureShapes_EnvelopeAndLogField(t *testing.T) {
 	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
-	req := authedRequest("GET", "/api/v0/repositories")
+	req := authedRequest("GET", "/api/v0/unrouted-fallback-probe")
 	req.Header.Set("Accept", EnvelopeMIME)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

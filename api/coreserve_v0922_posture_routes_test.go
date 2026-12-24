@@ -71,20 +71,17 @@ func TestV0922PostureRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 	})
 
 	armed := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		WithFindingsLibrary(countedLib).WithFindingsDBReady(false).WithFindingsGraphReady(true).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(false).
 		Handler(DefaultV0Sunset)
 	off := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{}).
-		WithFindingsLibrary(countedLib).WithFindingsDBReady(true).WithFindingsGraphReady(true).
+		WithFindingsLibrary(countedLib).WithFindingsDBReady(true).WithFindingsGraphReady(false).
 		WithImpactLibrary(countedLib).WithImpactGraphReady(false).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 	unready := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		WithFindingsLibrary(countedLib).WithFindingsDBReady(true).WithFindingsGraphReady(false).WithImpactLibrary(countedLib).WithImpactGraphReady(false).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 	unwired := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).WithFindingsDBReady(true).WithFindingsGraphReady(true).WithImpactGraphReady(true).WithImpactDBReady(true).
+		WithFindingsDBReady(true).WithFindingsGraphReady(true).WithImpactGraphReady(true).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
 
 	for _, target := range v0922PostureTargets {
@@ -140,7 +137,6 @@ func TestV0922PostureRoutes_CoreserveParity(t *testing.T) {
 	graph := &v0922PostureFakeGraph{}
 	coreMux, _ := v0912RealCoreMux(t, graph, nil)
 	armed := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		WithFindingsLibrary(coreMux).WithFindingsGraphReady(true).WithImpactLibrary(coreMux).WithImpactGraphReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -203,7 +199,6 @@ func TestV0922PostureRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 	})
 	armed := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).WithUnifiedAuthDeps(authDeps).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		WithFindingsLibrary(coreMux).WithFindingsGraphReady(true).WithImpactLibrary(coreMux).WithImpactGraphReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -249,7 +244,6 @@ func TestV0922PostureRoutes_LaneIsolation(t *testing.T) {
 	})
 
 	iacOnly := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		WithFindingsLibrary(findingsLib).WithFindingsDBReady(false).WithFindingsGraphReady(true).
 		WithImpactLibrary(impactLib).WithImpactGraphReady(false).WithImpactDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -274,8 +268,7 @@ func TestV0922PostureRoutes_LaneIsolation(t *testing.T) {
 	impactCalls.Store(0)
 
 	impactOnly := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{}).
-		WithFindingsLibrary(findingsLib).WithFindingsDBReady(true).WithFindingsGraphReady(true).WithImpactLibrary(impactLib).WithImpactGraphReady(true).WithImpactDBReady(false).
+		WithImpactLibrary(impactLib).WithImpactGraphReady(true).WithImpactDBReady(false).
 		Handler(DefaultV0Sunset)
 
 	for _, p := range []string{securityNetworkGroupsPath, securityRemediationResources} {

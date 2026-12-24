@@ -84,15 +84,6 @@ const (
 	repositoriesContextPath = "/api/v0/repositories/{repo_id}/context"
 )
 
-// serveRepositoriesContextRouted is the #262 flag switch.
-func (s *Server) serveRepositoriesContextRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesContextLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesContextLocal terminates one shared-key
 // context GET locally with zero core contact, behind the
 // dbReady gate (its selector, coverage, read-model, file

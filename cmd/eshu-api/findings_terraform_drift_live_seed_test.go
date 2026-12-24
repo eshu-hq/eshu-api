@@ -14,7 +14,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -35,24 +34,19 @@ var (
 )
 
 func tdLiveEnv(flagOn bool, dsn string) map[string]string {
-	v := ""
+	effectiveDSN := ""
+	maxConns := ""
 	if flagOn {
-		v = "1"
+		effectiveDSN = dsn
+		maxConns = "4"
 	}
 	return map[string]string{
-		api.DocumentationComputeEnvVar:  "",
-		api.SecretsIAMComputeEnvVar:     "",
-		api.IaCComputeEnvVar:            "",
-		api.IaCDeadComputeEnvVar:        "",
-		api.TerraformDriftComputeEnvVar: v,
-		findingsread.DSNEnv:             dsn,
-		graphread.EnvURI:                "",
-		graphread.EnvUsername:           "",
-		graphread.EnvPassword:           "",
-		graphread.EnvDatabase:           "",
-		"ESHU_API_STATUS_COMPUTE":       "",
-		"ESHU_API_IMPACT_COMPUTE":       "",
-		"ESHU_API_REPOSITORIES_COMPUTE": "",
+		findingsread.DSNEnv:      effectiveDSN,
+		findingsread.MaxConnsEnv: maxConns,
+		graphread.EnvURI:         "",
+		graphread.EnvUsername:    "",
+		graphread.EnvPassword:    "",
+		graphread.EnvDatabase:    "",
 	}
 }
 

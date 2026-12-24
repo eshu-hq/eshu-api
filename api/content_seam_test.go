@@ -45,7 +45,7 @@ func TestContentSeamFlippedRoutesOnly(t *testing.T) {
 	}
 	for _, route := range contentComputeRoutes {
 		for _, path := range []string{route.path, route.path + "/"} {
-			f := newContentComputeFixture(t, contentFixtureOptions{flags: allContentFlagsOn()})
+			f := newContentComputeFixture(t, contentFixtureOptions{})
 			rec := f.post(path, `{"repo_id":"r"}`)
 			libraryHits := len(f.library.hits())
 			if contentRouteFlipped[route.path] {
@@ -80,7 +80,7 @@ func TestContentSeamOnlyTheSevenPathsReachTheLibrary(t *testing.T) {
 		"/api/v0/content/files/list", "/api/v0/content/entities/list", "/api/v0/content/search",
 		"/api/v0/code/search", "/api/v0/repositories", "/api/v0/status/index", "/readyz", "/healthz",
 	)
-	f := newContentComputeFixture(t, contentFixtureOptions{flags: allContentFlagsOn()})
+	f := newContentComputeFixture(t, contentFixtureOptions{})
 	for _, path := range targets {
 		for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodPut, http.MethodDelete, http.MethodHead} {
 			req := contentAuthedPost(path, `{}`, "application/json")
@@ -93,49 +93,4 @@ func TestContentSeamOnlyTheSevenPathsReachTheLibrary(t *testing.T) {
 			t.Errorf("library reached by %s %s: only the seven content POSTs may reach it", hit.method, hit.path)
 		}
 	}
-}
-
-// TestContentSeamFlagOffIsByteIdentical pins that with every flag off a
-// built library changes nothing: each route answers exactly what a
-// server with no content wiring answers (status, headers, body), the
-// core is called once per request, and the library never.
-func TestContentSeamFlagOffIsByteIdentical(t *testing.T) {
-	t.Parallel()
-
-	for _, route := range contentComputeRoutes {
-		wired := newContentComputeFixture(t, contentFixtureOptions{})
-		bare := newContentComputeFixture(t, contentFixtureOptions{noLibrary: true})
-		for _, path := range []string{route.path, route.path + "/"} {
-			got := wired.post(path, `{"repo_id":"r"}`)
-			want := bare.post(path, `{"repo_id":"r"}`)
-			if got.Code != want.Code || got.Body.String() != want.Body.String() || !sameHeaders(got.Header(), want.Header()) {
-				t.Fatalf("%s OFF = %d %v %q, want %d %v %q", path, got.Code, got.Header(), got.Body.String(), want.Code, want.Header(), want.Body.String())
-			}
-		}
-		if len(wired.library.hits()) != 0 || wired.core.hits != 0 {
-			t.Fatalf("%s OFF: library %d core %d, want 0 and 0", route.path, len(wired.library.hits()), wired.core.hits)
-		}
-	}
-}
-
-// sameHeaders compares two header sets, ignoring Date (wall clock).
-func sameHeaders(a, b http.Header) bool {
-	a, b = a.Clone(), b.Clone()
-	a.Del("Date")
-	b.Del("Date")
-	if len(a) != len(b) {
-		return false
-	}
-	for k, av := range a {
-		bv := b[k]
-		if len(av) != len(bv) {
-			return false
-		}
-		for i := range av {
-			if av[i] != bv[i] {
-				return false
-			}
-		}
-	}
-	return true
 }

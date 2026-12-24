@@ -139,6 +139,7 @@ func (terraformDriftFakeConn) Prepare(string) (driver.Stmt, error) {
 }
 func (terraformDriftFakeConn) Close() error              { return nil }
 func (terraformDriftFakeConn) Begin() (driver.Tx, error) { return nil, errors.New("no transactions") }
+
 func (terraformDriftFakeConn) CheckNamedValue(*driver.NamedValue) error {
 	return nil
 }
@@ -313,7 +314,6 @@ func terraformDriftServer(t testing.TB, library http.Handler, dbReady, graphRead
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{TerraformDrift: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(dbReady).WithFindingsGraphReady(graphReady)
 	return srv, srv.Handler(DefaultV0Sunset), core
 }
@@ -467,12 +467,12 @@ func runTerraformDriftDifferential(t *testing.T, label string, library http.Hand
 			assertTerraformDriftAnswer(t, name, accept, in, got)
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
-			fwd.WithFindingsFlags(FindingsFlags{})
+			fwd.WithFindingsLibrary(nil)
 			off := serveTerraformDrift(fwdHandler, in.target, accept, in.body, nil)
-			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), "findings compute is not configured") {
+				t.Errorf("%s: unconfigured status = %d %q, want local 503", name, off.Code, off.Body.String())
 			}
-			fwd.WithFindingsFlags(FindingsFlags{TerraformDrift: true})
+			fwd.WithFindingsLibrary(library)
 			on := serveTerraformDrift(fwdHandler, in.target, accept, in.body, nil)
 			if hits := coreHits.callCount(); hits != 0 {
 				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)

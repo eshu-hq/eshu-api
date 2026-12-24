@@ -127,14 +127,12 @@ func TestV0911ReadRoutes_FlagAndAuthMatrix(t *testing.T) {
 
 	coreMux := v0911RealCoreMux(t)
 	armed := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithRepositoriesLibrary(coreMux).
 		WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).
 		WithWaveCompute(WaveLaneCloudResources, true).
 		WithWaveComputeHandler(WaveLaneCloudResources, coreMux).
 		WithWaveComputeReady(WaveLaneCloudResources, true).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		WithFindingsLibrary(coreMux).
 		WithFindingsDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -142,9 +140,7 @@ func TestV0911ReadRoutes_FlagAndAuthMatrix(t *testing.T) {
 	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 	unwired := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).
 		WithWaveCompute(WaveLaneCloudResources, true).
-		WithFindingsFlags(FindingsFlags{IaC: true}).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {

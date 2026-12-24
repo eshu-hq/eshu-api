@@ -107,12 +107,12 @@ func runIaCDifferential(t *testing.T, label string, library http.Handler, inputs
 			got := serveIaC(handler, in, accept, nil)
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
-			fwd.WithFindingsFlags(FindingsFlags{})
+			fwd.WithFindingsLibrary(nil)
 			off := serveIaC(fwdHandler, in, accept, nil)
-			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), "findings compute is not configured") {
+				t.Errorf("%s: unconfigured status = %d %q, want local 503", name, off.Code, off.Body.String())
 			}
-			fwd.WithFindingsFlags(FindingsFlags{IaC: true})
+			fwd.WithFindingsLibrary(library)
 			on := serveIaC(fwdHandler, in, accept, nil)
 			if hits := coreHits.callCount(); hits != 0 {
 				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)

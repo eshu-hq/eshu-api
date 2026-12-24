@@ -102,7 +102,7 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 		if entry.Serve != d4ServeGated {
 			continue
 		}
-		if repositoriesL1FlippedPaths[entry.Path] || repositoriesL2FlippedPaths[entry.Path] || repositoriesL3FlippedPaths[entry.Path] || repositoriesL4FlippedPaths[entry.Path] || repositoriesL5FlippedPaths[entry.Path] {
+		if entry.Path == repositoriesCatalogPath || repositoriesL1FlippedPaths[entry.Path] || repositoriesL2FlippedPaths[entry.Path] || repositoriesL3FlippedPaths[entry.Path] || repositoriesL4FlippedPaths[entry.Path] || repositoriesL5FlippedPaths[entry.Path] {
 			continue
 		}
 		for _, target := range []string{entry.Path, entry.Path + "/"} {
@@ -128,7 +128,6 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 	// d4SlashSkip exact spellings flipped in L3 are covered
 	// there too, so no slash-skip row appears here.
 	for _, row := range []string{
-		"GET /api/v0/catalog",
 		"POST /api/v0/relationships/edges",
 		"GET /api/v0/ci-cd/run-correlations",
 	} {
@@ -159,29 +158,9 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 	}
 }
 
-// TestRepositoriesComputeFlagParses pins the flag forms and name.
-func TestRepositoriesComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if RepositoriesComputeEnvVar != "ESHU_API_REPOSITORIES_COMPUTE" {
-		t.Fatalf("flag name = %q", RepositoriesComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := RepositoriesComputeEnabled(func(key string) string {
-			if key == RepositoriesComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	if RepositoriesComputeEnabled(nil) {
-		t.Error("nil getenv with the flag unset must stay off")
-	}
+// TestRepositoriesRequestBudget pins the request budget constant.
+func TestRepositoriesRequestBudget(t *testing.T) {
+	t.Parallel()
 	if RepositoriesRequestBudget != 30*time.Second {
 		t.Errorf("budget = %v, want the relay-bound 30s", RepositoriesRequestBudget)
 	}
@@ -203,7 +182,7 @@ func TestRepositoriesVehicleFlagOnServesFlippedAndOtherFamiliesLocal503(t *testi
 
 	library := &countingLibrary{body: `{"local":true}`}
 	srv := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
+		WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -248,32 +227,6 @@ func TestRepositoriesVehicleFlagOnServesFlippedAndOtherFamiliesLocal503(t *testi
 	checkRepositoriesRoutedStillForwards(t, handler, core, library)
 }
 
-// TestRepositoriesVehicleFlagOffIsByteIdentical pins the rollback
-// inverse: with the flag OFF the D4 loop serves every
-// non-flipped row, repositories or not, through the untouched
-// forward. The matrix is the OFF half of the OFF==ON routing
-// guarantee for the rows no leaf flipped — the same
-// non-flipped rows, spellings, and credential classes the ON
-// test covers. The flipped routes stay skipped here by design
-// (the ON vehicle test covers them as local); their OFF pin is
-// the dual differential's per-leg core-origin forward counting,
-// which the census rollback bullet cites.
-func TestRepositoriesVehicleFlagOffIsByteIdentical(t *testing.T) {
-	t.Parallel()
-
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	mux := http.NewServeMux()
-	mux.Handle("/", core.handler())
-	upstream := newLingerServer(t, mux)
-	defer upstream.Close()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(false).WithRepositoriesLibrary(library).
-		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
-	checkRepositoriesRoutedStillForwards(t, srv.Handler(DefaultV0Sunset), core, library)
-}
-
 // TestRepositoriesLocalAsMatrix pins the local lane's order:
 // origin, authorizer, readiness gates, library under budget.
 // Vehicle-level proof only, not routed behavior: these legs call
@@ -289,7 +242,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 
 	t.Run("standalone wired serves without origin", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(&countingLibrary{body: `{"local":true}`}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
@@ -302,7 +255,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 	t.Run("family deny never reaches the library", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), false, false)
@@ -316,7 +269,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 
 	t.Run("no library is the not-configured 503", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -328,7 +281,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 	t.Run("graph not ready stops before the library", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(false).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -343,7 +296,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 	t.Run("ready serves the library", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -357,7 +310,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 
 	t.Run("budget expiry is the retryable 503", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(silentRepositoriesLibrary{}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		srv.repositoriesBudget = repositoriesTestBudget
@@ -390,7 +343,7 @@ func TestRepositoriesLocalAsDBReadyGate(t *testing.T) {
 	t.Run("PG route stops before the library while the reader is unready", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(false)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, true)
@@ -405,7 +358,7 @@ func TestRepositoriesLocalAsDBReadyGate(t *testing.T) {
 	t.Run("PG route serves with graph and reader ready", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, true)
@@ -417,7 +370,7 @@ func TestRepositoriesLocalAsDBReadyGate(t *testing.T) {
 	t.Run("graph-only route never waits on the reader", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(false)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -445,12 +398,11 @@ func TestRepositoriesD4TerminalSeamScope(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	srv := NewServer(skeletonTestKey).
-		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
+		WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
-		"/api/v0/catalog",
 		"/api/v0/ci-cd/run-correlations",
 		"/api/v0/documentation/facts",
 		"/api/v0/infra/resources/count",

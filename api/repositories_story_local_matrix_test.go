@@ -40,7 +40,7 @@ func TestRepositoriesStoryLocalAsMatrix(t *testing.T) {
 	t.Run("standalone serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(library).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
@@ -52,7 +52,7 @@ func TestRepositoriesStoryLocalAsMatrix(t *testing.T) {
 
 	t.Run("budget expiry is the retryable 503", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(silentRepositoriesLibrary{}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		srv.repositoriesBudget = repositoriesTestBudget
@@ -71,10 +71,10 @@ func TestRepositoriesStoryLocalAsMatrix(t *testing.T) {
 
 	t.Run("foreign relay fails closed 401 without core origin", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).
 			WithRepositoriesLibrary(&countingLibrary{body: `{"local":true}`}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
-		gated := srv.storyReadGate(http.HandlerFunc(srv.serveRepositoriesStoryRouted))
+		gated := srv.storyReadGate(http.HandlerFunc(srv.serveRepositoriesStoryLocal))
 		req := newReq()
 		req.Header.Set("Authorization", "Bearer [REDACTED]")
 		rec := httptest.NewRecorder()

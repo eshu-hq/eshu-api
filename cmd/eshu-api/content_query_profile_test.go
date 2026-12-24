@@ -72,9 +72,9 @@ func TestApplyContentComputeQueryProfile(t *testing.T) {
 	}
 }
 
-// TestApplyContentComputeOffNeverReadsQueryProfile pins the dark
-// default against the new check: with every flag off a non-production
-// profile is no error, and the variable is never read.
+// TestApplyContentComputeOffNeverReadsQueryProfile pins the presence
+// gate against the query-profile check: with no content DSN a
+// non-production profile is no error, and the variable is never read.
 func TestApplyContentComputeOffNeverReadsQueryProfile(t *testing.T) {
 	t.Parallel()
 
@@ -82,13 +82,13 @@ func TestApplyContentComputeOffNeverReadsQueryProfile(t *testing.T) {
 	source, builder := &countingContentSource{}, &countingContentBuilder{}
 	srv := api.NewServer("key")
 	if err := applyContentCompute(srv, env.get, "key", source.source, builder.build, nil); err != nil {
-		t.Fatalf("OFF: err = %v, want no refusal", err)
+		t.Fatalf("absent DSN: err = %v, want no refusal", err)
 	}
 	if env.keys()[contentQueryProfileEnv] {
-		t.Fatalf("OFF read %s; all flags off reads only the seven flags", contentQueryProfileEnv)
+		t.Fatalf("absent DSN read %s; absent DSN reads only the DSN env", contentQueryProfileEnv)
 	}
 	if source.calls != 0 || builder.calls != 0 {
-		t.Fatalf("OFF: source %d, builder %d, want neither called", source.calls, builder.calls)
+		t.Fatalf("absent DSN: source %d, builder %d, want neither called", source.calls, builder.calls)
 	}
 }
 

@@ -30,22 +30,10 @@ const terraformDriftFindingsPath = "/api/v0/terraform/config-state-drift/finding
 func (s *Server) terraformDriftTerminal(path string) http.HandlerFunc {
 	switch path {
 	case terraformDriftFindingsPath:
-		return s.serveTerraformDriftFindingsRouted
+		return s.serveTerraformDriftFindingsLocal
 	default:
 		return nil
 	}
-}
-
-// serveTerraformDriftFindingsRouted is the flag switch: OFF serves the
-// W8a core forward untouched; ON serves the local lane. The two
-// branches stay in separate methods so TestZeroCore claims can certify
-// the ON closure core-free.
-func (s *Server) serveTerraformDriftFindingsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.TerraformDrift {
-		s.serveTerraformDriftFindingsLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
 }
 
 // serveTerraformDriftFindingsLocal serves one shared-key POST locally

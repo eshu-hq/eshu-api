@@ -26,13 +26,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// findingsFlagNames are the six flags, in boot order.
-var findingsFlagNames = []string{
-	api.DocumentationComputeEnvVar, api.SecretsIAMComputeEnvVar,
-	api.IaCComputeEnvVar, api.IaCDeadComputeEnvVar,
-	api.TerraformDriftComputeEnvVar, api.AWSRuntimeDriftComputeEnvVar,
-}
-
 // findingsServe issues one shared-key secrets/IAM list GET through the
 // server's full handler.
 func findingsServe(srv *api.Server, key string) *httptest.ResponseRecorder {
@@ -43,31 +36,30 @@ func findingsServe(srv *api.Server, key string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestApplyFindingsLanesOffOpensNothing pins the dark boot: every flag
-// off reads the six flags and nothing else, leaves the lazy reader
-// runtime unwarmed, opens no pool, and never asks the graph.
-func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
+// TestApplyFindingsLanesAbsentConfigOpensNothing pins the presence gate:
+// with neither findings DSN nor graph URI set, boot leaves the lazy
+// reader runtime unwarmed, opens no pool, and never asks the graph.
+func TestApplyFindingsLanesAbsentConfigOpensNothing(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{findingsread.DSNEnv: findingsReaderDSN}}
+	env := &recordingEnv{vars: map[string]string{
+		findingsread.DSNEnv: "",
+		graphread.EnvURI:    "",
+	}}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
 	srv := api.NewServer("key")
 	b.api = srv
 	if err := applyFindingsLanes(b, srv, env.get, "key", graph, &supplyChainChainSource{}, discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v", err)
-	}
-	allowed := map[string]bool{}
-	for _, n := range findingsFlagNames {
-		allowed[n] = true
+		t.Fatalf("absent config: err = %v", err)
 	}
 	for key := range env.keys() {
-		if !allowed[key] {
-			t.Errorf("OFF read %q; only the six flags may be read", key)
+		if key != findingsread.DSNEnv && key != graphread.EnvURI {
+			t.Errorf("absent config read %q; only %s and %s may be read", key, findingsread.DSNEnv, graphread.EnvURI)
 		}
 	}
 	if b.findingsReader == nil || b.findingsReader.built || b.findingsReader.db != nil || len(b.pools) != 0 || graph.loadBuilt || graph.source != nil {
-		t.Fatalf("OFF reader=%v built=%v db=%v pools=%v graph load=%v: want unwarmed lazy runtime and zero pools",
+		t.Fatalf("absent config reader=%v built=%v db=%v pools=%v graph load=%v: want unwarmed lazy runtime and zero pools",
 			b.findingsReader != nil,
 			b.findingsReader != nil && b.findingsReader.built,
 			b.findingsReader != nil && b.findingsReader.db != nil,
@@ -75,46 +67,17 @@ func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
 	}
 }
 
-// TestApplyFindingsLanesEachFlagOpensTheReader pins that any one of
-// the six flags builds the shared reader runtime (one pool for the
-// five families), and the reader only once.
-func TestApplyFindingsLanesEachFlagOpensTheReader(t *testing.T) {
-	t.Parallel()
-
-	for _, flag := range findingsFlagNames {
-		t.Run(flag, func(t *testing.T) {
-			t.Parallel()
-			get := bootEnv(map[string]string{flag: "true"})
-			b := &boot{}
-			srv := api.NewServer("key")
-			b.api = srv
-			var logs bytes.Buffer
-			if err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-				t.Fatalf("err = %v", err)
-			}
-			if b.findingsReader == nil || !b.findingsReader.built {
-				t.Fatal("an ON flag must build the shared reader runtime once")
-			}
-			if !strings.Contains(logs.String(), flag) || !strings.Contains(logs.String(), `"db_ready":false`) {
-				t.Errorf("logs = %s, want the flag named and db_ready=false (no DSN)", logs.String())
-			}
-		})
-	}
-}
-
-// TestApplyFindingsComputeNoEnforcementStaysUnmounted pins that ON with
-// no shared key and no scoped-token file mounts no library and never
-// asks the reader (an unenforced mux would answer anonymously).
+// TestApplyFindingsComputeNoEnforcementStaysUnmounted pins that with
+// no shared key and no scoped-token file, boot mounts no library and
+// never asks the reader (an unenforced mux would answer anonymously).
 func TestApplyFindingsComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN})
 	src := &countingFindingsSource{}
 	var logs bytes.Buffer
 	srv := api.NewServer("")
-	flags := api.FindingsFlagsFromEnv(get)
-	srv.WithFindingsFlags(flags)
-	if err := applyFindingsCompute(srv, get, "", flags, newGraphReadRuntime(&boot{}, get), src.source, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyFindingsCompute(srv, get, "", newGraphReadRuntime(&boot{}, get), src.source, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane unmounted", err)
 	}
 	if !strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), "enforcement source") {
@@ -126,30 +89,30 @@ func TestApplyFindingsComputeNoEnforcementStaysUnmounted(t *testing.T) {
 }
 
 // TestApplyFindingsComputeRefusesABrokenScopedRegistry pins that a
-// broken scoped-token registry refuses the boot under the ON flag.
+// broken scoped-token registry refuses the boot.
 func TestApplyFindingsComputeRefusesABrokenScopedRegistry(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1", scopedTokensFileEnv: "/nonexistent/scoped-tokens.json"})
-	flags := api.FindingsFlagsFromEnv(get)
+	get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN, scopedTokensFileEnv: "/nonexistent/scoped-tokens.json"})
 	srv := api.NewServer("key")
-	err := applyFindingsCompute(srv, get, "key", flags, newGraphReadRuntime(&boot{}, get), (&countingFindingsSource{}).source, &supplyChainChainSource{}, discardLog())
+	err := applyFindingsCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), (&countingFindingsSource{}).source, &supplyChainChainSource{}, discardLog())
 	if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
 		t.Fatalf("err = %v, want a refusal naming the scoped-token chain", err)
 	}
 }
 
 // TestApplyFindingsComputeMissingDSNServesLocal503 pins the degraded
-// boot: ON with no reader DSN boots, names the missing piece, mounts
-// the library not-ready, and a flipped route answers the local 503 —
-// never the relay, never the library's nil-DB 500.
+// boot: graph configured with no reader DSN boots, names the missing
+// piece, mounts the library db_ready=false, and PG-legged routes answer
+// the local 503.
 func TestApplyFindingsComputeMissingDSNServesLocal503(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
+	get := bootEnv(graphEnv(nil))
 	b := &boot{}
 	srv := api.NewServer("key")
 	b.api = srv
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	var logs bytes.Buffer
 	if err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -161,15 +124,11 @@ func TestApplyFindingsComputeMissingDSNServesLocal503(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
 		t.Fatalf("serve = %d %q, want the local not-configured 503", rec.Code, rec.Body.String())
 	}
-	if len(b.pools) != 0 {
-		t.Errorf("closers = %v, want no pool without a DSN", closerNames(b))
-	}
 }
 
 // TestApplyFindingsComputeReadyReaderWiresDBReady pins that a probed
 // reader lends its pool to the mux (db_ready=true) and a missing piece
-// leaves the PG legs unready. The secrets/IAM flag asks the graph
-// config; with none set the graph stays not-ready and nothing opens.
+// leaves the PG legs unready.
 func TestApplyFindingsComputeReadyReaderWiresDBReady(t *testing.T) {
 	t.Parallel()
 
@@ -182,19 +141,18 @@ func TestApplyFindingsComputeReadyReaderWiresDBReady(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
+			get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN})
 			graph := newGraphReadRuntime(&boot{}, get)
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			flags := api.FindingsFlagsFromEnv(get)
-			if err := applyFindingsCompute(srv, get, "key", flags, graph, tc.src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyFindingsCompute(srv, get, "key", graph, tc.src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("err = %v", err)
 			}
 			if !strings.Contains(logs.String(), tc.want) || !strings.Contains(logs.String(), `"graph_ready":false`) {
 				t.Errorf("logs = %s, want %s and graph_ready=false", logs.String(), tc.want)
 			}
-			if tc.src.calls != 1 || !graph.loadBuilt || graph.openBuilt || graph.source != nil {
-				t.Errorf("source calls %d, graph load %v open %v: want one source call, the config read, no open", tc.src.calls, graph.loadBuilt, graph.openBuilt)
+			if tc.src.calls != 1 || graph.loadBuilt || graph.openBuilt || graph.source != nil {
+				t.Errorf("source calls %d, graph load %v open %v: want one source call and no graph load", tc.src.calls, graph.loadBuilt, graph.openBuilt)
 			}
 		})
 	}
@@ -224,116 +182,32 @@ func TestFindingsGateGetenvIsTheCensusAllowList(t *testing.T) {
 	}
 }
 
-// TestFindingsOpenGraphStep pins the graph step: only the secrets/IAM
-// flag needs the graph; unneeded never asks the graph; needed with an
-// invalid config refuses under the flag without echoing the password;
-// needed and absent leaves the graph not-ready; needed and configured
+// TestFindingsOpenGraphStep pins the graph step: absent never asks the
+// graph; invalid config refuses without echoing the password; configured
 // opens the shared source.
 func TestFindingsOpenGraphStep(t *testing.T) {
 	t.Parallel()
 
-	for flags, want := range map[api.FindingsFlags]bool{
-		{}:                                   false,
-		{Documentation: true}:                false,
-		{IaCDead: true}:                      false,
-		{TerraformDrift: true}:               false,
-		{AWSRuntimeDrift: true}:              false,
-		{Documentation: true, IaCDead: true}: false,
-		{Documentation: true, TerraformDrift: true}:                                       false,
-		{Documentation: true, IaCDead: true, TerraformDrift: true, AWSRuntimeDrift: true}: false,
-		{SecretsIAM: true}: true,
-		{IaC: true}:        true,
-		{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true, TerraformDrift: true, AWSRuntimeDrift: true}: true,
-	} {
-		if got := findingsNeedsGraph(flags); got != want {
-			t.Errorf("findingsNeedsGraph(%+v) = %v, want %v", flags, got, want)
-		}
-	}
 	log := discardLog()
 	get := bootEnv(graphEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	if q, ready, err := findingsOpenGraph(graph, false, api.SecretsIAMComputeEnvVar, log); q != nil || ready || err != nil || graph.loadBuilt {
-		t.Fatalf("unneeded = (%v, %v, %v), load %v: want nothing asked", q, ready, err, graph.loadBuilt)
+	if q, ready, err := findingsOpenGraph(graph, false, log); q != nil || ready || err != nil || graph.loadBuilt {
+		t.Fatalf("absent = (%v, %v, %v), load %v: want nothing asked", q, ready, err, graph.loadBuilt)
 	}
-	if _, _, err := findingsOpenGraph(graph, true, api.SecretsIAMComputeEnvVar, log); err == nil || !strings.Contains(err.Error(), api.SecretsIAMComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("invalid = %v, want a refusal under the flag without the password", err)
+	if _, _, err := findingsOpenGraph(graph, true, log); err == nil || !strings.Contains(err.Error(), "findings compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("invalid = %v, want a refusal without the password", err)
 	}
 	absent := newGraphReadRuntime(&boot{}, bootEnv(nil))
-	if q, ready, err := findingsOpenGraph(absent, true, api.SecretsIAMComputeEnvVar, log); q != nil || ready || err != nil {
+	if q, ready, err := findingsOpenGraph(absent, true, log); q != nil || ready || err != nil {
 		t.Fatalf("absent = (%v, %v, %v), want not-ready without error", q, ready, err)
 	}
 	b := &boot{}
 	configured := newGraphReadRuntime(b, bootEnv(graphEnv(nil)))
-	q, ready, err := findingsOpenGraph(configured, true, api.SecretsIAMComputeEnvVar, log)
+	q, ready, err := findingsOpenGraph(configured, true, log)
 	if err != nil || !ready || q == nil {
 		t.Fatalf("configured = (%v, %v, %v), want the shared runner", q, ready, err)
 	}
 	t.Cleanup(func() { _ = configured.source.Close(context.Background()) })
-}
-
-// TestFindingsFlagLabel pins the refusal label: the ON flag names,
-// joined in boot order.
-func TestFindingsFlagLabel(t *testing.T) {
-	t.Parallel()
-
-	if got := findingsFlagLabel(api.FindingsFlags{SecretsIAM: true}); got != api.SecretsIAMComputeEnvVar {
-		t.Errorf("label = %q", got)
-	}
-	want := api.DocumentationComputeEnvVar + "," + api.IaCDeadComputeEnvVar + "," + api.TerraformDriftComputeEnvVar + "," + api.AWSRuntimeDriftComputeEnvVar
-	if got := findingsFlagLabel(api.FindingsFlags{Documentation: true, IaCDead: true, TerraformDrift: true, AWSRuntimeDrift: true}); got != want {
-		t.Errorf("label = %q, want %q", got, want)
-	}
-	if got := findingsFlagLabel(api.FindingsFlags{TerraformDrift: true}); got != api.TerraformDriftComputeEnvVar {
-		t.Errorf("terraform drift label = %q, want %q", got, api.TerraformDriftComputeEnvVar)
-	}
-	if got := findingsFlagLabel(api.FindingsFlags{AWSRuntimeDrift: true}); got != api.AWSRuntimeDriftComputeEnvVar {
-		t.Errorf("aws drift label = %q, want %q", got, api.AWSRuntimeDriftComputeEnvVar)
-	}
-}
-
-// TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph pins the
-// #369 PG-only boot: AWSRuntimeDrift=true alone opens PG only (never
-// reads or opens the graph runtime even when a complete graph env is
-// present), sets db_ready=true and graph_ready=false, and without a
-// reader DSN answers local 503 for POST /api/v0/aws/runtime-drift/findings.
-func TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph(t *testing.T) {
-	t.Parallel()
-
-	vars := graphEnv(map[string]string{api.AWSRuntimeDriftComputeEnvVar: "1"})
-	get := bootEnv(vars)
-	b := &boot{}
-	graph := newGraphReadRuntime(b, get)
-	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
-	var logs bytes.Buffer
-	srv := api.NewServer("key")
-	flags := api.FindingsFlagsFromEnv(get)
-	srv.WithFindingsFlags(flags)
-	if err := applyFindingsCompute(srv, get, "key", flags, graph, src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-		t.Fatalf("err = %v", err)
-	}
-	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), `"graph_ready":false`) || !strings.Contains(logs.String(), api.AWSRuntimeDriftComputeEnvVar) {
-		t.Fatalf("logs = %s, want db_ready=true, graph_ready=false, and %s", logs.String(), api.AWSRuntimeDriftComputeEnvVar)
-	}
-	if src.calls != 1 || graph.loadBuilt || graph.openBuilt || graph.source != nil {
-		t.Fatalf("source calls %d, graph load %v open %v: want 1 PG source call and zero graph runtime calls", src.calls, graph.loadBuilt, graph.openBuilt)
-	}
-
-	// Missing DSN on AWSRuntimeDrift=true alone boots degraded and serves local 503.
-	b2 := &boot{}
-	srv2 := api.NewServer("key")
-	b2.api = srv2
-	get2 := bootEnv(map[string]string{api.AWSRuntimeDriftComputeEnvVar: "true"})
-	if err := applyFindingsLanes(b2, srv2, get2, "key", newGraphReadRuntime(b2, get2), &supplyChainChainSource{}, discardLog()); err != nil {
-		t.Fatalf("missing DSN err = %v", err)
-	}
-	req := httptest.NewRequest(http.MethodPost, "/api/v0/aws/runtime-drift/findings", strings.NewReader(`{"account_id":"123456789012"}`))
-	req.Header.Set("Authorization", "Bearer key")
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	srv2.Handler(api.V0SunsetFromEnv(bootEnv(nil))).ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
-		t.Fatalf("missing DSN serve = %d %q, want local 503", rec.Code, rec.Body.String())
-	}
 }
 
 // countingFindingsSource is the seam-counting fake reader source.
@@ -367,7 +241,7 @@ func TestFindingsMuxReceivesTheFilteredGetenv(t *testing.T) {
 		return ""
 	}
 	scoped := &coreserve.ScopedTokenAuth{EnforcementConfigured: true}
-	if _, err := buildFindingsMuxForFlag(scoped, getenv, "k", nil, nil, nil, slog.Default(), "flag"); err != nil {
+	if _, err := buildFindingsMuxForFlag(scoped, getenv, "k", nil, nil, nil, slog.Default()); err != nil {
 		t.Fatalf("buildFindingsMuxForFlag: %v", err)
 	}
 	for _, k := range []string{"ESHU_STATUS_SUMMARY_READ_ENABLED", "ESHU_INFRA_SEARCH_KEY_READ", "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"} {

@@ -216,8 +216,8 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithWorkItemStore(store).WithDeltaUnionStore(store, 100).WithCollectorFailureStore(store).WithCollectorAckStore(store).
 		WithAdminMutationCompute(AdminMutationRecoverGenerations, true).
 		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
-		WithRepositoriesCompute(true).WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).
+		WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
+		WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).
 		WithDependenciesCompute(true).WithDependenciesLibrary(wrappedLibrary).WithDependenciesGraphReady(true).
 		WithComponentExtensionsCompute(true).WithComponentExtensionsLibrary(wrappedLibrary).
 		WithSurfaceInventoryCompute(true).WithSurfaceInventoryLibrary(wrappedLibrary).
@@ -230,7 +230,7 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithWaveCompute(WaveLaneAnswerQualityScore, true).WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
 		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).WithAskHandler(echoMux).
 		WithServiceReportCompute(true).WithServiceReportLibrary(echoMux).
-		WithContentComputeFlags(func(string) string { return "1" }).WithContentLibrary(wrappedLibrary).
+		WithContentLibrary(wrappedLibrary).
 		WithCodeBundlesCompute(true).WithCodeBundlesHandler(echoMux).
 		WithCodeCypherCompute(true).WithCodeCypherHandler(echoMux).
 		WithCodeCallChainCompute(true).WithCodeCallChainHandler(echoMux).

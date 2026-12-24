@@ -53,7 +53,6 @@ func TestIaCDeadLive(t *testing.T) {
 	t.Run("boot refuses MAX_CONNS below 4 when DSN configured", func(t *testing.T) {
 		for _, maxC := range []string{"", "2", "3"} {
 			vars := map[string]string{
-				api.IaCDeadComputeEnvVar: "1",
 				findingsread.DSNEnv:      roleDSN,
 				findingsread.MaxConnsEnv: maxC,
 			}
@@ -214,12 +213,10 @@ func iacDeadLiveServer(t *testing.T, coreURL, dsn string, on bool) http.Handler 
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	vars := graphEnv(map[string]string{
-		findingsread.DSNEnv:      dsn,
-		findingsread.MaxConnsEnv: "4",
-	})
+	vars := map[string]string{}
 	if on {
-		vars[api.IaCDeadComputeEnvVar] = "1"
+		vars[findingsread.DSNEnv] = dsn
+		vars[findingsread.MaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
 	graph := newGraphReadRuntime(b, env)
@@ -230,7 +227,7 @@ func iacDeadLiveServer(t *testing.T, coreURL, dsn string, on bool) http.Handler 
 		t.Fatalf("IaCDead boot touched graph runtime (load=%v open=%v): PG-only route must never touch graph", graph.loadBuilt, graph.openBuilt)
 	}
 	if on {
-		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", api.IaCDeadComputeEnvVar} {
+		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", `"lane":"findings"`} {
 			if !strings.Contains(logs.String(), want) {
 				t.Fatalf("boot logs lack %s:\n%s", want, logs.String())
 			}

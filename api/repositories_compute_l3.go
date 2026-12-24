@@ -53,15 +53,6 @@ const (
 	repositoriesTreePath = "/api/v0/repositories/{repo_id}/tree"
 )
 
-// serveRepositoriesByLanguageRouted is the #258 flag switch.
-func (s *Server) serveRepositoriesByLanguageRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesByLanguageLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesByLanguageLocal terminates one shared-key
 // by-language GET locally with zero core contact, behind the
 // dbReady gate (its aggregate and page legs read the
@@ -71,30 +62,11 @@ func (s *Server) serveRepositoriesByLanguageLocal(w http.ResponseWriter, r *http
 	s.serveRepositoriesLocalAs(w, r, true, true)
 }
 
-// serveRepositoriesByLanguageCountRouted is the by-language count flag
-// switch, on the same repositories compute flag as #258.
-func (s *Server) serveRepositoriesByLanguageCountRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesByLanguageCountLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesByLanguageCountLocal terminates one shared-key
 // by-language count GET locally with zero core contact, behind the
 // dbReady gate (its aggregate reads the repositories reader).
 func (s *Server) serveRepositoriesByLanguageCountLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
-}
-
-// serveRepositoriesLanguageInventoryRouted is the #259 flag switch.
-func (s *Server) serveRepositoriesLanguageInventoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesLanguageInventoryLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 // serveRepositoriesLanguageInventoryLocal terminates one
@@ -103,15 +75,6 @@ func (s *Server) serveRepositoriesLanguageInventoryRouted(w http.ResponseWriter,
 // reads the repositories reader).
 func (s *Server) serveRepositoriesLanguageInventoryLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
-}
-
-// serveRepositoriesTreeRouted is the #267 flag switch.
-func (s *Server) serveRepositoriesTreeRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesTreeLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 // serveRepositoriesTreeLocal terminates one shared-key tree GET

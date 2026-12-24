@@ -78,9 +78,9 @@ func (s *Server) registerV0911ReadRoutes(mux *http.ServeMux) {
 func (s *Server) v0911ReadTerminal(entry v0911ReadRoute) http.HandlerFunc {
 	switch entry.Path {
 	case repositoriesDeployedInfraPath:
-		return s.serveRepositoriesDeployedInfraRouted
+		return s.serveRepositoriesDeployedInfraLocal
 	case deploymentConfigQueryPath:
-		return s.serveRepositoriesDeploymentConfigRouted
+		return s.serveRepositoriesDeploymentConfigLocal
 	case cloudDNSRecordsPath, cloudResourcesSummaryPath:
 		return s.waveComputeSwitch(
 			mustWaveComputeLaneIndex(WaveLaneCloudResources),
@@ -89,42 +89,18 @@ func (s *Server) v0911ReadTerminal(entry v0911ReadRoute) http.HandlerFunc {
 			d4FamilyDenyMessage,
 		)
 	case terraformProvidersPath, terraformModulesPath:
-		return s.serveIaCTerraformCatalogRouted
+		return s.serveIaCTerraformCatalogLocal
 	default:
 		return s.serveD4Terminated
 	}
-}
-
-func (s *Server) serveRepositoriesDeployedInfraRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesDeployedInfraLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 func (s *Server) serveRepositoriesDeployedInfraLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
 }
 
-func (s *Server) serveRepositoriesDeploymentConfigRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesDeploymentConfigLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 func (s *Server) serveRepositoriesDeploymentConfigLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
-}
-
-func (s *Server) serveIaCTerraformCatalogRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveIaCTerraformCatalogLocal(w, r)
-		return
-	}
-	s.iacForward(w, r)
 }
 
 func (s *Server) serveIaCTerraformCatalogLocal(w http.ResponseWriter, r *http.Request) {

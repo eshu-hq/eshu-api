@@ -92,8 +92,8 @@ func documentationLiveServer(t *testing.T, dsn string) (http.Handler, *boot) {
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	env := bootEnv(map[string]string{
-		api.DocumentationComputeEnvVar: "1",
-		findingsread.DSNEnv:            dsn,
+		findingsread.DSNEnv:      dsn,
+		findingsread.MaxConnsEnv: "4",
 	})
 	if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes: %v", err)

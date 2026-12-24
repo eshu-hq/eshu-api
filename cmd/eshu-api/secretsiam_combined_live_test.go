@@ -47,8 +47,8 @@ func TestSecretsIAMSummaryCombinedLive(t *testing.T) {
 	seedSecretsIAMGrantGraph(t, h, scope, other, suffix)
 	summary := "/api/v0/secrets-iam/posture-summary?scope_id=" + scope
 
-	t.Run("flag on serves both stores locally with zero core hits", func(t *testing.T) {
-		b, logs := h.boot(t, api.FindingsFlags{SecretsIAM: true})
+	t.Run("configured serves both stores locally with zero core hits", func(t *testing.T) {
+		b, logs := h.boot(t, true)
 		if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) {
 			t.Fatalf("findings boot is not graph+db ready; logs:\n%s", logs.String())
 		}
@@ -87,9 +87,9 @@ func TestSecretsIAMSummaryCombinedLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off fails closed locally", func(t *testing.T) {
+	t.Run("unconfigured fails closed locally", func(t *testing.T) {
 		before := h.coreHits.Load()
-		b, _ := h.boot(t, api.FindingsFlags{})
+		b, _ := h.boot(t, false)
 		rec := h.get(b, summary)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
 			t.Errorf("flag OFF summary = %d %.300s, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())

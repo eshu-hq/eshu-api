@@ -124,24 +124,20 @@ func freshnessLiveBootEnv(on bool, dsn, ledgerEnabled string) map[string]string 
 		flagVal = "true"
 	}
 	return map[string]string{
-		api.FreshnessComputeEnvVar:     flagVal,
-		freshnessread.DSNEnv:           dsn,
-		freshnessread.MaxConnsEnv:      "",
-		freshnessLedgerReadEnvVar:      ledgerEnabled,
-		api.ServicesComputeEnvVar:      "",
-		servicesread.DSNEnv:            "",
-		api.CompareComputeEnvVar:       "",
-		compareread.DSNEnv:             "",
-		api.CodeownersComputeEnvVar:    "",
-		codeownersread.DSNEnv:          "",
-		api.DocumentationComputeEnvVar: "",
-		api.SecretsIAMComputeEnvVar:    "",
-		api.IaCComputeEnvVar:           "",
-		api.IaCDeadComputeEnvVar:       "",
-		findingsread.DSNEnv:            "",
-		impactread.DSNEnv:              "",
-		statusread.DSNEnv:              "",
-		supplyread.DSNEnv:              "",
+		api.FreshnessComputeEnvVar:  flagVal,
+		freshnessread.DSNEnv:        dsn,
+		freshnessread.MaxConnsEnv:   "",
+		freshnessLedgerReadEnvVar:   ledgerEnabled,
+		api.ServicesComputeEnvVar:   "",
+		servicesread.DSNEnv:         "",
+		api.CompareComputeEnvVar:    "",
+		compareread.DSNEnv:          "",
+		api.CodeownersComputeEnvVar: "",
+		codeownersread.DSNEnv:       "",
+		findingsread.DSNEnv:         "",
+		impactread.DSNEnv:           "",
+		statusread.DSNEnv:           "",
+		supplyread.DSNEnv:           "",
 	}
 }
 

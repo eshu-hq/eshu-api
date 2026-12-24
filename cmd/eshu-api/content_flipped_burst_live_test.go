@@ -35,16 +35,9 @@ type contentBurstRow struct {
 // data-race proof for the lane.
 func assertContentConcurrentBurst(t *testing.T, h *contentLive) {
 	t.Helper()
-	offEnv := map[string]string{contentEmbedderEnv: "hash"}
-	onEnv := map[string]string{contentEmbedderEnv: "hash"}
-	for _, c := range contentCorpora {
-		if contentLiveFlipped[c.route] {
-			offEnv[contentFlagOf(c.route)] = "false"
-			onEnv[contentFlagOf(c.route)] = "true"
-		}
-	}
-	off := h.dest(t, contentDestOptions{env: offEnv})
-	on := h.dest(t, contentDestOptions{env: onEnv, coreDown: true})
+	embedderEnv := map[string]string{contentEmbedderEnv: "hash"}
+	off := h.dest(t, contentDestOptions{env: embedderEnv, noDSN: true})
+	on := h.dest(t, contentDestOptions{env: embedderEnv, coreDown: true})
 	if on.library == nil || on.rt.db == nil {
 		t.Fatalf("the burst server built no library: %s", on.logs)
 	}

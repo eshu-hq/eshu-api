@@ -210,50 +210,36 @@ func TestContentLocalRefusesForeignRequests(t *testing.T) {
 	}
 }
 
-// TestContentLocalTerminalSwitchesOnTheFlag pins the routed terminal a
-// leaf names in its switch line: OFF runs the forward terminal exactly
-// (library never touched, even when built); ON runs the local lane and
-// never the forward.
-func TestContentLocalTerminalSwitchesOnTheFlag(t *testing.T) {
+// TestContentLocalTerminalRoutesToLibrary pins that every route in the
+// closed table serves through the local library and never runs fallback.
+func TestContentLocalTerminalRoutesToLibrary(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range contentComputeRoutes {
-		off := newContentComputeFixture(t, contentFixtureOptions{})
+		on := newContentComputeFixture(t, contentFixtureOptions{})
 		forwards := 0
-		h := off.srv.contentLocalTerminal(route.path, func(w http.ResponseWriter, _ *http.Request) {
+		h := on.srv.contentLocalTerminal(route.path, func(w http.ResponseWriter, _ *http.Request) {
 			forwards++
-			w.WriteHeader(http.StatusTeapot)
 		})
 		rec := httptest.NewRecorder()
 		h(rec, contentAuthedPost(route.path, `{}`, "application/json"))
-		if rec.Code != http.StatusTeapot || forwards != 1 || len(off.library.hits()) != 0 {
-			t.Fatalf("%s OFF = %d (forwards %d, library %d), want the forward only", route.path, rec.Code, forwards, len(off.library.hits()))
-		}
-
-		on := newContentComputeFixture(t, contentFixtureOptions{flags: map[string]string{route.envVar: "true"}})
-		forwards = 0
-		h = on.srv.contentLocalTerminal(route.path, func(w http.ResponseWriter, _ *http.Request) {
-			forwards++
-		})
-		rec = httptest.NewRecorder()
-		h(rec, contentAuthedPost(route.path, `{}`, "application/json"))
 		if rec.Code != http.StatusOK || forwards != 0 || len(on.library.hits()) != 1 {
-			t.Fatalf("%s ON = %d (forwards %d, library %d), want the library only", route.path, rec.Code, forwards, len(on.library.hits()))
+			t.Fatalf("%s = %d (forwards %d, library %d), want the library only", route.path, rec.Code, forwards, len(on.library.hits()))
 		}
 	}
 }
 
 // TestContentLocalTerminalOutsideTheTable pins that a path outside the
-// closed table can never be armed: the terminal is the forward itself.
+// closed table can never be armed: the terminal is the fallback itself.
 func TestContentLocalTerminalOutsideTheTable(t *testing.T) {
 	t.Parallel()
 
-	f := newContentComputeFixture(t, contentFixtureOptions{flags: allContentFlagsOn()})
+	f := newContentComputeFixture(t, contentFixtureOptions{})
 	forwards := 0
 	h := f.srv.contentLocalTerminal("/api/v0/content/files/list", func(http.ResponseWriter, *http.Request) { forwards++ })
 	h(httptest.NewRecorder(), contentAuthedPost("/api/v0/content/files/list", `{}`, "application/json"))
 	if forwards != 1 || len(f.library.hits()) != 0 {
-		t.Fatalf("foreign path: forwards %d, library %d, want the forward only", forwards, len(f.library.hits()))
+		t.Fatalf("foreign path: forwards %d, library %d, want the fallback only", forwards, len(f.library.hits()))
 	}
 }
 
@@ -273,7 +259,7 @@ func TestContentLocalSubtreeAnswersCoreNotFound(t *testing.T) {
 	http.NotFound(want, httptest.NewRequest(http.MethodPost, "/", nil))
 	for _, route := range contentComputeRoutes {
 		for _, path := range []string{route.path + "/x", route.path + "/x/y"} {
-			f := newContentComputeFixture(t, contentFixtureOptions{flags: map[string]string{route.envVar: "true"}, coreUnreachable: true})
+			f := newContentComputeFixture(t, contentFixtureOptions{coreUnreachable: true})
 			lane := httptest.NewRecorder()
 			f.srv.contentLocalTerminal(route.path, func(http.ResponseWriter, *http.Request) {
 				t.Errorf("POST %s ran the forward with the flag on", path)

@@ -103,9 +103,7 @@ DETACH DELETE n`, params)
 			t.Setenv(api.WaveComputeEnvVar(lane), "")
 		}
 		for _, k := range []string{
-			api.RepositoriesComputeEnvVar,
-			api.SecretsIAMComputeEnvVar, api.IaCComputeEnvVar,
-			api.DocumentationComputeEnvVar, api.PackageRegistryComputeEnvVar, api.GraphEntitiesComputeEnvVar,
+			api.PackageRegistryComputeEnvVar, api.GraphEntitiesComputeEnvVar,
 			g2PureQueryProfileEnv,
 		} {
 			t.Setenv(k, "")

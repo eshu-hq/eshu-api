@@ -54,73 +54,20 @@ func (s *Server) documentationWaveTerminal(entry d4Route) http.HandlerFunc {
 func (s *Server) documentationTerminal(path string) http.HandlerFunc {
 	switch path {
 	case documentationPacketFreshnessPath:
-		return s.serveDocumentationPacketFreshnessRouted
+		return s.serveDocumentationPacketFreshnessLocal
 	case documentationFactsPath:
-		return s.serveDocumentationFactsRouted
+		return s.serveDocumentationFactsLocal
 	case documentationFindingsPath:
-		return s.serveDocumentationFindingsRouted
+		return s.serveDocumentationFindingsLocal
 	case documentationFindingsCountPath:
-		return s.serveDocumentationFindingsCountRouted
+		return s.serveDocumentationFindingsCountLocal
 	case documentationFindingsInventoryPath:
-		return s.serveDocumentationFindingsInventoryRouted
+		return s.serveDocumentationFindingsInventoryLocal
 	case documentationFindingPacketPath:
-		return s.serveDocumentationFindingPacketRouted
+		return s.serveDocumentationFindingPacketLocal
 	default:
 		return nil
 	}
-}
-
-// The routed terminals are the flag switches: OFF serves the D4 core
-// forward untouched (serveD4Terminated); ON serves the local lane.
-// The two branches stay textually separate so the census can certify
-// the ON lane core-free.
-
-func (s *Server) serveDocumentationPacketFreshnessRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.Documentation {
-		s.serveDocumentationPacketFreshnessLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
-func (s *Server) serveDocumentationFactsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.Documentation {
-		s.serveDocumentationFactsLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
-func (s *Server) serveDocumentationFindingsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.Documentation {
-		s.serveDocumentationFindingsLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
-func (s *Server) serveDocumentationFindingsCountRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.Documentation {
-		s.serveDocumentationFindingsCountLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
-func (s *Server) serveDocumentationFindingsInventoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.Documentation {
-		s.serveDocumentationFindingsInventoryLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
-func (s *Server) serveDocumentationFindingPacketRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.Documentation {
-		s.serveDocumentationFindingPacketLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 // The local terminals serve one shared-key GET with zero core contact:

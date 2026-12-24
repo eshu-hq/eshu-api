@@ -149,8 +149,8 @@ func assertContentV1Row(t *testing.T, off, on *contentDest, reference http.Handl
 // closed locally with zero core calls.
 func assertContentSunsetSkew(t *testing.T, h *contentLive, c contentOpCorpus) {
 	t.Helper()
-	off := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "false"), coreSunset: contentSkewSunset})
-	on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true, coreSunset: contentSkewSunset})
+	off := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, noDSN: true, coreSunset: contentSkewSunset})
+	on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true, coreSunset: contentSkewSunset})
 	tc := firstContentCase(t, c, http.StatusOK)
 	reqRef := contentLivePost(tc.path, tc.body)
 	reqRef.Header.Set("X-Correlation-ID", contentDestCorrelationID)

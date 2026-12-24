@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -54,15 +55,14 @@ func findingsServeSummary(srv *api.Server, key string) *httptest.ResponseRecorde
 func TestApplyFindingsComputeSecretsIAMOpensTheSharedGraph(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(graphEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"}))
+	get := bootEnv(graphEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN}))
 	b := &boot{}
 	fake := &fakeGraphFactory{rows: []map[string]any{{"total": int64(0)}}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
-	flags := api.FindingsFlagsFromEnv(get)
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
-	if err := applyFindingsCompute(srv, get, "key", flags, graph, src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyFindingsCompute(srv, get, "key", graph, src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) {
@@ -75,7 +75,7 @@ func TestApplyFindingsComputeSecretsIAMOpensTheSharedGraph(t *testing.T) {
 		t.Fatalf("closers = %v, want exactly the one %s closer", names, graphReadPoolCloser)
 	}
 
-	q, ready, err := findingsOpenGraph(graph, true, api.SecretsIAMComputeEnvVar, discardLog())
+	q, ready, err := findingsOpenGraph(graph, true, discardLog())
 	if err != nil || !ready || q == nil {
 		t.Fatalf("second ask = (%v, %v, %v), want the memoized runner", q, ready, err)
 	}
@@ -93,62 +93,18 @@ func TestApplyFindingsComputeSecretsIAMOpensTheSharedGraph(t *testing.T) {
 	}
 }
 
-// TestApplyFindingsLanesGraphOnlyUnderSecretsIAMOrIaC pins that a complete
-// graph environment is never read or opened by the documentation or
-// dead flags alone, and is opened under the secrets/IAM flag and the
-// IaC flag (GET /api/v0/iac/resources, eshu-hq/eshu-api#230).
-func TestApplyFindingsLanesGraphOnlyUnderSecretsIAMOrIaC(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		flag string
-		open bool
-	}{
-		{api.DocumentationComputeEnvVar, false},
-		{api.IaCComputeEnvVar, true},
-		{api.IaCDeadComputeEnvVar, false},
-		{api.AWSRuntimeDriftComputeEnvVar, false},
-		{api.SecretsIAMComputeEnvVar, true},
-		{api.TerraformDriftComputeEnvVar, false},
-	} {
-		t.Run(tc.flag, func(t *testing.T) {
-			t.Parallel()
-			vars := graphEnv(map[string]string{tc.flag: "true"})
-			get := bootEnv(vars)
-			b := &boot{}
-			srv := api.NewServer("key")
-			b.api = srv
-			graph, opens := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
-			if err := applyFindingsLanes(b, srv, get, "key", graph, &supplyChainChainSource{}, discardLog()); err != nil {
-				t.Fatalf("err = %v", err)
-			}
-			if graph.loadBuilt != tc.open || (*opens == 1) != tc.open {
-				t.Fatalf("graph load %v opens %d, want opened = %v", graph.loadBuilt, *opens, tc.open)
-			}
-			hasGraphCloser := false
-			for _, name := range closerNames(b) {
-				hasGraphCloser = hasGraphCloser || name == graphReadPoolCloser
-			}
-			if hasGraphCloser != tc.open {
-				t.Fatalf("closers = %v, want graph_read registered = %v", closerNames(b), tc.open)
-			}
-		})
-	}
-}
-
 // TestApplyFindingsComputeInvalidGraphRefusesBeforeThePool pins that
-// an invalid graph config under the secrets/IAM flag refuses the boot
-// under the flag name, without echoing the password, before the reader
-// source is asked.
+// an invalid graph config refuses the boot without echoing the password,
+// before the reader source is asked.
 func TestApplyFindingsComputeInvalidGraphRefusesBeforeThePool(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(graphEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1", graphread.EnvDatabase: "system"}))
+	get := bootEnv(graphEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN, graphread.EnvDatabase: "system"}))
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
-	err := applyFindingsCompute(srv, get, "key", api.FindingsFlagsFromEnv(get), newGraphReadRuntime(&boot{}, get), src.source, &supplyChainChainSource{}, discardLog())
-	if err == nil || !strings.Contains(err.Error(), api.SecretsIAMComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want a refusal under the flag without the password", err)
+	err := applyFindingsCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), src.source, &supplyChainChainSource{}, discardLog())
+	if err == nil || !strings.Contains(err.Error(), "findings compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want a refusal without the password", err)
 	}
 	if src.calls != 0 {
 		t.Fatalf("reader source asked %d times, want 0: the graph refuses first", src.calls)
@@ -156,20 +112,17 @@ func TestApplyFindingsComputeInvalidGraphRefusesBeforeThePool(t *testing.T) {
 }
 
 // TestApplyFindingsComputeAbsentGraphKeepsSummaryOn503 pins the
-// degraded boot: the secrets/IAM flag with a ready reader and no graph
-// configuration boots, names the missing graph, wires graph not-ready,
-// and the summary answers the local 503 — never the relay, never the
-// library's nil-graph 500.
+// degraded boot: a ready reader with no graph configuration boots,
+// names the missing graph, wires graph not-ready, and the summary
+// answers the local 503.
 func TestApplyFindingsComputeAbsentGraphKeepsSummaryOn503(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN})
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
-	flags := api.FindingsFlagsFromEnv(get)
-	srv.WithFindingsFlags(flags)
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
-	if err := applyFindingsCompute(srv, get, "key", flags, newGraphReadRuntime(&boot{}, get), src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyFindingsCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 	if !strings.Contains(logs.String(), graphread.EnvURI) || !strings.Contains(logs.String(), `"graph_ready":false`) || !strings.Contains(logs.String(), `"db_ready":true`) {
@@ -190,10 +143,10 @@ func TestApplyFindingsComputeAbsentGraphKeepsSummaryOn503(t *testing.T) {
 func TestFindingsOpenGraphKeepsCallerDeadlineRaw(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(graphEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"}))
+	get := bootEnv(graphEnv(nil))
 	fake := &fakeGraphFactory{}
 	graph, _ := findingsFakeGraphRuntime(&boot{}, get, fake)
-	q, ready, err := findingsOpenGraph(graph, true, api.SecretsIAMComputeEnvVar, discardLog())
+	q, ready, err := findingsOpenGraph(graph, true, discardLog())
 	if err != nil || !ready || q == nil {
 		t.Fatalf("findingsOpenGraph = (%v, %v, %v), want the findings runner", q, ready, err)
 	}

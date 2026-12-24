@@ -27,7 +27,7 @@ type headCase struct {
 // forwards exactly once. It also pins the one framing difference: ON
 // sends Content-Length when core served directly does, and the
 // forward sends none.
-func runFindingsHeadDifferential(t *testing.T, library http.Handler, on FindingsFlags, cases []headCase) {
+func runFindingsHeadDifferential(t *testing.T, library http.Handler, cases []headCase) {
 	t.Helper()
 	coreHits := &countingLibrary{body: "unused"}
 	coreServer := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,15 +36,17 @@ func runFindingsHeadDifferential(t *testing.T, library http.Handler, on Findings
 	}))
 	t.Cleanup(coreServer.Close)
 
-	front := func(flags FindingsFlags) (*http.Client, string) {
-		srv := NewServer(skeletonTestKey).WithFindingsFlags(flags).
-			WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
+	front := func(lib http.Handler) (*http.Client, string) {
+		srv := NewServer(skeletonTestKey)
+		if lib != nil {
+			srv.WithFindingsLibrary(lib).WithFindingsDBReady(true).WithFindingsGraphReady(true)
+		}
 		server := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 		t.Cleanup(server.Close)
 		return server.Client(), server.URL
 	}
-	onClient, onURL := front(on)
-	offClient, offURL := front(FindingsFlags{})
+	onClient, onURL := front(library)
+	offClient, offURL := front(nil)
 
 	head := func(client *http.Client, url, accept string) (int, string, bool) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodHead, url, nil)
@@ -102,7 +104,7 @@ func TestDocumentationParityHead(t *testing.T) {
 		cases = append(cases, headCase{target, statuses[i]})
 	}
 	fake := &documentationFakeDB{}
-	runFindingsHeadDifferential(t, documentationMux(t, fake), FindingsFlags{Documentation: true}, cases)
+	runFindingsHeadDifferential(t, documentationMux(t, fake), cases)
 	if fake.queries.Load() == 0 {
 		t.Fatal("the HEAD differential ran no store statement: the parity is vacuous")
 	}
@@ -120,7 +122,7 @@ func TestSecretsIAMParityHead(t *testing.T) {
 		cases = append(cases, headCase{path + "?scope_id=S&limit=10", http.StatusOK})
 	}
 	fake := secretsIAMSeed()
-	runFindingsHeadDifferential(t, secretsIAMSeededMux(t, fake), FindingsFlags{SecretsIAM: true}, cases)
+	runFindingsHeadDifferential(t, secretsIAMSeededMux(t, fake), cases)
 	if fake.queries.Load() == 0 {
 		t.Fatal("the HEAD differential ran no store statement: the parity is vacuous")
 	}
@@ -132,7 +134,7 @@ func TestSecretsIAMSummaryParityHead(t *testing.T) {
 	t.Parallel()
 
 	db, graph := secretsIAMSummarySeed(), &secretsIAMGraphFake{}
-	runFindingsHeadDifferential(t, secretsIAMSummaryMux(t, db, graph), FindingsFlags{SecretsIAM: true},
+	runFindingsHeadDifferential(t, secretsIAMSummaryMux(t, db, graph),
 		[]headCase{{secretsIAMPostureSummaryTarget, http.StatusOK}})
 	if stmts, _ := graph.recorded(); len(stmts) == 0 || db.queries.Load() == 0 {
 		t.Fatal("the HEAD differential reached neither store: the parity is vacuous")
@@ -146,7 +148,7 @@ func TestIaCParityHead(t *testing.T) {
 	t.Parallel()
 
 	fake, graph := iacSeed(), &iacGraphFake{}
-	runFindingsHeadDifferential(t, iacSeededMux(t, fake, graph), FindingsFlags{IaC: true}, []headCase{
+	runFindingsHeadDifferential(t, iacSeededMux(t, fake, graph), []headCase{
 		{iacResourcesPath + "?limit=10", http.StatusOK},
 		{iacResourcesPath + "?limit=0", http.StatusBadRequest},
 		{iacResourcesPath + "/?limit=10", http.StatusNotFound},

@@ -30,22 +30,10 @@ const awsRuntimeDriftFindingsPath = "/api/v0/aws/runtime-drift/findings"
 func (s *Server) awsRuntimeDriftTerminal(path string) http.HandlerFunc {
 	switch path {
 	case awsRuntimeDriftFindingsPath:
-		return s.serveAWSRuntimeDriftFindingsRouted
+		return s.serveAWSRuntimeDriftFindingsLocal
 	default:
 		return nil
 	}
-}
-
-// serveAWSRuntimeDriftFindingsRouted is the flag switch: OFF serves
-// the W8a core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the zero-core census can certify
-// the ON lane core-free.
-func (s *Server) serveAWSRuntimeDriftFindingsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.AWSRuntimeDrift {
-		s.serveAWSRuntimeDriftFindingsLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
 }
 
 // serveAWSRuntimeDriftFindingsLocal serves one shared-key POST with

@@ -27,7 +27,7 @@ type contentWireAnswer struct {
 // the answer and how often the core and the library were reached. The
 // measured framing size is the body bytes of the single buffered write
 // (library bytes on the flag-on leg, `writeJSON` bytes on the 503 leg).
-func contentWireLeg(t *testing.T, flags map[string]string, path string, coreHandler, libraryHandler http.HandlerFunc) (contentWireAnswer, int64, int) {
+func contentWireLeg(t *testing.T, attachLibrary bool, path string, coreHandler, libraryHandler http.HandlerFunc) (contentWireAnswer, int64, int) {
 	t.Helper()
 
 	var coreHits atomic.Int64
@@ -37,7 +37,9 @@ func contentWireLeg(t *testing.T, flags map[string]string, path string, coreHand
 	}))
 	library := &contentLibraryRecorder{serve: libraryHandler}
 	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil))
-	srv.WithContentComputeFlags(contentEnvOf(flags)).WithContentLibrary(library)
+	if attachLibrary {
+		srv.WithContentLibrary(library)
+	}
 	edge := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 
 	req, err := http.NewRequest(http.MethodPost, edge.URL+path, strings.NewReader(`{}`))
@@ -97,25 +99,29 @@ func TestContentFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming(t *testing.T
 
 	legs := []struct {
 		name        string
-		flag, path  string
+		path        string
 		core        http.HandlerFunc
 		status      int
 		libraryHits int
 	}{
-		{"files read", ContentFilesReadComputeEnvVar, contentFilesReadPath, sameAnswer, http.StatusOK, 1},
-		{"files lines", ContentFilesLinesComputeEnvVar, contentFilesLinesPath, sameAnswer, http.StatusOK, 1},
-		{"entities read", ContentEntitiesReadComputeEnvVar, contentEntitiesReadPath, sameAnswer, http.StatusOK, 1},
-		{"files read subtree", ContentFilesReadComputeEnvVar, contentFilesReadPath + "/x", sameAnswer, http.StatusNotFound, 0},
+		{"files read", contentFilesReadPath, sameAnswer, http.StatusOK, 1},
+		{"files lines", contentFilesLinesPath, sameAnswer, http.StatusOK, 1},
+		{"entities read", contentEntitiesReadPath, sameAnswer, http.StatusOK, 1},
+		{"files read subtree", contentFilesReadPath + "/x", sameAnswer, http.StatusNotFound, 0},
 	}
 	for _, leg := range legs {
 		t.Run(leg.name, func(t *testing.T) {
 			t.Parallel()
 
-			off, offCore, offLibrary := contentWireLeg(t, nil, leg.path, leg.core, sameAnswer)
-			on, onCore, onLibrary := contentWireLeg(t, map[string]string{leg.flag: "true"}, leg.path, leg.core, sameAnswer)
+			off, offCore, offLibrary := contentWireLeg(t, false, leg.path, leg.core, sameAnswer)
+			on, onCore, onLibrary := contentWireLeg(t, true, leg.path, leg.core, sameAnswer)
 
-			if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
-				t.Fatalf("flag off: core %d, library %d, status %d, want 0/0/503", offCore, offLibrary, off.status)
+			wantOffStatus := http.StatusServiceUnavailable
+			if leg.status == http.StatusNotFound {
+				wantOffStatus = http.StatusNotFound
+			}
+			if offCore != 0 || offLibrary != 0 || off.status != wantOffStatus {
+				t.Fatalf("unconfigured: core %d, library %d, status %d, want 0/0/%d", offCore, offLibrary, off.status, wantOffStatus)
 			}
 			if len(off.transferEncoding) != 0 || off.contentLength != int64(len(off.body)) {
 				t.Errorf("flag off framing: TransferEncoding %q, ContentLength %d, want none and %d", off.transferEncoding, off.contentLength, len(off.body))
@@ -153,24 +159,23 @@ func TestContentLargeAnswerFramingChunked(t *testing.T) {
 
 	legs := []struct {
 		name string
-		flag string
 		path string
 		core http.HandlerFunc
 	}{
-		{"files read", ContentFilesReadComputeEnvVar, contentFilesReadPath, largeAnswer},
-		{"files lines", ContentFilesLinesComputeEnvVar, contentFilesLinesPath, largeAnswer},
-		{"entities read", ContentEntitiesReadComputeEnvVar, contentEntitiesReadPath, largeAnswer},
-		{"files search", ContentFilesSearchComputeEnvVar, contentFilesSearchPath, largeAnswer},
-		{"entities search", ContentEntitiesSearchComputeEnvVar, contentEntitiesSearchPath, largeAnswer},
-		{"dockerfile installs", ContentDockerfileInstallsSearchComputeEnvVar, contentDockerfileInstallsSearchPath, largeAnswer},
-		{"php config", ContentPHPConfigSearchComputeEnvVar, contentPHPConfigSearchPath, largeAnswer},
+		{"files read", contentFilesReadPath, largeAnswer},
+		{"files lines", contentFilesLinesPath, largeAnswer},
+		{"entities read", contentEntitiesReadPath, largeAnswer},
+		{"files search", contentFilesSearchPath, largeAnswer},
+		{"entities search", contentEntitiesSearchPath, largeAnswer},
+		{"dockerfile installs", contentDockerfileInstallsSearchPath, largeAnswer},
+		{"php config", contentPHPConfigSearchPath, largeAnswer},
 	}
 	for _, leg := range legs {
 		t.Run(leg.name, func(t *testing.T) {
 			t.Parallel()
 
-			off, offCore, offLibrary := contentWireLeg(t, nil, leg.path, leg.core, largeAnswer)
-			on, onCore, onLibrary := contentWireLeg(t, map[string]string{leg.flag: "true"}, leg.path, leg.core, largeAnswer)
+			off, offCore, offLibrary := contentWireLeg(t, false, leg.path, leg.core, largeAnswer)
+			on, onCore, onLibrary := contentWireLeg(t, true, leg.path, leg.core, largeAnswer)
 
 			if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
 				t.Fatalf("flag off: core %d, library %d, status %d, want 0/0/503", offCore, offLibrary, off.status)
@@ -221,7 +226,7 @@ func TestContentBoundaryAnswerFramingCutover(t *testing.T) {
 			t.Parallel()
 
 			answer := answerOf(tc.size)
-			on, core, library := contentWireLeg(t, map[string]string{ContentFilesReadComputeEnvVar: "true"}, contentFilesReadPath, answer, answer)
+			on, core, library := contentWireLeg(t, true, contentFilesReadPath, answer, answer)
 			if core != 0 || library != 1 {
 				t.Fatalf("flag on: core %d, library %d, want 0 and 1", core, library)
 			}

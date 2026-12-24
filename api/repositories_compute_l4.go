@@ -81,15 +81,6 @@ const (
 	repositoriesStatsPath = "/api/v0/repositories/{repo_id}/stats"
 )
 
-// serveRepositoriesContentRouted is the #261 flag switch.
-func (s *Server) serveRepositoriesContentRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesContentLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesContentLocal terminates one shared-key
 // content GET locally with zero core contact, behind the
 // dbReady gate (its selector, ref, ref-validation, and file
@@ -100,15 +91,6 @@ func (s *Server) serveRepositoriesContentLocal(w http.ResponseWriter, r *http.Re
 	s.serveRepositoriesLocalAs(w, r, true, true)
 }
 
-// serveRepositoriesCoverageRouted is the #263 flag switch.
-func (s *Server) serveRepositoriesCoverageRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesCoverageLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesCoverageLocal terminates one shared-key
 // coverage GET locally with zero core contact, behind the
 // dbReady gate (its selector and content-coverage legs read
@@ -117,15 +99,6 @@ func (s *Server) serveRepositoriesCoverageRouted(w http.ResponseWriter, r *http.
 // content-unavailable fallback reads graph stats).
 func (s *Server) serveRepositoriesCoverageLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
-}
-
-// serveRepositoriesStatsRouted is the #265 flag switch.
-func (s *Server) serveRepositoriesStatsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesStatsLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 // serveRepositoriesStatsLocal terminates one shared-key stats

@@ -94,8 +94,8 @@ func TestContentFlippedRoutesLive(t *testing.T) {
 // assertContentFlippedRoute runs the per-route proof for corpus c.
 func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, c contentOpCorpus) {
 	t.Helper()
-	off := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "false")})
-	on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
+	off := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, noDSN: true})
+	on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 	if off.library != nil || on.library == nil {
 		t.Fatalf("library built: off %v, on %v; want none OFF and one ON\noff: %s\non: %s", off.library != nil, on.library != nil, off.logs, on.logs)
 	}
@@ -132,7 +132,7 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 
 	tc := firstContentCase(t, c, http.StatusOK)
 	t.Run("foreign credentials without unifiedAuth, no credential, and junk cookie get local 401", func(t *testing.T) {
-		relay := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true")})
+		relay := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}})
 		for _, cred := range contentRelayedCredentials {
 			got, core, library := relay.serve(contentCredentialPost(tc, cred.header, cred.value))
 			if got.status != http.StatusUnauthorized || core != 0 || library != 0 {
@@ -148,7 +148,7 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 	})
 
 	t.Run("unset reader DSN answers the local 503 through the route", func(t *testing.T) {
-		unset := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), noDSN: true})
+		unset := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, noDSN: true})
 		got, core, library := unset.serve(contentLivePost(tc.path, tc.body))
 		if got.status != http.StatusServiceUnavailable || core != 0 || library != 0 || unset.library != nil {
 			t.Fatalf("unset DSN: %d (core %d library %d) %s, want the local 503 with no contact", got.status, core, library, got.body)

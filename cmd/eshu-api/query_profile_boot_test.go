@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
@@ -76,16 +78,8 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "repositories",
-			flag: api.RepositoriesComputeEnvVar,
-			apply: func(get func(string) string) error {
-				srv := api.NewServer("key")
-				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
-			},
-		},
-		{
-			name: "catalog",
-			flag: api.CatalogComputeEnvVar,
+			name:  "repositories",
+			onEnv: map[string]string{repositoriesread.DSNEnv: "postgres://repositories:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
@@ -176,8 +170,8 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "findings",
-			flag: api.SecretsIAMComputeEnvVar,
+			name:  "findings",
+			onEnv: map[string]string{findingsread.DSNEnv: "postgres://findings:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyFindingsLanes(&boot{}, srv, get, "", nil, nil, discard)

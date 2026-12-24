@@ -25,8 +25,6 @@ func TestV0922Goal5Routes_FlagOffTerminates(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	h := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{}).
-		WithFindingsLibrary(lib).
 		WithFindingsDBReady(true).
 		WithWorkItemEvidenceCompute(false).
 		WithWorkItemEvidenceHandler(lib).
@@ -75,12 +73,10 @@ func TestV0922Goal5Routes_FlagOnUnreadyLocal503(t *testing.T) {
 	})
 	servers := map[string]http.Handler{
 		"unready": NewServer(skeletonTestKey).
-			WithFindingsFlags(FindingsFlags{SecretsIAM: true, Documentation: true}).
 			WithFindingsLibrary(lib).WithFindingsDBReady(false).
 			WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceHandler(lib).WithWorkItemEvidenceDBReady(false).
 			Handler(DefaultV0Sunset),
 		"no library": NewServer(skeletonTestKey).
-			WithFindingsFlags(FindingsFlags{SecretsIAM: true, Documentation: true}).
 			WithFindingsDBReady(true).
 			WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceDBReady(true).
 			Handler(DefaultV0Sunset),
@@ -121,7 +117,6 @@ func TestV0922Goal5Routes_CoreserveParity(t *testing.T) {
 	coreMux, _ := newGoal5CoreMux(t, db, nil)
 	handler := NewServer(skeletonTestKey).
 		WithTelemetry(NewTelemetry(nil)).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true, Documentation: true}).
 		WithFindingsLibrary(coreMux).WithFindingsDBReady(true).
 		WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceHandler(coreMux).WithWorkItemEvidenceDBReady(true).
 		Handler(DefaultV0Sunset)
@@ -187,7 +182,6 @@ func TestV0922Goal5Routes_VaultInventoryNonSecretContract(t *testing.T) {
 	db := &goal5FakeDB{}
 	coreMux, _ := newGoal5CoreMux(t, db, nil)
 	handler := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).
 		WithFindingsLibrary(coreMux).WithFindingsDBReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -253,7 +247,6 @@ func TestV0922Goal5Routes_ScopedTokenIsolation(t *testing.T) {
 	handler := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true, Documentation: true}).
 		WithFindingsLibrary(coreMux).WithFindingsDBReady(true).
 		WithWorkItemEvidenceCompute(true).WithWorkItemEvidenceHandler(coreMux).WithWorkItemEvidenceDBReady(true).
 		Handler(DefaultV0Sunset)

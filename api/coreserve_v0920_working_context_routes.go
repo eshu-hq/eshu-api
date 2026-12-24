@@ -33,20 +33,12 @@ var v0920WorkingContextRoutes = []v0914ReadRoute{
 // /api/v0/repositories/{repo_id}/working-context (with its trailing-slash
 // twin) behind d4ReadGate ahead of the /api/ catch-all fallback.
 func (s *Server) registerV0920WorkingContextRoutes(mux *http.ServeMux) {
-	gated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveRepositoriesWorkingContextRouted)))
+	gated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveRepositoriesWorkingContextLocal)))
 	for _, entry := range v0920WorkingContextRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
-}
-
-func (s *Server) serveRepositoriesWorkingContextRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesWorkingContextLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 // serveRepositoriesWorkingContextLocal serves GET

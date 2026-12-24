@@ -91,12 +91,6 @@ func semanticClearWaveAndFindingsEnv(t *testing.T) {
 		t.Setenv(api.WaveComputeEnvVar(lane), "")
 	}
 	for _, k := range []string{
-		api.DocumentationComputeEnvVar,
-		api.SecretsIAMComputeEnvVar,
-		api.IaCComputeEnvVar,
-		api.IaCDeadComputeEnvVar,
-		api.TerraformDriftComputeEnvVar,
-		api.AWSRuntimeDriftComputeEnvVar,
 		findingsread.DSNEnv,
 		findingsread.MaxConnsEnv,
 		"ESHU_QUERY_PROFILE",
@@ -123,11 +117,10 @@ func TestSemanticBootInitRegistersBothWaveLanes(t *testing.T) {
 
 func TestSemanticBootOffReadsOnlyFlagsAndZeroFindingsPool(t *testing.T) {
 	semanticClearWaveAndFindingsEnv(t)
-	t.Setenv(findingsread.DSNEnv, "postgres://not valid dsn should stay unread")
 
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
-		t.Fatalf("build() with OFF flags and invalid findings DSN = %v, want nil", err)
+		t.Fatalf("build() with OFF flags and unset findings DSN = %v, want nil", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -310,9 +303,6 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 				api.SemanticDocumentationObservationsComputeEnvVar: "1",
 				findingsread.DSNEnv:                                "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
 			}
-			if withFindings {
-				vars[api.DocumentationComputeEnvVar] = "1"
-			}
 			env := bootEnv(vars)
 
 			srv := api.NewServer("key")
@@ -336,7 +326,7 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 			b.findingsReader = rt
 
 			if withFindings {
-				if err := applyFindingsCompute(srv, env, "key", api.FindingsFlags{Documentation: true}, nil, rt.source, nil, slog.New(slog.DiscardHandler)); err != nil {
+				if err := applyFindingsCompute(srv, env, "key", nil, rt.source, nil, slog.New(slog.DiscardHandler)); err != nil {
 					t.Fatalf("applyFindingsCompute = %v", err)
 				}
 			}

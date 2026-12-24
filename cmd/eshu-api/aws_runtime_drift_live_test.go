@@ -198,11 +198,10 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	vars := graphEnv(map[string]string{
-		findingsread.DSNEnv: documentationLiveRoleDSN(db, role, "UTC"),
-	})
+	vars := map[string]string{}
 	if on {
-		vars[api.AWSRuntimeDriftComputeEnvVar] = "1"
+		vars[findingsread.DSNEnv] = documentationLiveRoleDSN(db, role, "UTC")
+		vars[findingsread.MaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
 	graph := newGraphReadRuntime(b, env)
@@ -213,7 +212,7 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 		t.Fatalf("AWSRuntimeDrift boot touched graph runtime (load=%v open=%v): PG-only route must never touch graph", graph.loadBuilt, graph.openBuilt)
 	}
 	if on {
-		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", api.AWSRuntimeDriftComputeEnvVar} {
+		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", `"lane":"findings"`} {
 			if !strings.Contains(logs.String(), want) {
 				t.Fatalf("boot logs lack %s:\n%s", want, logs.String())
 			}

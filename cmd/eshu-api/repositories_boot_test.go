@@ -16,26 +16,28 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 )
 
-// repositoriesEnv is graphEnv with the repositories flag on instead
-// of the delta flag.
+// repositoriesEnv is graphEnv with a repositories reader DSN set.
 func repositoriesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[api.RepositoriesComputeEnvVar] = "true"
+	if _, ok := vars[repositoriesread.DSNEnv]; !ok {
+		vars[repositoriesread.DSNEnv] = "postgres://repositories_read:pw@127.0.0.1:1/eshu?sslmode=disable"
+	}
 	return vars
 }
 
-// TestApplyRepositoriesComputeOffReadsOnlyTheFlag pins the dark
-// lane: OFF reads only the repositories and catalog flags and
-// nothing else, and never asks the graph or reader source.
-func TestApplyRepositoriesComputeOffReadsOnlyTheFlag(t *testing.T) {
+// TestApplyRepositoriesComputeAbsentConfigReadsOnlyPresenceKeys pins
+// the presence gate: with neither graph URI nor repositories DSN set,
+// boot reads only those keys and never opens graph or reader sources.
+func TestApplyRepositoriesComputeAbsentConfigReadsOnlyPresenceKeys(t *testing.T) {
 	t.Parallel()
 
-	vars := repositoriesEnv(nil)
-	vars[api.RepositoriesComputeEnvVar] = ""
-	vars[api.CatalogComputeEnvVar] = ""
-	env := &recordingEnv{vars: vars}
+	env := &recordingEnv{vars: map[string]string{
+		graphread.EnvURI:        "",
+		repositoriesread.DSNEnv: "",
+	}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	readerCalls := 0
 	source := func() (*repositoriesReader, []string, error) {
@@ -44,22 +46,19 @@ func TestApplyRepositoriesComputeOffReadsOnlyTheFlag(t *testing.T) {
 	}
 	srv := api.NewServer("key")
 	if err := applyRepositoriesCompute(srv, env.get, "key", graph, source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("OFF: err = %v", err)
+		t.Fatalf("absent config: err = %v", err)
 	}
 	seen := env.keys()
 	for key := range seen {
-		if key != api.RepositoriesComputeEnvVar && key != api.CatalogComputeEnvVar {
-			t.Errorf("OFF read %q; only the repositories and catalog flags may be read", key)
+		if key != graphread.EnvURI && key != repositoriesread.DSNEnv {
+			t.Errorf("absent config read %q; only %s and %s may be read", key, graphread.EnvURI, repositoriesread.DSNEnv)
 		}
 	}
-	if !seen[api.RepositoriesComputeEnvVar] || !seen[api.CatalogComputeEnvVar] {
-		t.Errorf("OFF read keys = %v, want both %s and %s read", seen, api.RepositoriesComputeEnvVar, api.CatalogComputeEnvVar)
-	}
 	if graph.loadBuilt || graph.source != nil {
-		t.Error("OFF asked the graph runtime; want no load and no open")
+		t.Error("absent config asked the graph runtime; want no load and no open")
 	}
 	if readerCalls != 0 {
-		t.Errorf("OFF asked the reader source %d times; want 0", readerCalls)
+		t.Errorf("absent config asked the reader source %d times; want 0", readerCalls)
 	}
 }
 
@@ -94,19 +93,18 @@ func TestApplyRepositoriesComputeRefusesInvalidGraphConfig(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.RepositoriesComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-		t.Fatalf("err = %v, want a refusal under the repositories flag without the password", err)
+	if err == nil || !strings.Contains(err.Error(), "repositories compute") || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want a refusal for repositories compute without the password", err)
 	}
 }
 
 // TestApplyRepositoriesComputeGraphAbsentBootsNotReady pins the
-// missing-graph path: ON with no graph opt-in boots, logs the
-// missing piece, and wires the lane not-ready (a flipped route
-// would answer the local 503, proven in the api matrix).
+// missing-graph path: DSN present with no graph opt-in boots, logs the
+// missing piece, and wires the lane not-ready.
 func TestApplyRepositoriesComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{api.RepositoriesComputeEnvVar: "1"})
+	get := bootEnv(map[string]string{repositoriesread.DSNEnv: "postgres://repositories_read:pw@127.0.0.1:1/eshu?sslmode=disable"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -211,30 +209,20 @@ func TestApplyRepositoriesComputeReaderErrorRefusesBoot(t *testing.T) {
 	srv := api.NewServer("key")
 	broken := (&countingRepositoriesSource{err: errRepositoriesSeamBoom}).source
 	err := applyRepositoriesCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), api.RepositoriesComputeEnvVar) {
-		t.Fatalf("err = %v, want a refusal under the repositories flag", err)
+	if err == nil || !strings.Contains(err.Error(), "repositories compute") {
+		t.Fatalf("err = %v, want a refusal for repositories compute", err)
 	}
 }
 
-// catalogEnv is graphEnv with only ESHU_API_CATALOG_COMPUTE on.
-func catalogEnv(extra map[string]string) map[string]string {
-	vars := graphEnv(extra)
-	vars[api.CatalogComputeEnvVar] = "true"
-	delete(vars, api.RepositoriesComputeEnvVar)
-	return vars
-}
-
-// TestApplyRepositoriesComputeCatalogFlagAlone pins booting with
-// ESHU_API_CATALOG_COMPUTE=true while ESHU_API_REPOSITORIES_COMPUTE
-// stays off: the shared graph and reader pool wire under the catalog
-// flag label, GET /api/v0/catalog executes locally with zero core
-// contact, and GET /api/v0/repositories still relays to core.
-func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
+// TestApplyRepositoriesComputeWiresCatalogAndRepositories pins that one
+// shared graph source and one shared reader pool wire both
+// /api/v0/catalog and /api/v0/repositories locally.
+func TestApplyRepositoriesComputeWiresCatalogAndRepositories(t *testing.T) {
 	t.Parallel()
 
 	pool := statusFakePool(t, 2)
 	b := &boot{}
-	get := bootEnv(catalogEnv(nil))
+	get := bootEnv(repositoriesEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -247,58 +235,8 @@ func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
 			_ = graph.source.Close(context.Background())
 		}
 	})
-	if graph.source == nil {
-		t.Fatal("the shared source did not open")
-	}
-	for _, want := range []string{
-		`"flag":"` + api.CatalogComputeEnvVar + `"`,
-		`"graph_ready":true`,
-		`"db_ready":true`,
-	} {
-		if !strings.Contains(logs.String(), want) {
-			t.Errorf("logs = %s, want %s", logs.String(), want)
-		}
-	}
-
-	// Behavioral dispatch check: dropping WithRepositoriesLibrary,
-	// WithRepositoriesGraphReady, or WithRepositoriesDBReady would stop at
-	// the seam's "not configured" 503 instead of reaching the wired mux.
-	catRec := bootServeSupply(srv, "key", "/api/v0/catalog")
-	catBody := catRec.Body.String()
-	if strings.Contains(catBody, "not configured") || catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catBody, "graph temporarily unavailable") {
-		t.Fatalf("GET /api/v0/catalog = %d body=%q; want wired coreserve mux graph-unavailable 503 (not seam not-configured 503)", catRec.Code, catBody)
-	}
-	repoRec := bootServeSupply(srv, "key", "/api/v0/repositories")
-	if repoRec.Code != http.StatusServiceUnavailable || !strings.Contains(repoRec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("GET /api/v0/repositories = %d body=%q; want local unconfigured 503", repoRec.Code, repoRec.Body.String())
-	}
-}
-
-// TestApplyRepositoriesComputeBothFlagsOn pins booting with both
-// ESHU_API_REPOSITORIES_COMPUTE and ESHU_API_CATALOG_COMPUTE on:
-// one shared graph source and one shared reader pool wire both flags,
-// and neither GET /api/v0/catalog nor GET /api/v0/repositories hits core.
-func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
-	t.Parallel()
-
-	pool := statusFakePool(t, 2)
-	b := &boot{}
-	get := bootEnv(repositoriesEnv(map[string]string{api.CatalogComputeEnvVar: "1"}))
-	graph := newGraphReadRuntime(b, get)
-	var logs bytes.Buffer
-	srv := api.NewServer("key")
-	ready := (&countingRepositoriesSource{reader: &repositoriesReader{DB: pool}}).source
-	if err := applyRepositoriesCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-		t.Fatalf("err = %v", err)
-	}
-	t.Cleanup(func() {
-		if graph.source != nil {
-			_ = graph.source.Close(context.Background())
-		}
-	})
-	wantFlag := `"flag":"` + api.RepositoriesComputeEnvVar + `,` + api.CatalogComputeEnvVar + `"`
-	if !strings.Contains(logs.String(), wantFlag) || !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) {
-		t.Errorf("logs = %s, want combined flag %s and both stores ready", logs.String(), wantFlag)
+	if !strings.Contains(logs.String(), `"lane":"repositories"`) || !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) {
+		t.Errorf("logs = %s, want lane=repositories and both stores ready", logs.String())
 	}
 
 	for _, target := range []string{"/api/v0/catalog", "/api/v0/repositories"} {
@@ -308,121 +246,4 @@ func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
 			t.Fatalf("GET %s = %d body=%q; want wired coreserve mux graph-unavailable 503 (not seam not-configured 503)", target, rec.Code, body)
 		}
 	}
-}
-
-// TestApplyRepositoriesComputeFlagDispatchMatrix proves that
-// applyRepositoriesCompute wires WithRepositoriesCompute and
-// WithCatalogCompute independently across all four flag combinations
-// through live HTTP dispatch against a counting core origin.
-func TestApplyRepositoriesComputeFlagDispatchMatrix(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name         string
-		repoFlag     string
-		catalogFlag  string
-		wantCatLocal bool
-		wantRepLocal bool
-	}{
-		{"both off", "", "", false, false},
-		{"catalog only", "", "1", true, false},
-		{"repositories only", "1", "", false, true},
-		{"both on", "1", "1", true, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			get := bootEnv(map[string]string{
-				api.RepositoriesComputeEnvVar: tc.repoFlag,
-				api.CatalogComputeEnvVar:      tc.catalogFlag,
-			})
-			graph := newGraphReadRuntime(&boot{}, get)
-			srv := api.NewServer("key")
-			if err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-				t.Fatalf("applyRepositoriesCompute: %v", err)
-			}
-
-			catRec := bootServeSupply(srv, "key", "/api/v0/catalog")
-			if tc.wantCatLocal {
-				if catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catRec.Body.String(), "eshu-api: catalog compute is not configured") {
-					t.Errorf("catalog = %d %q, want local catalog 503", catRec.Code, catRec.Body.String())
-				}
-			} else {
-				if catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catRec.Body.String(), "eshu-api: local compute lane is not configured") {
-					t.Errorf("catalog OFF = %d %q, want local unconfigured 503", catRec.Code, catRec.Body.String())
-				}
-			}
-
-			repoRec := bootServeSupply(srv, "key", "/api/v0/repositories")
-			if tc.wantRepLocal {
-				if repoRec.Code != http.StatusServiceUnavailable || !strings.Contains(repoRec.Body.String(), "eshu-api: repositories compute is not configured") {
-					t.Errorf("repositories = %d %q, want local repositories 503", repoRec.Code, repoRec.Body.String())
-				}
-			} else {
-				if repoRec.Code != http.StatusServiceUnavailable || !strings.Contains(repoRec.Body.String(), "eshu-api: local compute lane is not configured") {
-					t.Errorf("repositories OFF = %d %q, want local unconfigured 503", repoRec.Code, repoRec.Body.String())
-				}
-			}
-		})
-	}
-}
-
-// TestApplyRepositoriesComputeCatalogFlagEdgeCases pins missing
-// enforcement, invalid/absent graph, and missing/erroring reader when
-// only ESHU_API_CATALOG_COMPUTE is on.
-func TestApplyRepositoriesComputeCatalogFlagEdgeCases(t *testing.T) {
-	t.Parallel()
-
-	t.Run("no enforcement stays unmounted", func(t *testing.T) {
-		t.Parallel()
-		get := bootEnv(catalogEnv(nil))
-		graph := newGraphReadRuntime(&boot{}, get)
-		var logs bytes.Buffer
-		srv := api.NewServer("")
-		if err := applyRepositoriesCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-			t.Fatalf("err = %v", err)
-		}
-		if !strings.Contains(logs.String(), api.CatalogComputeEnvVar) || !strings.Contains(logs.String(), "enforcement source") {
-			t.Errorf("logs = %s, want catalog flag and enforcement source error", logs.String())
-		}
-		if graph.source != nil {
-			t.Error("graph opened without enforcement source")
-		}
-	})
-
-	t.Run("invalid graph refuses boot under catalog flag", func(t *testing.T) {
-		t.Parallel()
-		get := bootEnv(catalogEnv(map[string]string{graphread.EnvDatabase: "system"}))
-		graph := newGraphReadRuntime(&boot{}, get)
-		srv := api.NewServer("key")
-		err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-		if err == nil || !strings.Contains(err.Error(), api.CatalogComputeEnvVar) || strings.Contains(err.Error(), "pw") {
-			t.Fatalf("err = %v, want refusal under catalog flag without password", err)
-		}
-	})
-
-	t.Run("absent graph boots not ready", func(t *testing.T) {
-		t.Parallel()
-		get := bootEnv(map[string]string{api.CatalogComputeEnvVar: "1"})
-		graph := newGraphReadRuntime(&boot{}, get)
-		var logs bytes.Buffer
-		srv := api.NewServer("key")
-		if err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
-			t.Fatalf("err = %v", err)
-		}
-		if !strings.Contains(logs.String(), api.CatalogComputeEnvVar) || !strings.Contains(logs.String(), `"graph_ready":false`) {
-			t.Errorf("logs = %s, want catalog flag and graph_ready=false", logs.String())
-		}
-	})
-
-	t.Run("reader error refuses boot under catalog flag", func(t *testing.T) {
-		t.Parallel()
-		get := bootEnv(catalogEnv(nil))
-		graph := newGraphReadRuntime(&boot{}, get)
-		srv := api.NewServer("key")
-		broken := (&countingRepositoriesSource{err: errRepositoriesSeamBoom}).source
-		err := applyRepositoriesCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-		if err == nil || !strings.Contains(err.Error(), api.CatalogComputeEnvVar) {
-			t.Fatalf("err = %v, want refusal under catalog flag", err)
-		}
-	})
 }

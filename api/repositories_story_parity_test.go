@@ -173,12 +173,12 @@ func runRepositoriesStoryDifferential(t *testing.T, route string, inputs []repos
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range inputs {
 		want := serveRepositoriesIdentical(standalone, in.target, in.accept)
-		fwd.WithRepositoriesCompute(false)
+		fwd.WithRepositoriesLibrary(nil)
 		off := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", route, in.name, off.Code, off.Body.String())
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), "repositories compute is not configured") {
+			t.Errorf("%s/%s: unconfigured status = %d %q, want local 503", route, in.name, off.Code, off.Body.String())
 		}
-		fwd.WithRepositoriesCompute(true)
+		fwd.WithRepositoriesLibrary(library)
 		got := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
 		if hits := coreHits.callCount(); hits != 0 {
 			t.Errorf("%s/%s: core-origin hits = %d, want 0", route, in.name, hits)

@@ -63,7 +63,7 @@ var v0922PostureReadSpecKeys = []string{
 // security posture routes, each with its trailing-slash twin, ahead of
 // the /api/ catch-all fallback.
 func (s *Server) registerV0922PostureRoutes(mux *http.ServeMux) {
-	replatGated := s.instrumented(viaNative, s.w8aReadGate(http.HandlerFunc(s.serveReplatformingPostureRouted)))
+	replatGated := s.instrumented(viaNative, s.w8aReadGate(http.HandlerFunc(s.serveReplatformingPostureLocal)))
 	for _, entry := range v0922ReplatformingPostureRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, replatGated)
@@ -75,16 +75,6 @@ func (s *Server) registerV0922PostureRoutes(mux *http.ServeMux) {
 		mux.Handle(pattern, secGated)
 		mux.Handle(pattern+"/", secGated)
 	}
-}
-
-// serveReplatformingPostureRouted is the flag switch: OFF answers the
-// W8a terminated 503; ON serves the findings library graph-only.
-func (s *Server) serveReplatformingPostureRouted(w http.ResponseWriter, r *http.Request) {
-	if s.findingsFlags.IaC {
-		s.serveReplatformingPostureLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
 }
 
 func (s *Server) serveReplatformingPostureLocal(w http.ResponseWriter, r *http.Request) {

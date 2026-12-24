@@ -82,10 +82,6 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 		}
 		t.Setenv(api.RelationshipsCatalogComputeEnvVar, flag)
 		t.Setenv(api.RelationshipsEdgesComputeEnvVar, flag)
-		t.Setenv(api.RepositoriesComputeEnvVar, "")
-		t.Setenv(api.SecretsIAMComputeEnvVar, "")
-		t.Setenv(api.IaCComputeEnvVar, "")
-		t.Setenv(api.DocumentationComputeEnvVar, "")
 		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		t.Setenv(api.GraphEntitiesComputeEnvVar, "")
 		var logs bytes.Buffer

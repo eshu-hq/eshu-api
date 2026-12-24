@@ -249,7 +249,7 @@ func TestRepositoriesL4ReadinessGates(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			t.Cleanup(upstream.Close)
 			srv := NewServer(skeletonTestKey).
-				WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
+				WithRepositoriesLibrary(library).
 				WithRepositoriesGraphReady(tc.graph).WithRepositoriesDBReady(tc.db)
 			rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), tc.target, "")
 			if rec.Code != tc.wantStatus || !strings.Contains(rec.Body.String(), tc.wantBody) {

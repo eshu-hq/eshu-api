@@ -102,7 +102,7 @@ func TestIaCProofRead(t *testing.T) {
 
 	library := iacSeededMux(t, iacSeed(), &iacGraphFake{})
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{IaC: true}).WithFindingsLibrary(library).
+		WithFindingsLibrary(library).
 		WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -150,8 +150,11 @@ func TestIaCProofPositiveControl(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	srv, handler, _ := iacServer(t, library, true, true)
-	srv.WithFindingsFlags(FindingsFlags{})
-	_ = serveIaC(handler, iacValidRequests()[1], "", nil)
+	srv.WithFindingsLibrary(nil)
+	rec := serveIaC(handler, iacValidRequests()[1], "", nil)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured = %d, want 503", rec.Code)
+	}
 }
 
 // TestIaCFlagOnKeepsTheAuthGate pins, per flipped route, that flag ON

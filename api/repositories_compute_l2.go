@@ -34,15 +34,6 @@ const (
 	repositoriesBranchesPath = "/api/v0/repositories/{repo_id}/branches"
 )
 
-// serveRepositoriesBranchesRouted is the #260 flag switch.
-func (s *Server) serveRepositoriesBranchesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesBranchesLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesBranchesLocal terminates one shared-key
 // branches GET locally with zero core contact, behind the
 // dbReady gate (its selector, ref, refs, and fallback legs

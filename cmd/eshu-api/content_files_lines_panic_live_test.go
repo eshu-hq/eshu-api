@@ -89,7 +89,7 @@ VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now()
 	})
 
 	t.Run("flag on matches reference with zero core contact and zero panics", func(t *testing.T) {
-		on := h.dest(t, contentDestOptions{env: onlyContentFlag(route, "true"), coreDown: true})
+		on := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 		for i, body := range contentFilesLinesPanicRows {
 			got, core, library := on.serve(contentLivePost(route, body))
 			if got.status != http.StatusOK || core != 0 || library != 1 {
@@ -110,7 +110,7 @@ VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now()
 	})
 
 	t.Run("flag off fails closed locally and flag on matches reference 200", func(t *testing.T) {
-		off := h.dest(t, contentDestOptions{env: onlyContentFlag(route, "false")})
+		off := h.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, noDSN: true})
 		for i, body := range contentFilesLinesPanicRows {
 			got, core, library := off.serve(contentLivePost(route, body))
 			if got.status != http.StatusServiceUnavailable || !strings.Contains(got.body, "unconfigured") || core != 0 || library != 0 {

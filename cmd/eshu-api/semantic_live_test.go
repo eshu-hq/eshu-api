@@ -165,7 +165,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	})
 
 	t.Run("shared findings plus semantic reuses one reader pool", func(t *testing.T) {
-		t.Setenv(api.DocumentationComputeEnvVar, "1")
+		t.Setenv(findingsread.MaxConnsEnv, "4")
 		b2, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 		if err != nil {
 			t.Fatalf("build() with documentation + semantic ON = %v", err)

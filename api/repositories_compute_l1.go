@@ -35,30 +35,12 @@ const (
 	repositoriesFreshnessPath = "/api/v0/repositories/{repo_id}/freshness"
 )
 
-// serveRepositoriesListRouted is the #257 flag switch.
-func (s *Server) serveRepositoriesListRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesListLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
-}
-
 // serveRepositoriesListLocal terminates one shared-key list GET
 // locally with zero core contact, behind the dbReady gate (its
 // selection and retirement annotation legs read the repositories
 // reader).
 func (s *Server) serveRepositoriesListLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveRepositoriesLocalAs(w, r, true, true)
-}
-
-// serveRepositoriesFreshnessRouted is the #264 flag switch.
-func (s *Server) serveRepositoriesFreshnessRouted(w http.ResponseWriter, r *http.Request) {
-	if s.repositoriesCompute {
-		s.serveRepositoriesFreshnessLocal(w, r)
-		return
-	}
-	s.serveD4Terminated(w, r)
 }
 
 // serveRepositoriesFreshnessLocal terminates one shared-key

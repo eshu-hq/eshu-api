@@ -19,7 +19,7 @@ func TestContentSearchTerminatedHandlerSwitch(t *testing.T) {
 	t.Parallel()
 
 	for _, entry := range contentSearchWave {
-		f := newContentComputeFixture(t, contentFixtureOptions{})
+		f := newContentComputeFixture(t, contentFixtureOptions{noLibrary: true})
 		rec := httptest.NewRecorder()
 		f.srv.contentSearchTerminatedHandler(entry.Path)(rec, contentAuthedPost(entry.Path, `{}`, "application/json"))
 		if rec.Code != http.StatusServiceUnavailable || f.core.hits != 0 {

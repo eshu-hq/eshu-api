@@ -25,8 +25,6 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 	},
 	"supply chain": {
 		"ESHU_API_SUPPLY_CHAIN_READ_DSN": ":::bogus:::",
-		"ESHU_API_REPOSITORIES_COMPUTE":  "",
-		"ESHU_API_CATALOG_COMPUTE":       "",
 	},
 	"supply suppression writer": {
 		"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_DSN": ":::bogus:::",
@@ -46,45 +44,20 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_IMPACT_READ_DSN": ":::bogus:::",
 	},
 	"repositories": {
-		"ESHU_API_REPOSITORIES_COMPUTE":  "1",
-		"ESHU_API_CATALOG_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_READ_DSN": ":::bogus:::",
-	},
-	"catalog": {
-		"ESHU_API_REPOSITORIES_COMPUTE":  "",
-		"ESHU_API_CATALOG_COMPUTE":       "1",
-		"ESHU_API_REPOSITORIES_READ_DSN": ":::bogus:::",
-	},
-	"findings (documentation flag)": {
-		api.DocumentationComputeEnvVar:  "1",
-		findingsread.DSNEnv:             ":::bogus:::",
-		"ESHU_API_REPOSITORIES_COMPUTE": "",
-		"ESHU_API_CATALOG_COMPUTE":      "",
-	},
-	"findings (terraform drift flag)": {
-		api.TerraformDriftComputeEnvVar: "1",
-		findingsread.DSNEnv:             ":::bogus:::",
-		"ESHU_API_REPOSITORIES_COMPUTE": "",
-	},
-	"findings (iac dead min conns)": {
-		api.IaCDeadComputeEnvVar:        "1",
-		findingsread.DSNEnv:             findingsReaderDSN,
-		findingsread.MaxConnsEnv:        "",
-		"ESHU_API_REPOSITORIES_COMPUTE": "",
-		"ESHU_API_CATALOG_COMPUTE":      "",
 	},
 	"findings": {
-		api.SecretsIAMComputeEnvVar:     "1",
-		findingsread.DSNEnv:             ":::bogus:::",
-		"ESHU_API_REPOSITORIES_COMPUTE": "",
-		"ESHU_API_CATALOG_COMPUTE":      "",
+		findingsread.DSNEnv: ":::bogus:::",
+	},
+	"findings (iac dead min conns)": {
+		findingsread.DSNEnv:      findingsReaderDSN,
+		findingsread.MaxConnsEnv: "",
 	},
 	// The content reader leg reaches the refusal only through the
 	// production source: deleting the applyContentCompute call, or
 	// handing it a nil source, turns this refusal into a served boot.
 	"content reader": {
-		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
-		"ESHU_API_CONTENT_READ_DSN":           ":::bogus:::",
+		"ESHU_API_CONTENT_READ_DSN": ":::bogus:::",
 	},
 	// The dependencies lane (#212) is Neo4j-only: invalid graph config
 	// refuses the boot before any driver dials.
@@ -94,7 +67,7 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 	},
 	// The content embedder leg refuses before the content pool opens.
 	"content embedder": {
-		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
+		"ESHU_API_CONTENT_READ_DSN":           "postgres://content_read:pw@127.0.0.1:1/eshu?sslmode=disable",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus",
 	},
 	// The capabilities lane refuses a broken scoped-token registry.
@@ -212,6 +185,12 @@ func TestBootIgnoresStrayMaxConnsWithoutDSN(t *testing.T) {
 	t.Setenv("ESHU_API_STATUS_READ_MAX_CONNS", "4")
 	t.Setenv("ESHU_API_IMPACT_READ_DSN", "")
 	t.Setenv("ESHU_API_IMPACT_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_REPOSITORIES_READ_DSN", "")
+	t.Setenv("ESHU_API_REPOSITORIES_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_FINDINGS_READ_DSN", "")
+	t.Setenv("ESHU_API_FINDINGS_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_CONTENT_READ_DSN", "")
+	t.Setenv("ESHU_API_CONTENT_READ_MAX_CONNS", "4")
 	t.Setenv("ESHU_API_GRAPH_READ_URI", "")
 	t.Setenv("ESHU_API_GRAPH_READ_MAX_CONNS", "4")
 

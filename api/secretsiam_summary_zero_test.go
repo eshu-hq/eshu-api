@@ -44,7 +44,7 @@ func TestSecretsIAMSummaryProofRead(t *testing.T) {
 
 	library := secretsIAMSummaryMux(t, secretsIAMSummarySeed(), &secretsIAMGraphFake{})
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsLibrary(library).
+		WithFindingsLibrary(library).
 		WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -146,29 +146,6 @@ func TestSecretsIAMSummaryFlagOnAuthMatrixFailClosed401(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMSummaryFlagOffAnswersLocal503 is the flag-OFF control:
-// with both stores ready and the flag off, the summary answers
-// fail-closed local 503 with zero core hits and never touches the
-// library.
-func TestSecretsIAMSummaryFlagOffAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-	upstream := newLingerServer(t, core.handler())
-	t.Cleanup(upstream.Close)
-	srv := NewServer(skeletonTestKey).WithFindingsLibrary(library).
-		WithFindingsDBReady(true).WithFindingsGraphReady(true)
-	rec := httptest.NewRecorder()
-	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, secretsIAMPostureSummaryTarget))
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("OFF = %d %q core=%d, want local 503 unconfigured", rec.Code, rec.Body.String(), core.hits)
-	}
-	if library.callCount() != 0 {
-		t.Errorf("OFF library calls = %d, want 0", library.callCount())
-	}
-}
-
 // TestSecretsIAMSummaryDispatchOutcomes pins the outcomes the summary
 // files from the real answer: local_ok on success and on the graph
 // deadline 504, local_retryable_503 on the graph-unavailable 503
@@ -178,7 +155,7 @@ func TestSecretsIAMSummaryDispatchOutcomes(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
-		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsDBReady(true)
+		WithFindingsDBReady(true)
 	serve := func(graph *secretsIAMGraphFake, graphReady bool) int {
 		srv.WithFindingsLibrary(secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph)).WithFindingsGraphReady(graphReady)
 		rec := httptest.NewRecorder()

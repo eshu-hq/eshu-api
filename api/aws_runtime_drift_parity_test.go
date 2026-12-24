@@ -85,17 +85,17 @@ func runAWSRuntimeDriftDifferential(t *testing.T, label string, library http.Han
 				got := serveAWSRuntimeDrift(handler, in.target, in.body, accept, headers)
 				assertRepositoriesParity(t, name+"/standalone", got, want)
 			}
-			fwd.WithFindingsFlags(FindingsFlags{})
+			fwd.WithFindingsLibrary(nil)
 			off := serveAWSRuntimeDrift(fwdHandler, in.target, in.body, accept, headers)
-			fwd.WithFindingsFlags(FindingsFlags{AWSRuntimeDrift: true})
+			fwd.WithFindingsLibrary(library)
 			on := serveAWSRuntimeDrift(fwdHandler, in.target, in.body, accept, headers)
 			if hits := coreHits.callCount(); hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", name, hits)
 			}
 			if wantLocal {
 				want := serveAWSRuntimeDrift(standalone, in.target, in.body, accept, headers)
-				if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-					t.Errorf("%s: OFF = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+				if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), "findings compute is not configured") {
+					t.Errorf("%s: unconfigured = %d %q, want local 503", name, off.Code, off.Body.String())
 				}
 				assertRepositoriesParity(t, name+"/re-enabled", on, want)
 			} else {

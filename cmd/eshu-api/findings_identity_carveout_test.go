@@ -92,7 +92,7 @@ func TestFindingsLaneSkipsTheIdentityStoreCoreConsults(t *testing.T) {
 		} {
 			target := call.method + " " + call.target
 			serve := func(chain *coreserve.ScopedTokenAuth) *httptest.ResponseRecorder {
-				mux, err := buildFindingsMuxForFlag(chain, getenv, key, data, nil, nil, log, "flag")
+				mux, err := buildFindingsMuxForFlag(chain, getenv, key, data, nil, nil, log)
 				if err != nil {
 					t.Fatalf("buildFindingsMuxForFlag: %v", err)
 				}

@@ -184,7 +184,7 @@ func TestRepositoriesL6ReadinessGates(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			t.Cleanup(upstream.Close)
 			srv := NewServer(skeletonTestKey).
-				WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
+				WithRepositoriesLibrary(library).
 				WithRepositoriesGraphReady(tc.graph).WithRepositoriesDBReady(tc.db)
 			rec := serveRepositoriesIdentical(srv.Handler(DefaultV0Sunset), tc.target, "")
 			if rec.Code != tc.wantStatus || !strings.Contains(rec.Body.String(), tc.wantBody) {
@@ -362,16 +362,16 @@ func TestRepositoriesL6ForeignCredentialEquality(t *testing.T) {
 		// ON and OFF answers are core's bytes identically
 		// (the library judges the foreign class itself).
 		for _, class := range []string{"scoped bearer", "oidc bearer", "browser session", "host-prefixed"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			want := serve(target, class)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			got := serve(target, class)
 			assertRepositoriesParity(t, target+"/scoped-relay/"+class, got, want)
 		}
 		for _, class := range []string{"junk cookie", "credential-less"} {
-			srv.WithRepositoriesCompute(false)
+			srv.WithRepositoriesLibrary(nil)
 			wantOff := serve(target, class)
-			srv.WithRepositoriesCompute(true)
+			srv.WithRepositoriesLibrary(library)
 			gotOn := serve(target, class)
 			assertRepositoriesParity(t, target+"/deny/"+class, gotOn, wantOff)
 			if gotOn.Code != http.StatusUnauthorized {

@@ -43,7 +43,6 @@ func TestDocumentationProofRead(t *testing.T) {
 
 	fake := &documentationFakeDB{}
 	srv := NewServer(skeletonTestKey).
-		WithFindingsFlags(FindingsFlags{Documentation: true}).
 		WithFindingsLibrary(documentationMux(t, fake)).WithFindingsDBReady(true)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -148,7 +147,6 @@ func TestDocumentationEmptyAPIKeyFailsClosed(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	srv := NewServer("").
-		WithFindingsFlags(FindingsFlags{Documentation: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 	for _, target := range documentationRouteTargets {

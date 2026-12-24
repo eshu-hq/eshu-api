@@ -72,23 +72,19 @@ func TestCodeownersCombinedLive(t *testing.T) {
 			flagVal = "true"
 		}
 		env := map[string]string{
-			api.CodeownersComputeEnvVar:    flagVal,
-			codeownersread.DSNEnv:          db.roleDSN(role, "auto"),
-			codeownersread.MaxConnsEnv:     "",
-			api.DocumentationComputeEnvVar: "",
-			api.SecretsIAMComputeEnvVar:    "",
-			api.IaCComputeEnvVar:           "",
-			api.IaCDeadComputeEnvVar:       "",
-			findingsread.DSNEnv:            "",
-			impactread.DSNEnv:              "",
-			statusread.DSNEnv:              "",
-			supplyread.DSNEnv:              "",
-			"ESHU_API_AUTH_COMPUTE":        "",
-			"ESHU_API_ADMIN_READ_DSN":      "",
-			"ESHU_API_AUTH_READ_DSN":       "",
-			ackFlag:                        "",
-			retireFlag:                     "",
-			scopedTokensFileEnv:            "",
+			api.CodeownersComputeEnvVar: flagVal,
+			codeownersread.DSNEnv:       db.roleDSN(role, "auto"),
+			codeownersread.MaxConnsEnv:  "",
+			findingsread.DSNEnv:         "",
+			impactread.DSNEnv:           "",
+			statusread.DSNEnv:           "",
+			supplyread.DSNEnv:           "",
+			"ESHU_API_AUTH_COMPUTE":     "",
+			"ESHU_API_ADMIN_READ_DSN":   "",
+			"ESHU_API_AUTH_READ_DSN":    "",
+			ackFlag:                     "",
+			retireFlag:                  "",
+			scopedTokensFileEnv:         "",
 		}
 		for k, v := range statusGraphGates(neoURI, user, pass) {
 			env[k] = v

@@ -36,22 +36,15 @@ import (
 // carries.
 const contentLocalBudgetRetryAfter = "1"
 
-// contentLocalTerminal returns the terminal a flipped route-switch line
-// names: OFF (the default, and every path outside the closed table)
-// runs forward exactly, so OFF stays byte-for-byte today's behavior;
-// ON runs the local lane and never forward. The flag is read once at
-// boot into the host, so the switch is one array read per request.
-func (s *Server) contentLocalTerminal(path string, forward http.HandlerFunc) http.HandlerFunc {
+// contentLocalTerminal returns the local terminal for a content route
+// in the closed table, falling back to fallback if path is unknown.
+func (s *Server) contentLocalTerminal(path string, fallback http.HandlerFunc) http.HandlerFunc {
 	i, ok := contentComputeIndex(path)
 	if !ok {
-		return forward
+		return fallback
 	}
 	route := contentComputeRoutes[i]
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.contentCompute.on[i] {
-			forward(w, r)
-			return
-		}
 		s.serveContentLocalAs(w, r, true, route)
 	}
 }
