@@ -105,7 +105,7 @@ func TestFixture_AuthG6bStoreDown(t *testing.T) {
 		return dead
 	}
 	env := g6bFixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN", "ESHU_API_AUTH_WRITE_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g6bDest(t, env)

@@ -91,8 +91,17 @@ func TestFixture_AuthG6dRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prevDefault) })
 	h := g6dCanaryBoot(t, core.URL, env, log)
 	down := maps.Clone(env)
-	live := hostPort(t, f.sessionDSN)
-	down[pgpools.AuthWriteDSNEnv] = strings.Replace(down[pgpools.AuthWriteDSNEnv], "@"+live+"/", "@127.0.0.1:1/", 1)
+	// The 500 leg's AuthWrite login is the cohesive union (#889) minus
+	// the sealed_secret grant: session resolution still works, so the
+	// probe reaches the provider store and fails there with 42501,
+	// where a dead AuthWrite DSN would fail the chain with 401 first.
+	brokenRole := "eshu_api_auth_broken_" + strings.TrimPrefix(f.sessRole, "g2sess_")
+	brokenDSN := g6dRole(t, f.g2Fixture, brokenRole,
+		authG2SessionGrants+authG3AdminReadGrants+authG4SessionWriteGrants+
+			authG5aIdentityLoginGrants+authG5bIdentityWriteGrants+authG6aAdminWriteGrants+
+			authG6bProviderWriteGrants+authG6cProviderReadGrants+authG6dProviderProbeGrants)
+	mustExec(t, f.owner, "REVOKE SELECT (sealed_secret) ON identity_provider_config_revisions FROM "+brokenRole)
+	down[pgpools.AuthWriteDSNEnv] = brokenDSN
 	half := g6dCanaryBoot(t, core.URL, down, log)
 
 	const query = "?client_secret=g6d-canary-query&issuer=g6d-canary-query"

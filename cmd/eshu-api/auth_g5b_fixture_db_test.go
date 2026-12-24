@@ -85,9 +85,11 @@ func g5bHash(v string) string { return g2Hash(strings.TrimSpace(v)) }
 // identity_write role.
 type g5bFixture struct {
 	*g2Fixture
-	iwRole string
-	iwDSN  string
-	dek    string
+	iwRole   string
+	iwDSN    string
+	dek      string
+	authRole string
+	authDSN  string
 }
 
 // newG5bFixture builds one G5b fixture database on ESHU_API_AUTH_G5B_PG_DSN
@@ -109,6 +111,23 @@ func newG5bFixture(t *testing.T, dek string) *g5bFixture {
 	})
 	f.iwDSN = dsnWith(t, f.base, f.scratch, f.iwRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG5bIdentityWriteGrants, f.iwRole))
+	// The cohesive AuthWrite login (#889): one pool serves session
+	// resolution, prior waves, and this wave, so this role holds the
+	// cumulative grant sets; the wave role above stays the pure
+	// census role (its least privilege is pinned directly).
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5bIdentityWriteGrants, f.authRole))
 	seedG3(t, f.owner)
 	seedG5b(t, f.owner, dek)
 	return f
@@ -209,7 +228,7 @@ func g5bFixtureEnv(t *testing.T, f *g5bFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	env["ESHU_AUTH_SECRET_ENC_KEY"] = f.dek
-	env[pgpools.AuthWriteDSNEnv] = f.iwDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 

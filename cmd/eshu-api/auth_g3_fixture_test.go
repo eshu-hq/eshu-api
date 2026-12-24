@@ -156,16 +156,17 @@ func TestFixture_AuthG3Differential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G3 reads, want 0", n)
 	}
-	// The three provider-config reads select sealed_secret: G3 never serves
-	// them. They belong to the G6c class (eshu-hq/eshu-api#600), and this
-	// boot has no provider_read pool, so the shared key gets the G1 local
-	// 503, never core and never a G3 library answer, and appends no audit
-	// row.
+	// The three provider-config reads select sealed_secret: they belong to
+	// the G6c class (eshu-hq/eshu-api#600), not G3. Under the cohesive
+	// pools (#889) provider_read is the AuthWrite pool, so G6c mounts
+	// whenever AuthWrite is configured; the shared key without a tenant
+	// scope is denied 403 by the chain before any store read, never
+	// reaches core, and appends no audit row.
 	for _, path := range g3ProviderConfigPaths {
 		got := g3Do(t, dest, f.owner, path, g2Case{name: "shared_key", apply: bearer(g2FixtureKey)})
-		if got.status != http.StatusServiceUnavailable || !strings.Contains(got.body, "auth compute store is not configured") ||
+		if got.status != http.StatusForbidden || !strings.Contains(got.body, "admin tenant scope is required") ||
 			len(got.audit) != 0 {
-			t.Errorf("GET %s [shared_key] = %d %q audit %v, want the G1 local 503 and no audit row", path, got.status, got.body, got.audit)
+			t.Errorf("GET %s [shared_key] = %d %q audit %v, want the chain 403 tenant-scope denial and no audit row", path, got.status, got.body, got.audit)
 		}
 	}
 	if n := calls.Load(); n != 0 {
@@ -199,7 +200,7 @@ func TestFixture_AuthG3StoreDown(t *testing.T) {
 		return dead
 	}
 	env := g3FixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN", "ESHU_API_AUTH_WRITE_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g3Dest(t, core.URL, env)
@@ -235,8 +236,12 @@ func TestFixture_AuthG3StoreDown(t *testing.T) {
 			if got.status == http.StatusOK {
 				t.Errorf("admin_read down GET %s [%s] = 200 %q, want a store failure or a denial", path, c.name, got.body)
 			}
-			if c.name == "cookie_tenant_admin" && got.status < http.StatusInternalServerError {
-				t.Errorf("admin_read down GET %s [%s] = %d %q, want the library's store-failure 5xx", path, c.name, got.status, got.body)
+			// Under the cohesive pools (#889) AuthWrite serves both
+			// session resolution and the admin reads, so a dead AuthWrite
+			// also fails the chain: the cookie leg answers 401 (session
+			// undecidable) or the library's store-failure 5xx.
+			if c.name == "cookie_tenant_admin" && got.status != http.StatusUnauthorized && got.status < http.StatusInternalServerError {
+				t.Errorf("admin_read down GET %s [%s] = %d %q, want 401 or the library's store-failure 5xx", path, c.name, got.status, got.body)
 			}
 			if strings.Contains(got.body, "127.0.0.1") || strings.Contains(got.body, f.adminReadRole) {
 				t.Errorf("admin_read down GET %s [%s] leaks the pool address or role: %q", path, c.name, got.body)

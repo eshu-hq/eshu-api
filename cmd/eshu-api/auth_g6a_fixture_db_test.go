@@ -76,8 +76,10 @@ func g6aMappingRef(provider, tenant, workspace, role, groupHash string) string {
 // admin_write role.
 type g6aFixture struct {
 	*g2Fixture
-	awRole string
-	awDSN  string
+	awRole   string
+	awDSN    string
+	authRole string
+	authDSN  string
 }
 
 // newG6aFixture builds one G6a fixture database on ESHU_API_AUTH_G6A_PG_DSN.
@@ -89,6 +91,10 @@ func newG6aFixture(t *testing.T) *g6aFixture {
 		awRole:    authG6aAdminWriteRole + "_" + strings.TrimPrefix(g2.sessRole, "g2sess_"),
 	}
 	f.awDSN = g6aCreateRole(t, g2, f.awRole, authG6aAdminWriteGrants)
+	// The cohesive AuthWrite login (#889): cumulative grant sets;
+	// awRole above stays the pure census role.
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	f.authDSN = g6aCreateRole(t, g2, f.authRole, authG2SessionGrants+authG3AdminReadGrants+authG4SessionWriteGrants+authG5aIdentityLoginGrants+authG5bIdentityWriteGrants+authG6aAdminWriteGrants)
 	seedG3(t, f.owner)
 	seedG6a(t, f.owner)
 	return f
@@ -142,7 +148,7 @@ VALUES ('pc-act', $1, 't-active', 'w-1', 'r-reader', 'active', 'oidc', 'sha256:5
 func g6aFixtureEnv(t *testing.T, f *g6aFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[pgpools.AuthWriteDSNEnv] = f.awDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 

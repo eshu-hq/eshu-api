@@ -62,7 +62,7 @@ func newG7bMockIdP(t *testing.T) *g7bMockIdP {
 func g7bMountedEnv(t *testing.T, f *g7bFixture, issuer string) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[pgpools.AuthWriteDSNEnv] = f.oauthDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	path := filepath.Join(t.TempDir(), "oidc.json")
 	conf := fmt.Sprintf(`{"version":1,"providers":[{"provider_config_id":"pc-g7b-mounted","issuer_url":%q,"client_id":"eshu-fixture","redirect_url":"https://eshu.example.invalid/api/v0/auth/oidc/callback","scopes":["openid"],"tenant_id":"t-active","workspace_id":"w-1"}]}`, issuer)
 	if err := os.WriteFile(path, []byte(conf), 0o600); err != nil {

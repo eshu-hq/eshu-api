@@ -267,7 +267,7 @@ func TestFixture_AuthG6cStoreDown(t *testing.T) {
 		return dead
 	}
 	env := g6cFixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN", "ESHU_API_AUTH_WRITE_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g6cDest(t, core.URL, env)
@@ -299,8 +299,12 @@ func TestFixture_AuthG6cStoreDown(t *testing.T) {
 			if got.status == http.StatusOK {
 				t.Errorf("provider_read down GET %s [%s] = 200, want a store failure or a denial", path, c.name)
 			}
-			if c.name == g6cTenantAdmin.name && got.status < http.StatusInternalServerError {
-				t.Errorf("provider_read down GET %s [%s] = %d %q, want the library's store-failure 5xx", path, c.name, got.status, got.body)
+			// Under the cohesive pools (#889) AuthWrite serves both
+			// session resolution and the provider reads, so a dead
+			// AuthWrite also fails the chain: the cookie leg answers
+			// 401 (session undecidable) or the library's 5xx.
+			if c.name == g6cTenantAdmin.name && got.status != http.StatusUnauthorized && got.status < http.StatusInternalServerError {
+				t.Errorf("provider_read down GET %s [%s] = %d %q, want 401 or the library's store-failure 5xx", path, c.name, got.status, got.body)
 			}
 			if strings.Contains(got.body, "127.0.0.1") || strings.Contains(got.body, f.providerReadRole) {
 				t.Errorf("provider_read down GET %s [%s] leaks the pool address or role", path, c.name)

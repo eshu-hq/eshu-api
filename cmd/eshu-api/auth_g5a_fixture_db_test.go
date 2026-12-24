@@ -170,6 +170,8 @@ type g5aFixture struct {
 	*g2Fixture
 	loginRole string
 	loginDSN  string
+	authRole  string
+	authDSN   string
 }
 
 // newG5aFixture builds one G5a fixture database on ESHU_API_AUTH_G5A_PG_DSN.
@@ -187,6 +189,22 @@ func newG5aFixture(t *testing.T) *g5aFixture {
 	})
 	f.loginDSN = dsnWith(t, f.base, f.scratch, f.loginRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.loginRole))
+	// The cohesive AuthWrite login (#889): one pool serves session
+	// resolution, prior waves, and this wave, so this role holds the
+	// cumulative grant sets; the wave role above stays the pure
+	// census role (its least privilege is pinned directly).
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.authRole))
 	seedG3(t, f.owner)
 	seedG5a(t, f.owner)
 	return f
@@ -300,7 +318,7 @@ policy_revision_hash, effective_at, created_at, updated_at) VALUES ('t-active', 
 func g5aFixtureEnv(t *testing.T, f *g5aFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[pgpools.AuthWriteDSNEnv] = f.loginDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 

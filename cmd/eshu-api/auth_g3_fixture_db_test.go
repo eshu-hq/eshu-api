@@ -89,11 +89,18 @@ const (
 	authG3OtherMarker = "xtn"
 )
 
-// g3Fixture is the G2 fixture plus the admin_read role.
+// g3Fixture is the G2 fixture plus the admin_read role and the cohesive
+// auth role (#889): the single login the dest boot opens as AuthWrite,
+// holding the G2 session grants plus the admin_read census, since the
+// one AuthWrite pool serves both session resolution and the G3 admin
+// reads. adminReadRole stays the pure census role (its least privilege
+// is pinned by TestFixture_AuthG3NegativeGrants over a direct login).
 type g3Fixture struct {
 	*g2Fixture
 	adminReadRole string
 	adminReadDSN  string
+	authRole      string
+	authDSN       string
 }
 
 // newG3Fixture builds the G2 fixture on ESHU_API_AUTH_G3_PG_DSN, adds the
@@ -112,6 +119,18 @@ func newG3Fixture(t *testing.T) *g3Fixture {
 	})
 	f.adminReadDSN = dsnWith(t, f.base, f.scratch, f.adminReadRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.adminReadRole))
+	// The cohesive AuthWrite login (#889): session resolution and the
+	// G3 admin reads share one pool, so this role holds both grant sets.
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
 	seedG3(t, f.owner)
 	return f
 }
@@ -177,11 +196,12 @@ occurred_at, persisted_at) VALUES ('ev-global', 'read_authorization', 'anonymous
 }
 
 // g3FixtureEnv is the shared environment both sides read: the G2
-// environment plus the admin_read DSN.
+// environment with AuthWrite pointed at the cohesive auth role
+// (session + admin_read grants, #889).
 func g3FixtureEnv(t *testing.T, f *g3Fixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[pgpools.AuthWriteDSNEnv] = f.adminReadDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 

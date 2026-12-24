@@ -13,16 +13,15 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
-// g6aContentionEnv is the G6a dest environment plus an identity_write role
-// (the G5b census grants) on the same database, so the dest mounts the G5b
-// invitation accept beside the G6a revoke for the revoke-against-accept
-// leg.
+// g6aContentionEnv is the G6a dest environment. Under the cohesive
+// pools (#889) the fixture's AuthWrite login already holds the G5b
+// identity_write census beside session resolution and the G6a
+// admin_write census, so the dest mounts the G5b invitation accept
+// beside the G6a revoke for the revoke-against-accept leg without a
+// second role.
 func g6aContentionEnv(t *testing.T, f *g6aFixture) map[string]string {
 	t.Helper()
-	role := "g6aiw_" + strings.TrimPrefix(f.sessRole, "g2sess_")
-	env := g6aFixtureEnv(t, f)
-	env[pgpools.AuthWriteDSNEnv] = g6aCreateRole(t, f.g2Fixture, role, authG5bIdentityWriteGrants)
-	return env
+	return g6aFixtureEnv(t, f)
 }
 
 // g6aCountBody counts answers whose status is code and whose body carries

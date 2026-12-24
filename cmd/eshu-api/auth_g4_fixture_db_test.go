@@ -133,12 +133,17 @@ const (
 	g4PolicyW2 = "sha256:w2policy"
 )
 
-// g4Fixture is the G2 fixture plus the G3 seed, the G4 rows, and the
-// session_write role.
+// g4Fixture is the G2 fixture plus the G3 seed, the G4 rows, the
+// session_write role, and the cohesive auth role (#889): the single
+// login the dest boot opens as AuthWrite, holding session reads,
+// admin reads, and session writes. swRole stays the pure census
+// role (pinned by TestFixture_AuthG4NegativeGrants directly).
 type g4Fixture struct {
 	*g2Fixture
-	swRole string
-	swDSN  string
+	swRole   string
+	swDSN    string
+	authRole string
+	authDSN  string
 }
 
 // newG4Fixture builds one G4 fixture database on ESHU_API_AUTH_G4_PG_DSN.
@@ -156,6 +161,17 @@ func newG4Fixture(t *testing.T) *g4Fixture {
 	})
 	f.swDSN = dsnWith(t, f.base, f.scratch, f.swRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.swRole))
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.authRole))
 	seedG3(t, f.owner)
 	seedG4(t, f.owner)
 	return f
@@ -185,12 +201,12 @@ VALUES ($1, $2, 'personal', 't-active', 'w-1', 'u-1', 'active', $3, $1, 'sha256:
 	}
 }
 
-// g4FixtureEnv is the dest environment: the G2 environment plus the
-// session_write DSN.
+// g4FixtureEnv is the dest environment: the G2 environment with
+// AuthWrite pointed at the cohesive auth role (#889).
 func g4FixtureEnv(t *testing.T, f *g4Fixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[pgpools.AuthWriteDSNEnv] = f.swDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 

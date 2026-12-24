@@ -331,8 +331,14 @@ func assertOwnerExcess(t *testing.T, db *retireLiveDB, lane readerProbeLane, sch
 func tableWithNonCensusColumn(t *testing.T, db *retireLiveDB, grants []coreserve.AdminMutationGrant) (schema, table, column string) {
 	t.Helper()
 	seen := map[string]bool{}
+	deleteCensus := map[string]bool{}
 	for _, g := range grants {
-		if g.Kind != coreserve.AdminMutationObjectTable || seen[g.Schema+"."+g.Table] {
+		if g.Privilege == coreserve.AdminMutationPrivilegeDelete {
+			deleteCensus[g.Schema+"."+g.Table] = true
+		}
+	}
+	for _, g := range grants {
+		if g.Kind != coreserve.AdminMutationObjectTable || seen[g.Schema+"."+g.Table] || deleteCensus[g.Schema+"."+g.Table] {
 			continue
 		}
 		seen[g.Schema+"."+g.Table] = true
