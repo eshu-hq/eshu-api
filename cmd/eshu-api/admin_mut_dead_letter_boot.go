@@ -15,7 +15,7 @@ import (
 
 // The dead-letter lane (eshu-hq/eshu-api#323): POST /api/v0/admin/dead-letter
 // served locally by core's own handler through coreserve v0.4.1, dark by
-// default behind ESHU_API_ADMIN_MUTATION_DEAD_LETTER_COMPUTE. Design
+// default behind the local admin mutation lane. Design
 // record: docs/decisions/admin-mutations/323-dead-letter.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationDeadLetter, wireDeadLetter)

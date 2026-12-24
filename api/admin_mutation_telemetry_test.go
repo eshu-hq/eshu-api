@@ -53,9 +53,7 @@ func TestAdminMutationTelemetryFilesClosedResults(t *testing.T) {
 	rig, buf := adminMutationLogRig(t)
 	replay := &adminMutationFake{}
 	rig.srv.WithAdminMutationAuthContext(adminMutationTestInject).
-		WithAdminMutationCompute(AdminMutationReplay, true).
-		WithAdminMutationHandler(AdminMutationReplay, replay.handler()).
-		WithAdminMutationCompute(AdminMutationReopen, true)
+		WithAdminMutationHandler(AdminMutationReplay, replay.handler())
 
 	steps := []struct {
 		target string
@@ -122,7 +120,6 @@ func TestAdminMutationLogCarriesNoSecrets(t *testing.T) {
 	rig, buf := adminMutationLogRig(t)
 	fake := &adminMutationFake{status: http.StatusBadRequest, respBody: `{"detail":"reason-text-in-response"}`}
 	rig.srv.WithAdminMutationAuthContext(adminMutationTestInject).
-		WithAdminMutationCompute(AdminMutationSkip, true).
 		WithAdminMutationHandler(AdminMutationSkip, fake.handler())
 	serveAdminMutation(rig.handler, http.MethodPost, "/api/v0/admin/skip", strings.NewReader(`{"reason":"secret-operator-note"}`), func(r *http.Request) {
 		r.Header.Set("Idempotency-Key", "idem-value-497")
@@ -155,7 +152,6 @@ func TestAdminMutationPanicCountsFailed(t *testing.T) {
 	rig, buf := adminMutationLogRig(t)
 	fake := &adminMutationFake{panics: true}
 	rig.srv.WithAdminMutationAuthContext(adminMutationTestInject).
-		WithAdminMutationCompute(AdminMutationBackfill, true).
 		WithAdminMutationHandler(AdminMutationBackfill, fake.handler())
 	rec := serveAdminMutation(rig.handler, http.MethodPost, "/api/v0/admin/backfill", strings.NewReader(`{}`), nil)
 	if rec.Code != http.StatusInternalServerError {

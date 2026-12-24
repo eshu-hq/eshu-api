@@ -171,9 +171,7 @@ VALUES ($1, $2, $3, 'reducer', 'workload_materialization', $1, 'claimed', 1, 'fl
 func requireRecoverGenerationsLaneCrossOpBurst(t *testing.T, db *retireLiveDB, writer, reopenWriter, replayWriter, audit liveRole) {
 	t.Helper()
 	env := recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-	env[reopenFlag] = "true"
 	env[reopenWriterDSNEnv] = db.roleDSN(reopenWriter, "auto")
-	env[replayFlag] = "true"
 	env[replayWriterDSNEnv] = db.roleDSN(replayWriter, "auto")
 	b, _ := bootRetireLane(t, env)
 	h := b.handler

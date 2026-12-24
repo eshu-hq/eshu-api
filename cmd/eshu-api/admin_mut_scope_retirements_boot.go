@@ -20,7 +20,7 @@ import (
 // eshu#12770/#13057/#13073): POST /api/v0/admin/scope-retirements and
 // GET /api/v0/admin/scope-retirements/{id} served locally by core's own
 // handler through coreserve v0.9.24, dark by default behind
-// ESHU_API_ADMIN_MUTATION_SCOPE_RETIREMENTS_COMPUTE. The mount
+// the local admin mutation lane. The mount
 // registers the pair together over PG-only AdminMutationDeps (no graph
 // handle: a confirmed request marks and fences tombstones in Postgres
 // for the reducer lease runner to retract asynchronously), following

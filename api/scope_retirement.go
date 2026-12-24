@@ -11,7 +11,7 @@ import "net/http"
 // standalone collector scope retirement POST and its status GET. Both
 // register explicitly inside RequireAuth, ahead of the generic /api/
 // proxy, and share the one AdminMutationScopeRetirements lane behind
-// ESHU_API_ADMIN_MUTATION_SCOPE_RETIREMENTS_COMPUTE: the pinned
+// the local admin mutation lane: the pinned
 // coreserve MountAdminScopeRetirements registers the pair together on
 // the lane mux (PG-only AdminMutationDeps, no graph handle), so the
 // GET is never split onto a reader pool.

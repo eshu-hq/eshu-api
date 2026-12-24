@@ -74,7 +74,6 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 		}))
 		defer core.Close()
 		env := ackLiveEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[ackFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
@@ -92,8 +91,6 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 // ackLiveEnv is the ON acknowledge lane environment over the two role DSNs.
 func ackLiveEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		ackFlag:                   "true",
-		retireFlag:                "",
 		ackWriterDSNEnv:           writerDSN,
 		ackWriterMaxConnsEnv:      "",
 		retireAuditDSNEnv:         auditDSN,

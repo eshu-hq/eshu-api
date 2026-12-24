@@ -22,7 +22,6 @@ import (
 
 const (
 	retirePath = "/api/v0/admin/workflow-retire-unclaimed"
-	retireFlag = "ESHU_API_ADMIN_MUTATION_WORKFLOW_RETIRE_UNCLAIMED_COMPUTE"
 	retireBody = `{"collector_kind":"git","collector_instance_id":"gone","operator_note":"proof"}`
 )
 
@@ -59,24 +58,22 @@ func passingRuntime(t *testing.T, srv *api.Server, getenv func(string) string) *
 }
 
 func withFlag(getenv func(string) string, on string) func(string) string {
-	return func(k string) string {
-		if k == retireFlag {
-			return on
-		}
-		return getenv(k)
+	if on == "1" || on == "true" {
+		return getenv
 	}
+	return func(string) string { return "" }
 }
 
-// TestRetireUnclaimedLaneOffAnswersLocal503 pins the dark default: with
-// the flag off the registered wirer never runs, no pool opens, and the
-// route answers exactly what a server with no lane host step answers.
+// TestRetireUnclaimedLaneOffAnswersLocal503 pins the unconfigured posture:
+// with no writer DSN no pool opens, and the route answers local 503.
 func TestRetireUnclaimedLaneOffAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	srv := api.NewServer("key")
-	rt := passingRuntime(t, srv, laneEnv(nil))
-	lane := laneHandler(t, srv, rt, withFlag(laneEnv(nil), ""))
+	offEnv := withFlag(laneEnv(nil), "")
+	rt := passingRuntime(t, srv, offEnv)
+	lane := laneHandler(t, srv, rt, offEnv)
 	if rt.pools != nil || rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
@@ -256,15 +253,15 @@ func TestRetireUnclaimedLaneOnUnconfigured(t *testing.T) {
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 				t.Fatalf("ON unconfigured = %d %q, want the local unconfigured 503", rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
 	}
 }
 
-// TestRetireUnclaimedLaneRollback pins OFF rollback after an ON boot: the
-// same environment with the flag cleared serves today's forward again.
+// TestRetireUnclaimedLaneRollback pins unconfigured behavior after a
+// configured boot: clearing the DSN restores local 503.
 func TestRetireUnclaimedLaneRollback(t *testing.T) {
 	t.Parallel()
 
@@ -274,7 +271,8 @@ func TestRetireUnclaimedLaneRollback(t *testing.T) {
 		t.Fatalf("ON = %d, want core's local 400", rec.Code)
 	}
 	offSrv := api.NewServer("key")
-	off := laneHandler(t, offSrv, passingRuntime(t, offSrv, laneEnv(nil)), withFlag(laneEnv(nil), "false"))
+	offEnv := withFlag(laneEnv(nil), "false")
+	off := laneHandler(t, offSrv, passingRuntime(t, offSrv, offEnv), offEnv)
 	plain := api.NewServer("key").Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	got, want := retireServe(off, retirePath, retireBody), retireServe(plain, retirePath, retireBody)
 	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
@@ -283,10 +281,9 @@ func TestRetireUnclaimedLaneRollback(t *testing.T) {
 }
 
 // TestRetireUnclaimedLaneBinaryProbeFailsClosed drives the real build():
-// with the flag on and DSNs that point nowhere, the real probe cannot
-// connect, the lane stays on the local 503, and core sees nothing.
+// with DSNs that point nowhere, the real probe cannot connect, the lane
+// stays on the local 503, and core sees nothing.
 func TestRetireUnclaimedLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(retireFlag, "true")
 	t.Setenv("ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", strings.Replace(unreachableDSN, "%s", "retire_role", 1))
 	t.Setenv("ESHU_API_ADMIN_WRITE_AUDIT_DSN", strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

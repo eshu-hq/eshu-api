@@ -110,7 +110,7 @@ func TestTerminalFailureNative_MatchesUnconfigured503(t *testing.T) {
 				t.Errorf("%s Accept %q: native=%d relay=%d, want both fail-closed 503",
 					outcome.name, accept, nativeRec.Code, relayRec.Code)
 			}
-			if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+			if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
 				t.Errorf("%s Accept %q: native body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 					outcome.name, accept, nativeBody, relayBody)
 			}

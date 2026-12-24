@@ -213,7 +213,6 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithAuthG6bLibrary(wrappedLibrary).
 		WithDeadLetterStore(store).
 		WithWorkItemStore(store).WithDeltaUnionStore(store, 100).WithCollectorFailureStore(store).WithCollectorAckStore(store).
-		WithAdminMutationCompute(AdminMutationRecoverGenerations, true).
 		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
 		WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
 		WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).

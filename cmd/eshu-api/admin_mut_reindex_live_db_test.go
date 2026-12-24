@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Helpers of TestAdminMutationReindexLive. The fixture SQL below seeds
@@ -138,14 +136,9 @@ FROM repository_reindex_requests WHERE scope_id = ANY($1)`, scopes)
 // the shared-ledger cross checks.
 func reindexLaneEnv(writerDSN, auditDSN, replayWriter string) map[string]string {
 	env := map[string]string{}
-	for _, op := range api.AdminMutationOps() {
-		env[api.AdminMutationComputeEnvVar(op)] = ""
-	}
 	for k, v := range map[string]string{
-		reindexFlag:               "true",
 		reindexWriterDSNEnv:       writerDSN,
 		reindexWriterMaxConnsEnv:  "",
-		replayFlag:                "",
 		replayWriterDSNEnv:        replayWriter,
 		replayWriterMaxConnsEnv:   "",
 		retireAuditDSNEnv:         auditDSN,
@@ -154,9 +147,6 @@ func reindexLaneEnv(writerDSN, auditDSN, replayWriter string) map[string]string 
 		"ESHU_API_AUTH_READ_DSN":  "",
 	} {
 		env[k] = v
-	}
-	if replayWriter != "" {
-		env[replayFlag] = "true"
 	}
 	return env
 }

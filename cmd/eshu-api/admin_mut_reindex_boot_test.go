@@ -24,7 +24,6 @@ import (
 const (
 	reindexPath              = "/api/v0/admin/reindex"
 	reindexV1Path            = "/api/v1/admin/reindex"
-	reindexFlag              = "ESHU_API_ADMIN_MUTATION_REINDEX_COMPUTE"
 	reindexWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_REINDEX_DSN"
 	reindexWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_REINDEX_MAX_CONNS"
 	reindexBody              = `{"ingester":"repository","scope":"workspace","force":true}`
@@ -34,10 +33,14 @@ const (
 // the flag set to flag. An empty extra value deletes the variable. Open
 // never dials, so the unreachable host is never contacted at boot.
 func reindexEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		reindexFlag:         flag,
-		reindexWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "reindex_role", 1),
-		retireAuditDSNEnv:   strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			reindexWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "reindex_role", 1),
+			retireAuditDSNEnv:   strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -236,7 +239,7 @@ func TestReindexLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			reindexWantUnconfigured(t, retireServe(h, reindexPath, reindexBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -255,7 +258,7 @@ func TestReindexLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := reindexBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminReindex)
-	want := "eshu-api: admin mutation reindex (" + reindexFlag + "): the pinned coreserve registry lists no reindex manifest"
+	want := "eshu-api: admin mutation reindex: the pinned coreserve registry lists no reindex manifest"
 	if err == nil || err.Error() != want {
 		t.Fatalf("registry miss = %v, want %q", err, want)
 	}
@@ -290,10 +293,6 @@ func TestReindexLaneRollback(t *testing.T) {
 // flag on and DSNs that point nowhere, the real probe cannot connect, the
 // lane stays on the local 503, and core sees nothing.
 func TestReindexLaneBinaryProbeFailsClosed(t *testing.T) {
-	for _, op := range api.AdminMutationOps() {
-		t.Setenv(api.AdminMutationComputeEnvVar(op), "")
-	}
-	t.Setenv(reindexFlag, "true")
 	t.Setenv(reindexWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "reindex_role", 1))
 	t.Setenv(retireAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

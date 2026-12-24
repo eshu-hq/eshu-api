@@ -104,9 +104,6 @@ func srTombstones(t *testing.T, db *retireLiveDB, scope string) int {
 // off.
 func srLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		scopeRetirementsFlag:              "true",
-		retireFlag:                        "",
-		repositoryRetirementsFlag:         "",
 		scopeRetirementsWriterDSNEnv:      writerDSN,
 		scopeRetirementsWriterMaxConnsEnv: "",
 		scopeRetirementsAuditDSNEnv:       auditDSN,

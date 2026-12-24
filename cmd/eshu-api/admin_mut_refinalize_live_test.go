@@ -75,7 +75,6 @@ func TestAdminMutationRefinalizeLive(t *testing.T) {
 		defer core.Close()
 		seed := refinalizeSeed(t, db, "off")
 		env := refinalizeLaneEnv(db.roleDSN(writer, "auto"))
-		env[refinalizeFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")

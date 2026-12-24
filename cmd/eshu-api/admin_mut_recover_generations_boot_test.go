@@ -25,7 +25,6 @@ import (
 const (
 	recoverGenerationsPath              = "/api/v0/admin/recover-generations"
 	recoverGenerationsV1Path            = "/api/v1/admin/recover-generations"
-	recoverGenerationsFlag              = "ESHU_API_ADMIN_MUTATION_RECOVER_GENERATIONS_COMPUTE"
 	recoverGenerationsWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN"
 	recoverGenerationsWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_MAX_CONNS"
 	recoverGenerationsAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
@@ -38,10 +37,14 @@ const (
 // deletes the variable. Open never dials, so the unreachable host is never
 // contacted at boot.
 func recoverGenerationsEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		recoverGenerationsFlag:         flag,
-		recoverGenerationsWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "recover_role", 1),
-		recoverGenerationsAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			recoverGenerationsWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "recover_role", 1),
+			recoverGenerationsAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -242,7 +245,7 @@ func TestRecoverGenerationsLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			recoverGenerationsWantUnconfigured(t, retireServe(h, recoverGenerationsPath, recoverGenerationsBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -279,7 +282,7 @@ func TestRecoverGenerationsLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := recoverGenerationsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminRecoverGenerations)
-	want := "eshu-api: admin mutation recover_generations (" + recoverGenerationsFlag + "): the pinned coreserve registry lists no recover_generations manifest"
+	want := "eshu-api: admin mutation recover_generations: the pinned coreserve registry lists no recover_generations manifest"
 	if err == nil || err.Error() != want {
 		t.Fatalf("registry miss = %v, want %q", err, want)
 	}
@@ -353,7 +356,6 @@ func TestRecoverGenerationsLaneRollback(t *testing.T) {
 // with the flag on and DSNs that point nowhere, the real probe cannot
 // connect, the lane stays on the local 503, and core sees nothing.
 func TestRecoverGenerationsLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(recoverGenerationsFlag, "true")
 	t.Setenv(recoverGenerationsWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "recover_role", 1))
 	t.Setenv(recoverGenerationsAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

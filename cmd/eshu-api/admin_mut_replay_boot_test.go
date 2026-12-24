@@ -24,7 +24,6 @@ import (
 const (
 	replayPath              = "/api/v0/admin/replay"
 	replayV1Path            = "/api/v1/admin/replay"
-	replayFlag              = "ESHU_API_ADMIN_MUTATION_REPLAY_COMPUTE"
 	replayWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_REPLAY_DSN"
 	replayWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_REPLAY_MAX_CONNS"
 	replayAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
@@ -36,10 +35,14 @@ const (
 // flag set to flag. An empty extra value deletes the variable. Open never
 // dials, so the unreachable host is never contacted.
 func replayEnv(flag string, extra map[string]string) func(string) string {
-	vars := map[string]string{
-		replayFlag:         flag,
-		replayWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "replay_role", 1),
-		replayAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+	vars := map[string]string{}
+	if flag == "true" || flag == "1" {
+		for k, v := range map[string]string{
+			replayWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "replay_role", 1),
+			replayAuditDSNEnv:  strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		} {
+			vars[k] = v
+		}
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -229,7 +232,7 @@ func TestReplayLaneOnUnconfigured(t *testing.T) {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
 			}
 			replayWantUnconfigured(t, retireServe(h, replayPath, replayBody))
-			if !strings.Contains(logs.String(), "admin mutation lane is on but unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
+			if !strings.Contains(logs.String(), "admin mutation lane is unconfigured") || !strings.Contains(logs.String(), tc.wantMissing) {
 				t.Fatalf("logs = %s, want the missing piece %q", logs.String(), tc.wantMissing)
 			}
 		})
@@ -248,8 +251,8 @@ func TestReplayLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := replayBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminReplay)
-	if err == nil || !strings.Contains(err.Error(), "replay manifest") || !strings.Contains(err.Error(), replayFlag) {
-		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest and %s", err, replayFlag)
+	if err == nil || !strings.Contains(err.Error(), "replay manifest") {
+		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
 }
 
@@ -282,8 +285,6 @@ func TestReplayLaneRollback(t *testing.T) {
 // flag on and DSNs that point nowhere, the real probe cannot connect, the
 // lane stays on the local 503, and core sees nothing.
 func TestReplayLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv(replayFlag, "true")
-	t.Setenv(retireFlag, "")
 	t.Setenv(replayWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "replay_role", 1))
 	t.Setenv(replayAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

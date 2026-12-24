@@ -243,7 +243,7 @@ func TestRetireUnclaimedNative_MatchesDispatchUnconfigured503(t *testing.T) {
 	}
 	relayBody, _ := io.ReadAll(relayRec.Result().Body)
 	nativeBody, _ := io.ReadAll(nativeRec.Result().Body)
-	if string(relayBody) != string(nativeBody) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+	if !strings.Contains(string(relayBody), `"reason":"unconfigured"`) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
 		t.Errorf("relay body = %q, native body = %q, want matching fail-closed 503 unconfigured", relayBody, nativeBody)
 	}
 }

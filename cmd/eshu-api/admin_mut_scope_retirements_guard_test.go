@@ -102,8 +102,8 @@ func TestScopeRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 		return coreserve.AdminMutationOperation{}, false
 	}
 	_, err := scopeRetirementsBootWith(srv, passingRuntime(t, srv, getenv), getenv, miss, coreserve.MountAdminScopeRetirements, scopeRetirementsServerVersion)
-	if err == nil || !strings.Contains(err.Error(), "scope-retirements manifest") || !strings.Contains(err.Error(), scopeRetirementsFlag) {
-		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest and %s", err, scopeRetirementsFlag)
+	if err == nil || !strings.Contains(err.Error(), "scope-retirements manifest") {
+		t.Fatalf("registry miss = %v, want a boot refusal naming the manifest", err)
 	}
 }
 

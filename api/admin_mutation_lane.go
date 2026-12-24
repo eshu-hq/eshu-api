@@ -6,24 +6,16 @@ package api
 import (
 	"context"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
 // Admin mutation lane host (satellite eshu-hq/eshu-api#497, S3 of the
 // admin mutations plan, epic #69). The thirteen existing admin mutation
-// routes keep their registrations, their RequireAuth shared-key gate,
-// and their write-through handlers; only the terminal inside the gate
-// changes, through adminMutationTerminal, at the registration sites in
-// api/router.go and api/native_singles.go (precedent: d3TrioTerminal).
-//
-// Each operation has its own flag, read once at boot. OFF (default) is
-// byte-for-byte today's write-through. ON runs the operation handler a
-// leaf wires through WithAdminMutationHandler, with core's shared auth
-// context injected through WithAdminMutationAuthContext, and makes zero
-// core calls. ON without either piece answers a local 503 with reason
-// unconfigured and never forwards (ADR-0002 binary ownership).
+// routes keep their registrations and their RequireAuth shared-key gate;
+// each route runs its local operation handler wired through
+// WithAdminMutationHandler, with core's shared auth context injected
+// through WithAdminMutationAuthContext, and makes zero core calls.
+// Without either piece it answers a local 503 with reason unconfigured.
 //
 // The host holds no lock, dedup cache, single-flight, admission cap,
 // retry, or deadline: ledger, serialization, and audit stay inside the
@@ -117,14 +109,6 @@ const (
 	AdminMutationLongWriteDeadline = adminMutationLongWriteBudget + adminMutationWriteHeadroom
 )
 
-// AdminMutationLongWriteEnabled reports whether any long-running admin mutation
-// compute lane (#327, #328, #333) is enabled in getenv.
-func AdminMutationLongWriteEnabled(getenv func(string) string) bool {
-	return AdminMutationComputeEnabled(AdminMutationRecoverGenerations, getenv) ||
-		AdminMutationComputeEnabled(AdminMutationRefinalize, getenv) ||
-		AdminMutationComputeEnabled(AdminMutationRepositoryRetirements, getenv)
-}
-
 func adminMutationWriteBudget(op AdminMutationOp) time.Duration {
 	switch op {
 	case AdminMutationRecoverGenerations, AdminMutationRefinalize, AdminMutationRepositoryRetirements:
@@ -144,38 +128,8 @@ func adminMutationOpForRoute(route string) (AdminMutationOp, bool) {
 	return "", false
 }
 
-// AdminMutationComputeEnvVar returns op's flag name,
-// ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE, or "" for an op outside the
-// table. There is no master flag.
-func AdminMutationComputeEnvVar(op AdminMutationOp) string {
-	if _, ok := adminMutationIndex(op); !ok {
-		return ""
-	}
-	return "ESHU_API_ADMIN_MUTATION_" + strings.ToUpper(string(op)) + "_COMPUTE"
-}
-
-// AdminMutationComputeEnabled reports whether op's flag is on: "1" or
-// "true", trimmed, case-insensitive. Anything else, and any op outside
-// the table, is off. A nil getenv reads the process environment.
-func AdminMutationComputeEnabled(op AdminMutationOp, getenv func(string) string) bool {
-	flag := AdminMutationComputeEnvVar(op)
-	if flag == "" {
-		return false
-	}
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(flag))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
 // adminMutationLane is one operation's boot-time state.
 type adminMutationLane struct {
-	on      bool
 	handler http.Handler
 }
 
@@ -199,13 +153,6 @@ func mustAdminMutationIndex(op AdminMutationOp) int {
 		panic("eshu-api: unknown admin mutation operation " + string(op))
 	}
 	return i
-}
-
-// WithAdminMutationCompute switches op's lane flag and returns the
-// server for chaining. It panics on an op outside the table.
-func (s *Server) WithAdminMutationCompute(op AdminMutationOp, on bool) *Server {
-	s.adminMutation.lanes[mustAdminMutationIndex(op)].on = on
-	return s
 }
 
 // WithAdminMutationHandler attaches h as op's local operation handler
@@ -237,16 +184,11 @@ func (s *Server) adminMutationTerminal(route string, legacy http.HandlerFunc) ht
 
 // adminMutationTerminalForOp is adminMutationTerminal for a route the
 // table cannot name: the scope-retirements GET shares the POST lane's
-// flag, handler, and fail-closed legacy, but the table holds one route
-// per operation.
-func (s *Server) adminMutationTerminalForOp(op AdminMutationOp, legacy http.HandlerFunc) http.HandlerFunc {
-	i := mustAdminMutationIndex(op)
+// handler, but the table holds one route per operation.
+func (s *Server) adminMutationTerminalForOp(op AdminMutationOp, _ http.HandlerFunc) http.HandlerFunc {
+	_ = mustAdminMutationIndex(op)
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.adminMutation.lanes[i].on {
-			s.serveAdminMutationLocal(w, r, op)
-			return
-		}
-		legacy(w, r)
+		s.serveAdminMutationLocal(w, r, op)
 	}
 }
 

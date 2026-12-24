@@ -102,7 +102,6 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			family: "recovery",
 			mount: func(srv *Server, h http.Handler) {
 				srv.WithAdminMutationAuthContext(func(ctx context.Context) context.Context { return ctx }).
-					WithAdminMutationCompute(AdminMutationReplay, true).
 					WithAdminMutationHandler(AdminMutationReplay, h)
 			},
 		},

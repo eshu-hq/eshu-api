@@ -91,7 +91,6 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 		defer core.Close()
 		seed := recoverGenerationsSeed(t, db, "off")
 		env := recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[recoverGenerationsFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")

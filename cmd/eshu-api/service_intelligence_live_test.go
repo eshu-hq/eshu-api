@@ -230,8 +230,6 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 			graphread.EnvDatabase:                      "neo4j",
 			"ESHU_API_ADMIN_READ_DSN":                  "",
 			"ESHU_API_AUTH_READ_DSN":                   "",
-			ackFlag:                                    "",
-			retireFlag:                                 "",
 		}
 	}
 

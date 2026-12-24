@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Helpers of TestAdminMutationRefinalizeLive. The fixture SQL below seeds
@@ -90,11 +88,7 @@ func refinalizeRequest(scopes ...string) map[string]any {
 // is off. No audit DSN is ever set: the lane mounts with Audit unset.
 func refinalizeLaneEnv(writerDSN string) map[string]string {
 	env := map[string]string{}
-	for _, op := range api.AdminMutationOps() {
-		env[api.AdminMutationComputeEnvVar(op)] = ""
-	}
 	for k, v := range map[string]string{
-		refinalizeFlag:              "true",
 		refinalizeWriterDSNEnv:      writerDSN,
 		refinalizeWriterMaxConnsEnv: "",
 		"ESHU_API_ADMIN_READ_DSN":   "",

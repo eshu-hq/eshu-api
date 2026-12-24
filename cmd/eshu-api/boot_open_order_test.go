@@ -62,7 +62,7 @@ var bootOpenOrderGraph = map[string]string{
 // that open before it, so the order is the budget contract.
 var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"auth", "", authwrite.SessionDSNEnv, authwrite.SessionMaxConnsEnv, "auth_session", nil},
-	{"adminwrite", api.AdminMutationComputeEnvVar(api.AdminMutationWorkflowRetireUnclaimed), "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS", "retire_role", nil},
+	{"adminwrite", "", "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS", "retire_role", nil},
 	{"delta-union reader", "", deltaunionread.DSNEnv, deltaunionread.MaxConnsEnv, "delta_union_read", bootOpenOrderGraph},
 	{"collector-failure reader", "", failureread.DSNEnv, failureread.MaxConnsEnv, "collector_read", nil},
 	{"supply-chain reader", "", supplyread.DSNEnv, supplyread.MaxConnsEnv, "supply_read", nil},

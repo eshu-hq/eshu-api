@@ -10,7 +10,7 @@ import "net/http"
 // v0.9.26): the operator close for an open durable NVD baseline trip
 // latch. It registers explicitly inside RequireAuth, ahead of the
 // generic /api/ proxy, behind AdminMutationNVDBaselineTripClose and
-// ESHU_API_ADMIN_MUTATION_NVD_BASELINE_TRIP_CLOSE_COMPUTE, mounted via
+// the local admin mutation lane, mounted via
 // coreserve.MountAdminNVDBaselineTripClose over PG-only
 // AdminMutationDeps.
 const nvdBaselineTripCloseRoute = "POST /api/v0/admin/nvd-baseline-trip/close"

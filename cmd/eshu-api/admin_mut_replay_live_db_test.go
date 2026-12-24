@@ -157,8 +157,6 @@ func replayRequest(key string, selectors map[string]any) map[string]any {
 // with every other lane and the auth compute flag off.
 func replayLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		replayFlag:                replayFlagOn,
-		retireFlag:                "",
 		replayWriterDSNEnv:        writerDSN,
 		replayWriterMaxConnsEnv:   "",
 		replayAuditDSNEnv:         auditDSN,
@@ -169,7 +167,6 @@ func replayLaneEnv(writerDSN, auditDSN string) map[string]string {
 }
 
 // replayFlagOn is the flag value the live proof boots the lane with.
-const replayFlagOn = "true"
 
 // replayAuditDelta is after minus before, keeping only changed reasons.
 func replayAuditDelta(before, after map[string]int) map[string]int {

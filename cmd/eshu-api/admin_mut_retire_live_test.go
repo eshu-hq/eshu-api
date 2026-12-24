@@ -104,7 +104,6 @@ func TestAdminMutationWorkflowRetireUnclaimedLive(t *testing.T) {
 		}))
 		defer core.Close()
 		env := retireLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[retireFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
@@ -232,7 +231,6 @@ func sum(m map[string]int) int {
 // retireLaneEnv is the ON lane environment over the two role DSNs.
 func retireLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		retireFlag:                "true",
 		retireWriterDSNEnv:        writerDSN,
 		retireWriterMaxConnsEnv:   "",
 		retireAuditDSNEnv:         auditDSN,

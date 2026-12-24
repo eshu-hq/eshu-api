@@ -82,7 +82,6 @@ func TestAdminMutationReindexLive(t *testing.T) {
 		}))
 		defer core.Close()
 		env := reindexLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"), "")
-		env[reindexFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")

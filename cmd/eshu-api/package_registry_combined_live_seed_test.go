@@ -327,8 +327,6 @@ func packageRegistryLiveEnv(dsn, uri, user, pass string, on bool) map[string]str
 		contentread.DSNEnv:               "",
 		"ESHU_API_ADMIN_READ_DSN":        "",
 		"ESHU_API_AUTH_READ_DSN":         "",
-		ackFlag:                          "",
-		retireFlag:                       "",
 		scopedTokensFileEnv:              "",
 	}
 	for k, v := range statusGraphGates(uri, user, pass) {

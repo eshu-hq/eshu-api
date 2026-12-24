@@ -15,7 +15,7 @@ import (
 
 // The reindex lane (eshu-hq/eshu-api#329): POST /api/v0/admin/reindex
 // served locally by core's own handler through coreserve v0.4.1, dark by
-// default behind ESHU_API_ADMIN_MUTATION_REINDEX_COMPUTE. Design record:
+// default behind the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/329-reindex.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationReindex, wireReindex)

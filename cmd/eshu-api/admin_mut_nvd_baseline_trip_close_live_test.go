@@ -67,7 +67,6 @@ func TestAdminMutationNVDBaselineTripCloseLive(t *testing.T) {
 
 	t.Run("off rollback", func(t *testing.T) {
 		env := nvdLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[nvdBaselineTripCloseFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
@@ -134,10 +133,6 @@ func nvdPost(h http.Handler, runID, reason, actor string) skipAnswer {
 
 func nvdLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		nvdBaselineTripCloseFlag:              "true",
-		retireFlag:                            "",
-		repositoryRetirementsFlag:             "",
-		scopeRetirementsFlag:                  "",
 		nvdBaselineTripCloseWriterDSNEnv:      writerDSN,
 		nvdBaselineTripCloseWriterMaxConnsEnv: "",
 		nvdBaselineTripCloseAuditDSNEnv:       auditDSN,

@@ -133,38 +133,39 @@ func TestLoadDrainConfigFloorPinnedToTimeouts(t *testing.T) {
 	}
 }
 
-// TestLoadDrainConfigEnforcesLongAdminMutationFloor pins that enabling any of
-// the three 360s admin-mutation lanes (#327, #328, #333) enforces the derived
-// 387s drain floor at boot (refusing the 60s default and 386s, accepting 387s+).
+// TestLoadDrainConfigEnforcesLongAdminMutationFloor pins that configuring
+// the writer DSN of any of the three 360s admin-mutation lanes (#327, #328,
+// #333) enforces the derived 387s drain floor at boot (refusing the 60s
+// default and 386s, accepting 387s+).
 func TestLoadDrainConfigEnforcesLongAdminMutationFloor(t *testing.T) {
 	t.Parallel()
 
-	longFlags := []string{
-		api.AdminMutationComputeEnvVar(api.AdminMutationRecoverGenerations),
-		api.AdminMutationComputeEnvVar(api.AdminMutationRefinalize),
-		api.AdminMutationComputeEnvVar(api.AdminMutationRepositoryRetirements),
+	longDSNs := []string{
+		"ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN",
+		"ESHU_API_ADMIN_WRITE_REFINALIZE_DSN",
+		"ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_DSN",
 	}
-	for _, flag := range longFlags {
-		t.Run(flag+"/refuses_default_60s", func(t *testing.T) {
+	for _, dsn := range longDSNs {
+		t.Run(dsn+"/refuses_default_60s", func(t *testing.T) {
 			t.Parallel()
-			_, err := loadDrainConfig(drainEnv(map[string]string{flag: "1"}))
+			_, err := loadDrainConfig(drainEnv(map[string]string{dsn: "postgres://u:pw@127.0.0.1:1/eshu"}))
 			if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) || !strings.Contains(err.Error(), "6m27s") {
-				t.Fatalf("loadDrainConfig(%s=1, default 60s) = %v, want refusal naming 6m27s floor", flag, err)
+				t.Fatalf("loadDrainConfig(%s set, default 60s) = %v, want refusal naming 6m27s floor", dsn, err)
 			}
 		})
-		t.Run(flag+"/refuses_386s", func(t *testing.T) {
+		t.Run(dsn+"/refuses_386s", func(t *testing.T) {
 			t.Parallel()
-			_, err := loadDrainConfig(drainEnv(map[string]string{flag: "1", drainBudgetEnvVar: "386s"}))
+			_, err := loadDrainConfig(drainEnv(map[string]string{dsn: "postgres://u:pw@127.0.0.1:1/eshu", drainBudgetEnvVar: "386s"}))
 			if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) {
-				t.Fatalf("loadDrainConfig(%s=1, 386s) = %v, want refusal", flag, err)
+				t.Fatalf("loadDrainConfig(%s set, 386s) = %v, want refusal", dsn, err)
 			}
 		})
-		t.Run(flag+"/accepts_387s_and_390s", func(t *testing.T) {
+		t.Run(dsn+"/accepts_387s_and_390s", func(t *testing.T) {
 			t.Parallel()
 			for _, raw := range []string{"387s", "390s"} {
-				cfg, err := loadDrainConfig(drainEnv(map[string]string{flag: "1", drainBudgetEnvVar: raw}))
+				cfg, err := loadDrainConfig(drainEnv(map[string]string{dsn: "postgres://u:pw@127.0.0.1:1/eshu", drainBudgetEnvVar: raw}))
 				if err != nil {
-					t.Fatalf("loadDrainConfig(%s=1, %s) error = %v", flag, raw, err)
+					t.Fatalf("loadDrainConfig(%s set, %s) error = %v", dsn, raw, err)
 				}
 				if cfg.budget < minLongAdminMutationDrainBudget {
 					t.Fatalf("budget = %s, want >= %s", cfg.budget, minLongAdminMutationDrainBudget)
@@ -174,9 +175,9 @@ func TestLoadDrainConfigEnforcesLongAdminMutationFloor(t *testing.T) {
 	}
 
 	// Non-long admin mutations keep the standard 60s default.
-	replayFlag := api.AdminMutationComputeEnvVar(api.AdminMutationReplay)
-	if cfg, err := loadDrainConfig(drainEnv(map[string]string{replayFlag: "1"})); err != nil || cfg.budget != defaultDrainBudget {
-		t.Fatalf("loadDrainConfig(%s=1) = (%+v, %v), want 60s default", replayFlag, cfg, err)
+	const replayDSN = "ESHU_API_ADMIN_WRITE_REPLAY_DSN"
+	if cfg, err := loadDrainConfig(drainEnv(map[string]string{replayDSN: "postgres://u:pw@127.0.0.1:1/eshu"})); err != nil || cfg.budget != defaultDrainBudget {
+		t.Fatalf("loadDrainConfig(%s set) = (%+v, %v), want 60s default", replayDSN, cfg, err)
 	}
 }
 

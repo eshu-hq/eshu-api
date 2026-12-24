@@ -47,8 +47,6 @@ func impactLiveEnv(dsn, uri, user, pass string, on bool) map[string]string {
 		supplyread.DSNEnv:         "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
-		ackFlag:                   "",
-		retireFlag:                "",
 		scopedTokensFileEnv:       "",
 	}
 	if uri != "" {

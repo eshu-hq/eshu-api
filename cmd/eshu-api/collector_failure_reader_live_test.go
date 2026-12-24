@@ -90,8 +90,6 @@ func readerLiveEnv(dsn string) map[string]string {
 	return map[string]string{
 		failureread.DSNEnv:        dsn,
 		failureread.MaxConnsEnv:   "",
-		ackFlag:                   "",
-		retireFlag:                "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
 	}

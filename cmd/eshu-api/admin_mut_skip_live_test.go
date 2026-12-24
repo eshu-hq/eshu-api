@@ -101,7 +101,6 @@ func TestAdminMutationSkipLive(t *testing.T) {
 		defer core.Close()
 		seed := skipSeed(t, db, "off", 0)
 		env := skipLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[skipFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")

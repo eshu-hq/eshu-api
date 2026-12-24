@@ -33,10 +33,9 @@ func TestCollectorFailuresAcknowledgeLaneRefusesSharedLogin(t *testing.T) {
 		retireName = "workflow_retire_unclaimed"
 	)
 	cases := []struct {
-		name  string
-		vars  map[string]string
-		flags []string
-		want  []string
+		name string
+		vars map[string]string
+		want []string
 	}{
 		{
 			name: "retire and ack writers differ only by password",
@@ -45,8 +44,7 @@ func TestCollectorFailuresAcknowledgeLaneRefusesSharedLogin(t *testing.T) {
 				ackWriterDSNEnv:    loginDSN("shared_writer", "127.0.0.1", "pw-ack-secret"),
 				retireAuditDSNEnv:  loginDSN("audit_role", "127.0.0.1", "pw-audit-secret"),
 			},
-			flags: []string{ackFlag, retireFlag},
-			want:  []string{"operations", retireName, ackName, "share a login identity"},
+			want: []string{"operations", retireName, ackName, "share a login identity"},
 		},
 		{
 			name: "retire and ack writers differ only by host",
@@ -55,8 +53,7 @@ func TestCollectorFailuresAcknowledgeLaneRefusesSharedLogin(t *testing.T) {
 				ackWriterDSNEnv:    loginDSN("shared_writer", "localhost", "pw-secret"),
 				retireAuditDSNEnv:  loginDSN("audit_role", "127.0.0.1", "pw-audit-secret"),
 			},
-			flags: []string{ackFlag, retireFlag},
-			want:  []string{"operations", retireName, ackName, "share a login identity"},
+			want: []string{"operations", retireName, ackName, "share a login identity"},
 		},
 		{
 			name: "audit login shares the ack writer login",
@@ -64,8 +61,7 @@ func TestCollectorFailuresAcknowledgeLaneRefusesSharedLogin(t *testing.T) {
 				ackWriterDSNEnv:   loginDSN("shared_login", "127.0.0.1", "pw-ack-secret"),
 				retireAuditDSNEnv: loginDSN("shared_login", "127.0.0.1", "pw-audit-secret"),
 			},
-			flags: []string{ackFlag},
-			want:  []string{"operation", ackName, "and the audit pool share a login identity"},
+			want: []string{"operation", ackName, "and the audit pool share a login identity"},
 		},
 		{
 			name: "audit login shares the ack writer login beside retire",
@@ -74,21 +70,13 @@ func TestCollectorFailuresAcknowledgeLaneRefusesSharedLogin(t *testing.T) {
 				ackWriterDSNEnv:    loginDSN("shared_login", "127.0.0.1", "pw-ack-secret"),
 				retireAuditDSNEnv:  loginDSN("shared_login", "localhost", "pw-audit-secret"),
 			},
-			flags: []string{ackFlag, retireFlag},
-			want:  []string{"operation", ackName, "and the audit pool share a login identity"},
+			want: []string{"operation", ackName, "and the audit pool share a login identity"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			getenv := func(k string) string {
-				for _, f := range tc.flags {
-					if k == f {
-						return "true"
-					}
-				}
-				return tc.vars[k]
-			}
+			getenv := func(k string) string { return tc.vars[k] }
 			srv := api.NewServer("key")
 			rt := passingRuntime(t, srv, getenv)
 			err := applyAdminMutationLanes(srv, getenv, adminMutationWirers, rt.deps(), rt.log)

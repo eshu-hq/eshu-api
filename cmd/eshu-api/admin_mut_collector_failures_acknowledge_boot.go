@@ -16,7 +16,7 @@ import (
 // The collector_failures_acknowledge lane (eshu-hq/eshu-api#320): POST
 // /api/v0/admin/collector-failures/acknowledge served locally by core's own
 // handler through coreserve v0.3.0, dark by default behind
-// ESHU_API_ADMIN_MUTATION_COLLECTOR_FAILURES_ACKNOWLEDGE_COMPUTE. Design
+// the local admin mutation lane. Design
 // record: docs/decisions/admin-mutations/320-collector-failures-acknowledge.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationCollectorFailuresAcknowledge, wireCollectorFailuresAcknowledge)

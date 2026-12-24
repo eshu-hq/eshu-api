@@ -64,7 +64,6 @@ func TestAdminMutationScopeRetirementsLive(t *testing.T) {
 
 	t.Run("off rollback", func(t *testing.T) {
 		env := srLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[scopeRetirementsFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")

@@ -90,8 +90,6 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 			supplyread.DSNEnv:           "",
 			"ESHU_API_ADMIN_READ_DSN":   "",
 			"ESHU_API_AUTH_READ_DSN":    "",
-			ackFlag:                     "",
-			retireFlag:                  "",
 			scopedTokensFileEnv:         "",
 		}
 		if on {

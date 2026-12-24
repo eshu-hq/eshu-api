@@ -15,7 +15,7 @@ import (
 
 // The backfill lane (eshu-hq/eshu-api#318): POST /api/v0/admin/backfill
 // served locally by core's own handler through coreserve v0.4.1, dark by
-// default behind ESHU_API_ADMIN_MUTATION_BACKFILL_COMPUTE. Design record:
+// default behind the local admin mutation lane. Design record:
 // docs/decisions/admin-mutations/318-backfill.md.
 func init() {
 	registerAdminMutationWirer(api.AdminMutationBackfill, wireBackfill)

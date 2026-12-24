@@ -35,8 +35,6 @@ func supplyLiveEnv(dsn string, gates map[string]string) map[string]string {
 		supplyChainWinnersGateEnv: "",
 		"ESHU_API_ADMIN_READ_DSN": "",
 		"ESHU_API_AUTH_READ_DSN":  "",
-		ackFlag:                   "",
-		retireFlag:                "",
 	}
 	for k, v := range gates {
 		env[k] = v

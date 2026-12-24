@@ -101,7 +101,6 @@ func TestAdminMutationReplayLive(t *testing.T) {
 		defer core.Close()
 		seed := replaySeed(t, db, "off", 0)
 		env := replayLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
-		env[replayFlag] = ""
 		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
