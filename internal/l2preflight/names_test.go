@@ -7,11 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/authread"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // bootConst reads the string value of an unexported const in cmd/eshu-api,
@@ -37,21 +35,20 @@ func bootConst(t *testing.T, name string) string {
 	return ""
 }
 
+// TestPreflightNamesMatchTheBoot pins the preflight's stdlib-only
+// copies to the boot constants. Since #889 the checked DSNs are the
+// cohesive pgpools variables: the read and auth writer DSNs carry
+// auth_dsns rows (the latter also the egress_policy row), and the
+// optional audit DSN carries its optional row. The admin writer DSN
+// is pinned as a literal only: admin mutations are not part of auth
+// L2 enablement, so it deliberately has no preflight row. No row
+// may name a retired per-lane DSN.
 func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	report := check(t, g2Core().object(), g2Dest().object())
 	names := map[string]string{
-		"authread.AuthReadDSNEnv":          authread.AuthReadDSNEnv,
-		"authwrite.SessionDSNEnv":          authwrite.SessionDSNEnv,
-		"authwrite.AuditDSNEnv":            authwrite.AuditDSNEnv,
-		"authwrite.AdminReadDSNEnv":        authwrite.AdminReadDSNEnv,
-		"authwrite.SessionWriteDSNEnv":     authwrite.SessionWriteDSNEnv,
-		"authwrite.IdentityLoginDSNEnv":    authwrite.IdentityLoginDSNEnv,
-		"authwrite.IdentityWriteDSNEnv":    authwrite.IdentityWriteDSNEnv,
-		"authwrite.AdminWriteDSNEnv":       authwrite.AdminWriteDSNEnv,
-		"authwrite.ProviderWriteDSNEnv":    authwrite.ProviderWriteDSNEnv,
-		"authwrite.ProviderReadDSNEnv":     authwrite.ProviderReadDSNEnv,
-		"authwrite.OAuthLoginDSNEnv":       authwrite.OAuthLoginDSNEnv,
-		"authwrite.SAMLLoginDSNEnv":        authwrite.SAMLLoginDSNEnv,
+		"pgpools.ReadDSNEnv":               pgpools.ReadDSNEnv,
+		"pgpools.AuthWriteDSNEnv":          pgpools.AuthWriteDSNEnv,
+		"pgpools.AuditWriteDSNEnv":         pgpools.AuditWriteDSNEnv,
 		"cmd/eshu-api apiKeyEnvVar":        bootConst(t, "apiKeyEnvVar"),
 		"cmd/eshu-api oidcBearerAudience":  bootConst(t, "oidcBearerAudienceEnv"),
 		"cmd/eshu-api scopedTokensFileEnv": bootConst(t, "scopedTokensFileEnv"),
@@ -68,42 +65,17 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 			t.Errorf("%s = %q: no preflight row checks it", where, name)
 		}
 	}
-	// The preflight checks every auth library pool DSN: the two G2 pools,
-	// the G3 admin_read pool (eshu-hq/eshu-api#556) and the G4
-	// session_write pool (eshu-hq/eshu-api#568, rows since #569), the G5a
-	// identity_login pool (eshu-hq/eshu-api#579, row since #581) and the G5b
-	// identity_write pool (row since eshu-hq/eshu-api#582), the G6a
-	// admin_write pool (row since eshu-hq/eshu-api#594), the G6b
-	// provider_write pool (row since eshu-hq/eshu-api#597), the G6c
-	// provider_read pool (row since eshu-hq/eshu-api#600) and the G7a
-	// saml_login pool (row since eshu-hq/eshu-api#606). The G6/G7
-	// provider_probe and oauth_login pools (eshu-hq/eshu-api#592) are
-	// pending their flag_dsns rows; the oauth_login pool already carries
-	// the egress_policy row (eshu-hq/eshu-api#609), which is not a
-	// flag_dsns row. A thirteenth pool must trip this until its wave
-	// adds its row.
-	pending := map[authwrite.Pool]bool{
-		authwrite.ProviderProbe: true, authwrite.OAuthLogin: true,
+	if pgpools.AdminWriteDSNEnv != "ESHU_API_ADMIN_WRITE_DSN" {
+		t.Errorf("pgpools.AdminWriteDSNEnv = %q, want the cohesive literal", pgpools.AdminWriteDSNEnv)
 	}
-	want := []authwrite.Pool{
-		authwrite.Session, authwrite.Audit, authwrite.AdminRead, authwrite.SessionWrite,
-		authwrite.IdentityLogin, authwrite.IdentityWrite,
-		authwrite.AdminWrite, authwrite.ProviderWrite, authwrite.ProviderRead,
-		authwrite.ProviderProbe, authwrite.SAMLLogin, authwrite.OAuthLogin,
-	}
-	if got := authwrite.All(); !slices.Equal(got, want) {
-		t.Errorf("authwrite pools = %v; the preflight checks the first nine pools and saml_login, provider_probe and oauth_login are pending their rows, and a new pool needs its own flag_dsns row", got)
-	}
-	for _, pool := range authwrite.All() {
-		found := false
-		for _, row := range report.Rows {
-			found = found || (row.Check == "auth_dsns" && row.Variable == pool.DSNEnv())
+	for _, row := range report.Rows {
+		if row.Variable == pgpools.AdminWriteDSNEnv {
+			t.Errorf("admin writer DSN has a preflight row %+v; it is not part of auth L2", row)
 		}
-		switch {
-		case pending[pool] && found:
-			t.Errorf("pool %s: an auth_dsns row now checks %s; drop it from the pending set", pool, pool.DSNEnv())
-		case !pending[pool] && !found:
-			t.Errorf("pool %s: no auth_dsns row checks %s", pool, pool.DSNEnv())
+		for _, legacy := range pgpools.RemovedDSNNames() {
+			if row.Variable == legacy.Name {
+				t.Errorf("row %+v checks retired variable %s", row, legacy.Name)
+			}
 		}
 	}
 }

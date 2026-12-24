@@ -5,79 +5,31 @@ package l2preflight
 
 import "errors"
 
-// The variables the matrix reads. They mirror the eshu-api boot constants
-// (authread.AuthReadDSNEnv, authwrite.SessionDSNEnv,
-// AuditDSNEnv, AdminReadDSNEnv, SessionWriteDSNEnv and IdentityLoginDSNEnv,
-// and the cmd/eshu-api
-// names); the package keeps its own
-// copies so the preflight binary links only the standard library, and
-// TestPreflightNamesMatchTheBoot pins them to the boot.
+// The variables the matrix reads. They mirror the cohesive pool
+// constants (pgpools.ReadDSNEnv, pgpools.AuthWriteDSNEnv,
+// pgpools.AuditWriteDSNEnv, and the cmd/eshu-api names); the package
+// keeps its own copies so the preflight binary links only the
+// standard library, and TestPreflightNamesMatchTheBoot pins them.
 const (
 	envResourceURI   = "ESHU_AUTH_RESOURCE_URI"
 	envScopedTokens  = "ESHU_SCOPED_TOKENS_FILE"
 	envAPIKey        = "ESHU_API_KEY"
-	envReadDSN       = "ESHU_API_AUTH_READ_DSN"
-	envSessionDSN    = "ESHU_API_AUTH_SESSION_DSN"
-	envAuditDSN      = "ESHU_API_AUTH_AUDIT_DSN"
-	envAdminReadDSN  = "ESHU_API_AUTH_ADMIN_READ_DSN"
-	envSessionWrite  = "ESHU_API_AUTH_SESSION_WRITE_DSN"
-	envIdentityLogin = "ESHU_API_AUTH_IDENTITY_LOGIN_DSN"
+	envReadDSN       = "ESHU_API_READ_DSN"
+	envAuthWriteDSN  = "ESHU_API_AUTH_WRITE_DSN"
+	envAuditWriteDSN = "ESHU_API_AUDIT_WRITE_DSN"
 )
 
-// envIdentityWrite is the G5b identity_write pool DSN
-// (authwrite.IdentityWriteDSNEnv, eshu-hq/eshu-api#582).
-const envIdentityWrite = "ESHU_API_AUTH_IDENTITY_WRITE_DSN"
-
-// envAdminWrite is the G6a admin_write pool DSN
-// (authwrite.AdminWriteDSNEnv, eshu-hq/eshu-api#594).
-const envAdminWrite = "ESHU_API_AUTH_ADMIN_WRITE_DSN"
-
-// envProviderWrite is the G6b provider_write pool DSN
-// (authwrite.ProviderWriteDSNEnv, eshu-hq/eshu-api#597).
-const envProviderWrite = "ESHU_API_AUTH_PROVIDER_WRITE_DSN"
-
-// envProviderRead is the G6c provider_read pool DSN
-// (authwrite.ProviderReadDSNEnv, eshu-hq/eshu-api#600).
-const envProviderRead = "ESHU_API_AUTH_PROVIDER_READ_DSN"
-
-// envProviderProbe is the G6d provider_probe pool DSN
-// (authwrite.ProviderProbeDSNEnv, eshu-hq/eshu-api#592).
-const envProviderProbe = "ESHU_API_AUTH_PROVIDER_PROBE_DSN"
-
-// envOAuthLogin is the G7b oauth_login pool DSN
-// (authwrite.OAuthLoginDSNEnv, eshu-hq/eshu-api#592).
-const envOAuthLogin = "ESHU_API_AUTH_OAUTH_LOGIN_DSN"
-
-// envSAMLLogin is the G7a saml_login pool DSN
-// (authwrite.SAMLLoginDSNEnv, eshu-hq/eshu-api#606). The check stays
-// presence-only like every other DSN. Two SAML facts it cannot see sit
-// beside it (docs/auth-g2-l2-preflight.md): the satellite must carry the
-// same SAML environment as core (ESHU_SAML_PROVIDERS_JSON and the metadata
-// variables it names), or the SAML routes and the "managed by
-// environment" answers diverge; and a malformed SAML environment refuses
-// the whole flag-on boot, so the wiring must be built before a roll.
-const envSAMLLogin = "ESHU_API_AUTH_SAML_LOGIN_DSN"
-
-// authDSNs are the eleven auth DSNs that must be wired together whenever
-// an eshu-api render configures any of them: the G1 reader, both G2 pools,
-// the G3 admin_read pool, the G4 session_write pool (eshu-hq/eshu-api#569),
-// the G5a identity_login pool (eshu-hq/eshu-api#581), the G5b
-// identity_write pool (eshu-hq/eshu-api#582), the G6a admin_write pool
-// (eshu-hq/eshu-api#594), the G6b provider_write pool
-// (eshu-hq/eshu-api#597), the G6c provider_read pool
-// (eshu-hq/eshu-api#600) and the G7a saml_login pool
-// (eshu-hq/eshu-api#606). Each wave whose DSN is unset answers its routes
-// with the local 503, so partial auth DSN wiring is a FAIL. The
-// admin_read, session_write, identity_login, identity_write, admin_write,
-// provider_write, provider_read and saml_login DSNs must also be
-// primary-pinned (target_session_attrs=read-write); the boot's pool pin
-// refuses a standby on connect (authwrite.Open), and the preflight never
-// reads a DSN's value, so it checks presence only.
-var authDSNs = []string{
-	envReadDSN, envSessionDSN, envAuditDSN, envAdminReadDSN, envSessionWrite,
-	envIdentityLogin, envIdentityWrite, envAdminWrite, envProviderWrite,
-	envProviderRead, envSAMLLogin,
-}
+// authDSNs are the cohesive DSNs auth serving requires together
+// (#889): the read pool and the auth writer pool. Configuring either
+// requires both; each lane whose pool is unset answers its routes
+// with the local 503, so partial wiring is a FAIL. Both must also be
+// primary-pinned; the boot's pool pin refuses a standby on connect
+// (pgpools.Open), and the preflight never reads a DSN's value, so it
+// checks presence only. The SAML environment note of the retired
+// per-lane pools still holds: the satellite must carry the same SAML
+// environment as core or the SAML answers diverge, and a malformed
+// SAML environment refuses the flag-on boot.
+var authDSNs = []string{envReadDSN, envAuthWriteDSN}
 
 // Check runs the #525 preflight matrix over render for the core-api
 // workload core and the eshu-api workload dest. It returns an error only
@@ -148,17 +100,19 @@ func (r *Render) checkAPIKey(d side) Row {
 	}
 }
 
-// checkAuthDSNs (d): one row per auth DSN. When none of the eleven auth
-// DSNs is configured (all definitively absent or empty), every row passes
-// with reason "all_absent". Once at least one auth DSN is present, every
-// remaining auth DSN must also be set (partial wiring fails closed). When
-// none is confirmed set but at least one cannot be decided, rows stay
-// UNKNOWN rather than passing.
+// checkAuthDSNs (d): one row per cohesive DSN plus one for the
+// optional audit DSN. When none is configured (all definitively
+// absent or empty, audit included), the required rows pass with
+// "all_absent" and the audit row passes with "optional_absent". Once
+// any of the three is set, both required DSNs must be set (partial
+// wiring fails closed) while the audit DSN stays optional: absent
+// passes, set passes, undecidable is UNKNOWN. When nothing is
+// confirmed set but something cannot be decided, rows stay UNKNOWN.
 func (r *Render) checkAuthDSNs(d side) []Row {
-	bindings := make([]binding, len(authDSNs))
-	anySet := false
-	anyUnknown := false
-	for i, name := range authDSNs {
+	names := append(append([]string{}, authDSNs...), envAuditWriteDSN)
+	bindings := make([]binding, len(names))
+	anySet, anyUnknown := false, false
+	for i, name := range names {
 		b := r.lookup(d, name)
 		bindings[i] = b
 		switch b.set() {
@@ -168,12 +122,25 @@ func (r *Render) checkAuthDSNs(d side) []Row {
 			anyUnknown = true
 		}
 	}
-	rows := make([]Row, 0, len(authDSNs))
-	for i, name := range authDSNs {
+	rows := make([]Row, 0, len(names))
+	for i, name := range names {
 		b := bindings[i]
+		if name == envAuditWriteDSN && !anyUnknown && b.set() != maybe {
+			// The audit pool is optional in every decided state.
+			if b.set() == yes {
+				rows = append(rows, row(CheckAuthDSNs, name, d, b, Pass, "set"))
+			} else {
+				rows = append(rows, row(CheckAuthDSNs, name, d, b, Pass, "optional_absent"))
+			}
+			continue
+		}
 		switch {
 		case anySet:
-			rows = append(rows, setRow(CheckAuthDSNs, name, d, b))
+			if name == envAuditWriteDSN && b.set() == no {
+				rows = append(rows, row(CheckAuthDSNs, name, d, b, Pass, "optional_absent"))
+			} else {
+				rows = append(rows, setRow(CheckAuthDSNs, name, d, b))
+			}
 		case anyUnknown:
 			if b.set() == maybe {
 				rows = append(rows, row(CheckAuthDSNs, name, d, b, Unknown, "presence_unknown"))

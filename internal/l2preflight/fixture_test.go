@@ -126,28 +126,16 @@ func secretVolume(volume, secret string) any {
 	return map[string]any{"name": volume, "secret": map[string]any{"secretName": secret}}
 }
 
-// g2Dest is a dest workload that passes every dest check: the flag on, all
-// eleven auth DSNs (the G1 reader, the two G2 pools, the G3 admin_read, the
-// G4 session_write, the G5a identity_login, the G5b identity_write, the G6a
-// admin_write, the G6b provider_write, the G6c provider_read and the G7a
-// saml_login pools) and
-// the shared key from secrets, no local auth, no resource URI, no
-// scoped-token file.
+// g2Dest is a dest workload that passes every dest check: both
+// cohesive DSNs (#889) and the shared key from secrets, no local
+// auth, no resource URI, no scoped-token file. check and checkKinds
+// add a deny-all egress policy for it (see withDefaultEgressPolicy).
 func g2Dest() workload {
 	return workload{
 		kind: "Deployment", name: "api-dest", namespace: "ns-a", container: "api", image: "registry.example/api:1",
 		env: []any{
-			secretKey("ESHU_API_AUTH_READ_DSN", "dsn-secret", "read"),
-			secretKey("ESHU_API_AUTH_SESSION_DSN", "dsn-secret", "session"),
-			secretKey("ESHU_API_AUTH_AUDIT_DSN", "dsn-secret", "audit"),
-			secretKey("ESHU_API_AUTH_ADMIN_READ_DSN", "dsn-secret", "admin-read"),
-			secretKey("ESHU_API_AUTH_SESSION_WRITE_DSN", "dsn-secret", "session-write"),
-			secretKey("ESHU_API_AUTH_IDENTITY_LOGIN_DSN", "dsn-secret", "identity-login"),
-			secretKey("ESHU_API_AUTH_IDENTITY_WRITE_DSN", "dsn-secret", "identity-write"),
-			secretKey("ESHU_API_AUTH_ADMIN_WRITE_DSN", "dsn-secret", "admin-write"),
-			secretKey("ESHU_API_AUTH_PROVIDER_WRITE_DSN", "dsn-secret", "provider-write"),
-			secretKey("ESHU_API_AUTH_PROVIDER_READ_DSN", "dsn-secret", "provider-read"),
-			secretKey("ESHU_API_AUTH_SAML_LOGIN_DSN", "dsn-secret", "saml-login"),
+			secretKey("ESHU_API_READ_DSN", "dsn-secret", "read"),
+			secretKey("ESHU_API_AUTH_WRITE_DSN", "dsn-secret", "auth-write"),
 			secretKey("ESHU_API_KEY", "key-secret", "key"),
 		},
 	}
@@ -176,10 +164,23 @@ func renderList(t *testing.T, objs ...any) []byte {
 	return b
 }
 
+// withDefaultEgressPolicy appends a deny-all egress policy in ns-a
+// unless the render already carries a NetworkPolicy, so fixtures
+// that set the auth writer DSN pass egress_policy by default.
+// Egress tests that need the bare render use checkBare.
+func withDefaultEgressPolicy(objs []any) []any {
+	for _, o := range objs {
+		if m, ok := o.(map[string]any); ok && m["kind"] == "NetworkPolicy" {
+			return objs
+		}
+	}
+	return append(objs, networkPolicy("default-egress", "ns-a", denyAll()))
+}
+
 // check parses the render and runs the preflight with the default targets.
 func check(t *testing.T, objs ...any) l2preflight.Report {
 	t.Helper()
-	render, err := l2preflight.ParseRender(bytes.NewReader(renderList(t, objs...)))
+	render, err := l2preflight.ParseRender(bytes.NewReader(renderList(t, withDefaultEgressPolicy(objs)...)))
 	if err != nil {
 		t.Fatalf("ParseRender: %v", err)
 	}
