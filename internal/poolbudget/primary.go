@@ -115,6 +115,18 @@ const (
 	// thirtieth and final primary-line consumer
 	// (internal/entityread, #220/#408).
 	EntityReadConns = 2
+	// ReadDefaultMaxConns is the default ceiling of the cohesive
+	// read pool (internal/pgpools, #889).
+	ReadDefaultMaxConns = 12
+	// AuthWriteDefaultMaxConns is the default ceiling of the
+	// cohesive auth writer pool (internal/pgpools, #889).
+	AuthWriteDefaultMaxConns = 6
+	// AdminWriteDefaultMaxConns is the default ceiling of the
+	// cohesive admin writer pool (internal/pgpools, #889).
+	AdminWriteDefaultMaxConns = 4
+	// AuditWriteDefaultMaxConns is the default ceiling of the
+	// optional cohesive audit pool (internal/pgpools, #889).
+	AuditWriteDefaultMaxConns = 2
 )
 
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
@@ -141,27 +153,30 @@ func PrimaryPerReplicaShare() int {
 }
 
 // PrimaryDefaultDemand is the summed per-replica demand of the
-// thirty primary-line consumers at their defaults, in boot order:
-// authwrite 26, adminwrite 28 (all 13 operations at 2 + audit 2),
-// delta-union reader 3, then 2 each for
-// the collector-failure reader, supply-chain reader, supply-chain
-// suppression writer, code-flow reader, code-content reader, status
-// reader, impact reader, repositories reader, findings reader,
-// package-registry reader, content reader, semantic search reader,
-// work-item evidence reader, service-catalog reader, manifest reader
-// (ManifestReadDefaultMaxConns), correlations reader
-// (CorrelationsReadDefaultMaxConns), incident reader
-// (IncidentReadDefaultMaxConns), codeowners reader
-// (CodeownersReadConns), compare reader (CompareReadConns),
-// services reader (ServicesReadConns), cloud reader
-// (CloudReadDefaultMaxConns), evidence reader
-// (EvidenceReadDefaultMaxConns), infra reader
-// (InfraReadDefaultMaxConns), replatforming reader
-// (ReplatformingReadConns), cicd reader (CicdReadConns), freshness
-// reader (FreshnessReadConns), and entity reader (EntityReadConns). The
-// defaults live in the consumer packages (which import this one), so
-// this is the census record, pinned by test, not a live sum.
+// cohesive pools (internal/pgpools, #889) at their defaults:
+// read 12 + auth writer 6 + admin writer 4 = 22, inside the 24
+// ceiling #889 sets and far inside the 124 share. Phase 1 lands
+// this target beside the still-live legacy demand
+// (LegacyPrimaryDefaultDemand); Phase 3 of #889 removes the legacy
+// function and constants when the boot finishes migrating.
 func PrimaryDefaultDemand() int {
+	return ReadDefaultMaxConns + AuthWriteDefaultMaxConns + AdminWriteDefaultMaxConns
+}
+
+// PrimaryDefaultDemandWithAudit is PrimaryDefaultDemand plus the
+// optional audit pool: 22 + 2 = 24, still <= 24 per replica.
+func PrimaryDefaultDemandWithAudit() int {
+	return PrimaryDefaultDemand() + AuditWriteDefaultMaxConns
+}
+
+// LegacyPrimaryDefaultDemand is the summed per-replica demand of
+// the thirty legacy primary-line consumers at their defaults:
+// authwrite 26, adminwrite 28, delta-union 3, then 2 each for the
+// remaining readers and the suppression writer, 111 in all. It is
+// the live boot demand until Phase 2 of #889 rewires the boot onto
+// the cohesive pools, and Phase 3 deletes it with the legacy
+// constants above.
+func LegacyPrimaryDefaultDemand() int {
 	return 26 + 28 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
 		ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns +
 		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns +

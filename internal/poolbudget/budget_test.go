@@ -230,12 +230,12 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
 	// (1000 - 692 - 60) / 3 = 82, so 82 passes at 998 while all
-	// thirty consumers at their defaults (PrimaryDefaultDemand() = 111)
-	// exceed it and refuse at 1085.
-	second := PrimaryLine(PrimaryDefaultDemand())
+	// thirty legacy consumers at their defaults
+	// (LegacyPrimaryDefaultDemand() = 111) exceed it and refuse at 1085.
+	second := PrimaryLine(LegacyPrimaryDefaultDemand())
 	second.MaxReplicas = 2
 	if err := second.Validate(); err == nil || second.Total() != 1085 {
-		t.Fatalf("111 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1085 refusing", second.Total(), err)
+		t.Fatalf("111 per replica (legacy demand) on 2 + 1 replicas = %d (%v), want 1085 refusing", second.Total(), err)
 	}
 	second.PerReplicaMaxConns = 82
 	if err := second.Validate(); err != nil || second.Total() != 998 {
@@ -362,17 +362,17 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if EntityReadConns != 2 {
 		t.Fatalf("EntityReadConns = %d, want 2", EntityReadConns)
 	}
-	if got := PrimaryDefaultDemand(); got != 111 {
-		t.Fatalf("PrimaryDefaultDemand() = %d, want 111", got)
+	if got := LegacyPrimaryDefaultDemand(); got != 111 {
+		t.Fatalf("LegacyPrimaryDefaultDemand() = %d, want 111", got)
 	}
 	if got := PrimaryLine(111).Total(); got != 974 {
 		t.Fatalf("all thirty defaults through entity total = %d, want 974", got)
 	}
-	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
-		t.Fatalf("all thirty defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
+	if err := PrimaryLine(LegacyPrimaryDefaultDemand()).Validate(); err != nil {
+		t.Fatalf("all thirty legacy defaults (%d) must fit 124 share: %v", LegacyPrimaryDefaultDemand(), err)
 	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 13 {
-		t.Fatalf("share left after all thirty defaults = %d, want 13", spare)
+	if spare := PrimaryPerReplicaShare() - LegacyPrimaryDefaultDemand(); spare != 13 {
+		t.Fatalf("share left after all thirty legacy defaults = %d, want 13", spare)
 	}
 }
 

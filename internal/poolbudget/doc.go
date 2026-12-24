@@ -84,6 +84,15 @@
 // consumers simultaneously at their defaults (111 > 82, 1085 of 1000
 // server connections) refuses on 2 + 1 while 82 passes at 998.
 //
+// The cohesive pools of #889 (internal/pgpools) size against the
+// same share at far lower demand: ReadDefaultMaxConns 12,
+// AuthWriteDefaultMaxConns 6, and AdminWriteDefaultMaxConns 4 sum
+// to PrimaryDefaultDemand 22 per replica (24 with the optional
+// audit pool, PrimaryDefaultDemandWithAudit), <= 24 and 100 inside
+// the share. The thirty-consumer sum above stays as
+// LegacyPrimaryDefaultDemand until Phase 3 of #889 deletes the
+// per-lane pools and their constants.
+//
 // These inputs describe the ops-qa primary line as of 2026-12-05;
 // ops-prod is uncensused. Re-census before enabling primary-line pools
 // on another cluster or after changing standing-fleet pool maxima.
