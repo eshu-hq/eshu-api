@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -350,5 +351,29 @@ func TestInitDefaultLoggerSetsJSONDefault(t *testing.T) {
 	}
 	if decoded["msg"] != "default json check" || decoded["component"] != "test" || decoded["level"] != "INFO" {
 		t.Fatalf("decoded JSON log = %#v, want msg/component/level fields", decoded)
+	}
+}
+
+// TestRunWithWarnsOnRemovedComputeFlags pins Phase 0 warn-only startup
+// reporting for retired compute flags (both on-values and off-values).
+func TestRunWithWarnsOnRemovedComputeFlags(t *testing.T) {
+	t.Setenv("ESHU_API_CICD_COMPUTE", "1")
+	t.Setenv("ESHU_API_ASK_COMPUTE", "0")
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	err := runWith([]string{"--addr", "127.0.0.1:0"}, logger, func(string, string) (net.Listener, error) {
+		return nil, fmt.Errorf("stop before serve")
+	})
+	if err == nil || !strings.Contains(err.Error(), "stop before serve") {
+		t.Fatalf("runWith() error = %v, want stub listen error", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `"removed_flags":"ESHU_API_CICD_COMPUTE"`) {
+		t.Errorf("logs missing on-value warning for ESHU_API_CICD_COMPUTE:\n%s", out)
+	}
+	if !strings.Contains(out, `"removed_flags":"ESHU_API_ASK_COMPUTE"`) {
+		t.Errorf("logs missing off-value warning for ESHU_API_ASK_COMPUTE:\n%s", out)
 	}
 }

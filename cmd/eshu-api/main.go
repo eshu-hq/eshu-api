@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -102,6 +103,16 @@ func runWith(args []string, logOut *slog.Logger, listen func(network, address st
 	drainCfg, err := loadDrainConfig(os.Getenv)
 	if err != nil {
 		return err
+	}
+	if onFlags, offFlags := api.ValidateRemovedComputeFlags(os.Getenv); len(onFlags) > 0 || len(offFlags) > 0 {
+		if len(onFlags) > 0 {
+			logOut.Warn("removed compute flags set to on values; remove these variables",
+				"removed_flags", strings.Join(onFlags, ","))
+		}
+		if len(offFlags) > 0 {
+			logOut.Warn("removed compute flags set to off values; remove these variables",
+				"removed_flags", strings.Join(offFlags, ","))
+		}
 	}
 	b, err := newServer(key, logOut).build()
 	if err != nil {
