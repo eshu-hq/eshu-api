@@ -141,6 +141,12 @@ func (l postgresTerraformStateARNLookup) LoadActiveTerraformStateMatchesByARN(
 	return matches, nil
 }
 
+// NewTerraformStateARNLookup returns the Postgres-backed Leg 1b Terraform-state
+// ARN fallback lookup over reader.
+func NewTerraformStateARNLookup(reader db.Queryer) queryownership.StateARNLookup {
+	return postgresTerraformStateARNLookup{db: reader}
+}
+
 // NewOwnershipHandler builds the POST /api/v0/ownership/resolve handler with
 // its Postgres-backed dependencies: the service-catalog correlation store and
 // the #12977 Leg 1b Terraform-state ARN fallback stores.

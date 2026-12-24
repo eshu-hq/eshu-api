@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	hostedGovernanceStatusCapability = "operations.governance_status"
+	hostedGovernanceStatusCapability        = "hosted_governance.status"
 	governanceStatusReadFailedMessage = "governance status read failed"
 	governanceAuditSummaryReadFailedMessage = "governance audit summary read failed"
 	governanceModeUnrecognized = "unrecognized"

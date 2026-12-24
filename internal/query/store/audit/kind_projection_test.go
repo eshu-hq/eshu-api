@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	linksfreshnessstore "github.com/eshu-hq/eshu-api/internal/pgstore/freshness/links"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/query/support"
+	linksfreshnessstore "github.com/eshu-hq/eshu-api/internal/pgstore/freshness/links"
 )
 
 // Seeded pairs for fact_kind in a projection (#11212 lane 0d). A fact_kind
