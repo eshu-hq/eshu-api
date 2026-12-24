@@ -5,10 +5,37 @@ package secretlines
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+const readySQL = `
+SELECT EXISTS (
+    SELECT 1 FROM content_file_secret_lines_state
+    WHERE singleton = TRUE AND state = 'ready'
+)`
+
+const undefinedTableSQLState = "42P01"
+
+// ReadyWithRowQueryer checks readiness through a guarded single-row reader.
+func ReadyWithRowQueryer(ctx context.Context, queryer db.RowQueryer) (bool, error) {
+	return readReady(queryer.QueryRowContext(ctx, readySQL).Scan)
+}
+
+func readReady(scan func(...any) error) (bool, error) {
+	var ready bool
+	if err := scan(&ready); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == undefinedTableSQLState {
+			return false, nil
+		}
+		return false, fmt.Errorf("read secret lines readiness: %w", err)
+	}
+	return ready, nil
+}
 
 // StateRow is the singleton content_file_secret_lines_state row.
 type StateRow struct {

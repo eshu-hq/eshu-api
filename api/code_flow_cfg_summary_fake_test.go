@@ -16,7 +16,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeFlowCfgCanonicalBody is a valid cfg-summary request naming a
@@ -95,8 +96,8 @@ func (r *codeFlowCfgRows) Next(dest []driver.Value) error {
 func codeFlowCfgHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeFlowCfgSummary(mux, coreserve.CodeFlowCfgSummaryDeps{
-		CodeFlow: coreserve.NewCodeFlowReader(db),
+	if err := codequery.MountCodeFlowCfgSummary(mux, codequery.CodeFlowCfgSummaryDeps{
+		CodeFlow: localquery.NewCodeFlowReader(db),
 	}); err != nil {
 		t.Fatalf("MountCodeFlowCfgSummary: %v", err)
 	}
@@ -159,7 +160,7 @@ func codeFlowCfgReferenceAnswer(t *testing.T, body, accept string, queryErr erro
 	t.Helper()
 	handler, _ := codeFlowCfgScriptedHandler(t, queryErr)
 	req := codeFlowCfgRequest(codeFlowCfgSummaryPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

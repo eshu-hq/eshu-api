@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -149,7 +149,7 @@ func TestApplyCodeQualityInspectComputeWithNilGraphDegrades(t *testing.T) {
 func TestApplyCodeQualityInspectComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
+	graph, err := localquery.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_GRAPH_BACKEND":  "neo4j",
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",

@@ -26,7 +26,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -169,7 +169,7 @@ func statusGraphByState(ctx context.Context, t *testing.T, driver neo4j.DriverWi
 // so the reference mux's emitted statements can be censused
 // against the seven allowlisted texts.
 type statusRecordingGraph struct {
-	inner coreserve.GraphQuery
+	inner localquery.GraphQuery
 	mu    sync.Mutex
 	calls []statusRecordedGraphCall
 }
@@ -231,22 +231,22 @@ func statusLiveStatusRunner(t *testing.T, uri, user, pass string) *graphread.Sta
 // neutrality leg compares against. Gates must carry the same
 // summary-gate state the dest boot under test runs, or the
 // stored-summary sources disagree by construction.
-func statusGraphReferenceMux(t *testing.T, db *sql.DB, graph coreserve.GraphQuery, gates map[string]string) http.Handler {
+func statusGraphReferenceMux(t *testing.T, db *sql.DB, graph localquery.GraphQuery, gates map[string]string) http.Handler {
 	t.Helper()
 	getenv := bootEnv(gates)
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        db,
 		Getenv:                    getenv,
 		APIKey:                    "key",
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, true),
 		Logger:                    discardLog(),
 	}
 	if graph != nil {
 		deps.Graph = graph
-		deps.GraphBackend = coreserve.GraphBackend(graphread.RequiredBackend)
+		deps.GraphBackend = localquery.GraphBackend(graphread.RequiredBackend)
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil || mux == nil {
 		t.Fatalf("build graph reference mux = (%v, %v), want a mux", mux, err)
 	}

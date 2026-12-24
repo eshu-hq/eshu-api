@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -122,7 +122,7 @@ func TestManifestBootWireBranches(t *testing.T) {
 					miss = "schema probe for the read role: failed (reason=timeout)"
 				}
 				stagedBootPG(b, stagedPGReadUnready(t, []string{miss}))
-				seams.buildMux = func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+				seams.buildMux = func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 					t.Error("buildMux must not be called when probe fails")
 					return nil, nil
 				}
@@ -192,7 +192,7 @@ func TestManifestBootWireBranches(t *testing.T) {
 				}
 			},
 			"mux": func(_ *waveLaneBootDeps, s *manifestWireSeams) {
-				s.buildMux = func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+				s.buildMux = func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 					return nil, errors.New("mux broken")
 				}
 			},

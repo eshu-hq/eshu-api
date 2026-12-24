@@ -16,7 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -50,8 +51,8 @@ import (
 // read-authz audit writes on the local lane).
 const (
 	cloudProbeRole     = "cloud reader"
-	cloudQueryProfile  = coreserve.QueryProfile("production")
-	cloudGraphBackend  = coreserve.GraphBackendNeo4j
+	cloudQueryProfile  = localquery.QueryProfile("production")
+	cloudGraphBackend  = localquery.GraphBackendNeo4j
 	cloudGraphSpanName = "cloud graph read"
 
 	cloudSSMMaxCaptureAgeEnv     = "ESHU_SSM_HOST_MAX_CAPTURE_AGE"
@@ -76,10 +77,10 @@ func init() {
 
 type cloudReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
-type cloudMuxBuilder func(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
+type cloudMuxBuilder func(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error)
 
 // cloudLaneRuntime opens the shared cloudread pool and probes the role at most
 // once per *boot, and memoizes each mode's coreserve mux (PG-only, dual-store,
@@ -128,7 +129,7 @@ func newCloudLaneRuntime(deps waveLaneBootDeps) *cloudLaneRuntime {
 	}
 	builder := buildCloudMux
 	if unified := deps.unifiedAuth(); unified != nil {
-		builder = func(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		builder = func(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 			return buildCloudMuxWithUnified(unified, mode, getenv, apiKey, db, graph, instruments, log)
 		}
 	}
@@ -178,7 +179,7 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 	}
 
 	var missing []string
-	var graphQuery coreserve.GraphQuery
+	var graphQuery localquery.GraphQuery
 	if mode != cloudModePGOnly {
 		if envPresent(deps.Getenv, graphread.EnvURI) {
 			_, enabled, err := deps.Graph.load()
@@ -227,7 +228,7 @@ func (rt *cloudLaneRuntime) resolveReader(deps waveLaneBootDeps) (*cloudReader, 
 	return rt.reader, rt.readerMissing, rt.readerErr
 }
 
-func (rt *cloudLaneRuntime) resolveMux(mode cloudLaneMode, deps waveLaneBootDeps, reader *cloudReader, graph coreserve.GraphQuery) (http.Handler, error) {
+func (rt *cloudLaneRuntime) resolveMux(mode cloudLaneMode, deps waveLaneBootDeps, reader *cloudReader, graph localquery.GraphQuery) (http.Handler, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if mux, ok := rt.muxes[mode]; ok {
@@ -299,11 +300,11 @@ func cloudSSMGateGetenv(getenv func(string) string) func(string) string {
 	}
 }
 
-func buildCloudMux(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildCloudMux(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildCloudMuxWithUnified(nil, mode, getenv, apiKey, db, graph, instruments, log)
 }
 
-func buildCloudMuxWithUnified(unified *unifiedAuthBoot, mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildCloudMuxWithUnified(unified *unifiedAuthBoot, mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("cloud library mux needs the reader pool")
 	}
@@ -317,16 +318,16 @@ func buildCloudMuxWithUnified(unified *unifiedAuthBoot, mode cloudLaneMode, gete
 	return mux, nil
 }
 
-func cloudMuxDeps(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
+func cloudMuxDeps(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
 	gateGetenv := cloudGateGetenv
 	if mode == cloudModeDualSSM {
 		gateGetenv = cloudSSMGateGetenv(getenv)
 	}
-	var graphArg coreserve.GraphQuery
+	var graphArg localquery.GraphQuery
 	if mode != cloudModePGOnly {
 		graphArg = graph
 	}
-	return coreserve.CoreServeDeps{
+	return localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graphArg,
 		GraphBackend:              cloudGraphBackend,
@@ -335,7 +336,7 @@ func cloudMuxDeps(mode cloudLaneMode, getenv func(string) string, apiKey string,
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

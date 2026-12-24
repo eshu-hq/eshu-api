@@ -17,7 +17,7 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -159,13 +159,13 @@ func newImagesTestMux(tb testing.TB, fake graphread.SessionFactory) http.Handler
 	if err != nil {
 		tb.Fatalf("graphread.NewQueryRunner: %v", err)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB: nil, Graph: runner.WithSpanName(imagesSpanName),
-		GraphBackend: coreserve.GraphBackendNeo4j, GraphDriven: false,
+		GraphBackend: localquery.GraphBackendNeo4j, GraphDriven: false,
 		Getenv: func(string) string { return "" }, APIKey: skeletonTestKey,
 		ScopedTokenResolver: nil, AuthEnforcementConfigured: true,
-		Governance:      coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		GovernanceAudit: nil, Profile: coreserve.QueryProfile("production"),
+		Governance:      localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		GovernanceAudit: nil, Profile: localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		tb.Fatalf("NewCoreServeMux: %v", err)
@@ -196,7 +196,7 @@ func TestZeroCore_ImagesClaim(t *testing.T) {
 }
 
 // TestImagesDifferentialParityAndScannerCorpus proves byte-identical parity
-// against both standalone coreserve.NewCoreServeMux and flag-OFF core forward
+// against both standalone localquery.NewCoreServeMux and flag-OFF core forward
 // across #231 and #232 (plain + envelope, pagination + nil-Cursors keyset
 // continuation into the null tail, 400 validation, /api/v1 aliases, and
 // trailing-slash 404s) while verifying every captured Cypher query scans clean.

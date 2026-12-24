@@ -12,7 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/openapi"
@@ -212,9 +213,9 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 		csrfValue            = "deploy-cfg-csrf"
 	)
 	resolver := standaloneScopedResolver{
-		tokens: map[string]coreserve.AuthContext{
+		tokens: map[string]localquery.AuthContext{
 			scopedRepoAToken: {
-				Mode:                 coreserve.AuthModeScoped,
+				Mode:                 localquery.AuthModeScoped,
 				TenantID:             "t-a",
 				WorkspaceID:          "w-a",
 				SubjectClass:         "service_principal",
@@ -222,7 +223,7 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 				AllowedRepositoryIDs: []string{"repo-a"},
 			},
 			scopedMultiRepoToken: {
-				Mode:                 coreserve.AuthModeScoped,
+				Mode:                 localquery.AuthModeScoped,
 				TenantID:             "t-multi",
 				WorkspaceID:          "w-multi",
 				SubjectClass:         "service_principal",
@@ -230,14 +231,14 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 				AllowedRepositoryIDs: []string{"repo-a", "repo-b"},
 			},
 			scopedEmptyToken: {
-				Mode:          coreserve.AuthModeScoped,
+				Mode:          localquery.AuthModeScoped,
 				TenantID:      "t-empty",
 				WorkspaceID:   "w-empty",
 				SubjectClass:  "service_principal",
 				SubjectIDHash: "sub-empty",
 			},
 			scopedAllScopesToken: {
-				Mode:          coreserve.AuthModeScoped,
+				Mode:          localquery.AuthModeScoped,
 				TenantID:      "t-all",
 				WorkspaceID:   "w-all",
 				SubjectClass:  "service_principal",
@@ -251,9 +252,9 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 	sessions := standaloneSessionResolver{
 		sessHash:  testSecretHash(sessionValue),
 		csrfHash:  testSecretHash(csrfValue),
-		csrfCheck: coreserve.NewBrowserSessionResolver(zeroRowsDB, nil),
-		ctx: coreserve.AuthContext{
-			Mode:          coreserve.AuthModeBrowserSession,
+		csrfCheck: localauth.NewBrowserSessionResolver(zeroRowsDB, nil),
+		ctx: localquery.AuthContext{
+			Mode:          localquery.AuthModeBrowserSession,
 			TenantID:      "t-sess",
 			WorkspaceID:   "w-sess",
 			SubjectClass:  "browser_user",
@@ -261,7 +262,7 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 			AllScopes:     true,
 		},
 	}
-	multiTenantGov := coreserve.GovernanceStatusConfigFromEnv(func(k string) string {
+	multiTenantGov := localquery.GovernanceStatusConfigFromEnv(func(k string) string {
 		if k == "ESHU_GOVERNANCE_MODE" {
 			return "hosted_multi_tenant"
 		}
@@ -269,8 +270,8 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 	}, true)
 
 	stub := &deployConfigDBStub{seed: newDeployConfigSeed()}
-	var authDeps coreserve.CoreServeDeps
-	coreMux := newDeployConfigCoreMux(t, stub, func(d *coreserve.CoreServeDeps) {
+	var authDeps localquery.CoreServeDeps
+	coreMux := newDeployConfigCoreMux(t, stub, func(d *localquery.CoreServeDeps) {
 		d.ScopedTokenResolver = resolver
 		d.BrowserSessionResolver = sessions
 		d.Governance = multiTenantGov

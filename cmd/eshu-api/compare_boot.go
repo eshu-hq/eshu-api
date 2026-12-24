@@ -12,7 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -27,8 +29,8 @@ import (
 // in pinned CompareHandler are unreachable.
 
 const (
-	compareQueryProfile = coreserve.QueryProfile("production")
-	compareGraphBackend = coreserve.GraphBackend("neo4j")
+	compareQueryProfile = localquery.QueryProfile("production")
+	compareGraphBackend = localquery.GraphBackend("neo4j")
 )
 
 // applyCompareCompute wires the compare compute lane when either its
@@ -55,7 +57,7 @@ func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey str
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	graphReady := false
 	if hasGraph {
 		_, enabled, err := graph.load()
@@ -116,22 +118,22 @@ func compareGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
-func buildCompareMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildCompareMuxForFlag(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	return buildCompareMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log, flag)
 }
 
-func buildCompareMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildCompareMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s: compare library mux needs both the graph source and the reader pool", lane)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    compareGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

@@ -25,7 +25,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -150,7 +150,7 @@ func TestCodeFlowReaderProbeFailureIsMissing(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/flow/cfg-summary", strings.NewReader(`{"repo_id":"repository:r1"}`))
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context())))
+	handler.ServeHTTP(rec, req.WithContext(localquery.ContextWithSharedAuthContext(req.Context())))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "code-flow store is unavailable") {
 		t.Fatalf("probe-failure mount = %d %s, want core's 503 over the nil reader", rec.Code, rec.Body.String())
 	}
@@ -213,7 +213,7 @@ func TestBuildCodeFlowHandlerMountsOverReader(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/flow/cfg-summary", strings.NewReader(`{"repo_id":"repository:r1"}`))
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context())))
+	handler.ServeHTTP(rec, req.WithContext(localquery.ContextWithSharedAuthContext(req.Context())))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"functions"`) || d.queries.Load() != 1 {
 		t.Fatalf("reader mount = %d %s (statements %d), want core's local 200 from one statement", rec.Code, rec.Body.String(), d.queries.Load())
 	}

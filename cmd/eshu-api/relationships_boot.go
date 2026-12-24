@@ -14,7 +14,7 @@ import (
 	"sync"
 	"weak"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -36,7 +36,7 @@ import (
 //     opened.QueryRunner().WithSpanName(relationshipsGraphSpanName)
 //     ("relationships graph read") over the shared Bolt driver pool, slots
 //     semaphore, AccessModeRead, and write-token scanner.
-//   - Builds one shared coreserve.NewCoreServeMux per *boot with DB: nil and
+//   - Builds one shared localquery.NewCoreServeMux per *boot with DB: nil and
 //     GraphDriven: false (mandatory: prevents InfraHandler's uncancelled 5-minute
 //     fulltext.Readiness.Watch goroutine), ScopedTokenResolver: nil (foreign
 //     bearer tokens and session cookies relay explicitly via d4ReadGate), and
@@ -55,8 +55,8 @@ import (
 //     suppressed (eshu-hq/eshu-api#824).
 
 const (
-	relationshipsQueryProfile  = coreserve.QueryProfile("production")
-	relationshipsGraphBackend  = coreserve.GraphBackendNeo4j
+	relationshipsQueryProfile  = localquery.QueryProfile("production")
+	relationshipsGraphBackend  = localquery.GraphBackendNeo4j
 	relationshipsGraphSpanName = "relationships graph read"
 	relationshipsV1Prefix      = "/api/v1/"
 	relationshipsV0Prefix      = "/api/v0/"
@@ -126,7 +126,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	mux, err := newCoreServeMuxWithUnified(deps.unifiedAuth(), coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(deps.unifiedAuth(), localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
 		GraphBackend:              relationshipsGraphBackend,
@@ -135,7 +135,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 		APIKey:                    deps.APIKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: deps.APIKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               tel.instruments,
 		Logger:                    log,

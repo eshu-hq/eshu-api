@@ -22,7 +22,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // codeSymbolSearchCanonicalBody is a valid symbol request naming a
@@ -189,7 +189,7 @@ func codeSymbolSearchReferenceAnswerAt(t *testing.T, target, body, accept string
 	t.Helper()
 	handler, _ := codeSymbolSearchScriptedHandler(t, queryErr, ranker)
 	req := codeSearchAuthedPost(target, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

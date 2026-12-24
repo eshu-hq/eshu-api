@@ -26,7 +26,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeCallChainCanonicalBody is a valid call-chain request naming a
@@ -34,7 +35,7 @@ import (
 // resolves (Neo4j answers the chain read; Content is nil).
 const codeCallChainCanonicalBody = `{"start":"wrapper","end":"helper","repo_id":"repository:r_payments","max_depth":4}`
 
-// callChainGraph is a scripted coreserve.GraphQuery: it answers the
+// callChainGraph is a scripted localquery.GraphQuery: it answers the
 // chain read with fixed rows and counts Run calls, so the lane tests
 // pin one statement per call with zero core contact. Every call
 // emits one Neo4j read span through the context recorder, mirroring
@@ -77,11 +78,11 @@ func (g *callChainGraph) RunSingle(ctx context.Context, _ string, _ map[string]a
 // the scripted graph reader, nil Content (selector-only posture),
 // the Neo4j backend the boot selects, and the production profile the
 // capability gate requires.
-func codeCallChainDeps(graph *callChainGraph) coreserve.CodeGraphDeps {
-	return coreserve.CodeGraphDeps{
-		GraphBackend: coreserve.GraphBackendNeo4j,
+func codeCallChainDeps(graph *callChainGraph) codequery.CodeGraphDeps {
+	return codequery.CodeGraphDeps{
+		GraphBackend: localquery.GraphBackendNeo4j,
 		Neo4j:        graph,
-		Profile:      coreserve.QueryProfile("production"),
+		Profile:      localquery.QueryProfile("production"),
 	}
 }
 
@@ -90,7 +91,7 @@ func codeCallChainDeps(graph *callChainGraph) coreserve.CodeGraphDeps {
 // scripted graph. A nil builder result fails the test immediately.
 func codeCallChainLaneHandler(t *testing.T, graph *callChainGraph) http.Handler {
 	t.Helper()
-	handler := codeCallChainHandler(coreserve.GraphBackendNeo4j, codeCallChainDeps(graph))
+	handler := codeCallChainHandler(localquery.GraphBackendNeo4j, codeCallChainDeps(graph))
 	if handler == nil {
 		t.Fatal("codeCallChainHandler over a scripted graph returned nil, want the mounted lane")
 	}
@@ -126,11 +127,11 @@ func codeCallChainServer(t *testing.T, handler http.Handler, tel *Telemetry) (*S
 func codeCallChainReferenceAnswer(t *testing.T, body, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCallChain(mux, codeCallChainDeps(callChainEmptyGraph())); err != nil {
+	if err := codequery.MountCodeCallChain(mux, codeCallChainDeps(callChainEmptyGraph())); err != nil {
 		t.Fatalf("MountCodeCallChain: %v", err)
 	}
 	req := codeFlowCfgRequest(codeCallChainPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
@@ -215,10 +216,10 @@ func TestCodeCallChainOnUnconfiguredFailsClosed(t *testing.T) {
 func TestCodeCallChainBuilderRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	if got := codeCallChainHandler(coreserve.GraphBackendNeo4j, coreserve.CodeGraphDeps{}); got != nil {
+	if got := codeCallChainHandler(localquery.GraphBackendNeo4j, codequery.CodeGraphDeps{}); got != nil {
 		t.Errorf("nil Neo4j builder = %#v, want nil (never dispatch a nil reader)", got)
 	}
-	if got := codeCallChainHandler(coreserve.GraphBackendNeo4j, codeCallChainDeps(callChainEmptyGraph())); got == nil {
+	if got := codeCallChainHandler(localquery.GraphBackendNeo4j, codeCallChainDeps(callChainEmptyGraph())); got == nil {
 		t.Error("scripted-graph builder = nil, want the mounted lane")
 	}
 }
@@ -257,11 +258,11 @@ func TestCodeCallChainGraphErrorStaysLocal(t *testing.T) {
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, EnvelopeMIME))
 
 	direct := http.NewServeMux()
-	if err := coreserve.MountCodeCallChain(direct, codeCallChainDeps(&callChainGraph{err: graph.err})); err != nil {
+	if err := codequery.MountCodeCallChain(direct, codeCallChainDeps(&callChainGraph{err: graph.err})); err != nil {
 		t.Fatalf("MountCodeCallChain: %v", err)
 	}
 	req := codeFlowCfgRequest(codeCallChainPath, codeCallChainCanonicalBody, EnvelopeMIME)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	want := httptest.NewRecorder()
 	direct.ServeHTTP(want, req)
 

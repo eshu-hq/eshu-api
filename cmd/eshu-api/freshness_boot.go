@@ -13,13 +13,14 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
 
 const (
-	freshnessQueryProfile     = coreserve.QueryProfile("production")
+	freshnessQueryProfile     = localquery.QueryProfile("production")
 	freshnessLedgerReadEnvVar = "ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED"
 )
 
@@ -84,8 +85,8 @@ func applyFreshnessComputeUnified(srv *api.Server, getenv func(string) string, a
 	return nil
 }
 
-func buildFreshnessMuxUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+func buildFreshnessMuxUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    freshnessGateGetenv(getenv),
@@ -93,7 +94,7 @@ func buildFreshnessMuxUnified(unified *unifiedAuthBoot, getenv func(string) stri
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: true,
 		GovernanceAudit:           nil,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, true),
 		Instruments:               instruments,
 		Logger:                    log,
 		Profile:                   freshnessQueryProfile,

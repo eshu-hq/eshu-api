@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -181,15 +181,15 @@ func secretsIAMGraphRunner(t testing.TB, fake *secretsIAMGraphFake) *graphread.Q
 
 // secretsIAMGraphMux builds the pinned library mux over db and graph
 // with the boot's deployment values.
-func secretsIAMGraphMux(t testing.TB, db *sql.DB, graph coreserve.GraphQuery) http.Handler {
+func secretsIAMGraphMux(t testing.TB, db *sql.DB, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

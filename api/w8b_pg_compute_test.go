@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 func TestWorkItemAndServiceCatalog_WiredMethodSubpathConfinement(t *testing.T) {
@@ -125,12 +125,12 @@ func TestWorkItemAndServiceCatalog_TrailingSlash404ParityWithCoreServeMux(t *tes
 	db := sql.OpenDB(noopDriverConn{})
 	defer func() { _ = db.Close() }()
 
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		Logger:                    slog.New(slog.NewJSONHandler(io.Discard, nil)),
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		Getenv:                    func(string) string { return "" },
 	})
 	if err != nil {
@@ -186,7 +186,7 @@ func TestWorkItemAndServiceCatalog_TrailingSlash404ParityWithCoreServeMux(t *tes
 			}
 		}
 	}
-	// HEAD parity on exact paths (both with valid selector and missing required limit) matches coreserve.NewCoreServeMux.
+	// HEAD parity on exact paths (both with valid selector and missing required limit) matches localquery.NewCoreServeMux.
 	for _, target := range []string{
 		workItemEvidencePath + "?scope_id=s1&limit=20",
 		workItemEvidencePath,

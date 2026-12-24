@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -53,7 +53,7 @@ var factSchemaParitySkipHeaders = map[string]bool{
 
 func factSchemaCoreMux(t testing.TB) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		GraphVerify:               nil,
@@ -65,7 +65,7 @@ func factSchemaCoreMux(t testing.TB) http.Handler {
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

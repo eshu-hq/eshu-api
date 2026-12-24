@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -159,7 +159,7 @@ func repositoriesMuxOver(t *testing.T, db *sql.DB) http.Handler {
 // the statements the serve issued.
 func repositoriesMuxOverFake(t *testing.T, db *sql.DB, fake *repositoriesFakeGraph) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     repositoriesTestQueryRunner(t, fake),
 		APIKey:                    skeletonTestKey,

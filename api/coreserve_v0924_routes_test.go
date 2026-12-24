@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // v0924FakeGraph answers every Cypher statement with no rows and counts
@@ -39,9 +39,9 @@ var v0924ConcreteTargets = []string{
 // v0924CoreMux builds the standalone coreserve mux over the empty
 // read-model DB and the fake graph, matching the dual-store cloud boot
 // and the graph-only impact boot deps.
-func v0924CoreMux(t *testing.T, graph coreserve.GraphQuery) http.Handler {
+func v0924CoreMux(t *testing.T, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
-	mux, _ := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) {
+	mux, _ := v0912RealCoreMux(t, graph, func(d *localquery.CoreServeDeps) {
 		d.DB = v0911OpenEmptyDB(t)
 	})
 	return mux
@@ -127,7 +127,7 @@ func TestV0924Routes_FlagReadinessAndAuthMatrix(t *testing.T) {
 }
 
 // TestV0924Routes_CoreserveParity proves byte-for-byte parity with a
-// standalone coreserve.NewCoreServeMux across /api/v0 and /api/v1 for
+// standalone localquery.NewCoreServeMux across /api/v0 and /api/v1 for
 // all three routes (plus trailing-slash twins), with zero outbound
 // HTTP transport calls. Not parallel: swaps http.DefaultTransport.
 func TestV0924Routes_CoreserveParity(t *testing.T) {

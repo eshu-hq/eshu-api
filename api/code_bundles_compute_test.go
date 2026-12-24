@@ -21,10 +21,11 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
-// codeBundlesFakeGraph is a scripted coreserve.GraphQuery: the anchor
+// codeBundlesFakeGraph is a scripted localquery.GraphQuery: the anchor
 // read answers one package row, the version-count read answers its
 // count, and every Run records a neo4j/read span the way the
 // production graphread adapter does (internal/graphread), so the
@@ -54,17 +55,17 @@ func (f *codeBundlesFakeGraph) RunSingle(context.Context, string, map[string]any
 // codeBundlesDeps builds the lane deps over a fresh fake graph.
 // Content stays nil: bundles never runs the repository selector,
 // so Content is inert on this route.
-func codeBundlesDeps(graphErr error) (coreserve.CodeGraphScanDeps, *codeBundlesFakeGraph) {
+func codeBundlesDeps(graphErr error) (codequery.CodeGraphScanDeps, *codeBundlesFakeGraph) {
 	fake := &codeBundlesFakeGraph{err: graphErr}
-	return coreserve.CodeGraphScanDeps{Neo4j: fake}, fake
+	return codequery.CodeGraphScanDeps{Neo4j: fake}, fake
 }
 
 // codeBundlesDirectHandler mounts the pinned coreserve bundles
 // handler directly: the reference bytes the lane must reproduce.
-func codeBundlesDirectHandler(t *testing.T, deps coreserve.CodeGraphScanDeps) http.Handler {
+func codeBundlesDirectHandler(t *testing.T, deps codequery.CodeGraphScanDeps) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeBundles(mux, deps); err != nil {
+	if err := codequery.MountCodeBundles(mux, deps); err != nil {
 		t.Fatalf("MountCodeBundles: %v", err)
 	}
 	return mux
@@ -77,7 +78,7 @@ func codeBundlesReferenceAnswer(t *testing.T, body, accept string, graphErr erro
 	t.Helper()
 	deps, _ := codeBundlesDeps(graphErr)
 	req := codeFlowCfgRequest(codeBundlesPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	codeBundlesDirectHandler(t, deps).ServeHTTP(rec, req)
 	return rec
@@ -181,7 +182,7 @@ func TestCodeBundlesOnUnconfiguredFailsClosed(t *testing.T) {
 		t.Errorf("no handler: core hits = %d, want 0", core.hits)
 	}
 
-	if h := buildCodeBundlesHandler(coreserve.CodeGraphScanDeps{Neo4j: nil}); h != nil {
+	if h := buildCodeBundlesHandler(codequery.CodeGraphScanDeps{Neo4j: nil}); h != nil {
 		t.Error("nil graph reader: builder must return nil so the lane fails closed")
 	}
 
@@ -197,12 +198,12 @@ func TestCodeBundlesOnUnconfiguredFailsClosed(t *testing.T) {
 
 	// Nil Content degrades nothing on this route: the selector the
 	// other scan legs need never runs here.
-	contentNil := coreserve.CodeGraphScanDeps{Neo4j: &codeBundlesFakeGraph{}}
+	contentNil := codequery.CodeGraphScanDeps{Neo4j: &codeBundlesFakeGraph{}}
 	if h := buildCodeBundlesHandler(contentNil); h == nil {
 		t.Fatal("nil Content: builder must still mount (Content is inert for bundles)")
 	} else {
 		req := codeFlowCfgRequest(codeBundlesPath, `{"query":"wire"}`, "")
-		req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+		req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 		got := httptest.NewRecorder()
 		h.ServeHTTP(got, req)
 		if got.Code != http.StatusOK {

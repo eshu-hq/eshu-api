@@ -12,7 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -21,10 +22,10 @@ const (
 	searchEmbedderEnv       = "ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER"
 	searchProviderProfiles  = "ESHU_SEMANTIC_PROVIDER_PROFILES_JSON"
 	searchQueryProfileEnv   = "ESHU_QUERY_PROFILE"
-	searchProductionProfile = coreserve.QueryProfile("production")
+	searchProductionProfile = localquery.QueryProfile("production")
 )
 
-type searchMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
+type searchMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error)
 
 // applySemanticSearchCompute wires local compute for /api/v0/search/semantic
 // when the cohesive read pool (ESHU_API_READ_DSN) is present: validates the
@@ -109,7 +110,7 @@ func searchProviderProfilesBlocked(getenv func(string) string) bool {
 }
 
 // searchGateGetenv allowlists ONLY ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER into
-// coreserve.NewCoreServeMux, withholding ESHU_SEMANTIC_PROVIDER_PROFILES_JSON,
+// localquery.NewCoreServeMux, withholding ESHU_SEMANTIC_PROVIDER_PROFILES_JSON,
 // provider profile IDs, source policies, and credentials.
 func searchGateGetenv(getenv func(string) string) func(string) string {
 	return func(key string) string {
@@ -120,17 +121,17 @@ func searchGateGetenv(getenv func(string) string) func(string) string {
 	}
 }
 
-func buildSearchMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildSearchMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildSearchMuxWithUnified(nil, getenv, apiKey, db, instruments, log)
 }
 
 func searchMuxWithUnified(unified *unifiedAuthBoot) searchMuxBuilder {
-	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 		return buildSearchMuxWithUnified(unified, getenv, apiKey, db, instruments, log)
 	}
 }
 
-func buildSearchMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildSearchMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(unified, searchMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("search library mux: %w", err)
@@ -138,14 +139,14 @@ func buildSearchMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) str
 	return mux, nil
 }
 
-func searchMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+func searchMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    searchGateGetenv(getenv),
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

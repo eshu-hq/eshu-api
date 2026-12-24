@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -217,11 +217,11 @@ func corrLibraryMux(tb testing.TB, w *corrScriptedWorld) http.Handler {
 	tb.Helper()
 	db := sql.OpenDB(corrDriver{w: w})
 	tb.Cleanup(func() { _ = db.Close() })
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		Getenv:                    func(string) string { return "" },
 	})
 	if err != nil {

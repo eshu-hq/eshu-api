@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"sync"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -22,7 +22,7 @@ import (
 // library lanes' wiring).
 type supplyChainReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 // supplyChainReaderSource returns the reader the supply-chain lane

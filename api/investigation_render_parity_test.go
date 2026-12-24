@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	packetrender "github.com/eshu-hq/eshu-api/internal/cli/support/packet/render"
 )
 
 const (
@@ -29,7 +29,7 @@ var investigationRenderParitySkipHeaders = map[string]bool{
 func investigationRenderMux(t testing.TB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountInvestigationPacketRender(mux); err != nil {
+	if err := packetrender.Mount(mux); err != nil {
 		t.Fatalf("MountInvestigationPacketRender: %v", err)
 	}
 	return mux

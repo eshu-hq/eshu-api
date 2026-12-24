@@ -4,7 +4,10 @@
 package telemetry
 
 import (
+	"context"
 	"errors"
+	"math"
+	"runtime/debug"
 
 	"go.opentelemetry.io/otel/metric"
 )
@@ -163,5 +166,25 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	if err := registerInt64Histograms(meter, int64HistSpecs(inst)); err != nil {
 		return nil, err
 	}
+	if err := recordGOMEMLIMIT(meter); err != nil {
+		return nil, err
+	}
 	return inst, nil
+}
+
+func recordGOMEMLIMIT(meter metric.Meter) error {
+	_, err := meter.Int64ObservableGauge(
+		"eshu_dp_gomemlimit_bytes",
+		metric.WithDescription("Effective Go runtime memory limit (GOMEMLIMIT) in bytes; 0 when no limit is set"),
+		metric.WithUnit("By"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			limit := debug.SetMemoryLimit(-1)
+			if limit == math.MaxInt64 {
+				limit = 0
+			}
+			o.Observe(limit)
+			return nil
+		}),
+	)
+	return err
 }

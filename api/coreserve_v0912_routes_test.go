@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // v0912ReadSpecKeys claims the new GET path mounted in Wave 2B
@@ -68,22 +68,22 @@ func (g *v0912FakeGraph) RunSingle(_ context.Context, _ string, _ map[string]any
 	return nil, nil
 }
 
-func v0912RealCoreMux(t *testing.T, graph coreserve.GraphQuery, customize func(*coreserve.CoreServeDeps)) (http.Handler, coreserve.CoreServeDeps) {
+func v0912RealCoreMux(t *testing.T, graph localquery.GraphQuery, customize func(*localquery.CoreServeDeps)) (http.Handler, localquery.CoreServeDeps) {
 	t.Helper()
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        nil, // graph-only: proves zero Postgres dependency
 		Graph:                     graph,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	}
 	if customize != nil {
 		customize(&deps)
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestV0912ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 }
 
 // TestV0912ReadRoutes_CoreserveParity proves byte-for-byte parity
-// against standalone coreserve.NewCoreServeMux across /api/v0 and
+// against standalone localquery.NewCoreServeMux across /api/v0 and
 // /api/v1 with zero outbound HTTP transport calls. Not parallel: swaps
 // http.DefaultTransport.
 func TestV0912ReadRoutes_CoreserveParity(t *testing.T) {
@@ -346,20 +346,20 @@ func TestV0912ReadRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 		emptyToken   = "v0912-scoped-empty"
 		grantedToken = "v0912-scoped-prod"
 	)
-	resolver := standaloneScopedResolver{tokens: map[string]coreserve.AuthContext{
+	resolver := standaloneScopedResolver{tokens: map[string]localquery.AuthContext{
 		emptyToken: {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-empty",
 		},
 		grantedToken: {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-prod",
 			AllowedRepositoryIDs: []string{"scope-prod", "repo-payments"},
 		},
 	}}
 
 	graph := &v0912FakeGraph{}
-	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) {
+	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *localquery.CoreServeDeps) {
 		d.ScopedTokenResolver = resolver
 	})
 	armed := NewServer(skeletonTestKey).

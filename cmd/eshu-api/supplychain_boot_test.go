@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -183,7 +183,7 @@ func TestBuildSupplyChainLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 		if err != nil || bootMux == nil {
 			t.Fatalf("%s: buildSupplyChainLibrary() = %v, %v, want a mux", gov.name, bootMux, err)
 		}
-		minimalMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		minimalMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 			APIKey:                    "key",
 			AuthEnforcementConfigured: true,
 		})

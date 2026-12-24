@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -78,17 +79,17 @@ func codeCallGraphMetricsStoresHandler(source codeStoresSource) (http.Handler, [
 	if reader == nil {
 		return nil, []string{"code stores graph (no reader in this build)"}, nil
 	}
-	deps := coreserve.CodeGraphDeps{
+	deps := codequery.CodeGraphDeps{
 		GraphBackend: stores.graph.Backend(),
 		Neo4j:        reader,
-		Profile:      coreserve.QueryProfile("production"),
+		Profile:      localquery.QueryProfile("production"),
 	}
 	// A nil pool returns a literal nil content interface, so the
 	// mount serves degraded (selector-only) exactly as the api
 	// lane pins it.
-	deps.Content = coreserve.NewCodeContentReader(stores.contentDB, nil)
+	deps.Content = localquery.NewCodeContentReader(stores.contentDB, nil)
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCallGraphMetrics(mux, deps); err != nil {
+	if err := codequery.MountCodeCallGraphMetrics(mux, deps); err != nil {
 		return nil, []string{"code-graph call-graph-metrics mount (mount refused: " + err.Error() + ")"}, nil
 	}
 	return mux, nil, nil

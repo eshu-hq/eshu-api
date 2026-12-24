@@ -17,7 +17,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -70,7 +71,7 @@ func registerCorrelationsBootResolved(t *testing.T, srv *api.Server, tel *teleme
 	}
 	stagedBootPG(deps.Boot, stagedPGRead(stubDB))
 	rt := correlationsRuntimeFor(deps)
-	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 		return http.NewServeMux(), nil
 	}
 	h, missing, err := wireCorrelationsWaveLane(deps)
@@ -151,7 +152,7 @@ func TestCorrelationsBootConcurrentWireSameBoot(t *testing.T) {
 	}
 	stagedBootPG(deps.Boot, stagedPGRead(stubDB))
 	rt := correlationsRuntimeFor(deps)
-	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		return sharedHandler, nil
 	}

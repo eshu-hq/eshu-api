@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/askwiring"
 )
 
 // TestAskStatusWriterDeadlinesAndFlush pins askStatusWriter's write
@@ -64,7 +64,7 @@ func TestAskStatusWriterDeadlinesAndFlush(t *testing.T) {
 }
 
 func askDefaultOffHandler() http.Handler {
-	return coreserve.BuildAsk(coreserve.AskDeps{
+	return askwiring.BuildAsk(askwiring.AskDeps{
 		Getenv: func(string) string { return "" },
 		Logger: slog.New(slog.DiscardHandler),
 	}).Handler
@@ -276,7 +276,7 @@ func wireEnabledAskServer(t testing.TB, llmURL string, tel *Telemetry) (*Server,
 		"TEST_ASK_LLM_KEY":                     "stub-llm-secret",
 	}
 	deferred := &testDeferredHandler{}
-	res := coreserve.BuildAsk(coreserve.AskDeps{
+	res := askwiring.BuildAsk(askwiring.AskDeps{
 		Getenv:           func(k string) string { return env[k] },
 		InProcessHandler: deferred,
 		APIKey:           skeletonTestKey,
@@ -294,7 +294,7 @@ func wireEnabledAskServer(t testing.TB, llmURL string, tel *Telemetry) (*Server,
 }
 
 // TestAskEnabledSyncSSEAndErrors exercises live enabled Ask through
-// coreserve.BuildAsk + Server.Handler (sync JSON, SSE streaming, 400
+// askwiring.BuildAsk + Server.Handler (sync JSON, SSE streaming, 400
 // bad JSON / empty question, 404 trailing slash) proving in-process MCP
 // tool dispatch, zero core calls, telemetry outcome/latency, and
 // Flusher/Unwrap traversal through instrumented middleware.

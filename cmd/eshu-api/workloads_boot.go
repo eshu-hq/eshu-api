@@ -16,7 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -33,8 +34,8 @@ import (
 // nil-DB 200 degradation in EnrichServiceQueryContextWithOptions is reachable.
 
 const (
-	workloadsQueryProfile = coreserve.QueryProfile("production")
-	workloadsGraphBackend = coreserve.GraphBackendNeo4j
+	workloadsQueryProfile = localquery.QueryProfile("production")
+	workloadsGraphBackend = localquery.GraphBackendNeo4j
 	workloadsV1Prefix     = "/api/v1/"
 	workloadsV0Prefix     = "/api/v0/"
 )
@@ -44,7 +45,7 @@ func init() {
 	registerWaveLaneWirer(api.WaveLaneWorkloadsStory, wireWorkloadsStoryWaveLane)
 }
 
-type workloadsMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error)
+type workloadsMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error)
 
 type workloadsLaneRuntime struct {
 	buildMux workloadsMuxBuilder
@@ -61,7 +62,7 @@ var (
 func workloadsRuntimeFor(deps waveLaneBootDeps) *workloadsLaneRuntime {
 	builder := buildWorkloadsMuxForLane
 	if unified := deps.unifiedAuth(); unified != nil {
-		builder = func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+		builder = func(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 			return buildWorkloadsMuxForLaneWithUnified(unified, getenv, apiKey, db, graph, instruments, log, lane)
 		}
 	}
@@ -115,7 +116,7 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 	}
 
 	var missing []string
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	if envPresent(deps.Getenv, graphread.EnvURI) {
 		_, enabled, err := deps.Graph.load()
 		if err != nil {
@@ -181,7 +182,7 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 	return mux, nil, nil
 }
 
-func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if rt.mux != nil {
@@ -196,22 +197,22 @@ func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey st
 	return wrapped, nil
 }
 
-func buildWorkloadsMuxForLane(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildWorkloadsMuxForLane(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	return buildWorkloadsMuxForLaneWithUnified(nil, getenv, apiKey, db, graph, instruments, log, lane)
 }
 
-func buildWorkloadsMuxForLaneWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildWorkloadsMuxForLaneWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s: workloads library mux needs both the graph source and the reader pool", lane)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    servicesGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

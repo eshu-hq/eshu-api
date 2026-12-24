@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -35,15 +35,15 @@ import (
 //     statement timeout. Absent graph opt-in returns missing
 //     ESHU_API_GRAPH_READ_URI so the lane fails closed locally with
 //     503 and makes zero core calls; invalid graph config refuses boot.
-//   - Builds coreserve.NewCoreServeMux with DB: nil and
+//   - Builds localquery.NewCoreServeMux with DB: nil and
 //     GraphDriven: false (leaving GraphDriven false avoids starting
 //     InfraHandler's background fulltext readiness watcher;
 //     runtimedeclaration.Handler reads only Graph, Profile, and
 //     Instruments).
 
 const (
-	runtimeDeclarationsQueryProfile = coreserve.QueryProfile("production")
-	runtimeDeclarationsGraphBackend = coreserve.GraphBackendNeo4j
+	runtimeDeclarationsQueryProfile = localquery.QueryProfile("production")
+	runtimeDeclarationsGraphBackend = localquery.GraphBackendNeo4j
 )
 
 func init() {
@@ -101,14 +101,14 @@ func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []stri
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	mux, err := newCoreServeMuxWithUnified(deps.unifiedAuth(), coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(deps.unifiedAuth(), localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
 		Getenv:                    runtimeDeclarationsGateGetenv(),
 		APIKey:                    deps.APIKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               tel.instruments,
 		Logger:                    deps.Log,

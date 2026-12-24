@@ -41,7 +41,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"go.opentelemetry.io/otel"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -235,14 +235,14 @@ func packageRegistryTestQueryRunner(t *testing.T, factory graphread.SessionFacto
 // db is valid for graph-only routes; PG-legged leaves pass their own.
 func packageRegistryLibraryOver(t *testing.T, db *sql.DB, fake *packageRegistryFakeGraph) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     packageRegistryTestQueryRunner(t, fake),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

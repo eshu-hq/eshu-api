@@ -51,6 +51,10 @@ type ReadError struct {
 	// Code is the Neo.* status code, empty when the failure was not a
 	// server response.
 	Code string
+	// statementMsg holds the server message ONLY for malformed-statement
+	// errors (Neo.ClientError.Statement.*) so higher layers can redact and
+	// return it via StatementRejection. It is never rendered in Error().
+	statementMsg string
 }
 
 // Error renders the sentinel, reason, and status code only.
@@ -70,6 +74,11 @@ func (e *ReadError) GraphReason() string { return e.Reason }
 
 // GraphStatusCode returns the Neo.* status code, empty when none.
 func (e *ReadError) GraphStatusCode() string { return e.Code }
+
+// StatementMessage returns the raw server message for
+// Neo.ClientError.Statement.* errors, empty for all other errors. Callers
+// must redact it before logging or returning to a client.
+func (e *ReadError) StatementMessage() string { return e.statementMsg }
 
 // OverflowError reports that the in-flight statement cap is full. It
 // unwraps to apilib's retryable ErrGraphUnavailable, so the pinned

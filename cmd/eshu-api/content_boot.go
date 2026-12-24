@@ -12,7 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -20,7 +21,7 @@ import (
 // Content boot (epic eshu-hq/eshu-api#69 content section, #400-#406;
 // binding ruling on #69, comment 7397169629, and its amendment, comment
 // 7397641178; census docs/decisions/content-census.md). The content
-// lane builds its own coreserve.NewCoreServeMux over the dedicated
+// lane builds its own localquery.NewCoreServeMux over the dedicated
 // content reader pool (content_reader_boot.go): Graph nil (no content
 // leg reads the graph), GovernanceAudit nil (the local lane appends no
 // read-authz audit rows), no scoped-token or browser-session resolver,
@@ -54,7 +55,7 @@ const contentProviderProfilesEnv = "ESHU_SEMANTIC_PROVIDER_PROFILES_JSON"
 // withholds it). eshu-api cannot see core's environment, so that is an
 // enablement condition; the boot checks only its own: with a content
 // flag on, contentQueryProfileEnv neither blank nor production refuses.
-const contentQueryProfile = coreserve.QueryProfile("production")
+const contentQueryProfile = localquery.QueryProfile("production")
 
 // contentQueryProfileEnv is the query-profile variable the boot checks
 // in eshu-api's own environment when a content flag is on.
@@ -63,7 +64,7 @@ const contentQueryProfileEnv = "ESHU_QUERY_PROFILE"
 // contentMuxBuilder builds the content library mux. getenv is dest's
 // unfiltered environment (Governance derives from it); the builder
 // filters what the mux itself may read. db is the probed content pool.
-type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
+type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error)
 
 // applyContentCompute wires the seven content routes when the
 // cohesive read pool (ESHU_API_READ_DSN) is configured. It runs after
@@ -197,17 +198,17 @@ func contentGateGetenv(getenv func(string) string) func(string) string {
 
 // buildContentMux is the production contentMuxBuilder: the pinned
 // NewCoreServeMux over contentMuxDeps.
-func buildContentMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildContentMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildContentMuxWithUnified(nil, getenv, apiKey, db, instruments, log)
 }
 
 func contentMuxWithUnified(unified *unifiedAuthBoot) contentMuxBuilder {
-	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 		return buildContentMuxWithUnified(unified, getenv, apiKey, db, instruments, log)
 	}
 }
 
-func buildContentMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildContentMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(unified, contentMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("content library mux: %w", err)
@@ -219,14 +220,14 @@ func buildContentMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) st
 // nil, GovernanceAudit nil, no scoped-token or browser-session
 // resolver (the carve-out), the production profile, Governance from the
 // unfiltered getenv, and the shared key as the only enforcement source.
-func contentMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+func contentMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    contentGateGetenv(getenv),
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

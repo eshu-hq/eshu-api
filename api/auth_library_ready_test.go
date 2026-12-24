@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // failingScopedResolver resolves every scoped token to an error so
 // the unified gate fails closed without calling the next handler.
 type failingScopedResolver struct{ err error }
 
-func (r failingScopedResolver) ResolveScopedToken(context.Context, string) (coreserve.AuthContext, bool, error) {
-	return coreserve.AuthContext{}, false, r.err
+func (r failingScopedResolver) ResolveScopedToken(context.Context, string) (localquery.AuthContext, bool, error) {
+	return localquery.AuthContext{}, false, r.err
 }
 
 // TestAuthLibraryReadyUnifiedGateLegs pins the nil-library legs under
@@ -33,7 +33,7 @@ func (r failingScopedResolver) ResolveScopedToken(context.Context, string) (core
 func TestAuthLibraryReadyUnifiedGateLegs(t *testing.T) {
 	t.Parallel()
 
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		ScopedTokenResolver:       failingScopedResolver{err: errors.New("scoped resolver down")},

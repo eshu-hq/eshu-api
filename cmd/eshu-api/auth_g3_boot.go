@@ -52,7 +52,7 @@ func buildAuthG3(lib *libraryAuth, in authLibraryInputs) error {
 		warnAuthG3Unmounted(in.log, authG3Absent(in, haveAdminRead))
 		return nil
 	}
-	store := authhttp.CoreGovernanceAuditStore(adminRead, lib.telemetry.localInstruments, in.log)
+	store := authhttp.CoreGovernanceAuditStore(adminRead, lib.telemetry.instruments, in.log)
 	if store == nil {
 		return fmt.Errorf("eshu-api: auth: the auth-G3 governance audit store is unavailable")
 	}

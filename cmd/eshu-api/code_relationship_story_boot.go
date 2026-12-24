@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -70,8 +71,8 @@ func applyCodeRelationshipStoryCompute(srv *api.Server, getenv func(string) stri
 // mux, which is never passed); it maps to nil like the impossible
 // error, so the lane serves the dest local 503.
 func codeRelationshipStoryLaneHandler(stores *codeStores) http.Handler {
-	deps := coreserve.CodeRelationshipsDeps{}
-	var backend coreserve.GraphBackend
+	deps := codequery.CodeRelationshipsDeps{}
+	var backend localquery.GraphBackend
 	if stores != nil {
 		// A failed verify degrades the stores to a nil graph
 		// handle (cmd/eshu-api/code_stores_boot.go): guard
@@ -82,7 +83,7 @@ func codeRelationshipStoryLaneHandler(stores *codeStores) http.Handler {
 			deps.Neo4j = stores.graph.Reader()
 		}
 		if stores.contentDB != nil {
-			deps.Content = coreserve.NewCodeContentReader(stores.contentDB, nil)
+			deps.Content = localquery.NewCodeContentReader(stores.contentDB, nil)
 		}
 	}
 	handler, err := api.BuildCodeRelationshipStoryHandler(backend, deps)

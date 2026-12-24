@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -67,13 +68,13 @@ func applyCodeRelationshipsCompute(srv *api.Server, getenv func(string) string, 
 // like the impossible error, so the lane serves the dest local
 // 503.
 func codeRelationshipsLaneHandler(stores *codeStores) http.Handler {
-	deps := coreserve.CodeRelationshipsDeps{}
-	var backend coreserve.GraphBackend
+	deps := codequery.CodeRelationshipsDeps{}
+	var backend localquery.GraphBackend
 	if stores != nil {
 		backend = stores.graph.Backend()
 		deps.Neo4j = stores.graph.Reader()
 		if stores.contentDB != nil {
-			deps.Content = coreserve.NewCodeContentReader(stores.contentDB, nil)
+			deps.Content = localquery.NewCodeContentReader(stores.contentDB, nil)
 		}
 	}
 	handler, err := api.BuildCodeRelationshipsHandler(backend, deps)

@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -109,13 +109,13 @@ type w8bLiveResponse struct {
 func buildReferenceCoreMux(t *testing.T, adminDSN string) http.Handler {
 	t.Helper()
 	pool := openContentReferencePool(t, adminDSN)
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        pool,
 		Graph:                     nil,
 		Profile:                   contentQueryProfile,
 		APIKey:                    w8bPGTestAPIKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,

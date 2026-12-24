@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -33,7 +34,7 @@ import (
 //     allocating telemetry.
 //   - Reuses or initializes the boot's shared OTEL providers via
 //     deps.waveTelemetry().
-//   - Builds a storeless coreserve.NewCoreServeMux (DB: nil, Graph: nil,
+//   - Builds a storeless localquery.NewCoreServeMux (DB: nil, Graph: nil,
 //     GraphVerify: nil, GraphDriven: false, GraphBackend: "", production
 //     profile) serving the deterministic workflow catalog and resolver.
 //   - Preserves /api/v1/ alias rewriting when the lane handler is
@@ -44,10 +45,10 @@ const (
 	investigationWorkflowsV1Prefix        = "/api/v1/"
 	investigationWorkflowsV0Prefix        = "/api/v0/"
 	investigationWorkflowsQueryProfileEnv = "ESHU_QUERY_PROFILE"
-	investigationWorkflowsQueryProfile    = coreserve.QueryProfile("production")
+	investigationWorkflowsQueryProfile    = localquery.QueryProfile("production")
 )
 
-type investigationWorkflowsMuxBuilder func(coreserve.CoreServeDeps) (http.Handler, error)
+type investigationWorkflowsMuxBuilder func(localquery.CoreServeDeps) (http.Handler, error)
 
 func init() {
 	registerWaveLaneWirer(api.WaveLaneInvestigationWorkflows, wireInvestigationWorkflowsLane)
@@ -55,11 +56,11 @@ func init() {
 }
 
 func wireInvestigationWorkflowsLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationWorkflowsLaneWith(deps, coreserve.NewCoreServeMux)
+	return wireInvestigationWorkflowsLaneWith(deps, localquery.NewCoreServeMux)
 }
 
 func wireInvestigationWorkflowsResolveLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationWorkflowsLaneWith(deps, coreserve.NewCoreServeMux)
+	return wireInvestigationWorkflowsLaneWith(deps, localquery.NewCoreServeMux)
 }
 
 func wireInvestigationWorkflowsLaneWith(deps waveLaneBootDeps, buildMux investigationWorkflowsMuxBuilder) (http.Handler, []string, error) {
@@ -80,11 +81,11 @@ func wireInvestigationWorkflowsLaneWith(deps waveLaneBootDeps, buildMux investig
 	if err != nil {
 		return nil, nil, err
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if tel != nil {
 		instruments = tel.instruments
 	}
-	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), buildMux)(coreserve.CoreServeDeps{
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), buildMux)(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		GraphVerify:               nil,
@@ -93,7 +94,7 @@ func wireInvestigationWorkflowsLaneWith(deps waveLaneBootDeps, buildMux investig
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    deps.APIKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,

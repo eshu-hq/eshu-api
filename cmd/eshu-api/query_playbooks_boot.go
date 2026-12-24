@@ -11,7 +11,8 @@ import (
 	"os"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -31,16 +32,16 @@ import (
 //     terminal calls answer local 503 unconfigured).
 //   - Flag ON with deps.APIKey: reuses or initializes shared OTEL
 //     providers via deps.waveTelemetry(), builds a storeless
-//     coreserve.NewCoreServeMux, and wraps it with /api/v1/ -> /api/v0/
+//     localquery.NewCoreServeMux, and wraps it with /api/v1/ -> /api/v0/
 //     path rewriting while preserving core's 404 on trailing slashes.
 
 const (
 	queryPlaybooksV1Prefix = "/api/v1/"
 	queryPlaybooksV0Prefix = "/api/v0/"
-	queryPlaybooksProfile  = coreserve.QueryProfile("production")
+	queryPlaybooksProfile  = localquery.QueryProfile("production")
 )
 
-type queryPlaybooksMuxBuilder func(coreserve.CoreServeDeps) (http.Handler, error)
+type queryPlaybooksMuxBuilder func(localquery.CoreServeDeps) (http.Handler, error)
 
 func init() {
 	registerWaveLaneWirer(api.WaveLaneQueryPlaybooks, wireQueryPlaybooksLane)
@@ -48,11 +49,11 @@ func init() {
 }
 
 func wireQueryPlaybooksLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireQueryPlaybooksLaneWith(deps, coreserve.NewCoreServeMux)
+	return wireQueryPlaybooksLaneWith(deps, localquery.NewCoreServeMux)
 }
 
 func wireQueryPlaybooksResolveLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireQueryPlaybooksLaneWith(deps, coreserve.NewCoreServeMux)
+	return wireQueryPlaybooksLaneWith(deps, localquery.NewCoreServeMux)
 }
 
 func wireQueryPlaybooksLaneWith(deps waveLaneBootDeps, buildMux queryPlaybooksMuxBuilder) (http.Handler, []string, error) {
@@ -73,7 +74,7 @@ func wireQueryPlaybooksLaneWith(deps waveLaneBootDeps, buildMux queryPlaybooksMu
 	if err != nil {
 		return nil, nil, err
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if tel != nil {
 		instruments = tel.instruments
 	}
@@ -91,11 +92,11 @@ func wireQueryPlaybooksLaneWith(deps waveLaneBootDeps, buildMux queryPlaybooksMu
 	return queryPlaybooksHandler(mux), nil, nil
 }
 
-func queryPlaybooksMuxDeps(getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
+func queryPlaybooksMuxDeps(getenv func(string) string, apiKey string, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	return coreserve.CoreServeDeps{
+	return localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		GraphVerify:               nil,
@@ -104,7 +105,7 @@ func queryPlaybooksMuxDeps(getenv func(string) string, apiKey string, instrument
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,

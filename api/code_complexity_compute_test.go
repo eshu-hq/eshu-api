@@ -29,7 +29,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // complexityGraphFake is the test stand-in for the production
@@ -77,11 +78,11 @@ const complexityCanonicalBody = `{"repo_id":"repo-1","limit":2}`
 // lane: the scripted graph reader with nil Content (the canonical
 // "repo-1" path needs no enrichment). A nil graph leaves Neo4j a
 // nil interface, so the builder refusal takes the boot path.
-func complexityScanDeps(graph *complexityGraphFake) coreserve.CodeGraphScanDeps {
+func complexityScanDeps(graph *complexityGraphFake) codequery.CodeGraphScanDeps {
 	if graph == nil {
-		return coreserve.CodeGraphScanDeps{}
+		return codequery.CodeGraphScanDeps{}
 	}
-	return coreserve.CodeGraphScanDeps{Neo4j: graph}
+	return codequery.CodeGraphScanDeps{Neo4j: graph}
 }
 
 // complexityScanHandler builds the lane handler exactly the way
@@ -160,7 +161,7 @@ func complexityReferenceAnswer(t *testing.T, body, accept string) *httptest.Resp
 	t.Helper()
 	handler := complexityScanHandler(t, &complexityGraphFake{rows: complexityListRows})
 	req := complexityRequest(codeComplexityPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

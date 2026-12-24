@@ -11,16 +11,16 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 func g2PureLoopbackPair(b *testing.B, body string) (*httptest.Server, *httptest.Server, *atomic.Int64) {
 	b.Helper()
 
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		b.Fatalf("NewCoreServeMux: %v", err)

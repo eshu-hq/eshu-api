@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // TestV0922Goal5Routes_FlagOffTerminates pins flag OFF: all four Goal 5
@@ -102,7 +102,7 @@ func TestV0922Goal5Routes_FlagOnUnreadyLocal503(t *testing.T) {
 
 // TestV0922Goal5Routes_CoreserveParity pins flag ON with a ready
 // library: all four Goal 5 routes serve locally through
-// coreserve.NewCoreServeMux and answer byte-for-byte what the library
+// localquery.NewCoreServeMux and answer byte-for-byte what the library
 // answers directly.
 func TestV0922Goal5Routes_CoreserveParity(t *testing.T) {
 	t.Parallel()
@@ -218,19 +218,19 @@ func TestV0922Goal5Routes_ScopedTokenIsolation(t *testing.T) {
 	t.Parallel()
 
 	db := &goal5FakeDB{}
-	scoped := standaloneScopedResolver{tokens: map[string]coreserve.AuthContext{
+	scoped := standaloneScopedResolver{tokens: map[string]localquery.AuthContext{
 		"tok-empty": {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-empty",
 		},
 		"tok-isolated": {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-iso",
 			AllowedRepositoryIDs: []string{goal5IsolatedRepoID},
 			AllowedScopeIDs:      []string{goal5IsolatedScopeID},
 		},
 		"tok-primary": {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-primary",
 			AllowedRepositoryIDs: []string{goal5PrimaryRepoID},
 			AllowedScopeIDs:      []string{goal5PrimaryScopeID},

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	clisupport "github.com/eshu-hq/eshu-api/internal/cli/support"
 )
 
 const (
@@ -26,7 +26,7 @@ const (
 func answerQualityScoreMux(t testing.TB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountAnswerQualityScore(mux); err != nil {
+	if err := clisupport.MountAnswerQualityScore(mux); err != nil {
 		t.Fatalf("MountAnswerQualityScore: %v", err)
 	}
 	return mux

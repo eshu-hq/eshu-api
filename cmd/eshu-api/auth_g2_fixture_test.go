@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/boundederr"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -315,7 +315,7 @@ func TestFixture_AuthG2StoreDown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse dead reference DSN: %v", err)
 	}
-	refDB := sql.OpenDB(coreserve.NewBoundedConnector(stdlib.GetConnector(*refCfg), slog.New(slog.DiscardHandler)))
+	refDB := sql.OpenDB(boundederr.NewConnector(stdlib.GetConnector(*refCfg), boundederr.WithLogger(slog.New(slog.DiscardHandler))))
 	t.Cleanup(func() { _ = refDB.Close() })
 	ref := g2Reference(t, refDB, env)
 	for _, path := range []string{"/api/v0/auth/browser-session", "/api/v0/auth/sessions", "/api/v0/auth/profile"} {

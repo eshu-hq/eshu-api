@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -21,7 +21,7 @@ import (
 // lane's wiring).
 type supplyChainSuppressionWriter struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 // supplyChainSuppressionWriterSource returns the writer the

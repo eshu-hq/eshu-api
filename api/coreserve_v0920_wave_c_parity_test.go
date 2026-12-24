@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -133,12 +133,12 @@ func TestV0920WaveC_EcosystemDependencyGraphPaginationAndFilters(t *testing.T) {
 	t.Parallel()
 
 	fakeGraph := &waveCEcoGraphFake{}
-	coreMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	coreMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		Graph:                     repositoriesTestQueryRunner(t, fakeGraph),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
@@ -294,7 +294,7 @@ func (waveCRepoListSession) Run(_ context.Context, cypher string, params map[str
 func TestV0920WaveC_RepositoriesListOrgAndIncludeStubs(t *testing.T) {
 	t.Parallel()
 
-	libMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	libMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        repositoriesFakeDB(t, repositoriesL1Seed()),
 		Graph:                     repositoriesTestQueryRunner(t, waveCRepoListGraphFake{}),
 		APIKey:                    skeletonTestKey,

@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -125,7 +125,7 @@ func TestEvidenceBootPGSharedPoolAndMuxAcrossThreeLanes(t *testing.T) {
 	stagedBootPG(b, stagedPGRead(stubDB))
 	_ = evidenceRuntimeFor(deps)
 	muxRT := evidenceMuxRuntimeFor(b)
-	muxRT.newMux = func(c coreserve.CoreServeDeps) (http.Handler, error) {
+	muxRT.newMux = func(c localquery.CoreServeDeps) (http.Handler, error) {
 		muxCalls.Add(1)
 		if c.DB != stubDB || c.Graph != nil || c.GraphDriven || c.Profile != evidenceQueryProfile {
 			t.Errorf("unexpected PG CoreServeDeps: DB=%v Graph=%v GraphDriven=%v Profile=%q", c.DB, c.Graph, c.GraphDriven, c.Profile)
@@ -136,7 +136,7 @@ func TestEvidenceBootPGSharedPoolAndMuxAcrossThreeLanes(t *testing.T) {
 		if got := c.Getenv(statusSummaryReadEnv); got != "" {
 			t.Errorf("PG mux Getenv leaked %s=%q, want empty", statusSummaryReadEnv, got)
 		}
-		return coreserve.NewCoreServeMux(c)
+		return localquery.NewCoreServeMux(c)
 	}
 
 	if err := applyWaveComputeLanes(srv, waveLaneWirers, deps); err != nil {
@@ -233,7 +233,7 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 		rtErr := evidenceRuntimeFor(depsErr)
 		rtErr.built = true
 		rtErr.reader = &evidenceReader{DB: newCorrStubDB(t, 2)}
-		evidenceMuxRuntimeFor(bErr).newMux = func(coreserve.CoreServeDeps) (http.Handler, error) {
+		evidenceMuxRuntimeFor(bErr).newMux = func(localquery.CoreServeDeps) (http.Handler, error) {
 			return nil, boom
 		}
 		if _, _, err := wireEvidencePGCompute(depsErr); !errors.Is(err, boom) {
@@ -337,12 +337,12 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 			statusSummaryStaleEnv:  "2m",
 			"UNRELATED_SECRET_ENV": "never-forward",
 		})
-		var captured coreserve.CoreServeDeps
+		var captured localquery.CoreServeDeps
 		var muxBuilds atomic.Int32
-		evidenceMuxRuntimeFor(b).newMux = func(c coreserve.CoreServeDeps) (http.Handler, error) {
+		evidenceMuxRuntimeFor(b).newMux = func(c localquery.CoreServeDeps) (http.Handler, error) {
 			muxBuilds.Add(1)
 			captured = c
-			return coreserve.NewCoreServeMux(c)
+			return localquery.NewCoreServeMux(c)
 		}
 		deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: discardLog()}
 		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
@@ -354,7 +354,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 			t.Fatalf("bundle deps must wire DB, Graph, APIKey, and AuthEnforcementConfigured: DB=%v Graph=%v key=%q enforced=%v",
 				captured.DB != nil, captured.Graph != nil, captured.APIKey, captured.AuthEnforcementConfigured)
 		}
-		if captured.GraphBackend != coreserve.GraphBackendNeo4j || captured.GraphDriven || captured.Profile != evidenceQueryProfile {
+		if captured.GraphBackend != localquery.GraphBackendNeo4j || captured.GraphDriven || captured.Profile != evidenceQueryProfile {
 			t.Fatalf("unexpected bundle deps: backend=%q driven=%v profile=%q", captured.GraphBackend, captured.GraphDriven, captured.Profile)
 		}
 		if captured.ScopedTokenResolver != nil || captured.GovernanceAudit != nil {

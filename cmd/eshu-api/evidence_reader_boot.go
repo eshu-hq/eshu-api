@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -28,7 +28,7 @@ const ()
 // telemetry instruments.
 type evidenceReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 // evidenceReaderRuntime opens the shared evidence reader pool, reserves

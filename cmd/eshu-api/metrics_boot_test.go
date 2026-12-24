@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -411,7 +411,7 @@ func TestMetricsComputeBootTelemetryReuseErrorsAndNilDefaults(t *testing.T) {
 	t.Run("nil deps default cleanly", func(t *testing.T) {
 		rt := newMetricsReaderRuntime(waveLaneBootDeps{APIKey: "shared-key"})
 		rt.getenv = bootEnv(nil)
-		rt.newSource = func(func(string) string, *http.Client) (coreserve.MetricsTimeSeriesSource, error) { return nil, nil }
+		rt.newSource = func(func(string) string, *http.Client) (localquery.MetricsTimeSeriesSource, error) { return nil, nil }
 		t.Cleanup(func() { closePools(rt.b.closers(), poolCloseTimeout, nil) })
 		if mux, missing, err := rt.wire(); err != nil || len(missing) != 0 || mux == nil {
 			t.Fatalf("wire(nil defaults) = (%v, %v, %v), want wired mux", mux, missing, err)

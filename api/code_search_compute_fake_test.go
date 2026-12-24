@@ -22,7 +22,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // codeSearchCanonicalBody is a valid search request naming a
@@ -215,7 +215,7 @@ func codeSearchReferenceAnswer(t *testing.T, body, accept string, queryErr error
 	t.Helper()
 	handler, _ := codeSearchScriptedHandler(t, queryErr, ranker)
 	req := codeSearchAuthedPost(codeSearchPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

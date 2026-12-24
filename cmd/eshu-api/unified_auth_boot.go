@@ -11,11 +11,10 @@ import (
 	"net/http"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/auth"
 	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	"github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // unifiedReadyTimeout bounds backend readiness pings under /readyz in
@@ -74,17 +73,25 @@ func (u *unifiedAuthBoot) localAuthDeps() authhttp.AuthMiddlewareDeps {
 	})
 }
 
-func (u *unifiedAuthBoot) coreServeDeps() coreserve.CoreServeDeps {
+func (u *unifiedAuthBoot) coreServeDeps() query.CoreServeDeps {
 	if u == nil {
-		return coreserve.CoreServeDeps{}
+		return query.CoreServeDeps{}
 	}
-	deps := api.BridgeCoreServeAuthDeps(u.localAuthDeps())
-	deps.BootstrapMode = u.bootstrapMode
-	deps.Logger = u.log
-	return deps
+	local := u.localAuthDeps()
+	return query.CoreServeDeps{
+		APIKey:                    local.APIKey,
+		ScopedTokenResolver:       local.ScopedTokenResolver,
+		BrowserSessionResolver:    local.BrowserSessionResolver,
+		AuthEnforcementConfigured: local.AuthEnforcementConfigured,
+		Governance:                local.Governance,
+		GovernanceAudit:           local.GovernanceAudit,
+		CookieSecure:              local.CookieSecure,
+		BootstrapMode:             u.bootstrapMode,
+		Logger:                    u.log,
+	}
 }
 
-func applyUnifiedAuthDeps(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) coreserve.CoreServeDeps {
+func applyUnifiedAuthDeps(u *unifiedAuthBoot, deps query.CoreServeDeps) query.CoreServeDeps {
 	if u == nil {
 		return deps
 	}
@@ -105,15 +112,15 @@ func applyUnifiedAuthDeps(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) core
 	return deps
 }
 
-func newCoreServeMuxWithUnified(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) (http.Handler, error) {
-	return coreserve.NewCoreServeMux(applyUnifiedAuthDeps(u, deps))
+func newCoreServeMuxWithUnified(u *unifiedAuthBoot, deps query.CoreServeDeps) (http.Handler, error) {
+	return query.NewCoreServeMux(applyUnifiedAuthDeps(u, deps))
 }
 
-func newUnifiedMuxBuilder(u *unifiedAuthBoot, build func(coreserve.CoreServeDeps) (http.Handler, error)) func(coreserve.CoreServeDeps) (http.Handler, error) {
+func newUnifiedMuxBuilder(u *unifiedAuthBoot, build func(query.CoreServeDeps) (http.Handler, error)) func(query.CoreServeDeps) (http.Handler, error) {
 	if build == nil {
-		build = coreserve.NewCoreServeMux
+		build = query.NewCoreServeMux
 	}
-	return func(deps coreserve.CoreServeDeps) (http.Handler, error) {
+	return func(deps query.CoreServeDeps) (http.Handler, error) {
 		return build(applyUnifiedAuthDeps(u, deps))
 	}
 }

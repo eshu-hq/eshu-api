@@ -12,7 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -31,8 +32,8 @@ import (
 // (no read-authz audit writes on the local lane).
 
 const (
-	entitiesQueryProfile = coreserve.QueryProfile("production")
-	entitiesGraphBackend = coreserve.GraphBackendNeo4j
+	entitiesQueryProfile = localquery.QueryProfile("production")
+	entitiesGraphBackend = localquery.GraphBackendNeo4j
 )
 
 func applyEntitiesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source entityReaderSource, log *slog.Logger) error {
@@ -59,7 +60,7 @@ func applyEntitiesComputeUnified(srv *api.Server, getenv func(string) string, ap
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	graphReady := false
 	if hasGraph {
 		_, enabled, err := graph.load()
@@ -122,22 +123,22 @@ func entitiesGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
-func buildEntitiesMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildEntitiesMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	return buildEntitiesMuxForFlagUnified(nil, getenv, apiKey, db, graph, instruments, log, lane)
 }
 
-func buildEntitiesMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildEntitiesMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s: entities library mux needs both the graph source and the reader pool", lane)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    entitiesGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

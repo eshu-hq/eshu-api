@@ -25,14 +25,14 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // supplyChainLibraryMux builds the pinned library mux the way the
 // boot does: shared key, enforcement configured, no stores.
 func supplyChainLibraryMux(t *testing.T) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 	})

@@ -6,7 +6,7 @@ package api
 import (
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code quality-inspect flag-gated local compute (satellite
@@ -105,12 +105,12 @@ func (s *Server) WithCodeQualityInspectHandler(h http.Handler) *Server {
 // the builder returns nil and the lane serves the dest local 503.
 // A nil mux-equivalent failure cannot happen: the mount only fails
 // on a nil mux, which the builder never passes.
-func buildCodeQualityInspectHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
+func buildCodeQualityInspectHandler(deps codequery.CodeGraphScanDeps) http.Handler {
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeQualityInspect(mux, deps); err != nil {
+	if err := codequery.MountCodeQualityInspect(mux, deps); err != nil {
 		return nil
 	}
 	return mux

@@ -12,7 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -28,7 +29,7 @@ import (
 // foreign credentials relay explicitly to core) and GovernanceAudit stays
 // nil (no read-authz audit writes on the local lane).
 
-const cicdQueryProfile = coreserve.QueryProfile("production")
+const cicdQueryProfile = localquery.QueryProfile("production")
 
 // applyCICDCompute wires the CI/CD lane inside applyWave5Lanes when its
 // reader DSN is present.
@@ -85,22 +86,22 @@ func cicdGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
-func buildCICDMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildCICDMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	return buildCICDMuxForFlagUnified(nil, getenv, apiKey, db, instruments, log, lane)
 }
 
-func buildCICDMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildCICDMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("eshu-api: %s: cicd library mux needs the reader pool", lane)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    cicdGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

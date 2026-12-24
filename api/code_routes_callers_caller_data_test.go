@@ -20,10 +20,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
-// routeCallersEdgeGraph is a scripted coreserve.GraphQuery that
+// routeCallersEdgeGraph is a scripted localquery.GraphQuery that
 // answers the endpoint read with one endpoint row and the
 // HANDLES_ROUTE handler read with one handler edge, and empties
 // every follow-up read (label resolves to Function; both CALLS
@@ -83,15 +84,15 @@ func (g *routeCallersEdgeGraph) RunSingle(ctx context.Context, _ string, _ map[s
 func codeRouteCallersEdgeReferenceAnswer(t *testing.T, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeRouteCallers(mux, coreserve.CodeGraphDeps{
-		GraphBackend: coreserve.GraphBackendNeo4j,
+	if err := codequery.MountCodeRouteCallers(mux, codequery.CodeGraphDeps{
+		GraphBackend: localquery.GraphBackendNeo4j,
 		Neo4j:        &routeCallersEdgeGraph{},
-		Profile:      coreserve.QueryProfile("production"),
+		Profile:      localquery.QueryProfile("production"),
 	}); err != nil {
 		t.Fatalf("MountCodeRouteCallers: %v", err)
 	}
 	req := codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
@@ -109,10 +110,10 @@ func TestCodeRouteCallersOnServesCallerData(t *testing.T) {
 	t.Parallel()
 
 	graph := &routeCallersEdgeGraph{}
-	handler := codeRouteCallersHandler(coreserve.GraphBackendNeo4j, coreserve.CodeGraphDeps{
-		GraphBackend: coreserve.GraphBackendNeo4j,
+	handler := codeRouteCallersHandler(localquery.GraphBackendNeo4j, codequery.CodeGraphDeps{
+		GraphBackend: localquery.GraphBackendNeo4j,
 		Neo4j:        graph,
-		Profile:      coreserve.QueryProfile("production"),
+		Profile:      localquery.QueryProfile("production"),
 	})
 	if handler == nil {
 		t.Fatal("codeRouteCallersHandler over the edge graph returned nil, want the mounted lane")

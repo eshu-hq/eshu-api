@@ -78,7 +78,7 @@ func authG5bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G5b governance audit store needs the counted audit pool appender")
 	}
-	store, err := newAuthG4AuditStore(authhttp.CoreGovernanceAuditStore(audit, lib.telemetry.localInstruments, in.log), shared)
+	store, err := newAuthG4AuditStore(authhttp.CoreGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: auth: auth-G5b: %w", err)
 	}

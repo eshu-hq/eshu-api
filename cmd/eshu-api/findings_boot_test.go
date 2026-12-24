@@ -21,7 +21,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -241,7 +241,7 @@ func TestFindingsMuxReceivesTheFilteredGetenv(t *testing.T) {
 		seen[k] = true
 		return ""
 	}
-	scoped := &coreserve.ScopedTokenAuth{EnforcementConfigured: true}
+	scoped := &localauth.ScopedTokenChain{EnforcementConfigured: true}
 	if _, err := buildFindingsMuxForFlag(scoped, getenv, "k", nil, nil, nil, slog.Default()); err != nil {
 		t.Fatalf("buildFindingsMuxForFlag: %v", err)
 	}

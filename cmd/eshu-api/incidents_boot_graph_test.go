@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -25,7 +25,7 @@ const incidentBootGraphTestDSN = "postgres://eshu_api_incident_read:pw@db.exampl
 type incidentGraphHarness struct {
 	openCalls atomic.Int32
 	muxCalls  atomic.Int32
-	graph     coreserve.GraphQuery
+	graph     localquery.GraphQuery
 }
 
 func (h *incidentGraphHarness) wire(t *testing.T, b *boot, env map[string]string, graph *graphReadRuntime) (http.Handler, []string, string, error) {

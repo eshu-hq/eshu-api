@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // TestCodeDivergenceReportCensus is the static half of the
@@ -93,7 +93,7 @@ func TestCodeDivergenceReportOnUnconfiguredFailsClosed(t *testing.T) {
 		t.Errorf("no handler: core hits = %d, want 0", core.hits)
 	}
 
-	nilHandler := newCodeDivergenceReportHandler(nil, coreserve.GraphBackendNeo4j, nil)
+	nilHandler := newCodeDivergenceReportHandler(nil, localquery.GraphBackendNeo4j, nil)
 	if nilHandler == nil {
 		t.Fatal("nil-db builder = nil, want the mounted lane")
 	}
@@ -102,7 +102,7 @@ func TestCodeDivergenceReportOnUnconfiguredFailsClosed(t *testing.T) {
 	wantDirect := httptest.NewRecorder()
 	wantReq := codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")
 	wantReq.Header.Del("Accept")
-	nilHandler.ServeHTTP(wantDirect, wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context())))
+	nilHandler.ServeHTTP(wantDirect, wantReq.WithContext(localquery.ContextWithSharedAuthContext(wantReq.Context())))
 	if rec.Code != wantDirect.Code || rec.Body.String() != wantDirect.Body.String() || rec.Header().Get("Retry-After") != wantDirect.Header().Get("Retry-After") {
 		t.Errorf("nil content = %d %q Retry-After %q, want core's staying answer %d %q Retry-After %q",
 			rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"),

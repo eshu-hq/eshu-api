@@ -24,7 +24,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeFlowPdgHandler mounts the real coreserve pdg-summary handler
@@ -33,8 +34,8 @@ import (
 func codeFlowPdgHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeFlowPdgSummary(mux, coreserve.CodeFlowDeps{
-		CodeFlow: coreserve.NewCodeFlowReader(db),
+	if err := codequery.MountCodeFlowPdgSummary(mux, codequery.CodeFlowDeps{
+		CodeFlow: localquery.NewCodeFlowReader(db),
 	}); err != nil {
 		t.Fatalf("MountCodeFlowPdgSummary: %v", err)
 	}
@@ -79,7 +80,7 @@ func codeFlowPdgReferenceAnswer(t *testing.T, body, accept string, queryErr erro
 	t.Helper()
 	handler, _ := codeFlowPdgScriptedHandler(t, queryErr)
 	req := codeFlowCfgRequest(codeFlowPdgSummaryPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -172,8 +173,8 @@ func TestCodeFlowPdgSummaryProofRead(t *testing.T) {
 	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeFlowPdgSummary(mux, coreserve.CodeFlowDeps{
-		CodeFlow: coreserve.NewCodeFlowReader(db),
+	if err := codequery.MountCodeFlowPdgSummary(mux, codequery.CodeFlowDeps{
+		CodeFlow: localquery.NewCodeFlowReader(db),
 	}); err != nil {
 		t.Fatalf("MountCodeFlowPdgSummary: %v", err)
 	}

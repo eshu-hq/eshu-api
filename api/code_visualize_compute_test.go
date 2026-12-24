@@ -45,7 +45,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -61,7 +62,7 @@ const codeVisualizeMutationBody = `{"cypher_query":"CREATE (n:Node) RETURN n"}`
 // limit of two.
 const codeVisualizeTruncatedBody = `{"cypher_query":"MATCH (n:Function) RETURN n","limit":2}`
 
-// codeVisualizeFakeGraph is a scripted coreserve.GraphQuery: run
+// codeVisualizeFakeGraph is a scripted localquery.GraphQuery: run
 // answers Run, calls counts every Run entry. It emits no spans by
 // design; span evidence comes from the production QueryRunner in
 // the P-READ proof.
@@ -70,7 +71,7 @@ type codeVisualizeFakeGraph struct {
 	calls atomic.Int32
 }
 
-var _ coreserve.GraphQuery = (*codeVisualizeFakeGraph)(nil)
+var _ localquery.GraphQuery = (*codeVisualizeFakeGraph)(nil)
 
 // Run answers one graph read through the scripted func.
 func (f *codeVisualizeFakeGraph) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
@@ -100,7 +101,7 @@ func codeVisualizeSuccessRows() []map[string]any {
 // codeVisualizeBuild mounts the real coreserve visualize handler
 // over graph through the seam the boot uses, and fails the test on
 // build error.
-func codeVisualizeBuild(t *testing.T, graph coreserve.GraphQuery) http.Handler {
+func codeVisualizeBuild(t *testing.T, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
 	handler, err := buildCodeVisualizeHandler(graph)
 	if err != nil {
@@ -154,11 +155,11 @@ func serveCodeVisualize(handler http.Handler, target, body, accept string) *http
 func codeVisualizeReferenceAnswer(t *testing.T, body, accept string, run func(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeVisualize(mux, coreserve.CodeCypherDeps{Neo4j: &codeVisualizeFakeGraph{run: run}}); err != nil {
+	if err := codequery.MountCodeVisualize(mux, codequery.CodeCypherDeps{Neo4j: &codeVisualizeFakeGraph{run: run}}); err != nil {
 		t.Fatalf("MountCodeVisualize: %v", err)
 	}
 	req := codeCypherAuthedPost(codeVisualizeComputePath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec

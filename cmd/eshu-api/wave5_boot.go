@@ -7,7 +7,7 @@ import (
 	"database/sql"
 	"os"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -81,7 +81,7 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 		return err
 	}
 	var ecoSummaryDB *sql.DB
-	var ecoInstruments *coreserve.Instruments
+	var ecoInstruments *localtelemetry.Instruments
 	if b != nil {
 		if ready := b.repositoriesReader.readyReader(); ready != nil {
 			ecoSummaryDB = ready.DB

@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -76,20 +77,20 @@ func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, sou
 // that contract hermetically), so the build returns the handler
 // directly.
 func codeComplexityLaneHandler(stores *codeStores) http.Handler {
-	deps := coreserve.CodeGraphScanDeps{}
+	deps := codequery.CodeGraphScanDeps{}
 	if stores != nil {
 		// Reader is nil-safe on a nil graph handle; the nil
 		// check below keeps that nil from reaching the mount,
 		// which has no nil guard of its own.
 		deps.Neo4j = stores.graph.Reader()
 		if stores.contentDB != nil {
-			deps.Content = coreserve.NewCodeContentReader(stores.contentDB, nil)
+			deps.Content = localquery.NewCodeContentReader(stores.contentDB, nil)
 		}
 	}
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	_ = coreserve.MountCodeComplexity(mux, deps)
+	_ = codequery.MountCodeComplexity(mux, deps)
 	return mux
 }

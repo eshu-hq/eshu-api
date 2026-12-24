@@ -13,7 +13,8 @@ import (
 	"sync"
 	"weak"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -43,8 +44,8 @@ import (
 // foreign bearer tokens and session cookies relay explicitly to core;
 // TagHistoryHandler.Cursors == nil uses unsealed cursors for AllScopes).
 const (
-	imagesQueryProfile  = coreserve.QueryProfile("production")
-	imagesGraphBackend  = coreserve.GraphBackendNeo4j
+	imagesQueryProfile  = localquery.QueryProfile("production")
+	imagesGraphBackend  = localquery.GraphBackendNeo4j
 	imagesGraphSpanName = "images graph read"
 )
 
@@ -53,7 +54,7 @@ func init() {
 	registerWaveLaneWirer(api.WaveLaneImagesTagHistory, wireImagesTagHistoryWaveLane)
 }
 
-type imagesMuxBuilder func(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
+type imagesMuxBuilder func(getenv func(string) string, apiKey string, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error)
 
 // imagesLaneRuntime memoizes one Neo4j-only coreserve mux per *boot so
 // both images routes share a single mux.
@@ -72,7 +73,7 @@ var (
 func imagesRuntimeFor(deps waveLaneBootDeps) *imagesLaneRuntime {
 	builder := buildImagesMux
 	if unified := deps.unifiedAuth(); unified != nil {
-		builder = func(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		builder = func(getenv func(string) string, apiKey string, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 			return buildImagesMuxWithUnified(unified, getenv, apiKey, graph, instruments, log)
 		}
 	}
@@ -148,7 +149,7 @@ func wireImagesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if tel != nil {
 		instruments = tel.instruments
 	}
@@ -173,7 +174,7 @@ func wireImagesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	return mux, nil, nil
 }
 
-func (rt *imagesLaneRuntime) resolveMux(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func (rt *imagesLaneRuntime) resolveMux(getenv func(string) string, apiKey string, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if rt.mux != nil {
@@ -196,11 +197,11 @@ func (rt *imagesLaneRuntime) resolveMux(getenv func(string) string, apiKey strin
 // an explicit non-nil function prevents coreserve from falling back to os.Getenv.
 func imagesGateGetenv(string) string { return "" }
 
-func buildImagesMux(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildImagesMux(getenv func(string) string, apiKey string, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildImagesMuxWithUnified(nil, getenv, apiKey, graph, instruments, log)
 }
 
-func buildImagesMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildImagesMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	if graph == nil {
 		return nil, fmt.Errorf("images library mux requires a graph runner")
 	}
@@ -211,11 +212,11 @@ func buildImagesMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) str
 	return wrapImagesV1Rewrite(mux), nil
 }
 
-func imagesMuxDeps(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
+func imagesMuxDeps(getenv func(string) string, apiKey string, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	return coreserve.CoreServeDeps{
+	return localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     graph,
 		GraphBackend:              imagesGraphBackend,
@@ -225,7 +226,7 @@ func imagesMuxDeps(getenv func(string) string, apiKey string, graph coreserve.Gr
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

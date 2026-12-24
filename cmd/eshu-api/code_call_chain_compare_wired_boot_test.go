@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -21,9 +21,9 @@ import (
 // loopback Neo4j env. Open validates without dialing, so the
 // handle is real (non-nil Reader and Backend) while no connection
 // is ever attempted.
-func openLazyCodeGraphForBoot(t *testing.T) *coreserve.CodeGraph {
+func openLazyCodeGraphForBoot(t *testing.T) *localquery.CodeGraph {
 	t.Helper()
-	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
+	graph, err := localquery.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
 		"ESHU_NEO4J_PASSWORD": "pw",

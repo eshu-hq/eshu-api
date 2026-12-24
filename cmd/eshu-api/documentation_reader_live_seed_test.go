@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -115,20 +115,20 @@ func documentationLiveCoreMux(t *testing.T, db *retireLiveDB, tz string) http.Ha
 // findingsLiveCoreMux is the core side of the differential: the pinned
 // library mux over the scratch database as the fixture superuser, with
 // the same session TimeZone and deployment values.
-func findingsLiveCoreMux(t *testing.T, db *retireLiveDB, tz string, graph coreserve.GraphQuery) http.Handler {
+func findingsLiveCoreMux(t *testing.T, db *retireLiveDB, tz string, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
 	pool, err := sql.Open("pgx", db.dsn("", "", map[string]string{"sslmode": "disable", "timezone": tz}))
 	if err != nil {
 		t.Fatalf("open core pool: %v", err)
 	}
 	t.Cleanup(func() { _ = pool.Close() })
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        pool,
 		Graph:                     graph,
 		APIKey:                    "key",
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

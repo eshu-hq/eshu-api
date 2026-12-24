@@ -19,7 +19,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -302,7 +303,7 @@ func TestWorkloadsBootLazyServicesReaderSharing(t *testing.T) {
 	deps := waveLaneBootDeps{Boot: b, Server: apiSrv, Getenv: env, APIKey: "key", Graph: graph, Log: log}
 	wlRT := workloadsRuntimeFor(deps)
 	origBuildMux := wlRT.buildMux
-	wlRT.buildMux = func(g func(string) string, k string, db *sql.DB, q coreserve.GraphQuery, ins *coreserve.Instruments, l *slog.Logger, flag string) (http.Handler, error) {
+	wlRT.buildMux = func(g func(string) string, k string, db *sql.DB, q localquery.GraphQuery, ins *localtelemetry.Instruments, l *slog.Logger, flag string) (http.Handler, error) {
 		muxBuilds.Add(1)
 		return origBuildMux(g, k, db, q, ins, l, flag)
 	}
@@ -366,7 +367,7 @@ func TestWorkloadsBootErrorsAndDirectV1Wrapper(t *testing.T) {
 			srv, b, _, g, _ := setupWorkloadsTestDeps(t, "http://core.invalid", env, nil)
 			deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: g}
 			if tc.failMux {
-				workloadsRuntimeFor(deps).buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+				workloadsRuntimeFor(deps).buildMux = func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
 					return nil, boom
 				}
 			}

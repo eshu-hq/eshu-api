@@ -15,12 +15,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Dead-code lane test doubles (satellite eshu-hq/eshu-api#377).
 // The lane drives the REAL coreserve dead-code mount over core's
-// real content reader (coreserve.NewCodeContentReader) on a scripted
+// real content reader (localquery.NewCodeContentReader) on a scripted
 // database/sql database, the same shape the cfg-summary pilot uses:
 // no fake handler bytes anywhere, so ON-vs-reference parity is
 // core-vs-core. The scripted database answers the candidate-scan
@@ -97,8 +98,8 @@ func (r *deadCodeComputeRows) Next([]driver.Value) error { return io.EOF }
 func deadCodeComputeHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDeadCode(mux, coreserve.CodeDeadCodeDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeDeadCode(mux, codequery.CodeDeadCodeDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	}); err != nil {
 		t.Fatalf("MountCodeDeadCode: %v", err)
 	}
@@ -162,7 +163,7 @@ func deadCodeComputeReferenceAnswer(t *testing.T, body, accept string, queryErr 
 	t.Helper()
 	handler, _ := deadCodeComputeScriptedHandler(t, queryErr)
 	req := deadCodeComputeRequest(deadCodeScanPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -178,7 +179,7 @@ func deadCodeComputeCanonicalStatements(t *testing.T) int {
 	t.Cleanup(func() { _ = db.Close() })
 	handler := deadCodeComputeHandler(t, db)
 	req := deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, "")
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

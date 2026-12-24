@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // repositoriesNilDBMux builds the pinned library mux with no
@@ -22,7 +22,7 @@ import (
 // pin behavior without a lane claim.
 func repositoriesNilDBMux(t *testing.T, fake *repositoriesFakeGraph) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     repositoriesTestQueryRunner(t, fake),
 		APIKey:                    skeletonTestKey,

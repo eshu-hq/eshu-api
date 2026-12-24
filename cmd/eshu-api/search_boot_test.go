@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -65,7 +65,7 @@ func TestApplySemanticSearchComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 	src := &countingSearchSource{}
 	var builds atomic.Int32
 	srv := api.NewServer("k")
-	err := applySemanticSearchCompute(srv, getenv, "k", src.source, func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	err := applySemanticSearchCompute(srv, getenv, "k", src.source, func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 		builds.Add(1)
 		return http.NotFoundHandler(), nil
 	}, nil)
@@ -162,7 +162,7 @@ func TestApplySemanticSearchComputeProviderProfilesGuard(t *testing.T) {
 		default:
 			return ""
 		}
-	}, "secret-key", src.source, func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	}, "secret-key", src.source, func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 		builds.Add(1)
 		return http.NotFoundHandler(), nil
 	}, log)
@@ -263,7 +263,7 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 				return "postgres://ro@localhost/eshu"
 			}
 			return ""
-		}, "k", okSrc.source, func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+		}, "k", okSrc.source, func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 			return nil, errors.New("mux error")
 		}, nil); err == nil {
 			t.Fatalf("mux build error succeeded; want refusal")

@@ -13,14 +13,15 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
 
 const (
 	manifestProbeRole    = "manifest reader"
-	manifestQueryProfile = coreserve.QueryProfile("production")
+	manifestQueryProfile = localquery.QueryProfile("production")
 	manifestQueryEnv     = "ESHU_QUERY_PROFILE"
 )
 
@@ -29,7 +30,7 @@ func init() {
 }
 
 type manifestWireSeams struct {
-	buildMux func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error)
+	buildMux func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error)
 }
 
 func defaultManifestWireSeams() manifestWireSeams {
@@ -45,7 +46,7 @@ func defaultManifestWireSeams() manifestWireSeams {
 func wireManifestCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	seams := defaultManifestWireSeams()
 	if unified := deps.unifiedAuth(); unified != nil {
-		seams.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		seams.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 			return buildManifestMuxWithUnified(unified, getenv, apiKey, db, instruments, log)
 		}
 	}
@@ -97,11 +98,11 @@ func manifestQueryProfileValid(value string) bool {
 	return false
 }
 
-func buildManifestMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildManifestMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildManifestMuxWithUnified(nil, getenv, apiKey, db, instruments, log)
 }
 
-func buildManifestMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildManifestMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(unified, manifestMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("manifest library mux: %w", err)
@@ -109,14 +110,14 @@ func buildManifestMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) s
 	return mux, nil
 }
 
-func manifestMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+func manifestMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

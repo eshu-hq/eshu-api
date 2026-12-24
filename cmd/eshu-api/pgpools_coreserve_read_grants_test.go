@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/adminmut"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
@@ -36,10 +36,10 @@ func TestPGPoolsReadGrantsCoverRemainingCoreServeReaders(t *testing.T) {
 			readUnits[unit{string(g.Kind), g.Schema, g.Table, string(g.Privilege), c}] = true
 		}
 	}
-	for name, grants := range map[string][]coreserve.AdminMutationGrant{
-		"coreserve CodeFlowReadGrants":                 coreserve.CodeFlowReadGrants(),
-		"coreserve CodeContentReadGrants":              coreserve.CodeContentReadGrants(),
-		"coreserve SecurityFindingsCoverageReadGrants": coreserve.SecurityFindingsCoverageReadGrants(),
+	for name, grants := range map[string][]adminmut.Grant{
+		"coreserve CodeFlowReadGrants":                 localquery.CodeFlowReadGrants(),
+		"coreserve CodeContentReadGrants":              localquery.CodeContentReadGrants(),
+		"coreserve SecurityFindingsCoverageReadGrants": localquery.SecurityFindingsCoverageReadGrants(),
 	} {
 		for _, g := range grants {
 			if len(g.Columns) == 0 {

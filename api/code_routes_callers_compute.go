@@ -6,7 +6,8 @@ package api
 import (
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code-graph routes-callers flag-gated local compute (satellite
@@ -88,13 +89,13 @@ func (s *Server) WithCodeRouteCallersHandler(h http.Handler) *Server {
 // returns nil. The boot attaches a non-nil result through
 // WithCodeRouteCallersHandler and leaves the lane unconfigured
 // otherwise.
-func codeRouteCallersHandler(backend coreserve.GraphBackend, deps coreserve.CodeGraphDeps) http.Handler {
+func codeRouteCallersHandler(backend localquery.GraphBackend, deps codequery.CodeGraphDeps) http.Handler {
 	deps.GraphBackend = backend
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeRouteCallers(mux, deps); err != nil {
+	if err := codequery.MountCodeRouteCallers(mux, deps); err != nil {
 		return nil
 	}
 	return mux

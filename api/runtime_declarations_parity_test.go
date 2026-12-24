@@ -15,7 +15,7 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -141,11 +141,11 @@ func runtimeDeclMux(t testing.TB, fake graphread.SessionFactory) http.Handler {
 	if err != nil {
 		t.Fatalf("graphread.NewQueryRunner: %v", err)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB: nil, Graph: runner.ForRuntimeDeclarationsLane(),
 		Getenv: func(string) string { return "" }, APIKey: skeletonTestKey,
-		AuthEnforcementConfigured: true, Profile: coreserve.QueryProfile("production"),
-		GraphBackend: coreserve.GraphBackendNeo4j,
+		AuthEnforcementConfigured: true, Profile: localquery.QueryProfile("production"),
+		GraphBackend: localquery.GraphBackendNeo4j,
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

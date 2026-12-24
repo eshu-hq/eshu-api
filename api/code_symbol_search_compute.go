@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code-symbol-search flag-gated local compute (satellite
@@ -37,7 +38,7 @@ import (
 //
 // Unlike the cfg/pdg flow lanes, the search family threads an
 // optional hybrid ranker: buildCodeSymbolSearchHandler takes the
-// coreserve.NewCodeHybridRankerFromEnv(getenv) result as a param
+// localquery.NewCodeHybridRankerFromEnv(getenv) result as a param
 // (nil when semantic search is unset = lexical parity) and boot
 // supplies it later. The symbol route never consults the ranker.
 // (The mount threads it; the handler ignores it —
@@ -93,7 +94,7 @@ func (s *Server) WithCodeSymbolSearchHandler(h http.Handler) *Server {
 // handler builder accepts. Its method set is identical to core's
 // internal codemodel.CodeResultReranker, which the satellite
 // cannot import, so the
-// coreserve.NewCodeHybridRankerFromEnv(getenv) result (nil when
+// localquery.NewCodeHybridRankerFromEnv(getenv) result (nil when
 // semantic search is unset) satisfies it directly. The symbol
 // route never consults it: a nil ranker serves the lexical content
 // order unchanged, exactly as core does when the ranker is unset,
@@ -117,8 +118,8 @@ func buildCodeSymbolSearchHandler(contentDB *sql.DB, ranker codeSymbolSearchRank
 		return nil, nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeSymbolSearch(mux, coreserve.CodeSearchDeps{
-		Content:      coreserve.NewCodeContentReader(contentDB, nil),
+	if err := codequery.MountCodeSymbolSearch(mux, codequery.CodeSearchDeps{
+		Content:      localquery.NewCodeContentReader(contentDB, nil),
 		HybridRanker: ranker,
 	}); err != nil {
 		return nil, fmt.Errorf("mount code symbol search: %w", err)

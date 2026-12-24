@@ -201,6 +201,13 @@ func (m failingMeter) Int64Histogram(name string, opts ...metric.Int64HistogramO
 	return m.Meter.Int64Histogram(name, opts...)
 }
 
+func (m failingMeter) Int64ObservableGauge(name string, opts ...metric.Int64ObservableGaugeOption) (metric.Int64ObservableGauge, error) {
+	if m.failKind == "obs" {
+		return nil, m.err
+	}
+	return m.Meter.Int64ObservableGauge(name, opts...)
+}
+
 func TestNewInstrumentsErrors(t *testing.T) {
 	t.Parallel()
 
@@ -209,7 +216,7 @@ func TestNewInstrumentsErrors(t *testing.T) {
 	}
 	boom := errors.New("register boom")
 	base := noop.NewMeterProvider().Meter("test")
-	for _, kind := range []string{"counter", "gauge", "updown", "f64hist", "i64hist"} {
+	for _, kind := range []string{"counter", "gauge", "updown", "f64hist", "i64hist", "obs"} {
 		_, err := NewInstruments(failingMeter{Meter: base, failKind: kind, err: boom})
 		if !errors.Is(err, boom) {
 			t.Errorf("failKind=%s: err = %v, want %v", kind, err, boom)

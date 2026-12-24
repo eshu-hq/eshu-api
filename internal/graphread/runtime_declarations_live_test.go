@@ -15,8 +15,11 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
 )
 
 type liveRuntimeDeclResponse struct {
@@ -122,16 +125,12 @@ func TestLiveRuntimeDeclarationGraphProof(t *testing.T) {
 
 	runner := src.QueryRunner().ForRuntimeDeclarationsLane()
 	const liveKey = "runtime-decl-live-key"
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
-		Graph:                     runner,
-		APIKey:                    liveKey,
-		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
-	})
-	if err != nil {
-		t.Fatalf("NewCoreServeMux: %v", err)
-	}
+	rawMux := http.NewServeMux()
+	(&runtimedeclaration.Handler{
+		Neo4j:   runner,
+		Profile: querycontract.ProfileProduction,
+	}).Mount(rawMux)
+	mux := authhttp.AuthMiddleware(liveKey, rawMux)
 
 	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UTC().UnixNano())
 	repoAlpha := "rtdecl-alpha-" + suffix

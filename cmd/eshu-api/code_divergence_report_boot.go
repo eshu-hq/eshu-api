@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -25,7 +26,7 @@ import (
 // once (with its connectivity verify) and the content pool once
 // (with its boot schema probe), and this lane mounts core's
 // divergence-report route over the graph backend plus
-// coreserve.NewCodeContentReader on the shared pool with the
+// localquery.NewCodeContentReader on the shared pool with the
 // telemetry instruments from the same laneTelemetry chain the
 // base runtime used (codeStoresRuntime.tel, retained by its
 // build).
@@ -95,7 +96,7 @@ func codeDivergenceReportLaneHandler(rt *codeStoresRuntime) (http.Handler, []str
 	if stores == nil {
 		return nil, append(missing, "code stores (source returned none)"), nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if rt.tel != nil {
 		instruments = rt.tel.instruments
 	}
@@ -115,10 +116,10 @@ func codeDivergenceReportLaneHandler(rt *codeStoresRuntime) (http.Handler, []str
 // fail (fresh mux; nil-mux contract pinned by
 // TestMountCodeDivergenceReportNilMuxContract), so there is no
 // error leg to false-green on.
-func buildCodeDivergenceReportHandler(stores *codeStores, instruments *coreserve.Instruments) http.Handler {
+func buildCodeDivergenceReportHandler(stores *codeStores, instruments *localtelemetry.Instruments) http.Handler {
 	var db *sql.DB
-	var backend coreserve.GraphBackend
-	var query coreserve.GraphQuery
+	var backend localquery.GraphBackend
+	var query localquery.GraphQuery
 	if stores != nil {
 		db = stores.contentDB
 		if stores.graph != nil {

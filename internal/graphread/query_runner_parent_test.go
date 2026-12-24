@@ -16,7 +16,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -181,20 +180,12 @@ func TestQueryRunner_CoreBudgetExpiresDuringSlotWait(t *testing.T) {
 func TestCoreTextBoundedBudgetMatchesPin(t *testing.T) {
 	t.Parallel()
 
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output()
+	src, err := os.ReadFile(filepath.Join("..", "query", "querycontract", "graph_query_name.go"))
 	if err != nil {
-		t.Fatalf("locate the linked core module: %v", err)
-	}
-	dir := strings.TrimSpace(string(out))
-	if dir == "" {
-		t.Fatal("linked core module has no directory; run go mod download")
-	}
-	src, err := os.ReadFile(filepath.Join(dir, "internal", "query", "querycontract", "graph_query_name.go"))
-	if err != nil {
-		t.Fatalf("read pinned graph_query_name.go: %v", err)
+		t.Fatalf("read local graph_query_name.go: %v", err)
 	}
 	want := `var errBoundedGraphReadBudget = errors.New("` + coreTextBoundedBudget + `")`
 	if !strings.Contains(string(src), want) {
-		t.Fatalf("pinned graph_query_name.go no longer declares %s; re-derive coreTextBoundedBudget", want)
+		t.Fatalf("local graph_query_name.go no longer declares %s; re-derive coreTextBoundedBudget", want)
 	}
 }

@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -87,7 +87,7 @@ func TestCodeFlowReaderSourceWithoutDSNIsMissing(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/flow/cfg-summary", strings.NewReader(`{"repo_id":"repository:r1"}`))
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req.WithContext(coreserve.ContextWithSharedAuthContext(context.Background())))
+	handler.ServeHTTP(rec, req.WithContext(localquery.ContextWithSharedAuthContext(context.Background())))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "code-flow store is unavailable") {
 		t.Fatalf("nil-reader mount = %d %s, want core's 503", rec.Code, rec.Body.String())
 	}
@@ -112,7 +112,7 @@ func TestProbeAdminMutationSchemaAcceptsCodeReaderGrants(t *testing.T) {
 	db := sql.OpenDB(failingProbeDialer{err: dialErr})
 	t.Cleanup(func() { _ = db.Close() })
 
-	convertCoreServeGrants := func(in []coreserve.AdminMutationGrant) []adminmut.Grant {
+	convertCoreServeGrants := func(in []adminmut.Grant) []adminmut.Grant {
 		out := make([]adminmut.Grant, len(in))
 		for i, g := range in {
 			out[i] = adminmut.Grant{
@@ -132,8 +132,8 @@ func TestProbeAdminMutationSchemaAcceptsCodeReaderGrants(t *testing.T) {
 		name   string
 		grants []adminmut.Grant
 	}{
-		{name: "CodeFlowReadGrants", grants: convertCoreServeGrants(coreserve.CodeFlowReadGrants())},
-		{name: "CodeContentReadGrants", grants: convertCoreServeGrants(coreserve.CodeContentReadGrants())},
+		{name: "CodeFlowReadGrants", grants: convertCoreServeGrants(localquery.CodeFlowReadGrants())},
+		{name: "CodeContentReadGrants", grants: convertCoreServeGrants(localquery.CodeContentReadGrants())},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -55,16 +55,20 @@ func Open(cfg Config) (*Runner, error) {
 }
 
 // newDriverFactory is the one driver construction site in the
-// package: Open, OpenSource, and OpenStatus all build through it, so
-// the guard counts (one NewDriverWithContext site, one SessionConfig
-// literal, one NewSession site) survive the further runners unchanged.
+// package: Open, OpenSource, OpenStatus, and OpenCodeGraphFactory all build
+// through newRawDriverFactory, so the guard counts (one NewDriverWithContext
+// site, one SessionConfig literal, one NewSession site) survive unchanged.
 func newDriverFactory(cfg Config) (*driverFactory, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	driver, err := neo4j.NewDriverWithContext(cfg.URI, neo4j.BasicAuth(cfg.Username, cfg.Password, ""),
+	return newRawDriverFactory(cfg.URI, cfg.Username, cfg.Password, cfg.Database, cfg.PoolSize)
+}
+
+func newRawDriverFactory(uri, username, password, database string, poolSize int) (*driverFactory, error) {
+	driver, err := neo4j.NewDriverWithContext(uri, neo4j.BasicAuth(username, password, ""),
 		func(c *config.Config) {
-			c.MaxConnectionPoolSize = cfg.PoolSize
+			c.MaxConnectionPoolSize = poolSize
 			c.ConnectionAcquisitionTimeout = acquireTimeout
 			c.SocketConnectTimeout = socketConnectTimeout
 			c.MaxConnectionLifetime = maxConnectionLifetime
@@ -73,7 +77,30 @@ func newDriverFactory(cfg Config) (*driverFactory, error) {
 		// The driver error can quote the URI; report the class only.
 		return nil, errors.New("graphread: driver construction failed")
 	}
-	return &driverFactory{driver: driver, database: cfg.Database}, nil
+	return &driverFactory{driver: driver, database: database}, nil
+}
+
+// OpenCodeGraphFactory opens a lazy read-only SessionFactory for code graph
+// mounts using upstream Neo4j connection settings (where pool size is sized by
+// ESHU_NEO4J_MAX_CONNECTION_POOL_SIZE rather than the 4-conn delta budget).
+// Every session still uses AccessModeRead through the lone driver seam.
+func OpenCodeGraphFactory(uri, username, password, database string, maxConns int) (SessionFactory, error) {
+	if err := validateURI(uri); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(username) == "" {
+		return nil, errors.New("graphread: neo4j username is required")
+	}
+	if password == "" {
+		return nil, errors.New("graphread: neo4j password is required")
+	}
+	if strings.TrimSpace(database) == "" {
+		return nil, errors.New("graphread: neo4j database is required")
+	}
+	if maxConns <= 0 {
+		return nil, errors.New("graphread: max connection pool size must be positive")
+	}
+	return newRawDriverFactory(uri, username, password, strings.TrimSpace(database), maxConns)
 }
 
 // OpenStatus builds an owning StatusRunner (status.go) over its own
@@ -172,7 +199,11 @@ func mapDriverError(err error) error {
 		if isRetryableServerError(dbErr) {
 			return &ReadError{Sentinel: apilibadmin.ErrGraphUnavailable, Reason: reasonTransient, Code: code}
 		}
-		return &ReadError{Sentinel: ErrGraphReadFailed, Reason: reasonServer, Code: code}
+		stmtMsg := ""
+		if strings.HasPrefix(code, "Neo.ClientError.Statement.") {
+			stmtMsg = dbErr.Msg
+		}
+		return &ReadError{Sentinel: ErrGraphReadFailed, Reason: reasonServer, Code: code, statementMsg: stmtMsg}
 	}
 	return &ReadError{Sentinel: ErrGraphReadFailed, Reason: reasonDriver}
 }

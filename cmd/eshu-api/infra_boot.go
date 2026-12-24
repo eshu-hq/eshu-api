@@ -15,7 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -44,8 +45,8 @@ import (
 const (
 	infraProbeRole         = "infra reader"
 	infraGraphReadSpanName = "infra graph read"
-	infraQueryProfile      = coreserve.QueryProfile("production")
-	infraGraphBackend      = coreserve.GraphBackendNeo4j
+	infraQueryProfile      = localquery.QueryProfile("production")
+	infraGraphBackend      = localquery.GraphBackendNeo4j
 )
 
 func init() {
@@ -59,8 +60,8 @@ type infraMuxBuilder func(
 	getenv func(string) string,
 	apiKey string,
 	db *sql.DB,
-	graph coreserve.GraphQuery,
-	instruments *coreserve.Instruments,
+	graph localquery.GraphQuery,
+	instruments *localtelemetry.Instruments,
 	log *slog.Logger,
 ) (http.Handler, error)
 
@@ -99,7 +100,7 @@ func infraRuntimeFor(deps waveLaneBootDeps) *infraLaneRuntime {
 	}
 	rt := newInfraLaneRuntime()
 	if unified := deps.unifiedAuth(); unified != nil {
-		rt.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		rt.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 			return buildInfraMuxWithUnified(unified, getenv, apiKey, db, graph, instruments, log)
 		}
 	}
@@ -157,7 +158,7 @@ func validateInfraQueryProfile(getenv func(string) string) error {
 	return nil
 }
 
-func openInfraGraphQuery(getenv func(string) string, graph *graphReadRuntime) (coreserve.GraphQuery, bool, error) {
+func openInfraGraphQuery(getenv func(string) string, graph *graphReadRuntime) (localquery.GraphQuery, bool, error) {
 	if graph == nil || !envPresent(getenv, graphread.EnvURI) {
 		return nil, false, nil
 	}
@@ -280,18 +281,18 @@ func infraMuxDeps(
 	getenv func(string) string,
 	apiKey string,
 	db *sql.DB,
-	graph coreserve.GraphQuery,
-	instruments *coreserve.Instruments,
+	graph localquery.GraphQuery,
+	instruments *localtelemetry.Instruments,
 	log *slog.Logger,
-) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    infraGateGetenv,
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,
@@ -305,8 +306,8 @@ func buildInfraMux(
 	getenv func(string) string,
 	apiKey string,
 	db *sql.DB,
-	graph coreserve.GraphQuery,
-	instruments *coreserve.Instruments,
+	graph localquery.GraphQuery,
+	instruments *localtelemetry.Instruments,
 	log *slog.Logger,
 ) (http.Handler, error) {
 	return buildInfraMuxWithUnified(nil, getenv, apiKey, db, graph, instruments, log)
@@ -317,8 +318,8 @@ func buildInfraMuxWithUnified(
 	getenv func(string) string,
 	apiKey string,
 	db *sql.DB,
-	graph coreserve.GraphQuery,
-	instruments *coreserve.Instruments,
+	graph localquery.GraphQuery,
+	instruments *localtelemetry.Instruments,
 	log *slog.Logger,
 ) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(unified, infraMuxDeps(getenv, apiKey, db, graph, instruments, log))

@@ -20,7 +20,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -32,9 +32,9 @@ type countingScopedResolver struct {
 	err   error
 }
 
-func (c *countingScopedResolver) ResolveScopedToken(context.Context, string) (coreserve.AuthContext, bool, error) {
+func (c *countingScopedResolver) ResolveScopedToken(context.Context, string) (localquery.AuthContext, bool, error) {
 	c.calls.Add(1)
-	return coreserve.AuthContext{}, false, c.err
+	return localquery.AuthContext{}, false, c.err
 }
 
 // contentSharedKeyRead serves one shared-key files/read POST.
@@ -74,7 +74,7 @@ func TestContentMuxSharedKeyCallsNoResolver(t *testing.T) {
 	withResolver := contentMuxDeps(bootEnv(nil), "key", statusFakePool(t, 2), nil, slog.New(slog.DiscardHandler))
 	resolver := &countingScopedResolver{}
 	withResolver.ScopedTokenResolver = resolver
-	coreLike, err := coreserve.NewCoreServeMux(withResolver)
+	coreLike, err := localquery.NewCoreServeMux(withResolver)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestContentMuxErroringResolverRejectsSharedKey(t *testing.T) {
 	deps := contentMuxDeps(bootEnv(nil), "key", statusFakePool(t, 2), nil, slog.New(slog.DiscardHandler))
 	resolver := &countingScopedResolver{err: errors.New("identity lookup failed")}
 	deps.ScopedTokenResolver = resolver
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

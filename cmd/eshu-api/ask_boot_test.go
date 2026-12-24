@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/askwiring"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -59,7 +59,7 @@ func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
 	h := srv.Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	deferred.set(h)
 
-	want := coreserve.BuildAsk(coreserve.AskDeps{
+	want := askwiring.BuildAsk(askwiring.AskDeps{
 		Getenv: func(string) string { return "" },
 		Logger: discardLog(),
 	}).Handler
@@ -141,7 +141,7 @@ func TestAskGateGetenvAllowlistAndCollisionGuard(t *testing.T) {
 
 	// Collision guard rejection matrix: every forbidden/malformed handle
 	// (including all 5 static Ask keys) must return "" and fail
-	// coreserve.BuildAsk closed to default-off 503.
+	// askwiring.BuildAsk closed to default-off 503.
 	rejectedHandles := []string{
 		askEnabledEnvVar,
 		askNarrationEnabledEnvVar,
@@ -194,8 +194,8 @@ func TestAskGateGetenvAllowlistAndCollisionGuard(t *testing.T) {
 				vars[handle] = "sensitive-value-never-leak"
 			}
 			gated := askGateGetenv(bootEnv(vars), log)
-			// End-to-end: coreserve.BuildAsk must fail closed to default-off 503.
-			res := coreserve.BuildAsk(coreserve.AskDeps{
+			// End-to-end: askwiring.BuildAsk must fail closed to default-off 503.
+			res := askwiring.BuildAsk(askwiring.AskDeps{
 				Getenv: gated,
 				Logger: discardLog(),
 			})

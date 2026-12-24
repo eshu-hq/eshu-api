@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -168,7 +168,7 @@ func openLiveRolePool(t *testing.T, dsn string) *sql.DB {
 
 // openLiveGraphRunner opens the reference graph source over the same
 // ESHU_API_GRAPH_READ_* gates the boot reads.
-func openLiveGraphRunner(t *testing.T, uri, user, pass string) coreserve.GraphQuery {
+func openLiveGraphRunner(t *testing.T, uri, user, pass string) localquery.GraphQuery {
 	t.Helper()
 	gates := statusGraphGates(uri, user, pass)
 	cfg, enabled, err := graphread.LoadConfig(func(k string) string { return gates[k] }, "neo4j")
@@ -231,15 +231,15 @@ CREATE (s)-[:EXPOSED_VIA]->(cr)`, params)
 func k8sReferenceMux(t *testing.T, dsn, uri, user, pass string) http.Handler {
 	t.Helper()
 	pool := openLiveRolePool(t, dsn)
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        pool,
 		Graph:                     openLiveGraphRunner(t, uri, user, pass),
 		Getenv:                    impactGateGetenv(),
 		APIKey:                    "key",
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	})
 	if err != nil {
 		t.Fatalf("reference NewCoreServeMux: %v", err)

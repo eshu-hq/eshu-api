@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"sync"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -21,7 +21,7 @@ import (
 // the boot's providers).
 type contentReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 // contentReaderSource returns the reader the content lane serves

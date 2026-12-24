@@ -16,7 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -35,7 +35,7 @@ import (
 // #223/#409's 501) or a nil Graph on #222 (closing silent repository_count=0
 // degradation).
 
-const evidenceQueryProfile = coreserve.QueryProfile("production")
+const evidenceQueryProfile = localquery.QueryProfile("production")
 
 func init() {
 	registerWaveLaneWirer(api.WaveLaneEvidenceAdmissionDecisions, wireEvidencePGCompute)
@@ -45,7 +45,7 @@ func init() {
 }
 
 type evidenceMuxRuntime struct {
-	newMux func(coreserve.CoreServeDeps) (http.Handler, error)
+	newMux func(localquery.CoreServeDeps) (http.Handler, error)
 
 	pgMu      sync.Mutex
 	pgBuilt   bool
@@ -66,7 +66,7 @@ var (
 )
 
 func newEvidenceMuxRuntime() *evidenceMuxRuntime {
-	return &evidenceMuxRuntime{newMux: coreserve.NewCoreServeMux}
+	return &evidenceMuxRuntime{newMux: localquery.NewCoreServeMux}
 }
 
 func evidenceMuxRuntimeFor(b *boot) *evidenceMuxRuntime {
@@ -132,7 +132,7 @@ func normalizeEvidenceDeps(deps waveLaneBootDeps) (waveLaneBootDeps, func(string
 	return deps, deps.Getenv, deps.Log
 }
 
-func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreServeDeps) (http.Handler, error)) (http.Handler, []string, error) {
+func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(localquery.CoreServeDeps) (http.Handler, error)) (http.Handler, []string, error) {
 	deps, getenv, log := normalizeEvidenceDeps(deps)
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
@@ -154,7 +154,7 @@ func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreSer
 	if reader == nil || reader.DB == nil {
 		return nil, []string{"evidence reader (source returned none)"}, nil
 	}
-	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), newMux)(coreserve.CoreServeDeps{
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), newMux)(localquery.CoreServeDeps{
 		DB:                        reader.DB,
 		Graph:                     nil,
 		GraphDriven:               false,
@@ -163,7 +163,7 @@ func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreSer
 		APIKey:                    deps.APIKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: deps.APIKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, deps.APIKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, deps.APIKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               reader.Instruments,
 		Logger:                    log,
@@ -174,7 +174,7 @@ func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreSer
 	return mux, nil, nil
 }
 
-func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreServeDeps) (http.Handler, error)) (http.Handler, []string, error) {
+func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(localquery.CoreServeDeps) (http.Handler, error)) (http.Handler, []string, error) {
 	deps, getenv, log := normalizeEvidenceDeps(deps)
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
@@ -208,7 +208,7 @@ func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.Cor
 	if deps.Boot != nil && deps.Boot.statusGraph != nil {
 		graphSrc = deps.Boot.statusGraph.source
 	}
-	var graph coreserve.GraphQuery
+	var graph localquery.GraphQuery
 	var graphMissing []string
 	if envPresent(getenv, graphread.EnvURI) {
 		graph, graphMissing, err = statusLaneGraph(graphSrc)
@@ -224,17 +224,17 @@ func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.Cor
 		missing = append(missing, graphMissing...)
 		return nil, missing, nil
 	}
-	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), newMux)(coreserve.CoreServeDeps{
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), newMux)(localquery.CoreServeDeps{
 		DB:                        reader.DB,
 		Graph:                     graph,
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		GraphDriven:               false,
 		Profile:                   evidenceQueryProfile,
 		Getenv:                    statusGateGetenv(getenv),
 		APIKey:                    deps.APIKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: deps.APIKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, deps.APIKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, deps.APIKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               reader.Instruments,
 		Logger:                    log,

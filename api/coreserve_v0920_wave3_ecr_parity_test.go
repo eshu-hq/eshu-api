@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 type wave3ECRFakeDB struct{}
@@ -93,15 +93,15 @@ func TestV0920Wave3ComputePosture_ECRRuntimeGraphWiring(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	graph := &wave3ECRGraphStub{}
-	coreMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	coreMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        sqlDB,
 		Graph:                     graph,
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

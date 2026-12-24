@@ -5,8 +5,8 @@ package api
 
 // Freshness differential parity (Wave 2B Unit 2B-3; census
 // docs/decisions/freshness-census.md):
-// Compares flag-ON local execution through coreserve.NewCoreServeMux
-// against standalone coreserve.NewCoreServeMux AND the flag-OFF core
+// Compares flag-ON local execution through localquery.NewCoreServeMux
+// against standalone localquery.NewCoreServeMux AND the flag-OFF core
 // forward over that same mux for plain JSON and application/eshu.envelope+json:
 //   - #226 GET /api/v0/freshness/changed-since (ledger OFF & ledger ON,
 //     plus 200, 400, 404, trailing-slash 404, /api/v1 alias, HEAD)
@@ -28,7 +28,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const ledgerReadEnvVar = "ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED"
@@ -256,7 +256,7 @@ func openFreshnessScriptedDB(t *testing.T, cfg freshnessScriptedConfig) (*sql.DB
 
 func buildFreshnessTestMux(t *testing.T, db *sql.DB, ledgerFlag string) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:    db,
 		Graph: nil,
 		Getenv: func(k string) string {
@@ -268,7 +268,7 @@ func buildFreshnessTestMux(t *testing.T, db *sql.DB, ledgerFlag string) http.Han
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -70,17 +71,17 @@ func codeCallChainCompareLaneHandler(stores *codeStores) http.Handler {
 	if stores == nil || stores.graph == nil {
 		return nil
 	}
-	deps := coreserve.CodeGraphDeps{
+	deps := codequery.CodeGraphDeps{
 		GraphBackend: stores.graph.Backend(),
 		Neo4j:        stores.graph.Reader(),
-		Content:      coreserve.NewCodeContentReader(stores.contentDB, nil),
-		Profile:      coreserve.QueryProfile("local_authoritative"),
+		Content:      localquery.NewCodeContentReader(stores.contentDB, nil),
+		Profile:      localquery.QueryProfile("local_authoritative"),
 	}
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCallChainCompare(mux, deps); err != nil {
+	if err := codequery.MountCodeCallChainCompare(mux, deps); err != nil {
 		return nil
 	}
 	return mux

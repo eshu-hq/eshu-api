@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -132,7 +132,7 @@ func corrLiveGet(h http.Handler, target, auth, accept string) *httptest.Response
 // GET /api/v0/observability/coverage/correlations (#246) behind their
 // independent compute flags over one shared least-privilege
 // correlations_read pool (zero content_* grants), with byte-for-byte
-// differential parity against a direct coreserve.NewCoreServeMux.
+// differential parity against a direct localquery.NewCoreServeMux.
 func TestCorrelationsLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -148,7 +148,7 @@ func TestCorrelationsLive(t *testing.T) {
 		t.Fatalf("open reference db: %v", err)
 	}
 	t.Cleanup(func() { _ = refDB.Close() })
-	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	refMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        refDB,
 		APIKey:                    corrLiveKey,
 		AuthEnforcementConfigured: true,

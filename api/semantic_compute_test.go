@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -128,7 +128,7 @@ func newSemanticTestCoreMux(t testing.TB, w *semanticScriptedWorld) http.Handler
 	t.Helper()
 	db := sql.OpenDB(pgpools.WrapReadSpanConnector(w.connector(), "findings read"))
 	t.Cleanup(func() { _ = db.Close() })
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		GraphDriven:               false,
@@ -136,10 +136,10 @@ func newSemanticTestCoreMux(t testing.TB, w *semanticScriptedWorld) http.Handler
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
-		t.Fatalf("coreserve.NewCoreServeMux: %v", err)
+		t.Fatalf("localquery.NewCoreServeMux: %v", err)
 	}
 	return withSemanticV1Rewrite(mux)
 }

@@ -12,7 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -24,9 +25,9 @@ func init() {
 
 const (
 	incidentProbeRole     = "incident reader"
-	incidentQueryProfile  = coreserve.QueryProfile("production")
+	incidentQueryProfile  = localquery.QueryProfile("production")
 	incidentGraphSpanName = "incident graph read"
-	incidentGraphBackend  = coreserve.GraphBackendNeo4j
+	incidentGraphBackend  = localquery.GraphBackendNeo4j
 )
 
 type incidentMuxConfig struct {
@@ -34,8 +35,8 @@ type incidentMuxConfig struct {
 	getenv      func(string) string
 	apiKey      string
 	db          *sql.DB
-	graph       coreserve.GraphQuery
-	instruments *coreserve.Instruments
+	graph       localquery.GraphQuery
+	instruments *localtelemetry.Instruments
 	log         *slog.Logger
 }
 
@@ -139,7 +140,7 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 // context graph enrichment, or an untyped nil when the graph-read opt-in
 // is absent. Invalid graph configuration fails closed before opening the
 // Postgres reader pool.
-func (rt *incidentReaderRuntime) incidentGraph() (coreserve.GraphQuery, error) {
+func (rt *incidentReaderRuntime) incidentGraph() (localquery.GraphQuery, error) {
 	if rt.graph == nil {
 		return nil, nil
 	}
@@ -174,8 +175,8 @@ func (rt *incidentReaderRuntime) incidentGraph() (coreserve.GraphQuery, error) {
 	return runner, nil
 }
 
-func incidentCoreServeDeps(cfg incidentMuxConfig) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+func incidentCoreServeDeps(cfg incidentMuxConfig) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        cfg.db,
 		Graph:                     cfg.graph,
 		GraphBackend:              incidentGraphBackend,
@@ -184,7 +185,7 @@ func incidentCoreServeDeps(cfg incidentMuxConfig) coreserve.CoreServeDeps {
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		AuthEnforcementConfigured: cfg.apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(cfg.getenv, cfg.apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(cfg.getenv, cfg.apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               cfg.instruments,
 		Logger:                    cfg.log,

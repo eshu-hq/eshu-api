@@ -17,7 +17,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -60,7 +61,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 				return nil, nil, nil
 			},
 			&supplyChainChainSource{},
-			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+			func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
 				t.Fatal("mux builder should not be called when DSN is absent")
 				return nil, nil
 			},
@@ -105,7 +106,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 				return nil, []string{"reader pool (ESHU_API_WORK_ITEMS_READ_DSN)"}, nil
 			},
 			&supplyChainChainSource{},
-			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+			func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
 				t.Fatal("mux builder must not run with missing reader")
 				return nil, nil
 			},
@@ -157,7 +158,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 				return nil, nil, nil
 			},
 			&supplyChainChainSource{},
-			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+			func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
 				t.Fatal("mux builder must not run when apiKey is empty")
 				return nil, nil
 			},
@@ -191,7 +192,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 			"k",
 			func() (*workItemReader, []string, error) { return nil, nil, errSourceBoom },
 			&supplyChainChainSource{},
-			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+			func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
 				t.Fatal("buildMux must not run on source error")
 				return nil, nil
 			},
@@ -208,7 +209,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 			"k",
 			func() (*workItemReader, []string, error) { return &workItemReader{DB: db}, nil, nil },
 			&supplyChainChainSource{},
-			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+			func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
 				return nil, errMuxBoom
 			},
 			nil,
@@ -248,7 +249,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 				return &workItemReader{DB: db, Instruments: tel.instruments}, nil, nil
 			},
 			&supplyChainChainSource{},
-			func(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, gotDB *sql.DB, inst *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+			func(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, gotDB *sql.DB, inst *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 				built = true
 				return buildWorkItemMuxForFlag(scoped, getenv, apiKey, gotDB, inst, log, flag)
 			},

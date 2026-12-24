@@ -7,7 +7,9 @@ import (
 	"database/sql"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 )
 
 // Code-divergence report flag-gated local compute (satellite
@@ -69,7 +71,7 @@ const CodeDivergenceReportRequestBudget = codeFlowLocalBudget
 // so the mount would answer the staying 501), and this lane
 // is content-backed with the graph tracks degraded by design —
 // exactly the lightweight tier, never authoritative.
-const codeDivergenceReportProfile = coreserve.QueryProfile("local_lightweight")
+const codeDivergenceReportProfile = localquery.QueryProfile("local_lightweight")
 
 // codeDivergenceReportBudgetMessage is the fixed expiry message.
 // It names no store, driver, or role.
@@ -120,11 +122,11 @@ func (s *Server) WithCodeDivergenceReportHandler(h http.Handler) *Server {
 // Profile is the lane's
 // local_lightweight tier (production has no divergence ceiling,
 // so a zero Profile would mount the staying 501).
-func NewCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery, instruments *coreserve.Instruments) http.Handler {
+func NewCodeDivergenceReportHandler(db *sql.DB, graphBackend localquery.GraphBackend, neo4j localquery.GraphQuery, instruments *localtelemetry.Instruments) http.Handler {
 	mux := http.NewServeMux()
-	_ = coreserve.MountCodeDivergenceReport(mux, coreserve.CodeDivergenceDeps{
+	_ = codequery.MountCodeDivergenceReport(mux, codequery.CodeDivergenceDeps{
 		GraphBackend: graphBackend,
-		Content:      coreserve.NewCodeContentReader(db, instruments),
+		Content:      localquery.NewCodeContentReader(db, instruments),
 		Neo4j:        neo4j,
 		Profile:      codeDivergenceReportProfile,
 	})
@@ -134,7 +136,7 @@ func NewCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBack
 // newCodeDivergenceReportHandler is the package-internal
 // spelling of NewCodeDivergenceReportHandler, kept so the
 // lane tests exercise the same mount through the short name.
-func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) http.Handler {
+func newCodeDivergenceReportHandler(db *sql.DB, graphBackend localquery.GraphBackend, neo4j localquery.GraphQuery) http.Handler {
 	return NewCodeDivergenceReportHandler(db, graphBackend, neo4j, nil)
 }
 

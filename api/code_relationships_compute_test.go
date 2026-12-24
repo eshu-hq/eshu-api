@@ -41,7 +41,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeRelationshipsCanonicalBody names one entity by id with no
@@ -110,7 +111,7 @@ func codeRelationshipsGraphRow() map[string]any {
 // leg falls back exactly as the directly mounted handler does.
 func codeRelationshipsHandler(t *testing.T, stub *codeRelationshipsGraphStub) http.Handler {
 	t.Helper()
-	handler, err := BuildCodeRelationshipsHandler(coreserve.GraphBackendNeo4j, coreserve.CodeRelationshipsDeps{
+	handler, err := BuildCodeRelationshipsHandler(localquery.GraphBackendNeo4j, codequery.CodeRelationshipsDeps{
 		Neo4j: stub,
 	})
 	if err != nil {
@@ -126,15 +127,15 @@ func codeRelationshipsHandler(t *testing.T, stub *codeRelationshipsGraphStub) ht
 func codeRelationshipsReference(t *testing.T, stub *codeRelationshipsGraphStub, body, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeRelationships(mux, coreserve.CodeRelationshipsDeps{
-		GraphBackend:         coreserve.GraphBackendNeo4j,
+	if err := codequery.MountCodeRelationships(mux, codequery.CodeRelationshipsDeps{
+		GraphBackend:         localquery.GraphBackendNeo4j,
 		Neo4j:                stub,
-		ContentRelationships: coreserve.NewCodeContentRelationshipBuilder(),
+		ContentRelationships: localquery.NewCodeContentRelationshipBuilder(),
 	}); err != nil {
 		t.Fatalf("MountCodeRelationships: %v", err)
 	}
 	req := relationshipAuthedPost(relationshipPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
@@ -365,11 +366,11 @@ func TestCodeRelationshipsDenyBranch(t *testing.T) {
 func TestBuildCodeRelationshipsHandlerDefaultsBuilder(t *testing.T) {
 	t.Parallel()
 
-	if coreserve.NewCodeContentRelationshipBuilder() == nil {
+	if localquery.NewCodeContentRelationshipBuilder() == nil {
 		t.Fatal("NewCodeContentRelationshipBuilder() = nil, want the non-nil production builder")
 	}
 	stub := &codeRelationshipsGraphStub{row: codeRelationshipsGraphRow()}
-	handler, err := BuildCodeRelationshipsHandler(coreserve.GraphBackendNeo4j, coreserve.CodeRelationshipsDeps{
+	handler, err := BuildCodeRelationshipsHandler(localquery.GraphBackendNeo4j, codequery.CodeRelationshipsDeps{
 		Neo4j: stub,
 	})
 	if err != nil {
@@ -377,7 +378,7 @@ func TestBuildCodeRelationshipsHandlerDefaultsBuilder(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	req := relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, "")
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Errorf("relationships status = %d, want 200 (builder must default, not fail closed)", rec.Code)

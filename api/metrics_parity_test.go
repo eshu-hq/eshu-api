@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	querymetrics "github.com/eshu-hq/eshu-api/internal/query/metrics"
 )
 
 const metricsTimeSeriesPath = "/api/v0/metrics/timeseries"
@@ -111,9 +112,9 @@ func newMetricsStubPrometheus(tb testing.TB) (*httptest.Server, *atomic.Int64) {
 	return srv, &hits
 }
 
-func metricsParityMux(tb testing.TB, src coreserve.MetricsTimeSeriesSource) http.Handler {
+func metricsParityMux(tb testing.TB, src localquery.MetricsTimeSeriesSource) http.Handler {
 	tb.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Metrics:                   src,
@@ -122,9 +123,9 @@ func metricsParityMux(tb testing.TB, src coreserve.MetricsTimeSeriesSource) http
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		tb.Fatalf("NewCoreServeMux: %v", err)
@@ -132,9 +133,9 @@ func metricsParityMux(tb testing.TB, src coreserve.MetricsTimeSeriesSource) http
 	return mux
 }
 
-func metricsConfiguredSource(tb testing.TB, baseURL string) coreserve.MetricsTimeSeriesSource {
+func metricsConfiguredSource(tb testing.TB, baseURL string) localquery.MetricsTimeSeriesSource {
 	tb.Helper()
-	src, err := coreserve.NewPrometheusMetricsTimeSeriesSource(coreserve.PrometheusMetricsTimeSeriesConfig{
+	src, err := querymetrics.NewPrometheusTimeSeriesSource(querymetrics.PrometheusTimeSeriesConfig{
 		BaseURL:    baseURL,
 		PathPrefix: "/prometheus",
 		Token:      "prom-parity-tok",

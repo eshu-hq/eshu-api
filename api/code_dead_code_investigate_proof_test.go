@@ -10,7 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // deadCodeInvestigateComputeProofHandler is the production pair
@@ -25,8 +26,8 @@ func deadCodeInvestigateComputeProofHandler(t *testing.T) http.Handler {
 	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDeadCodeInvestigate(mux, coreserve.CodeDeadCodeDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeDeadCodeInvestigate(mux, codequery.CodeDeadCodeDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	}); err != nil {
 		t.Fatalf("MountCodeDeadCodeInvestigate: %v", err)
 	}

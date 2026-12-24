@@ -8,7 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -24,8 +25,8 @@ import (
 // Pin deployment values for the dependencies mux, matching every sibling
 // graph-backed lane (production profile, neo4j graph backend).
 const (
-	dependenciesQueryProfile = coreserve.QueryProfile("production")
-	dependenciesGraphBackend = coreserve.GraphBackend("neo4j")
+	dependenciesQueryProfile = localquery.QueryProfile("production")
+	dependenciesGraphBackend = localquery.GraphBackend("neo4j")
 )
 
 // applyDependenciesCompute wires the dependencies local-compute lane
@@ -83,15 +84,15 @@ func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKe
 // graphread QueryRunner with core's caller-deadline policy, Getenv is an
 // explicit empty allowlist (pinned dependency handlers read no env keys),
 // and GovernanceAudit defaults to nil unless unified auth populates it.
-func buildDependenciesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, runner coreserve.GraphQuery, log *slog.Logger, lane string) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+func buildDependenciesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, runner localquery.GraphQuery, log *slog.Logger, lane string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Logger:                    log,
 		Profile:                   dependenciesQueryProfile,

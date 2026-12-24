@@ -27,7 +27,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 var governanceParityInputs = []struct {
@@ -69,10 +69,10 @@ var governanceEnvArms = []struct {
 func statusGovernanceLibraryMux(t *testing.T, vars map[string]string) http.Handler {
 	t.Helper()
 	getenv := func(key string) string { return vars[key] }
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, true),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

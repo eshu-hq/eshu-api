@@ -17,7 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -211,13 +212,13 @@ func TestBuildCodeDeadCodeCrossRepoHandlerReturnsNilWithoutContentPool(t *testin
 func TestMountCodeDeadCodeCrossRepoNilMuxContract(t *testing.T) {
 	t.Parallel()
 
-	deps := coreserve.CodeDeadCodeDeps{
-		Content: coreserve.NewCodeContentReader(nil, nil),
+	deps := codequery.CodeDeadCodeDeps{
+		Content: localquery.NewCodeContentReader(nil, nil),
 	}
-	if err := coreserve.MountCodeDeadCodeCrossRepo(nil, deps); err == nil {
+	if err := codequery.MountCodeDeadCodeCrossRepo(nil, deps); err == nil {
 		t.Fatal("MountCodeDeadCodeCrossRepo(nil, deps) = nil, want the nil-mux error")
 	}
-	if err := coreserve.MountCodeDeadCodeCrossRepo(http.NewServeMux(), deps); err != nil {
+	if err := codequery.MountCodeDeadCodeCrossRepo(http.NewServeMux(), deps); err != nil {
 		t.Fatalf("MountCodeDeadCodeCrossRepo(fresh mux, build deps) = %v, want nil", err)
 	}
 }

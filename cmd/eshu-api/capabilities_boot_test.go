@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -50,12 +50,12 @@ func TestApplyCapabilitiesComputeOnWiresLibraryZeroStores(t *testing.T) {
 		t.Fatalf("ON: err = %v, want nil (unrelated env must never fail mux build)", err)
 	}
 
-	standalone, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	standalone, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Getenv:                    nil,
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		APIKey:                    "key",
 		AuthEnforcementConfigured: true,
 	})

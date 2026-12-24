@@ -7,7 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // TestCodeQualityInspectBuilderMountsOverGraphFake pins the lane
@@ -22,7 +23,7 @@ func TestCodeQualityInspectBuilderMountsOverGraphFake(t *testing.T) {
 	t.Parallel()
 
 	graph := &qualityInspectGraphFake{rows: qualityInspectRows}
-	handler := buildCodeQualityInspectHandler(coreserve.CodeGraphScanDeps{Neo4j: graph})
+	handler := buildCodeQualityInspectHandler(codequery.CodeGraphScanDeps{Neo4j: graph})
 	if handler == nil {
 		t.Fatal("builder over a live graph = nil, want the mounted lane handler")
 	}
@@ -31,7 +32,7 @@ func TestCodeQualityInspectBuilderMountsOverGraphFake(t *testing.T) {
 		t.Fatalf("reference answer = %d %q, want a 200 truncated page", want.Code, want.Body.String())
 	}
 	req := qualityInspectRequest(codeQualityInspectPath, qualityInspectCanonicalBody, "")
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != want.Code || rec.Body.String() != want.Body.String() {

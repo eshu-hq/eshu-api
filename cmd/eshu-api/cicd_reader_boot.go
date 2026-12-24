@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"sync"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -18,7 +18,7 @@ import (
 // reader pool (CoreServeDeps.DB) and the lane telemetry's Instruments.
 type cicdReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 // cicdReaderSource returns the reader the CI/CD lane serves PG reads

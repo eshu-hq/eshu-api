@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 func TestV0920Wave3Routes_FlagOffAndUnreadyFailClosed(t *testing.T) {
@@ -200,18 +200,18 @@ func TestV0920Wave3SecurityRoutes_ScopedTokenIsolation(t *testing.T) {
 	t.Parallel()
 
 	db := &wave3FakeDB{}
-	scoped := standaloneScopedResolver{tokens: map[string]coreserve.AuthContext{
+	scoped := standaloneScopedResolver{tokens: map[string]localquery.AuthContext{
 		"tok-empty": {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-empty",
 		},
 		"tok-isolated": {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-iso",
 			AllowedRepositoryIDs: []string{wave3IsolatedScopeID},
 		},
 		"tok-prod": {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-prod",
 			AllowedRepositoryIDs: []string{wave3PrimaryScopeID},
 		},

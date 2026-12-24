@@ -12,7 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -31,13 +33,13 @@ import (
 // Compile-time proof the graphread QueryRunner satisfies the
 // coreserve graph port. It lives here, not in internal/graphread,
 // so graphread never imports coreserve (see query_runner.go).
-var _ coreserve.GraphQuery = (*graphread.QueryRunner)(nil)
+var _ localquery.GraphQuery = (*graphread.QueryRunner)(nil)
 
 // Pin deployment values for the impact mux, set explicitly (no
 // dest precedent sets them today; census "Vehicle").
 const (
-	impactQueryProfile = coreserve.QueryProfile("production")
-	impactGraphBackend = coreserve.GraphBackend("neo4j")
+	impactQueryProfile = localquery.QueryProfile("production")
+	impactGraphBackend = localquery.GraphBackend("neo4j")
 )
 
 // applyImpactCompute reads the impact compute flag once at boot
@@ -95,7 +97,7 @@ func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey stri
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	graphReady := false
 	if hasGraph {
 		_, enabled, err := graph.load()
@@ -131,7 +133,7 @@ func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey stri
 		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if len(missing) > 0 {
 		log.Error("impact PG-legged reads are unconfigured; graph-only routes still serve locally",
 			"lane", "impact",
@@ -171,15 +173,15 @@ func impactGateGetenv() func(string) string {
 // missing-reader build, whose PG-legged routes the seam keeps
 // on the local 503), Profile and GraphBackend the pin
 // deployment values, GovernanceAudit populated by unified auth when enabled.
-func buildImpactMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+func buildImpactMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    impactGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

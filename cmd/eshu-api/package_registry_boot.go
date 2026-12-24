@@ -12,7 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -31,8 +33,8 @@ import (
 // Pin deployment values for the package-registry mux, the same
 // production/neo4j pair every sibling lane sets explicitly.
 const (
-	packageRegistryQueryProfile = coreserve.QueryProfile("production")
-	packageRegistryGraphBackend = coreserve.GraphBackend("neo4j")
+	packageRegistryQueryProfile = localquery.QueryProfile("production")
+	packageRegistryGraphBackend = localquery.GraphBackend("neo4j")
 )
 
 // applyPackageRegistryCompute wires the package-registry compute lane
@@ -61,7 +63,7 @@ func applyPackageRegistryCompute(srv *api.Server, getenv func(string) string, ap
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	graphReady := false
 	if hasGraph {
 		_, enabled, err := graph.load()
@@ -131,22 +133,22 @@ func packageRegistryGateGetenv() func(string) string {
 // pin deployment values, GovernanceAudit explicitly nil. Both Graph
 // and DB must be present; the caller refuses to build otherwise.
 // flag names the lane in a build refusal.
-func buildPackageRegistryMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildPackageRegistryMuxForFlag(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	return buildPackageRegistryMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log, flag)
 }
 
-func buildPackageRegistryMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildPackageRegistryMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s: package registry library mux needs both the graph source and the reader pool", lane)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    packageRegistryGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

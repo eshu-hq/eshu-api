@@ -21,7 +21,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeCallChainCompareCanonicalBody names a canonical repository id
@@ -29,7 +30,7 @@ import (
 // so the lane skips name resolution and exercises the BFS directly.
 const codeCallChainCompareCanonicalBody = `{"repo_id":"repository:r_payments","start":"a","end":"e","start_entity_id":"a","end_entity_id":"e","max_depth":4,"max_paths":5}`
 
-// callChainCompareGraph is a scripted coreserve.GraphQuery
+// callChainCompareGraph is a scripted localquery.GraphQuery
 // answering hop reads from a fixed edge map; it counts Runs and
 // emits one Neo4j read span per call through the context recorder.
 type callChainCompareGraph struct {
@@ -66,11 +67,11 @@ func (g *callChainCompareGraph) RunSingle(ctx context.Context, _ string, _ map[s
 // codeCallChainCompareDeps wires the canonical degraded deps: the
 // scripted graph, nil Content, the Neo4j backend, and the
 // local_authoritative profile the compare capability requires.
-func codeCallChainCompareDeps(graph *callChainCompareGraph) coreserve.CodeGraphDeps {
-	return coreserve.CodeGraphDeps{
-		GraphBackend: coreserve.GraphBackendNeo4j,
+func codeCallChainCompareDeps(graph *callChainCompareGraph) codequery.CodeGraphDeps {
+	return codequery.CodeGraphDeps{
+		GraphBackend: localquery.GraphBackendNeo4j,
 		Neo4j:        graph,
-		Profile:      coreserve.QueryProfile("local_authoritative"),
+		Profile:      localquery.QueryProfile("local_authoritative"),
 	}
 }
 
@@ -78,7 +79,7 @@ func codeCallChainCompareDeps(graph *callChainCompareGraph) coreserve.CodeGraphD
 // the codeCallChainCompareHandler builder over the scripted graph.
 func codeCallChainCompareLaneHandler(t *testing.T, graph *callChainCompareGraph) http.Handler {
 	t.Helper()
-	handler := codeCallChainCompareHandler(coreserve.GraphBackendNeo4j, codeCallChainCompareDeps(graph))
+	handler := codeCallChainCompareHandler(localquery.GraphBackendNeo4j, codeCallChainCompareDeps(graph))
 	if handler == nil {
 		t.Fatal("codeCallChainCompareHandler over a scripted graph returned nil, want the mounted lane")
 	}
@@ -115,11 +116,11 @@ func codeCallChainCompareReferenceAnswer(t *testing.T, body, accept string) (*ht
 	t.Helper()
 	graph := callChainCompareSingleHop()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCallChainCompare(mux, codeCallChainCompareDeps(graph)); err != nil {
+	if err := codequery.MountCodeCallChainCompare(mux, codeCallChainCompareDeps(graph)); err != nil {
 		t.Fatalf("MountCodeCallChainCompare: %v", err)
 	}
 	req := codeFlowCfgRequest(codeCallChainComparePath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec, graph
@@ -216,10 +217,10 @@ func TestCodeCallChainCompareOnUnconfiguredFailsClosed(t *testing.T) {
 func TestCodeCallChainCompareBuilderRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	if got := codeCallChainCompareHandler(coreserve.GraphBackendNeo4j, coreserve.CodeGraphDeps{}); got != nil {
+	if got := codeCallChainCompareHandler(localquery.GraphBackendNeo4j, codequery.CodeGraphDeps{}); got != nil {
 		t.Errorf("nil Neo4j builder = %#v, want nil (never dispatch a nil reader)", got)
 	}
-	if got := codeCallChainCompareHandler(coreserve.GraphBackendNeo4j, codeCallChainCompareDeps(callChainCompareSingleHop())); got == nil {
+	if got := codeCallChainCompareHandler(localquery.GraphBackendNeo4j, codeCallChainCompareDeps(callChainCompareSingleHop())); got == nil {
 		t.Error("scripted-graph builder = nil, want the mounted lane")
 	}
 }
@@ -257,11 +258,11 @@ func TestCodeCallChainCompareGraphErrorStaysLocal(t *testing.T) {
 
 	direct := http.NewServeMux()
 	errGraph := &callChainCompareGraph{err: graph.err}
-	if err := coreserve.MountCodeCallChainCompare(direct, codeCallChainCompareDeps(errGraph)); err != nil {
+	if err := codequery.MountCodeCallChainCompare(direct, codeCallChainCompareDeps(errGraph)); err != nil {
 		t.Fatalf("MountCodeCallChainCompare: %v", err)
 	}
 	req := codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, EnvelopeMIME)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	want := httptest.NewRecorder()
 	direct.ServeHTTP(want, req)
 

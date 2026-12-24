@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"go.opentelemetry.io/otel"
 
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
@@ -28,12 +27,11 @@ const otelProvidersCloser = "otel_providers"
 const otelShutdownTimeout = 2 * time.Second
 
 // telemetry is the flag-ON OTEL state the boot holds (issue #513): the
-// providers and the coreserve Instruments built on their meter.
+// providers and the local telemetry Instruments built on their meter.
 type telemetry struct {
-	providers        *otelsdk.Providers
-	instruments      *coreserve.Instruments
-	localInstruments *localtelemetry.Instruments
-	log              *slog.Logger
+	providers   *otelsdk.Providers
+	instruments *localtelemetry.Instruments
+	log         *slog.Logger
 }
 
 // telemetryBuilder is buildTelemetry; the unwind test wraps it to see
@@ -55,21 +53,15 @@ func buildTelemetry(getenv func(string) string, log *slog.Logger) (*telemetry, e
 // telemetryFrom builds the library Instruments on p's meter provider.
 // On failure it shuts p down, so nothing leaks.
 func telemetryFrom(p *otelsdk.Providers, log *slog.Logger) (*telemetry, error) {
-	instruments, err := coreserve.NewInstruments(p.MeterProvider())
-	if err != nil {
-		_ = p.Shutdown(context.Background())
-		return nil, err
-	}
-	localInstruments, err := localtelemetry.NewInstruments(p.MeterProvider().Meter(localtelemetry.DefaultSignalName))
+	instruments, err := localtelemetry.NewInstruments(p.MeterProvider().Meter(localtelemetry.DefaultSignalName))
 	if err != nil {
 		_ = p.Shutdown(context.Background())
 		return nil, err
 	}
 	return &telemetry{
-		providers:        p,
-		instruments:      instruments,
-		localInstruments: localInstruments,
-		log:              log,
+		providers:   p,
+		instruments: instruments,
+		log:         log,
 	}, nil
 }
 

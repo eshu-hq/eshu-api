@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	querylanguage "github.com/eshu-hq/eshu-api/internal/query/language"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -23,7 +25,7 @@ import (
 // and its log/error names. The lane owns no pool, no connector,
 // and no config: the shared stores runtime opens the content
 // pool once (with its boot schema probe), and this lane mounts
-// core's language-query route over coreserve.NewCodeContentReader
+// core's language-query route over localquery.NewCodeContentReader
 // on the shared pool with the operator logger and the telemetry
 // instruments from the same laneTelemetry chain the base runtime
 // used (codeStoresRuntime.tel, retained by its build).
@@ -89,7 +91,7 @@ func codeLanguageQueryLaneHandler(rt *codeStoresRuntime) (http.Handler, []string
 	if stores == nil {
 		return nil, append(missing, "code stores (source returned none)"), nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if rt.tel != nil {
 		instruments = rt.tel.instruments
 	}
@@ -107,7 +109,7 @@ func codeLanguageQueryLaneHandler(rt *codeStoresRuntime) (http.Handler, []string
 // Logger is the boot operator logger and instruments the lane
 // telemetry's instruments both retained by the shared stores
 // runtime; both nil-tolerated by core.
-func buildCodeLanguageQueryHandler(stores *codeStores, logger *slog.Logger, instruments *coreserve.Instruments) http.Handler {
+func buildCodeLanguageQueryHandler(stores *codeStores, logger *slog.Logger, instruments *localtelemetry.Instruments) http.Handler {
 	var db *sql.DB
 	if stores != nil {
 		db = stores.contentDB
@@ -119,8 +121,8 @@ func buildCodeLanguageQueryHandler(stores *codeStores, logger *slog.Logger, inst
 	// no error leg to false-green on (same posture as the api lane
 	// build). TestMountLanguageQueryNilMuxContract pins that
 	// contract hermetically.
-	_ = coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{
-		Content:     coreserve.NewCodeContentReader(db, instruments),
+	_ = querylanguage.MountLanguageQuery(mux, querylanguage.LanguageQueryDeps{
+		Content:     localquery.NewCodeContentReader(db, instruments),
 		Logger:      logger,
 		Instruments: instruments,
 	})

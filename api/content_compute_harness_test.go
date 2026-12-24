@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // Shared hermetic harness for the content local-compute leaves (epic
@@ -47,7 +47,7 @@ type contentLibraryHit struct {
 // ServeHTTP records the request and answers.
 func (l *contentLibraryRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hit := contentLibraryHit{method: r.Method, path: r.URL.Path}
-	if auth, ok := coreserve.AuthContextFromContext(r.Context()); ok && auth.AllScopes {
+	if auth, ok := localquery.AuthContextFromContext(r.Context()); ok && auth.AllScopes {
 		hit.sharedAuth = true
 	}
 	if dl, ok := r.Context().Deadline(); ok {

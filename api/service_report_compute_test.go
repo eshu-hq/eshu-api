@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	clisupport "github.com/eshu-hq/eshu-api/internal/cli/support"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -26,7 +26,7 @@ import (
 func serviceReportRefMux(t *testing.T) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountServiceReportCompose(mux); err != nil {
+	if err := clisupport.MountServiceReportCompose(mux); err != nil {
 		t.Fatalf("MountServiceReportCompose: %v", err)
 	}
 	return mux

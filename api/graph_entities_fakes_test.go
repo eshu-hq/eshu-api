@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -197,18 +197,18 @@ func graphEntitiesQueryRunner(t testing.TB, fake *graphEntitiesFake) *graphread.
 
 func graphEntitiesSeededMux(t testing.TB, fake *graphEntitiesFake) http.Handler {
 	t.Helper()
-	var graph coreserve.GraphQuery
+	var graph localquery.GraphQuery
 	if fake != nil {
 		graph = graphEntitiesQueryRunner(t, fake)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     graph,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

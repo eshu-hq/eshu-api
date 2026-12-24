@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -208,7 +208,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 				t.Fatalf("Probe(drop %s.%s) = %+v, want incompatible missing %s.%s", g.Table, col, rep, g.Table, col)
 			}
 			// Bypass probe with direct coreserve mux -> query fails 500 (42501 underneath).
-			bypassMux, err := buildWorkItemMuxForFlag(&coreserve.ScopedTokenAuth{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, "work-item-evidence")
+			bypassMux, err := buildWorkItemMuxForFlag(&localauth.ScopedTokenChain{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, "work-item-evidence")
 			if err != nil {
 				_ = dropPool.Close()
 				t.Fatal(err)

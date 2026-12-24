@@ -11,7 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // TestCodeSymbolSearchProofRead is the P-READ proof for the
@@ -78,22 +79,22 @@ func TestCodeSymbolSearchBuilderThreadsDeps(t *testing.T) {
 		}
 
 		direct := http.NewServeMux()
-		deps := coreserve.CodeSearchDeps{
-			Content:      coreserve.NewCodeContentReader(db, nil),
+		deps := codequery.CodeSearchDeps{
+			Content:      localquery.NewCodeContentReader(db, nil),
 			HybridRanker: ranker,
 		}
-		if err := coreserve.MountCodeSymbolSearch(direct, deps); err != nil {
+		if err := codequery.MountCodeSymbolSearch(direct, deps); err != nil {
 			t.Fatalf("MountCodeSymbolSearch: %v", err)
 		}
 
 		for _, accept := range []string{"", EnvelopeMIME} {
 			wantReq := codeSearchAuthedPost(codeSymbolSearchPath, codeSymbolSearchCanonicalBody, accept)
-			wantReq = wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context()))
+			wantReq = wantReq.WithContext(localquery.ContextWithSharedAuthContext(wantReq.Context()))
 			want := httptest.NewRecorder()
 			direct.ServeHTTP(want, wantReq)
 
 			gotReq := codeSearchAuthedPost(codeSymbolSearchPath, codeSymbolSearchCanonicalBody, accept)
-			gotReq = gotReq.WithContext(coreserve.ContextWithSharedAuthContext(gotReq.Context()))
+			gotReq = gotReq.WithContext(localquery.ContextWithSharedAuthContext(gotReq.Context()))
 			rec := httptest.NewRecorder()
 			got.ServeHTTP(rec, gotReq)
 

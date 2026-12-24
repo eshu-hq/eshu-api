@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -35,7 +35,7 @@ const statusGraphProbeRole = "status graph"
 // mux serves its graph-backed leaves from, or the missing
 // pieces, or an error that refuses the boot. The boot hands the
 // lane one memoized source, so the pool opens and probes once.
-type statusGraphSource func() (coreserve.GraphQuery, []string, error)
+type statusGraphSource func() (localquery.GraphQuery, []string, error)
 
 // statusGraphRuntime builds the status graph once per boot: the
 // shared-or-own status runner and its boot probe. The function
@@ -53,10 +53,10 @@ type statusGraphRuntime struct {
 
 	load  func(func(string) string, string) (graphread.Config, bool, error)
 	open  func(graphread.Config) (*graphread.StatusRunner, error)
-	probe func(context.Context, coreserve.GraphQuery) error
+	probe func(context.Context, localquery.GraphQuery) error
 
 	built   bool
-	query   coreserve.GraphQuery
+	query   localquery.GraphQuery
 	runner  *graphread.StatusRunner // the owned pool, once opened
 	missing []string
 	err     error
@@ -78,7 +78,7 @@ func newStatusGraphRuntime(b *boot, getenv func(string) string, shared *graphrea
 }
 
 // source is the memoized statusGraphSource.
-func (rt *statusGraphRuntime) source() (coreserve.GraphQuery, []string, error) {
+func (rt *statusGraphRuntime) source() (localquery.GraphQuery, []string, error) {
 	if !rt.built {
 		rt.built = true
 		rt.query, rt.missing, rt.err = rt.build()
@@ -107,7 +107,7 @@ func (rt *statusGraphRuntime) source() (coreserve.GraphQuery, []string, error) {
 //     restart while the graph-free leaves keep serving, and a
 //     dedicated pool that failed its probe closes again instead
 //     of joining the drain.
-func (rt *statusGraphRuntime) build() (coreserve.GraphQuery, []string, error) {
+func (rt *statusGraphRuntime) build() (localquery.GraphQuery, []string, error) {
 	cfg, enabled, err := rt.load(rt.getenv, rt.getenv(graphBackendEnvVar))
 	if err != nil {
 		return nil, nil, err
@@ -115,7 +115,7 @@ func (rt *statusGraphRuntime) build() (coreserve.GraphQuery, []string, error) {
 	if !enabled {
 		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	if rt.shared != nil {
 		// One driver, one Bolt budget with the delta-union lane:
 		// the derived adapter shares the pool and its Close is
@@ -150,7 +150,7 @@ func (rt *statusGraphRuntime) build() (coreserve.GraphQuery, []string, error) {
 // sibling lane-gate policy: a pass serves; any failure returns
 // one missing piece with a closed reason, never driver text,
 // a host, or a credential.
-func (rt *statusGraphRuntime) probeMissing(query coreserve.GraphQuery) []string {
+func (rt *statusGraphRuntime) probeMissing(query localquery.GraphQuery) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), statusGraphProbeTimeout)
 	defer cancel()
 	start := time.Now()
@@ -172,7 +172,7 @@ func (rt *statusGraphRuntime) probeMissing(query coreserve.GraphQuery) []string 
 // credential, database, read session, and statement in one read.
 // A count statement that answers no row is a failed probe, never
 // a silent zero.
-func probeStatusGraph(ctx context.Context, query coreserve.GraphQuery) error {
+func probeStatusGraph(ctx context.Context, query localquery.GraphQuery) error {
 	row, err := query.RunSingle(ctx, graphread.StatusRepositoryCountCypher, nil)
 	if err != nil {
 		return err
@@ -199,7 +199,7 @@ func statusGraphProbeReason(err error) string {
 // statusLaneGraph asks source for the graph of the ON lane and
 // returns it, or the missing pieces, or the boot refusal. It
 // never returns a nil graph without a missing piece.
-func statusLaneGraph(source statusGraphSource) (coreserve.GraphQuery, []string, error) {
+func statusLaneGraph(source statusGraphSource) (localquery.GraphQuery, []string, error) {
 	if source == nil {
 		return nil, []string{"status graph (no source in this build)"}, nil
 	}

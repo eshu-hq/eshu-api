@@ -8,7 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -17,14 +18,14 @@ import (
 // docs/decisions/capabilities-census.md). GET /api/v0/capabilities is
 // a pure in-memory static read over the embedded generated capability
 // catalog: zero PostgreSQL connections, zero Neo4j connections, zero
-// poolbudget terms. The mux builds over coreserve.NewCoreServeMux with
+// poolbudget terms. The mux builds over localquery.NewCoreServeMux with
 // DB: nil, Graph: nil, Getenv: nil, GovernanceAudit: nil, and Profile
 // pinned to production; it shares the boot's scoped-token chain
 // through supplyChainChainSource.
 
 // capabilitiesQueryProfile pins the deployment query profile so
 // truth.profile matches core's production profile explicitly.
-const capabilitiesQueryProfile = coreserve.QueryProfile("production")
+const capabilitiesQueryProfile = localquery.QueryProfile("production")
 
 // applyCapabilitiesCompute wires the store-free capabilities compute
 // lane unconditionally at boot:
@@ -68,15 +69,15 @@ func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKe
 // mux: DB, Graph, and GovernanceAudit stay nil, Getenv is an explicit
 // empty allowlist, Profile is pinned to production, and credentials
 // judge through the shared scoped-token / unified-auth chain.
-func buildCapabilitiesMuxUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, log *slog.Logger) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+func buildCapabilitiesMuxUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Logger:                    log,
 		Profile:                   capabilitiesQueryProfile,

@@ -13,7 +13,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -21,11 +22,11 @@ import (
 )
 
 // Service intelligence report boot (issue #280, GET /api/v0/services/{service_name}/intelligence-report):
-// mounts coreserve.MountServiceIntelligenceReport only when ALL three stores
+// mounts localquery.MountServiceIntelligenceReport only when ALL three stores
 // (servicesReader, supplyChainReader, and Neo4j graph QueryRunner) are ready,
 // preventing any silent SupplyChainDB:nil fallback onto services_read.
 
-var serviceIntelligenceReportMounter = coreserve.MountServiceIntelligenceReport
+var serviceIntelligenceReportMounter = localquery.MountServiceIntelligenceReport
 
 // applyServiceIntelligenceReportCompute wires #280 using the boot's shared
 // services and supply-chain reader runtimes.
@@ -78,7 +79,7 @@ func applyServiceIntelligenceReportComputeWith(
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	graphReady := false
 	if hasGraph {
 		_, enabled, err := graph.load()
@@ -192,16 +193,16 @@ func parseServiceIntelWinnersRead(getenv func(string) string) (bool, error) {
 // endpoint and enforces zero silent fallback by requiring both PG pools and Neo4j.
 func buildServiceIntelligenceReportMux(
 	servicesDB, supplyChainDB *sql.DB,
-	graph coreserve.GraphQuery,
+	graph localquery.GraphQuery,
 	readImpactFromWinners bool,
-	instruments *coreserve.Instruments,
+	instruments *localtelemetry.Instruments,
 	log *slog.Logger,
 ) (http.Handler, error) {
 	if servicesDB == nil || supplyChainDB == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: service intelligence report compute: local mux requires services DB, supply-chain DB, and graph source")
 	}
 	mux := http.NewServeMux()
-	if err := serviceIntelligenceReportMounter(mux, coreserve.ServiceIntelligenceReportDeps{
+	if err := serviceIntelligenceReportMounter(mux, localquery.ServiceIntelligenceReportDeps{
 		DB:                    servicesDB,
 		SupplyChainDB:         supplyChainDB,
 		Graph:                 graph,

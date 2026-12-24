@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -252,7 +252,7 @@ func TestStatusGraphRuntimeEdges(t *testing.T) {
 	if got := statusGraphProbeReason(context.DeadlineExceeded); got != "deadline" {
 		t.Errorf("deadline probe reason = %q, want deadline", got)
 	}
-	if _, missing, err := statusLaneGraph(func() (coreserve.GraphQuery, []string, error) { return nil, nil, nil }); err != nil || len(missing) != 1 {
+	if _, missing, err := statusLaneGraph(func() (localquery.GraphQuery, []string, error) { return nil, nil, nil }); err != nil || len(missing) != 1 {
 		t.Errorf("empty source = (%v, %v), want one synthesized missing piece", missing, err)
 	}
 	if _, missing, err := statusLaneGraph(nil); err != nil || len(missing) != 1 {
@@ -264,12 +264,12 @@ func TestStatusGraphRuntimeEdges(t *testing.T) {
 // apply legs.
 type countingStatusGraphSource struct {
 	calls   int
-	query   coreserve.GraphQuery
+	query   localquery.GraphQuery
 	missing []string
 	err     error
 }
 
-func (c *countingStatusGraphSource) source() (coreserve.GraphQuery, []string, error) {
+func (c *countingStatusGraphSource) source() (localquery.GraphQuery, []string, error) {
 	c.calls++
 	return c.query, c.missing, c.err
 }

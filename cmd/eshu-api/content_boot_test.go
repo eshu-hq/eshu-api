@@ -23,7 +23,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -60,7 +60,7 @@ type countingContentBuilder struct {
 	err    error
 }
 
-func (c *countingContentBuilder) build(getenv func(string) string, apiKey string, db *sql.DB, _ *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
+func (c *countingContentBuilder) build(getenv func(string) string, apiKey string, db *sql.DB, _ *localtelemetry.Instruments, _ *slog.Logger) (http.Handler, error) {
 	c.calls++
 	c.db, c.getenv, c.apiKey = db, getenv, apiKey
 	if c.err != nil {

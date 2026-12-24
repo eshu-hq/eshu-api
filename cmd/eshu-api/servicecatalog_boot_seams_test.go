@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -104,7 +104,7 @@ func TestServiceCatalogBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T
 				t.Fatal("source must not run when scoped chain is unenforced")
 				return nil, nil, nil
 			},
-			&supplyChainChainSource{built: true, scoped: &coreserve.ScopedTokenAuth{EnforcementConfigured: false}},
+			&supplyChainChainSource{built: true, scoped: &localauth.ScopedTokenChain{EnforcementConfigured: false}},
 			buildServiceCatalogMuxForFlag,
 			log,
 		)
@@ -122,7 +122,7 @@ func TestServiceCatalogBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T
 			func() (*serviceCatalogReader, []string, error) {
 				return &serviceCatalogReader{DB: newStubSQLDB(t, 2)}, nil, nil
 			},
-			&supplyChainChainSource{built: true, scoped: &coreserve.ScopedTokenAuth{EnforcementConfigured: true}},
+			&supplyChainChainSource{built: true, scoped: &localauth.ScopedTokenChain{EnforcementConfigured: true}},
 			nil,
 			slog.New(slog.DiscardHandler),
 		)
@@ -133,7 +133,7 @@ func TestServiceCatalogBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T
 
 	t.Run("buildServiceCatalogMuxForFlag refuses nil db and nil scoped chain", func(t *testing.T) {
 		t.Parallel()
-		scoped := &coreserve.ScopedTokenAuth{EnforcementConfigured: true}
+		scoped := &localauth.ScopedTokenChain{EnforcementConfigured: true}
 		if _, err := buildServiceCatalogMuxForFlag(scoped, envMap(nil), "k", nil, nil, nil, "service-catalog"); err == nil || !strings.Contains(err.Error(), "reader pool is nil") {
 			t.Fatalf("nil db err = %v, want reader pool is nil", err)
 		}

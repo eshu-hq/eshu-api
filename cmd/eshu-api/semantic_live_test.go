@@ -20,7 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -225,12 +225,12 @@ func TestSemanticEvidenceLive(t *testing.T) {
 					t.Fatalf("Probe = %+v, want VerdictIncompatible missing %s.%s", report, tc.table, tc.column)
 				}
 
-				degradedMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+				degradedMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 					DB:                        pool,
 					Getenv:                    func(string) string { return "" },
 					APIKey:                    "key",
 					AuthEnforcementConfigured: true,
-					Profile:                   coreserve.QueryProfile("production"),
+					Profile:                   localquery.QueryProfile("production"),
 				})
 				if err != nil {
 					t.Fatalf("NewCoreServeMux: %v", err)

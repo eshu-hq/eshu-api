@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -20,7 +20,7 @@ import (
 // emit on the boot's providers — the supply-chain wiring).
 type statusReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 // statusReaderSource returns the reader the status lane serves

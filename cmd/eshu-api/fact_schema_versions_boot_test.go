@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -182,9 +182,9 @@ func TestFactSchemaVersionsBootOnSharedMuxTelemetryAndDirectV1(t *testing.T) {
 
 	var muxBuilds atomic.Int32
 	countingWirer := func(deps waveLaneBootDeps) (http.Handler, []string, error) {
-		return wireFactSchemaVersionsLaneWith(deps, func(d coreserve.CoreServeDeps) (http.Handler, error) {
+		return wireFactSchemaVersionsLaneWith(deps, func(d localquery.CoreServeDeps) (http.Handler, error) {
 			muxBuilds.Add(1)
-			return coreserve.NewCoreServeMux(d)
+			return localquery.NewCoreServeMux(d)
 		})
 	}
 	wirers := map[api.WaveComputeLane]waveLaneWirer{
@@ -296,7 +296,7 @@ func TestFactSchemaVersionsBootErrorPropagation(t *testing.T) {
 	t.Run("mux error refuses boot cleanly", func(t *testing.T) {
 		t.Parallel()
 		errMux := errors.New("mux boom")
-		if _, _, err := wireFactSchemaVersionsLaneWith(waveLaneBootDeps{APIKey: "key"}, func(coreserve.CoreServeDeps) (http.Handler, error) {
+		if _, _, err := wireFactSchemaVersionsLaneWith(waveLaneBootDeps{APIKey: "key"}, func(localquery.CoreServeDeps) (http.Handler, error) {
 			return nil, errMux
 		}); !errors.Is(err, errMux) {
 			t.Fatalf("err = %v, want %v", err, errMux)

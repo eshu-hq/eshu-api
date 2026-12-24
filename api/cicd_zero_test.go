@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 var cicdRouteTargets = []string{
@@ -86,10 +86,10 @@ func TestCICDReadinessGateFailsClosed(t *testing.T) {
 
 	// Nil-DB coreserve leaks 500/404 instead of 503 on PG-only CI/CD routes;
 	// verify the premise the dbReady gate guards against.
-	nilDBMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	nilDBMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		Getenv: func(string) string { return "" },
 		APIKey: skeletonTestKey, AuthEnforcementConfigured: true,
-		Profile: coreserve.QueryProfile("production"),
+		Profile: localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux(nil DB): %v", err)

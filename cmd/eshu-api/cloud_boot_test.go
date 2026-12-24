@@ -16,7 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -96,7 +97,7 @@ func TestCloudBootSharesOnePoolAcrossAllFourFlags(t *testing.T) {
 
 	stagedBootPG(b, stagedPGRead(stubDB))
 	rt := cloudRuntimeFor(deps)
-	rt.buildMux = func(mode cloudLaneMode, _ func(string) string, _ string, db *sql.DB, g coreserve.GraphQuery, ins *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(mode cloudLaneMode, _ func(string) string, _ string, db *sql.DB, g localquery.GraphQuery, ins *localtelemetry.Instruments, _ *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		if db != stubDB || ins == nil {
 			t.Errorf("mode %d: expected stubDB and instruments", mode)
@@ -218,7 +219,7 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 		deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: graph}
 		stagedBootPG(b, stagedPGRead(newCorrStubDB(t, 2)))
 		rt := cloudRuntimeFor(deps)
-		rt.buildMux = func(mode cloudLaneMode, _ func(string) string, _ string, _ *sql.DB, _ coreserve.GraphQuery, _ *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
+		rt.buildMux = func(mode cloudLaneMode, _ func(string) string, _ string, _ *sql.DB, _ localquery.GraphQuery, _ *localtelemetry.Instruments, _ *slog.Logger) (http.Handler, error) {
 			if mode != cloudModePGOnly {
 				t.Fatalf("dual-store mode %d built mux despite missing graph", mode)
 			}
@@ -315,7 +316,7 @@ func TestCloudBootRefusalsAndErrors(t *testing.T) {
 		muxDeps := waveLaneBootDeps{Boot: bMux, Getenv: dsnEnv, APIKey: "key"}
 		stagedBootPG(bMux, stagedPGRead(newCorrStubDB(t, 2)))
 		muxRT := cloudRuntimeFor(muxDeps)
-		muxRT.buildMux = func(cloudLaneMode, func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+		muxRT.buildMux = func(cloudLaneMode, func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 			return nil, boom
 		}
 		if _, _, err := wireCloudInventoryWaveLane(muxDeps); !errors.Is(err, boom) {

@@ -6,7 +6,8 @@ package api
 import (
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code-graph call-graph-metrics flag-gated local compute (satellite
@@ -92,13 +93,13 @@ func (s *Server) WithCodeCallGraphMetricsHandler(h http.Handler) *Server {
 // likewise returns nil. The boot attaches a non-nil result through
 // WithCodeCallGraphMetricsHandler and leaves the lane unconfigured
 // otherwise.
-func codeCallGraphMetricsHandler(backend coreserve.GraphBackend, deps coreserve.CodeGraphDeps) http.Handler {
+func codeCallGraphMetricsHandler(backend localquery.GraphBackend, deps codequery.CodeGraphDeps) http.Handler {
 	deps.GraphBackend = backend
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCallGraphMetrics(mux, deps); err != nil {
+	if err := codequery.MountCodeCallGraphMetrics(mux, deps); err != nil {
 		return nil
 	}
 	return mux

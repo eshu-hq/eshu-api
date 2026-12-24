@@ -14,7 +14,9 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -113,7 +115,7 @@ func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) strin
 		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if len(missing) > 0 {
 		log.Error("supply-chain store-backed reads are unconfigured; the scanner contract still serves locally",
 			"lane", "supply_chain",
@@ -121,7 +123,7 @@ func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) strin
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	graphReady := false
 	if graph != nil && envPresent(getenv, graphread.EnvURI) {
 		_, enabled, err := graph.load()
@@ -168,7 +170,7 @@ func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) strin
 type supplyChainChainSource struct {
 	unified *unifiedAuthBoot
 	built   bool
-	scoped  *coreserve.ScopedTokenAuth
+	scoped  *localauth.ScopedTokenChain
 	err     error
 }
 
@@ -183,10 +185,10 @@ func (c *supplyChainChainSource) unifiedAuth() *unifiedAuthBoot {
 // the boot passes one, else a direct build. flag names the asking
 // lane in a build refusal: the first ON lane to ask builds, so a
 // broken registry refuses under that lane's flag.
-func supplyChainChain(chains *supplyChainChainSource, getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*coreserve.ScopedTokenAuth, error) {
+func supplyChainChain(chains *supplyChainChainSource, getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*localauth.ScopedTokenChain, error) {
 	if chains != nil && chains.unified != nil {
 		bridged := chains.unified.coreServeDeps()
-		return &coreserve.ScopedTokenAuth{
+		return &localauth.ScopedTokenChain{
 			Resolver:              bridged.ScopedTokenResolver,
 			EnforcementConfigured: bridged.AuthEnforcementConfigured,
 		}, nil
@@ -206,16 +208,16 @@ func supplyChainChain(chains *supplyChainChainSource, getenv func(string) string
 // returns a nil chain and no error when the chain has no
 // enforcement source, so the caller leaves the lane unmounted and
 // opens no reader pool.
-func buildSupplyChainChain(getenv func(string) string, apiKey string, log *slog.Logger) (*coreserve.ScopedTokenAuth, error) {
+func buildSupplyChainChain(getenv func(string) string, apiKey string, log *slog.Logger) (*localauth.ScopedTokenChain, error) {
 	return buildSupplyChainChainForFlag(getenv, apiKey, log, "supply-chain")
 }
 
 // buildSupplyChainChainForFlag is buildSupplyChainChain naming
 // flag in its boot refusal.
-func buildSupplyChainChainForFlag(getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*coreserve.ScopedTokenAuth, error) {
+func buildSupplyChainChainForFlag(getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*localauth.ScopedTokenChain, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), supplyChainBuildTimeout)
 	defer cancel()
-	scoped, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
+	scoped, err := localauth.BuildScopedTokenChain(ctx, localauth.ScopedTokenDeps{
 		Getenv:     getenv,
 		APIKey:     apiKey,
 		Logger:     log,
@@ -269,7 +271,7 @@ func supplyChainGateGetenv(getenv func(string) string) func(string) string {
 // (store not ready). Getenv is the filtered-gate
 // getenv above, so the mux mirrors the operator's two gate
 // settings from dest's own environment and nothing else.
-func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildSupplyChainMux(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildSupplyChainMuxForFlag(scoped, getenv, apiKey, db, instruments, log, "supply-chain")
 }
 
@@ -280,20 +282,20 @@ func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) 
 // the pool handed as DB (the probed reader pool for reads, the
 // probed writer pool for the upsert) and in which flag a mux-build
 // failure refuses under.
-func buildSupplyChainMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildSupplyChainMuxForFlag(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	return buildSupplyChainMuxForFlagUnified(nil, scoped, getenv, apiKey, db, instruments, log, flag)
 }
 
-func buildSupplyChainMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildSupplyChainMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	return buildSupplyChainMuxForFlagWithGraph(unified, scoped, getenv, apiKey, db, nil, instruments, log, flag)
 }
 
-func buildSupplyChainMuxForFlagWithGraph(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	var graphBackend coreserve.GraphBackend
+func buildSupplyChainMuxForFlagWithGraph(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	var graphBackend localquery.GraphBackend
 	if graph != nil {
 		graphBackend = impactGraphBackend
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		GraphBackend:              graphBackend,
@@ -301,7 +303,7 @@ func buildSupplyChainMuxForFlagWithGraph(unified *unifiedAuthBoot, scoped *cores
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		Instruments:               instruments,
 		Logger:                    log,
 	})
@@ -314,7 +316,7 @@ func buildSupplyChainMuxForFlagWithGraph(unified *unifiedAuthBoot, scoped *cores
 // buildSupplyChainLibrary is buildSupplyChainChain plus
 // buildSupplyChainMux over one call, kept for the boot parity suite;
 // a nil mux with no error is the no-enforcement-source outcome.
-func buildSupplyChainLibrary(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildSupplyChainLibrary(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	scoped, err := buildSupplyChainChain(getenv, apiKey, log)
 	if err != nil || scoped == nil {
 		return nil, err

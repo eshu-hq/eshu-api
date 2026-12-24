@@ -15,7 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeSecretsCanonicalBody is a valid secrets-investigate request
@@ -160,8 +161,8 @@ func (r *codeSecretsRows) Next(dest []driver.Value) error {
 func codeSecretsHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeHardcodedSecrets(mux, coreserve.CodeHardcodedSecretsDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeHardcodedSecrets(mux, codequery.CodeHardcodedSecretsDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	}); err != nil {
 		t.Fatalf("MountCodeHardcodedSecrets: %v", err)
 	}
@@ -225,7 +226,7 @@ func codeSecretsReferenceAnswer(t *testing.T, body, accept string, ready bool, r
 	t.Helper()
 	handler, _ := codeSecretsScriptedHandler(t, ready, rows, queryErr)
 	req := codeSecretsRequest(codeSecretsPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

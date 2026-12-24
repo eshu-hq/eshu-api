@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -128,7 +128,7 @@ func TestBuildStatusLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 		if err != nil || bootMux == nil {
 			t.Fatalf("%s: buildStatusLibrary() = %v, %v, want a mux", tc.name, bootMux, err)
 		}
-		minimalMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		minimalMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 			APIKey:                    "key",
 			AuthEnforcementConfigured: true,
 		})
@@ -201,10 +201,10 @@ func TestBuildStatusLibraryGovernanceMatchesEnvOracle(t *testing.T) {
 		if err != nil || bootMux == nil {
 			t.Fatalf("%s: buildStatusLibrary() = %v, %v, want a mux", tc.name, bootMux, err)
 		}
-		oracleMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		oracleMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 			APIKey:                    "key",
 			AuthEnforcementConfigured: true,
-			Governance:                coreserve.GovernanceStatusConfigFromEnv(bootEnv(tc.vars), true),
+			Governance:                localquery.GovernanceStatusConfigFromEnv(bootEnv(tc.vars), true),
 		})
 		if err != nil {
 			t.Fatalf("%s: env-oracle NewCoreServeMux: %v", tc.name, err)

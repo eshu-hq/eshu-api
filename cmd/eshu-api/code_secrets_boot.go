@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -23,7 +24,7 @@ import (
 // and its log/error names. The lane owns no pool, no connector,
 // and no config: the shared stores runtime opens the content
 // pool once (with its boot schema probe), and this lane mounts
-// core's secrets route over coreserve.NewCodeContentReader on
+// core's secrets route over localquery.NewCodeContentReader on
 // the shared pool.
 //
 //   - OFF (default): only the flag is read and the route keeps
@@ -110,8 +111,8 @@ func buildCodeSecretsHandler(stores *codeStores) http.Handler {
 		db = stores.contentDB
 	}
 	mux := http.NewServeMux()
-	reader := coreserve.NewCodeContentReader(db, nil)
-	if err := coreserve.MountCodeHardcodedSecrets(mux, coreserve.CodeHardcodedSecretsDeps{
+	reader := localquery.NewCodeContentReader(db, nil)
+	if err := codequery.MountCodeHardcodedSecrets(mux, codequery.CodeHardcodedSecretsDeps{
 		Content: reader,
 	}); err != nil {
 		return nil

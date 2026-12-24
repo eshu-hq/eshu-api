@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -29,7 +29,7 @@ var invWorkflowsParitySkipHeaders = map[string]bool{
 
 func newInvestigationWorkflowsMux(t testing.TB) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		GraphVerify:               nil,
@@ -38,11 +38,11 @@ func newInvestigationWorkflowsMux(t testing.TB) http.Handler {
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux(investigation_workflows): %v", err)
@@ -202,7 +202,7 @@ func assertResolveErrorContract(t *testing.T, label, accept string, rec *httptes
 }
 
 // TestInvestigationWorkflowsDifferentialParity verifies byte-for-byte parity
-// between the flag-ON local lanes, standalone coreserve.NewCoreServeMux, and
+// between the flag-ON local lanes, standalone localquery.NewCoreServeMux, and
 // flag-OFF core forward across #239 and #430 — including asymmetric error
 // formatting (plain WriteError on #239 vs Accept-honoring writeError on #430)
 // and ReadJSON's silent ignore of unknown fields on #430.

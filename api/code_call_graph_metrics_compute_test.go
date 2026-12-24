@@ -23,7 +23,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeCallGraphMetricsCanonicalBody is a valid metrics request
@@ -36,7 +37,7 @@ const codeCallGraphMetricsCanonicalBody = `{"repo_id":"repository:r_payments","m
 // refuses it exactly the way the direct mount does.
 const codeCallGraphMetricsAliasBody = `{"repo_id":"payments","metric_type":"hub_functions"}`
 
-// callGraphMetricsGraph is a scripted coreserve.GraphQuery: it
+// callGraphMetricsGraph is a scripted localquery.GraphQuery: it
 // answers the edge scan with no edges and counts Run calls, so the
 // lane tests pin one statement per call with zero core contact.
 // Every call emits one Neo4j read span through the context recorder,
@@ -80,11 +81,11 @@ func (g *callGraphMetricsGraph) RunSingle(ctx context.Context, _ string, _ map[s
 // lane: the scripted graph reader, nil Content (selector-only
 // posture), the Neo4j backend the boot selects, and the production
 // profile the capability gate requires.
-func codeCallGraphMetricsDeps(graph *callGraphMetricsGraph) coreserve.CodeGraphDeps {
-	return coreserve.CodeGraphDeps{
-		GraphBackend: coreserve.GraphBackendNeo4j,
+func codeCallGraphMetricsDeps(graph *callGraphMetricsGraph) codequery.CodeGraphDeps {
+	return codequery.CodeGraphDeps{
+		GraphBackend: localquery.GraphBackendNeo4j,
 		Neo4j:        graph,
-		Profile:      coreserve.QueryProfile("production"),
+		Profile:      localquery.QueryProfile("production"),
 	}
 }
 
@@ -94,7 +95,7 @@ func codeCallGraphMetricsDeps(graph *callGraphMetricsGraph) coreserve.CodeGraphD
 // test immediately.
 func codeCallGraphMetricsLaneHandler(t *testing.T, graph *callGraphMetricsGraph) http.Handler {
 	t.Helper()
-	handler := codeCallGraphMetricsHandler(coreserve.GraphBackendNeo4j, codeCallGraphMetricsDeps(graph))
+	handler := codeCallGraphMetricsHandler(localquery.GraphBackendNeo4j, codeCallGraphMetricsDeps(graph))
 	if handler == nil {
 		t.Fatal("codeCallGraphMetricsHandler over a scripted graph returned nil, want the mounted lane")
 	}
@@ -129,11 +130,11 @@ func codeCallGraphMetricsServer(t *testing.T, handler http.Handler, tel *Telemet
 func codeCallGraphMetricsReferenceAnswer(t *testing.T, body, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCallGraphMetrics(mux, codeCallGraphMetricsDeps(callGraphMetricsEmptyGraph())); err != nil {
+	if err := codequery.MountCodeCallGraphMetrics(mux, codeCallGraphMetricsDeps(callGraphMetricsEmptyGraph())); err != nil {
 		t.Fatalf("MountCodeCallGraphMetrics: %v", err)
 	}
 	req := codeFlowCfgRequest(codeCallGraphMetricsPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
@@ -220,10 +221,10 @@ func TestCodeCallGraphMetricsOnUnconfiguredFailsClosed(t *testing.T) {
 func TestCodeCallGraphMetricsBuilderRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	if got := codeCallGraphMetricsHandler(coreserve.GraphBackendNeo4j, coreserve.CodeGraphDeps{}); got != nil {
+	if got := codeCallGraphMetricsHandler(localquery.GraphBackendNeo4j, codequery.CodeGraphDeps{}); got != nil {
 		t.Errorf("nil Neo4j builder = %#v, want nil (never dispatch a nil reader)", got)
 	}
-	if got := codeCallGraphMetricsHandler(coreserve.GraphBackendNeo4j, codeCallGraphMetricsDeps(callGraphMetricsEmptyGraph())); got == nil {
+	if got := codeCallGraphMetricsHandler(localquery.GraphBackendNeo4j, codeCallGraphMetricsDeps(callGraphMetricsEmptyGraph())); got == nil {
 		t.Error("scripted-graph builder = nil, want the mounted lane")
 	}
 }
@@ -271,11 +272,11 @@ func TestCodeCallGraphMetricsGraphErrorStaysLocal(t *testing.T) {
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, EnvelopeMIME))
 
 	direct := http.NewServeMux()
-	if err := coreserve.MountCodeCallGraphMetrics(direct, codeCallGraphMetricsDeps(&callGraphMetricsGraph{err: graph.err})); err != nil {
+	if err := codequery.MountCodeCallGraphMetrics(direct, codeCallGraphMetricsDeps(&callGraphMetricsGraph{err: graph.err})); err != nil {
 		t.Fatalf("MountCodeCallGraphMetrics: %v", err)
 	}
 	req := codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, EnvelopeMIME)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	want := httptest.NewRecorder()
 	direct.ServeHTTP(want, req)
 

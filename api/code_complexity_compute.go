@@ -6,7 +6,7 @@ package api
 import (
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeComplexityPath is the route path the W6b wave carries for
@@ -55,12 +55,12 @@ func (s *Server) WithCodeComplexityHandler(h http.Handler) *Server {
 // otherwise, so flag-ON answers the dest local 503, never a forward
 // and never a panic. Lane code never opens drivers: the graph
 // arrives opened (see the shared code-stores base that boots it).
-func buildCodeComplexityHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
+func buildCodeComplexityHandler(deps codequery.CodeGraphScanDeps) http.Handler {
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	_ = coreserve.MountCodeComplexity(mux, deps)
+	_ = codequery.MountCodeComplexity(mux, deps)
 	return mux
 }
 

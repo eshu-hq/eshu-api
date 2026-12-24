@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code-topics investigation flag-gated local compute (satellite
@@ -108,9 +108,9 @@ func (s *Server) serveCodeTopicsInvestigateLocal(w http.ResponseWriter, r *http.
 // keeps only canonical repository ids resolving. A mount over a
 // literal-nil reader still registers and answers core's own
 // store-unavailable 503.
-func buildCodeTopicsInvestigateHandler(deps coreserve.CodeInvestigationDeps) (http.Handler, error) {
+func buildCodeTopicsInvestigateHandler(deps codequery.CodeInvestigationDeps) (http.Handler, error) {
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeTopicInvestigation(mux, deps); err != nil {
+	if err := codequery.MountCodeTopicInvestigation(mux, deps); err != nil {
 		return nil, fmt.Errorf("mount code-topics investigate: %w", err)
 	}
 	return mux, nil

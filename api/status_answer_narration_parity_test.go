@@ -26,7 +26,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/askwiring"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 var answerNarrationParityInputs = []struct {
@@ -88,13 +89,13 @@ func statusAnswerNarrationLibraryMux(t testing.TB, vars map[string]string) http.
 	t.Helper()
 	discard := slog.New(slog.DiscardHandler)
 	getenv := func(key string) string { return vars[key] }
-	askRes := coreserve.BuildAsk(coreserve.AskDeps{
+	askRes := askwiring.BuildAsk(askwiring.AskDeps{
 		Getenv:           getenv,
 		InProcessHandler: http.NewServeMux(),
 		APIKey:           skeletonTestKey,
 		Logger:           discard,
 	})
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		NarrationPosture:          askRes.NarrationPosture(),

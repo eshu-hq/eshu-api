@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -184,7 +184,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 				_ = dropPool.Close()
 				t.Fatalf("Probe(drop %s.%s) = %+v, want incompatible missing %s.%s", g.Table, col, rep, g.Table, col)
 			}
-			bypassMux, err := buildServiceCatalogMuxForFlag(&coreserve.ScopedTokenAuth{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, "service-catalog")
+			bypassMux, err := buildServiceCatalogMuxForFlag(&localauth.ScopedTokenChain{EnforcementConfigured: true}, func(string) string { return "" }, w8bPGTestAPIKey, dropPool, nil, nil, "service-catalog")
 			if err != nil {
 				_ = dropPool.Close()
 				t.Fatal(err)

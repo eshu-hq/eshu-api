@@ -13,7 +13,8 @@ import (
 	"sync"
 	"weak"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -32,7 +33,7 @@ import (
 //   - Fails closed unwired when deps.APIKey is empty (missing enforcement
 //     source), so g2ReadGate rejects external callers with 401 and direct
 //     terminal calls answer local 503 unconfigured without allocating telemetry.
-//   - Shares ONE lazily-built storeless coreserve.NewCoreServeMux per *boot
+//   - Shares ONE lazily-built storeless localquery.NewCoreServeMux per *boot
 //     across both lanes and reuses or initializes the boot's shared OTEL
 //     providers via deps.waveTelemetry().
 //   - Preserves /api/v1/ alias rewriting when the lane handler is invoked
@@ -40,12 +41,12 @@ import (
 //     answer core's plain-text 404.
 
 const (
-	factSchemaVersionsQueryProfile = coreserve.QueryProfile("production")
+	factSchemaVersionsQueryProfile = localquery.QueryProfile("production")
 	factSchemaVersionsV1Prefix     = "/api/v1/"
 	factSchemaVersionsV0Prefix     = "/api/v0/"
 )
 
-type factSchemaVersionsMuxBuilder func(coreserve.CoreServeDeps) (http.Handler, error)
+type factSchemaVersionsMuxBuilder func(localquery.CoreServeDeps) (http.Handler, error)
 
 type factSchemaVersionsLaneRuntime struct {
 	mu      sync.Mutex
@@ -66,7 +67,7 @@ func init() {
 }
 
 func wireFactSchemaVersionsLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireFactSchemaVersionsLaneWith(deps, coreserve.NewCoreServeMux)
+	return wireFactSchemaVersionsLaneWith(deps, localquery.NewCoreServeMux)
 }
 
 func wireFactSchemaVersionsLaneWith(deps waveLaneBootDeps, buildMux factSchemaVersionsMuxBuilder) (http.Handler, []string, error) {
@@ -125,7 +126,7 @@ func buildFactSchemaVersionsLane(deps waveLaneBootDeps, buildMux factSchemaVersi
 	if err != nil {
 		return nil, nil, err
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if tel != nil {
 		instruments = tel.instruments
 	}
@@ -148,11 +149,11 @@ func buildFactSchemaVersionsLane(deps waveLaneBootDeps, buildMux factSchemaVersi
 	return factSchemaVersionsHandler(mux), nil, nil
 }
 
-func factSchemaVersionsMuxDeps(getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
+func factSchemaVersionsMuxDeps(getenv func(string) string, apiKey string, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	return coreserve.CoreServeDeps{
+	return localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		GraphVerify:               nil,
@@ -161,7 +162,7 @@ func factSchemaVersionsMuxDeps(getenv func(string) string, apiKey string, instru
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,

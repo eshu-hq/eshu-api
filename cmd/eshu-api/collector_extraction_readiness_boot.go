@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -38,7 +38,7 @@ func applyCollectorExtractionReadinessCompute(srv *api.Server, getenv func(strin
 //     without building OTEL providers (g2ReadGate answers 401 externally).
 //   - Configured enforcement: acquires telemetry (reusing an earlier active
 //     lane via existingPostServicesTelemetry or building owned otelsdk
-//     providers via g2PureLaneTelemetry), builds coreserve.NewCoreServeMux
+//     providers via g2PureLaneTelemetry), builds localquery.NewCoreServeMux
 //     via buildG2PureMuxWithInstruments (DB: nil, Graph: nil, empty Getenv,
 //     ScopedTokenResolver: nil, GovernanceAudit: nil, Profile: "production"),
 //     attaches it via WithCollectorExtractionReadinessLibrary, and wires
@@ -71,7 +71,7 @@ func applyCollectorExtractionReadinessComputeWith(b *boot, srv *api.Server, gete
 			return fmt.Errorf("eshu-api: collector extraction readiness compute: otel providers: %w", err)
 		}
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if tel != nil {
 		instruments = tel.instruments
 	}

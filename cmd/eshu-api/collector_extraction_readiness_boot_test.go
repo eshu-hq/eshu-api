@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -299,7 +299,7 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		restoreOtelGlobal(t)
 
 		orig := collectorExtractionReadinessMuxBuilder
-		collectorExtractionReadinessMuxBuilder = func(func(string) string, string, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+		collectorExtractionReadinessMuxBuilder = func(func(string) string, string, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 			return nil, errors.New("boom readiness mux")
 		}
 		t.Cleanup(func() { collectorExtractionReadinessMuxBuilder = orig })

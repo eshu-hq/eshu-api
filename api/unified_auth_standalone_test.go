@@ -19,7 +19,9 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 	"github.com/eshu-hq/eshu-api/internal/authhttp"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
 type standaloneZeroRowsConnector struct{}
@@ -45,10 +47,10 @@ func testSecretHash(secret string) string {
 
 type standaloneAuditRecorder struct {
 	mu     sync.Mutex
-	events []coreserve.GovernanceAuditEvent
+	events []governanceaudit.Event
 }
 
-func (r *standaloneAuditRecorder) Append(_ context.Context, events []coreserve.GovernanceAuditEvent) error {
+func (r *standaloneAuditRecorder) Append(_ context.Context, events []governanceaudit.Event) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, events...)
@@ -62,10 +64,10 @@ func (r *standaloneAuditRecorder) len() int {
 }
 
 type standaloneScopedResolver struct {
-	tokens map[string]coreserve.AuthContext
+	tokens map[string]localquery.AuthContext
 }
 
-func (r standaloneScopedResolver) ResolveScopedToken(_ context.Context, raw string) (coreserve.AuthContext, bool, error) {
+func (r standaloneScopedResolver) ResolveScopedToken(_ context.Context, raw string) (localquery.AuthContext, bool, error) {
 	ctx, ok := r.tokens[raw]
 	return ctx, ok, nil
 }
@@ -73,13 +75,13 @@ func (r standaloneScopedResolver) ResolveScopedToken(_ context.Context, raw stri
 type standaloneSessionResolver struct {
 	sessHash  string
 	csrfHash  string
-	ctx       coreserve.AuthContext
-	csrfCheck coreserve.BrowserSessionResolver
+	ctx       localquery.AuthContext
+	csrfCheck localquery.BrowserSessionResolver
 }
 
-func (r standaloneSessionResolver) ResolveBrowserSession(ctx context.Context, sessHash, csrfHash string, requireCSRF bool, now time.Time) (coreserve.AuthContext, bool, error) {
+func (r standaloneSessionResolver) ResolveBrowserSession(ctx context.Context, sessHash, csrfHash string, requireCSRF bool, now time.Time) (localquery.AuthContext, bool, error) {
 	if sessHash != r.sessHash {
-		return coreserve.AuthContext{}, false, nil
+		return localquery.AuthContext{}, false, nil
 	}
 	if requireCSRF && csrfHash != r.csrfHash {
 		return r.csrfCheck.ResolveBrowserSession(ctx, sessHash, "", true, now)
@@ -173,9 +175,9 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 
 	audit := &standaloneAuditRecorder{}
 	resolver := standaloneScopedResolver{
-		tokens: map[string]coreserve.AuthContext{
+		tokens: map[string]localquery.AuthContext{
 			scopedToken: {
-				Mode:                 coreserve.AuthModeScoped,
+				Mode:                 localquery.AuthModeScoped,
 				TenantID:             "t-scoped",
 				WorkspaceID:          "w-scoped",
 				SubjectClass:         "service_principal",
@@ -183,7 +185,7 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 				AllowedRepositoryIDs: []string{"repo-1"},
 			},
 			oidcToken: {
-				Mode:                     coreserve.AuthModeScoped,
+				Mode:                     localquery.AuthModeScoped,
 				TenantID:                 "t-oidc",
 				WorkspaceID:              "w-oidc",
 				SubjectClass:             "oidc_user",
@@ -198,9 +200,9 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 	sessions := standaloneSessionResolver{
 		sessHash:  testSecretHash(sessionValue),
 		csrfHash:  testSecretHash(csrfValue),
-		csrfCheck: coreserve.NewBrowserSessionResolver(zeroRowsDB, nil),
-		ctx: coreserve.AuthContext{
-			Mode:          coreserve.AuthModeBrowserSession,
+		csrfCheck: localauth.NewBrowserSessionResolver(zeroRowsDB, nil),
+		ctx: localquery.AuthContext{
+			Mode:          localquery.AuthModeBrowserSession,
 			TenantID:      "t-sess",
 			WorkspaceID:   "w-sess",
 			SubjectClass:  "browser_user",
@@ -208,7 +210,7 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 			AllScopes:     true,
 		},
 	}
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		APIKey:                    sharedKey,
 		ScopedTokenResolver:       resolver,
 		BrowserSessionResolver:    sessions,
@@ -217,9 +219,9 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 	}
 
 	var mu sync.Mutex
-	var observedAuths []coreserve.AuthContext
+	var observedAuths []localquery.AuthContext
 	echoMux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ctx, ok := coreserve.AuthContextFromContext(r.Context()); ok {
+		if ctx, ok := localquery.AuthContextFromContext(r.Context()); ok {
 			mu.Lock()
 			observedAuths = append(observedAuths, ctx)
 			mu.Unlock()
@@ -227,7 +229,7 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
-	wrappedLibrary := coreserve.WrapCoreAuth(echoMux, MemoizeUnifiedAuthDeps(deps))
+	wrappedLibrary := localquery.WrapCoreAuth(echoMux, MemoizeUnifiedAuthDeps(deps))
 	store := standaloneAdminStore{}
 	authProviders := standaloneAuthProviderStore{}
 
@@ -360,13 +362,13 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 	mu.Lock()
 	sawScoped, sawOIDC := false, false
 	for _, ctx := range observedAuths {
-		if ctx.SubjectIDHash == "sub-scoped" && ctx.Mode == coreserve.AuthModeScoped && ctx.TenantID == "t-scoped" {
+		if ctx.SubjectIDHash == "sub-scoped" && ctx.Mode == localquery.AuthModeScoped && ctx.TenantID == "t-scoped" {
 			sawScoped = true
 		}
-		if ctx.SubjectIDHash == "sub-oidc" && ctx.Mode == coreserve.AuthModeScoped && ctx.ExternalProviderConfigID == "oidc-provider-1" {
+		if ctx.SubjectIDHash == "sub-oidc" && ctx.Mode == localquery.AuthModeScoped && ctx.ExternalProviderConfigID == "oidc-provider-1" {
 			sawOIDC = true
 		}
-		if ctx.Mode == coreserve.AuthModeShared {
+		if ctx.Mode == localquery.AuthModeShared {
 			t.Fatalf("foreign credential was overwritten with shared AuthContext: %+v", ctx)
 		}
 	}

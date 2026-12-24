@@ -8,7 +8,7 @@ package api
 // Neo4j independence, RequireAuth 401 gate, fail-closed 503s, runtime
 // P-READ store spans with zero Neo4j and zero core calls,
 // DefaultTransport tripwire, /api/v1/iac/dead alias, differential
-// byte-parity against coreserve.NewCoreServeMux (both materialized
+// byte-parity against localquery.NewCoreServeMux (both materialized
 // iac_reachability_rows and content_files fallback), 400 validation,
 // 500 redaction, 501 profile fixture, and concurrent replica safety.
 
@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -247,7 +247,7 @@ func TestIaCDeadOnUsesNoDefaultClient(t *testing.T) {
 }
 
 // TestIaCDeadDifferentialParityAndV1Alias runs byte-parity checks over
-// real coreserve.NewCoreServeMux (materialized, content-fallback, empty
+// real localquery.NewCoreServeMux (materialized, content-fallback, empty
 // materialized, 400 validation including >10 repo_ids, 404 trailing
 // slash, /api/v1/iac/dead alias, store failure 500, and 501 profile).
 func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
@@ -331,10 +331,10 @@ func TestIaCDeadDifferentialParityAndV1Alias(t *testing.T) {
 		t.Fatalf("store failure = %d %q, want redacted 500", rec.Code, rec.Body.String())
 	}
 
-	mux501, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux501, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB: iacSQLDB(t, iacDeadMaterializedSeed()), Graph: iacQueryRunner(t, &iacGraphFake{}),
 		APIKey: skeletonTestKey, AuthEnforcementConfigured: true,
-		Profile: coreserve.QueryProfile("local_lightweight"), GraphBackend: coreserve.GraphBackend("neo4j"),
+		Profile: localquery.QueryProfile("local_lightweight"), GraphBackend: localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

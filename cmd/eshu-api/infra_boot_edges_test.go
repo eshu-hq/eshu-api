@@ -12,7 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -63,7 +64,7 @@ func TestInfraBootEdgeBranches(t *testing.T) {
 	stubDB := newCorrStubDB(t, 2)
 	stagedBootPG(bMuxErr, stagedPGRead(stubDB))
 	rt := infraRuntimeFor(depsMuxErr)
-	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 		return nil, boom
 	}
 	if _, _, err := wireInfraAggregateWaveLane(depsMuxErr); !errors.Is(err, boom) {

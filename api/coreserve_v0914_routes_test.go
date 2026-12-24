@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // v0914ReadSpecKeys claims the four new GET paths mounted in Wave 2A
@@ -163,7 +163,7 @@ func TestV0914ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 
 	db, _ := v0914OpenFakeDB(t)
 	graph := &v0914FakeGraph{}
-	coreMux, _ := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) { d.DB = db })
+	coreMux, _ := v0912RealCoreMux(t, graph, func(d *localquery.CoreServeDeps) { d.DB = db })
 	var libCalls atomic.Int64
 	countedLib := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		libCalls.Add(1)
@@ -236,7 +236,7 @@ func TestV0914ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 }
 
 // TestV0914ReadRoutes_CoreserveParity proves byte-for-byte parity
-// against standalone coreserve.NewCoreServeMux across /api/v0 and
+// against standalone localquery.NewCoreServeMux across /api/v0 and
 // /api/v1 for all four v0.9.14 DevSecOps routes with zero outbound
 // HTTP transport calls. Not parallel: swaps http.DefaultTransport.
 func TestV0914ReadRoutes_CoreserveParity(t *testing.T) {
@@ -247,7 +247,7 @@ func TestV0914ReadRoutes_CoreserveParity(t *testing.T) {
 
 	db, _ := v0914OpenFakeDB(t)
 	graph := &v0914FakeGraph{}
-	coreMux, _ := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) { d.DB = db })
+	coreMux, _ := v0912RealCoreMux(t, graph, func(d *localquery.CoreServeDeps) { d.DB = db })
 	armed := NewServer(skeletonTestKey).WithImpactLibrary(coreMux).WithImpactGraphReady(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -299,14 +299,14 @@ func TestV0914ReadRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 		emptyToken   = "v0914-scoped-empty"
 		grantedToken = "v0914-scoped-prod"
 	)
-	resolver := standaloneScopedResolver{tokens: map[string]coreserve.AuthContext{
-		emptyToken:   {Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-empty"},
-		grantedToken: {Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-prod", AllowedRepositoryIDs: []string{"scope-prod", "repo-payments"}},
+	resolver := standaloneScopedResolver{tokens: map[string]localquery.AuthContext{
+		emptyToken:   {Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-empty"},
+		grantedToken: {Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-prod", AllowedRepositoryIDs: []string{"scope-prod", "repo-payments"}},
 	}}
 
 	db, fakeDB := v0914OpenFakeDB(t)
 	graph := &v0914FakeGraph{}
-	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) {
+	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *localquery.CoreServeDeps) {
 		d.DB = db
 		d.ScopedTokenResolver = resolver
 	})

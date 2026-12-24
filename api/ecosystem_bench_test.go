@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -116,13 +116,13 @@ func benchmarkEcosystemMux(b *testing.B, fake *ecosystemBenchFake) http.Handler 
 	if err != nil {
 		b.Fatalf("NewQueryRunner: %v", err)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		Graph:                     runner.ForEcosystemLane(),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		GraphDriven:               false,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		Getenv:                    func(string) string { return "" },
 	})
 	if err != nil {

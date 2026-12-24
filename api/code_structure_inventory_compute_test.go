@@ -26,7 +26,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeStructureInventoryCanonicalBody is a valid inventory request
@@ -132,8 +133,8 @@ func (r *codeStructureInventoryRows) Next(dest []driver.Value) error {
 func codeStructureInventoryHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeStructureInventory(mux, coreserve.CodeInvestigationDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeStructureInventory(mux, codequery.CodeInvestigationDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	}); err != nil {
 		t.Fatalf("MountCodeStructureInventory: %v", err)
 	}
@@ -203,7 +204,7 @@ func codeStructureInventoryReferenceAnswer(t *testing.T, body, accept string, qu
 	t.Helper()
 	handler, _ := codeStructureInventoryScriptedHandler(t, queryErr)
 	req := codeStructureInventoryRequest(codeStructureInventoryPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -279,8 +280,8 @@ func TestCodeStructureInventoryOnUnconfiguredFailsClosed(t *testing.T) {
 
 	emptyDeps := func() http.Handler {
 		mux := http.NewServeMux()
-		if err := coreserve.MountCodeStructureInventory(mux, coreserve.CodeInvestigationDeps{
-			Content: coreserve.NewCodeContentReader(nil, nil),
+		if err := codequery.MountCodeStructureInventory(mux, codequery.CodeInvestigationDeps{
+			Content: localquery.NewCodeContentReader(nil, nil),
 		}); err != nil {
 			t.Fatalf("MountCodeStructureInventory: %v", err)
 		}

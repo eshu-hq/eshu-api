@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -69,14 +69,14 @@ CREATE (:KubernetesNamespace {uid: $ns, cluster_id: $cluster, namespace: 'paymen
 	_, coreHits := countingCore(t)
 	b := buildCorrelationsLiveBoot(t, "", roleDSN, true, false)
 
-	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	refMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        openLiveRolePool(t, roleDSN),
 		Graph:                     openLiveGraphRunner(t, neoURI, user, pass),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		Getenv:                    correlationsGateGetenv,
 		APIKey:                    corrLiveKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		Profile:                   correlationsQueryProfile,
 	})
 	if err != nil {

@@ -13,14 +13,15 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
 
 const (
 	semanticQueryEnv     = g2PureQueryProfileEnv
-	semanticQueryProfile = coreserve.QueryProfile("production")
+	semanticQueryProfile = localquery.QueryProfile("production")
 )
 
 func init() {
@@ -30,7 +31,7 @@ func init() {
 
 type (
 	semanticReadFn     func(findingsReaderSource) (*findingsReader, []string, error)
-	semanticMuxBuildFn func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error)
+	semanticMuxBuildFn func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error)
 )
 
 // wireSemanticCodeHintsCompute is the Wave 2 lane wirer for
@@ -51,7 +52,7 @@ func semanticMuxBuilderWithUnified(unified *unifiedAuthBoot) semanticMuxBuildFn 
 	if unified == nil {
 		return buildSemanticMux
 	}
-	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 		mux, err := newCoreServeMuxWithUnified(unified, semanticMuxDeps(getenv, apiKey, db, instruments, log))
 		if err != nil {
 			return nil, fmt.Errorf("semantic evidence library mux: %w", err)
@@ -110,16 +111,16 @@ func wireSemanticComputeWith(deps waveLaneBootDeps, readFn semanticReadFn, build
 	return mux, nil, nil
 }
 
-func buildSemanticMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(semanticMuxDeps(getenv, apiKey, db, instruments, log))
+func buildSemanticMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := localquery.NewCoreServeMux(semanticMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("semantic evidence library mux: %w", err)
 	}
 	return semanticV1RewriteHandler(mux), nil
 }
 
-func semanticMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+func semanticMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		GraphDriven:               false,
@@ -129,7 +130,7 @@ func semanticMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, inst
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code-imports-investigate flag-gated local compute (satellite
@@ -97,12 +97,12 @@ func (s *Server) WithCodeImportsInvestigateHandler(h http.Handler) *Server {
 // The boot attaches a non-nil result through
 // WithCodeImportsInvestigateHandler and leaves the lane unconfigured
 // otherwise.
-func codeImportsInvestigateHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
+func codeImportsInvestigateHandler(deps codequery.CodeGraphScanDeps) http.Handler {
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeImportsInvestigate(mux, deps); err != nil {
+	if err := codequery.MountCodeImportsInvestigate(mux, deps); err != nil {
 		return nil
 	}
 	return mux

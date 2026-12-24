@@ -13,7 +13,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -32,14 +33,14 @@ import (
 //     ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ and
 //     ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED.
 //
-// Every lane checks its required stores before calling coreserve.NewCoreServeMux
+// Every lane checks its required stores before calling localquery.NewCoreServeMux
 // (never building a nil-DB or nil-Graph mux) so #240 boxed-nil and #241
 // nil-Inner degradation paths are unreachable. Every lane pins GraphDriven=false,
 // Profile=production, ScopedTokenResolver=nil, and GovernanceAudit=nil.
 
 const (
-	investigationsQueryProfile        = coreserve.QueryProfile("production")
-	investigationsGraphBackend        = coreserve.GraphBackendNeo4j
+	investigationsQueryProfile        = localquery.QueryProfile("production")
+	investigationsGraphBackend        = localquery.GraphBackendNeo4j
 	investigationsServicesSpanName    = "investigations services graph read"
 	investigationsSupplyChainSpanName = "investigations supply-chain graph read"
 )
@@ -51,7 +52,7 @@ func init() {
 	registerWaveLaneWirer(api.WaveLaneInvestigationsSupplyChainImpact, wireInvestigationsSupplyChainImpactCompute)
 }
 
-type investigationsMuxBuilder func(coreserve.CoreServeDeps) (http.Handler, error)
+type investigationsMuxBuilder func(localquery.CoreServeDeps) (http.Handler, error)
 
 type investigationsMuxConfig struct {
 	lane         string
@@ -59,9 +60,9 @@ type investigationsMuxConfig struct {
 	muxGetenv    func(string) string
 	apiKey       string
 	db           *sql.DB
-	graph        coreserve.GraphQuery
-	graphBackend coreserve.GraphBackend
-	instruments  *coreserve.Instruments
+	graph        localquery.GraphQuery
+	graphBackend localquery.GraphBackend
+	instruments  *localtelemetry.Instruments
 	log          *slog.Logger
 }
 
@@ -109,7 +110,7 @@ func checkInvestigationsPrereqs(laneName string, deps waveLaneBootDeps, primaryE
 }
 
 func buildInvestigationsMuxWith(cfg investigationsMuxConfig, build investigationsMuxBuilder) (http.Handler, error) {
-	mux, err := build(coreserve.CoreServeDeps{
+	mux, err := build(localquery.CoreServeDeps{
 		DB:                        cfg.db,
 		Graph:                     cfg.graph,
 		GraphBackend:              cfg.graphBackend,
@@ -119,7 +120,7 @@ func buildInvestigationsMuxWith(cfg investigationsMuxConfig, build investigation
 		APIKey:                    cfg.apiKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: cfg.apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(cfg.rawGetenv, cfg.apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(cfg.rawGetenv, cfg.apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               cfg.instruments,
 		Logger:                    cfg.log,
@@ -131,7 +132,7 @@ func buildInvestigationsMuxWith(cfg investigationsMuxConfig, build investigation
 }
 
 func wireInvestigationsDeployableUnitCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsDeployableUnitWith(deps, evidenceReaderFor, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
+	return wireInvestigationsDeployableUnitWith(deps, evidenceReaderFor, newUnifiedMuxBuilder(deps.unifiedAuth(), localquery.NewCoreServeMux))
 }
 
 func wireInvestigationsDeployableUnitWith(
@@ -169,7 +170,7 @@ func wireInvestigationsDeployableUnitWith(
 }
 
 func wireInvestigationsDriftCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsDriftWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
+	return wireInvestigationsDriftWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), localquery.NewCoreServeMux))
 }
 
 func wireInvestigationsDriftWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
@@ -219,7 +220,7 @@ func loadInvestigationsGraphEnabled(getenv func(string) string, graph *graphRead
 	return nil, nil
 }
 
-func openInvestigationsGraphQuery(graph *graphReadRuntime, spanName string) (coreserve.GraphQuery, []string, error) {
+func openInvestigationsGraphQuery(graph *graphReadRuntime, spanName string) (localquery.GraphQuery, []string, error) {
 	opened, err := graph.open()
 	if err != nil {
 		return nil, nil, err
@@ -231,7 +232,7 @@ func openInvestigationsGraphQuery(graph *graphReadRuntime, spanName string) (cor
 }
 
 func wireInvestigationsServicesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsServicesWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
+	return wireInvestigationsServicesWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), localquery.NewCoreServeMux))
 }
 
 func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
@@ -277,7 +278,7 @@ func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsM
 }
 
 func wireInvestigationsSupplyChainImpactCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsSupplyChainImpactWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
+	return wireInvestigationsSupplyChainImpactWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), localquery.NewCoreServeMux))
 }
 
 func wireInvestigationsSupplyChainImpactWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {

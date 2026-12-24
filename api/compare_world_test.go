@@ -21,7 +21,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -339,7 +339,7 @@ func comparePGDB(tb testing.TB, pg *compareFakePG) *sql.DB {
 
 func compareLibraryOver(tb testing.TB, db *sql.DB, graph *compareFakeGraph) http.Handler {
 	tb.Helper()
-	var graphQuery coreserve.GraphQuery
+	var graphQuery localquery.GraphQuery
 	if graph != nil {
 		runner, err := graphread.NewQueryRunner(graph, graphread.Config{
 			URI: "bolt://127.0.0.1:1", Username: "reader", Password: "pw",
@@ -350,14 +350,14 @@ func compareLibraryOver(tb testing.TB, db *sql.DB, graph *compareFakeGraph) http
 		}
 		graphQuery = runner
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graphQuery,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		tb.Fatalf("NewCoreServeMux: %v", err)
