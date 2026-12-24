@@ -114,7 +114,7 @@ forwards twice and relays both core answers byte-for-byte, which is
 no-worse-than-core by construction.
 
 OpenAPI: native since this lane (satellite-design Decision 5(c),
-overriding the `docs/parity.md` deferral for this family). The fragment
+overriding the `docs/internal/parity.md` deferral for this family). The fragment
 moved row-for-row from the pinned core commit `bc150cc0c6` —
 `go/internal/query/openapi/paths/status/workflow_retire_unclaimed.go`
 into dest `openapi/paths/status/workflow_retire_unclaimed.go`,

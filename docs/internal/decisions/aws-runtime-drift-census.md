@@ -61,7 +61,7 @@ wires `router.IaC.Management = iac.NewPostgresIaCManagementStoreWithReadStore(re
   nil `db.Queryer` inside a non-nil `*PostgresIaCManagementStore`
   (`pin: query/iac/management.go:176-181`), so `CountActiveFindings` panics
   on nil pointer dereference (the same nil-DB panic proven on the four IaC
-  management POSTs in `docs/decisions/iac-census.md`).
+  management POSTs in `docs/internal/decisions/iac-census.md`).
 - **Vehicle:** Existing shared findings `coreserve.NewCoreServeMux` at
   pinned `v0.8.2`. No upstream PR is required.
 
@@ -187,7 +187,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 
 | Leaf | Content | Depends on |
 |---|---|---|
-| L0 | This census (`docs/decisions/aws-runtime-drift-census.md`) | None |
+| L0 | This census (`docs/internal/decisions/aws-runtime-drift-census.md`) | None |
 | L1 | `AWSRuntimeDrift` on `FindingsFlags` + `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`, dedicated selector in `findingsTerminal` (`needsDB = true, needsGraph = false`), `findingsFlagLabel` update, `findingsNeedsGraph` unchanged, differential + live PG least-privilege & store-span proofs | L0 |
 
 Rollback: unset `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`. The route returns to

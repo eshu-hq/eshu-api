@@ -142,7 +142,7 @@ the collapse under 16-way concurrency (16 hits, 1 effect, 1
 acknowledged + 15 duplicate, completed ledger row).
 
 OpenAPI: native since this lane (satellite-design Decision 5(c),
-overriding the `docs/parity.md` deferral for this family). The
+overriding the `docs/internal/parity.md` deferral for this family). The
 fragment moved row-for-row from the pinned core commit `428790ab` —
 `go/internal/query/openapi/paths/status/collector_terminal_failure_acknowledgement.go`
 into dest

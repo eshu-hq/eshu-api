@@ -106,7 +106,7 @@ audit-append contract; this lane re-implements nothing.
 import) alongside the family-403/store-503 wire-shape excerpt.
 
 OpenAPI: native since this lane (satellite-design Decision 5(c),
-overriding the `docs/parity.md` deferral for this family). The
+overriding the `docs/internal/parity.md` deferral for this family). The
 fragment moved row-for-row from the pinned core commit `428790ab` —
 `go/internal/query/openapi/paths/auth/sign_in_policy.go` into dest
 `openapi/paths/auth/sign_in_policy.go`, byte-identical (operationIds

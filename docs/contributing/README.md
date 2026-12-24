@@ -53,8 +53,8 @@ red and green locally.
 - The coverage floor (`COVERAGE_FLOOR` in the `Makefile`, mirrored in
   `ci.yml`) may only rise.
 - Docs-only PRs run no lane and merge through `ci-complete` — except
-  `contracts/*.md` and `docs/provenance.md`, which tests read (and
-  `docs/provenance.md` is a parity input), so they are not prose. Treat
+  `contracts/*.md` and `docs/internal/provenance.md`, which tests read (and
+  `docs/internal/provenance.md` is a parity input), so they are not prose. Treat
   them accordingly.
 
 ## Security and license

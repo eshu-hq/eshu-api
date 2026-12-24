@@ -3,7 +3,7 @@
 Refs eshu-hq/eshu#9669, satellite eshu-hq/eshu-api#69
 (repositories wave L0). This lane will terminate the 10 D4
 repositories legs natively ahead of the generic relay, one leaf
-per the lane plan in `docs/decisions/repositories-census.md`
+per the lane plan in `docs/internal/decisions/repositories-census.md`
 (L1–L5); L0 flips nothing and closes no leaf.
 
 ## Pin
@@ -46,7 +46,7 @@ permanent local 503 (never Retry-After). The story single and the catalog route 
 story rides its own pin and gate (L6 #266), and
 `GET /api/v0/catalog` shares this pin's shape and repositories
 mux behind its own independent `ESHU_API_CATALOG_COMPUTE` flag
-(#198, `docs/decisions/catalog-census.md` Option 1A).
+(#198, `docs/internal/decisions/catalog-census.md` Option 1A).
 
 ## Explicitly OUT
 

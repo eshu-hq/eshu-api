@@ -171,7 +171,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 
 | Leaf | Content | Depends on |
 |---|---|---|
-| L0 | This census (`docs/decisions/graph-entities-census.md`) | None |
+| L0 | This census (`docs/internal/decisions/graph-entities-census.md`) | None |
 | L1 | `w8bNarrowWaveTerminal` seam, `ESHU_API_GRAPH_ENTITIES_COMPUTE`, shared `graphread` boot wiring (`DB: nil`), 30 s budget + `!graphReady` 503 guard, Cypher scanner entries, differential & live Neo4j store-span proof | L0 |
 
 Rollback: unset `ESHU_API_GRAPH_ENTITIES_COMPUTE`. The route returns to

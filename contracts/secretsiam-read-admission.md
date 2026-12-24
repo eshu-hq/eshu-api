@@ -51,7 +51,7 @@ serving below does not construct that satisfier.
 
 The separate deliberate proof for direct-store serving of the five
 reads is the secrets/IAM census and its binding arbiter ruling
-(`docs/decisions/secrets-iam-census.md`). Under
+(`docs/internal/decisions/secrets-iam-census.md`). Under
 `ESHU_API_SECRETS_IAM_COMPUTE` (default off) the five GETs serve a
 shared-key caller locally: `coreserve.NewCoreServeMux` at the pinned
 module version over the findings reader pool, with zero core calls.
@@ -83,7 +83,7 @@ request budget expires with nothing written, and otherwise the
 library's own bytes. A caller deadline that expires inside the graph
 leg is the library's fixed 500, as core answers
 (`contracts/w8a-termination.md`,
-`docs/decisions/secrets-iam-graph-errors.md`).
+`docs/internal/decisions/secrets-iam-graph-errors.md`).
 
 The pin still governs the read method set and its shape: the five
 signatures are unchanged and the version stays `v0`. The SQL, the

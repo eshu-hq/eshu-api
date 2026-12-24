@@ -184,7 +184,7 @@ body byte-equal across both plain JSON and
 
 | Leaf | Content | Depends on |
 |---|---|---|
-| L0 | This census (`docs/decisions/capabilities-census.md`) | None |
+| L0 | This census (`docs/internal/decisions/capabilities-census.md`) | None |
 | L1 | `leafbWaveTerminal` seam, `ESHU_API_CAPABILITIES_COMPUTE`, boot wiring (`DB: nil, Graph: nil`), zero-core `RouteClaim`, differential & auth-matrix suites | L0 |
 
 Rollback: unset `ESHU_API_CAPABILITIES_COMPUTE`. The route returns to its

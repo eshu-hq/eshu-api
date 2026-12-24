@@ -90,7 +90,7 @@ traversal.
 - Latency: `BenchmarkCodeGraphTerminatedRead` (one leg per wave
   route) vs `BenchmarkCodeGraphOffRead` (POST fail-closed off-path
   comparison leg); post-P8 both legs answer locally with zero core
-  contact (see `docs/code-graph-latency.md` for the measured run).
+  contact (see `docs/internal/code-graph-latency.md` for the measured run).
 - Spec scope: the routes mount natively, but their Decision 5(c)
   fragments stay core-side for this lane; mounted 209 -> 213,
   disclosed absences 35 -> 39.

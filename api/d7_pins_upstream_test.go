@@ -70,7 +70,7 @@ func d7PinnedVersion(t *testing.T, file *ast.File, symbol string) string {
 }
 
 // TestD7PinVersionsMatchProvenance derives each D7 pin version from the
-// pinned core copy and requires the docs/provenance.md version row to
+// pinned core copy and requires the docs/internal/provenance.md version row to
 // match, so a re-pin that bumps a core version cannot leave the
 // provenance table stale.
 func TestD7PinVersionsMatchProvenance(t *testing.T) {
@@ -78,8 +78,8 @@ func TestD7PinVersionsMatchProvenance(t *testing.T) {
 
 	for _, pin := range d7Pins {
 		want := d7PinnedVersion(t, parseD7Pin(t, pin.file), pin.symbol)
-		if got := tablePinnedVersion(t, "../docs/provenance.md", pin.symbol); got != want {
-			t.Errorf("docs/provenance.md pins %s %q, pinned core copy says %q", pin.symbol, got, want)
+		if got := tablePinnedVersion(t, "../docs/internal/provenance.md", pin.symbol); got != want {
+			t.Errorf("docs/internal/provenance.md pins %s %q, pinned core copy says %q", pin.symbol, got, want)
 		}
 	}
 }

@@ -1068,7 +1068,7 @@ check_file_at "$SRC_SHA_W3SUPP" "go/internal/query/iac/search_admission_external
 # Playbooks fragments are byte-identical ports (whole-file) or
 # line-verbatim subsets of the pinned core files at SRC_SHA_WAVE (every
 # file below is byte-identical at the D2 wave pin and at origin/main,
-# so no new source pin is minted — see docs/provenance.md).
+# so no new source pin is minted — see docs/internal/provenance.md).
 check_file_at "$SRC_SHA_V0922" "go/internal/query/openapi/paths/cicd/routes.go" \
   "openapi/paths/cicd/routes.go" \
   "0381d9453019679a89dbe2eeef95b6b0faf1a45ba0cc1a6256e4e9be548873cd"

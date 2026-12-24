@@ -3,7 +3,7 @@
 Contract and proof summary for the `entities` entity-wave routes
 (`eshu-hq/eshu-api#220` `GET /api/v0/entities/{entity_id}/context`,
 `#408` `POST /api/v0/entities/resolve`; epic `#69`). Design and census
-record: `docs/decisions/entities-census.md`.
+record: `docs/internal/decisions/entities-census.md`.
 
 Status: merged dark (`ESHU_API_ENTITIES_COMPUTE` default OFF); live
 enablement gated on provisioning `eshu_api_entity_read` and recording

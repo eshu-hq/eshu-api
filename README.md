@@ -21,6 +21,25 @@ In words: you send an HTTP request here. `eshu-api` authenticates and
 routes it, runs the configured compute lane locally against the backing
 stores, and returns the versioned response.
 
+## Where the wire shapes come from
+
+**Eshu core** ([`eshu-hq/eshu`](https://github.com/eshu-hq/eshu)) is the
+canonical source of truth for HTTP/API and MCP wire shapes:
+
+- HTTP API envelopes, truth, freshness, and profiles live in
+  `go/internal/query/querycontract`.
+- MCP shapes live in `go/internal/mcp/contract/` and
+  `go/internal/mcp/result/shape/`.
+
+The sibling repos mirror or consume those shapes; none of them defines
+them:
+
+| Repo | Role |
+| --- | --- |
+| `eshu-api` (this repo) | The HTTP API server. It serves `/api/v0/` and `/api/v1/` through pinned `coreserve`/`apilib` compute lanes and core-derived OpenAPI and contract mirrors. It is not the upstream wire-shape definition. |
+| `eshu-sdk` | Publishes the pinned Go client mirror (`wirecontract` / `apicontract`). |
+| `eshu-mcp` | Publishes the pinned MCP shared-shapes reference mirror (`contracts/shared-shapes/v1`). |
+
 ## Is this the repo you want?
 
 Reach for it when you run the HTTP API as its own process, or when you're
@@ -64,11 +83,9 @@ public by design. The full list lives in
 | [Configuration reference](docs/reference/configuration.md) | Every flag and env var, plus how auth actually behaves |
 | [Architecture](docs/architecture/README.md) | Place in Eshu, components, and stack |
 | [Diagrams](docs/diagrams/README.md) | Every diagram, with captions and text versions |
-| [What this build serves](docs/skeleton.md) | Scope and limits of the current build |
 | [Telemetry](docs/telemetry.md) | Metrics on `/metrics` and the fields in each log line |
 | [Release](docs/release.md) | Tags, images, and how to check a published digest |
 | [Core read contracts](contracts/core-read-contracts.md) | The versioned read contracts dispatch relies on |
-| Maintainer history: [parity](docs/parity.md), [provenance](docs/provenance.md), and the `*-latency.md` notes in `docs/` | What moved where, source pins, and the latency evidence behind each lane |
 
 ## Related repos
 

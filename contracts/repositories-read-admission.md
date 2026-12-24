@@ -85,7 +85,7 @@ legs; the nine content reads serve the file, listing,
 aggregate, coverage, resolve, and path-context legs; the
 catalog reads serve `GET /api/v0/catalog` behind its own
 `ESHU_API_CATALOG_COMPUTE` flag (#198,
-`docs/decisions/catalog-census.md`); the
+`docs/internal/decisions/catalog-census.md`); the
 freshness read serves the freshness composite; the two list
 annotations serve the list page. No other route may cite this
 pin as coverage; citing Entity, CodeGraph, IaC, or

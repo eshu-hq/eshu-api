@@ -110,10 +110,10 @@ anymore — and foreign credential classes fail closed locally at
 `w8bNarrowReadGate` even when ON):
 
 - Direct switch overrides (2):
-  - `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
-  - `GET /api/v0/service-catalog/correlations` (`#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`): see `contracts/service-catalog-compute.md` and `docs/decisions/service-catalog-census.md`.
+  - `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/internal/decisions/work-items-census.md`.
+  - `GET /api/v0/service-catalog/correlations` (`#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`): see `contracts/service-catalog-compute.md` and `docs/internal/decisions/service-catalog-census.md`.
 - Dark local-compute opt-ins (3, detailed below): `GET /api/v0/dependencies` (`#212`), `GET /api/v0/graph/entities` (`#229`), and `GET /api/v0/codeowners/ownership` (`#205`).
-- Shared `waveComputeTerminal` lanes (10, detailed below): `POST /api/v0/runtime-declarations/query` (`#440`), `GET /api/v0/kubernetes/correlations` (`#244`), `GET /api/v0/observability/coverage/correlations` (`#246`), `GET /api/v0/incidents/{incident_id}/context` (`#233`), `GET /api/v0/cloud/inventory` (`#202`, `ESHU_API_CLOUD_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`), `GET /api/v0/cloud/ssm-host-inventory` (`#204`, `ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`), `GET /api/v0/images` (`#231`, `ESHU_API_IMAGES_COMPUTE`, `cmd/eshu-api/images_boot.go`, Neo4j-only via `graphread.QueryRunner`, `docs/decisions/images-census.md`), `GET /api/v0/images/tag-history` (`#232`, `ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`, `cmd/eshu-api/images_boot.go`, Neo4j-only via `graphread.QueryRunner`, `docs/decisions/images-census.md`), `GET /api/v0/semantic/code-hints` (`#274`, `ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE`, `cmd/eshu-api/semantic_boot.go`, reusing `b.findingsReader` at `+0` grants / `+0` `poolbudget`, `docs/decisions/semantic-census.md`), and `GET /api/v0/semantic/documentation-observations` (`#275`, `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE`, `cmd/eshu-api/semantic_boot.go`, reusing `b.findingsReader` at `+0` grants / `+0` `poolbudget`, `docs/decisions/semantic-census.md`).
+- Shared `waveComputeTerminal` lanes (10, detailed below): `POST /api/v0/runtime-declarations/query` (`#440`), `GET /api/v0/kubernetes/correlations` (`#244`), `GET /api/v0/observability/coverage/correlations` (`#246`), `GET /api/v0/incidents/{incident_id}/context` (`#233`), `GET /api/v0/cloud/inventory` (`#202`, `ESHU_API_CLOUD_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`), `GET /api/v0/cloud/ssm-host-inventory` (`#204`, `ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`), `GET /api/v0/images` (`#231`, `ESHU_API_IMAGES_COMPUTE`, `cmd/eshu-api/images_boot.go`, Neo4j-only via `graphread.QueryRunner`, `docs/internal/decisions/images-census.md`), `GET /api/v0/images/tag-history` (`#232`, `ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`, `cmd/eshu-api/images_boot.go`, Neo4j-only via `graphread.QueryRunner`, `docs/internal/decisions/images-census.md`), `GET /api/v0/semantic/code-hints` (`#274`, `ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE`, `cmd/eshu-api/semantic_boot.go`, reusing `b.findingsReader` at `+0` grants / `+0` `poolbudget`, `docs/internal/decisions/semantic-census.md`), and `GET /api/v0/semantic/documentation-observations` (`#275`, `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE`, `cmd/eshu-api/semantic_boot.go`, reusing `b.findingsReader` at `+0` grants / `+0` `poolbudget`, `docs/internal/decisions/semantic-census.md`).
 
 ## Relay posture (post-P8: no relay leg)
 
@@ -171,7 +171,7 @@ there is no core forward):
   `ESHU_API_GRAPH_ENTITIES_COMPUTE`.
 - **`GET /api/v0/codeowners/ownership`** (`eshu-hq/eshu-api#205`,
   `ESHU_API_CODEOWNERS_COMPUTE`, default OFF; Option 3A recorded in
-  `docs/decisions/codeowners-census.md`): implemented in
+  `docs/internal/decisions/codeowners-census.md`): implemented in
   `api/codeowners_compute.go` and wired in
   `cmd/eshu-api/codeowners_boot.go` over the shared
   `graphread.QueryRunner` and the dedicated primary-pinned

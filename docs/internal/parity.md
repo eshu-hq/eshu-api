@@ -156,7 +156,7 @@ The frozen 18 routes / 8 families terminate natively per
 ahead of the `/api/` fallback, the family authorizer with the
 documented deny shape, byte-parity dispatch/conformance proof vs the
 historical reference, `viaNative` telemetry, and the satellite-owned
-read-latency gate (`docs/leafb-latency.md`). Under P8 standalone
+read-latency gate (`docs/internal/leafb-latency.md`). Under P8 standalone
 serving and P5 unified auth, all credential classes resolve locally and
 zero outbound core HTTP relay remains. Termination claims stay
 provisional until the arbiter re-reviews the D0 evidence (blocker B1).
@@ -168,7 +168,7 @@ natively per `contracts/d3-admin-reads.md`: explicit gated routes
 ahead of the `/api/` fallback, the family authorizer with the
 documented deny shape, byte-parity dispatch/conformance proof vs the
 historical reference, `viaNative` telemetry, and the satellite-owned
-read-latency gate (`docs/d3-latency.md`: GET 0.55x, POST 0.79x vs the
+read-latency gate (`docs/internal/d3-latency.md`: GET 0.55x, POST 0.79x vs the
 1.50 budget). Under P8 standalone serving, all mounted routes execute
 natively or fail closed locally (`503 backend_unavailable`) with zero
 outbound core HTTP relay. Termination claims stay provisional until the
@@ -182,7 +182,7 @@ Playbooks) terminate natively per `contracts/d4-native-next.md`:
 explicit gated routes ahead of the `/api/` fallback, the family
 authorizer with the documented deny shape, byte-parity dispatch and
 conformance proof vs the historical reference, `viaNative` telemetry,
-and the satellite-owned read-latency gate (`docs/d4-latency.md`). The
+and the satellite-owned read-latency gate (`docs/internal/d4-latency.md`). The
 transport pin is `CoreReadContractsVersion v0` with no per-family
 admission alias — the minting rule forbids inventing one, and all 45
 rows are reader-port reads. The story GET terminated natively in the W5
@@ -213,7 +213,7 @@ Status legs) terminate natively per
 `/api/` fallback, the family authorizer with the documented deny shape,
 byte-parity dispatch/conformance proof vs the historical reference,
 `viaNative` telemetry, and the satellite-owned read-latency gate
-(`docs/d6-latency.md`). The transport pins are `StatusReadAdmission v0`
+(`docs/internal/d6-latency.md`). The transport pins are `StatusReadAdmission v0`
 (aliases `status.Reader`, 2 methods), `SupplyChainReadAdmission v0`
 (embeds the 17 family-owned reader ports, 23 methods), and
 `StatusExtraReadAdmission v0` (embeds the LiveActivity and retirement
@@ -240,7 +240,7 @@ of the `/api/` fallback, the family authorizer with the documented deny
 shape, byte-parity dispatch/conformance proof vs the historical
 reference (including the filter-query cases the pin shape requires),
 filter-value opacity in logs and metrics, `viaNative` telemetry, and the
-satellite-owned read-latency gate (`docs/freshness-latency.md`: 1.02x,
+satellite-owned read-latency gate (`docs/internal/freshness-latency.md`: 1.02x,
 1.00x, 1.03x vs the 1.50 budget). The transport pin is
 `FreshnessReadAdmission v0`; the three spec fragments port whole-file
 byte-identical. Earlier-lane freshness-path reads keep their own lanes
@@ -257,7 +257,7 @@ the `/api/` fallback, the family authorizer with the documented deny
 shape, byte-parity dispatch/conformance proof vs the historical
 reference (including line-range slicing-edge bodies), body-value opacity
 in logs and metrics, `viaNative` telemetry, and the satellite-owned
-read-latency gate (`docs/content-latency.md`: 0.98x, 0.99x, 1.04x vs the
+read-latency gate (`docs/internal/content-latency.md`: 0.98x, 0.99x, 1.04x vs the
 1.50 budget). The transport pin is `ContentPointReadAdmission v0`; the
 three spec entries port as a line-verbatim subset. Subsequent waves
 terminated content search/list/scoped-entity natively and P8 deleted the
@@ -268,7 +268,7 @@ arbiter re-reviews the D0 evidence (blocker B1).
 
 The four D7-pinned admin-four mutations (backfill, dead-letter, reindex,
 skip) were initially validated as Tier-C dispatch clones
-(`contracts/d7-admin-four.md`, `TestD7Native_...`, `docs/d7-latency.md`:
+(`contracts/d7-admin-four.md`, `TestD7Native_...`, `docs/internal/d7-latency.md`:
 dead-letter 0.91x, reindex 0.90x vs the 1.50 budget) and have since
 terminated into native PostgreSQL compute lanes (`ESHU_API_ADMIN_MUTATION_*_COMPUTE`)
 executing `MountAdmin*` handlers directly against `admin_replay_requests`
@@ -280,7 +280,7 @@ remains: unconfigured or disabled lanes fail closed locally with
 
 The 22 D8-pinned session/token-lifecycle routes (BrowserSessions 4,
 SessionList, Profile, LocalIdentity 16; `contracts/d8-session-resolver.md`,
-`docs/d8-latency.md`: five legs 0.98–1.01x vs the 1.50 budget) were
+`docs/internal/d8-latency.md`: five legs 0.98–1.01x vs the 1.50 budget) were
 initially staged as Tier-C dispatch clones (18 authenticated routes plus
 the 4 pre-auth routes: local login, invitations accept, break-glass
 session, password rotate) and subsequently terminated natively through the
@@ -294,7 +294,7 @@ locally with `503 backend_unavailable`).
 The D9-pinned federated login routes — OIDC (`login`, `callback`,
 `contracts/d9-oidc-login.md`), GitHub (`login`, `callback`,
 `contracts/d9-github-login.md`), and SAML (`metadata`, `login`, `acs`,
-`contracts/d9-saml-login.md`), historically measured at `docs/d9-latency.md` —
+`contracts/d9-saml-login.md`), historically measured at `docs/internal/d9-latency.md` —
 were initially staged as Tier-C dispatch clones and later terminated into
 the auth-G7a/G7b local compute lanes (`ESHU_API_AUTH_COMPUTE`). Under
 ADR-0002 Phase P8, zero core HTTP relay remains: enabled compute lanes
@@ -329,7 +329,7 @@ globals.
 ## Compatibility policy
 
 `eshu-api` supports the exact pinned core contract versions in
-`docs/provenance.md` (`CoreReadContractsVersion v0`,
+`docs/internal/provenance.md` (`CoreReadContractsVersion v0`,
 `SuppressionAdmissionContractVersion v0`,
 `TerminalFailureAdmissionContractVersion v0`,
 `ReplayLedgerAdmissionContractVersion v0`,

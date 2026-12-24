@@ -328,7 +328,7 @@ fixtures only.
   finish first, then the 30 s seam budget can run out during the
   hydration statement. The findings runner is derived by
   `graphread.QueryRunner.ForFindingsLane`, which applies core's
-  caller-deadline policy (`docs/decisions/secrets-iam-graph-errors.md`,
+  caller-deadline policy (`docs/internal/decisions/secrets-iam-graph-errors.md`,
   "Deadlines inside the graph leg"): the expired plain caller deadline
   passes through as the raw `context.DeadlineExceeded`, which core's
   handler maps to no status, so the answer is the fixed 500 "IaC

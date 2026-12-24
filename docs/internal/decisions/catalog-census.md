@@ -216,7 +216,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 
 | Leaf | Content | Depends on |
 |---|---|---|
-| L0 | This census (`docs/decisions/catalog-census.md`) | None |
+| L0 | This census (`docs/internal/decisions/catalog-census.md`) | None |
 | L1 | `ESHU_API_CATALOG_COMPUTE` flag, `/api/v0/catalog` case in `repositoriesWaveTerminal` (`needsDB = true`), boot trigger (`repositoriesCompute || catalogCompute`), +7 digest pins in `internal/repositoriesread/grants_pin_test.go`, Cypher scanner entries, differential & live dual-store proof | L0 |
 
 Rollback: unset `ESHU_API_CATALOG_COMPUTE`. The route returns to

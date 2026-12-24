@@ -86,7 +86,7 @@ is pinned over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength`, `T
   foreign-credential fail-closed and junk-cookie suites, empty-key
   fail-closed, nil-core 503.
 - Latency: BenchmarkPacketTerminatedRead, bounded by
-  scripts/measure-w5-latency.sh; numbers in docs/w5-latency.md.
+  scripts/measure-w5-latency.sh; numbers in docs/internal/w5-latency.md.
 - Spec: the packet GET mounts explicitly and stays disclosed-absent
   until the follow-up spec-port lane (moved out of
   TestSpec_D4DisclosedOmissions; carried by openapi/spec_w5_test.go).

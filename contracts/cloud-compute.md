@@ -2,7 +2,7 @@
 
 Contract and proof summary for the four Wave 2A `cloud` family routes
 (`eshu-hq/eshu-api#202`, `#203`, `#204`, `#370`; epic `#69`). Design and
-census record: `docs/decisions/cloud-census.md`.
+census record: `docs/internal/decisions/cloud-census.md`.
 
 Status: merged dark (all four flags default OFF); live enablement gated
 on the pre-live checks below.

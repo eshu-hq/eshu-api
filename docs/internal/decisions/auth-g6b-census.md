@@ -177,7 +177,7 @@ None. The G6b leaf edits no shared seam, server, router, boot, budget or
 G2-G5 file; it appends to `internal/l2preflight`,
 `cmd/eshu-api-l2-preflight/main_test.go`, `.github/workflows/ci.yml` and
 the lane tests, `CONTRIBUTING.md`, `docs/contributing/README.md`,
-`docs/auth-g2-l2-preflight.md`, `docs/telemetry.md` and
+`docs/internal/auth-g2-l2-preflight.md`, `docs/telemetry.md` and
 `docs/reference/configuration.md`. The G6a and G6c leaves append to the
 same lists; the second to merge rebases.
 

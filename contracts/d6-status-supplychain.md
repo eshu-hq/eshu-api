@@ -194,7 +194,7 @@ catalog-found ambiguity keeps the 409. Proofs: the seam matrix and RouteClaims
 differential parity (`api/supplychain_advisory_parity_test.go`),
 and the live least-privilege differential against the
 owner-backed library mux (`cmd/eshu-api/supplychain_advisory_live_test.go`);
-the grant census is `docs/decisions/supplychain-read-census.md`.
+the grant census is `docs/internal/decisions/supplychain-read-census.md`.
 The other 13 SupplyChain rows answer `serveD6Terminated`'s local 503
 with zero core contact until their leaves land. Rollback is still the
 one boolean.
@@ -218,7 +218,7 @@ name-exclusively (the named object cannot pass as a table, and
 no other census name can pass as a view), and the role holds
 the view columns plus every underlying
 column the view definition touches (census:
-`docs/decisions/supplychain-read-census.md`). Deployment
+`docs/internal/decisions/supplychain-read-census.md`). Deployment
 order is part of the contract: the probe judges the union
 census of every landed leaf, so grant first, deploy second —
 upgrading the binary before re-granting the shared reader role
@@ -281,7 +281,7 @@ and the live least-privilege differential over both gate
 states including suppression outcomes, the explain shapes, and
 the revoke-one-column necessity sweep
 (`cmd/eshu-api/supplychain_impact_live_test.go` and siblings);
-the grant census is `docs/decisions/supplychain-read-census.md`.
+the grant census is `docs/internal/decisions/supplychain-read-census.md`.
 The other 6 SupplyChain rows answer `serveD6Terminated`'s local 503
 with zero core contact until their leaves land. Rollback is still the
 one boolean.
@@ -319,7 +319,7 @@ scope-row-lock contention, least-privilege, and the
 revoke-one-column necessity sweeps
 (`cmd/eshu-api/supplychain_suppressions_live_test.go` and
 siblings); the grant census is
-`docs/decisions/supplychain-read-census.md`. Rollback is the
+`docs/internal/decisions/supplychain-read-census.md`. Rollback is the
 suppression flag alone.
 
 Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): post-P8
@@ -389,7 +389,7 @@ Known divergences (disclosed, not hidden):
   behind `ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE` — a second
   suppression-only library mux over the writer pool in
   `internal/supplywrite`, census in
-  `docs/decisions/supplychain-read-census.md`. The D6 wave entries
+  `docs/internal/decisions/supplychain-read-census.md`. The D6 wave entries
   and this contract's read rows are unchanged by that leaf.
 - Decision 2 proof obligation: parity exercises suppression-state
   filtering (`suppression_state`, `include_suppressed` on the

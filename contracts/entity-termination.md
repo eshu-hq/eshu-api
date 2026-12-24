@@ -136,7 +136,7 @@ route may cite this pin as coverage.
   BenchmarkImpactOffRead (fail-closed local-401 off-path reference;
   the entity relay bench retired with the last hold row), bounded by
   scripts/measure-w5-latency.sh (1.50 budget) and wired into
-  .github/workflows/read-latency.yml; numbers in docs/w5-latency.md.
+  .github/workflows/read-latency.yml; numbers in docs/internal/w5-latency.md.
 - Spec: the 9 routes mount explicitly (all 9 native) and
   stay disclosed-absent until the follow-up spec-port lane
   (api/spec_scope_test.go, openapi/spec_w5_test.go).

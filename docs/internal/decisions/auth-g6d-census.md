@@ -221,7 +221,7 @@ compliant shape (probe DSN plus a selecting deny policy) in
 `cmd/eshu-api-l2-preflight/main_test.go`, `.github/workflows/ci.yml` and
 the lane tests (`ci_classifier_inputs_test.go` slice index
 `goSourceLanes[11:]`), `CONTRIBUTING.md` (the eleven PostgreSQL lanes),
-`docs/contributing/README.md`, `docs/auth-g2-l2-preflight.md`,
+`docs/contributing/README.md`, `docs/internal/auth-g2-l2-preflight.md`,
 `docs/telemetry.md` and `docs/reference/configuration.md`. G6c merged
 first and this leaf rebased onto it, keeping both rows in every list
 (provider_probe after provider_read); the G7a leaf appends to the same

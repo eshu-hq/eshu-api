@@ -2,7 +2,7 @@
 
 Contract and proof summary for the four Wave 2B `evidence` D4-wave routes
 (`eshu-hq/eshu-api#221`, `#222`, `#223`, `#409`; epic `#69`). Design and
-census record: `docs/decisions/evidence-census.md`.
+census record: `docs/internal/decisions/evidence-census.md`.
 
 Status: merged dark (all four `ESHU_API_EVIDENCE_*_COMPUTE` flags default
 OFF); live enablement gated on the blockers below.

@@ -56,7 +56,7 @@ terminated it, then the wave-mounted impact change-surface POST via
 foreign-bearer fail-closed local 401 (`BenchmarkContentOffRead`,
 pinned by `TestContentOffLegFailsClosedLocally` — zero core hits and no
 relay-lane dispatches; post-P8 both legs answer locally —
-`docs/content-latency.md`), and this
+`docs/internal/content-latency.md`), and this
 contract section with rollback.
 
 ## Production binding
@@ -109,8 +109,8 @@ piece answers the local 503, never a forward. Foreign-credential and
 credential-less callers answer the local 401 at the gate with zero core
 contact (post-P8 there is no relay leg), unchanged. The design record,
 the files/lines panic carve-out and the live proof list are in
-`docs/decisions/content-census.md`; the point-read latency results are
-in `docs/decisions/content-census-point-read-latency.md`. Rollback for
+`docs/internal/decisions/content-census.md`; the point-read latency results are
+in `docs/internal/decisions/content-census-point-read-latency.md`. Rollback for
 local compute is the flag.
 
 Live enablement also requires core-api on the production profile

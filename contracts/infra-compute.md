@@ -2,7 +2,7 @@
 
 Contract and proof summary for the four Wave 2C `infra` D4-wave routes
 (`eshu-hq/eshu-api#235`, `#236`, `#428`, `#429`; epic `#69`). Design and
-census record: `docs/decisions/infra-census.md`.
+census record: `docs/internal/decisions/infra-census.md`.
 
 Status: merged dark (all four `ESHU_API_INFRA_*_COMPUTE` flags default
 OFF); pinned to `go/coreserve v0.9.1` (parent
@@ -27,10 +27,10 @@ Sibling D4 `infra` routes: `POST /api/v0/relationships/catalog` (`#433`,
 `graphread` (`"relationships graph read"`, `30s`
 `WaveComputeRequestBudget` with `Retry-After: 1` `503` on expiry,
 fail-closed `503` unconfigured, flag-OFF rollback to `serveD4Terminated`;
-census `docs/decisions/relationships-census.md`); `/api/v0/ecosystem/overview`
+census `docs/internal/decisions/relationships-census.md`); `/api/v0/ecosystem/overview`
 (`#219`) and `/api/v0/ecosystem/graph-summary` (`#407`) are wired
 dark-by-default behind `ESHU_API_ECOSYSTEM_COMPUTE` (census
-`docs/decisions/ecosystem-census.md`).
+`docs/internal/decisions/ecosystem-census.md`).
 
 ## Behavioral contract
 

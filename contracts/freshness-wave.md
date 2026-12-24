@@ -8,7 +8,7 @@ the D0-proven terminated transport: dest owns the route (caller gate,
 family authorizer, response mapping) and calls the versioned core read
 API as its port transport; dest opens no table or queue handle and
 authz stays atomic core-side. With `ESHU_API_FRESHNESS_COMPUTE` on
-(dark local compute lane, `docs/decisions/freshness-census.md`), dest
+(dark local compute lane, `docs/internal/decisions/freshness-census.md`), dest
 serves shared-key calls locally over a read-only, primary-pinned
 PostgreSQL pool (`internal/freshnessread`) through the pinned
 `coreserve` mux with zero core-origin HTTP calls.
@@ -112,7 +112,7 @@ for that day and unreachable on live routes.
 
 | Family | Routes | Serve | Authorizer note |
 | --- | --- | --- | --- |
-| Freshness | 3 GETs (`freshness/changed-since`, `freshness/generations`, `freshness/services/changed-since`) | wave-gated terminate / relay-explicit; flag-on local behind `ESHU_API_FRESHNESS_COMPUTE` (see `docs/decisions/freshness-census.md`) | shared-key allow |
+| Freshness | 3 GETs (`freshness/changed-since`, `freshness/generations`, `freshness/services/changed-since`) | wave-gated terminate / relay-explicit; flag-on local behind `ESHU_API_FRESHNESS_COMPUTE` (see `docs/internal/decisions/freshness-census.md`) | shared-key allow |
 
 Cookie rule (D2 follow-up lesson, shared with the D3/D4/D6 gates): only
 session-cookie-shaped credentials relay — a Cookie member named

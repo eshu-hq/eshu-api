@@ -13,7 +13,7 @@ package status
 // Provenance: each payload line below is verbatim from the pinned core
 // file go/internal/query/openapi/paths/status/routes.go at the
 // coreserve v0.9.22 sync pin
-// (see docs/provenance.md). Keep it in lockstep with the handler.
+// (see docs/internal/provenance.md). Keep it in lockstep with the handler.
 const OpenAPISpec = `
     "/api/v0/openapi.json": {
       "get": {

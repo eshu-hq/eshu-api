@@ -2,7 +2,7 @@
 
 Contract and proof summary for the Wave 2D `investigations` routes
 (`eshu-hq/eshu-api#240`, `#241`, `#242`, `#243`; epic `#69`). Design and
-census record: `docs/decisions/investigations-census.md`.
+census record: `docs/internal/decisions/investigations-census.md`.
 
 Status: merged dark (all four `ESHU_API_INVESTIGATIONS_*_COMPUTE` flags
 default OFF); live enablement gated on the pre-live checks below.

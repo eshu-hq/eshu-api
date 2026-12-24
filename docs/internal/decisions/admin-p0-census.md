@@ -931,7 +931,7 @@ migrated only after the ops-qa live proof.
   `coreserve.ProbeAdminMutationSchema` against the manifest
   (`probeAdminMutationRole`, `cmd/eshu-api/admin_mutation_probe.go:44`,
   log role `collector_failure reader`). Only `compatible` serves. Owner
-  decision 8 applies unchanged (`docs/decisions/admin-mutations/README.md`,
+  decision 8 applies unchanged (`docs/internal/decisions/admin-mutations/README.md`,
   decision 8): `unknown` fails closed, as do `incompatible`, refused
   input, a failed or timed-out probe, a missing DSN, and a nil reader.
   Each leaves both read lanes unconfigured (the apilib not-configured

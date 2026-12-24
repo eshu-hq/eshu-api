@@ -22,25 +22,10 @@ rest as you need it.
 
 ## Standing references in this folder
 
-These pages predate the tree above and stay where they are:
+These pages sit beside the tree above:
 
-- [What this build serves](skeleton.md) — scope and limits of the current build.
 - [Telemetry](telemetry.md) — metrics on `/metrics` and the fields in each log line.
 - [Release](release.md) — tags, images, and how to check a published digest.
 - [Core read contracts](../contracts/core-read-contracts.md) — the versioned read contracts dispatch relies on.
-
-## Rollout checks
-
-- [Auth-G2 L2 preflight](auth-g2-l2-preflight.md) — the rendered-manifest
-  check to run before the auth-G2 L2 flag flip.
-
-## Maintainer history
-
-Extraction records, kept for provenance rather than day-to-day reading:
-
-- [Parity](parity.md) and [Provenance](provenance.md) — what moved where, with source pins.
-- Latency evidence per lane: `d3-latency.md`, `d4-latency.md`,
-  `d6-latency.md`, `d7-latency.md`, `d8-latency.md`, `d9-latency.md`,
-  `leafb-latency.md`, and `setup-latency.md` in this folder.
 
 New here? The repo [README](../README.md) has the one-screen version.

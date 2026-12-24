@@ -257,7 +257,7 @@ func TestClassifierPinOnlyRunsDerivationLanes(t *testing.T) {
 		"parity gate":           {[]string{"scripts/check-parity.sh"}, parityScriptLanes},
 		"parity gate self-test": {[]string{"scripts/check-parity-selftest.sh"}, parityScriptLanes},
 		"other shell script":    {[]string{"scripts/api-seed-matrix.sh"}, []string{"shell"}},
-		"docs only":             {[]string{"README.md", "CONTRIBUTING.md", "docs/parity.md", "LICENSE"}, []string{}},
+		"docs only":             {[]string{"README.md", "CONTRIBUTING.md", "docs/internal/parity.md", "LICENSE"}, []string{}},
 		"go source":             {[]string{"api/family.go"}, goDerivationLanes},
 		"docs plus a pin":       {[]string{"README.md", "contracts/upstream/api_boundary.go"}, goDerivationLanes},
 	} {

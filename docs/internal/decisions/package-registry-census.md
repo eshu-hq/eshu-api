@@ -200,7 +200,7 @@ Neo4j has now been added and wired into CI:
   rather than seeding >10,000 inventory buckets to exercise `next_offset`
   suppression at the offset cap.
 - **DEFER: Production latency.** Absolute numbers against production
-  scale. The in-process benchmarks in `docs/w5-latency.md` are dest-side
+  scale. The in-process benchmarks in `docs/internal/w5-latency.md` are dest-side
   only and exclude both stores; they carry an ordering, not a wall-time
   claim.
 - **Deploy-time grant (operator step).** A role granted from the vehicle
@@ -303,7 +303,7 @@ route of the family; the other six keep forwarding.
 - Latency (`api/package_registry_count_bench_test.go`, 2000
   iterations x3, dest-side only, fixed-body library vs stub core):
   local 5.8-6.4 us/op vs relay 44.4-45.5 us/op. See
-  `docs/w5-latency.md`; absolute numbers ride live proof.
+  `docs/internal/w5-latency.md`; absolute numbers ride live proof.
 - Read-only: the flipped path performs no writes; the pinned count
   store runs two read-only graph queries.
 - Rollback: unset the flag. No data migrates; the forward returns byte
@@ -406,7 +406,7 @@ and the other five keep forwarding.
   local 5.9-6.2 us/op vs relay 44.3-45.0 us/op, 41 vs 133 allocs/op
   (an earlier run under host load read 8.1-13.1 vs 76.5-85.2; the
   paired ratio held). See
-  `docs/w5-latency.md`; absolute numbers ride live proof.
+  `docs/internal/w5-latency.md`; absolute numbers ride live proof.
 - Read-only: the flipped path performs no writes; the pinned store
   runs one read-only graph query.
 - Rollback: unset the flag. No data migrates; the forward returns byte
@@ -525,7 +525,7 @@ keep forwarding.
 - Latency (`api/package_registry_packages_bench_test.go`, 2000
   iterations x3, dest-side only, fixed-body library vs stub core):
   local 5.9-6.5 us/op vs relay 44.6-45.6 us/op. See
-  `docs/w5-latency.md`; absolute numbers ride live proof.
+  `docs/internal/w5-latency.md`; absolute numbers ride live proof.
 - Read-only: the flipped path performs no writes; the library runs
   read-only graph queries and one read-only existence probe.
 - Rollback: unset the flag. No data migrates; the forward returns byte
@@ -638,7 +638,7 @@ inventory, and #251 packages), the same shape as #251; the other three
 - Latency (`api/package_registry_versions_bench_test.go`, 2000
   iterations x3, dest-side only, fixed-body library vs stub core):
   local 5.7-6.5 us/op vs relay 44.3-45.4 us/op. See
-  `docs/w5-latency.md`; absolute numbers ride live proof.
+  `docs/internal/w5-latency.md`; absolute numbers ride live proof.
 - Read-only: the flipped path performs no writes.
 - Rollback: unset the flag. No data migrates.
 
@@ -754,7 +754,7 @@ the other two (`correlations`, `dependency-chains`) keep forwarding.
   local cost about 5 to 11 times less than the relay on two hosts
   (5.8-6.4 vs 45.2-46.4 us/op on one, ~22-38 vs ~211-249 on a slower
   one); the ordering is the claim, absolute figures are host-relative.
-  See `docs/w5-latency.md`; absolute numbers ride the deferred live
+  See `docs/internal/w5-latency.md`; absolute numbers ride the deferred live
   proof.
 - Read-only: the flipped path performs no writes; the library runs one
   read-only graph query and one read-only existence probe.
@@ -903,7 +903,7 @@ forwarding.
   iterations x3, dest side only, fixed-body library against stub
   core): local cost about 7 times less than the relay on the
   development host (6.0-6.3 vs 44.3-45.1 us/op); the ordering is the
-  claim, absolute figures are host-relative. See `docs/w5-latency.md`.
+  claim, absolute figures are host-relative. See `docs/internal/w5-latency.md`.
   Absolute numbers depend on the deferred live proof.
 - Read-only: the flipped path performs no writes.
 - Rollback: unset the flag. No data migrates.
@@ -1024,7 +1024,7 @@ foreign and session credentials still relay.
   2000 iterations x3, dest side only, fixed-body library against stub
   core): local cost about 7 times less than the relay on the
   development host (6.2-6.4 vs 45.5-46.1 us/op); the ordering is the
-  claim, absolute figures are host-relative. See `docs/w5-latency.md`.
+  claim, absolute figures are host-relative. See `docs/internal/w5-latency.md`.
   Absolute numbers depend on the deferred live proof.
 - Read-only: the flipped path performs no writes.
 - Rollback: unset the flag. No data migrates.

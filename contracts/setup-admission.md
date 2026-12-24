@@ -249,7 +249,7 @@ and there are zero upstream hits. The ON behavior is proved by the
 G5b wizard and contention fixtures
 (`TestFixture_AuthG5bSetupWizardEndToEnd`,
 `TestFixture_AuthG5bContention`,
-`docs/decisions/auth-g5b-census.md:126-143`). Dest itself still
+`docs/internal/decisions/auth-g5b-census.md:126-143`). Dest itself still
 resolves no session until the terminating resolver lands (arbiter
 TBD5-resolver).
 
@@ -267,7 +267,7 @@ the wired `GovernanceAudit` store: the G5b boot builds
 census records the setup rows #367 (claim), #366 (admin), and #368
 (MFA) on every outcome, with the differential comparing the
 appended rows on both sides
-(`docs/decisions/auth-g5b-census.md:94-124`;
+(`docs/internal/decisions/auth-g5b-census.md:94-124`;
 `TestAuthG5bAuditAppendSurvivesExpiredRequest` in
 `cmd/eshu-api/auth_g5b_boot_test.go:248-282` pins the decorator
 append and its counting). A family whose handlers emit audit must
@@ -292,7 +292,7 @@ cases (`TestSetupWriter_NilCore503Filed`,
 is filed on this family (the routes are public).
 (`TestSetupTerminated_TelemetryExtended`).
 
-Latency: `docs/setup-latency.md` records the before/after on all
+Latency: `docs/internal/setup-latency.md` records the before/after on all
 four routes (stub-core medians, 1.50 bound): every leg answers
 locally with zero core contact. `scripts/measure-setup-latency.sh`
 gates both legs in CI via `.github/workflows/read-latency.yml`.

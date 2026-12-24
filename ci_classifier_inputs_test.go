@@ -35,12 +35,12 @@ func TestClassifierContractDocsSelectTest(t *testing.T) {
 		want  []string
 	}{
 		"contract doc":           {[]string{"contracts/d7-admin-four.md"}, docPinLanes},
-		"pin record":             {[]string{"docs/provenance.md"}, withParity},
+		"pin record":             {[]string{"docs/internal/provenance.md"}, withParity},
 		"verbatim contract copy": {[]string{"contracts/content-search-read-admission.md"}, withParity},
 		"prose with a contract":  {[]string{"README.md", "contracts/setup-admission.md"}, docPinLanes},
 		"prose only": {[]string{
-			"README.md", "CONTRIBUTING.md", "LICENSE", "docs/parity.md", "docs/contributing/README.md",
-			"docs/decisions/admin-p0-census.md",
+			"README.md", "CONTRIBUTING.md", "LICENSE", "docs/internal/parity.md", "docs/contributing/README.md",
+			"docs/internal/decisions/admin-p0-census.md",
 		}, []string{}},
 	} {
 		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {

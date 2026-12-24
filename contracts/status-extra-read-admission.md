@@ -65,7 +65,7 @@ on the flag-on local lane under `ESHU_API_STATUS_COMPUTE=1`; the
 flag-off leg is the locally written 503 post-P8) terminated in the W8a
 lane
 (`contracts/w8a-termination.md`) and serve locally behind
-`ESHU_API_STATUS_COMPUTE` (`docs/decisions/status-read-census.md`); the
+`ESHU_API_STATUS_COMPUTE` (`docs/internal/decisions/status-read-census.md`); the
 Neo4j-count legs on the index routes remain unpinned under the forward
 transport (shared `GraphQuery` port — pinning it would be a blanket pin)
 and serve locally through the allowlisted `internal/graphread` adapter

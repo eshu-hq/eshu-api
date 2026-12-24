@@ -90,7 +90,7 @@ is discharged or recorded below:
    twice and pins 2 upstream hits with matching landed statuses.
    Scope-honesty label: tier-C dispatch only, not termination, not
    removal readiness (this document, `api/d8.go`, and the envelope
-   below). Latency: `docs/d8-latency.md` (five legs, all ≤ 1.01).
+   below). Latency: `docs/internal/d8-latency.md` (five legs, all ≤ 1.01).
 6. **NEVER-list holds.** No dest-side session gate, session state, or
    synthesized codes; no dest-invented contracts or pins; no login
    client secrets or SAML keys dest-owned (D9); no shared-key

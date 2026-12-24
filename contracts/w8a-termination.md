@@ -14,7 +14,7 @@ its gap-04 lane and W8a only re-verifies it (see
 
 Findings drive PR1 and the posture-summary leaf
 (`eshu-hq/eshu-api#271`; epic `eshu-hq/eshu-api#69`), under the
-binding arbiter ruling in `docs/decisions/secrets-iam-census.md`,
+binding arbiter ruling in `docs/internal/decisions/secrets-iam-census.md`,
 give five wave rows a second terminal behind
 `ESHU_API_SECRETS_IAM_COMPUTE` (default off, read once at boot):
 
@@ -82,7 +82,7 @@ Errors on the local terminal:
   library's fixed 500, as core does. A graph 504 means only the
   runner's own statement budget or a server-side timeout, and an
   unavailable graph answers the library's 503 with `Retry-After`
-  (`docs/decisions/secrets-iam-graph-errors.md`).
+  (`docs/internal/decisions/secrets-iam-graph-errors.md`).
 
 Since ADR-0002 Phase P8 (`#818`) no leg on these five routes reaches
 core: the shared-key flag-off leg answers the locally written 503
@@ -102,12 +102,12 @@ terminated call) are pre-P8 history, kept only so the diff against
 the D-wave ruling stays reviewable; they describe no live leg. This
 amendment moves no other wave row. Of the other eleven, governance, hosted-readiness, and
 answer-narration have their own switch under `ESHU_API_STATUS_COMPUTE`
-(`docs/decisions/status-read-census.md`, and the answer-narration
+(`docs/internal/decisions/status-read-census.md`, and the answer-narration
 amendment below),
 `POST /api/v0/terraform/config-state-drift/findings` switches under
 `ESHU_API_TERRAFORM_DRIFT_COMPUTE`
 (`contracts/terraform-drift-compute.md`,
-`docs/decisions/terraform-drift-census.md`), and `POST
+`docs/internal/decisions/terraform-drift-census.md`), and `POST
 /api/v0/aws/runtime-drift/findings` has its own switch under
 `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` (see the amendment below); the
 remaining six (metrics, semantic search, and the four replatforming
@@ -141,7 +141,7 @@ blockers" still apply.
 ## Amendment: `POST /api/v0/aws/runtime-drift/findings` can serve locally
 
 Findings drive leaf `eshu-hq/eshu-api#369` (epic `eshu-hq/eshu-api#69`;
-census `docs/decisions/aws-runtime-drift-census.md`, Option 2A)
+census `docs/internal/decisions/aws-runtime-drift-census.md`, Option 2A)
 gives `POST /api/v0/aws/runtime-drift/findings` (and its trailing-slash
 twin) a second terminal behind `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`
 (default off, read once at boot, the sixth field on `api.FindingsFlags`),
@@ -307,14 +307,14 @@ the exceptions: the five secrets/IAM reads in the amendment above
 /api/v0/terraform/config-state-drift/findings`
 (`ESHU_API_TERRAFORM_DRIFT_COMPUTE`,
 `contracts/terraform-drift-compute.md`,
-`docs/decisions/terraform-drift-census.md`), `POST
+`docs/internal/decisions/terraform-drift-census.md`), `POST
 /api/v0/aws/runtime-drift/findings`
 (`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`, in the amendment above), the
 three status rows under their own census (`ESHU_API_STATUS_COMPUTE`,
-`docs/decisions/status-read-census.md`, including `#282`
+`docs/internal/decisions/status-read-census.md`, including `#282`
 `GET /api/v0/status/answer-narration` in the amendment above), and `GET
 /api/v0/metrics/timeseries` (`ESHU_API_METRICS_COMPUTE`,
-`docs/decisions/metrics-census.md`); the remaining five wave rows
+`docs/internal/decisions/metrics-census.md`); the remaining five wave rows
 (semantic search and the four replatforming routes) run their own
 terminate handlers when their own compute flags are off, which fail
 closed with the locally written 503 (no forward model remains).
