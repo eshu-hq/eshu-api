@@ -59,7 +59,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   impactBlastRadiusPath,
 			family: "impact",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithImpactCompute(true).
+				srv.
 					WithImpactLibrary(h).
 					WithImpactGraphReady(true).
 					WithImpactDBReady(true)
@@ -71,7 +71,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   statusIngestersPath,
 			family: "status",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithStatusCompute(true).
+				srv.
 					WithStatusLibrary(h).
 					WithStatusStoreReady(true)
 			},
@@ -123,7 +123,7 @@ func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 			path:   supplyChainScannerContractPath,
 			family: "supply_chain",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithSupplyChainCompute(true).
+				srv.
 					WithSupplyChainLibrary(h).
 					WithSupplyChainStoreReady(true)
 			},

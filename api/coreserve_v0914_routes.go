@@ -75,32 +75,16 @@ func (s *Server) registerV0914ReadRoutes(mux *http.ServeMux) {
 func (s *Server) v0914ReadTerminal(entry v0914ReadRoute) http.HandlerFunc {
 	switch entry.Path {
 	case securityFindingsSummaryPath:
-		return s.serveSecurityFindingsSummaryRouted
+		return s.serveSecurityFindingsSummaryLocal
 	case securityCVECorrelationPath, securityPosturePath, securityRemediationTopPath:
-		return s.serveSecuritySupplyChainRouted
+		return s.serveSecuritySupplyChainLocal
 	default:
 		return s.serveD6Terminated
 	}
 }
 
-func (s *Server) serveSecurityFindingsSummaryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveSecurityFindingsSummaryLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 func (s *Server) serveSecurityFindingsSummaryLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, false)
-}
-
-func (s *Server) serveSecuritySupplyChainRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSecuritySupplyChainLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 func (s *Server) serveSecuritySupplyChainLocal(w http.ResponseWriter, r *http.Request) {

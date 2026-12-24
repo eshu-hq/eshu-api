@@ -28,8 +28,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Scaled-measurement seed cardinality: a fleet-shaped state of
@@ -262,11 +260,10 @@ func measureStatusScaled(t *testing.T, db *retireLiveDB, reader liveRole, refere
 
 	relayCore := httptest.NewServer(reference)
 	defer relayCore.Close()
-	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
-	offEnv[api.StatusComputeEnvVar] = ""
+	offEnv := statusLiveEnv("", nil)
 	relay, _ := bootRetireLane(t, offEnv)
 	if relay.statusReader.db != nil {
-		t.Fatal("scaled relay arm opened the reader pool with the flag off")
+		t.Fatal("scaled unconfigured arm opened the reader pool without DSN")
 	}
 	offRec := bootScannerIdentical(relay.handler, "key", leg.target, "")
 	if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "unconfigured") {
@@ -353,11 +350,10 @@ func measureStatusScaledFreshBoot(t *testing.T, db *retireLiveDB, reader liveRol
 		rec := bootScannerIdentical(b.handler, "key", leg.target, "")
 		return time.Since(start), rec
 	}
-	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
-	offEnv[api.StatusComputeEnvVar] = ""
+	offEnv := statusLiveEnv("", nil)
 	offBoot, _ := bootRetireLane(t, offEnv)
 	if offBoot.statusReader.db != nil {
-		t.Fatal("scaled flag-off boot opened the reader pool with the flag off")
+		t.Fatal("scaled unconfigured boot opened the reader pool without DSN")
 	}
 	if offRec := bootScannerIdentical(offBoot.handler, "key", leg.target, ""); offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "unconfigured") {
 		t.Fatalf("scaled fresh-boot flag-off = %d %q, want fail-closed 503 unconfigured", offRec.Code, offRec.Body.String())

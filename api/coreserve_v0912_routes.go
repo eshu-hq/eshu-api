@@ -56,32 +56,16 @@ func (s *Server) registerV0912ReadRoutes(mux *http.ServeMux) {
 func (s *Server) v0912ReadTerminal(entry v0912ReadRoute) http.HandlerFunc {
 	switch entry.Path {
 	case securityToxicCombinationsPath:
-		return s.serveSecurityToxicCombinationsRouted
+		return s.serveSecurityToxicCombinationsLocal
 	case impactHostBlastRadiusPath:
-		return s.serveImpactHostBlastRadiusRouted
+		return s.serveImpactHostBlastRadiusLocal
 	default:
 		return s.serveImpactTerminated
 	}
 }
 
-func (s *Server) serveSecurityToxicCombinationsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveSecurityToxicCombinationsLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 func (s *Server) serveSecurityToxicCombinationsLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, false)
-}
-
-func (s *Server) serveImpactHostBlastRadiusRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactHostBlastRadiusLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 func (s *Server) serveImpactHostBlastRadiusLocal(w http.ResponseWriter, r *http.Request) {

@@ -43,7 +43,6 @@ func cloudWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 
 func cloudAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	vars[api.CloudInventoryComputeEnvVar] = "1"
 	vars[api.CloudResourcesComputeEnvVar] = "true"
 	vars[api.CloudSSMHostInventoryComputeEnvVar] = "1"

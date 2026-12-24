@@ -25,86 +25,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
-// TestCollectorAcksComputeFlagParses pins the flag forms: "1" or "true"
-// in any case and padding switch it on; anything else, including the
-// sibling collector-failures and acknowledge-mutation flags, leaves it
-// off.
-func TestCollectorAcksComputeFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CollectorAcksQueryComputeEnvVar != "ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE" {
-		t.Fatalf("flag name = %q", CollectorAcksQueryComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := CollectorAcksQueryComputeEnabled(func(key string) string {
-			if key == CollectorAcksQueryComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	for _, sibling := range []string{
-		CollectorFailuresQueryComputeEnvVar, "ESHU_API_ADMIN_MUTATION_COLLECTOR_FAILURES_ACKNOWLEDGE_COMPUTE",
-		AuthComputeEnvVar, DeltaUnionComputeEnvVar,
-	} {
-		only := func(key string) string {
-			if key == sibling {
-				return "true"
-			}
-			return ""
-		}
-		if CollectorAcksQueryComputeEnabled(only) {
-			t.Errorf("%s must not enable the collector-acks lane", sibling)
-		}
-	}
-	acksOnly := func(key string) string {
-		if key == CollectorAcksQueryComputeEnvVar {
-			return "true"
-		}
-		return ""
-	}
-	if CollectorFailuresQueryComputeEnabled(acksOnly) {
-		t.Error("the acks flag must not enable the collector-failures lane")
-	}
-	t.Setenv(CollectorAcksQueryComputeEnvVar, "")
-	if CollectorAcksQueryComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
-// TestCollectorAcksOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestCollectorAcksOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	store := &fakeCollectorAckStore{records: collectorAcksTestRecords()}
-	srv, handler, core := collectorAcksServer(t, store, nil)
-	srv.WithCollectorAcksCompute(false)
-
-	off := serveCollectorAcks(handler, adminCollectorAcksQueryPath, collectorAcksBody, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Fatalf("OFF = %d %q (core hits %d), want fail-closed local 503", off.Code, off.Body.String(), core.hits)
-	}
-
-	srv.WithCollectorAcksCompute(true)
-	if on := serveCollectorAcks(handler, adminCollectorAcksQueryPath, collectorAcksBody, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit", on.Code, core.hits)
-	}
-
-	srv.WithCollectorAcksCompute(false)
-	back := serveCollectorAcks(handler, adminCollectorAcksQueryPath, collectorAcksBody, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || store.callCount() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, store calls %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits, store.callCount())
-	}
-}
-
 // TestCollectorAcksCensus is the static half of the zero-core claim: the
 // ON closure reaches no core sink for the shared-key class.
 func TestCollectorAcksCensus(t *testing.T) {
@@ -279,7 +199,7 @@ func TestCollectorAcksOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeCollectorAckStore{records: collectorAcksTestRecords()}
-	srv := NewServer(skeletonTestKey).WithCollectorAcksCompute(true).WithCollectorAckStore(store)
+	srv := NewServer(skeletonTestKey).WithCollectorAckStore(store)
 	rec := serveCollectorAcks(srv.Handler(DefaultV0Sunset), adminCollectorAcksQueryPath, collectorAcksBody, "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
@@ -331,7 +251,7 @@ func TestCollectorAcksOnGateMatrix(t *testing.T) {
 	}
 
 	failures := &fakeCollectorFailureStore{page: collectorFailuresTestPage()}
-	srv.WithCollectorFailuresCompute(true).WithCollectorFailureStore(failures)
+	srv.WithCollectorFailureStore(failures)
 	before := core.hits
 	// Each lane gets its own body: apilib v0.5.1 strict-decodes both
 	// (as core, which delegates to it, does), so the failures body's

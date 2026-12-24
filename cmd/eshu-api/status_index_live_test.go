@@ -171,8 +171,7 @@ func TestStatusIndexLive(t *testing.T) {
 		requireStatusSnapshotOffRollback(t, db, reader, targets)
 		// With the flag off the graph pool never opens either,
 		// even with the graph environment fully set.
-		env := statusLiveEnv(db.roleDSN(reader, "auto"), gates)
-		env[api.StatusComputeEnvVar] = ""
+		env := statusLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
 		if b.statusGraph.runner != nil || slices.Contains(closerNames(b), statusGraphPoolCloser) {
 			t.Errorf("flag off opened the status graph pool (closers %v)", closerNames(b))

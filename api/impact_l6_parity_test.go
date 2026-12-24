@@ -23,7 +23,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -97,12 +96,6 @@ func TestImpactL6ExposureClassifiedParity(t *testing.T) {
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, body := range bodies {
 		want := serveBlastIdentical(standalone, impactTraceExposurePathPath, body, "")
-		fwd.WithImpactCompute(false)
-		off := serveBlastIdentical(fwdHandler, impactTraceExposurePathPath, body, "")
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("classified/off/%s: status = %d %q, want local 503 unconfigured", body, off.Code, off.Body.String())
-		}
-		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, impactTraceExposurePathPath, body, "")
 		assertScannerParity(t, "classified/re-enabled/"+body, got, want)
 	}

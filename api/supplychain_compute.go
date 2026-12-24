@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -70,14 +68,6 @@ import (
 // shared-key class only. The trailing-slash spellings ride the same
 // terminals and the library 404s them exactly as core does today
 // (pinned by the differential parity suites).
-
-// SupplyChainComputeEnvVar is the supply-chain compute flag. Read
-// once at boot by cmd/eshu-api; unset or any other value keeps the
-// family on its core forwards. "1" or "true" (trimmed,
-// case-insensitive) switches the wired routes' shared-key class to
-// local computation. It is deliberately not the G1-G7 auth compute
-// flag nor the delta-union flag: rollback is this one boolean.
-const SupplyChainComputeEnvVar = "ESHU_API_SUPPLY_CHAIN_COMPUTE"
 
 // supplyChainScannerContractPath is the route path the D6 wave
 // carries for the L-SCAN pilot (#311).
@@ -151,33 +141,10 @@ func (s *Server) supplyChainRequestBudget() time.Duration {
 	return SupplyChainRequestBudget
 }
 
-// SupplyChainComputeEnabled reports whether the supply-chain compute
-// flag is switched on for this process. Default off: today's
-// behavior.
-func SupplyChainComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(SupplyChainComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithSupplyChainCompute switches the supply-chain compute flag on
-// this server and returns the server for chaining. Default (zero
-// value) is off: the core forward, byte for byte.
-func (s *Server) WithSupplyChainCompute(on bool) *Server {
-	s.supplyChainCompute = on
-	return s
-}
-
-// WithSupplyChainLibrary attaches h as the flag-ON library handler
-// for the wired supply-chain routes and returns the server for
-// chaining. A nil h is the unconfigured lane: flag-ON calls answer
-// the local 503 and never forward. Tests attach fakes.
+// WithSupplyChainLibrary attaches h as the library handler for the
+// wired supply-chain routes and returns the server for chaining. A
+// nil h is the unconfigured lane: calls answer the local 503. Tests
+// attach fakes.
 func (s *Server) WithSupplyChainLibrary(h http.Handler) *Server {
 	s.supplyChainLibrary = h
 	return s
@@ -188,81 +155,55 @@ func (s *Server) WithSupplyChainLibrary(h http.Handler) *Server {
 // the store-backed routes (the three advisory, three
 // container-image identity, four impact, three
 // SBOM-attestation attachment, and three security-alert
-// reconciliation routes) may be handed
-// to it, and returns
-// the server for chaining. Default (zero value) is not ready:
-// flag-ON store-backed calls answer the local 503 before the
-// library is touched — a DB-nil mux would answer them with the
-// library's own store-down 500 — while the static
-// scanner-contract route keeps serving from the same mux.
+// reconciliation routes) may be handed to it, and returns the
+// server for chaining. Default (zero value) is not ready:
+// store-backed calls answer the local 503 before the library is
+// touched while the static scanner-contract route keeps serving.
 func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
 	s.supplyChainStoreReady = ready
 	return s
 }
 
 // d6WaveTerminal picks the terminal behind the D6 wave gate for one
-// wave entry: supply-chain routes take their flag switch, the status
-// spellings take the status flag switch, others keep the forward.
+// wave entry: status and supply-chain routes serve locally; others
+// keep serveD6Terminated.
 func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 	switch entry.Path {
 	case statusIngestersPath, statusIngestersAliasPath:
-		return s.serveStatusIngestersRouted
+		return s.serveStatusIngestersLocal
 	case statusCollectorsPath, statusCollectorsAliasPath:
-		return s.serveStatusCollectorsRouted
+		return s.serveStatusCollectorsLocal
 	case statusIngesterDetailPath, statusIngesterDetailAliasPath:
-		return s.serveStatusIngesterDetailRouted
+		return s.serveStatusIngesterDetailLocal
 	case statusPipelinePath:
-		return s.serveStatusPipelineRouted
+		return s.serveStatusPipelineLocal
 	case statusCollectorReadinessPath, statusCollectorReadinessAliasPath:
-		return s.serveStatusCollectorReadinessRouted
+		return s.serveStatusCollectorReadinessLocal
 	case statusFreshnessCausalityPath:
-		return s.serveStatusFreshnessCausalityRouted
+		return s.serveStatusFreshnessCausalityLocal
 	case statusSemanticExtractionPath:
-		return s.serveStatusSemanticExtractionRouted
+		return s.serveStatusSemanticExtractionLocal
 	case statusOperationsPath:
-		return s.serveStatusOperationsRouted
+		return s.serveStatusOperationsLocal
 	case statusOperatorControlPlanePath:
-		return s.serveStatusOperatorControlPlaneRouted
+		return s.serveStatusOperatorControlPlaneLocal
 	case statusIndexPath, statusIndexStatusPath:
-		return s.serveStatusIndexRouted
+		return s.serveStatusIndexLocal
 	case supplyChainScannerContractPath:
-		return s.serveSupplyChainScannerRouted
+		return s.serveSupplyChainScannerLocal
 	case supplyChainAdvisoriesPath, supplyChainEvidencePath, supplyChainVulnDetailPath:
-		return s.serveSupplyChainAdvisoryRouted
+		return s.serveSupplyChainAdvisoryLocal
 	case supplyChainContainerIdentitiesPath, supplyChainContainerCountPath, supplyChainContainerInventoryPath:
-		return s.serveSupplyChainContainerRouted
+		return s.serveSupplyChainContainerLocal
 	case supplyChainImpactExplainPath, supplyChainImpactFindingsPath, supplyChainImpactCountPath, supplyChainImpactInventoryPath:
-		return s.serveSupplyChainImpactRouted
+		return s.serveSupplyChainImpactLocal
 	case supplyChainSBOMAttachmentsPath, supplyChainSBOMCountPath, supplyChainSBOMInventoryPath:
-		return s.serveSupplyChainSBOMRouted
+		return s.serveSupplyChainSBOMLocal
 	case supplyChainSecurityAlertsPath, supplyChainSecurityAlertsCountPath, supplyChainSecurityAlertsInventoryPath:
-		return s.serveSupplyChainSecurityAlertsRouted
+		return s.serveSupplyChainSecurityAlertsLocal
 	default:
 		return s.serveD6Terminated
 	}
-}
-
-// serveSupplyChainScannerRouted is the flag switch: OFF serves the
-// core forward untouched; ON serves the local lane. The two
-// branches stay textually separate so the census can certify the ON
-// lane core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveSupplyChainScannerRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSupplyChainScannerLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
-}
-
-// serveSupplyChainAdvisoryRouted is the flag switch for the three
-// store-backed advisory routes, the scanner switch's sibling: OFF
-// serves the core forward untouched; ON serves the local lane.
-func (s *Server) serveSupplyChainAdvisoryRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSupplyChainAdvisoryLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveSupplyChainScannerLocal terminates one shared-key
@@ -277,33 +218,10 @@ func (s *Server) serveSupplyChainAdvisoryLocal(w http.ResponseWriter, r *http.Re
 	s.serveSupplyChainAdvisoryLocalAs(w, r, true)
 }
 
-// serveSupplyChainContainerRouted is the flag switch for the three
-// store-backed container-image identity routes, the advisory
-// switch's sibling: OFF serves the core forward untouched; ON
-// serves the local lane.
-func (s *Server) serveSupplyChainContainerRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSupplyChainContainerLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
-}
-
 // serveSupplyChainContainerLocal terminates one shared-key
 // container-image identity GET locally with zero core contact.
 func (s *Server) serveSupplyChainContainerLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveSupplyChainContainerLocalAs(w, r, true)
-}
-
-// serveSupplyChainImpactRouted is the flag switch for the four
-// store-backed impact routes, the container switch's sibling: OFF
-// serves the core forward untouched; ON serves the local lane.
-func (s *Server) serveSupplyChainImpactRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSupplyChainImpactLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveSupplyChainImpactLocal terminates one shared-key impact GET
@@ -312,33 +230,10 @@ func (s *Server) serveSupplyChainImpactLocal(w http.ResponseWriter, r *http.Requ
 	s.serveSupplyChainImpactLocalAs(w, r, true)
 }
 
-// serveSupplyChainSBOMRouted is the flag switch for the three
-// store-backed SBOM-attestation attachment routes: OFF serves the
-// core forward untouched; ON serves the local lane.
-func (s *Server) serveSupplyChainSBOMRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSupplyChainSBOMLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
-}
-
 // serveSupplyChainSBOMLocal terminates one shared-key SBOM GET
 // locally with zero core contact.
 func (s *Server) serveSupplyChainSBOMLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveSupplyChainSBOMLocalAs(w, r, true)
-}
-
-// serveSupplyChainSecurityAlertsRouted is the flag switch for
-// the three store-backed security-alert reconciliation routes:
-// OFF serves the core forward untouched; ON serves the local
-// lane.
-func (s *Server) serveSupplyChainSecurityAlertsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSupplyChainSecurityAlertsLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveSupplyChainSecurityAlertsLocal terminates one shared-key

@@ -43,7 +43,7 @@ func TestCodeFlowCfgSummaryComputeFlagParses(t *testing.T) {
 			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
 		}
 	}
-	for _, sibling := range []string{AuthComputeEnvVar, DeltaUnionComputeEnvVar, CollectorFailuresQueryComputeEnvVar} {
+	for _, sibling := range []string{AuthComputeEnvVar} {
 		only := func(key string) string {
 			if key == sibling {
 				return "true"

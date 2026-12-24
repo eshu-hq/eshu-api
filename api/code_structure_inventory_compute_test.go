@@ -232,7 +232,7 @@ func TestCodeStructureInventoryComputeFlagParses(t *testing.T) {
 			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
 		}
 	}
-	siblings := []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar}
+	siblings := []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar}
 	for _, envVar := range codeStoresComputeEnvVars {
 		if envVar == CodeStructureInventoryComputeEnvVar {
 			continue

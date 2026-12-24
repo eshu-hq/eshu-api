@@ -33,30 +33,11 @@ const (
 	impactDeploymentConfigInfluencePath = "/api/v0/impact/deployment-config-influence"
 )
 
-// serveImpactTraceDeploymentChainRouted is the #425 flag switch.
-func (s *Server) serveImpactTraceDeploymentChainRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactTraceDeploymentChainLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 // serveImpactTraceDeploymentChainLocal terminates one
 // shared-key trace-deployment-chain POST locally with zero
 // core contact, behind the dbReady gate.
 func (s *Server) serveImpactTraceDeploymentChainLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, true)
-}
-
-// serveImpactDeploymentConfigInfluenceRouted is the #419 flag
-// switch.
-func (s *Server) serveImpactDeploymentConfigInfluenceRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactDeploymentConfigInfluenceLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 // serveImpactDeploymentConfigInfluenceLocal terminates one

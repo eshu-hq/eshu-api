@@ -33,19 +33,6 @@ import (
 // statusAnswerNarrationPath is the #282 route path the W8a wave carries.
 const statusAnswerNarrationPath = "/api/v0/status/answer-narration"
 
-// serveStatusAnswerNarrationRouted is the flag switch for the
-// answer-narration spelling: OFF serves the W8a core forward untouched;
-// ON serves the local lane. The two branches stay textually separate so
-// the zero-core census certifies the ON lane core-free while the OFF
-// lane keeps its documented forward.
-func (s *Server) serveStatusAnswerNarrationRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusAnswerNarrationLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
 // serveStatusAnswerNarrationLocal terminates one shared-key
 // answer-narration GET locally with zero core contact.
 func (s *Server) serveStatusAnswerNarrationLocal(w http.ResponseWriter, r *http.Request) {

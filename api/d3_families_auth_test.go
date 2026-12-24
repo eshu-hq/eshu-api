@@ -194,8 +194,8 @@ func TestD3Gated_UnconfiguredOriginFailsClosed(t *testing.T) {
 				t.Errorf("origin %q Accept %q: Retry-After is set on the permanent 503", origin, accept)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if !strings.Contains(string(body), "backend_unavailable") {
-				t.Errorf("origin %q Accept %q: body = %s, want backend_unavailable", origin, accept, body)
+			if !strings.Contains(string(body), "not configured") {
+				t.Errorf("origin %q Accept %q: body = %s, want not configured 503", origin, accept, body)
 			}
 		}
 	}

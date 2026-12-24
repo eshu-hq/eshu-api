@@ -187,7 +187,7 @@ func TestCodeScanComplexityComputeFlagParses(t *testing.T) {
 			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
 		}
 	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
+	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar} {
 		only := func(key string) string {
 			if key == sibling {
 				return "true"

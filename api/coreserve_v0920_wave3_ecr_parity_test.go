@@ -108,7 +108,6 @@ func TestV0920Wave3ComputePosture_ECRRuntimeGraphWiring(t *testing.T) {
 	}
 
 	srv := NewServer(skeletonTestKey).
-		WithSupplyChainCompute(true).
 		WithSupplyChainLibrary(coreMux).
 		WithSupplyChainStoreReady(true)
 	handler := srv.Handler(DefaultV0Sunset)

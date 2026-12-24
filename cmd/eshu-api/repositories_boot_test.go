@@ -23,7 +23,6 @@ import (
 func repositoriesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.RepositoriesComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	return vars
 }
 
@@ -221,7 +220,6 @@ func TestApplyRepositoriesComputeReaderErrorRefusesBoot(t *testing.T) {
 func catalogEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.CatalogComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	delete(vars, api.RepositoriesComputeEnvVar)
 	return vars
 }

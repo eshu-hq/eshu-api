@@ -30,20 +30,17 @@ func TestV0920Wave3Routes_FlagOffAndUnreadyFailClosed(t *testing.T) {
 		WithWaveCompute(WaveLaneCloudSSMHostInventory, false).
 		WithWaveComputeHandler(WaveLaneCloudSSMHostInventory, ssmLib).
 		WithWaveComputeReady(WaveLaneCloudSSMHostInventory, true).
-		WithSupplyChainCompute(false).
 		WithSupplyChainLibrary(secLib).
-		WithSupplyChainStoreReady(true)
+		WithSupplyChainStoreReady(false)
 	hOff := srvOff.Handler(DefaultV0Sunset)
 
 	for _, target := range v0920Wave3ReadSpecKeys {
 		for _, suffix := range []string{"", "/"} {
 			rec := v0912DoReq(hOff, http.MethodGet, target+suffix, "", skeletonTestKey, "")
 			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("flag-off GET %s%s = %d %s, want 503", target, suffix, rec.Code, rec.Body.String())
+				t.Fatalf("unconfigured GET %s%s = %d %s, want 503", target, suffix, rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Fatalf("flag-off GET %s%s body = %s, want reason=unconfigured", target, suffix, rec.Body.String())
-			}
+			assertBackendUnavailable(t, rec)
 		}
 		v1Target := strings.Replace(target, "/api/v0/", "/api/v1/", 1)
 		recV1 := v0912DoReq(hOff, http.MethodGet, v1Target, "", skeletonTestKey, "")
@@ -63,7 +60,6 @@ func TestV0920Wave3Routes_FlagOffAndUnreadyFailClosed(t *testing.T) {
 		WithWaveCompute(WaveLaneCloudSSMHostInventory, true).
 		WithWaveComputeHandler(WaveLaneCloudSSMHostInventory, ssmLib).
 		WithWaveComputeReady(WaveLaneCloudSSMHostInventory, false).
-		WithSupplyChainCompute(true).
 		WithSupplyChainLibrary(secLib).
 		WithSupplyChainStoreReady(false)
 	hUnready := srvUnready.Handler(DefaultV0Sunset)
@@ -87,7 +83,6 @@ func TestV0920Wave3SecurityRoutes_CoreserveParity(t *testing.T) {
 	tel := NewTelemetry(nil)
 	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
-		WithSupplyChainCompute(true).
 		WithSupplyChainLibrary(coreMux).
 		WithSupplyChainStoreReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -227,7 +222,6 @@ func TestV0920Wave3SecurityRoutes_ScopedTokenIsolation(t *testing.T) {
 	srv := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(authDeps).
-		WithSupplyChainCompute(true).
 		WithSupplyChainLibrary(coreMux).
 		WithSupplyChainStoreReady(true)
 	handler := srv.Handler(DefaultV0Sunset)

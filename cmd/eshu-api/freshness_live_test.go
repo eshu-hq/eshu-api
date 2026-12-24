@@ -139,12 +139,8 @@ func freshnessLiveBootEnv(on bool, dsn, ledgerEnabled string) map[string]string 
 		api.IaCComputeEnvVar:           "",
 		api.IaCDeadComputeEnvVar:       "",
 		findingsread.DSNEnv:            "",
-		api.ImpactComputeEnvVar:        "",
 		impactread.DSNEnv:              "",
-		api.StatusComputeEnvVar:        "",
 		statusread.DSNEnv:              "",
-		api.DeltaUnionComputeEnvVar:    "",
-		api.SupplyChainComputeEnvVar:   "",
 		supplyread.DSNEnv:              "",
 	}
 }

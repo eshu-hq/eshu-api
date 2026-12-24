@@ -42,7 +42,6 @@ func (c *countingServicesSource) source() (*servicesReader, []string, error) {
 func servicesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.ServicesComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	return vars
 }
 

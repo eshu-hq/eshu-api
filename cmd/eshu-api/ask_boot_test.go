@@ -36,38 +36,8 @@ func bootServeAsk(srv *api.Server, key, target, body, accept string) *httptest.R
 	return rec
 }
 
-// TestApplyAskComputeOffReadsOnlyFlag pins the dark default: flag OFF
-// reads ONLY ESHU_API_ASK_COMPUTE, returns nil deferredHandler, builds
-// nothing, and fails closed locally with 503.
-func TestApplyAskComputeOffReadsOnlyFlag(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{
-		api.AskComputeEnvVar:      "",
-		askEnabledEnvVar:          "true",
-		"ESHU_API_KEY":            "secret",
-		"LLM_ASK_API_KEY":         "llm-secret",
-		askProviderProfilesEnvVar: `[{"profile_id":"x"}]`,
-	}}
-	srv := api.NewServer("key")
-	deferred := applyAskCompute(srv, env.get, "key", nil)
-	if deferred != nil {
-		t.Fatal("OFF: applyAskCompute returned non-nil deferredHandler")
-	}
-	for _, key := range env.read {
-		if key != api.AskComputeEnvVar {
-			t.Errorf("OFF read %q; only %s may be read", key, api.AskComputeEnvVar)
-		}
-	}
-	rec := bootServeAsk(srv, "key", "/api/v0/ask", `{"question":"hi"}`, "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Errorf("OFF serve = %d %q, want local unconfigured 503",
-			rec.Code, rec.Body.String())
-	}
-}
-
-// TestApplyAskComputeOnDefaultOffParity pins flag ON with
-// ESHU_ASK_ENABLED unset: attaches core's Ask handler, serves core's
+// TestApplyAskComputeOnDefaultOffParity pins default-off parity when
+// ESHU_ASK_ENABLED is unset: attaches core's Ask handler, serves core's
 // exact default-off 503 JSON locally with zero core hits, and never
 // reads non-allowlisted environment variables.
 func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
@@ -75,7 +45,6 @@ func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
 
 	_, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{
-		api.AskComputeEnvVar:         "true",
 		"ESHU_API_KEY":               "super-secret-key",
 		"ESHU_API_FINDINGS_READ_DSN": "postgres://secret",
 		"PGPASSWORD":                 "pg-secret",
@@ -85,7 +54,7 @@ func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
 	srv := api.NewServer("key")
 	deferred := applyAskCompute(srv, env.get, "key", nil)
 	if deferred == nil {
-		t.Fatal("ON: applyAskCompute returned nil deferredHandler")
+		t.Fatal("applyAskCompute returned nil deferredHandler")
 	}
 	h := srv.Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 	deferred.set(h)
@@ -100,18 +69,15 @@ func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
 
 	got := bootServeAsk(srv, "key", "/api/v0/ask", `{"question":"hi"}`, "")
 	if got.Code != http.StatusServiceUnavailable || got.Body.String() != wantRec.Body.String() {
-		t.Errorf("ON default-off = %d %q, want %d %q",
+		t.Errorf("default-off = %d %q, want %d %q",
 			got.Code, got.Body.String(), wantRec.Code, wantRec.Body.String())
 	}
 	if hits.Load() != 0 {
 		t.Errorf("core hits = %d, want 0", hits.Load())
 	}
 	for _, k := range env.read {
-		if k == api.AskComputeEnvVar {
-			continue
-		}
 		if _, ok := askStaticEnvAllowlist[k]; !ok {
-			t.Errorf("ON default-off read non-allowlisted env var %q", k)
+			t.Errorf("default-off read non-allowlisted env var %q", k)
 		}
 	}
 }
@@ -337,7 +303,6 @@ func TestBootAskComputeOnOpensZeroPoolsAndDispatchesInProcess(t *testing.T) {
 		`[{"profile_id":"boot-ask","provider_kind":"openai_compatible","model_id":"stub-model","endpoint_profile_id":%q,"source_classes":["agent_reasoning"],"credential_source":{"kind":"environment_variable","handle":"LLM_ASK_API_KEY"}}]`,
 		llm.URL,
 	)
-	t.Setenv(api.AskComputeEnvVar, "1")
 	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 	t.Setenv(askEnabledEnvVar, "true")
 	t.Setenv(askProviderProfilesEnvVar, profilesJSON)

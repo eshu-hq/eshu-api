@@ -98,7 +98,6 @@ func relBootReq(target, body, auth string) *http.Request {
 
 func relAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	vars[api.RelationshipsCatalogComputeEnvVar] = "1"
 	vars[api.RelationshipsEdgesComputeEnvVar] = "true"
 	return vars
@@ -123,7 +122,6 @@ func TestRelationshipsBootOffReadsOnlyFlagsAndOpensNothing(t *testing.T) {
 		"ESHU_API_ADMIN_READ_DSN":  ":::bogus:::",
 		"ESHU_API_STATUS_READ_DSN": ":::bogus:::",
 	})
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	env := &recordingEnv{vars: vars}
 	b := &boot{}
 	graph, opens := relBootGraphRuntime(b, env.get, &relBootGraphFake{})

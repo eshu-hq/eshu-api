@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 // applySupplyChainSuppressionCompute reads the suppression compute
@@ -49,48 +50,46 @@ import (
 //     and only the suppression route and its trailing-slash twin
 //     are ever handed to it by the seam. Values are never logged.
 func applySupplyChainSuppressionCompute(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainSuppressionWriterSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	on := api.SupplyChainSuppressionComputeEnabled(getenv)
-	srv.WithSupplyChainSuppressionCompute(on)
-	if !on {
+	if !envPresent(getenv, supplywrite.DSNEnv) {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "supply-chain suppression compute ("+api.SupplyChainSuppressionComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "supply-chain suppression compute"); err != nil {
 		return err
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.SupplyChainSuppressionComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "supply-chain suppression")
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
-		log.Error("supply-chain suppression compute is on but the lane is unconfigured",
-			"flag", api.SupplyChainSuppressionComputeEnvVar,
+		log.Error("supply-chain suppression compute lane is unconfigured",
+			"lane", "supply_chain_suppression",
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
 	writer, missing, err := supplyChainSuppressionLaneWriter(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: supply-chain suppression compute (%s): %w", api.SupplyChainSuppressionComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: supply-chain suppression compute: %w", err)
 	}
 	if len(missing) > 0 {
-		log.Error("supply-chain suppression compute is on but the lane is unconfigured",
-			"flag", api.SupplyChainSuppressionComputeEnvVar,
+		log.Error("supply-chain suppression compute lane is unconfigured",
+			"lane", "supply_chain_suppression",
 			"missing", strings.Join(missing, ", "))
 		log.Info("supply-chain suppression compute lane wired",
-			"flag", api.SupplyChainSuppressionComputeEnvVar,
+			"lane", "supply_chain_suppression",
 			"write_ready", false,
 			"request_budget_ms", api.SupplyChainRequestBudget.Milliseconds())
 		return nil
 	}
-	mux, err := buildSupplyChainMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, writer.DB, writer.Instruments, log, api.SupplyChainSuppressionComputeEnvVar)
+	mux, err := buildSupplyChainMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, writer.DB, writer.Instruments, log, "supply-chain suppression")
 	if err != nil {
 		return err
 	}
 	srv.WithSupplyChainSuppressionLibrary(mux).WithSupplyChainSuppressionWriteReady(true)
 	log.Info("supply-chain suppression compute lane wired",
-		"flag", api.SupplyChainSuppressionComputeEnvVar,
+		"lane", "supply_chain_suppression",
 		"write_ready", true,
 		"request_budget_ms", api.SupplyChainRequestBudget.Milliseconds())
 	return nil

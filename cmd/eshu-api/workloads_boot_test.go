@@ -45,7 +45,6 @@ func workloadsWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 
 func workloadsAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	vars[api.WorkloadsContextComputeEnvVar] = "1"
 	vars[api.WorkloadsStoryComputeEnvVar] = "true"
 	vars[servicesread.DSNEnv] = servicesReaderDSN
@@ -257,9 +256,7 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 			}
 			if tc.graphReady {
 				for k, v := range graphEnv(nil) {
-					if k != api.DeltaUnionComputeEnvVar {
-						vars[k] = v
-					}
+					vars[k] = v
 				}
 			}
 			if tc.dbReady {

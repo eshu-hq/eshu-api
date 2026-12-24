@@ -218,7 +218,6 @@ func findingsLiveServerWithDSN(t *testing.T, dsn string, role liveRole, graph *f
 	}
 	if graph != nil {
 		vars = graphEnv(vars)
-		delete(vars, api.DeltaUnionComputeEnvVar)
 	}
 	env := bootEnv(vars)
 	runtime := newGraphReadRuntime(b, env)

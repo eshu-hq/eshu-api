@@ -71,14 +71,7 @@ func TestStatusOperationsParityVsStandaloneMux(t *testing.T) {
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range operationsParityInputs {
-		srv.WithStatusCompute(false)
-		off := serveScannerIdentical(handler, in.target, in.accept)
-		if off.Code != http.StatusServiceUnavailable {
-			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
-		}
-		assertBackendUnavailable(t, off)
 		want := serveScannerIdentical(standalone, in.target, in.accept)
-		srv.WithStatusCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
 	}

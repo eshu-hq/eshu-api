@@ -63,14 +63,14 @@ var bootOpenOrderGraph = map[string]string{
 var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"auth", api.AuthComputeEnvVar, authwrite.SessionDSNEnv, authwrite.SessionMaxConnsEnv, "auth_session", nil},
 	{"adminwrite", api.AdminMutationComputeEnvVar(api.AdminMutationWorkflowRetireUnclaimed), "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS", "retire_role", nil},
-	{"delta-union reader", api.DeltaUnionComputeEnvVar, deltaunionread.DSNEnv, deltaunionread.MaxConnsEnv, "delta_union_read", bootOpenOrderGraph},
-	{"collector-failure reader", api.CollectorFailuresQueryComputeEnvVar, failureread.DSNEnv, failureread.MaxConnsEnv, "collector_read", nil},
-	{"supply-chain reader", api.SupplyChainComputeEnvVar, supplyread.DSNEnv, supplyread.MaxConnsEnv, "supply_read", nil},
-	{"supply-chain suppression writer", api.SupplyChainSuppressionComputeEnvVar, supplywrite.DSNEnv, supplywrite.MaxConnsEnv, "suppression_write", nil},
+	{"delta-union reader", "", deltaunionread.DSNEnv, deltaunionread.MaxConnsEnv, "delta_union_read", bootOpenOrderGraph},
+	{"collector-failure reader", "", failureread.DSNEnv, failureread.MaxConnsEnv, "collector_read", nil},
+	{"supply-chain reader", "", supplyread.DSNEnv, supplyread.MaxConnsEnv, "supply_read", nil},
+	{"supply-chain suppression writer", "", supplywrite.DSNEnv, supplywrite.MaxConnsEnv, "suppression_write", nil},
 	{"code-flow reader", api.CodeFlowCfgSummaryComputeEnvVar, codeflowread.DSNEnv, codeflowread.MaxConnsEnv, "code_flow_read", nil},
 	{"code-content reader", api.CodeCypherComputeEnvVar, codecontentread.DSNEnv, codecontentread.MaxConnsEnv, "code_content_read", bootOpenOrderGraph},
-	{"status reader", api.StatusComputeEnvVar, statusread.DSNEnv, statusread.MaxConnsEnv, "status_read", nil},
-	{"impact reader", api.ImpactComputeEnvVar, impactread.DSNEnv, impactread.MaxConnsEnv, "impact_read", nil},
+	{"status reader", "", statusread.DSNEnv, statusread.MaxConnsEnv, "status_read", nil},
+	{"impact reader", "", impactread.DSNEnv, impactread.MaxConnsEnv, "impact_read", nil},
 	{"repositories reader", api.RepositoriesComputeEnvVar, repositoriesread.DSNEnv, repositoriesread.MaxConnsEnv, "repositories_read", nil},
 	{"findings reader", api.SecretsIAMComputeEnvVar, findingsread.DSNEnv, findingsread.MaxConnsEnv, "findings_read", nil},
 	{"package registry reader", api.PackageRegistryComputeEnvVar, packageregistryread.DSNEnv, packageregistryread.MaxConnsEnv, "package_registry_read", nil},
@@ -107,7 +107,9 @@ func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 		earlier, later := bootOpenOrderLanes[i-1], bootOpenOrderLanes[i]
 		t.Run(earlier.term+" before "+later.term, func(t *testing.T) {
 			for _, lane := range []bootOpenOrderLane{earlier, later} {
-				t.Setenv(lane.flag, "1")
+				if lane.flag != "" {
+					t.Setenv(lane.flag, "1")
+				}
 				t.Setenv(lane.dsn, strings.Replace(unreachableDSN, "%s", lane.role, 1))
 				t.Setenv(lane.maxConns, "63")
 				if lane.flag == api.AuthComputeEnvVar {

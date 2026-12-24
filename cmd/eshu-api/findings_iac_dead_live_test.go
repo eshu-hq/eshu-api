@@ -218,7 +218,6 @@ func iacDeadLiveServer(t *testing.T, coreURL, dsn string, on bool) http.Handler 
 		findingsread.DSNEnv:      dsn,
 		findingsread.MaxConnsEnv: "4",
 	})
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	if on {
 		vars[api.IaCDeadComputeEnvVar] = "1"
 	}

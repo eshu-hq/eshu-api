@@ -347,13 +347,8 @@ func TestAnswerQualityScoreBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	// OFF succeeds even with non-production ESHU_QUERY_PROFILE in env.
+	// Non-production ESHU_QUERY_PROFILE refuses boot.
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
-	if _, err := testHandler(t, newServer("key", nil)); err != nil {
-		t.Fatalf("build(OFF, non-production profile) = %v", err)
-	}
-
-	// ON with non-production ESHU_QUERY_PROFILE refuses boot.
 	t.Setenv(api.AnswerQualityScoreComputeEnvVar, "1")
 	if _, err := testHandler(t, newServer("key", nil)); err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
 		t.Fatalf("build(ON, non-production profile) err = %v, want %s refusal", err, g2PureQueryProfileEnv)

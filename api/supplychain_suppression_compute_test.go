@@ -77,7 +77,7 @@ func suppressionServer(t *testing.T, library http.Handler, writeReady bool, tel 
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionWriteReady(writeReady)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainSuppressionWriteReady(writeReady)
 	if library != nil {
 		srv.WithSupplyChainSuppressionLibrary(library)
 	}
@@ -95,86 +95,6 @@ func serveSuppression(handler http.Handler, target, accept string) *httptest.Res
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
-}
-
-// TestSupplyChainSuppressionFlagParses pins the dedicated flag: its
-// name, the sibling "1"/"true" forms, and its independence from the
-// read flag's variable (setting the read flag alone never arms the
-// mutation, and vice versa).
-func TestSupplyChainSuppressionFlagParses(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if SupplyChainSuppressionComputeEnvVar != "ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE" {
-		t.Fatalf("flag name = %q", SupplyChainSuppressionComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := SupplyChainSuppressionComputeEnabled(func(key string) string {
-			if key == SupplyChainSuppressionComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	readOnly := func(key string) string {
-		if key == SupplyChainComputeEnvVar {
-			return "true"
-		}
-		return ""
-	}
-	if SupplyChainSuppressionComputeEnabled(readOnly) {
-		t.Error("the read flag alone must never arm the suppression mutation")
-	}
-	writeOnly := func(key string) string {
-		if key == SupplyChainSuppressionComputeEnvVar {
-			return "true"
-		}
-		return ""
-	}
-	if SupplyChainComputeEnabled(writeOnly) {
-		t.Error("the suppression flag alone must never arm the read lane")
-	}
-	t.Setenv(SupplyChainSuppressionComputeEnvVar, "")
-	if SupplyChainSuppressionComputeEnabled(nil) {
-		t.Error("nil getenv with the variable blanked must read off")
-	}
-}
-
-// TestSupplyChainSuppressionOffRollbackWriteThrough pins OFF: the
-// suppressionWriteThrough path relays core bytes byte-for-byte on
-// both spellings even with a write-ready library wired, and
-// flipping off after ON restores the same bytes.
-func TestSupplyChainSuppressionOffRollbackWriteThrough(t *testing.T) {
-	t.Parallel()
-
-	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	srv, handler, core := suppressionServer(t, library, true, nil)
-	srv.WithSupplyChainSuppressionCompute(false)
-	for _, target := range suppressionTargets {
-		before := core.hits
-		rec := serveSuppression(handler, target, "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithSupplyChainSuppressionCompute(true)
-	for _, target := range suppressionTargets {
-		before := core.hits
-		if rec := serveSuppression(handler, target, ""); rec.Code != http.StatusCreated || rec.Body.String() != library.body || core.hits != before {
-			t.Errorf("ON %s = %d %q with core hits +%d, want a local 201 and no core hit", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithSupplyChainSuppressionCompute(false)
-	for _, target := range suppressionTargets {
-		before := core.hits
-		if rec := serveSuppression(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503 again", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
 }
 
 // TestSupplyChainSuppressionOnRoutingCredentialIntactNoPreforge pins
@@ -420,7 +340,7 @@ func TestSupplyChainSuppressionOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	srv := NewServer(skeletonTestKey).WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionLibrary(library).WithSupplyChainSuppressionWriteReady(true)
+	srv := NewServer(skeletonTestKey).WithSupplyChainSuppressionLibrary(library).WithSupplyChainSuppressionWriteReady(true)
 	rec := serveSuppression(srv.Handler(DefaultV0Sunset), suppressionTargets[0], "")
 	if rec.Code != http.StatusCreated || rec.Body.String() != library.body {
 		t.Errorf("status = %d %q, want local 201 without core origin", rec.Code, rec.Body.String())

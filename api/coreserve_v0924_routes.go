@@ -80,19 +80,14 @@ func (s *Server) v0924ReadTerminal(entry v0914ReadRoute) http.HandlerFunc {
 			d4FamilyDenyMessage,
 		)
 	case cloudSecurityGroupRulesPath:
-		return s.serveSecurityGroupRulesRouted
+		return s.serveSecurityGroupRulesLocal
 	default:
 		return s.serveD4Terminated
 	}
 }
 
-// serveSecurityGroupRulesRouted is the flag switch: OFF answers the
-// impact terminated 503; ON serves the impact library graph-only
+// serveSecurityGroupRulesLocal serves the impact library graph-only
 // (needsDB=false), matching the Neo4j-only security-group rules read.
-func (s *Server) serveSecurityGroupRulesRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactLocalAs(w, r, true, false)
-		return
-	}
-	s.serveImpactTerminated(w, r)
+func (s *Server) serveSecurityGroupRulesLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true, false)
 }

@@ -14,10 +14,10 @@ import "net/http"
 // wave table, and the OFF bytes stay as they were.
 func (s *Server) d3WaveTerminal(entry d3Route) http.HandlerFunc {
 	if entry.Path == adminCollectorFailuresQueryPath {
-		return s.serveAdminCollectorFailuresRouted
+		return s.serveAdminCollectorFailuresLocal
 	}
 	if entry.Path == adminCollectorAcksQueryPath {
-		return s.serveAdminCollectorAcksRouted
+		return s.serveAdminCollectorAcksLocal
 	}
 	return s.serveD3Terminated
 }

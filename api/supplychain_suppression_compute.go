@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -52,74 +50,23 @@ import (
 // the same terminal and the library 404s it exactly as core does
 // today (pinned by the differential parity suite).
 
-// SupplyChainSuppressionComputeEnvVar is the suppression compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps the upsert on its core write-through. "1" or "true"
-// (trimmed, case-insensitive) switches the route's shared-key
-// class to local computation. It is deliberately not the
-// supply-chain read flag: arming a mutation must be a separate,
-// conscious switch, and rollback is this one boolean.
-const SupplyChainSuppressionComputeEnvVar = "ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE"
-
-// SupplyChainSuppressionComputeEnabled reports whether the
-// suppression compute flag is switched on for this process.
-// Default off: today's behavior.
-func SupplyChainSuppressionComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(SupplyChainSuppressionComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithSupplyChainSuppressionCompute switches the suppression
-// compute flag on this server and returns the server for chaining.
-// Default (zero value) is off: the core write-through, byte for
-// byte.
-func (s *Server) WithSupplyChainSuppressionCompute(on bool) *Server {
-	s.supplyChainSuppressionCompute = on
-	return s
-}
-
-// WithSupplyChainSuppressionLibrary attaches h as the flag-ON
-// writer library handler for the suppression route and returns the
-// server for chaining. A nil h is the unconfigured lane: flag-ON
-// calls answer the local 503 and never forward. Tests attach
-// fakes.
+// WithSupplyChainSuppressionLibrary attaches h as the writer library
+// handler for the suppression route and returns the server for
+// chaining. A nil h is the unconfigured lane: calls answer the local
+// 503. Tests attach fakes.
 func (s *Server) WithSupplyChainSuppressionLibrary(h http.Handler) *Server {
 	s.supplyChainSuppressionLibrary = h
 	return s
 }
 
-// WithSupplyChainSuppressionWriteReady reports whether the
-// attached writer mux was built over a probed writer pool
-// (CoreServeDeps.DB), so the upsert may be handed to it, and
-// returns the server for chaining. Default (zero value) is not
-// ready: flag-ON calls answer the local 503 before the library is
-// touched — handing the request to a mux built without the probed
-// writer would leak the library's nil-store 500 where every
-// sibling lane answers the not-configured 503.
+// WithSupplyChainSuppressionWriteReady reports whether the attached
+// writer mux was built over a probed writer pool (CoreServeDeps.DB),
+// so the upsert may be handed to it, and returns the server for
+// chaining. Default (zero value) is not ready: calls answer the local
+// 503 before the library is touched.
 func (s *Server) WithSupplyChainSuppressionWriteReady(ready bool) *Server {
 	s.supplyChainSuppressionWriteReady = ready
 	return s
-}
-
-// serveSuppressionRouted is the suppression flag switch, the
-// terminal both spellings of the native route register: OFF
-// serves suppressionWriteThrough untouched; ON serves the local
-// lane. The two branches stay textually separate so the census can
-// certify the ON lane core-free while the OFF lane keeps its
-// documented write-through.
-func (s *Server) serveSuppressionRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainSuppressionCompute {
-		s.serveSupplyChainSuppressionLocal(w, r)
-		return
-	}
-	s.suppressionWriteThrough(w, r)
 }
 
 // serveSupplyChainSuppressionLocal terminates one shared-key

@@ -320,19 +320,17 @@ func TestCollectorFailureReaderReusesBootTelemetry(t *testing.T) {
 // 503, no forward), and the pool is on the drain list.
 func TestBuildCollectorFailureLanesShareOneReader(t *testing.T) {
 	b, logs := bootRetireLane(t, map[string]string{
-		api.CollectorFailuresQueryComputeEnvVar: "true",
-		api.CollectorAcksQueryComputeEnvVar:     "true",
-		failureread.DSNEnv:                      readerDSN,
-		failureread.MaxConnsEnv:                 "",
-		"ESHU_API_ADMIN_READ_DSN":               "",
-		"ESHU_API_AUTH_COMPUTE":                 "",
+		failureread.DSNEnv:        readerDSN,
+		failureread.MaxConnsEnv:   "",
+		"ESHU_API_ADMIN_READ_DSN": "",
+		"ESHU_API_AUTH_COMPUTE":   "",
 	})
 	if n := strings.Count(logs.String(), `"msg":"collector-failure reader pool configured"`); n != 1 {
 		t.Fatalf("reader pool configured %d times, want once:\n%s", n, logs.String())
 	}
 	for _, line := range []string{
-		`"msg":"collector-failures compute is on but the lane is unconfigured"`,
-		`"msg":"collector-acks compute is on but the lane is unconfigured"`,
+		`"msg":"collector-failures compute lane is unconfigured"`,
+		`"msg":"collector-acks compute lane is unconfigured"`,
 	} {
 		if strings.Count(logs.String(), line) != 1 || !strings.Contains(logs.String(), "schema probe for the collector_failure reader role: failed") {
 			t.Fatalf("logs lack one %s naming the failed probe:\n%s", line, logs.String())
@@ -353,15 +351,13 @@ func TestBuildCollectorFailureLanesShareOneReader(t *testing.T) {
 // lane with a ceiling but no reader DSN refuses build() and opens nothing.
 func TestBuildRefusesInvalidReaderConfiguration(t *testing.T) {
 	_, _, err := tryBootRetireLane(t, map[string]string{
-		api.CollectorAcksQueryComputeEnvVar:     "true",
-		api.CollectorFailuresQueryComputeEnvVar: "",
-		failureread.DSNEnv:                      "",
-		failureread.MaxConnsEnv:                 "4",
-		"ESHU_API_ADMIN_READ_DSN":               "",
-		"ESHU_API_AUTH_COMPUTE":                 "",
+		failureread.DSNEnv:        readerDSN,
+		failureread.MaxConnsEnv:   "many",
+		"ESHU_API_ADMIN_READ_DSN": "",
+		"ESHU_API_AUTH_COMPUTE":   "",
 	})
-	if err == nil || !strings.Contains(err.Error(), failureread.MaxConnsEnv) || !strings.Contains(err.Error(), api.CollectorAcksQueryComputeEnvVar) {
-		t.Fatalf("build() = %v, want the reader configuration refusal naming the flag", err)
+	if err == nil || !strings.Contains(err.Error(), failureread.MaxConnsEnv) {
+		t.Fatalf("build() = %v, want the reader configuration refusal naming %s", err, failureread.MaxConnsEnv)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -55,21 +56,36 @@ const graphBackendEnvVar = "ESHU_GRAPH_BACKEND"
 // line, same admission arithmetic over the same
 // cfg.ConcurrencyCap, same refusal texts.
 func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, source deltaUnionReadSource, graph *graphReadRuntime, log *slog.Logger) error {
-	on := api.DeltaUnionComputeEnabled(getenv)
-	srv.WithDeltaUnionCompute(on)
-	if !on {
+	hasGraph := envPresent(getenv, graphread.EnvURI)
+	hasDSN := envPresent(getenv, deltaunionread.DSNEnv)
+	if !hasGraph && !hasDSN {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	cfg, enabled, err := graph.load()
-	if err != nil {
-		return fmt.Errorf("eshu-api: delta-union compute: %w", err)
+	var cfg graphread.Config
+	var enabled bool
+	if hasGraph {
+		var err error
+		cfg, enabled, err = graph.load()
+		if err != nil {
+			return fmt.Errorf("eshu-api: delta-union compute: %w", err)
+		}
 	}
-	store, deltaMaxConns, laneMissing, err := deltaUnionLaneStore(source)
-	if err != nil {
-		return fmt.Errorf("eshu-api: delta-union compute: %w", err)
+	var (
+		store         *adminread.Store
+		deltaMaxConns int
+		laneMissing   []string
+	)
+	if hasDSN {
+		var err error
+		store, deltaMaxConns, laneMissing, err = deltaUnionLaneStore(source)
+		if err != nil {
+			return fmt.Errorf("eshu-api: delta-union compute: %w", err)
+		}
+	} else {
+		laneMissing = []string{"reader pool (" + deltaunionread.DSNEnv + ")"}
 	}
 	var missing []string
 	if !enabled {
@@ -77,8 +93,8 @@ func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, source 
 	}
 	missing = append(missing, laneMissing...)
 	if len(missing) != 0 {
-		log.Error("delta-union compute is on but the lane is unconfigured",
-			"flag", api.DeltaUnionComputeEnvVar,
+		log.Error("delta-union compute lane is unconfigured",
+			"lane", "delta_union",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}

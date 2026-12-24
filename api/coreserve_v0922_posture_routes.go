@@ -69,7 +69,7 @@ func (s *Server) registerV0922PostureRoutes(mux *http.ServeMux) {
 		mux.Handle(pattern, replatGated)
 		mux.Handle(pattern+"/", replatGated)
 	}
-	secGated := s.instrumented(viaNative, s.impactReadGate(http.HandlerFunc(s.serveSecurityFindingsSummaryRouted)))
+	secGated := s.instrumented(viaNative, s.impactReadGate(http.HandlerFunc(s.serveSecurityFindingsSummaryLocal)))
 	for _, entry := range v0922SecurityPostureRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, secGated)

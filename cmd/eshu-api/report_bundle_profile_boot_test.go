@@ -108,11 +108,6 @@ func TestReportBundleBinaryBuildRefusesNonProductionProfile(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 
-	// OFF succeeds even with non-production profile in env.
-	if _, err := testHandler(t, newServer("key", nil)); err != nil {
-		t.Fatalf("build() with flags OFF and non-production profile = %v", err)
-	}
-
 	for _, envVar := range []string{
 		api.ReportBundleCaptureComputeEnvVar,
 		api.ReportBundleValidateComputeEnvVar,

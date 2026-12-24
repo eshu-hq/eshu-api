@@ -39,7 +39,6 @@ var investigationsLaneCases = []investigationsLaneCase{
 
 func investigationsReadyEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	vars[evidenceread.DSNEnv] = "postgres://ev:pw@127.0.0.1:1/eshu?sslmode=disable"
 	vars[findingsread.DSNEnv] = "postgres://fn:pw@127.0.0.1:1/eshu?sslmode=disable"
 	vars[impactread.DSNEnv] = "postgres://im:pw@127.0.0.1:1/eshu?sslmode=disable"

@@ -81,7 +81,7 @@ func collectorFailuresServer(t *testing.T, store apilibadmin.CollectorFailureSto
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCollectorFailuresCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	if store != nil {
 		srv.WithCollectorFailureStore(store)
 	}

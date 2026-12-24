@@ -201,7 +201,6 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 	vars := graphEnv(map[string]string{
 		findingsread.DSNEnv: documentationLiveRoleDSN(db, role, "UTC"),
 	})
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	if on {
 		vars[api.AWSRuntimeDriftComputeEnvVar] = "1"
 	}

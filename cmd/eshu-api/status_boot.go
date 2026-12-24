@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 // applyStatusCompute reads the status compute flag once at boot
@@ -86,53 +87,58 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 // wired while ESHU_API_STATUS_COMPUTE is ON and any fallback construction
 // stays observable through the server's builder hook.
 func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, askBuilder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) error {
-	on := api.StatusComputeEnabled(getenv)
-	srv.WithStatusCompute(on)
-	if !on {
-		return nil
-	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := validateProductionQueryProfile(getenv, "status compute ("+api.StatusComputeEnvVar+")"); err != nil {
+	if err := validateProductionQueryProfile(getenv, "status compute"); err != nil {
 		return err
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.StatusComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "status")
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
-		log.Error("status compute is on but the lane is unconfigured",
-			"flag", api.StatusComputeEnvVar,
+		log.Error("status compute lane is unconfigured",
+			"lane", "status",
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	reader, missing, err := statusLaneReader(source)
-	if err != nil {
-		return fmt.Errorf("eshu-api: status compute (%s): %w", api.StatusComputeEnvVar, err)
+	var (
+		reader  *statusReader
+		missing []string
+	)
+	if envPresent(getenv, statusread.DSNEnv) {
+		reader, missing, err = statusLaneReader(source)
+		if err != nil {
+			return fmt.Errorf("eshu-api: status compute: %w", err)
+		}
+	} else {
+		missing = []string{"reader pool (" + statusread.DSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments
 	if len(missing) > 0 {
-		log.Error("status compute is on but the store-backed reads are unconfigured; store-free status reads still serve locally",
-			"flag", api.StatusComputeEnvVar,
+		log.Error("status store-backed reads are unconfigured; store-free status reads still serve locally",
+			"lane", "status",
 			"missing", strings.Join(missing, ", "))
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	// The graph half (PR5, status_graph_boot.go): an invalid
-	// graph configuration refuses the boot; with a missing piece
-	// (no graph DSN, a probe that did not pass) the mux builds
-	// graph-less and the two graph leaves answer the local 503,
-	// never the library's degraded 200s, while the graph-free
-	// leaves serve.
-	graph, graphMissing, err := statusLaneGraph(graphSource)
-	if err != nil {
-		return fmt.Errorf("eshu-api: status compute (%s): %w", api.StatusComputeEnvVar, err)
+	var (
+		graph        coreserve.GraphQuery
+		graphMissing []string
+	)
+	if envPresent(getenv, graphread.EnvURI) {
+		graph, graphMissing, err = statusLaneGraph(graphSource)
+		if err != nil {
+			return fmt.Errorf("eshu-api: status compute: %w", err)
+		}
+	} else {
+		graphMissing = []string{"graph read (" + graphread.EnvURI + ")"}
 	}
 	if len(graphMissing) > 0 {
-		log.Error("status compute is on but the graph-backed reads are unconfigured; the graph-free reads still serve locally",
-			"flag", api.StatusComputeEnvVar,
+		log.Error("status graph-backed reads are unconfigured; the graph-free reads still serve locally",
+			"lane", "status",
 			"missing", strings.Join(graphMissing, ", "))
 		graph = nil
 	}
@@ -145,7 +151,7 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 	}
 	srv.WithStatusLibrary(mux).WithStatusStoreReady(len(missing) == 0).WithStatusGraphReady(len(graphMissing) == 0)
 	log.Info("status compute lane wired",
-		"flag", api.StatusComputeEnvVar,
+		"lane", "status",
 		"store_ready", len(missing) == 0,
 		"graph_ready", len(graphMissing) == 0,
 		"request_budget_ms", api.StatusRequestBudget.Milliseconds())
@@ -237,7 +243,7 @@ func buildStatusMuxGraphWithAskUnified(unified *unifiedAuthBoot, scoped *coreser
 	}
 	mux, err := newCoreServeMuxWithUnified(unified, deps)
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: status library mux: %w", api.StatusComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: status library mux: %w", err)
 	}
 	return mux, nil
 }
@@ -255,7 +261,7 @@ func buildStatusLibrary(getenv func(string) string, apiKey string, db *sql.DB, i
 // without applying the lane. A nil chains builds the chain
 // directly.
 func buildStatusLibraryChained(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, chains *supplyChainChainSource, log *slog.Logger) (http.Handler, error) {
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.StatusComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "status")
 	if err != nil || scoped == nil {
 		return nil, err
 	}

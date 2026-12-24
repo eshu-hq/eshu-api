@@ -76,7 +76,6 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 	t.Run("IaCDead on with unset DSN boots degraded local 503 without graph", func(t *testing.T) {
 		t.Parallel()
 		vars := graphEnv(map[string]string{api.IaCDeadComputeEnvVar: "1"})
-		delete(vars, api.DeltaUnionComputeEnvVar)
 		get := bootEnv(vars)
 		b := &boot{}
 		srv := api.NewServer("key")
@@ -117,7 +116,6 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 		t.Run("refuses "+tc.name, func(t *testing.T) {
 			t.Parallel()
 			vars := graphEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN})
-			delete(vars, api.DeltaUnionComputeEnvVar)
 			for k, v := range tc.flags {
 				vars[k] = v
 			}
@@ -151,7 +149,6 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 			findingsread.DSNEnv:      findingsReaderDSN,
 			findingsread.MaxConnsEnv: "4",
 		})
-		delete(vars, api.DeltaUnionComputeEnvVar)
 		get := bootEnv(vars)
 		b := &boot{}
 		srv := api.NewServer("key")

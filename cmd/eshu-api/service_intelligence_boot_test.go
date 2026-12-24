@@ -28,7 +28,6 @@ import (
 func serviceIntelEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.ServiceIntelligenceReportComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	return vars
 }
 

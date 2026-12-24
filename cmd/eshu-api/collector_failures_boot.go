@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // applyCollectorFailuresCompute reads the collector-failures compute
@@ -29,9 +30,7 @@ import (
 // (collector_failure_reader_boot.go), shared with the acknowledgements
 // lane.
 func applyCollectorFailuresCompute(srv *api.Server, getenv func(string) string, source collectorFailureReadSource, log *slog.Logger) error {
-	on := api.CollectorFailuresQueryComputeEnabled(getenv)
-	srv.WithCollectorFailuresCompute(on)
-	if !on {
+	if !envPresent(getenv, failureread.DSNEnv) {
 		return nil
 	}
 	if log == nil {
@@ -39,17 +38,17 @@ func applyCollectorFailuresCompute(srv *api.Server, getenv func(string) string, 
 	}
 	store, missing, err := collectorFailureLaneStore(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: collector-failures compute (%s): %w", api.CollectorFailuresQueryComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: collector-failures compute: %w", err)
 	}
 	if len(missing) > 0 {
-		log.Error("collector-failures compute is on but the lane is unconfigured",
-			"flag", api.CollectorFailuresQueryComputeEnvVar,
+		log.Error("collector-failures compute lane is unconfigured",
+			"lane", "collector_failures",
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
 	srv.WithCollectorFailureStore(store)
 	log.Info("collector-failures compute lane wired",
-		"flag", api.CollectorFailuresQueryComputeEnvVar,
+		"lane", "collector_failures",
 		"request_budget_ms", api.CollectorFailuresRequestBudget.Milliseconds())
 	return nil
 }

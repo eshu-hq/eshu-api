@@ -118,7 +118,7 @@ func (s *Server) leafbWaveTerminal(entry leafbRoute) http.HandlerFunc {
 	case serviceIntelligenceReportPath:
 		return s.serveServiceIntelligenceReportRouted
 	case askPath:
-		return s.serveAskRouted
+		return s.serveAskLocal
 	}
 	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveLeafBTerminated,
 		authorizeLeafBSharedKey, leafbFamilyDenyMessage)

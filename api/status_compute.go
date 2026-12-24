@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -63,14 +61,6 @@ import (
 // terminals and the library 404s them exactly as core does today
 // (pinned by the differential parity suites).
 
-// StatusComputeEnvVar is the status compute flag. Read once at boot
-// by cmd/eshu-api; unset or any other value keeps the family on its
-// core forwards. "1" or "true" (trimmed, case-insensitive) switches
-// the wired routes' shared-key class to local computation. It is
-// deliberately not the supply-chain compute flag: rollback is this
-// one boolean.
-const StatusComputeEnvVar = "ESHU_API_STATUS_COMPUTE"
-
 // Ingesters list route paths the D6 wave carries for the #289 pilot.
 const (
 	statusIngestersPath      = "/api/v0/status/ingesters"
@@ -98,32 +88,9 @@ func (s *Server) statusRequestBudget() time.Duration {
 	return StatusRequestBudget
 }
 
-// StatusComputeEnabled reports whether the status compute flag is
-// switched on for this process. Default off: today's behavior.
-func StatusComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(StatusComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithStatusCompute switches the status compute flag on this server
-// and returns the server for chaining. Default (zero value) is off:
-// the core forward, byte for byte.
-func (s *Server) WithStatusCompute(on bool) *Server {
-	s.statusCompute = on
-	return s
-}
-
-// WithStatusLibrary attaches h as the flag-ON library handler for
-// the wired status routes and returns the server for chaining. A
-// nil h is the unconfigured lane: flag-ON calls answer the local
-// 503 and never forward. Tests attach fakes.
+// WithStatusLibrary attaches h as the library handler for the wired
+// status routes and returns the server for chaining. A nil h is the
+// unconfigured lane: calls answer the local 503. Tests attach fakes.
 func (s *Server) WithStatusLibrary(h http.Handler) *Server {
 	s.statusLibrary = h
 	return s
@@ -132,11 +99,9 @@ func (s *Server) WithStatusLibrary(h http.Handler) *Server {
 // WithStatusStoreReady reports whether the attached library mux was
 // built over a probed reader pool (CoreServeDeps.DB), so
 // store-backed routes may be handed to it, and returns the server
-// for chaining. Default (zero value) is not ready: flag-ON
-// store-backed calls answer the local 503 before the library is
-// touched — a DB-nil mux would answer them with the library's own
-// read-failed 500 — while the static ingesters list keeps serving
-// from the same mux.
+// for chaining. Default (zero value) is not ready: store-backed
+// calls answer the local 503 before the library is touched while
+// the static ingesters list keeps serving from the same mux.
 func (s *Server) WithStatusStoreReady(ready bool) *Server {
 	s.statusStoreReady = ready
 	return s
@@ -145,37 +110,24 @@ func (s *Server) WithStatusStoreReady(ready bool) *Server {
 // WithStatusGraphReady reports whether the attached library mux was
 // built over a probed graph adapter (CoreServeDeps.Graph, PR5), so
 // graph-backed routes may be handed to it, and returns the server
-// for chaining. Default (zero value) is not ready: flag-ON
-// graph-backed calls answer the local 503 before the library is
-// touched — a graph-less mux would answer them with degraded 200s
-// (index repository_count 0, hosted-readiness not_ready; see
-// api/status_graph_compute.go) — while the graph-free leaves keep
-// serving from the same mux.
+// for chaining. Default (zero value) is not ready: graph-backed
+// calls answer the local 503 before the library is touched while
+// the graph-free leaves keep serving from the same mux.
 func (s *Server) WithStatusGraphReady(ready bool) *Server {
 	s.statusGraphReady = ready
 	return s
 }
 
 // w8aWaveTerminal picks the terminal behind the W8a wave gate for
-// one wave entry, the d6WaveTerminal shape: the #286 governance
-// spelling takes its status flag switch
-// (api/status_governance_compute.go), the #287 hosted-readiness
-// spelling takes the PR5 graph switch (api/status_graph_compute.go),
-// and the #282 answer-narration spelling takes its store-free status
-// flag switch (api/status_answer_narration_compute.go); an entry a
-// findings family selector claims takes that family's flag switch
-// (api/findings_lanes.go: the five secrets/IAM GETs, four PG-only
-// and posture-summary PG plus graph); the four replatforming routes
-// take replatformingTerminal (api/replatforming_compute.go: PG-only,
-// 0 Neo4j); every other entry keeps the W8a core forward.
+// one wave entry.
 func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 	switch entry.Path {
 	case statusGovernancePath:
-		return s.serveStatusGovernanceRouted
+		return s.serveStatusGovernanceLocal
 	case statusHostedReadinessPath:
-		return s.serveStatusHostedReadinessRouted
+		return s.serveStatusHostedReadinessLocal
 	case statusAnswerNarrationPath:
-		return s.serveStatusAnswerNarrationRouted
+		return s.serveStatusAnswerNarrationLocal
 	case semanticSearchPath:
 		return s.semanticSearchTerminal()
 	default:
@@ -190,19 +142,6 @@ func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 		}
 		return s.serveW8aTerminated
 	}
-}
-
-// serveStatusIngestersRouted is the flag switch for the ingesters
-// list: OFF serves the core forward untouched; ON serves the local
-// lane. The two branches stay textually separate so the census can
-// certify the ON lane core-free while the OFF lane keeps its
-// documented forward.
-func (s *Server) serveStatusIngestersRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusIngestersLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveStatusIngestersLocal terminates one shared-key ingesters

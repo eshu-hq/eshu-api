@@ -23,7 +23,7 @@ import (
 func acksProofHandler(t *testing.T, class string) (http.Handler, *RecordingStoreSpans, *readerProofDB) {
 	t.Helper()
 	store, db := readerProofStore(t, class)
-	srv := NewServer(skeletonTestKey).WithCollectorAcksCompute(true).WithCollectorAckStore(store)
+	srv := NewServer(skeletonTestKey).WithCollectorAckStore(store)
 	rec := &RecordingStoreSpans{}
 	return withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset)), rec, db
 }

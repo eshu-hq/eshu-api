@@ -25,10 +25,10 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// ONLY this route and its trailing-slash twin to the suppression-only
 	// writer library mux — no other registration resolves to that mux (guard
 	// test in api/supplychain_suppression_compute_test.go).
-	mux.Handle(suppressionRoute, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
+	mux.Handle(suppressionRoute, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSupplyChainSuppressionLocal))))
 	// Keep both spellings on the native route so the family is never split
 	// across dispatch paths.
-	mux.Handle(suppressionRoute+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
+	mux.Handle(suppressionRoute+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSupplyChainSuppressionLocal))))
 	// Native dispatch, SignInPolicyMutations (W7 writers): the admin
 	// sign-in policy PATCH registers behind signInPolicyWriterGate
 	// (requireAuthGate, which resolves configured credentials locally and

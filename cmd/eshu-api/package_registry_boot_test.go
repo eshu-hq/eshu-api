@@ -22,7 +22,6 @@ import (
 func packageRegistryEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.PackageRegistryComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	return vars
 }
 

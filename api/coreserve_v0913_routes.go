@@ -53,18 +53,10 @@ func (s *Server) registerV0913ReadRoutes(mux *http.ServeMux) {
 func (s *Server) v0913ReadTerminal(entry v0913ReadRoute) http.HandlerFunc {
 	switch entry.Path {
 	case securityFindingsPath:
-		return s.serveSecurityFindingsRouted
+		return s.serveSecurityFindingsLocal
 	default:
 		return s.serveImpactTerminated
 	}
-}
-
-func (s *Server) serveSecurityFindingsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveSecurityFindingsLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 func (s *Server) serveSecurityFindingsLocal(w http.ResponseWriter, r *http.Request) {

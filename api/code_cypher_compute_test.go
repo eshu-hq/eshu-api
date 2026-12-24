@@ -187,7 +187,7 @@ func TestCodeCypherComputeFlagParses(t *testing.T) {
 	for _, sibling := range []string{
 		CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar,
 		CodeFlowTaintPathComputeEnvVar, CodeFlowReachingDefComputeEnvVar,
-		AuthComputeEnvVar, DeltaUnionComputeEnvVar,
+		AuthComputeEnvVar,
 	} {
 		only := func(key string) string {
 			if key == sibling {

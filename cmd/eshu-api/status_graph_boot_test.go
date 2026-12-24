@@ -285,19 +285,19 @@ func (fakeBootGraphQuery) RunSingle(context.Context, string, map[string]any) (ma
 	return map[string]any{"count": int64(1)}, nil
 }
 
-// TestApplyStatusComputeOffNeverAsksGraph: the dark default reads
-// only the flag; the graph source is never called.
-func TestApplyStatusComputeOffNeverAsksGraph(t *testing.T) {
+// TestApplyStatusComputeAbsentGraphURISkipsGraphSource pins DERIVED-1:
+// when ESHU_API_GRAPH_READ_URI is absent, the graph source is never called.
+func TestApplyStatusComputeAbsentGraphURISkipsGraphSource(t *testing.T) {
 	t.Parallel()
 
 	graphs := &countingStatusGraphSource{}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.StatusComputeEnvVar: ""})
+	env := bootEnv(map[string]string{graphread.EnvMaxConns: "4"})
 	if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, graphs.source, discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v, want nil", err)
+		t.Fatalf("absent graph URI: err = %v, want nil", err)
 	}
 	if graphs.calls != 0 {
-		t.Errorf("graph source calls = %d, want 0 while the flag is off", graphs.calls)
+		t.Errorf("graph source calls = %d, want 0 when %s is absent", graphs.calls, graphread.EnvURI)
 	}
 }
 
@@ -324,9 +324,9 @@ func TestApplyStatusComputeOnGraphReadyMatrix(t *testing.T) {
 			log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 			_, hits := countingCore(t)
 			srv := api.NewServer("key")
-			env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
+			env := bootEnv(map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"})
 			if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, tc.graphs.source, log); err != nil {
-				t.Fatalf("ON: err = %v, want nil", err)
+				t.Fatalf("apply: err = %v, want nil", err)
 			}
 			if !strings.Contains(logBuf.String(), tc.wantLog) {
 				t.Errorf("log lacks %s:\n%s", tc.wantLog, logBuf.String())
@@ -352,16 +352,16 @@ func TestApplyStatusComputeOnGraphReadyMatrix(t *testing.T) {
 }
 
 // TestApplyStatusComputeOnGraphRefusalRefusesBoot: a graph config
-// refusal fails the apply, naming the status flag.
+// refusal fails the apply.
 func TestApplyStatusComputeOnGraphRefusalRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("graph config refused")
 	graphs := &countingStatusGraphSource{err: boom}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{graphread.EnvURI: "bolt://127.0.0.1:1"})
 	err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, graphs.source, discardLog())
-	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.StatusComputeEnvVar) {
-		t.Fatalf("apply err = %v, want the graph refusal under the status flag", err)
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "status compute") {
+		t.Fatalf("apply err = %v, want the graph refusal for status compute", err)
 	}
 }

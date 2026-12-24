@@ -92,7 +92,7 @@ func TestLocalComputeDispatchRecordsLocalErrorOn5xx(t *testing.T) {
 			path:   statusIngestersPath,
 			family: "status",
 			mount: func(srv *Server, h http.Handler) {
-				srv.WithStatusCompute(true).WithStatusLibrary(h).WithStatusStoreReady(true)
+				srv.WithStatusLibrary(h).WithStatusStoreReady(true)
 			},
 		},
 		{

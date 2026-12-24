@@ -134,14 +134,10 @@ type askBootBuild struct {
 	built    bool
 }
 
-// buildAskOnceWith constructs coreserve.BuildAsk at most once at boot
-// when either ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is
-// enabled. When both flags are OFF, it skips BuildAsk completely and
-// returns nil.
+// buildAskOnceWith constructs coreserve.BuildAsk once at boot so the
+// status answer-narration lane (#282) and the Ask lane (#338) share one
+// construction.
 func buildAskOnceWith(getenv func(string) string, apiKey string, log *slog.Logger, builder func(coreserve.AskDeps) coreserve.AskResult) *askBootBuild {
-	if !api.StatusComputeEnabled(getenv) && !api.AskComputeEnabled(getenv) {
-		return nil
-	}
 	return buildAskDirect(getenv, apiKey, log, builder)
 }
 
@@ -195,11 +191,6 @@ func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey st
 }
 
 func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, unified *unifiedAuthBoot, log *slog.Logger) *deferredHandler {
-	on := api.AskComputeEnabled(getenv)
-	srv.WithAskCompute(on)
-	if !on {
-		return nil
-	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -208,7 +199,7 @@ func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, ap
 	}
 	srv.WithAskHandler(built.result.Handler)
 	log.Info("ask compute lane wired",
-		"flag", api.AskComputeEnvVar,
+		"lane", "ask",
 		"adapter_ready", built.result.AdapterReady(),
 		"socket_write_timeout_ms", api.AskSocketWriteTimeout.Milliseconds())
 	return built.deferred
@@ -240,7 +231,7 @@ func askGateGetenv(getenv func(string) string, log *slog.Logger) func(string) st
 		handle, rejHandle, rej := resolveAllowedAskCredentialHandle(raw)
 		if rej && log != nil {
 			log.Warn("ask: credential_source.handle rejected by collision guard",
-				"flag", api.AskComputeEnvVar)
+				"lane", "ask")
 		}
 		allowedHandle = handle
 		rejectedHandle = rejHandle

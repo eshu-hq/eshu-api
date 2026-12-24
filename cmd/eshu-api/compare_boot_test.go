@@ -46,7 +46,6 @@ func (c *countingCompareSource) source() (*compareReader, []string, error) {
 func compareEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.CompareComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	return vars
 }
 

@@ -142,7 +142,7 @@ var containerLiveInputs = []struct {
 func requireContainerMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string) {
 	t.Helper()
 	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, mode), nil))
-	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_COMPUTE","store_ready":true`) {
+	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","lane":"supply_chain","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
 	if !strings.Contains(logs.String(), `"role":"supply-chain reader","verdict":"compatible"`) {
@@ -286,11 +286,10 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		env := supplyLiveEnv(db.roleDSN(reader, "auto"), nil)
-		env[api.SupplyChainComputeEnvVar] = ""
+		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
 		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
-			t.Fatal("flag off opened the reader pool")
+			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range containerTargetsLive() {
 			got := bootScannerIdentical(b.handler, "key", target, "")

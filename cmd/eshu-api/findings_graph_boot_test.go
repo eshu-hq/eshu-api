@@ -114,7 +114,6 @@ func TestApplyFindingsLanesGraphOnlyUnderSecretsIAMOrIaC(t *testing.T) {
 		t.Run(tc.flag, func(t *testing.T) {
 			t.Parallel()
 			vars := graphEnv(map[string]string{tc.flag: "true"})
-			delete(vars, api.DeltaUnionComputeEnvVar)
 			get := bootEnv(vars)
 			b := &boot{}
 			srv := api.NewServer("key")

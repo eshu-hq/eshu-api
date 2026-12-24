@@ -55,7 +55,6 @@ func TestTelemetry_MetricsEndpoint(t *testing.T) {
 	srv := NewServer(skeletonTestKey).
 		WithCapabilitiesCompute(true).
 		WithCapabilitiesLibrary(okHandler).
-		WithSupplyChainSuppressionCompute(true).
 		WithSupplyChainSuppressionWriteReady(true).
 		WithSupplyChainSuppressionLibrary(okHandler)
 	srv.telemetry = tel

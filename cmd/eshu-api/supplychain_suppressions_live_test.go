@@ -37,8 +37,6 @@ const (
 // overrides).
 func suppressionLiveEnv(writerDSN string) map[string]string {
 	env := supplyLiveEnv("", nil)
-	env[api.SupplyChainComputeEnvVar] = ""
-	env[api.SupplyChainSuppressionComputeEnvVar] = "true"
 	env[supplywrite.DSNEnv] = writerDSN
 	env[supplywrite.MaxConnsEnv] = ""
 	return env
@@ -123,7 +121,7 @@ func requireSuppressionDomainFamily(t *testing.T, db *retireLiveDB, handler http
 func bootSuppressionLane(t *testing.T, coreURL string, env map[string]string) *boot {
 	t.Helper()
 	b, logs := bootRetireLane(t, env)
-	if !strings.Contains(logs.String(), `"msg":"supply-chain suppression compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE","write_ready":true`) {
+	if !strings.Contains(logs.String(), `"msg":"supply-chain suppression compute lane wired","lane":"supply_chain_suppression","write_ready":true`) {
 		t.Fatalf("lane not wired write-ready; logs:\n%s", logs.String())
 	}
 	if !strings.Contains(logs.String(), `"role":"supply-chain suppression writer","verdict":"compatible"`) {
@@ -258,7 +256,6 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 	t.Run("both flags on", func(t *testing.T) {
 		suppReset(t, db)
 		env := suppressionLiveEnv(db.roleDSN(writer, "auto"))
-		env[api.SupplyChainComputeEnvVar] = "true"
 		env[supplyread.DSNEnv] = db.roleDSN(reader, "auto")
 		b3 := bootSuppressionLane(t, "", env)
 		if rec := bootScannerIdentical(b3.handler, "key", "/api/v0/supply-chain/vulnerability-scanner/contract", ""); rec.Code != http.StatusOK {
@@ -277,11 +274,10 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer relay.Close()
-		env := suppressionLiveEnv(db.roleDSN(writer, "auto"))
-		env[api.SupplyChainSuppressionComputeEnvVar] = ""
+		env := suppressionLiveEnv("")
 		b4, _ := bootRetireLane(t, env)
 		if b4.supplyChainSuppressionWriter.db != nil || slices.Contains(closerNames(b4), supplyChainSuppressionWritePoolCloser) {
-			t.Fatal("flag off opened the writer pool (writer env must stay unread)")
+			t.Fatal("unset DSN opened the writer pool")
 		}
 		for _, target := range []string{suppLivePath, suppLivePath + "/"} {
 			got := suppPostLive(b4.handler, "key", target, suppBody("off-1", "off"), "")

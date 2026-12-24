@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestApplySupplyChainComputeOnAcceptsNilLog pins the logger default:
@@ -29,7 +30,7 @@ func TestApplySupplyChainComputeOnAcceptsNilLog(t *testing.T) {
 
 	_, hits := countingCore(t)
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	env := bootEnv(nil)
 	if err := applySupplyChainCompute(srv, env, "key", missingSupplySource(t), nil); err != nil {
 		t.Fatalf("ON nil log: err = %v, want nil", err)
 	}
@@ -50,8 +51,7 @@ func TestApplySupplyChainComputeOnRefusesBrokenScopedRegistry(t *testing.T) {
 
 	srv := api.NewServer("key")
 	vars := map[string]string{
-		api.SupplyChainComputeEnvVar: "1",
-		scopedTokensFileEnv:          "/nonexistent/scoped-tokens.json",
+		scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 	}
 	err := applySupplyChainCompute(srv, bootEnv(vars), "key", missingSupplySource(t), discardLog())
 	if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
@@ -82,7 +82,7 @@ func TestApplySupplyChainComputeOnDegenerateSources(t *testing.T) {
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&logBuf, nil))
 			srv := api.NewServer("key")
-			env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+			env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 			if err := applySupplyChainCompute(srv, env, "key", tc.source, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil (the lane answers its 503)", err)
 			}
@@ -117,15 +117,15 @@ func TestApplySupplyChainComputeOnDegenerateSources(t *testing.T) {
 func TestApplySupplyChainComputeWithGraph(t *testing.T) {
 	t.Parallel()
 
-	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{graphread.EnvURI: "bolt://127.0.0.1:7687"})
 	boom := errors.New("graph boom")
 
 	loadErrGraph := newGraphReadRuntime(&boot{}, env)
 	loadErrGraph.loadConfig = func(func(string) string, string) (graphread.Config, bool, error) {
 		return graphread.Config{}, false, boom
 	}
-	if err := applySupplyChainComputeWithGraph(api.NewServer("key"), env, "key", loadErrGraph, missingSupplySource(t), nil, discardLog()); err == nil || !strings.Contains(err.Error(), api.SupplyChainComputeEnvVar) {
-		t.Fatalf("graph load error = %v, want refusal naming %s", err, api.SupplyChainComputeEnvVar)
+	if err := applySupplyChainComputeWithGraph(api.NewServer("key"), env, "key", loadErrGraph, missingSupplySource(t), nil, discardLog()); err == nil || !strings.Contains(err.Error(), "supply-chain compute") {
+		t.Fatalf("graph load error = %v, want refusal for supply-chain compute", err)
 	}
 
 	openErrGraph := newGraphReadRuntime(&boot{}, env)
@@ -133,20 +133,19 @@ func TestApplySupplyChainComputeWithGraph(t *testing.T) {
 		return graphread.Config{URI: "bolt://127.0.0.1:7687", Username: "u", Password: "p"}, true, nil
 	}
 	openErrGraph.openSource = func(graphread.Config) (*graphread.Source, error) { return nil, boom }
-	if err := applySupplyChainComputeWithGraph(api.NewServer("key"), env, "key", openErrGraph, missingSupplySource(t), nil, discardLog()); err == nil || !strings.Contains(err.Error(), api.SupplyChainComputeEnvVar) {
-		t.Fatalf("graph open error = %v, want refusal naming %s", err, api.SupplyChainComputeEnvVar)
+	if err := applySupplyChainComputeWithGraph(api.NewServer("key"), env, "key", openErrGraph, missingSupplySource(t), nil, discardLog()); err == nil || !strings.Contains(err.Error(), "supply-chain compute") {
+		t.Fatalf("graph open error = %v, want refusal for supply-chain compute", err)
 	}
 
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	b := &boot{}
 	graphEnv := bootEnv(map[string]string{
-		api.SupplyChainComputeEnvVar: "true",
-		graphBackendEnvVar:           "neo4j",
-		graphread.EnvURI:             "bolt://127.0.0.1:7687",
-		graphread.EnvUsername:        "neo4j",
-		graphread.EnvPassword:        "secret",
-		graphread.EnvDatabase:        "neo4j",
+		graphBackendEnvVar:    "neo4j",
+		graphread.EnvURI:      "bolt://127.0.0.1:7687",
+		graphread.EnvUsername: "neo4j",
+		graphread.EnvPassword: "secret",
+		graphread.EnvDatabase: "neo4j",
 	})
 	readyGraph := newGraphReadRuntime(b, graphEnv)
 	readyGraph.openSource = testGraphOpen

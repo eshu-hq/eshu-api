@@ -26,37 +26,6 @@ import (
 // pipelineTargets is the single #293 route spelling.
 var pipelineTargets = []string{"/api/v0/status/pipeline"}
 
-// TestStatusPipelineOffRollbackAnswersLocal503 pins the OFF
-// lane and the OFF rollback after ON.
-func TestStatusPipelineOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core := statusServer(t, library, true, nil)
-	srv.WithStatusCompute(false)
-	for _, target := range pipelineTargets {
-		before := core.hits
-		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(true)
-	for _, target := range pipelineTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != before {
-			t.Errorf("ON %s = %d %q with core hits +%d, want a local 200 and no core hit", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-	srv.WithStatusCompute(false)
-	for _, target := range pipelineTargets {
-		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
-		}
-	}
-}
-
 // TestStatusPipelineOnRoutingAndZeroCore pins ON routing on every
 // spelling the wave gate carries, with zero core contact and the
 // native-lane telemetry rows.
@@ -216,7 +185,7 @@ func TestStatusPipelineOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusStoreReady(true).WithStatusLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/status/pipeline")
 		req.Header.Set("Accept", accept)

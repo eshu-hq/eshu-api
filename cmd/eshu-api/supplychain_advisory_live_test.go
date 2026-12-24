@@ -29,16 +29,15 @@ import (
 // both start blanked so an ambient value cannot leak into a leg.
 func supplyLiveEnv(dsn string, gates map[string]string) map[string]string {
 	env := map[string]string{
-		api.SupplyChainComputeEnvVar: "true",
-		supplyread.DSNEnv:            dsn,
-		supplyread.MaxConnsEnv:       "",
-		supplyChainRollupGateEnv:     "",
-		supplyChainWinnersGateEnv:    "",
-		"ESHU_API_AUTH_COMPUTE":      "",
-		"ESHU_API_ADMIN_READ_DSN":    "",
-		"ESHU_API_AUTH_READ_DSN":     "",
-		ackFlag:                      "",
-		retireFlag:                   "",
+		supplyread.DSNEnv:         dsn,
+		supplyread.MaxConnsEnv:    "",
+		supplyChainRollupGateEnv:  "",
+		supplyChainWinnersGateEnv: "",
+		"ESHU_API_AUTH_COMPUTE":   "",
+		"ESHU_API_ADMIN_READ_DSN": "",
+		"ESHU_API_AUTH_READ_DSN":  "",
+		ackFlag:                   "",
+		retireFlag:                "",
 	}
 	for k, v := range gates {
 		env[k] = v
@@ -189,7 +188,7 @@ var supplyLiveInputs = []struct {
 func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string, gates map[string]string) {
 	t.Helper()
 	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, mode), gates))
-	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_COMPUTE","store_ready":true`) {
+	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","lane":"supply_chain","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
 	if !strings.Contains(logs.String(), `"role":"supply-chain reader","verdict":"compatible"`) {
@@ -386,11 +385,10 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		env := supplyLiveEnv(db.roleDSN(reader, "auto"), nil)
-		env[api.SupplyChainComputeEnvVar] = ""
+		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
 		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
-			t.Fatal("flag off opened the reader pool")
+			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range []string{
 			"/api/v0/supply-chain/advisories?limit=10",

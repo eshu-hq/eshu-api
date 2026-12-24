@@ -18,6 +18,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 // errStatusSourceBoom is the fixed reader refusal the boot-refusal
@@ -46,33 +47,6 @@ func missingStatusSource(t *testing.T) statusReaderSource {
 	return (&countingStatusSource{missing: []string{"reader pool (ESHU_API_STATUS_READ_DSN)"}}).source
 }
 
-// TestApplyStatusComputeOffReadsOnlyFlag pins the dark default:
-// with the flag off nothing is wired, no variable but the flag is
-// read, the source is never called, and the route fails closed
-// locally with 503.
-func TestApplyStatusComputeOffReadsOnlyFlag(t *testing.T) {
-	t.Parallel()
-
-	src := &countingStatusSource{}
-	env := &recordingEnv{vars: map[string]string{api.StatusComputeEnvVar: ""}}
-	srv := api.NewServer("key")
-	if err := applyStatusCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v, want nil", err)
-	}
-	if src.calls.Load() != 0 {
-		t.Errorf("source calls = %d, want 0 while the flag is off", src.calls.Load())
-	}
-	for _, key := range env.read {
-		if key != api.StatusComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
-		}
-	}
-	rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Errorf("OFF serve = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
-	}
-}
-
 // TestApplyStatusComputeOnServesListLocally pins the wired lane end
 // to end at boot: the real library mux answers the static list on
 // both spellings with zero core-origin calls.
@@ -81,9 +55,9 @@ func TestApplyStatusComputeOnServesListLocally(t *testing.T) {
 
 	_, hits := countingCore(t)
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
+	env := bootEnv(nil)
 	if err := applyStatusCompute(srv, env, "key", missingStatusSource(t), discardLog()); err != nil {
-		t.Fatalf("ON: err = %v, want nil", err)
+		t.Fatalf("apply: err = %v, want nil", err)
 	}
 	for _, target := range []string{"/api/v0/status/ingesters", "/api/v0/ingesters"} {
 		rec := bootServeSupply(srv, "key", target)
@@ -106,7 +80,7 @@ func TestApplyStatusComputeOnWithoutEnforcementStaysUnmounted(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("")
-	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "1"})
+	env := bootEnv(nil)
 	if err := applyStatusCompute(srv, env, "", missingStatusSource(t), log); err != nil {
 		t.Fatalf("ON unmounted: err = %v, want nil (the lane answers its 503)", err)
 	}
@@ -145,7 +119,7 @@ func TestBuildStatusLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 		{"governance set", map[string]string{"ESHU_GOVERNANCE_MODE": "hosted_single_tenant"}},
 		{"summary on", map[string]string{statusSummaryReadEnv: "true", statusSummaryStaleEnv: "2m"}},
 	} {
-		vars := map[string]string{api.StatusComputeEnvVar: "true"}
+		vars := map[string]string{}
 		for k, v := range tc.vars {
 			vars[k] = v
 		}
@@ -249,7 +223,7 @@ func TestBuildStatusLibraryGovernanceMatchesEnvOracle(t *testing.T) {
 		if err != nil || seamRefMux == nil {
 			t.Fatalf("%s: buildStatusLibrary (seam ref) = %v, %v, want a mux", tc.name, seamRefMux, err)
 		}
-		srv := api.NewServer("key").WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(seamMux)
+		srv := api.NewServer("key").WithStatusStoreReady(true).WithStatusLibrary(seamMux)
 		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
 		seamSkip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
 		for _, in := range inputs {
@@ -274,38 +248,26 @@ func TestBuildStatusLibraryRefusesBrokenScopedRegistry(t *testing.T) {
 	if err == nil || mux != nil {
 		t.Fatalf("mux = %v, err = %v, want a refusal with no mux", mux, err)
 	}
-	if !strings.Contains(err.Error(), api.StatusComputeEnvVar) {
-		t.Errorf("err = %v, want it to name the status flag", err)
+	if !strings.Contains(err.Error(), "status") {
+		t.Errorf("err = %v, want it to name status", err)
 	}
 }
 
-// TestApplyStatusComputeInvalidSummaryConfigRefusesBoot pins the
-// arbiter ruling: an invalid stored-summary configuration while ON
-// refuses the boot (the library mux build fails), and the same
-// values with the flag off refuse nothing.
+// TestApplyStatusComputeInvalidSummaryConfigRefusesBoot pins that an
+// invalid stored-summary configuration refuses the boot.
 func TestApplyStatusComputeInvalidSummaryConfigRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	for _, stale := range []string{"junk", "1ns"} {
 		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
-			api.StatusComputeEnvVar: "true",
-			statusSummaryReadEnv:    "true",
-			statusSummaryStaleEnv:   stale,
+			statusSummaryReadEnv:  "true",
+			statusSummaryStaleEnv: stale,
 		})
 		err := applyStatusCompute(srv, env, "key", missingStatusSource(t), discardLog())
-		if err == nil || !strings.Contains(err.Error(), api.StatusComputeEnvVar) {
-			t.Fatalf("stale %q ON: err = %v, want a boot refusal naming the flag", stale, err)
+		if err == nil || !strings.Contains(err.Error(), "status library mux") {
+			t.Fatalf("stale %q: err = %v, want a boot refusal", stale, err)
 		}
-	}
-
-	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{
-		statusSummaryReadEnv:  "true",
-		statusSummaryStaleEnv: "junk",
-	})
-	if err := applyStatusCompute(srv, env, "key", missingStatusSource(t), discardLog()); err != nil {
-		t.Fatalf("stale junk OFF: err = %v, want nil (nothing reads the summary config)", err)
 	}
 }
 
@@ -326,9 +288,9 @@ func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("key")
 	src := &countingStatusSource{missing: []string{"reader pool (ESHU_API_STATUS_READ_DSN)"}}
-	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 	if err := applyStatusCompute(srv, env, "key", src.source, log); err != nil {
-		t.Fatalf("ON no store: err = %v, want nil", err)
+		t.Fatalf("no store: err = %v, want nil", err)
 	}
 	if src.calls.Load() != 1 {
 		t.Fatalf("source calls = %d, want 1", src.calls.Load())
@@ -382,7 +344,7 @@ func TestApplyStatusComputeOnWithStoreReachesLibraryOverPool(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	src := &countingStatusSource{reader: &statusReader{DB: db}}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 	if err := applyStatusCompute(srv, env, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("ON with store: err = %v, want nil", err)
 	}
@@ -412,7 +374,7 @@ func TestStatusComputeSharesSupplyChainSourceBuild(t *testing.T) {
 	chains := &supplyChainChainSource{}
 	_, hits := countingCore(t)
 	srv := api.NewServer("key")
-	readEnv := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	readEnv := bootEnv(nil)
 	if err := applySupplyChainComputeChained(srv, readEnv, "key", missingSupplySource(t), chains, discardLog()); err != nil {
 		t.Fatalf("read chained apply: err = %v, want nil", err)
 	}
@@ -421,8 +383,7 @@ func TestStatusComputeSharesSupplyChainSourceBuild(t *testing.T) {
 	}
 	first := chains.scoped
 	brokenEnv := bootEnv(map[string]string{
-		api.StatusComputeEnvVar: "true",
-		scopedTokensFileEnv:     "/nonexistent/scoped-tokens.json",
+		scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 	})
 	if err := applyStatusComputeChained(srv, brokenEnv, "key", missingStatusSource(t), chains, nil, discardLog()); err != nil {
 		t.Fatalf("status chained apply rebuilt the chain: err = %v, want reuse of the first build", err)
@@ -443,9 +404,9 @@ func TestApplyStatusComputeOnSourceErrorRefusesBoot(t *testing.T) {
 
 	src := &countingStatusSource{err: errStatusSourceBoom}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "1"})
+	env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 	err := applyStatusCompute(srv, env, "key", src.source, discardLog())
-	if err == nil || !strings.Contains(err.Error(), api.StatusComputeEnvVar) {
-		t.Fatalf("err = %v, want a boot refusal naming the flag", err)
+	if err == nil || !strings.Contains(err.Error(), "status compute") {
+		t.Fatalf("err = %v, want a boot refusal for status compute", err)
 	}
 }

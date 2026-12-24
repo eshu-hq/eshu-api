@@ -155,19 +155,16 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 // DSN. Every other lane stays dark.
 func deltaLiveEnv(deltaDSN string) map[string]string {
 	return map[string]string{
-		api.DeltaUnionComputeEnvVar:             "true",
-		deltaunionread.DSNEnv:                   deltaDSN,
-		deltaunionread.MaxConnsEnv:              "",
-		graphBackendEnvVar:                      "neo4j",
-		graphread.EnvURI:                        "bolt://127.0.0.1:1",
-		graphread.EnvUsername:                   "reader",
-		graphread.EnvPassword:                   "pw",
-		graphread.EnvDatabase:                   "neo4j",
-		graphread.EnvMaxConns:                   "",
-		adminread.AdminReadDSNEnv:               "",
-		authread.AuthReadDSNEnv:                 "",
-		api.AuthComputeEnvVar:                   "",
-		api.CollectorFailuresQueryComputeEnvVar: "",
-		api.CollectorAcksQueryComputeEnvVar:     "",
+		deltaunionread.DSNEnv:      deltaDSN,
+		deltaunionread.MaxConnsEnv: "",
+		graphBackendEnvVar:         "neo4j",
+		graphread.EnvURI:           "bolt://127.0.0.1:1",
+		graphread.EnvUsername:      "reader",
+		graphread.EnvPassword:      "pw",
+		graphread.EnvDatabase:      "neo4j",
+		graphread.EnvMaxConns:      "",
+		adminread.AdminReadDSNEnv:  "",
+		authread.AuthReadDSNEnv:    "",
+		api.AuthComputeEnvVar:      "",
 	}
 }

@@ -208,7 +208,7 @@ func TestCodeLanguageQueryComputeFlagParses(t *testing.T) {
 			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
 		}
 	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
+	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar} {
 		only := func(key string) string {
 			if key == sibling {
 				return "true"

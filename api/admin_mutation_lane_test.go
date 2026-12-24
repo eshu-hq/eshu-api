@@ -118,7 +118,7 @@ func TestAdminMutationComputeFlagParses(t *testing.T) {
 			}
 		}
 		foreign := func(key string) string {
-			if key == DeltaUnionComputeEnvVar || key == AuthComputeEnvVar {
+			if key == AuthComputeEnvVar {
 				return "true"
 			}
 			return ""

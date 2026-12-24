@@ -5,7 +5,6 @@ package api
 
 import (
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -41,48 +40,17 @@ import (
 // failure (api/delta_union_verdict.go). Named divergences that remain
 // are recorded in docs/decisions/admin-p0-census.md (#169).
 
-// DeltaUnionComputeEnvVar is the delta-union compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps the route on its
-// core forward. "1" or "true" (trimmed, case-insensitive) switches the
-// shared-key class to local computation. It is deliberately not the
-// G1-G7 auth compute flag, and a mounted graph credential is not
-// consent: rollback is this one boolean.
-const DeltaUnionComputeEnvVar = "ESHU_API_DELTA_UNION_COMPUTE"
-
 // adminDeltaUnionPath is the route path the trio wave carries.
 const adminDeltaUnionPath = "/api/v0/admin/delta-union/completeness"
 
 // deltaUnionMaxScopes mirrors the core and apilib 500-scope cap.
 const deltaUnionMaxScopes = 500
 
-// DeltaUnionComputeEnabled reports whether the delta-union compute flag
-// is switched on for this process. Default off: today's behavior.
-func DeltaUnionComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(DeltaUnionComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
-
-// WithDeltaUnionCompute switches the delta-union compute flag on this
-// server and returns the server for chaining. Default (zero value) is
-// off: the core forward, byte for byte.
-func (s *Server) WithDeltaUnionCompute(on bool) *Server {
-	s.deltaUnionCompute = on
-	return s
-}
-
-// WithDeltaUnionStore attaches store behind the flag-ON lane, wrapped in
+// WithDeltaUnionStore attaches store behind the local lane, wrapped in
 // the admission, budget, and observation decorator, and returns the
 // server for chaining. admission is the per-replica in-flight check cap;
 // zero or less selects DefaultDeltaUnionAdmission. A nil store leaves
-// the lane unconfigured: flag-ON calls answer the core-shaped 503 and
-// never forward.
+// the lane unconfigured: calls answer the core-shaped 503.
 func (s *Server) WithDeltaUnionStore(store apilibadmin.DeltaUnionStore, admission int) *Server {
 	if store == nil {
 		s.deltaUnion = nil
@@ -93,25 +61,13 @@ func (s *Server) WithDeltaUnionStore(store apilibadmin.DeltaUnionStore, admissio
 }
 
 // d3TrioTerminal picks the terminal behind the D3 wave gate for one
-// trio entry: the delta-union route takes the flag switch, any other
-// entry keeps the core forward.
+// trio entry: the delta-union route serves locally; any other entry
+// keeps serveD3Terminated.
 func (s *Server) d3TrioTerminal(entry d3TrioRoute) http.HandlerFunc {
 	if entry.Path == adminDeltaUnionPath {
-		return s.serveAdminDeltaUnionRouted
+		return s.serveAdminDeltaUnionLocal
 	}
 	return s.serveD3Terminated
-}
-
-// serveAdminDeltaUnionRouted is the flag switch: OFF serves the core
-// forward untouched; ON serves the local lane. The two closures stay
-// textually separate so the census can certify the ON lane core-free
-// while the OFF lane keeps its documented forward.
-func (s *Server) serveAdminDeltaUnionRouted(w http.ResponseWriter, r *http.Request) {
-	if s.deltaUnionCompute {
-		s.serveAdminDeltaUnionLocal(w, r)
-		return
-	}
-	s.serveD3Terminated(w, r)
 }
 
 // serveAdminDeltaUnionLocal terminates one shared-key completeness GET

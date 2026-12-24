@@ -5,8 +5,6 @@ package api
 
 import (
 	"net/http"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -28,13 +26,6 @@ import (
 // (scoped tokens, OIDC bearers, browser session cookies) continue to
 // relay explicitly through leafbWaveGate.
 
-// AskComputeEnvVar is the Ask local compute flag. Read once at boot by
-// cmd/eshu-api; unset or any other value keeps the route on its core
-// forward. "1" or "true" (trimmed, case-insensitive) switches the
-// shared-key class to local computation. Rollback is this one boolean,
-// with no data migration or pool teardown.
-const AskComputeEnvVar = "ESHU_API_ASK_COMPUTE"
-
 // askPath is the frozen Leaf B wave path for #338.
 const askPath = "/api/v0/ask"
 
@@ -48,34 +39,16 @@ const askPath = "/api/v0/ask"
 // client socket cannot hang a goroutine indefinitely.
 const AskSocketWriteTimeout = 45 * time.Second
 
-// askLane is the Ask compute lane state held on the Server. The zero
-// value is off: the core forward, byte for byte.
+// askLane is the Ask compute lane state held on the Server.
 type askLane struct {
-	// compute is the flag. Default off.
-	compute bool
-	// handler is the coreserve.BuildAsk handler behind the flag-ON lane.
+	// handler is the coreserve.BuildAsk handler behind the local lane.
 	// Attached even when ESHU_ASK_ENABLED is unset/false so the lane
 	// serves core's exact default-off 503 JSON byte-identically. Nil is
-	// the unconfigured lane: flag-ON calls answer the dest local 503
-	// (no Retry-After) and never forward.
+	// the unconfigured lane: calls answer the dest local 503 (no Retry-After).
 	handler http.Handler
 	// writeTimeout bounds each socket Write/Flush and final flush. Zero
 	// defaults to AskSocketWriteTimeout; tests shorten it.
 	writeTimeout time.Duration
-}
-
-// AskComputeEnabled reports whether the Ask compute flag is switched on
-// for this process. Default off: today's behavior.
-func AskComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(AskComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
 }
 
 // askWriteTimeout returns the per-write socket deadline applied on the
@@ -88,18 +61,9 @@ func (s *Server) askWriteTimeout() time.Duration {
 	return AskSocketWriteTimeout
 }
 
-// WithAskCompute switches the Ask compute flag on this server and
-// returns the server for chaining. Default (zero value) is off: the
-// core forward, byte for byte.
-func (s *Server) WithAskCompute(on bool) *Server {
-	s.ask.compute = on
-	return s
-}
-
-// WithAskHandler attaches h as the flag-ON Ask handler for
+// WithAskHandler attaches h as the local Ask handler for
 // POST /api/v0/ask and returns the server for chaining. A nil h is the
-// unconfigured lane: flag-ON calls answer the local 503 and never
-// forward.
+// unconfigured lane: calls answer the local 503.
 func (s *Server) WithAskHandler(h http.Handler) *Server {
 	s.ask.handler = h
 	return s
@@ -111,18 +75,6 @@ func (s *Server) WithAskHandler(h http.Handler) *Server {
 func (s *Server) WithAskWriteTimeout(d time.Duration) *Server {
 	s.ask.writeTimeout = d
 	return s
-}
-
-// serveAskRouted is the flag switch: OFF serves the core forward
-// untouched; ON serves the local lane. The two branches stay textually
-// separate so the zero-core census certifies Server.serveAskLocal
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveAskRouted(w http.ResponseWriter, r *http.Request) {
-	if s.ask.compute {
-		s.serveAskLocal(w, r)
-		return
-	}
-	s.serveLeafBTerminated(w, r)
 }
 
 // serveAskLocal terminates one shared-key Ask POST locally with zero

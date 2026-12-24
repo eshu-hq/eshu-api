@@ -56,7 +56,7 @@ var v0920CICDReadModelRoutes = []v0914ReadRoute{
 // read-model routes (ESHU_API_CICD_COMPUTE / d4ReadGate), each with its
 // trailing-slash twin, ahead of the /api/ catch-all fallback.
 func (s *Server) registerV0920ReadModelRoutes(mux *http.ServeMux) {
-	supplyGated := s.instrumented(viaNative, s.d6ReadGate(http.HandlerFunc(s.serveSupplyChainReadModelRouted)))
+	supplyGated := s.instrumented(viaNative, s.d6ReadGate(http.HandlerFunc(s.serveSupplyChainReadModelLocal)))
 	for _, entry := range v0920SupplyChainReadModelRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, supplyGated)
@@ -68,17 +68,6 @@ func (s *Server) registerV0920ReadModelRoutes(mux *http.ServeMux) {
 		mux.Handle(pattern, cicdGated)
 		mux.Handle(pattern+"/", cicdGated)
 	}
-}
-
-// serveSupplyChainReadModelRouted is the flag switch for the three
-// store-backed read-model routes: OFF serves the terminated reader; ON
-// serves the local lane behind the store-ready gate.
-func (s *Server) serveSupplyChainReadModelRouted(w http.ResponseWriter, r *http.Request) {
-	if s.supplyChainCompute {
-		s.serveSupplyChainReadModelLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveSupplyChainReadModelLocal terminates one shared-key read-model GET

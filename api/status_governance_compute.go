@@ -47,19 +47,6 @@ import (
 // carries.
 const statusGovernancePath = "/api/v0/status/governance"
 
-// serveStatusGovernanceRouted is the flag switch for the
-// governance spelling: OFF serves serveW8aTerminated (the terminated
-// local 503); ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its terminated reader.
-func (s *Server) serveStatusGovernanceRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusGovernanceLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
 // serveStatusGovernanceLocal terminates one shared-key
 // governance GET locally with zero core contact.
 func (s *Server) serveStatusGovernanceLocal(w http.ResponseWriter, r *http.Request) {

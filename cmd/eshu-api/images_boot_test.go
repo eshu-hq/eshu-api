@@ -36,7 +36,6 @@ func imagesWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 
 func imagesAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	vars[api.ImagesComputeEnvVar] = "1"
 	vars[api.ImagesTagHistoryComputeEnvVar] = "true"
 	return vars

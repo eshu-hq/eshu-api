@@ -300,7 +300,6 @@ func TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph(t *testing.T) {
 	t.Parallel()
 
 	vars := graphEnv(map[string]string{api.AWSRuntimeDriftComputeEnvVar: "1"})
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	get := bootEnv(vars)
 	b := &boot{}
 	graph := newGraphReadRuntime(b, get)

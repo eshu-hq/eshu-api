@@ -25,9 +25,8 @@ func TestV0920ReadModelRoutes_FlagOffTerminates(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	h := NewServer(skeletonTestKey).
-		WithSupplyChainCompute(false).
 		WithSupplyChainLibrary(lib).
-		WithSupplyChainStoreReady(true).
+		WithSupplyChainStoreReady(false).
 		WithCICDCompute(false).
 		WithCICDLibrary(lib).
 		WithCICDDBReady(true).
@@ -37,11 +36,9 @@ func TestV0920ReadModelRoutes_FlagOffTerminates(t *testing.T) {
 		for _, suffix := range []string{"", "/"} {
 			rec := v0912DoReq(h, http.MethodGet, target+suffix, "", skeletonTestKey, "")
 			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("flag-off GET %s%s = %d %s, want 503", target, suffix, rec.Code, rec.Body.String())
+				t.Fatalf("unconfigured GET %s%s = %d %s, want 503", target, suffix, rec.Code, rec.Body.String())
 			}
-			if !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-				t.Fatalf("flag-off GET %s%s body = %s, want reason=unconfigured", target, suffix, rec.Body.String())
-			}
+			assertBackendUnavailable(t, rec)
 		}
 		v1 := strings.Replace(target, "/api/v0/", "/api/v1/", 1)
 		if rec := v0912DoReq(h, http.MethodGet, v1, "", skeletonTestKey, ""); rec.Code != http.StatusServiceUnavailable {
@@ -68,12 +65,10 @@ func TestV0920ReadModelRoutes_FlagOnUnreadyLocal503(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	servers := map[string]http.Handler{
-		"unready": NewServer(skeletonTestKey).
-			WithSupplyChainCompute(true).WithSupplyChainLibrary(lib).WithSupplyChainStoreReady(false).
+		"unready": NewServer(skeletonTestKey).WithSupplyChainLibrary(lib).WithSupplyChainStoreReady(false).
 			WithCICDCompute(true).WithCICDLibrary(lib).WithCICDDBReady(false).
 			Handler(DefaultV0Sunset),
-		"no library": NewServer(skeletonTestKey).
-			WithSupplyChainCompute(true).WithSupplyChainStoreReady(true).
+		"no library": NewServer(skeletonTestKey).WithSupplyChainStoreReady(true).
 			WithCICDCompute(true).WithCICDDBReady(true).
 			Handler(DefaultV0Sunset),
 	}
@@ -105,8 +100,7 @@ func TestV0920ReadModelRoutes_CoreserveParity(t *testing.T) {
 	db := &readModelFakeDB{}
 	coreMux, _ := newReadModelCoreMux(t, db, nil)
 	handler := NewServer(skeletonTestKey).
-		WithTelemetry(NewTelemetry(nil)).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
+		WithTelemetry(NewTelemetry(nil)).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
 		WithCICDCompute(true).WithCICDLibrary(coreMux).WithCICDDBReady(true).
 		Handler(DefaultV0Sunset)
 
@@ -158,8 +152,7 @@ func TestV0920ReadModelRoutes_SecretScanningMetadataOnly(t *testing.T) {
 
 	db := &readModelFakeDB{}
 	coreMux, _ := newReadModelCoreMux(t, db, nil)
-	handler := NewServer(skeletonTestKey).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
+	handler := NewServer(skeletonTestKey).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
 		Handler(DefaultV0Sunset)
 
 	rec := v0912DoReq(handler, http.MethodGet, supplyChainSecretScanningAlertsPath, "", skeletonTestKey, "")
@@ -224,8 +217,7 @@ func TestV0920ReadModelRoutes_ScopedTokenIsolation(t *testing.T) {
 	coreMux, authDeps := newReadModelCoreMux(t, db, scoped)
 	handler := NewServer(skeletonTestKey).
 		WithUnifiedAuth(true).
-		WithUnifiedAuthDeps(authDeps).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
+		WithUnifiedAuthDeps(authDeps).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
 		WithCICDCompute(true).WithCICDLibrary(coreMux).WithCICDDBReady(true).
 		Handler(DefaultV0Sunset)
 

@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 func TestValidateProductionQueryProfile(t *testing.T) {
@@ -58,14 +60,16 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	type laneCase struct {
-		name  string
-		flag  string
-		apply func(get func(string) string) error
+		name     string
+		flag     string
+		onEnv    map[string]string
+		alwaysOn bool
+		apply    func(get func(string) string) error
 	}
 	cases := []laneCase{
 		{
-			name: "impact",
-			flag: api.ImpactComputeEnvVar,
+			name:  "impact",
+			onEnv: map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyImpactCompute(srv, get, "", nil, nil, nil, discard)
@@ -206,24 +210,24 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 			},
 		},
 		{
-			name: "status",
-			flag: api.StatusComputeEnvVar,
+			name:     "status",
+			alwaysOn: true,
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyStatusCompute(srv, get, "", nil, discard)
 			},
 		},
 		{
-			name: "supply_chain",
-			flag: api.SupplyChainComputeEnvVar,
+			name:     "supply_chain",
+			alwaysOn: true,
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applySupplyChainCompute(srv, get, "", nil, discard)
 			},
 		},
 		{
-			name: "supply_chain_suppression",
-			flag: api.SupplyChainSuppressionComputeEnvVar,
+			name:  "supply_chain_suppression",
+			onEnv: map[string]string{supplywrite.DSNEnv: suppressionWriterDSN},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applySupplyChainSuppressionCompute(srv, get, "", nil, nil, discard)
@@ -235,18 +239,24 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// Flag OFF ignores ESHU_QUERY_PROFILE.
-			if err := tc.apply(bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"})); err != nil {
-				t.Fatalf("flag OFF with non-production profile refused: %v", err)
+			if !tc.alwaysOn {
+				// Absent flag/DSN ignores ESHU_QUERY_PROFILE.
+				if err := tc.apply(bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"})); err != nil {
+					t.Fatalf("inactive lane with non-production profile refused: %v", err)
+				}
 			}
 
-			// Flag ON with non-production profile refuses boot naming variable and symptom.
-			err := tc.apply(bootEnv(map[string]string{
-				tc.flag:              "1",
-				"ESHU_QUERY_PROFILE": "local_lightweight",
-			}))
+			// Active lane with non-production profile refuses boot naming variable and symptom.
+			badVars := map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"}
+			if tc.flag != "" {
+				badVars[tc.flag] = "1"
+			}
+			for k, v := range tc.onEnv {
+				badVars[k] = v
+			}
+			err := tc.apply(bootEnv(badVars))
 			if err == nil {
-				t.Fatalf("flag ON (%s) with ESHU_QUERY_PROFILE=local_lightweight unexpectedly passed", tc.flag)
+				t.Fatalf("active lane (%s) with ESHU_QUERY_PROFILE=local_lightweight unexpectedly passed", tc.name)
 			}
 			for _, want := range []string{"ESHU_QUERY_PROFILE", "truth.profile"} {
 				if !strings.Contains(err.Error(), want) {
@@ -254,12 +264,16 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 				}
 			}
 
-			// Flag ON with production profile clears the profile guard.
-			if err := tc.apply(bootEnv(map[string]string{
-				tc.flag:              "1",
-				"ESHU_QUERY_PROFILE": "production",
-			})); err != nil {
-				t.Fatalf("flag ON (%s) with ESHU_QUERY_PROFILE=production refused: %v", tc.flag, err)
+			// Active lane with production profile clears the profile guard.
+			goodVars := map[string]string{"ESHU_QUERY_PROFILE": "production"}
+			if tc.flag != "" {
+				goodVars[tc.flag] = "1"
+			}
+			for k, v := range tc.onEnv {
+				goodVars[k] = v
+			}
+			if err := tc.apply(bootEnv(goodVars)); err != nil {
+				t.Fatalf("active lane (%s) with ESHU_QUERY_PROFILE=production refused: %v", tc.name, err)
 			}
 		})
 	}

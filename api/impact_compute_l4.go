@@ -38,43 +38,16 @@ const (
 	impactResourceInvestigationPath = "/api/v0/impact/resource-investigation"
 )
 
-// serveImpactEntityMapRouted is the #421 flag switch.
-func (s *Server) serveImpactEntityMapRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactEntityMapLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 // serveImpactEntityMapLocal terminates one shared-key
 // entity-map POST locally with zero core contact.
 func (s *Server) serveImpactEntityMapLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, false)
 }
 
-// serveImpactContractsRouted is the #418 flag switch.
-func (s *Server) serveImpactContractsRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactContractsLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 // serveImpactContractsLocal terminates one shared-key
 // contracts POST locally with zero core contact.
 func (s *Server) serveImpactContractsLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, false)
-}
-
-// serveImpactExplainDependencyPathRouted is the #422 flag switch.
-func (s *Server) serveImpactExplainDependencyPathRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactExplainDependencyPathLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 // serveImpactExplainDependencyPathLocal terminates one
@@ -84,28 +57,10 @@ func (s *Server) serveImpactExplainDependencyPathLocal(w http.ResponseWriter, r 
 	s.serveImpactLocalAs(w, r, true, false)
 }
 
-// serveImpactTraceResourceToCodeRouted is the #427 flag switch.
-func (s *Server) serveImpactTraceResourceToCodeRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactTraceResourceToCodeLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
-}
-
 // serveImpactTraceResourceToCodeLocal terminates one shared-key
 // trace-resource-to-code POST locally with zero core contact.
 func (s *Server) serveImpactTraceResourceToCodeLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, false)
-}
-
-// serveImpactResourceInvestigationRouted is the #424 flag switch.
-func (s *Server) serveImpactResourceInvestigationRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactResourceInvestigationLocal(w, r)
-		return
-	}
-	s.serveImpactTerminated(w, r)
 }
 
 // serveImpactResourceInvestigationLocal terminates one

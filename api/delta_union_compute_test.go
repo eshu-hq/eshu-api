@@ -22,72 +22,6 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
 
-// TestDeltaUnionComputeFlagParsesLikeAuthCompute pins the flag forms:
-// "1"/"true" in any case and padding switch it on; anything else,
-// including the auth flag's own variable, leaves it off.
-func TestDeltaUnionComputeFlagParsesLikeAuthCompute(t *testing.T) {
-	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if DeltaUnionComputeEnvVar != "ESHU_API_DELTA_UNION_COMPUTE" {
-		t.Fatalf("flag name = %q", DeltaUnionComputeEnvVar)
-	}
-	for value, want := range map[string]bool{
-		"": false, "0": false, "false": false, "yes": false, "on": false,
-		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
-	} {
-		got := DeltaUnionComputeEnabled(func(key string) string {
-			if key == DeltaUnionComputeEnvVar {
-				return value
-			}
-			return ""
-		})
-		if got != want {
-			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
-		}
-	}
-	authOnly := func(key string) string {
-		if key == AuthComputeEnvVar {
-			return "true"
-		}
-		return ""
-	}
-	if DeltaUnionComputeEnabled(authOnly) {
-		t.Error("the auth compute flag must not enable the delta-union lane")
-	}
-	t.Setenv(DeltaUnionComputeEnvVar, "")
-	if DeltaUnionComputeEnabled(nil) {
-		t.Error("nil getenv with the variable unset: want off")
-	}
-}
-
-// TestDeltaUnionOffRollbackAnswersLocal503 pins the OFF lane and rollback:
-// flag OFF answers fail-closed local 503 with zero core hits and an
-// untouched local handler, ON answers locally with zero core hits,
-// and flipping OFF restores the same local 503.
-func TestDeltaUnionOffRollbackAnswersLocal503(t *testing.T) {
-	t.Parallel()
-
-	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	srv, handler, core := deltaUnionServer(t, store, nil)
-	srv.WithDeltaUnionCompute(false)
-
-	target := "/api/v0/admin/delta-union/completeness?scope=s1"
-	off := serveDeltaUnion(handler, target, "")
-	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Fatalf("OFF = %d %q (core hits %d), want fail-closed local 503", off.Code, off.Body.String(), core.hits)
-	}
-
-	srv.WithDeltaUnionCompute(true)
-	if on := serveDeltaUnion(handler, target, ""); on.Code != http.StatusOK || core.hits != 0 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit", on.Code, core.hits)
-	}
-
-	srv.WithDeltaUnionCompute(false)
-	back := serveDeltaUnion(handler, target, "")
-	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
-		t.Errorf("rollback = %d %q (core hits %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits)
-	}
-}
-
 // TestDeltaUnionCensus is the static half of the zero-core claim: the
 // ON closure reaches no core sink for the shared-key class.
 func TestDeltaUnionCensus(t *testing.T) {
@@ -225,7 +159,7 @@ func TestDeltaUnionOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 0)
+	srv := NewServer(skeletonTestKey).WithDeltaUnionStore(store, 0)
 	rec := serveDeltaUnion(srv.Handler(DefaultV0Sunset), "/api/v0/admin/delta-union/completeness?scope=s1", "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
@@ -242,7 +176,7 @@ func TestDeltaUnionOnDenyBranchShapePinned(t *testing.T) {
 
 	store := &fakeDeltaUnionStore{}
 	tel := NewTelemetry(nil)
-	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 0)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionStore(store, 0)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=s1")
 		req.Header.Set("Accept", accept)

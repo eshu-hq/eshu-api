@@ -77,10 +77,7 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 			t.Setenv(k, v)
 		}
 		t.Setenv(api.GraphEntitiesComputeEnvVar, flag)
-		t.Setenv(api.ImpactComputeEnvVar, "")
 		t.Setenv(api.RepositoriesComputeEnvVar, "")
-		t.Setenv(api.StatusComputeEnvVar, "")
-		t.Setenv(api.DeltaUnionComputeEnvVar, "")
 		t.Setenv(api.SecretsIAMComputeEnvVar, "")
 		t.Setenv(api.IaCComputeEnvVar, "")
 		t.Setenv(api.DocumentationComputeEnvVar, "")

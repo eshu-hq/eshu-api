@@ -70,7 +70,7 @@ func (s *Server) registerV0920Wave3Routes(mux *http.ServeMux) {
 		mux.Handle(pattern+"/", ssmGated)
 	}
 
-	secGated := s.instrumented(viaNative, s.d6ReadGate(http.HandlerFunc(s.serveSecuritySupplyChainRouted)))
+	secGated := s.instrumented(viaNative, s.d6ReadGate(http.HandlerFunc(s.serveSecuritySupplyChainLocal)))
 	for _, entry := range v0920Wave3SecurityRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, secGated)

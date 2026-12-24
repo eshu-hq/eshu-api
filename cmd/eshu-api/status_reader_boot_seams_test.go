@@ -446,7 +446,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 		t.Parallel()
 		_, hits := countingCore(t)
 		srv := api.NewServer("key")
-		env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
+		env := bootEnv(nil)
 		if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, nil, nil); err != nil {
 			t.Fatalf("ON nil log: err = %v, want nil", err)
 		}
@@ -459,7 +459,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 		t.Parallel()
 		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
-			api.StatusComputeEnvVar: "1", scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
+			scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 		})
 		err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, nil, discardLog())
 		if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
@@ -480,7 +480,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&logBuf, nil))
 			srv := api.NewServer("key")
-			env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
+			env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 			if err := applyStatusComputeChained(srv, env, "key", tc.source, nil, nil, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil", err)
 			}

@@ -144,12 +144,6 @@ func runResourceDualDifferential(t *testing.T, tc l4RouteCase) *shapedGraphSessi
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range tc.inputs {
 		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
-		fwd.WithImpactCompute(false)
-		off := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
-		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
-			t.Errorf("%s/off/%s: status = %d %q, want local 503 unconfigured", tc.route, in.name, off.Code, off.Body.String())
-		}
-		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
 		assertScannerParity(t, tc.route+"/re-enabled/"+in.name, got, want)
 	}

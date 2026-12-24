@@ -43,19 +43,6 @@ const (
 	statusIndexStatusPath     = "/api/v0/index-status"
 )
 
-// serveStatusHostedReadinessRouted is the flag switch for the
-// hosted-readiness spelling: OFF serves the W8a core forward
-// untouched; ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
-func (s *Server) serveStatusHostedReadinessRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusHostedReadinessLocal(w, r)
-		return
-	}
-	s.serveW8aTerminated(w, r)
-}
-
 // serveStatusHostedReadinessLocal terminates one shared-key
 // hosted-readiness GET locally with zero core contact.
 func (s *Server) serveStatusHostedReadinessLocal(w http.ResponseWriter, r *http.Request) {
@@ -68,19 +55,6 @@ func (s *Server) serveStatusHostedReadinessLocal(w http.ResponseWriter, r *http.
 // authorizer pair.
 func (s *Server) serveStatusHostedReadinessLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	s.serveStatusLocalAsGraph(w, r, allScopes, true, true, authorizeW8aSharedKey, w8aFamilyDenyMessage)
-}
-
-// serveStatusIndexRouted is the flag switch for the two index
-// spellings: OFF serves the D6 core forward untouched; ON
-// serves the local lane. The two branches stay textually
-// separate so the census can certify the ON lane core-free
-// while the OFF lane keeps its documented forward.
-func (s *Server) serveStatusIndexRouted(w http.ResponseWriter, r *http.Request) {
-	if s.statusCompute {
-		s.serveStatusIndexLocal(w, r)
-		return
-	}
-	s.serveD6Terminated(w, r)
 }
 
 // serveStatusIndexLocal terminates one shared-key index GET

@@ -170,21 +170,11 @@ func TestV0914ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 		coreMux.ServeHTTP(w, r)
 	})
 
-	armed := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(false).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(countedLib).WithSupplyChainStoreReady(true).
+	armed := NewServer(skeletonTestKey).WithImpactLibrary(countedLib).WithImpactGraphReady(true).WithImpactDBReady(false).WithSupplyChainLibrary(countedLib).WithSupplyChainStoreReady(true).
 		Handler(DefaultV0Sunset)
-	off := NewServer(skeletonTestKey).
-		WithImpactCompute(false).WithImpactLibrary(countedLib).WithImpactGraphReady(true).
-		WithSupplyChainCompute(false).WithSupplyChainLibrary(countedLib).WithSupplyChainStoreReady(true).
+	unready := NewServer(skeletonTestKey).WithImpactLibrary(countedLib).WithImpactGraphReady(false).WithImpactDBReady(true).WithSupplyChainLibrary(countedLib).WithSupplyChainStoreReady(false).
 		Handler(DefaultV0Sunset)
-	unready := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactLibrary(countedLib).WithImpactGraphReady(false).WithImpactDBReady(true).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(countedLib).WithSupplyChainStoreReady(false).
-		Handler(DefaultV0Sunset)
-	unwired := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactGraphReady(true).
-		WithSupplyChainCompute(true).WithSupplyChainStoreReady(true).
+	unwired := NewServer(skeletonTestKey).WithImpactGraphReady(true).WithSupplyChainStoreReady(true).
 		Handler(DefaultV0Sunset)
 
 	targets := []string{
@@ -210,13 +200,6 @@ func TestV0914ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 	}
 
 	for _, target := range targets {
-		for _, p := range []string{target, target + "/"} {
-			rec := v0912DoReq(off, http.MethodGet, p, "", skeletonTestKey, "")
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("flag OFF GET %s = %d, want 503", p, rec.Code)
-			}
-			assertBackendUnavailable(t, rec)
-		}
 		for _, tc := range []struct {
 			label string
 			h     http.Handler
@@ -265,9 +248,7 @@ func TestV0914ReadRoutes_CoreserveParity(t *testing.T) {
 	db, _ := v0914OpenFakeDB(t)
 	graph := &v0914FakeGraph{}
 	coreMux, _ := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) { d.DB = db })
-	armed := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactLibrary(coreMux).WithImpactGraphReady(true).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
+	armed := NewServer(skeletonTestKey).WithImpactLibrary(coreMux).WithImpactGraphReady(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
 		Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -330,9 +311,7 @@ func TestV0914ReadRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 		d.ScopedTokenResolver = resolver
 	})
 	armed := NewServer(skeletonTestKey).
-		WithUnifiedAuth(true).WithUnifiedAuthDeps(authDeps).
-		WithImpactCompute(true).WithImpactLibrary(coreMux).WithImpactGraphReady(true).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
+		WithUnifiedAuth(true).WithUnifiedAuthDeps(authDeps).WithImpactLibrary(coreMux).WithImpactGraphReady(true).WithSupplyChainLibrary(coreMux).WithSupplyChainStoreReady(true).
 		Handler(DefaultV0Sunset)
 
 	paths := []string{

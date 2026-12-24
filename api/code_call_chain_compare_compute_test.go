@@ -151,7 +151,7 @@ func TestCodeCallChainCompareComputeFlagParses(t *testing.T) {
 		CodeFlowCfgSummaryComputeEnvVar,
 		CodeFlowPdgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar,
 		CodeFlowReachingDefComputeEnvVar, "ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPUTE",
-		AuthComputeEnvVar, DeltaUnionComputeEnvVar,
+		AuthComputeEnvVar,
 	} {
 		only := func(key string) string {
 			if key == sibling {

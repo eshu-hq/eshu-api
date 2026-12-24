@@ -24,7 +24,6 @@ import (
 func graphEntitiesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.GraphEntitiesComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	return vars
 }
 
@@ -179,7 +178,7 @@ func TestApplyGraphEntitiesComputeSharesGraphRuntime(t *testing.T) {
 	t.Parallel()
 
 	b := &boot{}
-	vars := graphEntitiesEnv(map[string]string{api.ImpactComputeEnvVar: "true"})
+	vars := graphEntitiesEnv(nil)
 	get := bootEnv(vars)
 	graph := newGraphReadRuntime(b, get)
 	chains := &supplyChainChainSource{}

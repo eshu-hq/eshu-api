@@ -39,8 +39,7 @@ func BenchmarkImpactBlastRadiusLocalRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	srv := NewServer(skeletonTestKey).
-		WithImpactCompute(true).WithImpactGraphReady(true).
+	srv := NewServer(skeletonTestKey).WithImpactGraphReady(true).
 		WithImpactLibrary(&countingLibrary{body: `{"local":true}`})
 	handler := srv.Handler(DefaultV0Sunset)
 	if rec := blastBenchPost(b, handler); rec.Code != http.StatusOK || core.hits != 0 {

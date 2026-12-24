@@ -41,7 +41,7 @@ var v0922SecurityTriageReadSpecKeys = []string{
 // coverage and CloudTrail activity routes, each with its trailing-slash twin,
 // ahead of the /api/ catch-all fallback.
 func (s *Server) registerV0922SecurityTriageRoutes(mux *http.ServeMux) {
-	secGated := s.instrumented(viaNative, s.impactReadGate(http.HandlerFunc(s.serveSecurityImpactDBRouted)))
+	secGated := s.instrumented(viaNative, s.impactReadGate(http.HandlerFunc(s.serveSecurityImpactDBLocal)))
 	for _, entry := range v0922SecurityTriageRoutes {
 		pattern := entry.Method + " " + entry.Path
 		mux.Handle(pattern, secGated)
@@ -49,13 +49,8 @@ func (s *Server) registerV0922SecurityTriageRoutes(mux *http.ServeMux) {
 	}
 }
 
-// serveSecurityImpactDBRouted is the flag switch: OFF answers the impact
-// terminated 503; ON serves the impact library requiring both graph and the
-// impact PostgreSQL reader pool (needsDB=true).
-func (s *Server) serveSecurityImpactDBRouted(w http.ResponseWriter, r *http.Request) {
-	if s.impactCompute {
-		s.serveImpactLocalAs(w, r, true, true)
-		return
-	}
-	s.serveImpactTerminated(w, r)
+// serveSecurityImpactDBLocal serves the impact library requiring both graph
+// and the impact PostgreSQL reader pool (needsDB=true).
+func (s *Server) serveSecurityImpactDBLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true, true)
 }

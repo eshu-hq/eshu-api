@@ -44,7 +44,6 @@ func (c *countingEntitySource) source() (*entityReader, []string, error) {
 func entitiesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
 	vars[api.EntitiesComputeEnvVar] = "true"
-	delete(vars, api.DeltaUnionComputeEnvVar)
 	return vars
 }
 

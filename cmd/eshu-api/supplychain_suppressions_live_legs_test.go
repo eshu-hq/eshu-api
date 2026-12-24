@@ -21,7 +21,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
@@ -58,7 +57,7 @@ func requireSuppressionAuthLegs(t *testing.T, db *retireLiveDB, writer liveRole,
 		t.Fatalf("open writer pool: %v", err)
 	}
 	t.Cleanup(func() { _ = writerDB.Close() })
-	destMux, err := buildSupplyChainMuxForFlag(scoped, env, "key", writerDB, nil, discardLog(), api.SupplyChainSuppressionComputeEnvVar)
+	destMux, err := buildSupplyChainMuxForFlag(scoped, env, "key", writerDB, nil, discardLog(), "supply-chain suppression")
 	if err != nil {
 		t.Fatalf("build dest writer mux: %v", err)
 	}

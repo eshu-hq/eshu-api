@@ -213,17 +213,10 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithAuthG6aLibrary(wrappedLibrary).
 		WithAuthG6bLibrary(wrappedLibrary).
 		WithDeadLetterStore(store).
-		WithWorkItemStore(store).
-		WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 100).
-		WithCollectorFailuresCompute(true).WithCollectorFailureStore(store).
-		WithCollectorAcksCompute(true).WithCollectorAckStore(store).
+		WithWorkItemStore(store).WithDeltaUnionStore(store, 100).WithCollectorFailureStore(store).WithCollectorAckStore(store).
 		WithAdminMutationCompute(AdminMutationRecoverGenerations, true).
-		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).
-		WithSupplyChainCompute(true).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).
-		WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).
-		WithStatusCompute(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
-		WithRepositoriesCompute(true).WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).
-		WithImpactCompute(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
+		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
+		WithRepositoriesCompute(true).WithRepositoriesLibrary(wrappedLibrary).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true).WithImpactLibrary(wrappedLibrary).WithImpactGraphReady(true).WithImpactDBReady(true).
 		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).WithFindingsLibrary(wrappedLibrary).WithFindingsDBReady(true).WithFindingsGraphReady(true).
 		WithDependenciesCompute(true).WithDependenciesLibrary(wrappedLibrary).WithDependenciesGraphReady(true).
 		WithComponentExtensionsCompute(true).WithComponentExtensionsLibrary(wrappedLibrary).
@@ -235,8 +228,7 @@ func TestUnifiedAuthStandaloneLocalOnly(t *testing.T) {
 		WithWaveCompute(WaveLaneInvestigationsSupplyChainImpact, true).WithWaveComputeHandler(WaveLaneInvestigationsSupplyChainImpact, wrappedLibrary).WithWaveComputeReady(WaveLaneInvestigationsSupplyChainImpact, true).
 		WithWaveCompute(WaveLaneRelationshipsCatalog, true).WithWaveComputeHandler(WaveLaneRelationshipsCatalog, wrappedLibrary).WithWaveComputeReady(WaveLaneRelationshipsCatalog, true).
 		WithWaveCompute(WaveLaneAnswerQualityScore, true).WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
-		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).
-		WithAskCompute(true).WithAskHandler(echoMux).
+		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).WithAskHandler(echoMux).
 		WithServiceReportCompute(true).WithServiceReportLibrary(echoMux).
 		WithContentComputeFlags(func(string) string { return "1" }).WithContentLibrary(wrappedLibrary).
 		WithCodeBundlesCompute(true).WithCodeBundlesHandler(echoMux).

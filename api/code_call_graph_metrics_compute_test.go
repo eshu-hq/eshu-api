@@ -161,7 +161,7 @@ func TestCodeCallGraphMetricsComputeFlagParses(t *testing.T) {
 			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
 		}
 	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar, CodeFlowReachingDefComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar, CodeCallChainComputeEnvVar} {
+	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowTaintPathComputeEnvVar, CodeFlowReachingDefComputeEnvVar, AuthComputeEnvVar, CodeCallChainComputeEnvVar} {
 		only := func(key string) string {
 			if key == sibling {
 				return "true"

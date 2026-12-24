@@ -21,19 +21,14 @@ import (
 // pool opened and no network touched.
 var bootLaneRefusalSeeds = map[string]map[string]string{
 	"collector failures": {
-		"ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE": "1",
-		"ESHU_API_COLLECTOR_FAILURE_READ_DSN":       ":::bogus:::",
+		"ESHU_API_COLLECTOR_FAILURE_READ_DSN": ":::bogus:::",
 	},
 	"supply chain": {
-		"ESHU_API_SUPPLY_CHAIN_COMPUTE":  "1",
 		"ESHU_API_SUPPLY_CHAIN_READ_DSN": ":::bogus:::",
-		"ESHU_API_STATUS_COMPUTE":        "",
-		"ESHU_API_IMPACT_COMPUTE":        "",
 		"ESHU_API_REPOSITORIES_COMPUTE":  "",
 		"ESHU_API_CATALOG_COMPUTE":       "",
 	},
 	"supply suppression writer": {
-		"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE":   "1",
 		"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_DSN": ":::bogus:::",
 	},
 	"code flow": {
@@ -45,11 +40,9 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_CODE_CONTENT_READ_DSN": ":::bogus:::",
 	},
 	"status": {
-		"ESHU_API_STATUS_COMPUTE":  "1",
 		"ESHU_API_STATUS_READ_DSN": ":::bogus:::",
 	},
 	"impact": {
-		"ESHU_API_IMPACT_COMPUTE":  "1",
 		"ESHU_API_IMPACT_READ_DSN": ":::bogus:::",
 	},
 	"repositories": {
@@ -65,32 +58,24 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 	"findings (documentation flag)": {
 		api.DocumentationComputeEnvVar:  "1",
 		findingsread.DSNEnv:             ":::bogus:::",
-		"ESHU_API_STATUS_COMPUTE":       "",
-		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
 		"ESHU_API_CATALOG_COMPUTE":      "",
 	},
 	"findings (terraform drift flag)": {
 		api.TerraformDriftComputeEnvVar: "1",
 		findingsread.DSNEnv:             ":::bogus:::",
-		"ESHU_API_STATUS_COMPUTE":       "",
-		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
 	},
 	"findings (iac dead min conns)": {
 		api.IaCDeadComputeEnvVar:        "1",
 		findingsread.DSNEnv:             findingsReaderDSN,
 		findingsread.MaxConnsEnv:        "",
-		"ESHU_API_STATUS_COMPUTE":       "",
-		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
 		"ESHU_API_CATALOG_COMPUTE":      "",
 	},
 	"findings": {
 		api.SecretsIAMComputeEnvVar:     "1",
 		findingsread.DSNEnv:             ":::bogus:::",
-		"ESHU_API_STATUS_COMPUTE":       "",
-		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
 		"ESHU_API_CATALOG_COMPUTE":      "",
 	},
@@ -208,6 +193,32 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		servicesread.DSNEnv:                        "",
 		supplyread.DSNEnv:                          ":::bogus:::",
 	},
+}
+
+// TestBootIgnoresStrayMaxConnsWithoutDSN pins DERIVED-1: stray
+// *_MAX_CONNS env litter without its lane's primary DSN must not refuse
+// boot, and the unconfigured lane continues to answer local 503.
+func TestBootIgnoresStrayMaxConnsWithoutDSN(t *testing.T) {
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_DELTA_UNION_READ_DSN", "")
+	t.Setenv("ESHU_API_DELTA_UNION_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_COLLECTOR_FAILURE_READ_DSN", "")
+	t.Setenv("ESHU_API_COLLECTOR_FAILURE_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_SUPPLY_CHAIN_READ_DSN", "")
+	t.Setenv("ESHU_API_SUPPLY_CHAIN_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_DSN", "")
+	t.Setenv("ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_STATUS_READ_DSN", "")
+	t.Setenv("ESHU_API_STATUS_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_IMPACT_READ_DSN", "")
+	t.Setenv("ESHU_API_IMPACT_READ_MAX_CONNS", "4")
+	t.Setenv("ESHU_API_GRAPH_READ_URI", "")
+	t.Setenv("ESHU_API_GRAPH_READ_MAX_CONNS", "4")
+
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := testHandler(t, srv); err != nil {
+		t.Fatalf("build() with stray MAX_CONNS-only env = %v, want nil", err)
+	}
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane

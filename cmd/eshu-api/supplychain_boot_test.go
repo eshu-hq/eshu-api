@@ -19,6 +19,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // errSupplySourceBoom is the fixed reader refusal the boot-refusal
@@ -52,28 +53,6 @@ func bootServeScanner(srv *api.Server, key string) *httptest.ResponseRecorder {
 
 func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-// TestApplySupplyChainComputeOffReadsOnlyFlag pins the dark
-// default: with the flag off nothing is wired and no variable but
-// the flag is read, so the route fails closed locally with 503.
-func TestApplySupplyChainComputeOffReadsOnlyFlag(t *testing.T) {
-	t.Parallel()
-
-	env := &recordingEnv{vars: map[string]string{api.SupplyChainComputeEnvVar: ""}}
-	srv := api.NewServer("key")
-	if err := applySupplyChainCompute(srv, env.get, "key", missingSupplySource(t), discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v, want nil", err)
-	}
-	for _, key := range env.read {
-		if key != api.SupplyChainComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
-		}
-	}
-	rec := bootServeScanner(srv, "key")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Errorf("OFF serve = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
-	}
-}
-
 // TestApplySupplyChainComputeOnServesContractLocally pins the wired
 // lane end to end at boot: the real library mux answers the static
 // contract with zero core-origin calls.
@@ -82,9 +61,9 @@ func TestApplySupplyChainComputeOnServesContractLocally(t *testing.T) {
 
 	_, hits := countingCore(t)
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	env := bootEnv(nil)
 	if err := applySupplyChainCompute(srv, env, "key", missingSupplySource(t), discardLog()); err != nil {
-		t.Fatalf("ON: err = %v, want nil", err)
+		t.Fatalf("apply: err = %v, want nil", err)
 	}
 	rec := bootServeScanner(srv, "key")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "eshu.vulnerability_scanner_read_contract.v1") {
@@ -106,7 +85,7 @@ func TestApplySupplyChainComputeOnWithoutEnforcementStaysUnmounted(t *testing.T)
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("")
-	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "1"})
+	env := bootEnv(nil)
 	if err := applySupplyChainCompute(srv, env, "", missingSupplySource(t), log); err != nil {
 		t.Fatalf("ON unmounted: err = %v, want nil (the lane answers its 503)", err)
 	}
@@ -195,7 +174,7 @@ func TestBuildSupplyChainLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 		{"governance unset", nil},
 		{"governance set", map[string]string{"ESHU_GOVERNANCE_MODE": "hosted_single_tenant"}},
 	} {
-		vars := map[string]string{api.SupplyChainComputeEnvVar: "true"}
+		vars := map[string]string{}
 		for k, v := range gov.vars {
 			vars[k] = v
 		}
@@ -294,34 +273,27 @@ func bootServeSupply(srv *api.Server, key, target string) *httptest.ResponseReco
 	return rec
 }
 
-// TestApplySupplyChainComputeOffNeverAsksSource pins that the OFF
-// boot reads only the flag: the reader source is never called, so
-// no pool can open.
-func TestApplySupplyChainComputeOffNeverAsksSource(t *testing.T) {
+// TestApplySupplyChainComputeAbsentDSNSkipsSource pins DERIVED-1:
+// when the reader DSN is absent (even with stray MAX_CONNS), the reader
+// source is never called while the static contract still serves locally.
+func TestApplySupplyChainComputeAbsentDSNSkipsSource(t *testing.T) {
 	t.Parallel()
 
 	src := &countingSupplySource{}
 	srv := api.NewServer("key")
-	env := &recordingEnv{vars: map[string]string{api.SupplyChainComputeEnvVar: ""}}
+	env := &recordingEnv{vars: map[string]string{supplyread.MaxConnsEnv: "4"}}
 	if err := applySupplyChainCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
-		t.Fatalf("OFF: err = %v, want nil", err)
+		t.Fatalf("absent DSN: err = %v, want nil", err)
 	}
 	if src.calls.Load() != 0 {
-		t.Errorf("source calls = %d, want 0 while the flag is off", src.calls.Load())
-	}
-	for _, key := range env.read {
-		if key != api.SupplyChainComputeEnvVar {
-			t.Errorf("OFF read %q; only the flag may be read", key)
-		}
+		t.Errorf("source calls = %d, want 0 when %s is absent", src.calls.Load(), supplyread.DSNEnv)
 	}
 }
 
 // TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503 pins
-// the mixed lane at boot: ON with a missing reader serves the
-// static contract locally with zero core calls while the ten
-// store-backed routes answer the local 503 — never the library's
-// store-down 500, never a forward — and one error line names the
-// missing piece without logging a value.
+// the mixed lane at boot: with DSN present and a missing reader (e.g.
+// failed probe) the static contract serves locally while store-backed
+// routes answer local 503.
 func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 	t.Parallel()
 
@@ -330,9 +302,9 @@ func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("key")
 	src := &countingSupplySource{missing: []string{"reader pool (ESHU_API_SUPPLY_CHAIN_READ_DSN)"}}
-	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 	if err := applySupplyChainCompute(srv, env, "key", src.source, log); err != nil {
-		t.Fatalf("ON no store: err = %v, want nil (the lane answers its 503)", err)
+		t.Fatalf("no store: err = %v, want nil (the lane answers its 503)", err)
 	}
 	if src.calls.Load() != 1 {
 		t.Fatalf("source calls = %d, want 1", src.calls.Load())
@@ -380,7 +352,7 @@ func TestApplySupplyChainComputeOnWithStoreServesAdvisoryLocally(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	src := &countingSupplySource{reader: &supplyChainReader{DB: db}}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 	if err := applySupplyChainCompute(srv, env, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("ON with store: err = %v, want nil", err)
 	}
@@ -410,9 +382,9 @@ func TestApplySupplyChainComputeOnSourceErrorRefusesBoot(t *testing.T) {
 
 	src := &countingSupplySource{err: errSupplySourceBoom}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "1"})
+	env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 	err := applySupplyChainCompute(srv, env, "key", src.source, discardLog())
-	if err == nil || !strings.Contains(err.Error(), api.SupplyChainComputeEnvVar) {
-		t.Fatalf("err = %v, want a boot refusal naming the flag", err)
+	if err == nil || !strings.Contains(err.Error(), "supply-chain compute") {
+		t.Fatalf("err = %v, want a boot refusal for supply-chain compute", err)
 	}
 }

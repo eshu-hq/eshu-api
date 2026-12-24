@@ -55,8 +55,7 @@ func BenchmarkImpactQuartetLocalRead(b *testing.B) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(b, mux)
 			b.Cleanup(upstream.Close)
-			srv := NewServer(skeletonTestKey).
-				WithImpactCompute(true).WithImpactGraphReady(true).
+			srv := NewServer(skeletonTestKey).WithImpactGraphReady(true).
 				WithImpactLibrary(&countingLibrary{body: `{"local":true}`})
 			if leg.needsDB {
 				srv.WithImpactDBReady(true)
