@@ -96,7 +96,7 @@ ORDER BY issued_at DESC LIMIT 1`).Scan(&idle, &absolute); err != nil {
 	if idle != 3600 || absolute != 86400 {
 		t.Fatalf("minted session idle %vs absolute %vs, want the policy's 3600s and 86400s", idle, absolute)
 	}
-	mustExec(t, p.dest.owner, fmt.Sprintf("REVOKE SELECT (idle_timeout_seconds, absolute_timeout_seconds) ON identity_sign_in_policies FROM %s", p.dest.swRole))
+	mustExec(t, p.dest.owner, fmt.Sprintf("REVOKE SELECT (idle_timeout_seconds, absolute_timeout_seconds) ON identity_sign_in_policies FROM %s", p.dest.authRole))
 	if control := g4Raw(p.destH, create); control.Code != http.StatusCreated || maxAge(control) != int((12*time.Hour).Seconds()) {
 		t.Fatalf("control without the policy grant = %d Max-Age %d, want 201 with the 12h default", control.Code, maxAge(control))
 	}

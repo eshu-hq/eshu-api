@@ -26,7 +26,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // documentationFakeDB is a database whose every statement answers zero
@@ -103,7 +103,7 @@ func (r *documentationRows) Next(dest []driver.Value) error {
 // labeled exactly as findingsread.Open labels it.
 func documentationSQLDB(t testing.TB, fake *documentationFakeDB) *sql.DB {
 	t.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(fake, "findings read"))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(fake, "findings read"))
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }

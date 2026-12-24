@@ -15,10 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 )
 
 const corrLiveKey = "corr-live-shared-key"
@@ -96,14 +97,14 @@ func seedCorrelationsLiveCorpus(t *testing.T, db *retireLiveDB) {
 
 func buildCorrelationsLiveBoot(t *testing.T, coreURL, roleDSN string, k8sOn, obsOn bool) *boot {
 	t.Helper()
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	if k8sOn || obsOn {
-		t.Setenv(correlationsread.DSNEnv, roleDSN)
+		t.Setenv(pgpools.ReadDSNEnv, roleDSN)
 	} else {
-		t.Setenv(correlationsread.DSNEnv, "")
+		t.Setenv(pgpools.ReadDSNEnv, "")
 	}
-	t.Setenv(correlationsread.MaxConnsEnv, "")
+	t.Setenv(pgpools.ReadMaxConnsEnv, "")
 
 	b, err := newServer(corrLiveKey, nil).build()
 	if err != nil {
@@ -139,7 +140,7 @@ func TestCorrelationsLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	seedCorrelationsLiveCorpus(t, db)
-	role := db.createLoginRole(t, "corr", correlationsread.Grants())
+	role := db.createLoginRole(t, "corr", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 
 	refDB, err := sql.Open("pgx", db.dsn("", "", map[string]string{"sslmode": "disable"}))
@@ -173,7 +174,7 @@ func TestCorrelationsLive(t *testing.T) {
 		defer core.Close()
 
 		b := buildCorrelationsLiveBoot(t, core.URL, roleDSN, false, false)
-		if got := countClosersNamed(b, correlationsReadPoolCloser); got != 0 {
+		if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
 			t.Fatalf("absent DSN correlations_read_pool closers = %d, want 0", got)
 		}
 		for _, target := range []string{k8sAll, obsAll} {
@@ -186,7 +187,7 @@ func TestCorrelationsLive(t *testing.T) {
 
 	t.Run("both ON share one pool with filtering pagination denials and byte parity", func(t *testing.T) {
 		b := buildCorrelationsLiveBoot(t, "", roleDSN, true, true)
-		if got := countClosersNamed(b, correlationsReadPoolCloser); got != 1 {
+		if got := countClosersNamed(b, pgPoolsCloser); got != 1 {
 			t.Fatalf("both ON correlations_read_pool closers = %d, want 1 (shared pool)", got)
 		}
 

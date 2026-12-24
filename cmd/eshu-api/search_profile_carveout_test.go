@@ -22,7 +22,7 @@ func TestSearchGateGetenvAllowlistsOnlyLocalEmbedder(t *testing.T) {
 		"ESHU_SEMANTIC_SOURCE_POLICY_ALLOWED":      "all",
 		"ESHU_QUERY_PROFILE":                       "production",
 		"ESHU_API_KEY":                             "top-secret",
-		"ESHU_API_SEARCH_READ_DSN":                 "postgres://u:pw@h/db",
+		"ESHU_API_READ_DSN":                        "postgres://u:pw@h/db",
 	}
 	gated := searchGateGetenv(func(k string) string { return hostVars[k] })
 
@@ -35,7 +35,7 @@ func TestSearchGateGetenvAllowlistsOnlyLocalEmbedder(t *testing.T) {
 		"ESHU_SEMANTIC_SOURCE_POLICY_ALLOWED",
 		"ESHU_QUERY_PROFILE",
 		"ESHU_API_KEY",
-		"ESHU_API_SEARCH_READ_DSN",
+		"ESHU_API_READ_DSN",
 	} {
 		if got := gated(hidden); got != "" {
 			t.Fatalf("gated(%s) = %q; must be withheld", hidden, got)

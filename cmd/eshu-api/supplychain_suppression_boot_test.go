@@ -23,8 +23,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 // errSuppressionSourceBoom is the fixed writer refusal the
@@ -49,7 +50,7 @@ func (c *countingSuppressionSource) source() (*supplyChainSuppressionWriter, []s
 // missingSuppressionSource is a writer source with no pool behind
 // it, the no-DSN boot.
 func missingSuppressionSource() supplyChainSuppressionWriterSource {
-	return (&countingSuppressionSource{missing: []string{"writer pool (" + supplywrite.DSNEnv + ")"}}).source
+	return (&countingSuppressionSource{missing: []string{"writer pool (" + pgpools.AdminWriteDSNEnv + ")"}}).source
 }
 
 const bootSuppressionBody = `{"suppression_id":"s1","justification":"accepted_risk","authored_at":"2026-01-01T00:00:00Z","reason":"r","scope":{"cve_id":"CVE-2026-0001"}}`
@@ -80,8 +81,8 @@ func TestApplySupplyChainSuppressionAbsentDSNSkipsSource(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		supplywrite.DSNEnv:      "",
-		supplywrite.MaxConnsEnv: "9",
+		pgpools.AdminWriteDSNEnv:      "",
+		pgpools.AdminWriteMaxConnsEnv: "9",
 	}}
 	src := &countingSuppressionSource{}
 	chains := &supplyChainChainSource{}
@@ -106,7 +107,7 @@ func TestApplySupplyChainSuppressionOnAcceptsNilLog(t *testing.T) {
 
 	_, hits := countingCore(t)
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
+	env := bootEnv(map[string]string{pgpools.AdminWriteDSNEnv: suppressionWriterDSN})
 	if err := applySupplyChainSuppressionCompute(srv, env, "key", missingSuppressionSource(), nil, nil); err != nil {
 		t.Fatalf("nil log: err = %v, want nil", err)
 	}
@@ -128,7 +129,7 @@ func TestApplySupplyChainSuppressionOnWithoutEnforcementStaysUnmounted(t *testin
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("")
 	src := &countingSuppressionSource{}
-	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
+	env := bootEnv(map[string]string{pgpools.AdminWriteDSNEnv: suppressionWriterDSN})
 	if err := applySupplyChainSuppressionCompute(srv, env, "", src.source, nil, log); err != nil {
 		t.Fatalf("unmounted: err = %v, want nil (the lane answers its 503)", err)
 	}
@@ -153,8 +154,8 @@ func TestApplySupplyChainSuppressionOnRefusesBrokenScopedRegistry(t *testing.T) 
 
 	srv := api.NewServer("key")
 	vars := map[string]string{
-		supplywrite.DSNEnv:  suppressionWriterDSN,
-		scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
+		pgpools.AdminWriteDSNEnv: suppressionWriterDSN,
+		scopedTokensFileEnv:      "/nonexistent/scoped-tokens.json",
 	}
 	err := applySupplyChainSuppressionCompute(srv, bootEnv(vars), "key", missingSuppressionSource(), nil, discardLog())
 	if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
@@ -181,7 +182,7 @@ func TestApplySupplyChainSuppressionOnDegenerateSources(t *testing.T) {
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 			srv := api.NewServer("key")
-			env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
+			env := bootEnv(map[string]string{pgpools.AdminWriteDSNEnv: suppressionWriterDSN})
 			if err := applySupplyChainSuppressionCompute(srv, env, "key", tc.source, nil, log); err != nil {
 				t.Fatalf("degenerate source: err = %v, want nil (the lane answers its 503)", err)
 			}
@@ -209,7 +210,7 @@ func TestApplySupplyChainSuppressionOnSourceErrorRefusesBoot(t *testing.T) {
 
 	srv := api.NewServer("key")
 	src := &countingSuppressionSource{err: errSuppressionSourceBoom}
-	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
+	env := bootEnv(map[string]string{pgpools.AdminWriteDSNEnv: suppressionWriterDSN})
 	err := applySupplyChainSuppressionCompute(srv, env, "key", src.source, nil, discardLog())
 	if !errors.Is(err, errSuppressionSourceBoom) || !strings.Contains(err.Error(), "supply-chain suppression compute") {
 		t.Fatalf("err = %v, want the wrapped refusal", err)
@@ -231,7 +232,7 @@ func TestApplySupplyChainSuppressionOnReadyServesLocally(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{supplywrite.DSNEnv: suppressionWriterDSN})
+	env := bootEnv(map[string]string{pgpools.AdminWriteDSNEnv: suppressionWriterDSN})
 	if err := applySupplyChainSuppressionCompute(srv, env, "key", src.source, nil, log); err != nil {
 		t.Fatalf("ready: err = %v, want nil", err)
 	}
@@ -263,8 +264,8 @@ func TestSupplyChainChainSourceMemoizesOneBuild(t *testing.T) {
 	}
 	first := chains.scoped
 	brokenEnv := bootEnv(map[string]string{
-		supplywrite.DSNEnv:  suppressionWriterDSN,
-		scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
+		pgpools.AdminWriteDSNEnv: suppressionWriterDSN,
+		scopedTokensFileEnv:      "/nonexistent/scoped-tokens.json",
 	})
 	if err := applySupplyChainSuppressionCompute(srv, brokenEnv, "key", missingSuppressionSource(), chains, discardLog()); err != nil {
 		t.Fatalf("suppression chained apply rebuilt the chain: err = %v, want reuse of the first build", err)
@@ -286,10 +287,10 @@ func TestSupplyChainSuppressionWriterRuntimeDefaultsNilLog(t *testing.T) {
 	if rt.log == nil {
 		t.Fatal("a nil log must default to a discard logger")
 	}
-	if rt.probe == nil || rt.open == nil || rt.buildTelemetry == nil {
-		t.Fatal("the runtime must wire the production probe, open, and telemetry seams")
+	if rt.buildTelemetry == nil {
+		t.Fatal("the runtime must wire the production telemetry seam")
 	}
-	rt.probe = (&suppressionProbeCalls{report: supplywrite.Report{Verdict: supplywrite.VerdictCompatible}}).probe
+	stagedBootPG(b, stagedPGWrite(nil, stagedDB(t, 2), nil))
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	writer, missing, err := rt.source()
 	if err != nil || len(missing) != 0 || writer == nil || writer.DB == nil {
@@ -315,16 +316,16 @@ func TestSupplyChainSuppressionWriterProbeClosedReasons(t *testing.T) {
 			t.Parallel()
 
 			rt, b, _, _, _ := newTestSuppressionWriterRuntime(t, suppressionWriterEnv(nil))
-			rt.probe = (&suppressionProbeCalls{err: tc.err}).probe
+			stagedBootPG(b, &pgPoolsBoot{adminDB: stagedDB(t, 2), adminMiss: []string{"schema probe for the admin_write role: failed (" + tc.want + ")"}})
 			writer, missing, err := rt.source()
 			if err != nil || writer != nil || len(missing) != 1 || !strings.Contains(missing[0], tc.want) {
 				t.Fatalf("source = (%v, %v, %v), want one missing piece naming %q", writer, missing, err, tc.want)
 			}
-			if rt.db == nil {
-				t.Fatal("the pool must still open and record its closer on a failed probe")
+			if rt.db != nil {
+				t.Fatal("no pool may be retained on an unready staged boot")
 			}
-			if got := strings.Join(closerNames(b), ","); !strings.Contains(got, supplyChainSuppressionWritePoolCloser) {
-				t.Fatalf("closers = %s, want the opened pool recorded for the drain", got)
+			if got := strings.Join(closerNames(b), ","); got != "" {
+				t.Fatalf("closers = %s, want none on an unready staged boot", got)
 			}
 		})
 	}
@@ -392,16 +393,6 @@ func TestSupplyChainSuppressionWriterBootRefusals(t *testing.T) {
 			t.Fatalf("err = %v (opens %d), want the wrapped telemetry error before any open", err, opens.Load())
 		}
 	})
-
-	t.Run("open", func(t *testing.T) {
-		t.Parallel()
-
-		rt, _, _, _, _ := newTestSuppressionWriterRuntime(t, suppressionWriterEnv(nil))
-		rt.open = func(supplywrite.Config, supplywrite.OpenOptions) (*sql.DB, error) { return nil, errSuppressionSeamBoom }
-		if _, _, err := rt.source(); !errors.Is(err, errSuppressionSeamBoom) {
-			t.Fatalf("err = %v, want the open error", err)
-		}
-	})
 }
 
 // TestSupplyChainBlankDSNsOpenZeroPoolsAtBoot pins that with every DSN
@@ -409,8 +400,8 @@ func TestSupplyChainSuppressionWriterBootRefusals(t *testing.T) {
 // locally, and the unconfigured suppression route answers local 503.
 func TestSupplyChainBlankDSNsOpenZeroPoolsAtBoot(t *testing.T) {
 	env := supplyLiveEnv("", nil)
-	env[supplywrite.DSNEnv] = ""
-	env[supplywrite.MaxConnsEnv] = ""
+	env[pgpools.AdminWriteDSNEnv] = ""
+	env[pgpools.AdminWriteMaxConnsEnv] = ""
 	b, _ := bootRetireLane(t, env)
 	if b.supplyChainReader.db != nil || b.supplyChainSuppressionWriter.db != nil {
 		t.Fatal("a blank DSN must open no pool")

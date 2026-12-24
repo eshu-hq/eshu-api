@@ -116,9 +116,10 @@ func deadLetterCount(a replayAnswer) int {
 	return int(n)
 }
 
-// deadLetterLockDenied fails unless LOCK TABLE fact_work_items IN EXCLUSIVE
-// MODE is denied for r: no column privilege satisfies LOCK TABLE. Like
-// core's requireLockDenied, it locks inside a transaction; a bare Exec
+// deadLetterLockDenied fails unless LOCK TABLE identity_users IN
+// EXCLUSIVE MODE is denied for r: the cohesive admin writer holds no
+// privilege at all on the auth tables (#889). Like core's
+// requireLockDenied, it locks inside a transaction; a bare Exec
 // answers 25P01 instead of the grant denial.
 func deadLetterLockDenied(t *testing.T, db *retireLiveDB, r liveRole) {
 	t.Helper()
@@ -132,11 +133,11 @@ func deadLetterLockDenied(t *testing.T, db *retireLiveDB, r liveRole) {
 		t.Fatalf("begin as %s: %v", r.name, err)
 	}
 	defer func() { _ = tx.Rollback(db.ctx) }()
-	_, err = tx.Exec(db.ctx, `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`)
+	_, err = tx.Exec(db.ctx, `LOCK TABLE identity_users IN EXCLUSIVE MODE`)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		if pgErr.Code != sqlStateDenied {
-			t.Fatalf("writer LOCK TABLE fact_work_items = SQLSTATE %q, want %s", pgErr.Code, sqlStateDenied)
+			t.Fatalf("writer LOCK TABLE identity_users = SQLSTATE %q, want %s", pgErr.Code, sqlStateDenied)
 		}
 		return
 	}
@@ -179,8 +180,7 @@ func deadLetterLaneEnv(writerDSN, auditDSN string) map[string]string {
 		deadLetterWriterMaxConnsEnv: "",
 		deadLetterAuditDSNEnv:       auditDSN,
 		deadLetterAuditMaxConnsEnv:  "",
-		"ESHU_API_ADMIN_READ_DSN":   "",
-		"ESHU_API_AUTH_READ_DSN":    "",
+		"ESHU_API_READ_DSN":         "",
 	} {
 		env[k] = v
 	}

@@ -18,6 +18,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 const (
@@ -45,16 +46,73 @@ func laneHandler(t *testing.T, srv *api.Server, rt *adminMutationRuntime, getenv
 	return srv.Handler(api.V0SunsetFromEnv(func(string) string { return "" }))
 }
 
-// passingRuntime is a retire lane runtime whose probes pass, so the real
-// wirer mounts core's real handler over lazily opened pools.
+// passingRuntime is a retire lane runtime over staged cohesive pools
+// (#889): the roles getenv configures are staged ready, so the real
+// wirer mounts core's real handler.
 func passingRuntime(t *testing.T, srv *api.Server, getenv func(string) string) *adminMutationRuntime {
 	t.Helper()
 	log, _ := bootLog()
 	b := &boot{api: srv}
+	stageAdminMutationPools(t, b, getenv)
 	rt := newAdminMutationRuntime(b, srv, getenv, log)
-	rt.probe = fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	return rt
+}
+
+// stageAdminMutationPools stages ready cohesive admin/audit pools on b
+// for the DSNs getenv sets; an unset DSN leaves its role unconfigured.
+func stageAdminMutationPools(t *testing.T, b *boot, getenv func(string) string) {
+	t.Helper()
+	if getenv == nil {
+		return
+	}
+	var adminDB, auditDB *sql.DB
+	if getenv(pgpools.AdminWriteDSNEnv) != "" {
+		adminDB = stagedDB(t, 2)
+	}
+	if getenv(pgpools.AuditWriteDSNEnv) != "" {
+		auditDB = stagedDB(t, 2)
+	}
+	if adminDB == nil && auditDB == nil {
+		return
+	}
+	stagedBootPG(b, stagedPGWrite(nil, adminDB, auditDB))
+}
+
+// stageAdminProbeUnready re-stages rt's cohesive pools with role
+// ("writer" or "audit") configured but unready, carrying missing as
+// the boot probe verdict.
+func stageAdminProbeUnready(t *testing.T, rt *adminMutationRuntime, role, missing string) {
+	t.Helper()
+	p := &pgPoolsBoot{adminDB: stagedDB(t, 2), adminReady: true, auditDB: stagedDB(t, 2), auditReady: true}
+	if role == "audit" {
+		p.auditReady, p.auditMiss = false, []string{missing}
+	} else {
+		p.adminReady, p.adminMiss = false, []string{missing}
+	}
+	stagedBootPG(rt.b, p)
+	rt.audit = nil
+}
+
+// stageUnreachableAdminWriter re-stages rt's admin writer pool as
+// ready but unreachable (refuseConnect fails every dial), restoring
+// the pre-#889 staged posture where a valid body reaches core's
+// store and the failed dial answers core's 500. The empty-rows
+// staged DB instead answers zero rows, which core reports as a
+// business outcome (409/404/400). The audit pool keeps its staged
+// posture.
+func stageUnreachableAdminWriter(t *testing.T, rt *adminMutationRuntime) {
+	t.Helper()
+	db := sql.OpenDB(refuseConnect{})
+	db.SetMaxOpenConns(2)
+	t.Cleanup(func() { _ = db.Close() })
+	var auditDB *sql.DB
+	auditReady := false
+	if p := rt.b.pgPools; p != nil {
+		auditDB, auditReady = p.auditDB, p.auditReady
+	}
+	stagedBootPG(rt.b, &pgPoolsBoot{adminDB: db, adminReady: true, auditDB: auditDB, auditReady: auditReady})
+	rt.audit = nil
 }
 
 func withFlag(getenv func(string) string, on string) func(string) string {
@@ -74,7 +132,7 @@ func TestRetireUnclaimedLaneOffAnswersLocal503(t *testing.T) {
 	offEnv := withFlag(laneEnv(nil), "")
 	rt := passingRuntime(t, srv, offEnv)
 	lane := laneHandler(t, srv, rt, offEnv)
-	if rt.pools != nil || rt.b.adminMutation != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
 	for _, path := range []string{retirePath, retirePath + "/", "/api/v1/admin/workflow-retire-unclaimed"} {
@@ -209,32 +267,18 @@ func TestRetireUnclaimedLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestRetireUnclaimedLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	incompatible := fixedProbe(coreserve.AdminMutationSchemaReport{}, nil)
-	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
-	probeFailsFor := func(role string) adminMutationProbeFunc {
-		return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-			if len(grants) == len(coreserve.GovernanceAuditAppendGrants()) && role == "audit" {
-				return incompatible(ctx, db, grants)
-			}
-			if len(grants) != len(coreserve.GovernanceAuditAppendGrants()) && role == "writer" {
-				return incompatible(ctx, db, grants)
-			}
-			return compatible(ctx, db, grants)
-		}
-	}
 	cases := []struct {
 		name        string
 		env         map[string]string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		noAppender  bool
 		wantMissing string
 	}{
-		{name: "writer dsn absent", env: map[string]string{"ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN": ""}, probe: compatible, wantMissing: "writer pool (ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN)"},
-		{name: "audit dsn absent", env: map[string]string{"ESHU_API_ADMIN_WRITE_AUDIT_DSN": ""}, probe: compatible, wantMissing: "audit pool (ESHU_API_ADMIN_WRITE_AUDIT_DSN)"},
-		{name: "writer probe incompatible", probe: probeFailsFor("writer"), wantMissing: "schema probe for the workflow_retire_unclaimed writer role: incompatible"},
-		{name: "audit probe incompatible", probe: probeFailsFor("audit"), wantMissing: "schema probe for the audit role: incompatible"},
-		{name: "probe failure", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("dial")), wantMissing: "failed (reason=failed)"},
-		{name: "no audit appender", probe: compatible, noAppender: true, wantMissing: "governance audit appender"},
+		{name: "writer dsn absent", env: map[string]string{"ESHU_API_ADMIN_WRITE_DSN": ""}, wantMissing: "writer pool (ESHU_API_ADMIN_WRITE_DSN)"},
+		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
+		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
+		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
+		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -244,7 +288,9 @@ func TestRetireUnclaimedLaneOnUnconfigured(t *testing.T) {
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
 			rt.log = log
-			rt.probe = tc.probe
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
+			}
 			if tc.noAppender {
 				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
 			}
@@ -284,10 +330,10 @@ func TestRetireUnclaimedLaneRollback(t *testing.T) {
 // with DSNs that point nowhere, the real probe cannot connect, the lane
 // stays on the local 503, and core sees nothing.
 func TestRetireUnclaimedLaneBinaryProbeFailsClosed(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", strings.Replace(unreachableDSN, "%s", "retire_role", 1))
-	t.Setenv("ESHU_API_ADMIN_WRITE_AUDIT_DSN", strings.Replace(unreachableDSN, "%s", "audit_role", 1))
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_ADMIN_WRITE_DSN", strings.Replace(unreachableDSN, "%s", "retire_role", 1))
+	t.Setenv("ESHU_API_AUDIT_WRITE_DSN", strings.Replace(unreachableDSN, "%s", "audit_role", 1))
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {

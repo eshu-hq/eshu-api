@@ -16,11 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/incidentread"
 )
 
 const incidentLiveKey = "incident-live-shared-key"
@@ -160,7 +161,7 @@ func TestIncidentContextLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	seedIncidentLiveDB(t, db)
-	role := db.createLoginRole(t, "inc", incidentread.Grants())
+	role := db.createLoginRole(t, "inc", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 
 	refDB := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
@@ -186,9 +187,9 @@ func TestIncidentContextLive(t *testing.T) {
 	bootHandler := func(t *testing.T, on string) (*boot, *bytes.Buffer) {
 		t.Helper()
 		if on == "1" {
-			t.Setenv(incidentread.DSNEnv, roleDSN)
+			t.Setenv(pgpools.ReadDSNEnv, roleDSN)
 		} else {
-			t.Setenv(incidentread.DSNEnv, "")
+			t.Setenv(pgpools.ReadDSNEnv, "")
 		}
 		log, logs := jsonBootLog()
 		s := newServer(incidentLiveKey, log)
@@ -202,7 +203,7 @@ func TestIncidentContextLive(t *testing.T) {
 
 	onBoot, onLogs := bootHandler(t, "1")
 	onHandler := onBoot.handler
-	if !strings.Contains(onLogs.String(), `"lane":"incident"`) || !strings.Contains(onLogs.String(), "incident schema probe passed") {
+	if !strings.Contains(onLogs.String(), `"lane":"incident"`) || !strings.Contains(onLogs.String(), "pg pool schema probe passed") {
 		t.Fatalf("expected incident lane wired in boot logs:\n%s", onLogs.String())
 	}
 
@@ -272,7 +273,7 @@ func TestIncidentContextLive(t *testing.T) {
 
 	t.Run("flag OFF rollback fails closed locally and opens no reader pool", func(t *testing.T) {
 		offBoot, offLogs := bootHandler(t, "0")
-		if slices.Contains(closerNames(offBoot), incidentReadPoolCloser) {
+		if slices.Contains(closerNames(offBoot), pgPoolsCloser) {
 			t.Fatalf("absent DSN opened incident reader pool; closers=%v", closerNames(offBoot))
 		}
 		if strings.Contains(offLogs.String(), "incident reader pool configured") ||
@@ -291,19 +292,7 @@ func TestIncidentContextLive(t *testing.T) {
 	})
 
 	t.Run("live column necessity on container_image_identity_current_supports and fact_records", func(t *testing.T) {
-		cfg, err := incidentread.LoadConfig(func(k string) string {
-			if k == incidentread.DSNEnv {
-				return roleDSN
-			}
-			return ""
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		pool, err := incidentread.Open(cfg, incidentread.OpenOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		pool := openCohesiveReadPool(t, roleDSN)
 		t.Cleanup(func() { _ = pool.Close() })
 		mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 			DB: pool, APIKey: incidentLiveKey, AuthEnforcementConfigured: true,
@@ -316,7 +305,7 @@ func TestIncidentContextLive(t *testing.T) {
 
 		// Test revoking each of the 16 granted columns of fact_records against live HTTP 200 execution.
 		var requiredFactCols, unusedAtRuntimeCols []string
-		for _, g := range incidentread.Grants() {
+		for _, g := range laneGrants(t, "incident") {
 			if g.Table != "fact_records" {
 				continue
 			}

@@ -12,11 +12,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // supplyChainBuildTimeout bounds the scoped-token chain build, the
@@ -84,7 +85,7 @@ func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) strin
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if envPresent(getenv, supplyread.DSNEnv) || envPresent(getenv, graphread.EnvURI) {
+	if envPresent(getenv, pgpools.ReadDSNEnv) || envPresent(getenv, graphread.EnvURI) {
 		if err := validateProductionQueryProfile(getenv, "supply-chain compute"); err != nil {
 			return err
 		}
@@ -103,13 +104,13 @@ func applySupplyChainComputeWithGraph(srv *api.Server, getenv func(string) strin
 		reader  *supplyChainReader
 		missing []string
 	)
-	if envPresent(getenv, supplyread.DSNEnv) {
+	if envPresent(getenv, pgpools.ReadDSNEnv) {
 		reader, missing, err = supplyChainLaneReader(source)
 		if err != nil {
 			return fmt.Errorf("eshu-api: supply-chain compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + supplyread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments

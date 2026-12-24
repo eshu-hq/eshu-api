@@ -207,12 +207,11 @@ func skipRequest(selector string) map[string]any {
 // with every other lane and the auth compute flag off.
 func skipLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		skipWriterDSNEnv:          writerDSN,
-		skipWriterMaxConnsEnv:     "",
-		skipAuditDSNEnv:           auditDSN,
-		skipAuditMaxConnsEnv:      "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		skipWriterDSNEnv:      writerDSN,
+		skipWriterMaxConnsEnv: "",
+		skipAuditDSNEnv:       auditDSN,
+		skipAuditMaxConnsEnv:  "",
+		"ESHU_API_READ_DSN":   "",
 	}
 }
 

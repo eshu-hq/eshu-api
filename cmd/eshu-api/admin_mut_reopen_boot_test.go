@@ -24,8 +24,8 @@ import (
 const (
 	reopenPath              = "/api/v0/admin/reopen"
 	reopenV1Path            = "/api/v1/admin/reopen"
-	reopenWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_REOPEN_DSN"
-	reopenWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_REOPEN_MAX_CONNS"
+	reopenWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DSN"
+	reopenWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_MAX_CONNS"
 	reopenBody              = `{"domain":"workload_materialization","scope_id":"s","reason":"proof","idempotency_key":"k1"}`
 )
 
@@ -85,7 +85,7 @@ func TestReopenLaneOffAnswersLocal503(t *testing.T) {
 	getenv := reopenEnv("", nil)
 	rt := passingRuntime(t, srv, getenv)
 	lane := laneHandler(t, srv, rt, getenv)
-	if rt.pools != nil || rt.b.adminMutation != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
 	for _, path := range []string{reopenPath, reopenPath + "/", reopenV1Path} {
@@ -111,7 +111,9 @@ func TestReopenLaneOnServesCoreHandlerLocally(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := reopenEnv("true", nil)
-	h := laneHandler(t, srv, passingRuntime(t, srv, getenv), getenv)
+	rt := passingRuntime(t, srv, getenv)
+	stageUnreachableAdminWriter(t, rt)
+	h := laneHandler(t, srv, rt, getenv)
 	for _, tc := range []struct {
 		path, body, want string
 		code             int
@@ -184,33 +186,21 @@ func TestReopenLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestReopenLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	incompatible := fixedProbe(coreserve.AdminMutationSchemaReport{}, nil)
-	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
-	auditGrants := coreserve.GovernanceAuditAppendGrants()
-	probeFailsFor := func(role string) adminMutationProbeFunc {
-		return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-			if isAudit := reflect.DeepEqual(grants, auditGrants); isAudit == (role == "audit") {
-				return incompatible(ctx, db, grants)
-			}
-			return compatible(ctx, db, grants)
-		}
-	}
 	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
 	cases := []struct {
 		name        string
 		env         map[string]string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		noAppender  bool
 		mount       reopenMountFunc
 		wantMissing string
 	}{
-		{name: "writer dsn absent", env: map[string]string{reopenWriterDSNEnv: ""}, probe: compatible, wantMissing: "writer pool (" + reopenWriterDSNEnv + ")"},
-		{name: "audit dsn absent", env: map[string]string{retireAuditDSNEnv: ""}, probe: compatible, wantMissing: "audit pool (" + retireAuditDSNEnv + ")"},
-		{name: "writer probe incompatible", probe: probeFailsFor("writer"), wantMissing: "schema probe for the reopen writer role: incompatible"},
-		{name: "audit probe incompatible", probe: probeFailsFor("audit"), wantMissing: "schema probe for the audit role: incompatible"},
-		{name: "probe failure", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("dial")), wantMissing: "failed (reason=failed)"},
-		{name: "no audit appender", probe: compatible, noAppender: true, wantMissing: "governance audit appender"},
-		{name: "mount error", probe: compatible, mount: refused, wantMissing: "operation mount (coreserve.MountAdminReopen failed)"},
+		{name: "writer dsn absent", env: map[string]string{reopenWriterDSNEnv: ""}, wantMissing: "writer pool (" + reopenWriterDSNEnv + ")"},
+		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
+		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
+		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
+		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminReopen failed)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -220,7 +210,9 @@ func TestReopenLaneOnUnconfigured(t *testing.T) {
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
 			rt.log = log
-			rt.probe = tc.probe
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
+			}
 			if tc.noAppender {
 				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
 			}
@@ -278,7 +270,7 @@ func TestReopenLaneRollback(t *testing.T) {
 	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
-	if rt.pools != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("rollback opened a pool")
 	}
 }
@@ -289,8 +281,8 @@ func TestReopenLaneRollback(t *testing.T) {
 func TestReopenLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv(reopenWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "reopen_role", 1))
 	t.Setenv(retireAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {

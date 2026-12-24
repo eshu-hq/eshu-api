@@ -13,134 +13,12 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/cicdread"
-	"github.com/eshu-hq/eshu-api/internal/cloudread"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
-	"github.com/eshu-hq/eshu-api/internal/entityread"
-	"github.com/eshu-hq/eshu-api/internal/evidenceread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
-	"github.com/eshu-hq/eshu-api/internal/freshnessread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/incidentread"
-	"github.com/eshu-hq/eshu-api/internal/infraread"
-	"github.com/eshu-hq/eshu-api/internal/manifestread"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
-	"github.com/eshu-hq/eshu-api/internal/replatformingread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
-	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
-	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
 
-// allProbeLanes are the 23 dest-owned reader probes #709 adopts plus
-// the supplywrite writer variant.
+// allProbeLanes are the cohesive pgpools probes (#889): the unified
+// read census and the admin writer census (the writer variant).
 func allProbeLanes() []readerProbeLane {
-	return []readerProbeLane{
-		{name: "cicdread", prefix: "cix", grants: cicdread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := cicdread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "cloudread", prefix: "clx", grants: cloudread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := cloudread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "codeownersread", prefix: "cox", grants: codeownersread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := codeownersread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "compareread", prefix: "cox", grants: compareread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := compareread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "contentread", prefix: "cox", grants: contentread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := contentread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "correlationsread", prefix: "cox", grants: correlationsread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := correlationsread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "entityread", prefix: "enx", grants: entityread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := entityread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "evidenceread", prefix: "evx", grants: evidenceread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := evidenceread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "findingsread", prefix: "fix", grants: findingsread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := findingsread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "freshnessread", prefix: "frx", grants: freshnessread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := freshnessread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "impactread", prefix: "imx", grants: impactread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := impactread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "incidentread", prefix: "inx", grants: incidentread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := incidentread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "infraread", prefix: "inx", grants: infraread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := infraread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "manifestread", prefix: "max", grants: manifestread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := manifestread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "packageregistryread", prefix: "pax", grants: packageregistryread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := packageregistryread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "replatformingread", prefix: "rex", grants: replatformingread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := replatformingread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "repositoriesread", prefix: "rex", grants: repositoriesread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := repositoriesread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "searchread", prefix: "sex", grants: searchread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := searchread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "servicecatalogread", prefix: "sex", grants: servicecatalogread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := servicecatalogread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "servicesread", prefix: "sex", grants: servicesread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := servicesread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "statusread", prefix: "stx", grants: statusread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := statusread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "supplyread", prefix: "sux", grants: supplyread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := supplyread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "workitemread", prefix: "wox", grants: workitemread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := workitemread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "supplywrite", prefix: "sux", grants: supplywrite.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := supplywrite.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-	}
+	return convertedProbeLanes()
 }
 
 // probeLaneByName returns the lane with the given package name.
@@ -272,7 +150,7 @@ func TestReaderProbesExcessLive(t *testing.T) {
 		{"CREATEROLE", "ALTER ROLE {{role}} CREATEROLE", "excess role rolcreaterole"},
 		{"BYPASSRLS", "ALTER ROLE {{role}} BYPASSRLS", "excess role rolbypassrls"},
 	}
-	for _, laneName := range []string{"contentread", "impactread"} {
+	for _, laneName := range []string{"pgpools_read"} {
 		t.Run("full matrix "+laneName, func(t *testing.T) {
 			lane := probeLaneByName(t, laneName)
 			grants := lane.grants()
@@ -311,7 +189,7 @@ func TestReaderProbesExcessLive(t *testing.T) {
 		})
 	}
 
-	for _, laneName := range []string{"contentread", "impactread"} {
+	for _, laneName := range []string{"pgpools_read"} {
 		t.Run("NOINHERIT membership "+laneName, func(t *testing.T) {
 			lane := probeLaneByName(t, laneName)
 			grants := lane.grants()
@@ -365,7 +243,7 @@ func TestReaderProbesExcessLive(t *testing.T) {
 				assertExcess(t, db, lane, r, "excess table "+disp+" DELETE")
 			})
 			t.Run("read-only group compatible", func(t *testing.T) {
-				r, _ := groupExcessRole(t, db, lane.prefix+"r", grants, schema, table, column, "GRANT USAGE ON SCHEMA {{schema}} TO {{group}}", "GRANT SELECT ON {{qtable}} TO {{group}}")
+				r, _ := groupExcessRole(t, db, lane.prefix+"r", grants, schema, table, column, "GRANT USAGE ON SCHEMA {{schema}} TO {{group}}", "GRANT SELECT ({{column}}) ON {{qtable}} TO {{group}}")
 				assertCompatible(t, db, lane, r)
 			})
 			t.Run("group-delivered documented grants compatible", func(t *testing.T) {
@@ -378,8 +256,8 @@ func TestReaderProbesExcessLive(t *testing.T) {
 		})
 	}
 
-	t.Run("writer variant supplywrite", func(t *testing.T) {
-		lane := probeLaneByName(t, "supplywrite")
+	t.Run("writer variant pgpools_admin_write", func(t *testing.T) {
+		lane := probeLaneByName(t, "pgpools_admin_write")
 		grants := lane.grants()
 		schema, table, nonCensus := tableWithNonCensusColumn(t, db, grants)
 		disp := tableDisplay(schema, table)
@@ -453,8 +331,14 @@ func assertOwnerExcess(t *testing.T, db *retireLiveDB, lane readerProbeLane, sch
 func tableWithNonCensusColumn(t *testing.T, db *retireLiveDB, grants []coreserve.AdminMutationGrant) (schema, table, column string) {
 	t.Helper()
 	seen := map[string]bool{}
+	deleteCensus := map[string]bool{}
 	for _, g := range grants {
-		if g.Kind != coreserve.AdminMutationObjectTable || seen[g.Schema+"."+g.Table] {
+		if g.Privilege == coreserve.AdminMutationPrivilegeDelete {
+			deleteCensus[g.Schema+"."+g.Table] = true
+		}
+	}
+	for _, g := range grants {
+		if g.Kind != coreserve.AdminMutationObjectTable || seen[g.Schema+"."+g.Table] || deleteCensus[g.Schema+"."+g.Table] {
 			continue
 		}
 		seen[g.Schema+"."+g.Table] = true

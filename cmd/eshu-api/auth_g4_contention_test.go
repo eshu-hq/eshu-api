@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // g4Racer is the per-request half of a contention scenario: request i of
@@ -114,8 +114,8 @@ func TestFixture_AuthG4Contention(t *testing.T) {
 	core, calls := failingCore(t)
 	p := newG4Pair(t, core.URL)
 	second, _, secondPools := g4Dest(t, core.URL, g4FixtureEnv(t, p.dest))
-	if got := p.pools.MaxConns(authwrite.SessionWrite); got != authwrite.DefaultSessionWriteMaxConns {
-		t.Fatalf("session_write max conns = %d, want the production default %d", got, authwrite.DefaultSessionWriteMaxConns)
+	if got := p.pools.pg.pools.MaxConns(pgpools.AuthWrite); got != pgpools.DefaultAuthWriteMaxConns {
+		t.Fatalf("session_write max conns = %d, want the production default %d", got, pgpools.DefaultAuthWriteMaxConns)
 	}
 	dest := []http.Handler{p.destH, second}
 	ref := []http.Handler{p.refH, p.refH}
@@ -261,8 +261,8 @@ WHERE session_hash = $1`, g2Hash(g4CookieSwitchRace)).Scan(&tenant, &workspace, 
 
 	// Close the dest pools so their backends exit and flush their
 	// statistics, then require no deadlock on the dest database.
-	_ = p.pools.Close()
-	_ = secondPools.Close()
+	_ = p.pools.pg.pools.Close()
+	_ = secondPools.pg.pools.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if busy := g4Scalar(t, p.dest.owner, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); busy == 0 || time.Now().After(deadline) {

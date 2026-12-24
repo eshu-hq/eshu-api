@@ -70,8 +70,8 @@ func authProviderLoginRuntime(lib *libraryAuth, getenv func(string) string) auth
 }
 
 // applyAuthProviderLoginRuntime attaches store, restricted to the posture
-// lib serves, as srv's providers-lane store. A nil store (no
-// ESHU_API_AUTH_READ_DSN) or a nil lib (flag off) attaches nothing.
+// lib serves, as srv's providers-lane store. A nil store (no cohesive
+// read pool, ESHU_API_READ_DSN) or a nil lib (flag off) attaches nothing.
 func applyAuthProviderLoginRuntime(srv *api.Server, store *authread.Store, lib *libraryAuth, getenv func(string) string) {
 	if store == nil || lib == nil {
 		return

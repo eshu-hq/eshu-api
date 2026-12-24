@@ -9,10 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -41,15 +42,14 @@ func TestAdminMutationReindexLive(t *testing.T) {
 	if !ok {
 		t.Fatal("coreserve lists no reindex manifest")
 	}
-	replayManifest, ok := adminMutationManifest(coreserve.AdminMutationReplay)
-	if !ok {
+	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("reindex manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "reindex_w", slices.Concat(manifest.Grants, probeRows))
-	replayWriter := db.createLoginRole(t, "reindex_rw", slices.Concat(replayManifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "reindex_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "reindex_w", pgpools.AdminWriteGrants(false))
+	replayWriter := db.createLoginRole(t, "reindex_rw", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "reindex_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -62,11 +62,11 @@ func TestAdminMutationReindexLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireReindexLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireReindexLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		requireReindexLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireReindexLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("repository scope parity", func(t *testing.T) {

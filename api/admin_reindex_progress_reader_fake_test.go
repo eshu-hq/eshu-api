@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminread"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -138,7 +140,7 @@ type fakeProgressPool struct {
 // routing three statements: the fleet statement answers the instant,
 // the per-repository statement the s1 watermark, and the scope
 // statement the stored full plus g7.
-func (p *fakeProgressPool) Query(_ context.Context, statement string, _ ...any) (pgx.Rows, error) {
+func (p *fakeProgressPool) Query(_ context.Context, statement string, _ ...any) (adminread.Rows, error) {
 	if p.err != nil {
 		return nil, p.err
 	}

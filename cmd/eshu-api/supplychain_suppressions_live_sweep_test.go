@@ -22,7 +22,7 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // suppCensusTriple is one (table, column, privilege) census unit.
@@ -48,20 +48,20 @@ func suppCensusTriples(manifest []coreserve.AdminMutationGrant) []suppCensusTrip
 // full manifest loses exactly one triple at a time (revoke, probe,
 // re-grant — one role for the whole sweep so the leg stays lean),
 // and each probe must file not-compatible naming that triple.
-func requireSuppressionProbeSweep(t *testing.T, db *retireLiveDB, manifest, probeRows []coreserve.AdminMutationGrant) {
+func requireSuppressionProbeSweep(t *testing.T, db *retireLiveDB, manifest []coreserve.AdminMutationGrant) {
 	t.Helper()
-	weak := db.createLoginRole(t, "spw", slices.Concat(manifest, probeRows))
+	weak := db.createLoginRole(t, "spw", pgpools.AdminWriteGrants(true))
 	roleDB, err := sql.Open("pgx", db.roleDSN(weak, "auto"))
 	if err != nil {
 		t.Fatalf("open probe role pool: %v", err)
 	}
 	t.Cleanup(func() { _ = roleDB.Close() })
-	if report, err := supplywrite.Probe(context.Background(), roleDB); err != nil || report.Verdict != supplywrite.VerdictCompatible {
+	if report, err := pgpools.ProbeAdminWrite(context.Background(), roleDB, true); err != nil || report.Verdict != pgpools.VerdictCompatible {
 		t.Fatalf("full-manifest probe = (%v, %v), want compatible before the sweep", report, err)
 	}
 	for _, triple := range suppCensusTriples(manifest) {
 		db.exec(t, fmt.Sprintf(`REVOKE %s (%s) ON TABLE "public".%q FROM "%s"`, triple.privilege, triple.column, triple.table, weak.name))
-		report, err := supplywrite.Probe(context.Background(), roleDB)
+		report, err := pgpools.ProbeAdminWrite(context.Background(), roleDB, true)
 		stmt, gerr := (coreserve.AdminMutationGrant{
 			Kind:      coreserve.AdminMutationObjectTable,
 			Schema:    "public",
@@ -78,11 +78,11 @@ func requireSuppressionProbeSweep(t *testing.T, db *retireLiveDB, manifest, prob
 			continue
 		}
 		want := fmt.Sprintf("%s.%s %s", triple.table, triple.column, triple.privilege)
-		if report.Verdict == supplywrite.VerdictCompatible || !slices.Contains(report.Missing, want) {
+		if report.Verdict == pgpools.VerdictCompatible || !slices.Contains(report.Missing, want) {
 			t.Errorf("drop %s: verdict = %s missing %v, want not-compatible naming the triple", want, report.Verdict, report.Missing)
 		}
 	}
-	if report, err := supplywrite.Probe(context.Background(), roleDB); err != nil || report.Verdict != supplywrite.VerdictCompatible {
+	if report, err := pgpools.ProbeAdminWrite(context.Background(), roleDB, true); err != nil || report.Verdict != pgpools.VerdictCompatible {
 		t.Fatalf("after the sweep, full-manifest probe = (%v, %v), want compatible (a re-grant was missed)", report, err)
 	}
 }

@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // eshu-hq/eshu-api#860 item 3: the pre-auth listing suppresses the
@@ -44,7 +42,7 @@ type filteringPool struct {
 	args    [][]any
 }
 
-func (p *filteringPool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (p *filteringPool) Query(_ context.Context, sql string, args ...any) (Rows, error) {
 	p.queries = append(p.queries, sql)
 	p.args = append(p.args, args)
 	var eligible []kindsRow

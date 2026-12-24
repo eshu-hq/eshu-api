@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // Code-language-query flag-gated lane matrix (satellite
@@ -283,7 +283,7 @@ func TestCodeLanguageQueryProofRead(t *testing.T) {
 	t.Parallel()
 
 	d := &codeLanguageQueryDB{}
-	db := sql.OpenDB(codeflowread.WrapConnector(d))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	handler := codeLanguageQueryHandler(t, db)
 

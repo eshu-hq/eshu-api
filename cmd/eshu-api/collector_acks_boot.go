@@ -8,8 +8,9 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // applyCollectorAcksCompute reads the acknowledgements-query compute
@@ -30,7 +31,7 @@ import (
 // (collector_failure_reader_boot.go), shared with the collector-failures
 // lane.
 func applyCollectorAcksCompute(srv *api.Server, getenv func(string) string, source collectorFailureReadSource, log *slog.Logger) error {
-	if !envPresent(getenv, failureread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

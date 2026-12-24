@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // statusLiveEnv is the flag-ON status environment over dsn, with
@@ -31,13 +31,10 @@ import (
 // both start blanked so an ambient value cannot leak into a leg.
 func statusLiveEnv(dsn string, gates map[string]string) map[string]string {
 	env := map[string]string{
-		statusread.DSNEnv:         dsn,
-		statusread.MaxConnsEnv:    "",
-		statusSummaryReadEnv:      "",
-		statusSummaryStaleEnv:     "",
-		supplyread.DSNEnv:         "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: "",
+		statusSummaryReadEnv:    "",
+		statusSummaryStaleEnv:   "",
 	}
 	for k, v := range gates {
 		env[k] = v
@@ -102,7 +99,7 @@ func TestStatusIngestersLive(t *testing.T) {
 		t.Logf("TestStatusIngestersLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	manifest := statusread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sti", slices.Concat(manifest, probeRows))
 	seedStatusIngestersLive(t, db)
@@ -199,7 +196,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 		defer core.Close()
 		env := statusLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.statusReader.db != nil || slices.Contains(closerNames(b), statusReadPoolCloser) {
+		if b.statusReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range []string{"/api/v0/status/ingesters", "/api/v0/ingesters"} {
@@ -275,9 +272,9 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 	}
 	denied := []string{
 		`SELECT partition_key FROM ingestion_scopes`,
-		`SELECT source_commit_sha FROM scope_generations`,
 		`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,
-		`SELECT source_system FROM fact_records`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+		`SELECT count(*) FROM container_image_identity_support_sets`,
 		`SELECT materialized_at FROM collector_evidence_summary`,
 		`SELECT * FROM workflow_work_items`,
 		`SELECT last_failure_message FROM workflow_work_items`,

@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -42,8 +43,8 @@ func TestAdminMutationReplayLive(t *testing.T) {
 	}
 	t.Logf("replay manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "replay_w", slices.Concat(manifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "replay_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "replay_w", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "replay_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -59,12 +60,8 @@ func TestAdminMutationReplayLive(t *testing.T) {
 			`SELECT payload FROM fact_work_items`,
 			`SELECT * FROM fact_work_items`,
 			`UPDATE fact_work_items SET domain = 'x'`,
-			`DELETE FROM fact_work_items`,
 			`SELECT operator_note FROM fact_replay_events`,
-			`UPDATE scope_generations SET status = 'active'`,
-			`SELECT source_key FROM ingestion_scopes`,
 			`DELETE FROM admin_replay_requests`,
-			`SELECT status FROM workflow_work_items`,
 			`SELECT event_id FROM governance_audit_events`,
 			`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
 		} {
@@ -84,11 +81,11 @@ func TestAdminMutationReplayLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireReplayLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireReplayLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		requireReplayLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireReplayLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
@@ -127,11 +124,11 @@ func requireReplayLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveR
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"replay"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 2 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationReplay)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).
@@ -254,7 +251,7 @@ func requireReplayLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveR
 		{"eshu_dp_superseded_generation_fence_total", []string{`failure_class="projector_replay_generation_superseded"`}, 1},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="replay"`, `result="ok"`}, 5},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="replay"`, `result="rejected"`}, 9},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_replay"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {
 			t.Errorf("%s%v = %v, want %v", m.name, m.labels, got, m.want)

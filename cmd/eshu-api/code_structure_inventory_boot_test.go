@@ -17,8 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codecontentread"
 )
 
 // bootServeStructureInventory runs one shared-key
@@ -129,7 +130,7 @@ func TestApplyCodeStructureInventoryComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
+		if key != "ESHU_API_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -151,7 +152,7 @@ func TestApplyCodeStructureInventoryComputeWithMissingStoresServesCore503(t *tes
 		source codeStoresSource
 		want   string
 	}{
-		"missing content pool": {(&structureInventoryCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + codecontentread.DSNEnv + ")"}}).source, codecontentread.DSNEnv},
+		"missing content pool": {(&structureInventoryCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + pgpools.ReadDSNEnv + ")"}}).source, pgpools.ReadDSNEnv},
 		"no source":            {nil, "no source in this build"},
 		"empty stores":         {(&structureInventoryCountingSource{}).source, "source returned none"},
 	} {

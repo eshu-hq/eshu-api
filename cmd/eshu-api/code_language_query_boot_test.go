@@ -17,10 +17,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codecontentread"
 )
 
 // bootServeLanguageQuery runs one shared-key language-query POST through srv.
@@ -162,7 +163,7 @@ func TestApplyCodeLanguageQueryComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
+		if key != "ESHU_API_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -218,10 +219,10 @@ func TestApplyCodeLanguageQueryComputeWithMissingStoresServesLocal503(t *testing
 				built:   true,
 				handler: http.NewServeMux(),
 				stores:  &codeStores{},
-				missing: []string{"content pool (" + codecontentread.DSNEnv + ")"},
+				missing: []string{"content pool (" + pgpools.ReadDSNEnv + ")"},
 				log:     slog.New(slog.DiscardHandler),
 			}
-		}, codecontentread.DSNEnv, false},
+		}, pgpools.ReadDSNEnv, false},
 		"no source": {func() *codeStoresRuntime { return nil }, "no source in this build", true},
 		"no handler": {func() *codeStoresRuntime {
 			return &codeStoresRuntime{built: true, log: slog.New(slog.DiscardHandler)}

@@ -6,8 +6,6 @@ package main
 import (
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // #857: core #12774 adds ESHU_AUTH_SAML_ENABLED, parsed with
@@ -74,16 +72,16 @@ func TestAuthG7aBootSAMLEnabledGates(t *testing.T) {
 		t.Errorf("boot log lacks auth_g7a_saml_env=true: %s", logs)
 	}
 
-	if _, _, _, err := g2Apply(t, g2BootEnv(t, enabled), g7aTestPools(t, true, true, false)); err == nil ||
+	if _, _, _, err := g2Apply(t, g2BootEnv(t, enabled), g7aTestPools(t, false, false, false)); err == nil ||
 		!strings.Contains(err.Error(), "postgres is required when SAML providers are configured") {
 		t.Fatalf("SAML enabled without the saml_login pool: boot err = %v, want the probe refusal", err)
 	}
 
-	_, lib, _, err = g2Apply(t, g2BootEnv(t, enabled), g7aTestPools(t, false, true, true))
+	_, lib, _, err = g2ApplyKey(t, "", g2BootEnv(t, enabled), g7aTestPools(t, true, true, true))
 	if err == nil || lib != nil {
 		t.Fatalf("SAML enabled with G7a unmounted: boot = (%v, holder %v), want the fail-fast refusal", err, lib != nil)
 	}
-	for _, want := range []string{authSAMLEnabledEnv, authwrite.SessionDSNEnv} {
+	for _, want := range []string{authSAMLEnabledEnv, apiKeyEnvVar} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("fail-fast err %q lacks %q", err.Error(), want)
 		}
@@ -91,7 +89,7 @@ func TestAuthG7aBootSAMLEnabledGates(t *testing.T) {
 
 	disabled := g7aBootSAMLEnv()
 	disabled[authSAMLEnabledEnv] = "false"
-	if _, lib, _, err := g2Apply(t, g2BootEnv(t, disabled), g7aTestPools(t, true, true, false)); err != nil || lib == nil || lib.g7a != nil {
+	if _, lib, _, err := g2Apply(t, g2BootEnv(t, disabled), g7aTestPools(t, false, false, false)); err != nil || lib == nil || lib.g7a != nil {
 		t.Fatalf("SAML disabled with provider JSON and no saml_login pool: boot = %v (holder %v), want a boot with G7a unmounted", err, lib != nil)
 	}
 

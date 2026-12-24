@@ -4,14 +4,12 @@
 package main
 
 import (
-	"context"
-	"fmt"
 	"os"
-	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // build returns the production middleware chain over the dispatch
@@ -22,7 +20,7 @@ import (
 // output carries the per-request structured lines. The
 // work-items, dead-letters, decisions, input-invalid-facts,
 // poisoned-links, and replay-events query lanes read through the
-// reader-role PG store when ESHU_API_ADMIN_READ_DSN mounts it; unset
+// cohesive read pool (ESHU_API_READ_DSN) when it mounts; unset
 // keeps the unconfigured lane (shared-key calls answer the local 503,
 // never a forward).
 func (s *server) build() (*boot, error) {
@@ -32,79 +30,28 @@ func (s *server) build() (*boot, error) {
 		closePools(b.closers(), poolCloseTimeout, s.log)
 		return nil, err
 	}
-	// The mounted reader configs load first and the combined pool
-	// ceiling validates before any NewStore dial: with both reader
-	// pools mounted, admin + auth per-replica ceilings sum through
-	// the single census source (adminread.ReaderBudget), so the two
-	// separately pooled lanes stay jointly budgeted under the
-	// server ceiling. A single mounted pool passes its own value
-	// through its own LoadConfigFromEnv check, unchanged.
-	var adminCfg *adminread.Config
-	if strings.TrimSpace(os.Getenv(adminread.AdminReadDSNEnv)) != "" {
-		cfg, err := adminread.LoadConfigFromEnv(os.Getenv)
-		if err != nil {
-			return nil, err
-		}
-		adminCfg = &cfg
-	}
-	// The G1 providers compute lane (satellite eshu-hq/eshu-api#191)
-	// reads through its own reader-role PG store when
-	// ESHU_API_AUTH_READ_DSN mounts it; unset keeps the unconfigured
-	// lane (calls answer the local 503, never a forward).
-	// The pool is separate from the admin reader pool so anonymous
-	// pre-auth traffic can never borrow admin lane connections, and
-	// the two stay jointly budgeted under the ceiling below.
-	var authCfg *authread.Config
-	if strings.TrimSpace(os.Getenv(authread.AuthReadDSNEnv)) != "" {
-		cfg, err := authread.LoadConfigFromEnv(os.Getenv)
-		if err != nil {
-			return nil, err
-		}
-		authCfg = &cfg
-	}
-	if adminCfg != nil && authCfg != nil {
-		combined := int(adminCfg.MaxConns + authCfg.MaxConns)
-		if err := adminread.ReaderBudget(combined).Validate(); err != nil {
-			return nil, fmt.Errorf("eshu-api: combined reader budget (admin %d + auth %d per replica): %w",
-				adminCfg.MaxConns, authCfg.MaxConns, err)
-		}
-	}
-	// The auth library pools (#512) load, budget-check, and open lazily
-	// when any auth pool DSN is present; with no DSN set nothing opens.
-	authPools, err := openAuthPools(os.Getenv, s.log)
+	// The cohesive Postgres pools (#889) open once, first: every
+	// lane below reads its DB and probe verdict from b.pgPools. The
+	// zero-DSN boot opens nothing (no pools, no OTEL DB stats).
+	pg, err := openPGPools(b, srv, os.Getenv, s.log)
 	if err != nil {
 		return fail(err)
 	}
-	if authPools != nil {
-		b.authPools = authPools
-		b.opened("auth_library_pools", func(context.Context) { _ = authPools.Close() })
-	}
-	if adminCfg != nil {
-		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
-		defer cancel()
-		store, err := s.openAdminRead(openCtx, *adminCfg)
-		if err != nil {
-			return fail(err)
-		}
-		b.opened("admin_read", func(context.Context) { store.Close() })
-		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
+	b.pgPools = pg
+	if pg.Configured(pgpools.AuthWrite) {
+		b.authPools = &authPools{pg: pg}
 	}
 	var authStore *authread.Store
-	if authCfg != nil {
-		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
-		defer cancel()
-		opened, err := authread.NewStore(openCtx, *authCfg)
-		if err != nil {
-			return fail(err)
-		}
-		authStore = opened
-		b.opened("auth_read", func(context.Context) { opened.Close() })
-		srv.WithAuthProviderStore(opened)
+	if db, miss := pg.Read(); len(miss) == 0 {
+		store := adminread.NewStoreFromSQLDB(db)
+		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
+		authStore = authread.NewStoreFromSQLDB(db)
+		srv.WithAuthProviderStore(authStore)
 	}
 	// Builds the standalone auth library wiring unconditionally; when
 	// the required auth library pools are open it mounts the auth wave
 	// muxes (including auth-G2 on the G2 seam, #514).
-	lib, err := applyAuthComputeWith(srv, os.Getenv, s.apiKey, authPools, s.log)
+	lib, err := applyAuthComputeWithTel(srv, os.Getenv, s.apiKey, b.authPools, pg.Telemetry(), s.log)
 	if err != nil {
 		return fail(err)
 	}
@@ -176,7 +123,7 @@ func (s *server) build() (*boot, error) {
 	// suppression-only library mux over the writer pool its runtime
 	// probed ready (cmd/eshu-api/supplychain_suppression_boot.go,
 	// cmd/eshu-api/supplychain_suppression_writer_boot.go); it runs
-	// before the code-flow reader, whose joint check sums its demand.
+	// before the code-flow lanes.
 	suppressionWriters := newSupplyChainSuppressionWriterRuntime(b, srv, os.Getenv, s.log)
 	b.supplyChainSuppressionWriter = suppressionWriters
 	if err := applySupplyChainSuppressionCompute(srv, os.Getenv, s.apiKey, suppressionWriters.source, supplyChains, s.log); err != nil {
@@ -184,10 +131,10 @@ func (s *server) build() (*boot, error) {
 	}
 	// The code-flow lanes (#383 cfg-summary, #384 pdg-summary, #385
 	// reaching-def, #386 taint-path) wire when the code-flow reader DSN
-	// is set, serving through core's flow mounts on their shared
-	// primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
-	// It runs after the supply-chain lanes, whose pools it budgets with,
-	// and before the status reader, which sums its demand.
+	// is set, serving through core's flow mounts on the shared
+	// primary-pinned cohesive read pool
+	// (cmd/eshu-api/code_flow_reader_boot.go). It runs after the
+	// supply-chain lanes and before the status reader.
 	codeFlowReaders := newCodeFlowReaderRuntime(b, srv, os.Getenv, s.log)
 	b.codeFlowReader = codeFlowReaders
 	if err := applyCodeFlowCfgSummaryCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
@@ -206,11 +153,8 @@ func (s *server) build() (*boot, error) {
 	// code-content DSN or a Neo4j URI is set, opening the graph handle
 	// and the content pool once (cmd/eshu-api/code_stores_boot.go); when
 	// neither is set nothing opens and the code lanes below stay
-	// unconfigured (local 503). It runs after the code-flow lanes, whose
-	// pool its joint check budgets with, and before the status reader,
-	// whose joint check sums its demand into its own prefix of the
-	// primary line; the compare lane's check is the final full-sum
-	// validation.
+	// unconfigured (local 503). It runs after the code-flow lanes and
+	// before the status reader.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
@@ -314,8 +258,7 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// #394 secrets lane over the shared content reader (before the
-	// status reader's nine-term prefix; compare's twenty-two-term check
-	// is final).
+	// status reader).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -330,10 +273,7 @@ func (s *server) build() (*boot, error) {
 	// cmd/eshu-api/status_reader_boot.go). It runs before the impact,
 	// repositories, findings, package-registry, content, semantic search,
 	// work-item evidence, service-catalog, Wave 2
-	// manifest/correlations/incident, codeowners, and compare readers, so
-	// its joint primary-line check validates its nine-term prefix; the
-	// compare lane's check below is the final twenty-two-term full-sum
-	// validation.
+	// manifest/correlations/incident, codeowners, and compare readers.
 	// Build core's Ask wiring once before status_boot: status_boot
 	// consumes NarrationPosture (#282) and applyPostWaveLanes mounts
 	// Handler (#338).
@@ -361,19 +301,18 @@ func (s *server) build() (*boot, error) {
 	if err := applyDependenciesCompute(srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
-	// The content lane (#400-#406) wires when its reader DSN is set; with
-	// a valid embedder, query profile, and enforcement source it opens
-	// the content reader pool, the fourteenth primary-line term
-	// (fourteen-term prefix), after the package-registry reader and
-	// before the semantic search, work-item evidence, service-catalog,
-	// Wave 2, codeowners, and compare readers
+	// The content lane (#400-#406) wires when the cohesive read DSN is
+	// set; with a valid embedder, query profile, and enforcement source
+	// it serves over the shared read pool, after the package-registry
+	// reader and before the semantic search, work-item evidence,
+	// service-catalog, Wave 2, codeowners, and compare readers
 	// (cmd/eshu-api/content_boot.go, cmd/eshu-api/content_reader_boot.go).
 	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyContentComputeUnified(srv, os.Getenv, s.apiKey, b.contentReader.source, contentMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
 		return fail(err)
 	}
-	// The semantic search lane (#441) wires when its reader DSN is set
-	// (15th primary-line term; cmd/eshu-api/search_boot.go,
+	// The semantic search lane (#441) wires when the cohesive read DSN
+	// is set (cmd/eshu-api/search_boot.go,
 	// cmd/eshu-api/search_reader_boot.go).
 	b.searchReader = newSearchReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applySemanticSearchComputeUnified(srv, os.Getenv, s.apiKey, b.searchReader.source, searchMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
@@ -386,8 +325,7 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// The work-items evidence (#313) and service-catalog (#276) lanes
-	// wire when their reader DSNs are set (16th and 17th primary-line
-	// terms).
+	// wire when the cohesive read DSN is set.
 	b.workItemReader = newWorkItemReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyWorkItemEvidenceCompute(srv, os.Getenv, s.apiKey, b.workItemReader.source, supplyChains, workItemMuxWithUnified(b.unifiedAuth), s.log); err != nil {
 		return fail(err)

@@ -4,27 +4,18 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
-	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/workitemread"
-)
-
-const (
-	workItemReadPoolCloser = "work_items_read_pool"
-	workItemProbeRole      = "work-item evidence reader"
 )
 
 type workItemReader struct {
@@ -42,8 +33,6 @@ type workItemReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          func(context.Context, *sql.DB) (workitemread.Report, error)
-	open           func(workitemread.Config, workitemread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	mu      sync.Mutex
@@ -64,8 +53,6 @@ func newWorkItemReaderRuntime(b *boot, srv *api.Server, getenv func(string) stri
 		srv:            srv,
 		getenv:         getenv,
 		log:            log,
-		probe:          workitemread.Probe,
-		open:           workitemread.Open,
 		buildTelemetry: telemetryBuilder,
 	}
 }
@@ -81,91 +68,31 @@ func (rt *workItemReaderRuntime) source() (*workItemReader, []string, error) {
 }
 
 func (rt *workItemReaderRuntime) build() (*workItemReader, []string, error) {
-	cfg, err := workitemread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + workitemread.DSNEnv + ")"}, nil
-	}
-	terms := rt.workItemPrimaryLine(cfg.MaxConns())
-	total, summary := sumPrimaryLineTerms(terms)
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
-			summary, poolbudget.PrimaryPerReplicaShare(), err)
-	}
-	rt.log.Info("work-item evidence reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
 	tel, owned, err := reuseOrBuildLaneTelemetry(rt.b, rt, rt.getenv, rt.log, rt.buildTelemetry)
 	if err != nil {
 		return nil, nil, err
 	}
 	rt.tel = tel
-	countFailure, err := tel.providers.RegisterConnectFailures(workitemread.PoolName, workitemread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, workitemread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
 	rt.db = db
-	rt.b.opened(workItemReadPoolCloser, func(context.Context) { _ = db.Close() })
-	if err := tel.providers.RegisterDBStats(workitemread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	if owned {
 		rt.srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	if missing := probeWorkItemRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &workItemReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-func (rt *workItemReaderRuntime) workItemPrimaryLine(own int) []primaryLineTerm {
-	admin := 0
-	if m := rt.b.adminMutation; m != nil {
-		admin = m.perReplicaConns
-	}
-	return []primaryLineTerm{
-		{"auth", authPerReplicaConns(rt.b.authPools)},
-		{"adminwrite", admin},
-		{"delta-union reader", rt.b.deltaUnionPerReplicaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(rt.b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(rt.b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(rt.b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(rt.b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(rt.b)},
-		{"status reader", statusReaderPerReplicaConns(rt.b)},
-		{"impact reader", impactReaderPerReplicaConns(rt.b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
-		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
-		{"package registry reader", packageRegistryReaderPerReplicaConns(rt.b)},
-		{"content reader", contentReaderPerReplicaConns(rt.b)},
-		{"search reader", searchReaderPerReplicaConns(rt.b)},
-		{"work-item evidence reader", own},
-	}
-}
-
-func sumPrimaryLineTerms(terms []primaryLineTerm) (int, string) {
-	total := 0
-	parts := make([]string, 0, len(terms))
-	for _, term := range terms {
-		total = poolbudget.SaturatingAdd(total, term.conns)
-		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
-	}
-	return total, strings.Join(parts, " + ")
 }
 
 func reuseOrBuildLaneTelemetry(b *boot, self *workItemReaderRuntime, getenv func(string) string, log *slog.Logger, buildFn func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
 	if b != nil {
+		// The cohesive pools' telemetry (#889) carries the pg_* pool
+		// gauges; reuse it before any lane-built telemetry so w8b lane
+		// metrics land on the same providers as the pool stats.
+		if tel := b.pgPools.Telemetry(); tel != nil {
+			return tel, false, nil
+		}
 		if lib := b.libraryAuth; lib != nil && lib.telemetry != nil {
 			return lib.telemetry, false, nil
 		}
@@ -237,49 +164,6 @@ func reuseOrBuildLaneTelemetry(b *boot, self *workItemReaderRuntime, getenv func
 	return tel, true, nil
 }
 
-func workItemReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.workItemReader == nil {
-		return 0
-	}
-	b.workItemReader.mu.Lock()
-	db := b.workItemReader.db
-	if db == nil && b.workItemReader.reader != nil {
-		db = b.workItemReader.reader.DB
-	}
-	b.workItemReader.mu.Unlock()
-	if db == nil {
-		return 0
-	}
-	return db.Stats().MaxOpenConnections
-}
-
-func probeWorkItemRole(ctx context.Context, probe func(context.Context, *sql.DB) (workitemread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("work-item evidence schema probe failed",
-			"role", workItemProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", workItemProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", workItemProbeRole,
-		"verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == workitemread.VerdictCompatible {
-		log.Info("work-item evidence schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("work-item evidence schema probe did not pass; work-item evidence reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		workItemProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
-}
-
 func workItemLaneReader(source workItemReaderSource) (*workItemReader, []string, error) {
 	if source == nil {
 		return nil, []string{"work-item evidence reader (no source in this build)"}, nil
@@ -295,7 +179,7 @@ func workItemLaneReader(source workItemReaderSource) (*workItemReader, []string,
 }
 
 func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, apiKey string, source workItemReaderSource, chains *supplyChainChainSource, buildMux workItemMuxBuilder, log *slog.Logger) error {
-	if !envPresent(getenv, workitemread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

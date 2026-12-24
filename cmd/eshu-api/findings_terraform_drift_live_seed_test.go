@@ -12,9 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -41,12 +42,12 @@ func tdLiveEnv(flagOn bool, dsn string) map[string]string {
 		maxConns = "4"
 	}
 	return map[string]string{
-		findingsread.DSNEnv:      effectiveDSN,
-		findingsread.MaxConnsEnv: maxConns,
-		graphread.EnvURI:         "",
-		graphread.EnvUsername:    "",
-		graphread.EnvPassword:    "",
-		graphread.EnvDatabase:    "",
+		pgpools.ReadDSNEnv:      effectiveDSN,
+		pgpools.ReadMaxConnsEnv: maxConns,
+		graphread.EnvURI:        "",
+		graphread.EnvUsername:   "",
+		graphread.EnvPassword:   "",
+		graphread.EnvDatabase:   "",
 	}
 }
 
@@ -244,7 +245,7 @@ func requireTDLiveLeastPrivilege(t *testing.T, db *retireLiveDB, role liveRole) 
 	t.Helper()
 	var writeChecks []string
 	var readChecks []string
-	for _, row := range findingsread.IaCGrants() {
+	for _, row := range laneGrants(t, "findings_iac") {
 		if row.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}

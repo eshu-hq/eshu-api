@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G5a fixture harness (eshu-hq/eshu-api#581). The TestFixture_AuthG5a*
@@ -169,6 +170,8 @@ type g5aFixture struct {
 	*g2Fixture
 	loginRole string
 	loginDSN  string
+	authRole  string
+	authDSN   string
 }
 
 // newG5aFixture builds one G5a fixture database on ESHU_API_AUTH_G5A_PG_DSN.
@@ -186,6 +189,22 @@ func newG5aFixture(t *testing.T) *g5aFixture {
 	})
 	f.loginDSN = dsnWith(t, f.base, f.scratch, f.loginRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.loginRole))
+	// The cohesive AuthWrite login (#889): one pool serves session
+	// resolution, prior waves, and this wave, so this role holds the
+	// cumulative grant sets; the wave role above stays the pure
+	// census role (its least privilege is pinned directly).
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.authRole))
 	seedG3(t, f.owner)
 	seedG5a(t, f.owner)
 	return f
@@ -299,24 +318,16 @@ policy_revision_hash, effective_at, created_at, updated_at) VALUES ('t-active', 
 func g5aFixtureEnv(t *testing.T, f *g5aFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[authwrite.IdentityLoginDSNEnv] = f.loginDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 
 // g5aDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g5aDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g5aDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -335,7 +346,7 @@ type g5aPair struct {
 	dest, ref   *g5aFixture
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 }
 
 // newG5aPair builds two identical fixtures and both sides.

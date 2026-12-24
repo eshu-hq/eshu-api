@@ -12,18 +12,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 )
 
 // repositoriesEnv is graphEnv with a repositories reader DSN set.
 func repositoriesEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	if _, ok := vars[repositoriesread.DSNEnv]; !ok {
-		vars[repositoriesread.DSNEnv] = "postgres://repositories_read:pw@127.0.0.1:1/eshu?sslmode=disable"
+	if _, ok := vars[pgpools.ReadDSNEnv]; !ok {
+		vars[pgpools.ReadDSNEnv] = "postgres://repositories_read:pw@127.0.0.1:1/eshu?sslmode=disable"
 	}
 	return vars
 }
@@ -35,8 +36,8 @@ func TestApplyRepositoriesComputeAbsentConfigReadsOnlyPresenceKeys(t *testing.T)
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		graphread.EnvURI:        "",
-		repositoriesread.DSNEnv: "",
+		graphread.EnvURI:   "",
+		pgpools.ReadDSNEnv: "",
 	}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	readerCalls := 0
@@ -50,8 +51,8 @@ func TestApplyRepositoriesComputeAbsentConfigReadsOnlyPresenceKeys(t *testing.T)
 	}
 	seen := env.keys()
 	for key := range seen {
-		if key != graphread.EnvURI && key != repositoriesread.DSNEnv {
-			t.Errorf("absent config read %q; only %s and %s may be read", key, graphread.EnvURI, repositoriesread.DSNEnv)
+		if key != graphread.EnvURI && key != pgpools.ReadDSNEnv {
+			t.Errorf("absent config read %q; only %s and %s may be read", key, graphread.EnvURI, pgpools.ReadDSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil {
@@ -104,7 +105,7 @@ func TestApplyRepositoriesComputeRefusesInvalidGraphConfig(t *testing.T) {
 func TestApplyRepositoriesComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{repositoriesread.DSNEnv: "postgres://repositories_read:pw@127.0.0.1:1/eshu?sslmode=disable"})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://repositories_read:pw@127.0.0.1:1/eshu?sslmode=disable"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -183,7 +184,7 @@ func TestApplyRepositoriesComputeReaderMissingKeepsGraphReady(t *testing.T) {
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
-	missing := (&countingRepositoriesSource{missing: []string{"reader pool (ESHU_API_REPOSITORIES_READ_DSN)"}}).source
+	missing := (&countingRepositoriesSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source
 	if err := applyRepositoriesCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the PG legs unconfigured", err)
 	}
@@ -193,7 +194,7 @@ func TestApplyRepositoriesComputeReaderMissingKeepsGraphReady(t *testing.T) {
 		}
 	})
 	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":false`) ||
-		!strings.Contains(logs.String(), "ESHU_API_REPOSITORIES_READ_DSN") {
+		!strings.Contains(logs.String(), pgpools.ReadDSNEnv) {
 		t.Errorf("logs = %s, want graph_ready=true, db_ready=false, and the missing DSN", logs.String())
 	}
 }

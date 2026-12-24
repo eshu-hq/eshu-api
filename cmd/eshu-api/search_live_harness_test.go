@@ -17,10 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
 )
 
 const (
@@ -174,7 +175,7 @@ func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL strin
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
 	getenv := func(k string) string {
 		switch k {
-		case searchread.DSNEnv:
+		case pgpools.ReadDSNEnv:
 			if computeOn {
 				return roleDSN
 			}
@@ -213,6 +214,7 @@ func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL strin
 
 	srv := api.NewServer(searchLiveSharedSecret)
 	b := &boot{api: srv}
+	stagePGPools(t, b, srv, getenv, log)
 	rt := newSearchReaderRuntime(b, srv, getenv, log)
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	if err := applySemanticSearchCompute(srv, getenv, searchLiveSharedSecret, rt.source, buildSearchMux, log); err != nil {

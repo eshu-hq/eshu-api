@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,11 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/adminread"
-	"github.com/eshu-hq/eshu-api/internal/authread"
-	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -25,7 +23,7 @@ import (
 // parent and one login role R holding only deltaunionread.ReadGrants.
 // The role session proves current_user, search_path=public over a hostile
 // DSN value, and pg_is_in_recovery()=false; a superuser DSN is refused at
-// the lane (the fixed 500, never a wired 200); and the flag-ON build over
+// the lane (the unconfigured 503 since #889, never a wired 200); and the flag-ON build over
 // R wires the lane, serving the empty fleet locally as a 200 skipped
 // report with no core contact. It needs ESHU_TEST_PG_DSN naming a
 // superuser on a throwaway cluster; the live-postgres CI job runs it and
@@ -36,40 +34,21 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the delta-union reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "dur", deltaunionread.ReadGrants())
+	role := db.createLoginRole(t, "dur", pgpools.ReadGrants())
 
 	t.Run("identity", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		// Every session below runs through the pinned pool: the pin,
 		// not the DSN, owns search_path.
-		pinned := func(t *testing.T, dsn string) *pgxpool.Pool {
+		pinned := func(t *testing.T, dsn string) *sql.DB {
 			t.Helper()
-			cfg, err := deltaunionread.LoadConfig(func(k string) string {
-				if k == deltaunionread.DSNEnv {
-					return dsn
-				}
-				return ""
-			})
-			if err != nil {
-				t.Fatalf("load reader config: %v", err)
-			}
-			pool, err := deltaunionread.Open(cfg)
-			if err != nil {
-				t.Fatalf("Open is lazy and must not refuse: %v", err)
-			}
-			t.Cleanup(pool.Close)
-			return pool
+			return openCohesiveReadPool(t, dsn)
 		}
-		queryRow := func(t *testing.T, pool *pgxpool.Pool, sql string, dest ...any) {
+		queryRow := func(t *testing.T, pool *sql.DB, query string, dest ...any) {
 			t.Helper()
-			conn, err := pool.Acquire(ctx)
-			if err != nil {
-				t.Fatalf("acquire: %v", err)
-			}
-			defer conn.Release()
-			if err := conn.QueryRow(ctx, sql).Scan(dest...); err != nil {
-				t.Fatalf("query %.40q: %v", sql, err)
+			if err := pool.QueryRowContext(ctx, query).Scan(dest...); err != nil {
+				t.Fatalf("query %.40q: %v", query, err)
 			}
 		}
 		pool := pinned(t, db.roleDSN(role, "auto"))
@@ -99,24 +78,9 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 	t.Run("superuser refused", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		cfg, err := deltaunionread.LoadConfig(func(k string) string {
-			if k == deltaunionread.DSNEnv {
-				return db.dsn("", "", map[string]string{"sslmode": "disable"})
-			}
-			return ""
-		})
-		if err != nil {
-			t.Fatalf("load superuser config: %v", err)
-		}
-		pool, err := deltaunionread.Open(cfg)
-		if err != nil {
-			t.Fatalf("Open is lazy and must not refuse: %v", err)
-		}
-		defer pool.Close()
-		conn, err := pool.Acquire(ctx)
-		if err == nil {
-			conn.Release()
-			t.Fatal("Acquire as superuser succeeded, want the pin refusal")
+		pool := openCohesiveReadPool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
+		if err := pool.PingContext(ctx); err == nil {
+			t.Fatal("Ping as superuser succeeded, want the pin refusal")
 		}
 
 		superEnv := deltaLiveEnv(db.dsn("", "", map[string]string{"sslmode": "disable"}))
@@ -125,19 +89,24 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer key")
 		rec := httptest.NewRecorder()
 		superBoot.handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusInternalServerError {
-			t.Errorf("superuser lane = %d %s, want the primary-step 500 (refused, never wired)", rec.Code, rec.Body.String())
+		// Since #889 the cohesive boot probe marks the superuser
+		// read role incompatible (excess rolsuper) and the lane
+		// stays unconfigured: refused and never wired, answered
+		// with the local 503 instead of the old per-lane 500. The
+		// pin refusal above remains the connect-time guarantee.
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "not configured") {
+			t.Errorf("superuser lane = %d %s, want the unconfigured 503 (refused, never wired)", rec.Code, rec.Body.String())
 		}
 	})
 
 	t.Run("wired lane serves locally", func(t *testing.T) {
 		b, logs := bootRetireLane(t, deltaLiveEnv(db.roleDSN(role, "auto")))
-		if got := logs.String(); !strings.Contains(got, `"msg":"delta-union reader pool configured"`) ||
+		if got := logs.String(); !strings.Contains(got, `"msg":"pg pool schema probe passed"`) ||
 			!strings.Contains(got, `"msg":"delta-union compute lane wired"`) {
 			t.Fatalf("logs lack the reader pool and wired lane lines:\n%s", got)
 		}
-		if closers := strings.Join(closerNames(b), ","); !strings.Contains(closers, deltaUnionReadPoolCloser+",") &&
-			!strings.Contains(closers, ","+deltaUnionReadPoolCloser) {
+		if closers := strings.Join(closerNames(b), ","); !strings.Contains(closers, pgPoolsCloser+",") &&
+			!strings.Contains(closers, ","+pgPoolsCloser) {
 			t.Fatalf("closers = %s, want the delta pool on the drain list", closers)
 		}
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=s1", nil)
@@ -154,15 +123,13 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 // DSN. Every other lane stays dark.
 func deltaLiveEnv(deltaDSN string) map[string]string {
 	return map[string]string{
-		deltaunionread.DSNEnv:      deltaDSN,
-		deltaunionread.MaxConnsEnv: "",
-		graphBackendEnvVar:         "neo4j",
-		graphread.EnvURI:           "bolt://127.0.0.1:1",
-		graphread.EnvUsername:      "reader",
-		graphread.EnvPassword:      "pw",
-		graphread.EnvDatabase:      "neo4j",
-		graphread.EnvMaxConns:      "",
-		adminread.AdminReadDSNEnv:  "",
-		authread.AuthReadDSNEnv:    "",
+		pgpools.ReadDSNEnv:      deltaDSN,
+		pgpools.ReadMaxConnsEnv: "",
+		graphBackendEnvVar:      "neo4j",
+		graphread.EnvURI:        "bolt://127.0.0.1:1",
+		graphread.EnvUsername:   "reader",
+		graphread.EnvPassword:   "pw",
+		graphread.EnvDatabase:   "neo4j",
+		graphread.EnvMaxConns:   "",
 	}
 }

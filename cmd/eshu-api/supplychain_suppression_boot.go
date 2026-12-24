@@ -8,8 +8,9 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 // applySupplyChainSuppressionCompute reads the suppression compute
@@ -50,7 +51,7 @@ import (
 //     and only the suppression route and its trailing-slash twin
 //     are ever handed to it by the seam. Values are never logged.
 func applySupplyChainSuppressionCompute(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainSuppressionWriterSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	if !envPresent(getenv, supplywrite.DSNEnv) {
+	if !envPresent(getenv, pgpools.AdminWriteDSNEnv) {
 		return nil
 	}
 	if log == nil {

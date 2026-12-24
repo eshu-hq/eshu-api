@@ -29,14 +29,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // findingsCombinedLive is one combined proof's two stores and core.
@@ -57,7 +55,7 @@ type findingsCombinedLive struct {
 func newFindingsCombinedLive(t *testing.T, baseDSN, neoURI string) *findingsCombinedLive {
 	t.Helper()
 	db := newRetireLiveDB(t, baseDSN)
-	role := db.createLoginRole(t, "fc", slices.Concat(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
+	role := db.createLoginRole(t, "fc", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -92,14 +90,9 @@ func (h *findingsCombinedLive) env(configured bool) map[string]string {
 		maxConns = "4"
 	}
 	env := map[string]string{
-		findingsread.DSNEnv:       dsn,
-		findingsread.MaxConnsEnv:  maxConns,
-		impactread.DSNEnv:         "",
-		statusread.DSNEnv:         "",
-		supplyread.DSNEnv:         "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
-		scopedTokensFileEnv:       "",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: maxConns,
+		scopedTokensFileEnv:     "",
 	}
 	if configured {
 		for k, v := range statusGraphGates(h.neoURI, h.neoUser, h.neoPass) {

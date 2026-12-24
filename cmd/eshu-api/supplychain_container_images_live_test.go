@@ -17,10 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // Seeded digests. A rides the supports arm of the current view with
@@ -145,7 +146,7 @@ func requireContainerMatrix(t *testing.T, db *retireLiveDB, reader liveRole, ref
 	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","lane":"supply_chain","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
-	if !strings.Contains(logs.String(), `"role":"supply-chain reader","verdict":"compatible"`) {
+	if !strings.Contains(logs.String(), `"role":"read role","verdict":"compatible"`) {
 		t.Fatalf("probe did not pass; logs:\n%s", logs.String())
 	}
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
@@ -224,7 +225,7 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the supply-chain container-image proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "cic", slices.Concat(manifest, probeRows))
 	seedContainerLive(t, db)
@@ -288,7 +289,7 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 		defer core.Close()
 		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
+		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range containerTargetsLive() {

@@ -14,9 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/failureread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // Route paths of the two read lanes.
@@ -43,9 +41,7 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the collector-failure reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := coreserve.CollectorFailureReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	reader := db.createLoginRole(t, "cfr", slices.Concat(manifest, probeRows))
+	reader := db.createLoginRole(t, "cfr", pgpools.ReadGrants())
 	seed := seedReaderLive(t, db, "rl")
 
 	for _, mode := range readerPlanCacheModes {
@@ -57,7 +53,7 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 		requireReaderLeastPrivilege(t, db, reader)
 	})
 	t.Run("fail closed", func(t *testing.T) {
-		requireReaderFailsClosed(t, db, manifest, probeRows)
+		requireReaderFailsClosed(t, db)
 	})
 	t.Run("off rollback", func(t *testing.T) {
 		var coreHits atomic.Int64
@@ -69,7 +65,7 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 		defer core.Close()
 		env := readerLiveEnv("")
 		b, _ := bootRetireLane(t, env)
-		if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), collectorFailureReadPoolCloser) {
+		if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, path := range []string{readerFailuresPath, readerAcksPath} {
@@ -88,10 +84,8 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 // that could open a pool is off.
 func readerLiveEnv(dsn string) map[string]string {
 	return map[string]string{
-		failureread.DSNEnv:        dsn,
-		failureread.MaxConnsEnv:   "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: "",
 	}
 }
 
@@ -134,7 +128,7 @@ func bootReaderLane(t *testing.T, db *retireLiveDB, r liveRole, mode string) *bo
 			t.Fatalf("logs lack %s:\n%s", want, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed","role":"collector_failure reader"`); n != 1 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed","role":"read role"`); n != 1 {
 		t.Fatalf("reader probe passed %d times, want once:\n%s", n, logs.String())
 	}
 	return b

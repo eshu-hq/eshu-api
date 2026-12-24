@@ -10,13 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
 )
 
 func TestBootDefensiveCoverageBranches(t *testing.T) {
@@ -55,7 +54,7 @@ func TestBootDefensiveCoverageBranches(t *testing.T) {
 		if err := unifiedReadyCheck(nil)(context.Background()); err == nil {
 			t.Fatal("unifiedReadyCheck(nil) = nil, want error")
 		}
-		emptyPools := &boot{authPools: &authwrite.Pools{}}
+		emptyPools := &boot{authPools: &authPools{}}
 		if err := unifiedReadyCheck(emptyPools)(context.Background()); err == nil || !strings.Contains(err.Error(), "not configured") {
 			t.Fatalf("unifiedReadyCheck(emptyPools) = %v, want not configured", err)
 		}
@@ -70,7 +69,7 @@ func TestBootDefensiveCoverageBranches(t *testing.T) {
 			t.Fatal("searchProviderProfilesBlocked(nil) = true, want false")
 		}
 		db := statusFakePool(t, 2)
-		env := bootEnv(map[string]string{searchread.DSNEnv: "postgres://ro@localhost/eshu"})
+		env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"})
 		src := (&countingSearchSource{reader: &searchReader{DB: db}}).source
 		if err := applySemanticSearchComputeUnified(srv, env, "key", src, searchMuxWithUnified(nil), nil, nil); err != nil {
 			t.Fatalf("applySemanticSearchComputeUnified(ready) = %v", err)
@@ -93,7 +92,7 @@ func TestBootDefensiveCoverageBranches(t *testing.T) {
 			Getenv: bootEnv(nil),
 			APIKey: "key",
 		}, findingsLaneReader, buildSemanticMux)
-		if err != nil || h2 != nil || len(missing) != 1 || !strings.Contains(missing[0], findingsread.DSNEnv) {
+		if err != nil || h2 != nil || len(missing) != 1 || !strings.Contains(missing[0], pgpools.ReadDSNEnv) {
 			t.Fatalf("absent DSN semantic = (%v, %v, %v)", h2, missing, err)
 		}
 	})

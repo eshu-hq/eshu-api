@@ -20,7 +20,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
-	"github.com/eshu-hq/eshu-api/internal/adminwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -249,14 +249,14 @@ func TestDeltaUnionReadRefusesReplica(t *testing.T) {
 }
 
 // TestDeltaUnionReadMapsTheNotPrimaryPinToReplica pins the connect-time
-// pin mapping: a standby refusal from the pooler (adminwrite.ErrNotPrimary
+// pin mapping: a standby refusal from the pooler (pgpools.ErrNotPrimary
 // on the primary probe) is the same verdict as an in-recovery answer —
 // the permanent unconfigured 503 at the primary step.
 func TestDeltaUnionReadMapsTheNotPrimaryPinToReplica(t *testing.T) {
 	t.Parallel()
 
 	pool := &deltaFakePool{queryErr: map[string]error{
-		deltaUnionPrimaryQuery: fmt.Errorf("connect: %w", adminwrite.ErrNotPrimary),
+		deltaUnionPrimaryQuery: fmt.Errorf("connect: %w", pgpools.ErrNotPrimary),
 	}}
 	_, err := NewStoreFromPool(pool).ReadDeltaUnionActive(context.Background(), []string{"s1"})
 	if !errors.Is(err, ErrDeltaUnionReplica) {

@@ -14,7 +14,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,7 +21,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // errSupplySeamBoom is the fixed seam failure the boot-refusal legs feed.
@@ -39,10 +37,10 @@ func TestSupplyChainReaderRuntimeDefaultsNilLog(t *testing.T) {
 	if rt.log == nil {
 		t.Fatal("a nil log must default to a discard logger")
 	}
-	if rt.probe == nil || rt.open == nil || rt.buildTelemetry == nil {
-		t.Fatal("the runtime must wire the production probe, open, and telemetry seams")
+	if rt.buildTelemetry == nil {
+		t.Fatal("the runtime must wire the production telemetry seam")
 	}
-	rt.probe = (&supplyProbeCalls{report: supplyread.Report{Verdict: supplyread.VerdictCompatible}}).probe
+	stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	reader, missing, err := rt.source()
 	if err != nil || len(missing) != 0 || reader == nil || reader.DB == nil {
@@ -68,16 +66,16 @@ func TestSupplyChainReaderProbeClosedReasons(t *testing.T) {
 			t.Parallel()
 
 			rt, b, _, _, _ := newTestSupplyReaderRuntime(t, supplyReaderEnv(nil))
-			rt.probe = (&supplyProbeCalls{err: tc.err}).probe
+			stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: failed (" + tc.want + ")"}))
 			reader, missing, err := rt.source()
 			if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], tc.want) {
 				t.Fatalf("source = (%v, %v, %v), want one missing piece naming %q", reader, missing, err, tc.want)
 			}
-			if rt.db == nil {
-				t.Fatal("the pool must still open and record its closer on a failed probe")
+			if rt.db != nil {
+				t.Fatal("no pool may be retained on an unready staged boot")
 			}
-			if got := strings.Join(closerNames(b), ","); !strings.Contains(got, supplyChainReadPoolCloser) {
-				t.Fatalf("closers = %s, want the opened pool recorded for the drain", got)
+			if got := strings.Join(closerNames(b), ","); got != "" {
+				t.Fatalf("closers = %s, want none on an unready staged boot", got)
 			}
 		})
 	}
@@ -139,61 +137,6 @@ func TestSupplyChainReaderBootRefusals(t *testing.T) {
 		_, _, err := rt.source()
 		if !errors.Is(err, errSupplySeamBoom) || !strings.Contains(err.Error(), "otel providers") || opens.Load() != 0 {
 			t.Fatalf("err = %v (opens %d), want the wrapped telemetry error before any open", err, opens.Load())
-		}
-	})
-
-	t.Run("open", func(t *testing.T) {
-		t.Parallel()
-
-		rt, _, _, _, _ := newTestSupplyReaderRuntime(t, supplyReaderEnv(nil))
-		rt.open = func(supplyread.Config, supplyread.OpenOptions) (*sql.DB, error) { return nil, errSupplySeamBoom }
-		if _, _, err := rt.source(); !errors.Is(err, errSupplySeamBoom) {
-			t.Fatalf("err = %v, want the open error", err)
-		}
-	})
-
-	t.Run("connect failures registered twice", func(t *testing.T) {
-		t.Parallel()
-
-		rt, b, _, _, opens := newTestSupplyReaderRuntime(t, supplyReaderEnv(nil))
-		tel, err := buildTelemetry(bootEnv(nil), slog.New(slog.DiscardHandler))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { tel.shutdown(context.Background()) })
-		if _, err := tel.providers.RegisterConnectFailures(supplyread.PoolName, supplyread.ConnectReasons()); err != nil {
-			t.Fatal(err)
-		}
-		b.adminMutation = &adminMutationRuntime{tel: tel}
-		if _, _, err := rt.source(); err == nil || opens.Load() != 0 {
-			t.Fatalf("err = %v (opens %d), want a duplicate connect-failure registration to refuse the boot", err, opens.Load())
-		}
-	})
-
-	t.Run("db stats registered twice", func(t *testing.T) {
-		t.Parallel()
-
-		rt, b, _, _, _ := newTestSupplyReaderRuntime(t, supplyReaderEnv(nil))
-		tel, err := buildTelemetry(bootEnv(nil), slog.New(slog.DiscardHandler))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { tel.shutdown(context.Background()) })
-		cfg, err := supplyread.LoadConfig(supplyReaderEnv(nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-		db, err := supplyread.Open(cfg, supplyread.OpenOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Close() })
-		if err := tel.providers.RegisterDBStats(supplyread.PoolName, db); err != nil {
-			t.Fatal(err)
-		}
-		b.adminMutation = &adminMutationRuntime{tel: tel}
-		if _, _, err := rt.source(); err == nil {
-			t.Fatal("a duplicate db-stats registration must refuse the boot")
 		}
 	})
 }

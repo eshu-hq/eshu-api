@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+// Frozen per-lane grant censuses for the live necessity sweeps
+// (#889 Phase 3). Each lane string holds one grant row per line:
+// kind|schema|table|privilege|trigger|retiredby|col,col,...
+// They are the retired internal/*read manifests verbatim,
+// captured before deletion so the sweeps keep iterating the
+// exact columns each lane reads while the roles under test
+// hold the cohesive pgpools union census.
+
+var laneGrantsData = map[string]string{
+	"content": `schema|public||USAGE|||
+table|public|content_entities|SELECT|||end_line,entity_id,entity_name,entity_type,language,metadata,relative_path,repo_id,source_cache,start_line
+table|public|content_files|SELECT|||artifact_type,commit_sha,content,content_hash,content_lower,language,line_count,relative_path,repo_id
+table|public|content_substring_index_state|SELECT|||singleton,state
+table|public|ingestion_scopes|SELECT|||payload,scope_id,scope_kind
+function|public|eshu_content_substring_indexes_valid|EXECUTE|||
+function|public|eshu_require_content_lower_trgm_index_ready|EXECUTE|||
+function|public|eshu_require_content_substring_indexes_ready|EXECUTE|||
+`,
+	"findings_iac": `schema|public||USAGE|||
+table|public|content_files|SELECT|||content,relative_path,repo_id
+table|public|fact_records|SELECT|||domain_family,fact_id,fact_kind,generation_id,is_tombstone,observed_at,payload,scope_id,source_system
+table|public|iac_reachability_rows|SELECT|||artifact_name,artifact_path,confidence,evidence,family,finding,generation_id,limitations,observed_at,reachability,repo_id,scope_id,updated_at
+table|public|infra_resource_entities|SELECT|||data_type,entity_id,entity_name,generation_id,label,provider,relative_path,repo_id,resource_type
+table|public|infra_resource_entity_dirty_repos|SELECT|||repo_id
+table|public|ingestion_scopes|SELECT|||active_generation_id,payload,scope_id,scope_kind
+table|public|relationship_generations|SELECT|||generation_id,status
+table|public|resolved_relationships|SELECT|||details,generation_id,relationship_type,resolved_id,source_repo_id,target_repo_id
+table|public|scope_generations|SELECT|||generation_id,ingested_at,scope_id,status
+table|public|terraform_module_declarations|SELECT|||generation_id,line_number,module_name,normalized_source,raw_version,relative_path,repo_id,scope_id,source,source_kind,spec_kind,updated_at,version_major,version_minor,version_patch
+table|public|terraform_provider_declarations|SELECT|||constraints,generation_id,hash_count,line_number,provider_alias,provider_name,provider_source,raw_version,relative_path,repo_id,scope_id,source_kind,spec_kind,updated_at,version_major,version_minor,version_patch
+`,
+	"findings_secrets": `schema|public||USAGE|||
+table|public|fact_records|SELECT|||domain_family,fact_id,fact_kind,generation_id,is_tombstone,payload,scope_id
+table|public|ingestion_scopes|SELECT|||active_generation_id,scope_id
+table|public|scope_generations|SELECT|||generation_id,scope_id,status
+table|public|vault_inventory_current|SELECT|||alias_name,auth_method,bound_namespaces,bound_service_account_join_keys,capabilities,configured_roles,engine_type,entity_key,entity_kind,entity_name,fact_id,generation_id,group_name,kv_path,metadata,mount_path,namespace,observed_at,policy_name,policy_names,role_name,rule_count,rules,scope_id,vault_cluster_id
+`,
+	"findings_doc": `schema|public||USAGE|||
+table|public|fact_records|SELECT|||domain_family,fact_id,fact_kind,generation_id,is_tombstone,observed_at,payload,scope_id,source_record_id,source_system,source_uri
+table|public|ingestion_scopes|SELECT|||active_generation_id,payload,scope_id,scope_kind,source_key,status
+table|public|scope_generations|SELECT|||generation_id,scope_id,status
+`,
+	"incident": `schema|public||USAGE|||
+table|public|cicd_runs_current|SELECT|||branch,commit_sha,environment,event,fact_id,provider,repository_id,result,run_attempt,run_id,scope_id,started_at,status,url,workflow_name,workflow_path
+table|public|container_image_identity_current_supports|SELECT|||activation_epoch,base_image_for_repository_ids,build_provenance_repository_ids,canonical_id,canonical_writes,cause,collector_kind,digest,evidence_fact_ids,fencing_token,generation_id,identity_id,identity_strength,image_ref,ingested_at,missing_evidence,observed_at,outcome,published_claim_epoch,reason,repository_id,scope_id,service_ids,set_id,source_confidence,source_fact_key,source_layers,source_repository_ids,source_revision,source_revision_provenance,source_system,support_id,workload_ids
+table|public|container_image_identity_scope_state|SELECT|||activation_epoch,active_generation_id,active_set_id,cause,collector_kind,fencing_token,ingested_at,observed_at,published_claim_epoch,scope_id,source_confidence,source_fact_key,source_system
+table|public|container_image_identity_supports|SELECT|||base_image_for_repository_ids,build_provenance_repository_ids,canonical_writes,digest,evidence_fact_ids,identity_strength,image_ref,missing_evidence,outcome,reason,repository_id,service_ids,set_id,source_layers,source_repository_ids,source_revision,source_revision_provenance,support_id,workload_ids
+table|public|content_entities|SELECT|||end_line,entity_id,entity_name,entity_type,metadata,relative_path,repo_id,start_line
+table|public|fact_records|SELECT|||collector_kind,domain_family,fact_id,fact_kind,fencing_token,generation_id,ingested_at,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence,source_fact_key,source_record_id,source_system,source_uri
+table|public|incidents_current|SELECT|||alert_count,created_at,escalation_policy_id,escalation_policy_name,incident_id,incident_number,incident_updated_at,observed_at,provider,resolved_at,sanitized_html_url,scope_id,service_id,service_name,severity,status,team_ids,team_names,title,triggered_by_rule,triggering_alerts,urgency
+table|public|ingestion_scopes|SELECT|||active_generation_id,scope_id
+table|public|observability_assets_current|SELECT|||asset_id,asset_kind,cluster_name,datasource_uids,environment,folder_title,labels,metadata_summary,name,namespace,observed_at,provider,provider_object_uid,referenced_metrics,sanitized_url,scope_id,service_name,severity,source_class,source_instance_id,state,tags,title
+table|public|pagerduty_entities_current|SELECT|||description,entity_id,entity_kind,escalation_policy_id,escalation_policy_name,metadata_summary,name,observed_at,provider,sanitized_html_url,scope_id,service_id,service_name,service_type,supporting_service_id,team_ids,team_names,vendor_id,vendor_name
+table|public|scope_generations|SELECT|||generation_id,scope_id,status
+table|public|webhook_refresh_triggers|SELECT|||decision,event_kind,provider,pull_request_number,pull_request_title,pull_request_url,received_at,repository_full_name,target_sha,trigger_id
+`,
+	"manifest": `schema|public||USAGE|||
+table|public|fact_records|SELECT|||collector_kind,domain_family,fact_id,fact_kind,fencing_token,generation_id,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence,source_fact_key,source_record_id,source_system,source_uri,stable_fact_key
+table|public|generation_retention_events|SELECT|||generation_id_hash,scope_id_hash
+table|public|ingestion_scopes|SELECT|||active_generation_id,scope_id
+table|public|scope_generations|SELECT|||activated_at,delta_baseline_commit_sha,delta_union_base_commit_sha,generation_id,ingested_at,is_delta,observed_at,scope_id,source_commit_sha,status
+`,
+	"replatforming": `schema|public||USAGE|||
+table|public|fact_records|SELECT|||domain_family,fact_id,fact_kind,generation_id,is_tombstone,observed_at,payload,scope_id,source_system
+table|public|ingestion_scopes|SELECT|||active_generation_id,collector_kind,scope_id,scope_kind,source_system,status
+`,
+	"search": `schema|public||USAGE|||
+table|public|eshu_search_index_documents|SELECT|||document,document_id,document_length,generation_id,repo_id,scope_id,source_kind
+table|public|eshu_search_index_terms|SELECT|||document_id,generation_id,scope_id,term,term_frequency,term_key
+table|public|eshu_search_index_stats|SELECT|||average_document_length,document_count,generation_id,scope_id
+table|public|ingestion_scopes|SELECT|||active_generation_id,observed_at,payload,scope_id,scope_kind
+table|public|eshu_search_document_projection_state|SELECT|||document_count,generation_id,projection_revision,scope_id,state
+table|public|eshu_search_vector_scope_state|SELECT|||build_fence,embedding_model_id,generation_id,projection_revision,provider_profile_id,scope_id,source_class,state,vector_index_version
+table|public|search_vector_build_materialization|SELECT|||embedding_model_id,materialized_at,provider_profile_id,source_class,vector_index_version
+table|public|fact_records|SELECT|||fact_id,fact_kind,generation_id,is_tombstone,observed_at,payload,scope_id,source_system
+table|public|eshu_search_vector_metadata|SELECT|||build_state,created_at,document_id,embedding_content_hash,embedding_dimensions,embedding_model_id,failure_class,generation_id,last_success_at,provider_profile_id,scope_id,source_class,updated_at,vector_index_version
+table|public|eshu_search_vector_values|SELECT|||created_at,document_id,embedding_content_hash,embedding_dimensions,embedding_model_id,generation_id,provider_profile_id,scope_id,source_class,updated_at,vector_index_version,vector_values
+`,
+	"servicecatalog": `schema|public||USAGE|||
+table|public|fact_records|SELECT|||domain_family,fact_id,fact_kind,generation_id,is_tombstone,payload,scope_id,source_uri
+table|public|ingestion_scopes|SELECT|||active_generation_id,payload,scope_id,scope_kind
+table|public|scope_generations|SELECT|||generation_id,scope_id,status
+`,
+	"supply": `schema|public||USAGE|||
+schema|eshu_security||USAGE|||
+table|public|advisory_catalog_rollup|SELECT|||advisory_key,cve_id,cvss_score,ecosystems,ghsa_id,kev,package_ids,published_at,severity_label,sources
+table|public|advisory_catalog_rollup_packages|SELECT|||advisory_key,token_lower
+table|public|advisory_catalog_rollup_state|SELECT|||backfill_complete,contract_version,singleton
+table|public|collector_instances|SELECT|||claims_enabled,collector_kind,configuration,deactivated_at,enabled,instance_id,last_observed_at
+table|public|content_file_secret_lines|SELECT|||finding_kind,language,line_number,line_text,relative_path,repo_id,suppressed
+table|public|content_file_secret_lines_state|SELECT|||singleton,state
+table|public|content_files|SELECT|||content,language,relative_path,repo_id
+table|public|container_image_identity_current_supports|SELECT|||activation_epoch,base_image_for_repository_ids,build_provenance_repository_ids,canonical_id,canonical_writes,cause,collector_kind,digest,evidence_fact_ids,fencing_token,generation_id,identity_id,identity_strength,image_ref,ingested_at,missing_evidence,observed_at,outcome,published_claim_epoch,reason,repository_id,scope_id,service_ids,set_id,source_confidence,source_fact_key,source_layers,source_repository_ids,source_revision,source_revision_provenance,source_system,support_id,workload_ids
+table|public|container_image_identity_scope_state|SELECT|||activation_epoch,active_generation_id,active_set_id,cause,collector_kind,fencing_token,ingested_at,observed_at,published_claim_epoch,scope_id,source_confidence,source_fact_key,source_system
+table|public|container_image_identity_supports|SELECT|||base_image_for_repository_ids,build_provenance_repository_ids,canonical_writes,digest,evidence_fact_ids,identity_strength,image_ref,missing_evidence,outcome,reason,repository_id,service_ids,set_id,source_layers,source_repository_ids,source_revision,source_revision_provenance,support_id,workload_ids
+table|public|fact_records|SELECT|||collector_kind,domain_family,fact_id,fact_kind,fencing_token,generation_id,ingested_at,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence,source_fact_key,source_record_id,source_system,source_uri,stable_fact_key
+table|public|fact_work_items|SELECT|||domain,scope_id,status
+table|public|graph_node_owner|SELECT|||uid,winning_row
+table|public|ingestion_scopes|SELECT|||active_generation_id,collector_kind,payload,scope_id,scope_kind,source_key,status
+table|public|package_manifest_consumption_key_backfill_markers|SELECT|||marker_name
+table|public|package_manifest_consumption_key_dirty_scopes|SELECT|||scope_id
+table|public|package_manifest_consumption_keys|SELECT|||ecosystem,fact_id,generation_id,package_name,repository_id,scope_id
+table|public|package_registry_identity_keys|SELECT|||ecosystem,fact_id,generation_id,package_id,package_name,scope_id
+table|eshu_security|role_policy_state|SELECT|||active,database_identity,database_oid,policy_revision,singleton
+table|public|scanner_authority_epochs|SELECT|||active,authority_epoch,authority_key,authority_kind
+table|public|scanner_image_result_advisory_dependencies|SELECT|||advisory_generation_id,advisory_scope_id,authority_epoch,authority_id,authority_kind,publication_id
+table|public|scanner_image_result_evidence_associations|SELECT|||authority_epoch,authority_id,authority_kind,evidence_class,evidence_fact_id,finding_fact_id,publication_id
+table|public|scanner_image_result_fact_associations|SELECT|||finding_fact_id,publication_id,scan_generation_id,scan_scope_id,tenant_id,workspace_id
+table|public|scanner_image_result_fact_classifications|SELECT|||finding_fact_id,lifecycle,source_class
+table|public|scanner_image_scan_fact_associations|SELECT|||fact_id,fact_kind,fencing_token,payload_sha256,result_receipt_id,scan_generation_id,scan_scope_id
+table|public|scanner_image_scan_results|SELECT|||binding_id,claim_fencing_token,claim_id,claim_owner_id,completed_authority_vector,result_receipt_id,scan_generation_id,scan_scope_id,work_item_id
+table|public|scanner_image_target_attempts|SELECT|||binding_id,claim_fencing_token,claim_id,claim_owner_id,completed_authority_vector,scan_scope_id,status,work_item_id
+table|public|scanner_image_target_sources|SELECT|||binding_id,canonical_observation_id,pinned_database_identity,pinned_producer_grant_epoch,pinned_registry_epoch,pinned_role_policy_revision,pinned_scope_grant_epoch,pinned_source_activation_epoch,pinned_source_instance_epoch,pinned_tenant_epoch,pinned_workspace_epoch,policy_revision_hash,registry,registry_domain_config_sha256,repository,runtime_digest,runtime_digest_kind,runtime_image_reference,scan_scope_id,scanner_collector_instance_id,source_collector_instance_id,source_generation_id,source_scope_id
+table|public|scanner_image_targets|SELECT|||authorization_domain,authorization_namespace,manifest_digest,scan_scope_id,subject_class,tenant_id,workspace_id
+table|public|scanner_running_image_active_scopes|SELECT|||activation_epoch,active,producer_instance_id,published_generation_id,source_scope_id
+table|public|scanner_running_image_generations|SELECT|||observation_class,principal_oid,producer_grant_epoch,producer_instance_id,publication_epoch,source_generation_id,source_scope_id,status
+table|public|scanner_running_image_observations|SELECT|||observation_class,observation_id,producer_class,producer_instance_id,registry,repository,runtime_digest,runtime_digest_kind,runtime_image_reference,source_generation_id,source_scope_id
+table|public|scanner_running_image_producer_grants|SELECT|||active,grant_epoch,observation_class,principal_oid,producer_class,producer_instance_id,source_scope_id
+table|public|scanner_static_impact_finding_authority_revisions|SELECT|||advisory_dependency_count,finding_fact_id,finding_payload_sha256,impact_fencing_token,impact_generation_id,impact_scope_id,pinned_database_identity,pinned_role_policy_revision
+table|public|scanner_static_impact_public_advisory_evidence|SELECT|||activation_epoch,evidence_fact_id,evidence_payload_sha256,finding_fact_id,generation_receipt_id,impact_fencing_token,registration_epoch,registration_id
+table|public|scope_generations|SELECT|||freshness_hint,generation_id,ingested_at,payload,scope_id,status
+table|public|security_alert_target_read_states|SELECT|||generation_id,unread_reasons,unread_total
+table|public|security_alert_unread_repositories|SELECT|||generation_id,reason,repository
+table|public|supply_chain_impact_canonical_winners|SELECT|||advisory_id,canonical_key,cve_id,detection_profile,ecosystem,finding_id,image_ref,impact_status,match_reason,observed_version,owner_scope_id,package_id,payload,priority_bucket,priority_score,repository_id,severity_bucket,source_confidence,subject_digest,suppression_expires_at,suppression_state,winner_fact_id,winner_scope_id
+table|public|supply_chain_impact_finding_supports|SELECT|||advisory_id,canonical_key,cve_id,detection_profile,ecosystem,fact_id,finding_id,generation_id,has_payload_finding_id,image_ref,impact_status,key_presence,known_exploited,match_reason,observed_version,owner_scope_id,package_id,payload,priority_bucket,priority_score,repository_id,scope_id,severity_bucket,source_confidence,stable_fact_key,subject_digest,suppression_state
+table|public|supply_chain_impact_winners_materialization|SELECT|||materialized_at,shard_count,shard_id,singleton
+table|public|tenant_scope_grants|SELECT|||effective_at,expires_at,policy_revision_hash,scope_id,subject_class,tenant_id,tombstoned_at,workspace_id
+table|public|tenants|SELECT|||policy_revision_hash,status,tenant_id,tombstoned_at
+table|public|vulnerability_source_state_packages|SELECT|||collector_instance_id,ecosystem,package_name,scope_id
+table|public|vulnerability_source_states|SELECT|||collector_instance_id,ecosystem,freshness_state,last_attempt_at,last_error_class,last_success_at,next_retry_at,result_count,scope_id,source,terminal_status,updated_at,warning_count,window_end,window_start
+table|public|workflow_runs|SELECT|||requested_collector,requested_scope_set,updated_at
+table|public|workflow_work_items|SELECT|||collector_instance_id,collector_kind,last_failure_class,last_failure_terminal,scope_id,status,updated_at,work_item_id
+table|public|workspaces|SELECT|||policy_revision_hash,status,tenant_id,tombstoned_at,workspace_id
+table|public|cloud_account_metadata_current|SELECT|||account_id,alias,environment,fencing_token,generation_id,observed_at,org_unit_id,org_unit_path,provider,scope_id,status,tags,updated_at
+table|public|cloud_trusted_advisor_checks_current|SELECT|||account_id,aws_service,category,check_id,console_url,dedup_key,description,error_count,fencing_token,generation_id,last_updated_at,name,observed_at,ok_count,pillars,provider,recommendation_arn,recommended_action,region,scope_id,source,status,suppressed_count,updated_at,warning_count
+table|public|cloud_trusted_advisor_resources_current|SELECT|||account_id,aws_service,check_id,correlation_anchors,dedup_key,exclusion_status,fencing_token,generation_id,is_excluded,last_updated_at,metadata,observed_at,provider,recommendation_arn,region,resource_arn,resource_id,resource_type,scope_id,source,status,target_resource_id,updated_at
+table|public|cloud_vulnerability_findings|SELECT|||account_id,archived_count,cve_id,dedup_key,epss_score,exploit_available,fencing_token,finding_id,finding_type,first_seen_at,fix_available,fixed_version,generation_id,image_digest,image_tags,installed_version,last_seen_at,observed_at,package_name,platform,provider,record_state,region,remediation_action,repository_name,resource_arn,resource_id,resource_type,scope_id,severity_label,severity_score,source_service,title,updated_at
+table|public|cloud_vulnerability_posture_current|SELECT|||account_id,critical_count,critical_with_exploit_and_fix_count,eol_status,exposure_tier,fencing_token,fix_app_dep,fix_kernel_reboot,fix_os_update,generation_id,high_count,image_digest,image_tags,informational_count,last_scanned_at,low_count,medium_count,no_fix_yet,observed_at,open_internet_ports,platform,provider,public_exploit_count,region,repository_name,resource_arn,resource_id,resource_type,scan_status,scan_status_reason,scope_id,source_service,total_findings_count,truncated,updated_at
+table|public|cloud_vulnerability_snapshots|SELECT|||account_id,captured_at,cve_id,exploit_available,finding_key,fix_available,fixed_version,generation_id,image_digest,installed_version,last_scanned_at,package_name,platform,provider,region,resource_active,resource_id,resource_type,scan_status,scope_id,severity_label,snapshot_date,source_service,truncated
+table|public|kubernetes_live_objects_current|SELECT|||api_version,cluster_id,kind,labels,name,namespace,object_id,observed_at,scope_id
+table|public|sbom_components_current|SELECT|||component_id,component_key,component_type,cpe,dependency_scope,document_id,ecosystem,fact_id,licenses,observed_at,package_id,package_name,purl,repository_ids,scope_id,subject_digest,supplier_name,version,workload_ids
+table|public|security_scanning_alert_coverage_current|SELECT|||alert_kind,coverage_state,generation_id,incomplete_reasons,observed_at,provider,scope_id,truncated
+table|public|security_scanning_alerts_current|SELECT|||alert_key,alert_kind,category,closed_at,commit_sha,cwes,dismissed_reason,end_line,fact_id,file_path,location_type,multi_repo,observed_at,provider,provider_alert_id,provider_alert_number,provider_created_at,provider_repository_id,provider_updated_at,publicly_leaked,push_protection_bypassed,ref,repository_id,repository_name,resolution,rule_id,rule_name,rule_severity,scope_id,secret_type,secret_type_display_name,severity,source_url,start_line,state,tool_name,tool_version,validity
+`,
+	"supplywrite": `schema|public||USAGE|||
+table|public|fact_records|INSERT|||collector_kind,domain_family,fact_id,fact_kind,fencing_token,generation_id,ingested_at,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence,source_fact_key,source_record_id,source_system,source_uri,stable_fact_key
+table|public|fact_records|SELECT|||collector_kind,domain_family,fact_id,fact_kind,fencing_token,generation_id,ingested_at,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence,source_fact_key,source_record_id,source_system,source_uri,stable_fact_key
+table|public|fact_records|UPDATE|||collector_kind,fact_kind,fencing_token,ingested_at,is_tombstone,observed_at,payload,schema_version,source_confidence,source_fact_key,source_record_id,source_system,source_uri,stable_fact_key
+table|public|fact_work_items|INSERT|||attempt_count,claim_until,created_at,domain,failure_class,failure_details,failure_message,generation_id,last_attempt_at,lease_owner,next_attempt_at,payload,scope_id,stage,status,updated_at,visible_at,work_item_id
+table|public|fact_work_items|SELECT|||work_item_id
+table|public|ingestion_scopes|INSERT|||active_generation_id,collector_kind,ingested_at,observed_at,parent_scope_id,partition_key,payload,scope_id,scope_kind,source_key,source_system,status
+table|public|ingestion_scopes|SELECT|||active_generation_id,scope_id,status
+table|public|ingestion_scopes|UPDATE|||ingested_at,observed_at,status
+table|public|projector_scope_claim_fences|INSERT|||fence,scope_id
+table|public|projector_scope_claim_fences|SELECT|||scope_id
+table|public|scope_generations|INSERT|||activated_at,freshness_hint,generation_id,ingested_at,is_delta,observed_at,payload,scope_id,source_commit_sha,status,superseded_at,trigger_kind
+table|public|scope_generations|SELECT|||generation_id,ingested_at,scope_id,status
+`,
+	"workitem": `schema|public||USAGE|||
+table|public|fact_records|SELECT|||domain_family,fact_id,fact_kind,generation_id,is_tombstone,observed_at,payload,schema_version,scope_id,source_confidence
+table|public|ingestion_scopes|SELECT|||active_generation_id,scope_id
+table|public|scope_generations|SELECT|||generation_id,scope_id,status
+table|public|work_items_current|SELECT|||components,created_at,epic_key,external_links,fact_id,fix_versions,generation_id,issue_links,issue_type,labels,linked_repository_ids,observed_at,parent_key,priority,project_key,project_name,provider,provider_work_item_id,resolution,resolved_at,scope_id,source_url,sprint_name,sprint_state,status,subtask_keys,summary,updated_at,work_item_key
+`,
+}

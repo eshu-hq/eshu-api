@@ -10,11 +10,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 )
 
 // Package-registry boot (epic #69, issues #248-#254, census
@@ -41,7 +42,7 @@ const (
 // and compare lanes.
 func applyPackageRegistryCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source packageRegistryReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasDSN := envPresent(getenv, packageregistryread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasDSN {
 		return nil
 	}
@@ -92,7 +93,7 @@ func applyPackageRegistryCompute(srv *api.Server, getenv func(string) string, ap
 			return fmt.Errorf("eshu-api: package registry compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + packageregistryread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	dbReady := len(missing) == 0 && reader != nil
 	if !dbReady {

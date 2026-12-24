@@ -15,10 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -57,10 +58,7 @@ func TestAuthG7bBootMountsTheLibrary(t *testing.T) {
 	if lib == nil || lib.g2 == nil || lib.g7b == nil {
 		t.Fatal("boot did not mount both the G2 and the G7b library")
 	}
-	if lib.g6a != nil || lib.g6b != nil || lib.g6c != nil || lib.g6d != nil || lib.g7a != nil {
-		t.Fatal("the G7b boot built another G6 or G7 class mux")
-	}
-	for _, want := range []string{`"auth_g7b_mounted":true`, `"auth_g7b_egress_guard":"strict"`, "auth-G7b routes are mounted"} {
+	for _, want := range []string{`"auth_g7b_mounted":true`, `"auth_g7b_egress_guard":"strict"`, "auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a, auth-G6b, auth-G6c, auth-G6d, auth-G7a, auth-G7b routes are mounted"} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("boot log %q lacks %s", logs, want)
 		}
@@ -129,7 +127,7 @@ func TestAuthG7bBootFailsFastWhenLiveIdPAndPreconditionAbsent(t *testing.T) {
 		// refuses first (its refusal stands, as for G7a): the error names
 		// the flag and the login family, not the G7b absent list.
 		{
-			name: "no oauth pool", key: "key", session: true, audit: true,
+			name: "no auth writer pool", key: "key",
 			wantAbsent: []string{"login"},
 		},
 		{
@@ -149,7 +147,7 @@ func TestAuthG7bBootFailsFastWhenLiveIdPAndPreconditionAbsent(t *testing.T) {
 			if tc.override {
 				overrideG7bLoginClient(t, tc.client, tc.clientErr)
 			}
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.oauth {
 				pools = g7bTestPools(t, tc.session, tc.audit, tc.oauth)
 			}
@@ -237,23 +235,15 @@ func TestAuthLibraryProbeGetenvHidesOAuthVars(t *testing.T) {
 		"ESHU_AUTH_GITHUB_ENABLED": "true", "ESHU_AUTH_GITHUB_CONFIG_FILE": "/etc/eshu/github.json",
 		"ESHU_SAML_PROVIDERS_JSON": `[{"id":"s1"}]`, "ESHU_OTHER": "keep-me",
 	}
-	poolsWith := func(saml, oauth bool) *authwrite.Pools {
+	poolsWith := func(saml, oauth bool) *authPools {
 		vars := map[string]string{}
 		if saml {
-			vars[authwrite.SAMLLoginDSNEnv] = "postgres://saml7k:samlpw7k@127.0.0.1:1/g2db?sslmode=disable"
+			vars[pgpools.AuthWriteDSNEnv] = "postgres://saml7k:samlpw7k@127.0.0.1:1/g2db?sslmode=disable"
 		}
 		if oauth {
-			vars[authwrite.OAuthLoginDSNEnv] = g7bOAuthTestDSN
+			vars[pgpools.AuthWriteDSNEnv] = g7bOAuthTestDSN
 		}
-		cfg, err := authwrite.LoadConfig(bootEnv(vars))
-		if err != nil {
-			t.Fatalf("LoadConfig: %v", err)
-		}
-		pools, err := authwrite.Open(cfg)
-		if err != nil {
-			t.Fatalf("Open: %v", err)
-		}
-		t.Cleanup(func() { _ = pools.Close() })
+		pools := openAuthPoolsForTest(t, vars)
 		return pools
 	}
 	oauthVars := append(append([]string{}, authG7bOIDCIdPEnv...), authG7bGitHubIdPEnv...)
@@ -266,8 +256,8 @@ func TestAuthLibraryProbeGetenvHidesOAuthVars(t *testing.T) {
 		hidden      []string
 	}{
 		{name: "neither pool"},
-		{name: "oauth only", oauth: true, hidden: oauthVars},
-		{name: "saml only", saml: true, hidden: []string{authSAMLProvidersEnv}},
+		{name: "oauth only", oauth: true, hidden: append(append([]string{}, oauthVars...), authSAMLProvidersEnv)},
+		{name: "saml only", saml: true, hidden: append(append([]string{}, oauthVars...), authSAMLProvidersEnv)},
 		{name: "both pools", saml: true, oauth: true, hidden: append(append([]string{}, oauthVars...), authSAMLProvidersEnv)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,15 +293,15 @@ func TestAuthG7bBootRegistersPoolStats(t *testing.T) {
 		t.Fatalf("applyAuthComputeWith() = %v (G7b mounted %v)", err, lib != nil && lib.g7b != nil)
 	}
 	body := getMetrics(t, srv.Handler(""))
-	if !strings.Contains(body, `pool="`+authG7bOAuthLoginPoolLabel+`"`) {
-		t.Errorf("GET /metrics lacks the %s pool", authG7bOAuthLoginPoolLabel)
+	if !strings.Contains(body, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`) {
+		t.Errorf("GET /metrics lacks the %s pool", pgpools.AuthWrite.PoolLabel())
 	}
-	reasons := authwrite.ConnectReasons()
-	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 3*len(reasons); got != want {
+	reasons := pgpools.ConnectReasons()
+	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 2*len(reasons); got != want {
 		t.Fatalf("%s rows = %d, want %d", otelsdk.ConnectFailuresMetric, got, want)
 	}
 	for _, r := range reasons {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG7bOAuthLoginPoolLabel+`"`, `reason="`+r+`"`); v != 0 {
+		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="`+r+`"`); v != 0 {
 			t.Errorf("oauth_login %s baseline = %v, want 0", r, v)
 		}
 	}
@@ -350,8 +340,8 @@ func TestAuthG7bAuditAppendSurvivesExpiredRequest(t *testing.T) {
 		t.Fatalf("append ran %d times, ctx err %v, deadline %s, want one append on a live context within %s",
 			inner.appends, inner.ctxErr, inner.deadline, authG4AuditAppendTimeout)
 	}
-	if _, err := authG7bAuditStore(lib, authLibraryInputs{pools: g7bTestPools(t, true, false, true), log: slog.New(slog.DiscardHandler)}); err == nil {
-		t.Fatal("authG7bAuditStore without the audit pool = nil error, want a refusal")
+	if _, err := authG7bAuditStore(lib, authLibraryInputs{pools: g7bTestPools(t, false, false, false), log: slog.New(slog.DiscardHandler)}); err == nil {
+		t.Fatal("authG7bAuditStore with no auth pool = nil error, want a refusal")
 	}
 }
 
@@ -360,7 +350,7 @@ func TestAuthG7bAuditAppendSurvivesExpiredRequest(t *testing.T) {
 // once, and the WARN names no other /api/ route.
 func TestAuthG7bUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	var buf bytes.Buffer
-	warnAuthG7bUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{authwrite.OAuthLoginDSNEnv})
+	warnAuthG7bUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{pgpools.AuthWriteDSNEnv})
 	text := buf.String()
 	routes := api.AuthG7bRoutes()
 	if len(routes) != 4 {
@@ -380,13 +370,14 @@ func TestAuthG7bUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 // library when the G2 DSNs and the oauth_login DSN are in the
 // environment.
 func TestBootWiresAuthG7bThroughBuild(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	stubAuthPoolOpen(t)
 	restoreOtelGlobal(t)
 	bootFlag(t, true)
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
-	t.Setenv(authwrite.OAuthLoginDSNEnv, g7bOAuthTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+	t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g7bOAuthTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {

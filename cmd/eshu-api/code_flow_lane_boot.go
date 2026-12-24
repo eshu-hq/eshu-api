@@ -10,8 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // Shared boot wiring for the code-flow dark lanes (epic #69):
@@ -47,7 +48,7 @@ type codeFlowLaneBoot struct {
 
 // apply wires one code-flow lane when the code-flow reader DSN is set.
 func (lane codeFlowLaneBoot) apply(srv *api.Server, getenv func(string) string, source codeFlowReadSource, log *slog.Logger) error {
-	if !envPresent(getenv, codeflowread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

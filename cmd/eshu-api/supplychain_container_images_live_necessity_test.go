@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // requireContainerColumnNecessity proves every column this leaf
@@ -83,7 +81,7 @@ func requireContainerColumnNecessity(t *testing.T, db *retireLiveDB, reader live
 	// L-IMPACT later widened the row, and its sweep owns those.
 	collectorNew := []string{"collector_kind", "deactivated_at", "enabled"}
 	factNew := []string{"collector_kind", "fencing_token", "ingested_at", "source_fact_key", "source_system"}
-	for _, g := range supplyread.Grants() {
+	for _, g := range laneGrants(t, "supply") {
 		switch {
 		case newObjects[g.Table]:
 			for _, c := range g.Columns {

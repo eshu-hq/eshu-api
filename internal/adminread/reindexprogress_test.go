@@ -331,7 +331,7 @@ func scriptedReindexPool(at time.Time) Pool {
 	return &reindexScriptPool{at: at}
 }
 
-func (p *reindexScriptPool) Query(_ context.Context, statement string, _ ...any) (pgx.Rows, error) {
+func (p *reindexScriptPool) Query(_ context.Context, statement string, _ ...any) (Rows, error) {
 	switch {
 	case strings.Contains(statement, "runtime_ingester_control"):
 		return &stubReindexRows{records: [][]any{{p.at}}}, nil

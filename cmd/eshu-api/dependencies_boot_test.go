@@ -34,8 +34,7 @@ func TestApplyDependenciesComputeAbsentGraphURIReadsOnlyURI(t *testing.T) {
 	t.Parallel()
 
 	vars := map[string]string{
-		"ESHU_API_ADMIN_READ_DSN":  ":::bogus:::",
-		"ESHU_API_IMPACT_READ_DSN": ":::bogus:::",
+		"ESHU_API_READ_DSN": ":::bogus:::",
 	}
 	env := &recordingEnv{vars: vars}
 	b := &boot{}
@@ -145,10 +144,7 @@ func TestApplyDependenciesComputeOnOpensGraphOnlyZeroPG(t *testing.T) {
 	t.Parallel()
 
 	vars := dependenciesEnv(map[string]string{
-		"ESHU_API_ADMIN_READ_DSN":            ":::bogus:::",
-		"ESHU_API_IMPACT_READ_DSN":           ":::bogus:::",
-		"ESHU_API_PACKAGE_REGISTRY_READ_DSN": ":::bogus:::",
-		"ESHU_API_CONTENT_READ_DSN":          ":::bogus:::",
+		"ESHU_API_READ_DSN": ":::bogus:::",
 	})
 	env := &recordingEnv{vars: vars}
 	b := &boot{}

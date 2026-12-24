@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // TestFixture_AuthG6dSSRFGuardDeniesPrivateIdP pins the strict guard end
@@ -29,15 +28,7 @@ func TestFixture_AuthG6dSSRFGuardDeniesPrivateIdP(t *testing.T) {
 	f := newG6dFixture(t, testDEK(t), idp)
 	env := g6dFixtureEnv(t, f)
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

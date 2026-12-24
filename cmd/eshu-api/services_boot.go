@@ -10,18 +10,19 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 // Services boot (epic #69, issues #277 api-surface/endpoints, #278 context,
 // #279 downstream-consumers, #281 story; census docs/decisions/services-census.md):
 // builds the services-specific coreserve library mux over the shared graph
 // QueryRunner and the probed
-// internal/servicesread pool, only when BOTH graphReady && dbReady hold so
+// cohesive read pool, only when BOTH graphReady && dbReady hold so
 // neither the nil-Neo4j nor the nil-DB degradation path is reachable.
 //
 // ScopedTokenResolver stays nil (shared-key carve-out behind entityReadGate;
@@ -41,7 +42,7 @@ func applyServicesCompute(srv *api.Server, getenv func(string) string, apiKey st
 
 func applyServicesComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source servicesReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasDSN := envPresent(getenv, servicesread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasDSN {
 		return nil
 	}
@@ -92,7 +93,7 @@ func applyServicesComputeUnified(srv *api.Server, getenv func(string) string, ap
 			return fmt.Errorf("eshu-api: services compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + servicesread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	dbReady := len(missing) == 0 && reader != nil
 	if !dbReady {

@@ -16,7 +16,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // g4IssueFailedRows counts the token_lifecycle rows a failed token create
@@ -27,11 +26,14 @@ func g4IssueFailedRows(t *testing.T, f *g4Fixture) int {
 WHERE event_type = 'token_lifecycle' AND reason_code = 'api_token_issue_failed'`)
 }
 
-// TestFixture_AuthG4AuditSurvivesExpiredRequest stalls only the
-// session_write pool (a wire server that answers the primary-pin probes
-// and never a library query) with the session and audit pools live. A
-// token create then hits the lane deadline inside the store call, so the
-// library appends its token_lifecycle denial on a request context that is
+// TestFixture_AuthG4AuditSurvivesExpiredRequest stalls only the token
+// write on the cohesive AuthWrite pool (#889: one pool serves session
+// resolution, admin reads, and writes, so a stalled pool cannot be
+// isolated to writes). An EXCLUSIVE lock on identity_token_metadata
+// held by the owner lets SELECTs through (the chain and the policy
+// read resolve) but blocks the create's INSERT, so the token create
+// hits the lane deadline inside the store call and the library
+// appends its token_lifecycle denial on a request context that is
 // already over:
 //
 //   - the client gets the write lane's outcome-unknown 503 (no
@@ -47,10 +49,27 @@ WHERE event_type = 'token_lifecycle' AND reason_code = 'api_token_issue_failed'`
 func TestFixture_AuthG4AuditSurvivesExpiredRequest(t *testing.T) {
 	f := newG4Fixture(t)
 	core, calls := failingCore(t)
-	pg := newStallPG(t, true)
 	env := g4FixtureEnv(t, f)
-	env[authwrite.SessionWriteDSNEnv] = "postgres://g4stall_sw@/eshu?sslmode=disable&host=" + pg.dir
 	dest, lib, pools := g4Dest(t, core.URL, env)
+	lockTokens := func(mode string) func() {
+		conn, err := f.owner.Conn(context.Background())
+		if err != nil {
+			t.Fatalf("owner conn for lock: %v", err)
+		}
+		tx, err := conn.BeginTx(context.Background(), nil)
+		if err != nil {
+			t.Fatalf("begin lock tx: %v", err)
+		}
+		if _, err := tx.ExecContext(context.Background(), "LOCK TABLE identity_token_metadata IN "+mode+" MODE"); err != nil {
+			t.Fatalf("lock identity_token_metadata %s: %v", mode, err)
+		}
+		return func() {
+			_ = tx.Rollback()
+			_ = conn.Close()
+		}
+	}
+	unlock := lockTokens("EXCLUSIVE")
+	defer func() { unlock() }()
 	create := g4Case{method: http.MethodPost, path: "/api/v0/auth/local/api-tokens", body: g4TokenBody("g4-stall"), apply: bearer(g2FixtureKey)}
 
 	start := time.Now()
@@ -73,14 +92,21 @@ func TestFixture_AuthG4AuditSurvivesExpiredRequest(t *testing.T) {
 		t.Errorf("audit counter result=error = %v, want 0", n)
 	}
 
+	// The list is a read: only ACCESS EXCLUSIVE blocks its SELECT.
+	unlock()
+	unlock = lockTokens("ACCESS EXCLUSIVE")
 	list := g4Raw(dest, g4Case{method: http.MethodGet, path: "/api/v0/auth/local/api-tokens", apply: csrfCookie(g2CookieValid, "")})
 	if list.Code != http.StatusServiceUnavailable || list.Header().Get("Retry-After") == "" ||
 		!strings.Contains(list.Body.String(), `"backend_unavailable"`) {
 		t.Errorf("stalled list = %d %q (Retry-After %q), want the G2 retryable 503", list.Code, list.Body.String(), list.Header().Get("Retry-After"))
 	}
 
-	sw, _ := pools.DB(authwrite.SessionWrite)
-	audit, _ := pools.DB(authwrite.Audit)
+	// The control create must stall at the write again, not in the
+	// chain's reads: back to EXCLUSIVE (SELECTs pass, INSERT blocks).
+	unlock()
+	unlock = lockTokens("EXCLUSIVE")
+	sw, _ := pools.DB()
+	audit, _ := pools.AuditDB()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	trap, _, err := buildAuthLibraryMux(lib, authLibraryInputs{
 		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: coreserve.CookieSecureAuto,

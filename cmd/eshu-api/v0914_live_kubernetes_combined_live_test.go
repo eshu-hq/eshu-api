@@ -15,13 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 // k8sLiveSeed names the v0.9.14 live Kubernetes bridge one run seeds:
@@ -58,9 +57,9 @@ func runV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T, base, neoURI, us
 	t.Cleanup(cancel)
 
 	db := newRetireLiveDB(t, base)
-	impactRole := db.createLoginRole(t, "k8i", slices.Concat(impactread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
-	reposRole := db.createLoginRole(t, "k8r", slices.Concat(repositoriesread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
-	svcRole := db.createLoginRole(t, "k8s", servicesread.Grants())
+	impactRole := db.createLoginRole(t, "k8i", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
+	reposRole := db.createLoginRole(t, "k8r", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
+	svcRole := db.createLoginRole(t, "k8s", pgpools.ReadGrants())
 	raw, err := neo4j.NewDriverWithContext(neoURI, neo4j.BasicAuth(user, pass, ""))
 	if err != nil {
 		t.Fatalf("raw graph driver: %v", err)
@@ -91,8 +90,8 @@ func runV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T, base, neoURI, us
 	seedK8sLiveGraph(ctx, t, raw, k8s)
 
 	env := impactLiveEnv(db.roleDSN(impactRole, "auto"), neoURI, user, pass, true)
-	env[repositoriesread.DSNEnv] = db.roleDSN(reposRole, "auto")
-	env[servicesread.DSNEnv] = db.roleDSN(svcRole, "auto")
+	env[pgpools.ReadDSNEnv] = db.roleDSN(reposRole, "auto")
+	env[pgpools.ReadDSNEnv] = db.roleDSN(svcRole, "auto")
 	b, logs := bootRetireLane(t, env)
 
 	cases := []struct {

@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6b fixture harness (eshu-hq/eshu-api#597). The TestFixture_AuthG6b*
@@ -114,9 +115,11 @@ const (
 // provider_write role.
 type g6bFixture struct {
 	*g2Fixture
-	pwRole string
-	pwDSN  string
-	dek    string
+	pwRole   string
+	pwDSN    string
+	dek      string
+	authRole string
+	authDSN  string
 }
 
 // newG6bFixture builds one G6b fixture database on ESHU_API_AUTH_G6B_PG_DSN
@@ -138,6 +141,25 @@ func newG6bFixture(t *testing.T, dek string) *g6bFixture {
 	})
 	f.pwDSN = dsnWith(t, f.base, f.scratch, f.pwRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG6bProviderWriteGrants, f.pwRole))
+	// The cohesive AuthWrite login (#889): one pool serves session
+	// resolution, prior waves, and this wave, so this role holds the
+	// cumulative grant sets; the wave role above stays the pure
+	// census role (its least privilege is pinned directly).
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5bIdentityWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6aAdminWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6bProviderWriteGrants, f.authRole))
 	seedG3(t, f.owner)
 	seedG6b(t, f.owner)
 	return f
@@ -167,29 +189,21 @@ sealed_secret, configuration, created_at, activated_at, superseded_at) VALUES ($
 }
 
 // g6bFixtureEnv is the dest environment: the G2 environment with the
-// fixture's DEK plus the provider_write DSN.
+// fixture's DEK and AuthWrite pointed at the cohesive auth role (#889).
 func g6bFixtureEnv(t *testing.T, f *g6bFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	env["ESHU_AUTH_SECRET_ENC_KEY"] = f.dek
-	env[authwrite.ProviderWriteDSNEnv] = f.pwDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 
 // g6bDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g6bDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6bDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -208,7 +222,7 @@ type g6bPair struct {
 	dest, ref   *g6bFixture
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 }
 
 // newG6bPair builds two identical fixtures and both sides.

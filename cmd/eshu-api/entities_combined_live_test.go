@@ -18,20 +18,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/entityread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 type entitiesLiveSeed struct {
@@ -94,13 +88,21 @@ func seedEntitiesLiveGraph(ctx context.Context, t *testing.T, raw neo4j.DriverWi
 
 func verifyEntitiesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *retireLiveDB, role liveRole, readerPool *sql.DB) {
 	t.Helper()
-	// Verify least privilege refuses ungranted columns/tables with 42501.
+	// Verify least privilege refuses ungranted columns/tables with
+	// 42501. Since #889 the role holds the cohesive
+	// pgpools.ReadGrants() union, so content bodies and the fully
+	// granted fact_records read legitimately; the denied set is
+	// the credential columns no read census carries, still-
+	// ungranted tables/columns, and writes.
 	for _, stmt := range []string{
-		"SELECT content FROM public.content_files LIMIT 1",
-		"SELECT content_lower FROM public.content_files LIMIT 1",
+		"SELECT password_hash FROM public.identity_local_credentials LIMIT 1",
+		"SELECT sealed_credential FROM public.identity_bootstrap_credentials LIMIT 1",
+		"SELECT session_hash FROM public.browser_sessions LIMIT 1",
+		"SELECT template_dialect FROM public.content_files LIMIT 1",
 		"SELECT * FROM public.content_files LIMIT 1",
 		"SELECT * FROM public.eshu_schema_migrations LIMIT 1",
-		"SELECT * FROM public.fact_records LIMIT 1",
+		"DELETE FROM public.content_files",
+		"INSERT INTO public.fact_records DEFAULT VALUES",
 	} {
 		if _, err := readerPool.ExecContext(ctx, stmt); err == nil {
 			t.Fatalf("least-privilege query %q succeeded, want 42501", stmt)
@@ -115,12 +117,12 @@ func verifyEntitiesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *re
 	// Revoke one censused column and confirm Probe fails incompatible, then restore.
 	db.exec(t, fmt.Sprintf("REVOKE SELECT (source_cache) ON public.content_entities FROM %s", role.name))
 	defer db.exec(t, fmt.Sprintf("GRANT SELECT (source_cache) ON public.content_entities TO %s", role.name))
-	rep, err := entityread.Probe(ctx, readerPool)
+	rep, err := pgpools.ProbeRead(ctx, readerPool)
 	if err != nil {
 		t.Fatalf("Probe after revoke: %v", err)
 	}
-	if rep.Verdict != entityread.VerdictIncompatible || !slices.Contains(rep.Missing, "content_entities.source_cache") {
-		t.Fatalf("Probe after revoke = %+v, want incompatible [content_entities.source_cache]", rep)
+	if rep.Verdict != pgpools.VerdictIncompatible || !slices.Contains(rep.Missing, "content_entities.source_cache SELECT") {
+		t.Fatalf("Probe after revoke = %+v, want incompatible [content_entities.source_cache SELECT]", rep)
 	}
 }
 
@@ -144,7 +146,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "ent", entityread.Grants())
+	role := db.createLoginRole(t, "ent", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -173,18 +175,9 @@ func TestEntitiesCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			entityread.DSNEnv:         dsn,
-			entityread.MaxConnsEnv:    "",
-			servicesread.DSNEnv:       "",
-			compareread.DSNEnv:        "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
-			supplyread.DSNEnv:         "",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
-			scopedTokensFileEnv:       "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {
@@ -196,19 +189,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 		return env
 	}
 
-	refCfg, err := entityread.LoadConfig(func(k string) string {
-		if k == entityread.DSNEnv {
-			return db.roleDSN(role, "auto")
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("ref entityread.LoadConfig: %v", err)
-	}
-	refDB, err := entityread.Open(refCfg, entityread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("ref entityread.Open: %v", err)
-	}
+	refDB := openCohesiveReadPool(t, db.roleDSN(role, "auto"))
 	t.Cleanup(func() { _ = refDB.Close() })
 	refGraphCfg, refGraphEnabled, err := graphread.LoadConfig(func(k string) string { return statusGraphGates(neoURI, user, pass)[k] }, "neo4j")
 	if err != nil || !refGraphEnabled {

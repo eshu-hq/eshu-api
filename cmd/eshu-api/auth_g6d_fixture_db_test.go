@@ -13,8 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6d fixture harness (eshu-hq/eshu-api#603). The TestFixture_AuthG6d*
@@ -80,10 +81,12 @@ var g6dAdmin = csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)
 // and the G6d configs.
 type g6dFixture struct {
 	*g2Fixture
-	ppRole string
-	ppDSN  string
-	dek    string
-	idp    *g6dIdP
+	ppRole   string
+	ppDSN    string
+	dek      string
+	idp      *g6dIdP
+	authRole string
+	authDSN  string
 }
 
 // newG6dFixture builds one G6d fixture database on ESHU_API_AUTH_G6D_PG_DSN
@@ -97,6 +100,10 @@ func newG6dFixture(t *testing.T, dek string, idp *g6dIdP) *g6dFixture {
 		ppRole: authG6dProviderProbeRole + "_" + strings.TrimPrefix(g2.sessRole, "g2sess_"),
 	}
 	f.ppDSN = g6dRole(t, g2, f.ppRole, authG6dProviderProbeGrants)
+	// The cohesive AuthWrite login (#889): cumulative grant sets;
+	// ppRole above stays the pure census role.
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	f.authDSN = g6dRole(t, g2, f.authRole, authG2SessionGrants+authG3AdminReadGrants+authG4SessionWriteGrants+authG5aIdentityLoginGrants+authG5bIdentityWriteGrants+authG6aAdminWriteGrants+authG6bProviderWriteGrants+authG6cProviderReadGrants+authG6dProviderProbeGrants)
 	seedG3(t, f.owner)
 	seedG6d(t, f)
 	return f
@@ -139,12 +146,12 @@ func seedG6d(t *testing.T, f *g6dFixture) {
 }
 
 // g6dFixtureEnv is the dest environment: the G2 environment with the
-// fixture's DEK plus the provider_probe DSN.
+// fixture's DEK and AuthWrite pointed at the cohesive auth role (#889).
 func g6dFixtureEnv(t *testing.T, f *g6dFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	env["ESHU_AUTH_SECRET_ENC_KEY"] = f.dek
-	env[authwrite.ProviderProbeDSNEnv] = f.ppDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 
@@ -152,19 +159,11 @@ func g6dFixtureEnv(t *testing.T, f *g6dFixture) map[string]string {
 // handler, its library holder, and its pools. It installs the permissive
 // fixture probe client, so the probes reach the in-process mock IdP;
 // strict legs boot through applyAuthComputeWith directly instead.
-func g6dDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6dDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	g6dUsePermissiveProbe(t)
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -183,7 +182,7 @@ type g6dPair struct {
 	dest, ref   *g6dFixture
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 	idp         *g6dIdP
 }
 
@@ -197,13 +196,12 @@ func newG6dPair(t *testing.T, core string) *g6dPair {
 	return p
 }
 
-// g6dWithProviderWrite adds a provider_write login role with the G6b
-// census grants (authG6bProviderWriteGrants) to f and returns env with its
-// DSN, so one dest boot mounts G6b beside G6d: a write on provider_write
-// followed by a probe on provider_probe is the production pairing.
+// g6dWithProviderWrite returns env with AuthWrite pointed at f's
+// cohesive auth role (#889), which holds the G6b provider_write census
+// beside the G6d probe census, so one dest boot mounts G6b beside
+// G6d: a provider write followed by a probe is the production pairing.
 func g6dWithProviderWrite(t *testing.T, f *g6dFixture, env map[string]string) map[string]string {
 	t.Helper()
-	role := authG6bProviderWriteRole + "_" + strings.TrimPrefix(f.sessRole, "g2sess_")
-	env[authwrite.ProviderWriteDSNEnv] = g6dRole(t, f.g2Fixture, role, authG6bProviderWriteGrants)
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }

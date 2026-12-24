@@ -42,13 +42,6 @@ func (d waveLaneBootDeps) unifiedAuth() *unifiedAuthBoot {
 	return d.Boot.unifiedAuth
 }
 
-func contentReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.contentReader == nil || b.contentReader.db == nil {
-		return 0
-	}
-	return b.contentReader.db.Stats().MaxOpenConnections
-}
-
 // reservePrimaryLinePool validates that adding (name, conns) on top of
 // every primary-line pool opened before Wave 2 and every previously
 // reserved Wave 2 primary-line pool stays within
@@ -102,32 +95,12 @@ func (d waveLaneBootDeps) validateCurrentPrimaryLine() error {
 }
 
 func wavePrimaryLineBaseTerms(b *boot) []primaryLineTerm {
-	var authConns, writers, deltaConns int
+	conns := 0
 	if b != nil {
-		authConns = authPerReplicaConns(b.authPools)
-		if b.adminMutation != nil {
-			writers = b.adminMutation.perReplicaConns
-		}
-		deltaConns = b.deltaUnionPerReplicaConns
+		conns = b.pgPools.PerReplicaConns()
 	}
 	terms := []primaryLineTerm{
-		{"auth", authConns},
-		{"adminwrite", writers},
-		{"delta-union reader", deltaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(b)},
-		{"status reader", statusReaderPerReplicaConns(b)},
-		{"impact reader", impactReaderPerReplicaConns(b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(b)},
-		{"findings reader", findingsReaderPerReplicaConns(b)},
-		{"package registry reader", packageRegistryReaderPerReplicaConns(b)},
-		{"content reader", contentReaderPerReplicaConns(b)},
-		{"search reader", searchReaderPerReplicaConns(b)},
-		{"work-item evidence reader", workItemReaderPerReplicaConns(b)},
-		{"service-catalog reader", serviceCatalogReaderPerReplicaConns(b)},
+		{"pg pools", conns},
 	}
 	if b != nil {
 		terms = append(terms, b.wavePrimaryPools...)
@@ -135,10 +108,7 @@ func wavePrimaryLineBaseTerms(b *boot) []primaryLineTerm {
 	return terms
 }
 
-func appendActiveServicesReaderTerm(terms []primaryLineTerm, b *boot) []primaryLineTerm {
-	if conns := servicesReaderPerReplicaConns(b); conns > 0 {
-		return append(terms, primaryLineTerm{name: "services reader", conns: conns})
-	}
+func appendActiveServicesReaderTerm(terms []primaryLineTerm, _ *boot) []primaryLineTerm {
 	return terms
 }
 

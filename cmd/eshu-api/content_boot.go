@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // Content boot (epic eshu-hq/eshu-api#69 content section, #400-#406;
@@ -64,18 +65,13 @@ const contentQueryProfileEnv = "ESHU_QUERY_PROFILE"
 // filters what the mux itself may read. db is the probed content pool.
 type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
 
-// applyContentCompute wires the seven content routes when
-// ESHU_API_CONTENT_READ_DSN is configured. It runs after the
-// package-registry reader and before the semantic search, Wave 2
-// manifest/correlations/incident, codeowners, and compare lanes; its
-// pool joins the primary line as the fourteenth term, so its joint
-// check validates the fourteen-term prefix ahead of search (fifteenth),
-// work-item evidence (sixteenth), service-catalog (seventeenth), Wave 2
-// manifest (eighteenth), Wave 2 correlations (nineteenth), Wave 2
-// incident (twentieth), codeowners (twenty-first), and compare
-// (twenty-second and final full-sum validation).
+// applyContentCompute wires the seven content routes when the
+// cohesive read pool (ESHU_API_READ_DSN) is configured. It runs after
+// the package-registry reader and before the semantic search, Wave 2
+// manifest/correlations/incident, codeowners, and compare lanes, all
+// over that one shared read pool (#889).
 //
-//   - Absent ESHU_API_CONTENT_READ_DSN: the pool source and the mux
+//   - Absent ESHU_API_READ_DSN: the pool source and the mux
 //     builder are never called, and every content route answers local
 //     503 backend_unavailable.
 //   - Present DSN with an invalid embedder value refuses the boot
@@ -93,8 +89,8 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 //     embedder unset or blank: one error-level line; files and entities
 //     search answer the local 503, the other routes are unaffected. The
 //     registry never reaches the mux in any case.
-//   - Present DSN asks source: invalid reader configuration or a
-//     primary-line overflow refuses the boot; a missing piece (a probe
+//   - Present DSN asks source: a reader refusal refuses the boot; a
+//     missing piece (a probe
 //     that did not pass) logs one error-level line and builds no mux, so
 //     every content route answers the local 503. With the reader, build
 //     runs over its pool.
@@ -106,7 +102,7 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 }
 
 func applyContentComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source contentReaderSource, build contentMuxBuilder, unified *unifiedAuthBoot, log *slog.Logger) error {
-	if !envPresent(getenv, contentread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

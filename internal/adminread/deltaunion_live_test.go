@@ -13,13 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
-
-	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // deltaUnionLiveSchema is the core column shape of the two tables the
@@ -74,15 +72,25 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
     ('f5', 's2', 'g-full', 'content', 'content:z', NULL, true, '{"repo_id":"repo-2","content_path":"z.md"}'),
     ('f6', 's2', 'g-full', 'file', 'file:orphan', NULL, false, '{"relative_path":"orphan.go"}')`
 
-// deltaUnionReaderGrants renders the D11 manifest the delta-union role
-// holds (internal/deltaunionread.ReadGrants): schema USAGE plus
+// deltaUnionReaderGrants renders the delta-union slice of the
+// cohesive read census (pgpools.ReadGrants, #889): schema USAGE plus
 // column-level SELECT on the two tables the ACTIVE read touches. The
 // column list, not the SQL text, is the grant boundary the 42501 matrix
 // below proves.
 func deltaUnionReaderGrants(t *testing.T, role string) []string {
 	t.Helper()
 
-	grants := deltaunionread.ReadGrants()
+	grants := []coreserve.AdminMutationGrant{
+		{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
+		{
+			Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+			Columns: []string{"activated_at", "delta_baseline_commit_sha", "delta_union_base_commit_sha", "generation_id", "ingested_at", "is_delta", "scope_id", "source_commit_sha", "status"},
+		},
+		{
+			Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
+			Columns: []string{"fact_kind", "generation_id", "is_tombstone", "payload", "scope_id", "stable_fact_key"},
+		},
+	}
 	rendered := make([]string, 0, len(grants))
 	for _, g := range grants {
 		stmt, err := g.Statement(role)
@@ -98,7 +106,7 @@ func deltaUnionReaderGrants(t *testing.T, role string) []string {
 // production read runs under the reader grant.
 type connPool struct{ conn *pgxpool.Conn }
 
-func (p connPool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (p connPool) Query(ctx context.Context, sql string, args ...any) (Rows, error) {
 	return p.conn.Query(ctx, sql, args...)
 }
 

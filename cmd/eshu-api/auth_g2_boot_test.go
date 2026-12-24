@@ -18,8 +18,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G2 L1 boot (eshu-hq/eshu-api#514): with the compute flag on and
@@ -39,24 +40,16 @@ const (
 var g2SecretFragments = []string{"g2sesspw9q", "g2audpw9q", "g2sess9q", "g2aud9q", "127.0.0.1:1"}
 
 // g2TestPools opens lazy pools for the selected entries.
-func g2TestPools(t *testing.T, session, audit bool) *authwrite.Pools {
+func g2TestPools(t *testing.T, session, audit bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -72,7 +65,7 @@ func g2BootEnv(t *testing.T, extra map[string]string) map[string]string {
 
 // g2Apply runs the flag-ON boot step with pools and returns the server,
 // the library holder, and the boot log.
-func g2Apply(t *testing.T, vars map[string]string, pools *authwrite.Pools) (*api.Server, *libraryAuth, string, error) {
+func g2Apply(t *testing.T, vars map[string]string, pools *authPools) (*api.Server, *libraryAuth, string, error) {
 	t.Helper()
 	srv, lib, logs, err := g2ApplyKey(t, "key", vars, pools)
 	return srv, lib, logs.String(), err
@@ -81,7 +74,7 @@ func g2Apply(t *testing.T, vars map[string]string, pools *authwrite.Pools) (*api
 // g2ApplyKey is g2Apply with the shared key chosen by the caller. The
 // server's request telemetry logs to the same buffer as the boot, so a
 // caller can prove a boot-time line is not repeated per request.
-func g2ApplyKey(t *testing.T, key string, vars map[string]string, pools *authwrite.Pools) (*api.Server, *libraryAuth, *bytes.Buffer, error) {
+func g2ApplyKey(t *testing.T, key string, vars map[string]string, pools *authPools) (*api.Server, *libraryAuth, *bytes.Buffer, error) {
 	t.Helper()
 	restoreOtelGlobal(t)
 	logs := &bytes.Buffer{}
@@ -261,20 +254,19 @@ func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 		session, audit  bool
 		absent, present []string
 	}{
-		{name: "none", key: "key", absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar}},
-		{name: "session only", key: "key", session: true, absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.SessionDSNEnv, apiKeyEnvVar}},
-		{name: "audit only", key: "key", audit: true, absent: []string{authwrite.SessionDSNEnv}, present: []string{authwrite.AuditDSNEnv, apiKeyEnvVar}},
+		{name: "none", key: "key", absent: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv}, present: []string{apiKeyEnvVar}},
+		{name: "audit only", key: "key", audit: true, absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar}},
 		// Two causes at once: the one WARN names both, so an operator who
 		// fixes the DSNs is not met by a second unmounted boot.
-		{name: "no DSNs and empty key", absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar}},
-		{name: "one DSN and empty key", audit: true, absent: []string{authwrite.SessionDSNEnv, apiKeyEnvVar}, present: []string{authwrite.AuditDSNEnv}},
+		{name: "no DSNs and empty key", absent: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv, apiKeyEnvVar}},
+		{name: "one DSN and empty key", audit: true, absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar}, present: []string{pgpools.AuditWriteDSNEnv}},
 		// A scoped-token file is an enforcement source: the key is not
 		// the missing piece, so the WARN must not name it.
-		{name: "no DSNs, empty key, token file", tokenFile: true, absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar}},
+		{name: "no DSNs, empty key, token file", tokenFile: true, absent: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv}, present: []string{apiKeyEnvVar}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit {
 				pools = g2TestPools(t, tc.session, tc.audit)
 			}
@@ -328,7 +320,7 @@ func TestAuthG2BootRequiresAnEnforcingKey(t *testing.T) {
 			t.Errorf("boot log %q lacks auth_g2_mounted=false", logs.String())
 		}
 		assertLocal503(t, srv, cookieCred, func(*http.Request) {})
-		assertOneUnmountedWarn(t, logs.String(), []string{apiKeyEnvVar}, []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv})
+		assertOneUnmountedWarn(t, logs.String(), []string{apiKeyEnvVar}, []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv})
 		assertNoSecrets(t, "log", logs.String())
 	})
 	t.Run("key set", func(t *testing.T) {
@@ -400,8 +392,8 @@ func TestAuthG2BootRegistersPoolStats(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`eshu_api_db_pool_max_open_connections{otel_scope_name="eshu-api/otelsdk"`,
-		`pool="` + authG2SessionPoolLabel + `"`,
-		`pool="` + authG2AuditPoolLabel + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuditWrite.PoolLabel() + `"`,
 		authAuditEventsMetric + `{otel_scope_name="eshu-api/otelsdk"`,
 		`result="ok"`,
 		`result="error"`,
@@ -429,12 +421,13 @@ func TestAuthG2BootFlagOffMountsNothing(t *testing.T) {
 // pools to the flag-ON step: both DSNs in the environment mount the
 // library, and the closers list the OTEL providers before the pools.
 func TestBootWiresAuthG2ThroughBuild(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	stubAuthPoolOpen(t)
 	restoreOtelGlobal(t)
 	bootFlag(t, true)
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+	t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
 	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
@@ -448,7 +441,7 @@ func TestBootWiresAuthG2ThroughBuild(t *testing.T) {
 	for _, c := range b.closers() {
 		names = append(names, c.name)
 	}
-	if strings.Join(names, ",") != otelProvidersCloser+",auth_library_pools" {
+	if strings.Join(names, ",") != otelProvidersCloser+","+pgPoolsCloser {
 		t.Fatalf("closers = %v, want OTEL providers then the auth library pools", names)
 	}
 	rec := httptest.NewRecorder()

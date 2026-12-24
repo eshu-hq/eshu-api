@@ -91,11 +91,8 @@ VALUES
 		t.Fatalf("seed fact_work_items: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: scratchDSN, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open reader store: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, scratchDSN)
+	defer closeStore()
 
 	items, err := store.ListWorkItems(ctx, apilibadmin.WorkItemFilter{})
 	if err != nil {
@@ -280,11 +277,8 @@ VALUES
 		t.Fatalf("seed dead-letter tables: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: scratchDSN, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open reader store: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, scratchDSN)
+	defer closeStore()
 
 	items, err := store.ListDeadLetterWorkItems(ctx, apilibadmin.DeadLetterListFilter{})
 	if err != nil {

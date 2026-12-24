@@ -11,14 +11,12 @@ import (
 	"os"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/evidenceread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // Investigations family boot (epic #69, Wave 2D: #240 deployable-unit packet,
@@ -142,7 +140,7 @@ func wireInvestigationsDeployableUnitWith(
 	build investigationsMuxBuilder,
 ) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations deployable-unit compute", deps, evidenceread.DSNEnv); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations deployable-unit compute", deps, pgpools.ReadDSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	reader, missing, err := loadReader(deps)
@@ -176,14 +174,14 @@ func wireInvestigationsDriftCompute(deps waveLaneBootDeps) (http.Handler, []stri
 
 func wireInvestigationsDriftWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations drift compute", deps, findingsread.DSNEnv); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations drift compute", deps, pgpools.ReadDSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if deps.Boot == nil || deps.Boot.findingsReader == nil {
 		return nil, []string{"findings reader (no runtime in this build)"}, nil
 	}
-	if !envPresent(deps.Getenv, findingsread.DSNEnv) {
-		return nil, []string{"reader pool (" + findingsread.DSNEnv + ")"}, nil
+	if !envPresent(deps.Getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	reader, missing, err := findingsLaneReader(deps.Boot.findingsReader.source)
 	if err != nil {
@@ -238,7 +236,7 @@ func wireInvestigationsServicesCompute(deps waveLaneBootDeps) (http.Handler, []s
 
 func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations services compute", deps, graphread.EnvURI, impactread.DSNEnv); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations services compute", deps, graphread.EnvURI, pgpools.ReadDSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if missing, err := loadInvestigationsGraphEnabled(deps.Getenv, deps.Graph); err != nil || len(missing) > 0 {
@@ -247,8 +245,8 @@ func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsM
 	if deps.Boot == nil || deps.Boot.impactReader == nil {
 		return nil, []string{"impact reader (no runtime in this build)"}, nil
 	}
-	if !envPresent(deps.Getenv, impactread.DSNEnv) {
-		return nil, []string{"reader pool (" + impactread.DSNEnv + ")"}, nil
+	if !envPresent(deps.Getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	reader, missing, err := impactLaneReader(deps.Boot.impactReader.source)
 	if err != nil {
@@ -284,7 +282,7 @@ func wireInvestigationsSupplyChainImpactCompute(deps waveLaneBootDeps) (http.Han
 
 func wireInvestigationsSupplyChainImpactWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
 	deps = normalizeInvestigationsDeps(deps)
-	if missing, err := checkInvestigationsPrereqs("investigations supply-chain impact compute", deps, graphread.EnvURI, supplyread.DSNEnv); err != nil || len(missing) > 0 {
+	if missing, err := checkInvestigationsPrereqs("investigations supply-chain impact compute", deps, graphread.EnvURI, pgpools.ReadDSNEnv); err != nil || len(missing) > 0 {
 		return nil, missing, err
 	}
 	if missing, err := loadInvestigationsGraphEnabled(deps.Getenv, deps.Graph); err != nil || len(missing) > 0 {
@@ -293,8 +291,8 @@ func wireInvestigationsSupplyChainImpactWith(deps waveLaneBootDeps, build invest
 	if deps.Boot == nil || deps.Boot.supplyChainReader == nil {
 		return nil, []string{"supply-chain reader (no runtime in this build)"}, nil
 	}
-	if !envPresent(deps.Getenv, supplyread.DSNEnv) {
-		return nil, []string{"reader pool (" + supplyread.DSNEnv + ")"}, nil
+	if !envPresent(deps.Getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	reader, missing, err := supplyChainLaneReader(deps.Boot.supplyChainReader.source)
 	if err != nil {

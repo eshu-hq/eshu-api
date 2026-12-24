@@ -11,10 +11,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 )
 
 const (
@@ -69,8 +70,8 @@ func wireSemanticComputeWith(deps waveLaneBootDeps, readFn semanticReadFn, build
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	if !envPresent(deps.Getenv, findingsread.DSNEnv) {
-		return nil, []string{"reader pool (" + findingsread.DSNEnv + ")"}, nil
+	if !envPresent(deps.Getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	if profile := deps.Getenv(semanticQueryEnv); !g2PureQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the semantic evidence lanes answer as the production profile only (unset it or set production)",

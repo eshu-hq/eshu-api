@@ -17,8 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codecontentread"
 )
 
 // Code-symbol-search compute boot pins (satellite
@@ -137,7 +138,7 @@ func TestApplyCodeSymbolSearchComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
+		if key != "ESHU_API_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -186,7 +187,7 @@ func TestApplyCodeSymbolSearchComputeWithMissingPiecesDegradesToLocal503(t *test
 		source codeStoresSource
 		want   string
 	}{
-		"nil pool":             {(&codeSymbolSearchCountingSource{handler: mux, stores: &codeStores{}, missing: []string{"content pool (" + codecontentread.DSNEnv + ")"}}).source, codecontentread.DSNEnv},
+		"nil pool":             {(&codeSymbolSearchCountingSource{handler: mux, stores: &codeStores{}, missing: []string{"content pool (" + pgpools.ReadDSNEnv + ")"}}).source, pgpools.ReadDSNEnv},
 		"unopened pool":        {(&codeSymbolSearchCountingSource{handler: mux, stores: &codeStores{}}).source, "code stores content pool (unopened)"},
 		"no stores":            {(&codeSymbolSearchCountingSource{handler: mux}).source, "code stores (source returned none)"},
 		"source returned none": {(&codeSymbolSearchCountingSource{stores: &codeStores{}}).source, "code stores (source returned none)"},

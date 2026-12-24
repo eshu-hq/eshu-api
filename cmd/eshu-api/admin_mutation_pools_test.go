@@ -5,18 +5,17 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
 	"errors"
 	"log/slog"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/adminwrite"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 const (
@@ -28,8 +27,8 @@ const (
 // never dials, so the unreachable host is never contacted.
 func laneEnv(extra map[string]string) func(string) string {
 	vars := map[string]string{
-		adminwrite.WorkflowRetireUnclaimed.DSNEnv(): strings.Replace(unreachableDSN, "%s", "retire_role", 1),
-		adminwrite.AuditDSNEnv:                      strings.Replace(unreachableDSN, "%s", "audit_role", 1),
+		pgpools.AdminWriteDSNEnv: strings.Replace(unreachableDSN, "%s", "retire_role", 1),
+		pgpools.AuditWriteDSNEnv: strings.Replace(unreachableDSN, "%s", "audit_role", 1),
 	}
 	for k, v := range extra {
 		if v == "" {
@@ -41,13 +40,15 @@ func laneEnv(extra map[string]string) func(string) string {
 	return func(k string) string { return vars[k] }
 }
 
-// newTestRuntime builds a runtime over a fresh boot and server, with the
-// real seams unless a test replaces one.
+// newTestRuntime builds a runtime over a fresh boot and server, with
+// staged cohesive pools for the DSNs getenv sets and the real seams
+// unless a test replaces one.
 func newTestRuntime(t *testing.T, getenv func(string) string) (*adminMutationRuntime, *boot, *bytes.Buffer) {
 	t.Helper()
 	log, buf := bootLog()
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
+	stageAdminMutationPools(t, b, getenv)
 	rt := newAdminMutationRuntime(b, srv, getenv, log)
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	return rt, b, buf
@@ -61,10 +62,11 @@ func closerNames(b *boot) []string {
 	return names
 }
 
-// TestAdminMutationPrepareOpensPoolsWithLaneTelemetry pins the flag-ON
-// path with the auth compute flag off: both pools open lazily, the lane
-// builds its own OTEL providers, closers close telemetry first, and the
-// pools publish their stats under the closed labels on GET /metrics.
+// TestAdminMutationPrepareOpensPoolsWithLaneTelemetry pins the
+// configured path over staged cohesive pools (#889): prepare records
+// the runtime, builds its own OTEL providers when the cohesive boot
+// staged none, and the writer is the staged AdminWrite pool. Pool
+// stats registration belongs to openPGPools (pgpools_boot_test).
 func TestAdminMutationPrepareOpensPoolsWithLaneTelemetry(t *testing.T) {
 	t.Parallel()
 
@@ -72,22 +74,18 @@ func TestAdminMutationPrepareOpensPoolsWithLaneTelemetry(t *testing.T) {
 	if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	if b.adminMutation != rt || rt.pools == nil || rt.tel == nil || rt.instruments() == nil {
-		t.Fatalf("runtime not recorded: boot=%p rt=%p pools=%v tel=%v", b.adminMutation, rt, rt.pools, rt.tel)
+	if b.adminMutation != rt || rt.tel == nil || rt.instruments() == nil {
+		t.Fatalf("runtime not recorded: boot=%p rt=%p tel=%v", b.adminMutation, rt, rt.tel)
 	}
-	if got := strings.Join(closerNames(b), ","); got != otelProvidersCloser+","+adminMutationPoolsCloser {
-		t.Fatalf("closers = %s, want telemetry before the pools", got)
+	if got := strings.Join(closerNames(b), ","); got != otelProvidersCloser {
+		t.Fatalf("closers = %s, want only the lane telemetry closer (staged pools add none)", got)
 	}
 	db, missing := rt.writer(retireOp)
 	if db == nil || len(missing) != 0 {
-		t.Fatalf("writer = %v %v, want the retire pool", db, missing)
+		t.Fatalf("writer = %v %v, want the staged admin writer pool", db, missing)
 	}
-	var metrics bytes.Buffer
-	rt.tel.writeMetrics(&metrics)
-	for _, label := range []string{`pool="admin_mutation_workflow_retire_unclaimed"`, `pool="admin_mutation_audit"`} {
-		if !strings.Contains(metrics.String(), label) {
-			t.Fatalf("metrics lack %s:\n%s", label, metrics.String())
-		}
+	if adminDB, miss := b.pgPools.AdminWrite(); db != adminDB || len(miss) != 0 {
+		t.Fatalf("writer = %v, want b.pgPools.AdminWrite() = %v %v", db, adminDB, miss)
 	}
 	for _, want := range []string{`"msg":"admin mutation pools configured"`, `"audit":true`, `"per_replica_conns":4`} {
 		if !strings.Contains(logs.String(), want) {
@@ -110,76 +108,49 @@ func TestAdminMutationPrepareReusesLibraryTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.libraryAuth = &libraryAuth{telemetry: tel}
+	rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
+		return nil, errors.New("must not build owned telemetry")
+	}
+	// b.closers() synthesizes the library telemetry's own
+	// otel_providers closer; capture it before prepare so the
+	// assertion below proves prepare added no closer of its own.
+	before := strings.Join(closerNames(b), ",")
 	if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
 	if rt.tel != tel || rt.instruments() != tel.instruments {
 		t.Fatal("the lane must reuse the library telemetry")
 	}
-	if got := strings.Join(closerNames(b), ","); got != otelProvidersCloser+","+adminMutationPoolsCloser {
-		t.Fatalf("closers = %s, want the library telemetry then the pools, no second providers closer", got)
+	if got := strings.Join(closerNames(b), ","); got != before || got != otelProvidersCloser {
+		t.Fatalf("closers = %s, want unchanged %s (only the library's own closer)", got, before)
 	}
 }
 
-// TestAdminMutationPrepareRefusals pins the refusing paths: invalid
-// config, the joint primary line, an open failure, a telemetry failure,
-// and a stats registration clash. Each names no value.
+// TestAdminMutationPrepareRefusals pins the refusing paths left in
+// prepare after the cohesive consolidation (#889): a telemetry
+// failure and an op outside core's registry. Pool config, budget,
+// open, and stats-registration refusals now belong to openPGPools
+// and internal/pgpools. Each error names no value.
 func TestAdminMutationPrepareRefusals(t *testing.T) {
 	t.Parallel()
 
-	authDemand := func(t *testing.T, b *boot) {
-		cfg, err := authwrite.LoadConfig(func(k string) string {
-			return map[string]string{
-				authwrite.SessionDSNEnv: strings.Replace(unreachableDSN, "%s", "auth_session", 1), authwrite.SessionMaxConnsEnv: "61",
-				authwrite.AuditDSNEnv: strings.Replace(unreachableDSN, "%s", "auth_audit", 1), authwrite.AuditMaxConnsEnv: "61",
-			}[k]
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		pools, err := authwrite.Open(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = pools.Close() })
-		b.authPools = pools
-	}
 	cases := []struct {
 		name    string
-		env     map[string]string
-		setup   func(*testing.T, *boot, *adminMutationRuntime)
+		setup   func(*adminMutationRuntime)
 		want    string
-		opened  bool
 		unknown bool
 	}{
-		{name: "max conns without dsn", env: map[string]string{adminwrite.AuditDSNEnv: "", adminwrite.AuditMaxConnsEnv: "3"}, want: adminwrite.AuditMaxConnsEnv},
-		{name: "joint primary line", setup: func(t *testing.T, b *boot, _ *adminMutationRuntime) { authDemand(t, b) }, want: "primary-line pool budget (auth 122 + adminwrite 4"},
-		{name: "open failure", setup: func(_ *testing.T, _ *boot, rt *adminMutationRuntime) {
-			rt.openPools = func(adminwrite.Config, ...adminwrite.OpenOption) (*adminwrite.Pools, error) {
-				return nil, errors.New("open refused")
-			}
-		}, want: "open refused"},
-		{name: "telemetry failure", setup: func(_ *testing.T, _ *boot, rt *adminMutationRuntime) {
+		{name: "telemetry failure", setup: func(rt *adminMutationRuntime) {
 			rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, errors.New("otel refused") }
-		}, want: "otel refused", opened: true},
-		{name: "stats label clash", setup: func(t *testing.T, b *boot, _ *adminMutationRuntime) {
-			tel, err := buildTelemetry(func(string) string { return "" }, slog.New(slog.DiscardHandler))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := tel.providers.RegisterDBStats(adminMutationAuditPoolLabel, &sql.DB{}); err != nil {
-				t.Fatal(err)
-			}
-			b.libraryAuth = &libraryAuth{telemetry: tel}
-		}, want: adminMutationAuditPoolLabel, opened: true},
+		}, want: "otel refused"},
 		{name: "op outside the writer family", unknown: true, want: "no writer pool family"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rt, b, _ := newTestRuntime(t, laneEnv(tc.env))
+			rt, _, _ := newTestRuntime(t, laneEnv(nil))
 			if tc.setup != nil {
-				tc.setup(t, b, rt)
+				tc.setup(rt)
 			}
 			ops := []api.AdminMutationOp{retireOp}
 			if tc.unknown {
@@ -191,10 +162,6 @@ func TestAdminMutationPrepareRefusals(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "pw@") {
 				t.Fatalf("error leaks a DSN: %v", err)
-			}
-			hasPools := strings.Contains(strings.Join(closerNames(b), ","), adminMutationPoolsCloser)
-			if hasPools != tc.opened {
-				t.Fatalf("pools closer recorded = %v, want %v (closers recorded before the error check)", hasPools, tc.opened)
 			}
 		})
 	}
@@ -213,11 +180,11 @@ func TestAdminMutationPrepareNoDSNOpensNothing(t *testing.T) {
 	if b.adminMutation != nil || len(b.closers()) != 0 || rt.instruments() != nil {
 		t.Fatalf("nothing should open: boot=%v closers=%v", b.adminMutation, closerNames(b))
 	}
-	if _, missing := rt.writer(retireOp); len(missing) != 1 || !strings.Contains(missing[0], adminwrite.WorkflowRetireUnclaimed.DSNEnv()) {
+	if _, missing := rt.writer(retireOp); len(missing) != 1 || !strings.Contains(missing[0], pgpools.AdminWriteDSNEnv) {
 		t.Fatalf("writer missing = %v, want the DSN variable named", missing)
 	}
-	if appender, missing := rt.auditAppender(); appender != nil || len(missing) != 1 || !strings.Contains(missing[0], adminwrite.AuditDSNEnv) {
-		t.Fatalf("audit = %v %v, want the audit DSN variable named", appender, missing)
+	if appender, missing := rt.auditAppender(); appender != nil || len(missing) != 1 || !strings.Contains(missing[0], pgpools.AdminWriteDSNEnv) {
+		t.Fatalf("audit = %v %v, want the admin writer DSN variable named (audit falls back to it)", appender, missing)
 	}
 }
 
@@ -229,12 +196,8 @@ func TestAdminMutationPrepareNoDSNOpensNothing(t *testing.T) {
 func TestAdminMutationPrepareWriterMissingOpensNothing(t *testing.T) {
 	t.Parallel()
 
-	rt, b, logs := newTestRuntime(t, laneEnv(map[string]string{adminwrite.WorkflowRetireUnclaimed.DSNEnv(): ""}))
-	opened, built := 0, 0
-	rt.openPools = func(adminwrite.Config, ...adminwrite.OpenOption) (*adminwrite.Pools, error) {
-		opened++
-		return nil, errors.New("must not open")
-	}
+	rt, b, logs := newTestRuntime(t, laneEnv(map[string]string{pgpools.AdminWriteDSNEnv: ""}))
+	built := 0
 	rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
 		built++
 		return nil, errors.New("must not build")
@@ -242,17 +205,17 @@ func TestAdminMutationPrepareWriterMissingOpensNothing(t *testing.T) {
 	if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	if opened != 0 || built != 0 {
-		t.Fatalf("opened %d pools, built %d telemetry, want none of either", opened, built)
+	if built != 0 {
+		t.Fatalf("built %d telemetry, want none", built)
 	}
-	if b.adminMutation != nil || rt.pools != nil || rt.tel != nil || len(b.closers()) != 0 || rt.instruments() != nil {
+	if b.adminMutation != nil || rt.tel != nil || len(b.closers()) != 0 || rt.instruments() != nil {
 		t.Fatalf("nothing should open: boot=%v closers=%v", b.adminMutation, closerNames(b))
 	}
-	if _, missing := rt.writer(retireOp); len(missing) != 1 || !strings.Contains(missing[0], adminwrite.WorkflowRetireUnclaimed.DSNEnv()) {
+	if _, missing := rt.writer(retireOp); len(missing) != 1 || !strings.Contains(missing[0], pgpools.AdminWriteDSNEnv) {
 		t.Fatalf("writer missing = %v, want the DSN variable named", missing)
 	}
 	out := logs.String()
-	for _, want := range []string{"admin mutation pools configured", `"missing":["workflow_retire_unclaimed"]`, `"audit":true`, `"opens_pools":false`} {
+	for _, want := range []string{"admin mutation pools configured", `"configured":false`, `"audit":true`} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("log should report the unconfigured lane, missing %q in %q", want, out)
 		}
@@ -262,45 +225,47 @@ func TestAdminMutationPrepareWriterMissingOpensNothing(t *testing.T) {
 	}
 }
 
-// TestAdminMutationAuditAppender pins the audit piece: probed once and
-// memoized, a failed probe or a store without an append surface is a
-// missing piece, and a pass yields a working appender.
+// TestAdminMutationAuditAppender pins the audit piece over the
+// cohesive audit pool (#889): built once and memoized, an unready
+// audit pool or a store without an append surface is a missing
+// piece, and a ready pool yields a working appender.
 func TestAdminMutationAuditAppender(t *testing.T) {
 	t.Parallel()
 
-	compatible := coreserve.AdminMutationSchemaReport{LedgerRead: true}
 	cases := []struct {
 		name        string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		noStore     bool
 		noAppender  bool
 		wantMissing string
+		wantStores  int
 	}{
-		{name: "pass", probe: fixedProbe(compatible, nil)},
-		{name: "probe incompatible", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, nil), wantMissing: "schema probe for the audit role: incompatible"},
-		{name: "no store", probe: fixedProbe(compatible, nil), noStore: true, wantMissing: "governance audit appender"},
-		{name: "no append surface", probe: fixedProbe(compatible, nil), noAppender: true, wantMissing: "governance audit appender"},
+		{name: "pass", wantStores: 1},
+		{name: "probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
+		{name: "no store", noStore: true, wantMissing: "governance audit appender", wantStores: 1},
+		{name: "no append surface", noAppender: true, wantMissing: "governance audit appender", wantStores: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rt, _, _ := newTestRuntime(t, laneEnv(nil))
-			probes := 0
-			rt.probe = func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-				probes++
-				if len(grants) != len(coreserve.GovernanceAuditAppendGrants()) {
-					t.Errorf("audit probe got %d grant rows, want the audit manifest", len(grants))
+			stores := 0
+			realStore := rt.newAuditStore
+			rt.newAuditStore = func(db *sql.DB, inst *coreserve.Instruments, log *slog.Logger) coreserve.GovernanceAuditSummaryReader {
+				stores++
+				if tc.noStore {
+					return nil
 				}
-				return tc.probe(ctx, db, grants)
-			}
-			if tc.noStore {
-				rt.newAuditStore = func(*sql.DB, *coreserve.Instruments, *slog.Logger) coreserve.GovernanceAuditSummaryReader { return nil }
+				return realStore(db, inst, log)
 			}
 			if tc.noAppender {
 				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
 			}
 			if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
 				t.Fatalf("prepare: %v", err)
+			}
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
 			}
 			for range 2 {
 				appender, missing := rt.auditAppender()
@@ -311,8 +276,8 @@ func TestAdminMutationAuditAppender(t *testing.T) {
 					t.Fatalf("audit = %v %v, want missing %q", appender, missing, tc.wantMissing)
 				}
 			}
-			if probes != 1 {
-				t.Fatalf("audit probed %d times, want once (memoized)", probes)
+			if stores != tc.wantStores {
+				t.Fatalf("audit store built %d times, want %d (memoized)", stores, tc.wantStores)
 			}
 		})
 	}
@@ -327,8 +292,8 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 	if !ok {
 		t.Fatal("coreserve lists no workflow_retire_unclaimed operation")
 	}
-	if string(retireOp) != string(adminwrite.WorkflowRetireUnclaimed) || string(retireOp) != string(manifest.ID) {
-		t.Fatalf("names differ: api %q adminwrite %q coreserve %q", retireOp, adminwrite.WorkflowRetireUnclaimed, manifest.ID)
+	if string(retireOp) != string(manifest.ID) {
+		t.Fatalf("names differ: api %q coreserve %q", retireOp, manifest.ID)
 	}
 	if manifest.Method != "POST" || manifest.Path != "/api/v0/admin/workflow-retire-unclaimed" || !manifest.Audits {
 		t.Fatalf("manifest route = %s %s audits=%v", manifest.Method, manifest.Path, manifest.Audits)
@@ -337,8 +302,8 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 		t.Fatal("an unknown id must have no manifest")
 	}
 	for _, op := range api.AdminMutationOps() {
-		if !adminwrite.Operation(op).Valid() {
-			t.Fatalf("api op %s has no adminwrite pool family", op)
+		if _, ok := adminMutationManifest(coreserve.AdminMutationOperationID(op)); !ok {
+			t.Fatalf("api op %s has no coreserve manifest row", op)
 		}
 	}
 	// Pinned go/coreserve v0.9.26 (core eshu#11135/#13131) lists the same
@@ -351,13 +316,12 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 		t.Fatalf("coreserve registry has %d rows, want 13 (v0.9.26)", len(registry))
 	}
 	hostOps := api.AdminMutationOps()
-	writerOps := adminwrite.Operations()
-	if len(hostOps) != len(registry) || len(writerOps) != len(registry) {
-		t.Fatalf("op counts differ: coreserve %d host %d adminwrite %d", len(registry), len(hostOps), len(writerOps))
+	if len(hostOps) != len(registry) {
+		t.Fatalf("op counts differ: coreserve %d host %d", len(registry), len(hostOps))
 	}
 	for i, row := range registry {
-		if string(row.ID) != string(hostOps[i]) || string(row.ID) != string(writerOps[i]) {
-			t.Fatalf("row %d differs: coreserve %q host %q adminwrite %q", i, row.ID, hostOps[i], writerOps[i])
+		if string(row.ID) != string(hostOps[i]) {
+			t.Fatalf("row %d differs: coreserve %q host %q", i, row.ID, hostOps[i])
 		}
 	}
 	retirements, ok := adminMutationManifest(coreserve.AdminMutationRepositoryRetirements)

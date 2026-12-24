@@ -5,18 +5,14 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // testHandler boots srv the way run does and returns the handler chain,
@@ -38,54 +34,59 @@ func TestBootOpenedClosesInReverseOpenOrder(t *testing.T) {
 
 	var order []string
 	b := &boot{}
-	for _, name := range []string{"admin_read", "auth_read", "graph_read"} {
+	for _, name := range []string{pgPoolsCloser, otelProvidersCloser, graphReadPoolCloser} {
 		b.opened(name, func(context.Context) { order = append(order, name) })
 	}
 	closePools(b.pools, poolCloseTimeout, nil)
-	if got := strings.Join(order, ","); got != "graph_read,auth_read,admin_read" {
-		t.Errorf("close order = %s, want graph_read,auth_read,admin_read", got)
+	want := graphReadPoolCloser + "," + otelProvidersCloser + "," + pgPoolsCloser
+	if got := strings.Join(order, ","); got != want {
+		t.Errorf("close order = %s, want %s", got, want)
 	}
 }
 
-// closeCountPool is an admin reader pool that only counts its closes.
-type closeCountPool struct{ closes atomic.Int32 }
-
-func (*closeCountPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
-	return nil, errors.New("closeCountPool: no query expected")
-}
-
-func (p *closeCountPool) Close() { p.closes.Add(1) }
-
 // TestBootFailureClosesOpenedPool pins the boot unwind: when a step
-// after the admin reader pool opened refuses the boot, build returns
-// the error and the already-opened pool has been closed exactly once,
-// so a failed boot leaks no pool.
+// after the cohesive Postgres pools opened refuses the boot, build
+// returns the error and the shared read pool has been closed by the
+// pg_pools closer, so a failed boot leaks no pool (#889).
 func TestBootFailureClosesOpenedPool(t *testing.T) {
 	cases := map[string]func(t *testing.T){
-		// The auth reader pool fails to open (nothing listens on port 1).
-		"auth store open fails": func(t *testing.T) {
-			t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-		},
 		// The auth compute lane refuses a bogus bootstrap mode.
 		"auth compute refuses": func(t *testing.T) {
-			t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 			t.Setenv(api.BootstrapModeEnvVar, "bogus")
+		},
+		// A later graph lane refuses an invalid graph URI.
+		"graph lane refuses": func(t *testing.T) {
+			t.Setenv("ESHU_API_GRAPH_READ_URI", ":::bogus:::")
 		},
 	}
 	for name, setup := range cases {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-			setup(t)
-			pool := &closeCountPool{}
-			srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-			srv.openAdminRead = func(context.Context, adminread.Config) (*adminread.Store, error) {
-				return adminread.NewStoreFromPool(pool), nil
+			swapPGSeams(t, compatibleProbe)
+			var captured *pgpools.Pools
+			pgPoolsOpen = func(cfg pgpools.Config, opts pgpools.OpenOptions) (*pgpools.Pools, error) {
+				pools, err := pgpools.Open(cfg, opts)
+				captured = pools
+				return pools, err
 			}
+			t.Setenv(pgpools.ReadDSNEnv, pgReadDSN)
+			t.Setenv(pgpools.AuthWriteDSNEnv, "")
+			t.Setenv(pgpools.AdminWriteDSNEnv, "")
+			t.Setenv(pgpools.AuditWriteDSNEnv, "")
+			setup(t)
+			srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if b, err := srv.build(); err == nil {
 				t.Fatalf("build() = %v, want a boot refusal", b)
 			}
-			if got := pool.closes.Load(); got != 1 {
-				t.Errorf("admin reader pool closed %d times after the failed boot, want 1", got)
+			if captured == nil {
+				t.Fatal("pg pools never opened; want the refusal after openPGPools")
+			}
+			db, ok := captured.DB(pgpools.Read)
+			if !ok || db == nil {
+				t.Fatal("captured pools have no read DB")
+			}
+			if err := db.PingContext(context.Background()); err == nil ||
+				!strings.Contains(err.Error(), "database is closed") {
+				t.Errorf("read pool ping after failed boot = %v, want database is closed", err)
 			}
 		})
 	}
@@ -95,8 +96,10 @@ func TestBootFailureClosesOpenedPool(t *testing.T) {
 // no graph lane opens no pool, and the boot hands back the api server
 // the drain flips.
 func TestBootNoPoolsMountedHandsBackServer(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv(pgpools.ReadDSNEnv, "")
+	t.Setenv(pgpools.AuthWriteDSNEnv, "")
+	t.Setenv(pgpools.AdminWriteDSNEnv, "")
+	t.Setenv(pgpools.AuditWriteDSNEnv, "")
 	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want a boot", err)

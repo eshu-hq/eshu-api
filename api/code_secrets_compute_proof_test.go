@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // codeSecretsProofHandler is the production pair over a scripted
@@ -23,7 +23,7 @@ import (
 func codeSecretsProofHandler(t *testing.T) http.Handler {
 	t.Helper()
 	d := &codeSecretsDB{ready: true, rows: []codeSecretsRow{codeSecretsVisibleRow}}
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(d, "code-content read"))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-content read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeHardcodedSecrets(mux, coreserve.CodeHardcodedSecretsDeps{

@@ -25,10 +25,9 @@ const (
 	ackAlias = "/api/v1/admin/collector-failures/acknowledge"
 	ackBody  = `{"collector_kind":"security_alert","instance_id":"inst","scope_id":"scope","reason":"expected","idempotency_key":"k1"}`
 
-	// The lane's writer pool variables. Test files spell them out: only the
-	// allowlisted boot files import internal/adminwrite.
-	ackWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_COLLECTOR_FAILURES_ACKNOWLEDGE_DSN"
-	ackWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_COLLECTOR_FAILURES_ACKNOWLEDGE_MAX_CONNS"
+	// The cohesive writer pool variables (#889), spelled out as literals.
+	ackWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DSN"
+	ackWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_MAX_CONNS"
 )
 
 // ackLaneEnv is a writer and audit environment for the acknowledge lane
@@ -154,7 +153,7 @@ func TestCollectorFailuresAcknowledgeLaneOffAnswersLocal503(t *testing.T) {
 	offEnv := ackWithFlag(ackLaneEnv(nil), "")
 	rt := passingRuntime(t, srv, offEnv)
 	lane := laneHandler(t, srv, rt, offEnv)
-	if rt.pools != nil || rt.b.adminMutation != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
 	for _, path := range []string{ackPath, ackPath + "/", ackAlias} {
@@ -219,41 +218,18 @@ func TestCollectorFailuresAcknowledgeLaneOnInjectsSharedPrincipal(t *testing.T) 
 func TestCollectorFailuresAcknowledgeLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	incompatible := fixedProbe(coreserve.AdminMutationSchemaReport{}, nil)
-	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
-	// The probe seam (adminMutationProbeFunc) receives the pool and the
-	// grants, not the role name, so the failing role is told apart by what
-	// it probes: only the audit role's grants include governance_audit_events
-	// (TestCollectorFailuresAcknowledgeManifestPin pins that the writer
-	// manifest grants nothing there). The role name each missing piece
-	// carries comes from the wirer and is asserted in wantMissing, so a
-	// swapped role fails the Contains check. A grant row count would make
-	// both probes fail the day the two counts match.
-	incompatibleFor := func(audit bool) adminMutationProbeFunc {
-		return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-			isAudit := false
-			for _, g := range grants {
-				isAudit = isAudit || g.Table == "governance_audit_events"
-			}
-			if isAudit == audit {
-				return incompatible(ctx, db, grants)
-			}
-			return compatible(ctx, db, grants)
-		}
-	}
 	cases := []struct {
 		name        string
 		env         map[string]string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		noAppender  bool
 		wantMissing string
 	}{
-		{name: "writer dsn absent", env: map[string]string{ackWriterDSNEnv: ""}, probe: compatible, wantMissing: "writer pool (ESHU_API_ADMIN_WRITE_COLLECTOR_FAILURES_ACKNOWLEDGE_DSN)"},
-		{name: "audit dsn absent", env: map[string]string{retireAuditDSNEnv: ""}, probe: compatible, wantMissing: "audit pool (ESHU_API_ADMIN_WRITE_AUDIT_DSN)"},
-		{name: "writer probe incompatible", probe: incompatibleFor(false), wantMissing: "schema probe for the collector_failures_acknowledge writer role: incompatible"},
-		{name: "audit probe incompatible", probe: incompatibleFor(true), wantMissing: "schema probe for the audit role: incompatible"},
-		{name: "probe failure", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("dial")), wantMissing: "failed (reason=failed)"},
-		{name: "no audit appender", probe: compatible, noAppender: true, wantMissing: "governance audit appender"},
+		{name: "writer dsn absent", env: map[string]string{ackWriterDSNEnv: ""}, wantMissing: "writer pool (" + ackWriterDSNEnv + ")"},
+		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
+		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
+		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
+		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -263,7 +239,9 @@ func TestCollectorFailuresAcknowledgeLaneOnUnconfigured(t *testing.T) {
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
 			rt.log = log
-			rt.probe = tc.probe
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
+			}
 			if tc.noAppender {
 				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
 			}
@@ -305,8 +283,8 @@ func TestCollectorFailuresAcknowledgeLaneRollback(t *testing.T) {
 func TestCollectorFailuresAcknowledgeLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv(ackWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "ack_role", 1))
 	t.Setenv(retireAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {
@@ -342,45 +320,31 @@ func TestCollectorFailuresAcknowledgeWirerDirectSeams(t *testing.T) {
 	}
 }
 
-// TestCollectorFailuresAcknowledgeLaneCoexistsWithRetire pins that one
-// lane's flag never moves the other route: the acknowledge flag alone
-// leaves the retire route forwarding and opens no retire pool, and both
-// flags on open both writer pools beside one audit pool.
+// TestCollectorFailuresAcknowledgeLaneCoexistsWithRetire pins the
+// cohesive boot (#889): the one staged AdminWrite pool serves both
+// the acknowledge and retire lanes beside the one audit pool, so
+// both routes answer through core's handlers and both writers are
+// the same pool.
 func TestCollectorFailuresAcknowledgeLaneCoexistsWithRetire(t *testing.T) {
 	t.Parallel()
 
-	ackOnly := ackLaneEnv(nil)
+	env := laneEnv(nil)
 	srv := api.NewServer("key")
-	rt := passingRuntime(t, srv, ackOnly)
-	h := laneHandler(t, srv, rt, ackOnly)
-	if rec := ackServe(h, ackPath, `{not json`); rec.Code != http.StatusBadRequest {
-		t.Fatalf("ack ON = %d %q, want core's local 400", rec.Code, rec.Body.String())
-	}
-	if rec := retireServe(h, retirePath, retireBody); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-		t.Fatalf("retire with only the ack DSN = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
-	}
-	if db, _ := rt.writer(retireOp); db != nil {
-		t.Fatal("the ack DSN alone opened the retire writer pool")
-	}
-
-	env := laneEnv(map[string]string{ackWriterDSNEnv: strings.Replace(unreachableDSN, "%s", "ack_role", 1)})
-	both := api.NewServer("key")
-	rtBoth := passingRuntime(t, both, env)
-	hBoth := laneHandler(t, both, rtBoth, env)
+	rt := passingRuntime(t, srv, env)
+	h := laneHandler(t, srv, rt, env)
 	for _, tc := range []struct{ path, body string }{{ackPath, `{not json`}, {retirePath, `{not json`}} {
-		if rec := ackServe(hBoth, tc.path, tc.body); rec.Code != http.StatusBadRequest {
+		if rec := ackServe(h, tc.path, tc.body); rec.Code != http.StatusBadRequest {
 			t.Fatalf("both ON %s = %d %q, want core's local 400", tc.path, rec.Code, rec.Body.String())
 		}
 	}
-	ackDB, _ := rtBoth.writer(api.AdminMutationCollectorFailuresAcknowledge)
-	retireDB, _ := rtBoth.writer(retireOp)
-	_, auditOK := rtBoth.pools.AuditDB()
-	ackOK, retireOK := ackDB != nil, retireDB != nil
-	if !ackOK || !retireOK || !auditOK || ackDB == retireDB {
-		t.Fatalf("both ON pools ack=%v retire=%v audit=%v, want all three", ackOK, retireOK, auditOK)
+	ackDB, _ := rt.writer(api.AdminMutationCollectorFailuresAcknowledge)
+	retireDB, _ := rt.writer(retireOp)
+	auditDB, auditMissing := rt.b.pgPools.AuditOrAdminWrite()
+	if ackDB == nil || retireDB == nil || auditDB == nil || len(auditMissing) != 0 || ackDB != retireDB {
+		t.Fatalf("cohesive pools ack=%v retire=%v audit=%v %v, want one shared writer pool and an audit pool", ackDB, retireDB, auditDB, auditMissing)
 	}
-	if names := strings.Join(closerNames(rtBoth.b), ","); strings.Count(names, adminMutationPoolsCloser) != 1 {
-		t.Fatalf("closers = %s, want one admin mutation pools closer", names)
+	if names := strings.Join(closerNames(rt.b), ","); strings.Count(names, pgPoolsCloser) > 1 {
+		t.Fatalf("closers = %s, want at most one pg pools closer", names)
 	}
 }
 

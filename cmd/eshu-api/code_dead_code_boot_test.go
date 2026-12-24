@@ -107,7 +107,7 @@ func TestApplyCodeDeadCodeComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("absent config = %v", err)
 	}
 	for _, key := range env.read {
-		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
+		if key != "ESHU_API_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("absent config read %q; only presence keys may be read", key)
 		}
 	}

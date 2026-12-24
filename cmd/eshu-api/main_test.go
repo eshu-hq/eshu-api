@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,13 +12,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestHandlerServesHealth pins the binary surface: /health answers the
@@ -136,7 +134,7 @@ func TestRunRejectsBadFlags(t *testing.T) {
 // unconfigured (shared-key calls answer the local 503) and the boot
 // succeeds.
 func TestHandlerReaderDSNUnsetKeepsUnconfiguredLane(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -153,16 +151,26 @@ func TestHandlerReaderDSNUnsetKeepsUnconfiguredLane(t *testing.T) {
 	}
 }
 
-// TestHandlerReaderDSNBadFailsBoot pins the fail-closed wiring: a
-// mounted but unreachable reader DSN refuses the boot instead of
-// serving a half-wired lane.
+// TestHandlerReaderDSNBadFailsBoot pins the cohesive fail-closed
+// wiring (#889): a mounted but unreachable reader DSN no longer
+// refuses the boot (pools are lazy and the one boot probe marks
+// the role unready), but the lane still never serves half-wired —
+// it answers the local 503.
 func TestHandlerReaderDSNBadFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := testHandler(t, srv); err == nil {
-		t.Fatal("build() error = nil, want a boot refusal on an unreachable reader DSN")
+	handler, err := testHandler(t, srv)
+	if err != nil {
+		t.Fatalf("build() error = %v, want a degraded boot on an unreachable reader DSN", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/work-items/query", strings.NewReader(`{"limit":10}`))
+	req.Header.Set("Authorization", "Bearer key")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("POST work-items/query with unreachable reader = %d, want the local 503", rec.Code)
 	}
 }
 
@@ -170,12 +178,12 @@ func TestHandlerReaderDSNBadFailsBoot(t *testing.T) {
 // mounted DSN with an unparsable pool ceiling refuses the boot at
 // config load, before any dial.
 func TestHandlerReaderDSNBadConfigFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "many")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "many")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := testHandler(t, srv)
-	if err == nil || !strings.Contains(err.Error(), "ESHU_API_ADMIN_READ_MAX_CONNS") {
+	if err == nil || !strings.Contains(err.Error(), "ESHU_API_READ_MAX_CONNS") {
 		t.Fatalf("build() error = %v, want a ceiling config refusal", err)
 	}
 }
@@ -184,71 +192,52 @@ func TestHandlerReaderDSNBadConfigFailsBoot(t *testing.T) {
 // through run: a set-but-bad reader DSN fails the process with the
 // required flag present, instead of serving.
 func TestRunReaderDSNBadFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
+	// Since #889 an unreachable reader DSN boots degraded (lazy
+	// pools; the boot probe marks the role unready), so the
+	// fail-boot leg is what pgpools.LoadConfig refuses before any
+	// dial: a ceiling below the cohesive floor.
+	t.Setenv("ESHU_API_READ_DSN", "postgres://reader@127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "1")
 
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	err := run(nil, quiet)
 	if err == nil {
-		t.Fatal("run() error = nil, want a boot refusal on an unreachable reader DSN")
+		t.Fatal("run() error = nil, want a boot refusal on a below-floor reader ceiling")
 	}
 }
 
 // TestHandlerReaderDSNLiveServesLocally is the env-gated binary
-// proof: with a scratch-database DSN mounted, the boot wires the
-// reader store and a shared-key work-items query serves the live
-// rows locally. It runs only when the fixture environment sets
-// ESHU_TEST_PG_DSN; otherwise it skips, per the sessionstore
-// fixture convention. The scratch database (never the shared
-// fixture database) carries the table, and the test drops it.
+// proof: with the cohesive reader DSN mounted (#889), the boot
+// wires the reader store and a shared-key work-items query serves
+// the live rows locally. It runs only when the fixture environment
+// sets ESHU_TEST_PG_DSN; otherwise it skips, per the sessionstore
+// fixture convention. The probe requires the full core schema and
+// a least-privilege role holding pgpools.ReadGrants() (a superuser
+// DSN probes incompatible and the store stays unconfigured), so
+// the proof bootstraps a scratch database with core's schema and
+// mounts the role's DSN, never the fixture superuser DSN.
 func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
 		t.Skip("ESHU_TEST_PG_DSN unset: binary reader proof needs a live database")
 	}
-	ctx := context.Background()
-	admin, err := pgxpool.New(ctx, base)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer admin.Close()
+	db := newRetireLiveDB(t, base)
+	role := db.createLoginRole(t, "bw", pgpools.ReadGrants())
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO ingestion_scopes (
+		scope_id, scope_kind, source_system, source_key, collector_kind,
+		partition_key, observed_at, ingested_at, status, active_generation_id, payload
+	) VALUES ('s1', 'repository', 'git', 's1', 'git', 'p0', $1, $1, 'active', 'g1', '{}'::jsonb)`, now)
+	db.exec(t, `INSERT INTO scope_generations (
+		generation_id, scope_id, trigger_kind, is_delta, observed_at, ingested_at, status, activated_at, superseded_at, freshness_hint
+	) VALUES ('g1', 's1', 'manual', false, $1, $1, 'active', $1, NULL, 'fresh')`, now)
+	db.exec(t, `INSERT INTO fact_work_items (
+		work_item_id, scope_id, generation_id, stage, domain, status,
+		attempt_count, failure_class, failure_message, failure_details, created_at, updated_at, payload
+	) VALUES ('bw1', 's1', 'g1', 'build', 'd', 'pending', 0, NULL, NULL, NULL, $1, $1, '{}'::jsonb)`, now)
 
-	scratch := fmt.Sprintf("adminread_binary_proof_%d_%d", os.Getpid(), time.Now().UTC().UnixNano())
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+scratch); err != nil {
-		t.Fatalf("create scratch database: %v", err)
-	}
-	defer func() {
-		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+scratch+" WITH (FORCE)")
-	}()
-	u, err := url.Parse(base)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		t.Fatalf("fixture DSN is not a URL DSN: %v", err)
-	}
-	u.Path = "/" + scratch
-	scratchPool, err := pgxpool.New(ctx, u.String())
-	if err != nil {
-		t.Fatalf("open scratch pool: %v", err)
-	}
-	defer scratchPool.Close()
-	if _, err := scratchPool.Exec(ctx, `CREATE TABLE fact_work_items (
-    work_item_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL,
-    generation_id TEXT NOT NULL, stage TEXT NOT NULL, domain TEXT NOT NULL,
-    status TEXT NOT NULL, attempt_count INTEGER NOT NULL DEFAULT 0,
-    replay_attempt_baseline BIGINT NOT NULL DEFAULT 0, lease_owner TEXT NULL,
-    failure_class TEXT NULL, failure_message TEXT NULL,
-    created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
-    visible_at TIMESTAMPTZ NULL, failure_details TEXT NULL)`); err != nil {
-		t.Fatalf("create fact_work_items: %v", err)
-	}
-	if _, err := scratchPool.Exec(ctx, `INSERT INTO fact_work_items
-    (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
-    VALUES ('bw1', 's1', 'g1', 'build', 'd', 'pending',
-     '2026-03-04T05:06:07Z', '2026-03-04T06:06:07Z')`); err != nil {
-		t.Fatalf("seed fact_work_items: %v", err)
-	}
-
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", u.String())
-	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
+	t.Setenv(pgpools.ReadDSNEnv, db.roleDSN(role, "auto"))
+	t.Setenv(pgpools.ReadMaxConnsEnv, "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -272,8 +261,8 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 // when no auth store DSN is mounted: the providers route answers the local
 // fail-closed 503.
 func TestHandlerAuthComputeFlagOffFailsClosedLocally(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -295,8 +284,8 @@ func TestHandlerAuthComputeFlagOffFailsClosedLocally(t *testing.T) {
 // fail-closed wiring at the binary: with DEK set and no store DSN,
 // the providers route answers the local 503.
 func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -315,17 +304,24 @@ func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
 	}
 }
 
-// TestHandlerAuthComputeBadDSNFailsBoot pins the fail-closed wiring:
-// a mounted but unreachable auth reader DSN refuses the boot instead
-// of serving a half-wired compute lane.
+// TestHandlerAuthComputeBadDSNFailsBoot pins the cohesive-pool wiring
+// (#889): an unparseable reader DSN refuses the boot in LoadConfig,
+// while a parseable but unreachable DSN builds — the boot probe marks
+// the read role unready and its lanes answer the local 503 instead of
+// refusing the whole boot.
 func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://%zz")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
-		t.Fatal("build() error = nil, want a boot refusal on an unreachable auth reader DSN")
+		t.Fatal("build() error = nil, want a boot refusal on an unparseable reader DSN")
+	}
+
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	srv = newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := testHandler(t, srv); err != nil {
+		t.Fatalf("build() error = %v, want a boot with the read role unready on an unreachable reader DSN", err)
 	}
 }
 
@@ -356,8 +352,8 @@ func TestInitDefaultLoggerSetsJSONDefault(t *testing.T) {
 // /health answers 200 and a store-backed /api/v0/* route answers local 503.
 func TestRunWithMinimalKeyOnlyBootsAndServesLocal503(t *testing.T) {
 	t.Setenv("ESHU_API_KEY", "quickstart-key")
-	t.Setenv("ESHU_API_CICD_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("quickstart-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
@@ -388,7 +384,7 @@ func TestRunWithMinimalKeyOnlyBootsAndServesLocal503(t *testing.T) {
 // continues booting to the listener.
 func TestRunWithWarnsOnRemovedComputeFlagsOnValue(t *testing.T) {
 	t.Setenv("ESHU_API_CICD_COMPUTE", "1")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
@@ -415,7 +411,7 @@ func TestRunWithWarnsOnRemovedComputeFlagsOnValue(t *testing.T) {
 func TestRunWithRefusesRemovedComputeFlagsOffValue(t *testing.T) {
 	t.Setenv("ESHU_API_CICD_COMPUTE", "0")
 	t.Setenv("ESHU_API_ASK_COMPUTE", "false")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
@@ -440,5 +436,40 @@ func TestRunWithRefusesRemovedComputeFlagsOffValue(t *testing.T) {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error = %q, want substring %q", msg, want)
 		}
+	}
+}
+
+// TestRunWithRefusesRemovedPerLaneDSNs pins #889: any retired
+// per-lane Postgres DSN or ceiling still set refuses boot before
+// listening, naming the variable and its cohesive replacement and
+// never echoing the secret value.
+func TestRunWithRefusesRemovedPerLaneDSNs(t *testing.T) {
+	t.Setenv("ESHU_API_STATUS_READ_DSN", "postgres://status_role:topsecret@db.internal:5432/eshu")
+	t.Setenv("ESHU_API_AUTH_SESSION_MAX_CONNS", "4")
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	var listened bool
+	err := runWith([]string{"--addr", "127.0.0.1:0"}, logger, func(string, string) (net.Listener, error) {
+		listened = true
+		return nil, fmt.Errorf("should not reach listen")
+	})
+	if listened {
+		t.Fatal("runWith() called listen despite removed per-lane DSNs")
+	}
+	if err == nil {
+		t.Fatal("runWith() = nil error, want the removed-DSN refusal")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"ESHU_API_STATUS_READ_DSN", "ESHU_API_READ_DSN",
+		"ESHU_API_AUTH_SESSION_MAX_CONNS", "ESHU_API_AUTH_WRITE_MAX_CONNS",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("refusal %q lacks %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "topsecret") || strings.Contains(buf.String(), "topsecret") {
+		t.Fatalf("refusal echoes the DSN secret: %q / %q", msg, buf.String())
 	}
 }

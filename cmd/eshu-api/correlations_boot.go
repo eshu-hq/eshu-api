@@ -4,32 +4,25 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime"
-	"strings"
 	"sync"
-	"time"
 	"weak"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// correlationsReadPoolCloser is the drain closer name of the shared
-// correlations reader pool (epic eshu-hq/eshu-api#69 Wave 2:
-// kubernetes #244 and observability #246).
 const (
-	correlationsReadPoolCloser = "correlations_read_pool"
-	correlationsProbeRole      = "correlations reader"
-	correlationsQueryProfile   = coreserve.QueryProfile("production")
+	correlationsProbeRole    = "correlations reader"
+	correlationsQueryProfile = coreserve.QueryProfile("production")
 	// kubernetesGraphSpanName is the store span recorded on the shared
 	// graphread QueryRunner for correlations graph reads.
 	kubernetesGraphSpanName = "kubernetes graph read"
@@ -66,8 +59,6 @@ type correlationsLaneRuntime struct {
 	graph   *graphReadRuntime
 	log     *slog.Logger
 
-	probe          func(context.Context, *sql.DB) (correlationsread.Report, error)
-	open           func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 	buildMux       correlationsMuxBuilder
 
@@ -122,8 +113,6 @@ func newCorrelationsLaneRuntime(deps waveLaneBootDeps) *correlationsLaneRuntime 
 		apiKey:         deps.APIKey,
 		graph:          deps.Graph,
 		log:            log,
-		probe:          correlationsread.Probe,
-		open:           correlationsread.Open,
 		buildTelemetry: telemetryBuilder,
 		buildMux:       builder,
 	}
@@ -148,8 +137,8 @@ func (rt *correlationsLaneRuntime) resolve(b *boot) (http.Handler, []string, err
 }
 
 func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error) {
-	if !envPresent(rt.getenv, correlationsread.DSNEnv) {
-		return nil, []string{"reader pool (" + correlationsread.DSNEnv + ")"}, nil
+	if !envPresent(rt.getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	if err := validateProductionQueryProfile(rt.getenv, "correlations compute"); err != nil {
 		return nil, nil, err
@@ -157,12 +146,9 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	cfg, err := correlationsread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + correlationsread.DSNEnv + ")"}, nil
+	db, missing := b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
 	graph, err := rt.kubernetesGraph()
 	if err != nil {
@@ -174,33 +160,8 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 		Log:            rt.log,
 		buildTelemetry: rt.buildTelemetry,
 	}
-	total, err := bootDeps.reservePrimaryLinePool(correlationsProbeRole, cfg.MaxConns())
-	if err != nil {
-		return nil, nil, err
-	}
-	rt.log.Info("correlations reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", total)
 	tel, owned, err := bootDeps.waveTelemetry()
 	if err != nil {
-		return nil, nil, err
-	}
-	countFailure, err := tel.providers.RegisterConnectFailures(correlationsread.PoolName, correlationsread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, correlationsread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	if b != nil {
-		b.opened(correlationsReadPoolCloser, func(context.Context) { _ = db.Close() })
-	}
-	if err := tel.providers.RegisterDBStats(correlationsread.PoolName, db); err != nil {
 		return nil, nil, err
 	}
 	if owned {
@@ -208,9 +169,6 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 			rt.srv.WithMetricsAppender(tel.writeMetrics)
 		}
 		tel.installGlobals()
-	}
-	if missing := probeCorrelationsRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
 	}
 	mux, err := rt.buildMux(rt.getenv, rt.apiKey, db, graph, tel.instruments, rt.log)
 	if err != nil {
@@ -251,32 +209,6 @@ func (rt *correlationsLaneRuntime) kubernetesGraph() (coreserve.GraphQuery, erro
 		return nil, nil
 	}
 	return runner, nil
-}
-
-func probeCorrelationsRole(ctx context.Context, probe func(context.Context, *sql.DB) (correlationsread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("correlations schema probe failed",
-			"role", correlationsProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", correlationsProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", correlationsProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == correlationsread.VerdictCompatible {
-		log.Info("correlations schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("correlations schema probe did not pass; correlations reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		correlationsProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 func correlationsGateGetenv(string) string { return "" }

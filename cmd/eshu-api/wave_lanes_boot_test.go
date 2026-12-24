@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -59,7 +58,7 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 		t.Parallel()
 		log, buf := bootLog()
 		srv := api.NewServer("key")
-		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{}, waveLaneBootDeps{Getenv: envOn, Log: log}); err != nil {
+		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{}, waveLaneBootDeps{Boot: &boot{}, Getenv: envOn, Log: log}); err != nil {
 			t.Fatalf("boot error = %v", err)
 		}
 		if !strings.Contains(buf.String(), `"level":"ERROR"`) || !strings.Contains(buf.String(), string(api.WaveLaneKubernetes)) {
@@ -88,7 +87,7 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 					return nil, tc.missing, nil
 				},
 			}
-			if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Getenv: envOn, Log: log}); err != nil {
+			if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Boot: &boot{}, Getenv: envOn, Log: log}); err != nil {
 				t.Fatalf("%s: err = %v", tc.name, err)
 			}
 			rec := httptest.NewRecorder()
@@ -128,7 +127,7 @@ func TestWaveComputeBootWirerHooks(t *testing.T) {
 				}), nil, nil
 			},
 		}
-		if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Getenv: envOn, Log: log}); err != nil {
+		if err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{Boot: &boot{}, Getenv: envOn, Log: log}); err != nil {
 			t.Fatalf("boot error = %v", err)
 		}
 		if !strings.Contains(buf.String(), `"msg":"wave compute lane wired"`) {
@@ -188,8 +187,8 @@ func TestWaveComputeBootRegisterGuards(t *testing.T) {
 }
 
 func TestHandlerWaveComputeBinaryBuildErrorRefusesBoot(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	prev, had := waveLaneWirers[api.WaveLaneKubernetes]
 	waveLaneWirers[api.WaveLaneKubernetes] = func(waveLaneBootDeps) (http.Handler, []string, error) {
@@ -211,8 +210,8 @@ func TestHandlerWaveComputeBinaryBuildErrorRefusesBoot(t *testing.T) {
 func TestHandlerWaveComputeBinaryBuildOutcome(t *testing.T) {
 	for _, tc := range waveBootRoutes {
 		t.Run(string(tc.lane), func(t *testing.T) {
-			t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-			t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+			t.Setenv("ESHU_API_READ_DSN", "")
+			t.Setenv("ESHU_API_READ_DSN", "")
 			t.Setenv("ESHU_QUERY_PROFILE", "")
 			t.Setenv("ESHU_COLLECTOR_INSTANCES_JSON", "")
 			t.Setenv("ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID", "")
@@ -251,64 +250,19 @@ func TestHandlerWaveComputeBinaryBuildOutcome(t *testing.T) {
 func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 	t.Parallel()
 
-	t.Run("cumulative primary-line budget rejects overflow across prior and Wave 2 pools", func(t *testing.T) {
+	// Cohesive boot (#889): every prior primary-line pool is the
+	// one "pg pools" base term (48 here, the staged read ceiling);
+	// Wave 2 reservations accumulate on top of it.
+	t.Run("cumulative primary-line budget rejects overflow across pg pools and Wave 2 pools", func(t *testing.T) {
 		t.Parallel()
 		share := poolbudget.PrimaryPerReplicaShare()
-		b := &boot{
-			adminMutation:             &adminMutationRuntime{perReplicaConns: 10},
-			deltaUnionPerReplicaConns: 20,
-			contentReader:             &contentReaderRuntime{},
-			searchReader:              &searchReaderRuntime{},
-			workItemReader:            &workItemReaderRuntime{},
-			serviceCatalogReader:      &serviceCatalogReaderRuntime{},
+		b := &boot{pgPools: stagedPGRead(stagedDB(t, 48))}
+		if got := b.pgPools.PerReplicaConns(); got != 48 {
+			t.Fatalf("staged pg pools demand = %d, want 48", got)
 		}
-		if got := contentReaderPerReplicaConns(nil); got != 0 {
-			t.Fatalf("contentReaderPerReplicaConns(nil) = %d, want 0", got)
-		}
-		if got := contentReaderPerReplicaConns(b); got != 0 {
-			t.Fatalf("contentReaderPerReplicaConns(nil db) = %d, want 0", got)
-		}
-		if got := searchReaderPerReplicaConns(nil); got != 0 {
-			t.Fatalf("searchReaderPerReplicaConns(nil) = %d, want 0", got)
-		}
-		if got := searchReaderPerReplicaConns(b); got != 0 {
-			t.Fatalf("searchReaderPerReplicaConns(nil db) = %d, want 0", got)
-		}
-		if got := workItemReaderPerReplicaConns(nil); got != 0 {
-			t.Fatalf("workItemReaderPerReplicaConns(nil) = %d, want 0", got)
-		}
-		if got := workItemReaderPerReplicaConns(b); got != 0 {
-			t.Fatalf("workItemReaderPerReplicaConns(nil db) = %d, want 0", got)
-		}
-		if got := serviceCatalogReaderPerReplicaConns(nil); got != 0 {
-			t.Fatalf("serviceCatalogReaderPerReplicaConns(nil) = %d, want 0", got)
-		}
-		if got := serviceCatalogReaderPerReplicaConns(b); got != 0 {
-			t.Fatalf("serviceCatalogReaderPerReplicaConns(nil db) = %d, want 0", got)
-		}
-		stubDB := &sql.DB{}
-		stubDB.SetMaxOpenConns(12)
-		b.contentReader.db = stubDB
-		if got := contentReaderPerReplicaConns(b); got != 12 {
-			t.Fatalf("contentReaderPerReplicaConns(12) = %d, want 12", got)
-		}
-		searchStubDB := &sql.DB{}
-		searchStubDB.SetMaxOpenConns(2)
-		b.searchReader.db = searchStubDB
-		if got := searchReaderPerReplicaConns(b); got != 2 {
-			t.Fatalf("searchReaderPerReplicaConns(2) = %d, want 2", got)
-		}
-		workItemStubDB := &sql.DB{}
-		workItemStubDB.SetMaxOpenConns(2)
-		b.workItemReader.db = workItemStubDB
-		if got := workItemReaderPerReplicaConns(b); got != 2 {
-			t.Fatalf("workItemReaderPerReplicaConns(2) = %d, want 2", got)
-		}
-		serviceCatalogStubDB := &sql.DB{}
-		serviceCatalogStubDB.SetMaxOpenConns(2)
-		b.serviceCatalogReader.db = serviceCatalogStubDB
-		if got := serviceCatalogReaderPerReplicaConns(b); got != 2 {
-			t.Fatalf("serviceCatalogReaderPerReplicaConns(2) = %d, want 2", got)
+		var nilPG *pgPoolsBoot
+		if got := nilPG.PerReplicaConns(); got != 0 {
+			t.Fatalf("nil pg pools demand = %d, want 0", got)
 		}
 		deps := waveLaneBootDeps{Boot: b}
 		total, err := deps.reservePrimaryLinePool("manifest reader", 50)
@@ -326,8 +280,8 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 		if err != nil || total != poolbudget.PrimaryLine(share).Total() {
 			t.Fatalf("exact-share reserve = (%d, %v), want (%d, nil)", total, err, poolbudget.PrimaryLine(share).Total())
 		}
-		if _, err := (waveLaneBootDeps{}).reservePrimaryLinePool("solo", 2); err != nil {
-			t.Fatalf("nil-Boot reserve = %v, want nil", err)
+		if _, err := (waveLaneBootDeps{Boot: &boot{}}).reservePrimaryLinePool("solo", 2); err != nil {
+			t.Fatalf("empty-Boot reserve = %v, want nil", err)
 		}
 	})
 

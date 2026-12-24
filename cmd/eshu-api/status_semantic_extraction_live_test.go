@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 var statusSemanticExtractionLiveInputs = []statusSnapshotLiveInput{
@@ -45,7 +46,7 @@ func TestStatusSemanticExtractionLive(t *testing.T) {
 		t.Logf("TestStatusSemanticExtractionLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	manifest := statusread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sts", slices.Concat(manifest, probeRows))
 	seedStatusSemanticLive(t, db)

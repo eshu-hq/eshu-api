@@ -11,8 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -38,27 +39,19 @@ var g6cRoutePaths = []string{
 }
 
 // g6cTestPools opens lazy pools for the selected entries.
-func g6cTestPools(t *testing.T, session, audit, providerRead bool) *authwrite.Pools {
+func g6cTestPools(t *testing.T, session, audit, providerRead bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
 	if providerRead {
-		vars[authwrite.ProviderReadDSNEnv] = g6cProviderReadTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g6cProviderReadTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -97,12 +90,7 @@ func TestAuthG6cBootMountsTheLibrary(t *testing.T) {
 	if lib == nil || lib.g2 == nil || lib.g6c == nil {
 		t.Fatal("boot did not mount both the G2 and the G6c library")
 	}
-	for name, mux := range map[string]http.Handler{"g6a": lib.g6a, "g6b": lib.g6b, "g6d": lib.g6d, "g7a": lib.g7a, "g7b": lib.g7b} {
-		if mux != nil {
-			t.Errorf("the G6c boot built the %s mux", name)
-		}
-	}
-	if !strings.Contains(logs, `"auth_g6c_mounted":true`) || !strings.Contains(logs, "auth-G6c routes are mounted") {
+	if !strings.Contains(logs, `"auth_g6c_mounted":true`) || !strings.Contains(logs, "auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a, auth-G6b, auth-G6c, auth-G6d, auth-G7a, auth-G7b routes are mounted") {
 		t.Errorf("boot log %q lacks auth_g6c_mounted=true and the mounted wave", logs)
 	}
 	if warns := g6cWarnLines(logs); len(warns) != 0 {
@@ -135,29 +123,25 @@ func TestAuthG6cBootWithoutPoolMountsNothing(t *testing.T) {
 		absent, present              []string
 	}{
 		{
-			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.ProviderReadDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
-		{
 			name: "no pools", key: "key",
-			absent: []string{authwrite.ProviderReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{apiKeyEnvVar},
 		},
 		{
-			name: "provider_read only", key: "key", providerRead: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.ProviderReadDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "provider_read and session", key: "key", session: true, providerRead: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.ProviderReadDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			name: "audit only", key: "key", audit: true,
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, providerRead: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.ProviderReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			absent: []string{apiKeyEnvVar}, present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
+		},
+		{
+			name:   "no pools, empty key",
+			absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.providerRead {
 				pools = g6cTestPools(t, tc.session, tc.audit, tc.providerRead)
 			}
@@ -219,28 +203,25 @@ func TestAuthG6cBootRegistersPoolStats(t *testing.T) {
 	}
 	body := getMetrics(t, srv.Handler(""))
 	for _, want := range []string{
-		`pool="` + authG2SessionPoolLabel + `"`,
-		`pool="` + authG2AuditPoolLabel + `"`,
-		`pool="` + authG6cProviderReadPoolLabel + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuditWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /metrics lacks %q", want)
 		}
 	}
-	reasons := authwrite.ConnectReasons()
-	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 3*len(reasons); got != want {
+	reasons := pgpools.ConnectReasons()
+	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 2*len(reasons); got != want {
 		t.Fatalf("%s rows = %d, want %d", otelsdk.ConnectFailuresMetric, got, want)
 	}
 	for _, r := range reasons {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG6cProviderReadPoolLabel+`"`, `reason="`+r+`"`); v != 0 {
+		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="`+r+`"`); v != 0 {
 			t.Errorf("provider_read %s baseline = %v, want 0", r, v)
 		}
 	}
 	if n := strings.Count(body, authAuditEventsMetric+"{"); n != 2 {
 		t.Errorf("%s rows = %d, want 2: the G6c decorator shares the G2 counted appender", authAuditEventsMetric, n)
-	}
-	if authwrite.ProviderRead.DSNEnv() != authwrite.ProviderReadDSNEnv {
-		t.Errorf("ProviderRead.DSNEnv() = %q, want %q", authwrite.ProviderRead.DSNEnv(), authwrite.ProviderReadDSNEnv)
 	}
 	assertNoG6cSecrets(t, "metrics", body)
 }
@@ -250,7 +231,7 @@ func TestAuthG6cBootRegistersPoolStats(t *testing.T) {
 // once and the WARN lists no other GET entry.
 func TestAuthG6cUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	var buf bytes.Buffer
-	warnAuthG6cUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{authwrite.ProviderReadDSNEnv})
+	warnAuthG6cUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{pgpools.AuthWriteDSNEnv})
 	text := buf.String()
 	routes := api.AuthG6cRoutes()
 	if len(routes) != 3 {

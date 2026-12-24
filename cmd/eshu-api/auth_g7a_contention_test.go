@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // g7aFormCase is a g4Case that posts form as an urlencoded ACS body: the
@@ -48,8 +48,8 @@ func TestFixture_AuthG7aContention(t *testing.T) {
 	core, calls := failingCore(t)
 	p := newG7aPair(t, core.URL)
 	second, _, secondPools := g7aDest(t, core.URL, g7aFixtureEnv(t, p.dest, p.idp))
-	if got := p.pools.MaxConns(authwrite.SAMLLogin); got != authwrite.DefaultSAMLLoginMaxConns {
-		t.Fatalf("saml_login max conns = %d, want the production default %d", got, authwrite.DefaultSAMLLoginMaxConns)
+	if got := p.pools.pg.pools.MaxConns(pgpools.AuthWrite); got != pgpools.DefaultAuthWriteMaxConns {
+		t.Fatalf("saml_login max conns = %d, want the production default %d", got, pgpools.DefaultAuthWriteMaxConns)
 	}
 	dest := []http.Handler{p.destH, second}
 	ref := []http.Handler{p.refH, p.refH}
@@ -140,8 +140,8 @@ func TestFixture_AuthG7aContention(t *testing.T) {
 
 	// Close the dest pools so their backends exit and flush their
 	// statistics, then require no deadlock on the dest database.
-	_ = p.pools.Close()
-	_ = secondPools.Close()
+	_ = p.pools.pg.pools.Close()
+	_ = secondPools.pg.pools.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if busy := count(p.dest.owner, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); busy == 0 || time.Now().After(deadline) {
@@ -172,7 +172,7 @@ func TestFixture_AuthG7aReaderACSSucceedsOnOneConnection(t *testing.T) {
 	if status, header := g7aLogin(t, dest, dest, idp, g7aNameReader, ""); status != http.StatusCreated || g7aSessionCookie(header) == "" {
 		t.Fatalf("reader ACS on the default pool = %d, want the 201 with a session", status)
 	}
-	db, ok := pools.DB(authwrite.SAMLLogin)
+	db, ok := pools.DB()
 	if !ok {
 		t.Fatal("no saml_login pool")
 	}

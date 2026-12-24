@@ -9,12 +9,13 @@ import (
 	"strings"
 )
 
-// egressDSNs are the outbound-facing pool DSNs (eshu-hq/eshu-api#619): the
-// G6d provider_probe pool and the G7b oauth_login pool. Each gets its own
+// egressDSNs are the outbound-facing DSNs (eshu-hq/eshu-api#619).
+// Since #889 the provider-probe and OAuth login lanes ride the one
+// cohesive auth writer pool, so that pool's DSN carries the sole
 // egress_policy row on the dest side.
-var egressDSNs = []string{envProviderProbe, envOAuthLogin}
+var egressDSNs = []string{envAuthWriteDSN}
 
-// checkEgressPolicy (g): every set outbound DSN on dest needs at least one
+// checkEgressPolicy (g): a set auth writer DSN on dest needs at least one
 // egress-governing NetworkPolicy selecting the dest workload, and every
 // such policy must be restrictive. An unset DSN passes: nothing dials out.
 // A DSN the render cannot decide passes nothing: it is UNKNOWN. Policies

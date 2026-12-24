@@ -5,10 +5,11 @@ package main
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -20,24 +21,24 @@ import (
 func requireRetireLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, writer, audit liveRole) {
 	t.Helper()
 	short := db.createLoginRole(t, "retire_short",
-		slices.Concat(withoutColumn(grants, "workflow_work_items", coreserve.AdminMutationPrivilegeUpdate, "last_failure_message"), probeRows))
+		withoutColumn(pgpools.AdminWriteGrants(false), "workflow_work_items", coreserve.AdminMutationPrivilegeUpdate, "last_failure_message"))
 	noProbe := db.createLoginRole(t, "retire_noprobe", coreserve.GovernanceAuditAppendGrants())
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{
 		{
 			"one manifest unit revoked", db.roleDSN(short, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the workflow_retire_unclaimed writer role: incompatible (privilege_missing=1)",
+			"schema probe for the admin_write role: incompatible (missing: workflow_work_items.last_failure_message UPDATE)",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the workflow_retire_unclaimed writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
 		{
 			"audit role without probe rows", db.roleDSN(writer, "auto"), db.roleDSN(noProbe, "auto"),
-			"schema probe for the audit role: incompatible",
+			"schema probe for the audit_write role: incompatible",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + retireAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + retireWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {

@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 )
 
 const (
@@ -45,7 +46,7 @@ func TestAWSRuntimeDriftLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the AWS runtime-drift proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "ad", slices.Concat(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
+	role := db.createLoginRole(t, "ad", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
 	seedAWSRuntimeDriftLive(t, db)
 
 	coreOrigin, coreHits := countingCore(t)
@@ -200,10 +201,11 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 
 	vars := map[string]string{}
 	if on {
-		vars[findingsread.DSNEnv] = documentationLiveRoleDSN(db, role, "UTC")
-		vars[findingsread.MaxConnsEnv] = "4"
+		vars[pgpools.ReadDSNEnv] = documentationLiveRoleDSN(db, role, "UTC")
+		vars[pgpools.ReadMaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
+	stagePGPools(t, b, srv, env, log)
 	graph := newGraphReadRuntime(b, env)
 	if err := applyFindingsLanes(b, srv, env, "key", graph, &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes(on=%v): %v", on, err)
@@ -212,7 +214,7 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 		t.Fatalf("AWSRuntimeDrift boot touched graph runtime (load=%v open=%v): PG-only route must never touch graph", graph.loadBuilt, graph.openBuilt)
 	}
 	if on {
-		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", `"lane":"findings"`} {
+		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "pg pool schema probe passed", `"lane":"findings"`} {
 			if !strings.Contains(logs.String(), want) {
 				t.Fatalf("boot logs lack %s:\n%s", want, logs.String())
 			}

@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 var statusFreshnessCausalityLiveInputs = []statusSnapshotLiveInput{
@@ -44,7 +45,7 @@ func TestStatusFreshnessCausalityLive(t *testing.T) {
 		t.Logf("TestStatusFreshnessCausalityLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	manifest := statusread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "stf", slices.Concat(manifest, probeRows))
 	seedStatusFreshnessLive(t, db)
@@ -78,8 +79,8 @@ func TestStatusFreshnessCausalityLive(t *testing.T) {
 				`SELECT scope_id, active_generation_id, status FROM ingestion_scopes`,
 			},
 			[]string{
-				`SELECT source_commit_sha FROM scope_generations`,
-				`SELECT source_system FROM fact_records`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT count(*) FROM container_image_identity_support_sets`,
 				`INSERT INTO scope_generations DEFAULT VALUES`,
 				`DELETE FROM scope_generations`,
 			})

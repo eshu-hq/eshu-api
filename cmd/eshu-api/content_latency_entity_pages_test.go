@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/contentread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // contentEntityPageLatencyOps are the measured requests: one 200 page
@@ -43,7 +43,7 @@ func TestContentEntityPagesLatencyTable(t *testing.T) {
 		for _, conns := range []int{2, 4} {
 			for _, local := range lanes {
 				env := map[string]string{contentEmbedderEnv: "hash"}
-				env[contentread.MaxConnsEnv] = strconv.Itoa(conns)
+				env[pgpools.ReadMaxConnsEnv] = strconv.Itoa(conns)
 				d := h.dest(t, contentDestOptions{env: env, noDSN: !local, coreDown: local})
 				for _, callers := range []int{1, contentLatencyWorkers} {
 					t.Logf("%s", measureContentCell(t, d, h.refDB, op.route, op.body, local, conns, callers))

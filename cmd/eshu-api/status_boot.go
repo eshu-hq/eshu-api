@@ -10,11 +10,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 // applyStatusCompute reads the status compute flag once at boot
@@ -90,7 +91,7 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if envPresent(getenv, statusread.DSNEnv) || envPresent(getenv, graphread.EnvURI) {
+	if envPresent(getenv, pgpools.ReadDSNEnv) || envPresent(getenv, graphread.EnvURI) {
 		if err := validateProductionQueryProfile(getenv, "status compute"); err != nil {
 			return err
 		}
@@ -109,13 +110,13 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 		reader  *statusReader
 		missing []string
 	)
-	if envPresent(getenv, statusread.DSNEnv) {
+	if envPresent(getenv, pgpools.ReadDSNEnv) {
 		reader, missing, err = statusLaneReader(source)
 		if err != nil {
 			return fmt.Errorf("eshu-api: status compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + statusread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments

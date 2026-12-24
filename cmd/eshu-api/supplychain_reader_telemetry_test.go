@@ -4,13 +4,10 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestSupplyAndCollectorReadersShareOwnedTelemetry pins F1: with auth
@@ -43,9 +40,9 @@ func TestSupplyAndCollectorReadersShareOwnedTelemetry(t *testing.T) {
 			// here; the collector and supply joint checks sum it.
 			b.deltaUnionPerReplicaConns = delta
 
+			stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 			collector := newCollectorFailureReaderRuntime(b, srv, readerEnv(nil), log)
 			b.collectorFailureReader = collector
-			collector.probe = (&readerProbeCalls{}).wrap(fixedProbe(compatibleReport, nil))
 			store, missing, err := collector.source()
 			if err != nil || len(missing) != 0 || store == nil {
 				t.Fatalf("collector source = (%v, %v, %v), want a store", store, missing, err)
@@ -53,7 +50,6 @@ func TestSupplyAndCollectorReadersShareOwnedTelemetry(t *testing.T) {
 
 			supply := newSupplyChainReaderRuntime(b, srv, supplyReaderEnv(nil), log)
 			b.supplyChainReader = supply
-			supply.probe = (&supplyProbeCalls{report: supplyread.Report{Verdict: supplyread.VerdictCompatible}}).probe
 			reader, missing, err := supply.source()
 			if err != nil || len(missing) != 0 || reader == nil || reader.DB == nil {
 				t.Fatalf("supply source = (%v, %v, %v), want a reader", reader, missing, err)
@@ -62,17 +58,6 @@ func TestSupplyAndCollectorReadersShareOwnedTelemetry(t *testing.T) {
 			// One owned telemetry set only: exactly one otel providers closer.
 			if n := strings.Count(strings.Join(closerNames(b), ","), otelProvidersCloser); n != 1 {
 				t.Fatalf("otel closers = %d in %v, want exactly one owned set", n, closerNames(b))
-			}
-			rec := httptest.NewRecorder()
-			srv.Handler(api.V0SunsetFromEnv(bootEnv(nil))).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-			for series, want := range map[string]int{
-				`eshu_api_db_pool_max_open_connections{|pool="collector_failure_read"`: 2,
-				`eshu_api_db_pool_max_open_connections{|pool="supply_chain_read"`:      2,
-			} {
-				name, label, _ := strings.Cut(series, "|")
-				if got := ackMetric(rec.Body.String(), name, label); got != want {
-					t.Errorf("GET /metrics %s%s = %d, want %d (both pools must publish)", name, label, got, want)
-				}
 			}
 		})
 	}

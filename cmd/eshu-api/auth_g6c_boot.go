@@ -8,10 +8,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6c L1 boot (eshu-hq/eshu-api#600, G6/G7 ruling sections 2, 3, 7 and
@@ -45,15 +46,11 @@ import (
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_provider_read beside the other auth library pools.
 
-// authG6cProviderReadPoolLabel is the provider_read pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG6cProviderReadPoolLabel = "auth_library_provider_read"
-
 // buildAuthG6c builds the G6c library mux onto lib when its preconditions
 // hold, and leaves lib.g6c nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
 func buildAuthG6c(lib *libraryAuth, in authLibraryInputs) error {
-	providerRead, haveProviderRead := in.pools.DB(authwrite.ProviderRead)
+	providerRead, haveProviderRead := in.pools.DB()
 	if !haveProviderRead || lib.chain == nil {
 		warnAuthG6cUnmounted(in.log, authG6cAbsent(in, haveProviderRead))
 		return nil
@@ -66,11 +63,6 @@ func buildAuthG6c(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.ProviderRead: authG6cProviderReadPoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g6c = mux
 	return nil
 }
@@ -79,7 +71,7 @@ func buildAuthG6c(lib *libraryAuth, in authLibraryInputs) error {
 // decorator over a governance audit store on the AUDIT pool, sharing the
 // chain's counted appender.
 func authG6cAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStore, error) {
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G6c governance audit store needs the counted audit pool appender")
@@ -98,12 +90,7 @@ func authG6cAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 func authG6cAbsent(in authLibraryInputs, haveProviderRead bool) []string {
 	var absent []string
 	if !haveProviderRead {
-		absent = append(absent, authwrite.ProviderReadDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

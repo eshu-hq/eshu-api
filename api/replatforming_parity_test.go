@@ -17,10 +17,9 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
-	"github.com/eshu-hq/eshu-api/internal/replatformingread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 type replatformingFakeConnector struct{}
@@ -124,7 +123,7 @@ func (r *replatformingRows) Next(dest []driver.Value) error {
 
 func newReplatformingParityLibrary(t testing.TB) http.Handler {
 	t.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(replatformingFakeConnector{}, replatformingread.ReadSpanName))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(replatformingFakeConnector{}, "replatforming read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,

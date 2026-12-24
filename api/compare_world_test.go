@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -206,7 +206,7 @@ func compareParamInt(params map[string]any, key string, def int) int {
 }
 
 // compareFakePG serves ListStatement and GetFileStatement on
-// content_files behind codeflowread.WrapConnectorWithName(..., compareread.ReadSpanName).
+// content_files behind pgpools.WrapReadSpanConnector(..., "compare read").
 type compareFakePG struct {
 	mu       sync.Mutex
 	files    []compareContentFile
@@ -332,7 +332,7 @@ func (r *comparePGRows) Next(dest []driver.Value) error {
 
 func comparePGDB(tb testing.TB, pg *compareFakePG) *sql.DB {
 	tb.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(pg, compareread.ReadSpanName))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(pg, "compare read"))
 	tb.Cleanup(func() { _ = db.Close() })
 	return db
 }

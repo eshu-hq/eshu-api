@@ -121,14 +121,11 @@ func reopenRequest(key, domain, scope string, extra map[string]any) map[string]a
 func reopenLaneEnv(writerDSN, auditDSN string) map[string]string {
 	env := map[string]string{}
 	for k, v := range map[string]string{
-		reopenWriterDSNEnv:        writerDSN,
-		reopenWriterMaxConnsEnv:   "",
-		replayWriterDSNEnv:        "",
-		replayWriterMaxConnsEnv:   "",
-		retireAuditDSNEnv:         auditDSN,
-		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		reopenWriterDSNEnv:      writerDSN,
+		reopenWriterMaxConnsEnv: "",
+		retireAuditDSNEnv:       auditDSN,
+		retireAuditMaxConnsEnv:  "",
+		"ESHU_API_READ_DSN":     "",
 	} {
 		env[k] = v
 	}

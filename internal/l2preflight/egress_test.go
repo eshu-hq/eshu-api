@@ -7,14 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	lp "github.com/eshu-hq/eshu-api/internal/l2preflight"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
-const (
-	probeDSN = "ESHU_API_AUTH_PROVIDER_PROBE_DSN"
-	oauthDSN = "ESHU_API_AUTH_OAUTH_LOGIN_DSN"
-)
+// authWriteDSN is the cohesive pool behind the outbound lanes (#889).
+const authWriteDSN = "ESHU_API_AUTH_WRITE_DSN"
 
 // networkPolicy builds a NetworkPolicy object with the given spec.
 func networkPolicy(name, namespace string, spec map[string]any) map[string]any {
@@ -31,15 +29,12 @@ func withSecretDSN(w workload, name string) workload {
 	return w
 }
 
-// labeledDest is a dest workload with probe+oauth DSNs set and pod labels,
-// so NetworkPolicy selectors have something to match.
+// labeledDest is a dest workload with pod labels (its auth writer
+// DSN comes from g2Dest), so NetworkPolicy selectors have something
+// to match.
 func labeledDest() workload {
 	d := g2Dest()
 	d.labels = map[string]string{"app": "api"}
-	d.env = append(d.env,
-		secretKey(probeDSN, "dsn-secret", "probe"),
-		secretKey(oauthDSN, "dsn-secret", "oauth"),
-	)
 	return d
 }
 
@@ -92,43 +87,30 @@ func malformedSpec() map[string]any {
 }
 
 func TestPreflightEgress(t *testing.T) {
-	t.Run("neither DSN passes without any policy", func(t *testing.T) {
-		report := checkKinds(t, g2Core(), g2Dest())
-		for _, v := range []string{probeDSN, oauthDSN} {
-			row := resultOf(t, report, lp.CheckEgressPolicy, v, lp.SideDest)
-			if row.Result != lp.Pass || row.Reason != "no_dsn" {
-				t.Errorf("%s = (%s, %s), want (PASS, no_dsn)\n%s", v, row.Result, row.Reason, text(t, report))
-			}
-			if row.Source != lp.SourceAbsent {
-				t.Errorf("%s source = %s, want absent", v, row.Source)
-			}
+	t.Run("no auth writer DSN passes without any policy", func(t *testing.T) {
+		dest := g2Dest()
+		dest.env = []any{secretKey("ESHU_API_KEY", "key-secret", "key")}
+		report := checkBare(t, g2Core(), dest)
+		row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
+		if row.Result != lp.Pass || row.Reason != "no_dsn" {
+			t.Errorf("%s = (%s, %s), want (PASS, no_dsn)\n%s", authWriteDSN, row.Result, row.Reason, text(t, report))
+		}
+		if row.Source != lp.SourceAbsent {
+			t.Errorf("%s source = %s, want absent", authWriteDSN, row.Source)
 		}
 		if got := report.Verdict(); got != lp.Pass {
 			t.Errorf("verdict = %s, want PASS\n%s", got, text(t, report))
 		}
 	})
 
-	t.Run("each DSN alone fails without a policy", func(t *testing.T) {
-		for _, tc := range []struct {
-			name       string
-			set, unset string
-		}{
-			{"probe only", probeDSN, oauthDSN},
-			{"oauth only", oauthDSN, probeDSN},
-		} {
-			dest := withSecretDSN(g2Dest(), tc.set)
-			report := checkKinds(t, g2Core(), dest)
-			row := resultOf(t, report, lp.CheckEgressPolicy, tc.set, lp.SideDest)
-			if row.Result != lp.Fail || row.Reason != "no_egress_policy" {
-				t.Errorf("%s: set = (%s, %s), want (FAIL, no_egress_policy)\n%s", tc.name, row.Result, row.Reason, text(t, report))
-			}
-			row = resultOf(t, report, lp.CheckEgressPolicy, tc.unset, lp.SideDest)
-			if row.Result != lp.Pass || row.Reason != "no_dsn" {
-				t.Errorf("%s: unset = (%s, %s), want (PASS, no_dsn)\n%s", tc.name, row.Result, row.Reason, text(t, report))
-			}
-			if got := report.Verdict(); got != lp.Fail {
-				t.Errorf("%s: verdict = %s, want FAIL", tc.name, got)
-			}
+	t.Run("auth writer DSN alone fails without a policy", func(t *testing.T) {
+		report := checkBare(t, g2Core(), g2Dest())
+		row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
+		if row.Result != lp.Fail || row.Reason != "no_egress_policy" {
+			t.Errorf("set = (%s, %s), want (FAIL, no_egress_policy)\n%s", row.Result, row.Reason, text(t, report))
+		}
+		if got := report.Verdict(); got != lp.Fail {
+			t.Errorf("verdict = %s, want FAIL", got)
 		}
 	})
 
@@ -147,7 +129,7 @@ func TestPreflightEgress(t *testing.T) {
 			}),
 		}
 		report := checkKinds(t, g2Core(), dest, policies...)
-		for _, v := range []string{probeDSN, oauthDSN} {
+		for _, v := range []string{authWriteDSN} {
 			row := resultOf(t, report, lp.CheckEgressPolicy, v, lp.SideDest)
 			if row.Result != lp.Fail || row.Reason != "no_egress_policy" {
 				t.Errorf("%s = (%s, %s), want (FAIL, no_egress_policy)\n%s", v, row.Result, row.Reason, text(t, report))
@@ -200,9 +182,9 @@ func TestPreflightEgress(t *testing.T) {
 		for name, spec := range cases {
 			t.Run(name, func(t *testing.T) {
 				report := checkKinds(t, g2Core(), labeledDest(), networkPolicy("pol", "ns-a", spec))
-				row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+				row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 				if row.Result != lp.Fail || row.Reason != "policy_permissive" {
-					t.Errorf("%s = (%s, %s), want (FAIL, policy_permissive)\n%s", probeDSN, row.Result, row.Reason, text(t, report))
+					t.Errorf("%s = (%s, %s), want (FAIL, policy_permissive)\n%s", authWriteDSN, row.Result, row.Reason, text(t, report))
 				}
 			})
 		}
@@ -213,7 +195,7 @@ func TestPreflightEgress(t *testing.T) {
 			networkPolicy("deny", "ns-a", denyAll()),
 			networkPolicy("allow", "ns-a", allowAll()),
 		)
-		row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+		row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 		if row.Result != lp.Fail || row.Reason != "policy_permissive" {
 			t.Errorf("union = (%s, %s), want (FAIL, policy_permissive)\n%s", row.Result, row.Reason, text(t, report))
 		}
@@ -277,7 +259,7 @@ func TestPreflightEgress(t *testing.T) {
 		for name, spec := range cases {
 			t.Run(name, func(t *testing.T) {
 				report := checkKinds(t, g2Core(), labeledDest(), networkPolicy("pol", "ns-a", spec))
-				for _, v := range []string{probeDSN, oauthDSN} {
+				for _, v := range []string{authWriteDSN} {
 					row := resultOf(t, report, lp.CheckEgressPolicy, v, lp.SideDest)
 					if row.Result != lp.Pass || row.Reason != "policy_restrictive" {
 						t.Errorf("%s: %s = (%s, %s), want (PASS, policy_restrictive)\n%s", name, v, row.Result, row.Reason, text(t, report))
@@ -292,7 +274,7 @@ func TestPreflightEgress(t *testing.T) {
 
 	t.Run("empty selector with allow-all fails", func(t *testing.T) {
 		report := checkKinds(t, g2Core(), labeledDest(), networkPolicy("pol", "ns-a", allowAll()))
-		row := resultOf(t, report, lp.CheckEgressPolicy, oauthDSN, lp.SideDest)
+		row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 		if row.Result != lp.Fail || row.Reason != "policy_permissive" {
 			t.Errorf("= (%s, %s), want (FAIL, policy_permissive)\n%s", row.Result, row.Reason, text(t, report))
 		}
@@ -304,14 +286,13 @@ func TestPreflightEgress(t *testing.T) {
 			dest.labels = map[string]string{"app": "api"}
 			dest.env = append(dest.env,
 				map[string]any{
-					"name": probeDSN, "valueFrom": map[string]any{
+					"name": authWriteDSN, "valueFrom": map[string]any{
 						"secretKeyRef": map[string]any{"name": "dsn-secret", "key": "probe", "optional": true},
 					},
 				},
-				secretKey(oauthDSN, "dsn-secret", "oauth"),
 			)
 			report := checkKinds(t, g2Core(), dest, networkPolicy("pol", "ns-a", denyAll()))
-			row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+			row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 			if row.Result != lp.Unknown || row.Reason != "presence_unknown" {
 				t.Errorf("= (%s, %s), want (UNKNOWN, presence_unknown)\n%s", row.Result, row.Reason, text(t, report))
 			}
@@ -323,18 +304,18 @@ func TestPreflightEgress(t *testing.T) {
 				}},
 				"policyTypes": []any{"Egress"},
 			}))
-			row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+			row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 			if row.Result != lp.Unknown || row.Reason != "policy_undecided" {
 				t.Errorf("= (%s, %s), want (UNKNOWN, policy_undecided)\n%s", row.Result, row.Reason, text(t, report))
 			}
 		})
 		t.Run("labels unknown with a non-empty selector", func(t *testing.T) {
-			dest := withSecretDSN(g2Dest(), probeDSN)
+			dest := withSecretDSN(g2Dest(), authWriteDSN)
 			report := checkKinds(t, g2Core(), dest, networkPolicy("pol", "ns-a", map[string]any{
 				"podSelector": map[string]any{"matchLabels": map[string]any{"app": "api"}},
 				"policyTypes": []any{"Egress"},
 			}))
-			row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+			row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 			if row.Result != lp.Unknown || row.Reason != "policy_undecided" {
 				t.Errorf("= (%s, %s), want (UNKNOWN, policy_undecided)\n%s", row.Result, row.Reason, text(t, report))
 			}
@@ -346,7 +327,7 @@ func TestPreflightEgress(t *testing.T) {
 					map[string]any{"ipBlock": map[string]any{"cidr": "not-a-cidr"}},
 				}}},
 			}))
-			row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+			row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 			if row.Result != lp.Unknown || row.Reason != "policy_undecided" {
 				t.Errorf("= (%s, %s), want (UNKNOWN, policy_undecided)\n%s", row.Result, row.Reason, text(t, report))
 			}
@@ -354,7 +335,7 @@ func TestPreflightEgress(t *testing.T) {
 		t.Run("malformed except on a disjoint allow", func(t *testing.T) {
 			report := checkKinds(t, g2Core(), labeledDest(),
 				networkPolicy("pol", "ns-a", ipBlockSpec("203.0.113.7/32", "not-a-cidr")))
-			row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+			row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 			if row.Result != lp.Unknown || row.Reason != "policy_undecided" {
 				t.Errorf("= (%s, %s), want (UNKNOWN, policy_undecided)\n%s", row.Result, row.Reason, text(t, report))
 			}
@@ -387,7 +368,7 @@ func TestPreflightEgress(t *testing.T) {
 		for name, policies := range cases {
 			t.Run(name, func(t *testing.T) {
 				report := checkKinds(t, g2Core(), labeledDest(), policies...)
-				row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+				row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 				if row.Result != lp.Fail || row.Reason != "policy_permissive" {
 					t.Errorf("%s = (%s, %s), want (FAIL, policy_permissive)\n%s", name, row.Result, row.Reason, text(t, report))
 				}
@@ -418,7 +399,7 @@ func TestPreflightEgress(t *testing.T) {
 		for name, policies := range cases {
 			t.Run(name, func(t *testing.T) {
 				report := checkKinds(t, g2Core(), labeledDest(), policies...)
-				row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+				row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 				if row.Result != lp.Unknown || row.Reason != "policy_undecided" {
 					t.Errorf("%s = (%s, %s), want (UNKNOWN, policy_undecided)\n%s", name, row.Result, row.Reason, text(t, report))
 				}
@@ -431,7 +412,7 @@ func TestPreflightEgress(t *testing.T) {
 			networkPolicy("bad", "ns-b", malformedSpec()),
 			networkPolicy("deny", "ns-a", denyAll()),
 		)
-		row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+		row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 		if row.Result != lp.Pass || row.Reason != "policy_restrictive" {
 			t.Errorf("= (%s, %s), want (PASS, policy_restrictive)\n%s", row.Result, row.Reason, text(t, report))
 		}
@@ -440,14 +421,12 @@ func TestPreflightEgress(t *testing.T) {
 
 func TestPreflightEgressNamesMatchTheBoot(t *testing.T) {
 	report := checkKinds(t, g2Core(), labeledDest())
-	for _, pool := range []authwrite.Pool{authwrite.ProviderProbe, authwrite.OAuthLogin} {
-		found := false
-		for _, row := range report.Rows {
-			found = found || (row.Check == lp.CheckEgressPolicy && row.Variable == pool.DSNEnv())
-		}
-		if !found {
-			t.Errorf("pool %s: no egress_policy row checks %s", pool, pool.DSNEnv())
-		}
+	found := false
+	for _, row := range report.Rows {
+		found = found || (row.Check == lp.CheckEgressPolicy && row.Variable == pgpools.AuthWriteDSNEnv)
+	}
+	if !found {
+		t.Errorf("no egress_policy row checks %s", pgpools.AuthWriteDSNEnv)
 	}
 }
 
@@ -469,7 +448,7 @@ func TestPreflightEgressCarriesNoNamesOrSelectors(t *testing.T) {
 			t.Errorf("report leaks %q:\n%s", s, out)
 		}
 	}
-	row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+	row := resultOf(t, report, lp.CheckEgressPolicy, authWriteDSN, lp.SideDest)
 	if row.Result != lp.Pass || row.Reason != "policy_restrictive" {
 		t.Errorf("= (%s, %s), want (PASS, policy_restrictive)\n%s", row.Result, row.Reason, text(t, report))
 	}

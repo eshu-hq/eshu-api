@@ -12,8 +12,6 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // TestAuthG5aAuditAppendSurvivesExpiredRequest pins the G5a wiring's
@@ -31,7 +29,7 @@ func TestAuthG5aAuditAppendSurvivesExpiredRequest(t *testing.T) {
 	if err != nil || lib.chain == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (chain built %v)", err, lib != nil && lib.chain != nil)
 	}
-	identityLogin, _ := pools.DB(authwrite.IdentityLogin)
+	identityLogin, _ := pools.DB()
 	in := authLibraryInputs{getenv: bootEnv(g2BootEnv(t, nil)), apiKey: "key", pools: pools, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	class, err := authG5aMuxClass(lib, in, identityLogin)
 	if err != nil {
@@ -75,7 +73,7 @@ func TestAuthG5aAuditAppendSurvivesExpiredRequest(t *testing.T) {
 		t.Fatalf("audit counter result=error = %v after a dropped 3-event append, want %v: drops must be counted", got, before+3)
 	}
 
-	if _, err := authG5aMuxClass(lib, authLibraryInputs{pools: g5aTestPools(t, true, false, true), log: in.log}, identityLogin); err == nil {
-		t.Fatal("authG5aMuxClass without the audit pool = nil error, want a refusal")
+	if _, err := authG5aMuxClass(lib, authLibraryInputs{pools: g5aTestPools(t, false, false, false), log: in.log}, identityLogin); err == nil {
+		t.Fatal("authG5aMuxClass with no auth pool = nil error, want a refusal")
 	}
 }

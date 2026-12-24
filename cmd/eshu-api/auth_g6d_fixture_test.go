@@ -118,7 +118,7 @@ func TestFixture_AuthG6dStoreDown(t *testing.T) {
 		return dead
 	}
 	env := g6dFixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_PROVIDER_PROBE_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g6dDest(t, core.URL, env)
@@ -143,7 +143,7 @@ func TestFixture_AuthG6dStoreDown(t *testing.T) {
 	}
 
 	partial := g6dFixtureEnv(t, f)
-	partial["ESHU_API_AUTH_PROVIDER_PROBE_DSN"] = deadHost(partial["ESHU_API_AUTH_PROVIDER_PROBE_DSN"])
+	partial["ESHU_API_AUTH_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_WRITE_DSN"])
 	half, _, _ := g6dDest(t, core.URL, partial)
 	before := g6bState(t, f.owner)
 	hits := idp.discovery.Load()

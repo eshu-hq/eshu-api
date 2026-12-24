@@ -27,8 +27,8 @@ import (
 // refuses the boot instead of serving the lane with an unread mode.
 func TestHandlerSetupStateBootstrapModeBogusFailsBootWhenOn(t *testing.T) {
 	t.Setenv(api.BootstrapModeEnvVar, "bogus")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
@@ -43,8 +43,8 @@ func TestHandlerSetupStateBootstrapModeBogusFailsBootWhenOn(t *testing.T) {
 // core.
 func TestHandlerSetupStateBootstrapModeValidFlowsWhenOn(t *testing.T) {
 	t.Setenv(api.BootstrapModeEnvVar, "sso-only")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))

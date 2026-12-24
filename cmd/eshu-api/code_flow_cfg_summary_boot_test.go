@@ -17,8 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // bootServeCfgSummary runs one shared-key cfg-summary POST through srv.
@@ -77,7 +78,7 @@ func (cfgScriptedRows) Next([]driver.Value) error { return io.EOF }
 func cfgScriptedHandler(t *testing.T) (http.Handler, *cfgScriptedDB) {
 	t.Helper()
 	d := &cfgScriptedDB{}
-	db := sql.OpenDB(codeflowread.WrapConnector(d))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	handler, err := buildCodeFlowHandler(db)
 	if err != nil {
@@ -92,14 +93,14 @@ func cfgScriptedHandler(t *testing.T) (http.Handler, *cfgScriptedDB) {
 func TestApplyCodeFlowCfgSummaryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: ""}}
+	env := &recordingEnv{vars: map[string]string{pgpools.ReadDSNEnv: ""}}
 	src := &cfgCountingSource{}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowCfgSummaryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != codeflowread.DSNEnv {
+		if key != pgpools.ReadDSNEnv {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -124,7 +125,7 @@ func TestApplyCodeFlowCfgSummaryComputeWithMissingReaderServesCore503(t *testing
 		source codeFlowReadSource
 		want   string
 	}{
-		"missing dsn": {(&cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + codeflowread.DSNEnv + ")"}}).source, codeflowread.DSNEnv},
+		"missing dsn": {(&cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source, pgpools.ReadDSNEnv},
 		"no source":   {nil, "no source in this build"},
 		"no handler":  {(&cfgCountingSource{}).source, "source returned none"},
 	} {
@@ -132,7 +133,7 @@ func TestApplyCodeFlowCfgSummaryComputeWithMissingReaderServesCore503(t *testing
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{codeflowread.DSNEnv: readerDSN}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: readerDSN}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -156,7 +157,7 @@ func TestApplyCodeFlowCfgSummaryComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid reader configuration")
 	srv := api.NewServer("key")
-	err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{codeflowread.DSNEnv: readerDSN}), (&cfgCountingSource{err: boom}).source, nil)
+	err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: readerDSN}), (&cfgCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "code-flow") {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
 	}
@@ -170,7 +171,7 @@ func TestApplyCodeFlowCfgSummaryComputeWiresHandler(t *testing.T) {
 
 	handler, db := cfgScriptedHandler(t)
 	srv := api.NewServer("key")
-	if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{codeflowread.DSNEnv: readerDSN}), (&cfgCountingSource{handler: handler}).source, nil); err != nil {
+	if err := applyCodeFlowCfgSummaryCompute(srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: readerDSN}), (&cfgCountingSource{handler: handler}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeCfgSummary(srv, `{"repo_id":"repository:r1"}`)
@@ -183,8 +184,8 @@ func TestApplyCodeFlowCfgSummaryComputeWiresHandler(t *testing.T) {
 // handler wiring: flag ON with no reader DSN still boots, and the
 // lane answers core's 503 instead of forwarding.
 func TestHandlerCodeFlowCfgSummaryOnWithoutReaderBoots(t *testing.T) {
-	t.Setenv(codeflowread.DSNEnv, "")
-	t.Setenv(codeflowread.MaxConnsEnv, "")
+	t.Setenv(pgpools.ReadDSNEnv, "")
+	t.Setenv(pgpools.ReadMaxConnsEnv, "")
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h, err := testHandler(t, srv)
 	if err != nil {

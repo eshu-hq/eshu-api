@@ -13,13 +13,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authread"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // eshu-hq/eshu-api#860 item 3: the flag-ON boot hands the providers lane
@@ -54,24 +55,16 @@ func TestAuthGitHubLoginLive(t *testing.T) {
 }
 
 // loginRuntimeTestPools opens lazy G2 pools plus the selected login pools.
-func loginRuntimeTestPools(t *testing.T, samlLogin, oauthLogin bool) *authwrite.Pools {
+func loginRuntimeTestPools(t *testing.T, samlLogin, oauthLogin bool) *authPools {
 	t.Helper()
-	vars := map[string]string{authwrite.SessionDSNEnv: g2SessionTestDSN, authwrite.AuditDSNEnv: g2AuditTestDSN}
+	vars := map[string]string{pgpools.AuthWriteDSNEnv: g2SessionTestDSN, pgpools.AuditWriteDSNEnv: g2AuditTestDSN}
 	if samlLogin {
-		vars[authwrite.SAMLLoginDSNEnv] = g7aSAMLLoginTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g7aSAMLLoginTestDSN
 	}
 	if oauthLogin {
-		vars[authwrite.OAuthLoginDSNEnv] = g7bOAuthTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g7bOAuthTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -88,7 +81,7 @@ func TestAuthProviderLoginRuntimeFollowsMountedRuntime(t *testing.T) {
 		want            authread.LoginRuntime
 		wantLogKindsVal string
 	}{
-		{name: "neither login wave mounted", want: authread.LoginRuntime{}, wantLogKindsVal: "external_oidc"},
+		{name: "no login environment live", want: authread.LoginRuntime{}, wantLogKindsVal: "external_oidc"},
 		{name: "G7a mounted, SAML environment off", samlLogin: true, want: authread.LoginRuntime{}, wantLogKindsVal: "external_oidc"},
 		{
 			name: "G7a mounted, SAML enabled", samlLogin: true,
@@ -148,7 +141,7 @@ var kindsBootDataset = []kindsBootRow{
 // answers the require_sso policy read with no row (require_sso=false).
 type kindsBootPool struct{}
 
-func (kindsBootPool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (kindsBootPool) Query(_ context.Context, sql string, args ...any) (authread.Rows, error) {
 	if strings.Contains(sql, "identity_sign_in_policies") {
 		return &kindsBootRows{}, nil
 	}

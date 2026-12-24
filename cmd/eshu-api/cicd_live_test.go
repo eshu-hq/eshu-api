@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cicdread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -106,14 +107,14 @@ func seedCICDLiveCorpus(t *testing.T, db *retireLiveDB) {
 
 func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot {
 	t.Helper()
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	if cicdOn {
-		t.Setenv(cicdread.DSNEnv, roleDSN)
+		t.Setenv(pgpools.ReadDSNEnv, roleDSN)
 	} else {
-		t.Setenv(cicdread.DSNEnv, "")
+		t.Setenv(pgpools.ReadDSNEnv, "")
 	}
-	t.Setenv(cicdread.MaxConnsEnv, "")
+	t.Setenv(pgpools.ReadMaxConnsEnv, "")
 
 	b, err := newServer(cicdLiveKey, nil).build()
 	if err != nil {
@@ -127,7 +128,7 @@ func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot
 // routes (#199 run-correlations, #200 count, #201 inventory):
 //   - real server.build() with cicd compute lane opens the
 //     least-privilege cicd_read pool (0 Neo4j) with role holding ONLY
-//     cicdread.Grants(), emits "cicd read" spans, and contacts zero core
+//     pgpools.ReadGrants(), emits "pg read" spans, and contacts zero core
 //   - byte-for-byte differential parity vs a direct coreserve mux across
 //     #199 (including PG repository selector + workflow artifact evidence +
 //     collector_instances readiness), #200, and #201
@@ -140,7 +141,7 @@ func TestCICDLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	seedCICDLiveCorpus(t, db)
-	role := db.createLoginRole(t, "cicd", cicdread.Grants())
+	role := db.createLoginRole(t, "cicd", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 
 	refPool := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
@@ -160,7 +161,7 @@ func TestCICDLive(t *testing.T) {
 
 	t.Run("flag ON zero-core differential parity across #199 #200 #201", func(t *testing.T) {
 		b := buildCICDLiveBoot(t, "", roleDSN, true)
-		if got := countClosersNamed(b, cicdReadPoolCloser); got != 1 {
+		if got := countClosersNamed(b, pgPoolsCloser); got != 1 {
 			t.Fatalf("cicd_read_pool closers = %d, want 1", got)
 		}
 
@@ -299,8 +300,8 @@ func TestCICDLive(t *testing.T) {
 			t.Fatal("expected cicd read store spans during live parity suite")
 		}
 		for _, sp := range spans {
-			if sp.Name != cicdread.ReadSpanName || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
-				t.Fatalf("unexpected span = %+v, want %q postgresql/read", sp, cicdread.ReadSpanName)
+			if sp.Name != "pg read" || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
+				t.Fatalf("unexpected span = %+v, want %q postgresql/read", sp, "pg read")
 			}
 		}
 
@@ -331,7 +332,7 @@ func TestCICDLive(t *testing.T) {
 	t.Run("flag OFF fails closed locally without opening cicd pool", func(t *testing.T) {
 		core, hits := openCoreSpyServer(t, refMux)
 		b := buildCICDLiveBoot(t, core.URL, roleDSN, false)
-		if got := countClosersNamed(b, cicdReadPoolCloser); got != 0 {
+		if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
 			t.Fatalf("flag OFF cicd_read_pool closers = %d, want 0", got)
 		}
 		for _, target := range []string{
@@ -350,17 +351,27 @@ func TestCICDLive(t *testing.T) {
 	})
 
 	t.Run("least-privilege 42501 denials and degraded probe 503", func(t *testing.T) {
-		if state := db.sqlStateAs(t, role, "SELECT configuration::text FROM public.collector_instances LIMIT 1"); state != sqlStateDenied {
-			t.Errorf("collector_instances.configuration sqlstate = %q, want 42501", state)
+		// Since #889 the role holds the cohesive pgpools.ReadGrants()
+		// union, so collector/scopes/fact read columns read
+		// legitimately. The denied set is the credential columns no
+		// read census carries plus write shapes.
+		if state := db.sqlStateAs(t, role, "SELECT password_hash FROM public.identity_local_credentials LIMIT 1"); state != sqlStateDenied {
+			t.Errorf("identity_local_credentials.password_hash sqlstate = %q, want 42501", state)
 		}
-		if state := db.sqlStateAs(t, role, "SELECT schema_version FROM public.fact_records LIMIT 1"); state != sqlStateDenied {
-			t.Errorf("fact_records.schema_version sqlstate = %q, want 42501", state)
+		if state := db.sqlStateAs(t, role, "SELECT sealed_credential FROM public.identity_bootstrap_credentials LIMIT 1"); state != sqlStateDenied {
+			t.Errorf("identity_bootstrap_credentials.sealed_credential sqlstate = %q, want 42501", state)
 		}
-		if state := db.sqlStateAs(t, role, "SELECT source_key FROM public.ingestion_scopes LIMIT 1"); state != sqlStateDenied {
-			t.Errorf("ingestion_scopes.source_key sqlstate = %q, want 42501", state)
+		if state := db.sqlStateAs(t, role, "SELECT session_hash FROM public.browser_sessions LIMIT 1"); state != sqlStateDenied {
+			t.Errorf("browser_sessions.session_hash sqlstate = %q, want 42501", state)
+		}
+		if state := db.sqlStateAs(t, role, "DELETE FROM public.fact_records"); state != sqlStateDenied {
+			t.Errorf("DELETE fact_records sqlstate = %q, want 42501", state)
+		}
+		if state := db.sqlStateAs(t, role, "UPDATE public.ingestion_scopes SET source_key = source_key"); state != sqlStateDenied {
+			t.Errorf("UPDATE ingestion_scopes sqlstate = %q, want 42501", state)
 		}
 
-		missingGrants := withoutColumn(cicdread.Grants(), "fact_records", "SELECT", "payload")
+		missingGrants := withoutColumn(pgpools.ReadGrants(), "fact_records", "SELECT", "payload")
 		degradedRole := db.createLoginRole(t, "cicd_deg", missingGrants)
 		degradedDSN := db.roleDSN(degradedRole, "auto")
 

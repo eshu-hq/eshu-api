@@ -25,8 +25,8 @@ import (
 const (
 	refinalizePath              = "/api/v0/admin/refinalize"
 	refinalizeV1Path            = "/api/v1/admin/refinalize"
-	refinalizeWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_REFINALIZE_DSN"
-	refinalizeWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_REFINALIZE_MAX_CONNS"
+	refinalizeWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DSN"
+	refinalizeWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_MAX_CONNS"
 	refinalizeBody              = `{"scope_ids":["scope-1"]}`
 )
 
@@ -89,7 +89,7 @@ func TestRefinalizeLaneOffAnswersLocal503(t *testing.T) {
 	getenv := refinalizeEnv("", nil)
 	rt := passingRuntime(t, srv, getenv)
 	lane := laneHandler(t, srv, rt, getenv)
-	if rt.pools != nil || rt.b.adminMutation != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("flag off opened no pool")
 	}
 	for _, path := range []string{refinalizePath, refinalizePath + "/", refinalizeV1Path} {
@@ -208,19 +208,18 @@ func TestRefinalizeLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestRefinalizeLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
 	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
 	cases := []struct {
 		name        string
 		env         map[string]string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		mount       refinalizeMountFunc
 		wantMissing string
 	}{
-		{name: "writer dsn absent", env: map[string]string{refinalizeWriterDSNEnv: ""}, probe: compatible, wantMissing: "writer pool (" + refinalizeWriterDSNEnv + ")"},
-		{name: "writer probe incompatible", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, nil), wantMissing: "schema probe for the refinalize writer role: incompatible"},
-		{name: "probe failure", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("dial")), wantMissing: "failed (reason=failed)"},
-		{name: "mount error", probe: compatible, mount: refused, wantMissing: "operation mount (coreserve.MountAdminRefinalize failed)"},
+		{name: "writer dsn absent", env: map[string]string{refinalizeWriterDSNEnv: ""}, wantMissing: "writer pool (" + refinalizeWriterDSNEnv + ")"},
+		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
+		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminRefinalize failed)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -230,7 +229,9 @@ func TestRefinalizeLaneOnUnconfigured(t *testing.T) {
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
 			rt.log = log
-			rt.probe = tc.probe
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
+			}
 			mount := tc.mount
 			if mount == nil {
 				mount = coreserve.MountAdminRefinalize
@@ -322,7 +323,7 @@ func TestRefinalizeLaneRollback(t *testing.T) {
 	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
-	if rt.pools != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("rollback opened a pool")
 	}
 }
@@ -333,8 +334,8 @@ func TestRefinalizeLaneRollback(t *testing.T) {
 // audit DSN is set anywhere in this test.
 func TestRefinalizeLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv(refinalizeWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "refinalize_role", 1))
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {

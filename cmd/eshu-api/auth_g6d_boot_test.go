@@ -14,10 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -36,27 +37,19 @@ const g6dProviderProbeTestDSN = "postgres://g6dpp7k:g6dpppw7k@127.0.0.1:1/g2db?s
 var g6dSecretFragments = []string{"g6dpppw7k", "g6dpp7k"}
 
 // g6dTestPools opens lazy pools for the selected entries.
-func g6dTestPools(t *testing.T, session, audit, providerProbe bool) *authwrite.Pools {
+func g6dTestPools(t *testing.T, session, audit, providerProbe bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
 	if providerProbe {
-		vars[authwrite.ProviderProbeDSNEnv] = g6dProviderProbeTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g6dProviderProbeTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -108,10 +101,7 @@ func TestAuthG6dBootMountsTheLibrary(t *testing.T) {
 	if lib == nil || lib.g2 == nil || lib.g6d == nil {
 		t.Fatal("boot did not mount both the G2 and the G6d library")
 	}
-	if lib.g6a != nil || lib.g6b != nil || lib.g6c != nil {
-		t.Fatal("the G6d boot built another G6 class mux")
-	}
-	if !strings.Contains(logs, `"auth_g6d_mounted":true`) || !strings.Contains(logs, "auth-G6d routes are mounted") {
+	if !strings.Contains(logs, `"auth_g6d_mounted":true`) || !strings.Contains(logs, "auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a, auth-G6b, auth-G6c, auth-G6d, auth-G7a, auth-G7b routes are mounted") {
 		t.Errorf("boot log %q lacks auth_g6d_mounted=true and the mounted wave", logs)
 	}
 	if !strings.Contains(logs, `"auth_g6d_egress_guard":"strict"`) {
@@ -142,29 +132,25 @@ func TestAuthG6dBootWithoutPoolMountsNothing(t *testing.T) {
 		absent, present               []string
 	}{
 		{
-			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.ProviderProbeDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
-		{
 			name: "no pools", key: "key",
-			absent: []string{authwrite.ProviderProbeDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{apiKeyEnvVar},
 		},
 		{
-			name: "provider_probe only", key: "key", providerProbe: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.ProviderProbeDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "provider_probe and session", key: "key", session: true, providerProbe: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.ProviderProbeDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			name: "audit only", key: "key", audit: true,
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, providerProbe: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.ProviderProbeDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			absent: []string{apiKeyEnvVar}, present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
+		},
+		{
+			name:   "no pools, empty key",
+			absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.providerProbe {
 				pools = g6dTestPools(t, tc.session, tc.audit, tc.providerProbe)
 			}
@@ -221,15 +207,15 @@ func TestAuthG6dBootRegistersPoolStats(t *testing.T) {
 		t.Fatalf("applyAuthComputeWith() = %v (G6d mounted %v)", err, lib != nil && lib.g6d != nil)
 	}
 	body := getMetrics(t, srv.Handler(""))
-	if !strings.Contains(body, `pool="`+authG6dProviderProbePoolLabel+`"`) {
-		t.Errorf("GET /metrics lacks the %s pool", authG6dProviderProbePoolLabel)
+	if !strings.Contains(body, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`) {
+		t.Errorf("GET /metrics lacks the %s pool", pgpools.AuthWrite.PoolLabel())
 	}
-	reasons := authwrite.ConnectReasons()
-	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 3*len(reasons); got != want {
+	reasons := pgpools.ConnectReasons()
+	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 2*len(reasons); got != want {
 		t.Fatalf("%s rows = %d, want %d", otelsdk.ConnectFailuresMetric, got, want)
 	}
 	for _, r := range reasons {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG6dProviderProbePoolLabel+`"`, `reason="`+r+`"`); v != 0 {
+		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="`+r+`"`); v != 0 {
 			t.Errorf("provider_probe %s baseline = %v, want 0", r, v)
 		}
 	}
@@ -270,8 +256,8 @@ func TestAuthG6dAuditAppendSurvivesExpiredRequest(t *testing.T) {
 		t.Fatalf("append ran %d times, ctx err %v, deadline %s, want one append on a live context within %s",
 			inner.appends, inner.ctxErr, inner.deadline, authG4AuditAppendTimeout)
 	}
-	if _, err := authG6dAuditStore(lib, authLibraryInputs{pools: g6dTestPools(t, true, false, true), log: slog.New(slog.DiscardHandler)}); err == nil {
-		t.Fatal("authG6dAuditStore without the audit pool = nil error, want a refusal")
+	if _, err := authG6dAuditStore(lib, authLibraryInputs{pools: g6dTestPools(t, false, false, false), log: slog.New(slog.DiscardHandler)}); err == nil {
+		t.Fatal("authG6dAuditStore with no auth pool = nil error, want a refusal")
 	}
 }
 
@@ -281,7 +267,7 @@ func TestAuthG6dAuditAppendSurvivesExpiredRequest(t *testing.T) {
 // disable).
 func TestAuthG6dUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	var buf bytes.Buffer
-	warnAuthG6dUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{authwrite.ProviderProbeDSNEnv})
+	warnAuthG6dUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{pgpools.AuthWriteDSNEnv})
 	text := buf.String()
 	routes := api.AuthG6dRoutes()
 	if len(routes) != 2 {
@@ -362,13 +348,14 @@ func TestAuthG6dBootRefusesWithoutGuard(t *testing.T) {
 // TestBootWiresAuthG6dThroughBuild pins that build() mounts the G6d library
 // when the G2 DSNs and the provider_probe DSN are in the environment.
 func TestBootWiresAuthG6dThroughBuild(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	stubAuthPoolOpen(t)
 	restoreOtelGlobal(t)
 	bootFlag(t, true)
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
-	t.Setenv(authwrite.ProviderProbeDSNEnv, g6dProviderProbeTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+	t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g6dProviderProbeTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {

@@ -112,7 +112,10 @@ func TestFixture_AuthG7aRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	acs(g7aNameReader, "?probe=g7a-canary-query")
 	acs(g7aNameStranger, query)
 	serve(g7aCase{method: http.MethodPost, path: g7aBase + "/acs", query: query, form: "probe=g7a-canary-query"})
-	mustExec(t, f.owner, fmt.Sprintf("REVOKE SELECT (return_to_path) ON identity_saml_authn_requests FROM %s", f.slRole))
+	// The dest connects as the cohesive auth role (#889), so the grant
+	// whose loss makes the consume step fail is revoked from it, not
+	// from the pure saml_login census role.
+	mustExec(t, f.owner, fmt.Sprintf("REVOKE SELECT (return_to_path) ON identity_saml_authn_requests FROM %s", f.authRole))
 	acs(g7aNameAdmin, query)
 	for _, code := range []int{
 		http.StatusOK, http.StatusNotFound, http.StatusFound, http.StatusSeeOther, http.StatusCreated,

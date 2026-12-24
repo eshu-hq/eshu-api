@@ -20,11 +20,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 var sqlPlaceholderRe = regexp.MustCompile(`\$([0-9]+)`)
@@ -177,8 +178,8 @@ func TestUnifiedAuthRunRejectsRetiredCoreBaseURL(t *testing.T) {
 
 	t.Run("on_without_pools_reaches_unified_preconditions", func(t *testing.T) {
 		t.Setenv(api.UnifiedAuthEnvVar, "1")
-		t.Setenv(authwrite.SessionDSNEnv, "")
-		t.Setenv(authwrite.AuditDSNEnv, "")
+		t.Setenv(pgpools.AuthWriteDSNEnv, "")
+		t.Setenv(pgpools.AuditWriteDSNEnv, "")
 		err := run([]string{}, quiet)
 		if err == nil {
 			t.Fatal("run() with unified auth on and no auth pools = nil, want boot refusal")
@@ -198,7 +199,6 @@ func TestUnifiedAuthBootPreconditionsFailClosed(t *testing.T) {
 		}{
 			{name: "no_session_no_audit", session: false, audit: false},
 			{name: "no_session", session: false, audit: true},
-			{name: "no_audit", session: true, audit: false},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				vars := g2BootEnv(t, map[string]string{api.UnifiedAuthEnvVar: "true"})
@@ -256,6 +256,7 @@ func TestUnifiedAuthBootLiftsOIDCAudienceRefusalAndSharesChain(t *testing.T) {
 }
 
 func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	restoreOtelGlobal(t)
 	const scopedToken = "unified-boot-scoped-token"
 	tokenFile := writeUnifiedBootScopedTokensFile(t, scopedToken)
@@ -263,8 +264,8 @@ func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
 
 	t.Setenv(api.UnifiedAuthEnvVar, "true")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, "postgres://g2sess_uni@/eshu?sslmode=disable&host="+pgDir)
-	t.Setenv(authwrite.AuditDSNEnv, "postgres://g2aud_uni@/eshu?sslmode=disable&host="+pgDir)
+	t.Setenv(pgpools.AuthWriteDSNEnv, "postgres://g2sess_uni@/eshu?sslmode=disable&host="+pgDir)
+	t.Setenv(pgpools.AuditWriteDSNEnv, "postgres://g2aud_uni@/eshu?sslmode=disable&host="+pgDir)
 	t.Setenv(scopedTokensFileEnv, tokenFile)
 
 	srv := newServer("", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -277,15 +278,15 @@ func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
 	if b.unifiedAuth == nil || !b.unifiedAuth.scoped.EnforcementConfigured {
 		t.Fatalf("b.unifiedAuth = %+v, want enforcing unified chain", b.unifiedAuth)
 	}
-	// Verify zero extra DB pools opened beyond auth_library_pools (+ OTEL closer).
+	// Verify zero extra DB pools opened beyond pg_pools (+ OTEL closer).
 	authClosers := 0
 	for _, p := range b.closers() {
-		if p.name == "auth_library_pools" {
+		if p.name == pgPoolsCloser {
 			authClosers++
 		}
 	}
 	if authClosers != 1 {
-		t.Fatalf("auth_library_pools closers = %d, want 1", authClosers)
+		t.Fatalf("pg_pools closers = %d, want 1", authClosers)
 	}
 
 	// Unauthenticated protected route returns 401 locally (never relays, never dev-open).
@@ -368,12 +369,13 @@ func TestUnifiedAuthStandaloneBootThreadsChainAndLanes(t *testing.T) {
 }
 
 func TestUnifiedAuthSessionOutageReturns503Not401(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	restoreOtelGlobal(t)
 	tokenFile := writeUnifiedBootScopedTokensFile(t, "tok-outage")
 	t.Setenv(api.UnifiedAuthEnvVar, "1")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+	t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
 	t.Setenv(scopedTokensFileEnv, tokenFile)
 
 	srv := newServer("shared-key", slog.New(slog.NewTextHandler(io.Discard, nil)))

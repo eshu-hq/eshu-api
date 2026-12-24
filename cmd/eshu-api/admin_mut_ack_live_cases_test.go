@@ -110,14 +110,11 @@ func requireAckLaneDenied(t *testing.T, db *retireLiveDB, writer, audit liveRole
 		`SELECT last_failure_message FROM workflow_work_items`,
 		`SELECT last_failure_status_code FROM workflow_work_items`,
 		`SELECT * FROM workflow_work_items`,
-		`UPDATE workflow_work_items SET status = 'pending'`,
 		`DELETE FROM collector_terminal_failure_acknowledgements`,
 		`UPDATE collector_terminal_failure_acknowledgements SET scope_id = 'x'`,
 		`DELETE FROM admin_replay_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`UPDATE admin_replay_requests SET request_fingerprint = 'x'`,
-		`SELECT work_item_id FROM fact_work_items LIMIT 1`,
-		`UPDATE fact_work_items SET status = 'pending'`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
 	} {
@@ -149,21 +146,24 @@ func requireAckLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows
 	noAckSelect := db.createLoginRole(t, "ack_short2",
 		slices.Concat(withoutColumn(grants, "collector_terminal_failure_acknowledgements", coreserve.AdminMutationPrivilegeSelect, "reason"), probeRows))
 	noProbe := db.createLoginRole(t, "ack_noprobe", coreserve.GovernanceAuditAppendGrants())
-	const incompatibleOne = "schema probe for the collector_failures_acknowledge writer role: incompatible (privilege_missing=1)"
+	const (
+		incompatibleLedger = "schema probe for the admin_write role: incompatible (missing: admin_replay_requests.completed_at UPDATE)"
+		incompatibleSelect = "schema probe for the admin_write role: incompatible (missing: collector_terminal_failure_acknowledgements.reason SELECT)"
+	)
 	cases := []struct {
 		name, writerDSN, auditDSN, wantLog string
 	}{
-		{"ledger UPDATE unit revoked", db.roleDSN(noLedgerUpdate, "auto"), db.roleDSN(audit, "auto"), incompatibleOne},
-		{"acknowledgement SELECT unit revoked", db.roleDSN(noAckSelect, "auto"), db.roleDSN(audit, "auto"), incompatibleOne},
+		{"ledger UPDATE unit revoked", db.roleDSN(noLedgerUpdate, "auto"), db.roleDSN(audit, "auto"), incompatibleLedger},
+		{"acknowledgement SELECT unit revoked", db.roleDSN(noAckSelect, "auto"), db.roleDSN(audit, "auto"), incompatibleSelect},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the collector_failures_acknowledge writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
 		{
 			"audit role without probe rows", db.roleDSN(writer, "auto"), db.roleDSN(noProbe, "auto"),
-			"schema probe for the audit role: incompatible (privilege_missing=3, ledger_unread)",
+			"schema probe for the audit_write role: incompatible",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + retireAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + ackWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {

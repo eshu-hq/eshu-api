@@ -4,9 +4,7 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
 	"log/slog"
 
@@ -15,15 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/failureread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
-
-// collectorFailureReadPoolCloser is the drain closer name of the
-// collector-failure reader pool (eshu-hq/eshu-api#322).
-const collectorFailureReadPoolCloser = "collector_failure_read_pool"
-
-// collectorFailureProbeRole is the probe log role value of the reader.
-const collectorFailureProbeRole = "collector_failure reader"
 
 // collectorFailureReadSource returns the store both collector-failure read
 // lanes serve from, or the missing pieces, or an error that refuses the
@@ -41,8 +31,6 @@ type collectorFailureReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          adminMutationProbeFunc
-	open           func(failureread.Config, failureread.OpenOptions) (*sql.DB, error)
 	newReader      func(*sql.DB) apilibadmin.TerminalFailureReadStore
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
@@ -68,8 +56,6 @@ func newCollectorFailureReaderRuntime(b *boot, srv *api.Server, getenv func(stri
 	}
 	return &collectorFailureReaderRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
-		probe:          coreserve.ProbeAdminMutationSchema,
-		open:           failureread.Open,
 		newReader:      coreserve.NewCollectorFailureReader,
 		buildTelemetry: telemetryBuilder,
 	}
@@ -88,8 +74,9 @@ func (rt *collectorFailureReaderRuntime) source() (*failureread.Store, []string,
 //
 //  1. Load the reader configuration. Invalid input refuses the boot; an
 //     unset DSN is the lanes' missing piece and opens nothing.
-//  2. Validate the joint primary-line demand of the auth library pools, the
-//     admin mutation pools, and the reader pool. Overflow refuses the boot.
+//  2. Resolve the cohesive read pool, opened and probed once by
+//     openPGPools (#889); its primary-line demand was validated by
+//     LoadConfig before any lane ran.
 //  3. Acquire telemetry: the auth library's, else the mutation runtime's,
 //     else lane-owned providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting connect
@@ -99,62 +86,21 @@ func (rt *collectorFailureReaderRuntime) source() (*failureread.Store, []string,
 //     piece, so both lanes answer the local 503 until the next restart.
 //  6. Build core's reader and the host adapter; neither may be nil.
 func (rt *collectorFailureReaderRuntime) build() (*failureread.Store, []string, error) {
-	cfg, err := failureread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + failureread.DSNEnv + ")"}, nil
-	}
-	auth := authPerReplicaConns(rt.b.authPools)
-	writers := 0
-	if m := rt.b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	// The delta-union reader opened above (delta_union_reader_boot.go)
-	// publishes its demand here; unset (flag off or unconfigured) adds
-	// nothing. Every opener validates its prefix and the last opener
-	// validates the full sum.
-	delta := rt.b.deltaUnionPerReplicaConns
-	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), delta), cfg.MaxConns())
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d per replica, share %d): %w",
-			auth, writers, delta, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
-	}
-	rt.log.Info("collector-failure reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
 	tel, owned, err := rt.laneTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
 	rt.tel = tel
-	countFailure, err := tel.providers.RegisterConnectFailures(failureread.PoolName, failureread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, failureread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
 	rt.db = db
-	rt.b.opened(collectorFailureReadPoolCloser, func(context.Context) { _ = db.Close() })
-	if err := tel.providers.RegisterDBStats(failureread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	if owned {
 		// No other lane serves GET /metrics or the otel global tracer from
 		// these providers.
 		rt.srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
-	}
-	if missing := probeAdminMutationRole(context.Background(), rt.probe, adminMutationProbeTimeout, rt.log,
-		collectorFailureProbeRole, db, coreserve.CollectorFailureReadGrants()); len(missing) > 0 {
-		return nil, missing, nil
 	}
 	store := failureread.NewStore(db, rt.newReader(db))
 	if store == nil {
@@ -167,6 +113,9 @@ func (rt *collectorFailureReaderRuntime) build() (*failureread.Store, []string, 
 // runtime's, and otherwise builds lane-owned providers whose closer it
 // records. owned reports the last case.
 func (rt *collectorFailureReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
+	if rt.b != nil && rt.b.pgPools != nil && rt.b.pgPools.tel != nil {
+		return rt.b.pgPools.tel, false, nil
+	}
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
 	}

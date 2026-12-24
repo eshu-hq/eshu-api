@@ -8,10 +8,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G4 L1 boot (eshu-hq/eshu-api#569, G4 arbiter ruling): with the
@@ -36,8 +37,8 @@ import (
 //     through the counted appender over the audit pool.
 //   - Read-your-writes (a cookie minted on session_write resolving on the
 //     session pool) holds because every auth library pool is
-//     primary-pinned: authwrite.Open opens each through
-//     adminwrite.OpenPinned, which refuses a standby or read-only server
+//     primary-pinned: pgpools.Open opens each through
+//     its primary pin, which refuses a standby or read-only server
 //     on connect (the DSNs also carry target_session_attrs=read-write).
 //   - Any precondition absent (the session_write DSN, a G2 DSN, or an
 //     enforcement source) leaves the mux unbuilt: the seven routes answer
@@ -48,20 +49,16 @@ import (
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_session_write beside the other auth library pools.
 
-// authG4SessionWritePoolLabel is the session_write pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG4SessionWritePoolLabel = "auth_library_session_write"
-
 // buildAuthG4 builds the G4 library mux onto lib when its preconditions
 // hold, and leaves lib.g4 nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
 func buildAuthG4(lib *libraryAuth, in authLibraryInputs) error {
-	sessionWrite, haveSessionWrite := in.pools.DB(authwrite.SessionWrite)
+	sessionWrite, haveSessionWrite := in.pools.DB()
 	if !haveSessionWrite || lib.chain == nil {
 		warnAuthG4Unmounted(in.log, authG4Absent(in, haveSessionWrite))
 		return nil
 	}
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return fmt.Errorf("eshu-api: auth: the auth-G4 governance audit store needs the counted audit pool appender")
@@ -74,11 +71,6 @@ func buildAuthG4(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.SessionWrite: authG4SessionWritePoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g4 = mux
 	return nil
 }
@@ -89,12 +81,7 @@ func buildAuthG4(lib *libraryAuth, in authLibraryInputs) error {
 func authG4Absent(in authLibraryInputs, haveSessionWrite bool) []string {
 	var absent []string
 	if !haveSessionWrite {
-		absent = append(absent, authwrite.SessionWriteDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

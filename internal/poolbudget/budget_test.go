@@ -185,194 +185,39 @@ func TestPrimaryLineEdges(t *testing.T) {
 
 // TestPrimaryLineWorkedExamples pins the joint numbers the boot quotes
 // under the 2026-12-05 ops-qa re-census (base 692 + 60 = 752; share
-// 124 across 1 + 1 replicas, 82 across 2 + 1 replicas).
+// 124 across 1 + 1 replicas, 82 across 2 + 1 replicas) at the
+// cohesive demand (#889).
 func TestPrimaryLineWorkedExamples(t *testing.T) {
 	t.Parallel()
-	// Adminwrite default-all (13 operations at 2 = 26, plus audit pool
-	// 2 = 28) and auth library milestones (6, 8, 10, 14, 26).
-	if got := PrimaryLine(26).Total(); got != 804 {
-		t.Fatalf("adminwrite default-all total = %d, want 804", got)
+	if got := PrimaryLine(PrimaryDefaultDemand()).Total(); got != 796 {
+		t.Fatalf("cohesive demand total = %d, want 796 (22*2+752)", got)
 	}
-	if got := PrimaryLine(28).Total(); got != 808 {
-		t.Fatalf("adminwrite default-all plus audit (28) total = %d, want 808", got)
+	if got := PrimaryLine(PrimaryDefaultDemandWithAudit()).Total(); got != 800 {
+		t.Fatalf("cohesive demand with audit total = %d, want 800 (24*2+752)", got)
 	}
-	if got := PrimaryLine(26 + 28).Total(); got != 860 {
-		t.Fatalf("auth 26 plus adminwrite default-all + audit 28 total = %d, want 860", got)
+	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemandWithAudit(); spare != 100 {
+		t.Fatalf("share left after cohesive demand with audit = %d, want 100", spare)
 	}
-	if got := PrimaryLine(26 + 6).Total(); got != 816 {
-		t.Fatalf("adminwrite plus auth total = %d, want 816", got)
+	// The share boundary itself: 124 passes at 1000, 125 refuses
+	// at 1002.
+	if err := PrimaryLine(124).Validate(); err != nil {
+		t.Fatalf("124 per replica = 1000 must pass: %v", err)
 	}
-	if got := PrimaryLine(26 + 8).Total(); got != 820 {
-		t.Fatalf("adminwrite plus auth with admin_read total = %d, want 820", got)
-	}
-	if got := PrimaryLine(26 + 10).Total(); got != 824 {
-		t.Fatalf("adminwrite plus auth with session_write total = %d, want 824", got)
-	}
-	if got := PrimaryLine(14).Total(); got != 780 {
-		t.Fatalf("auth with both identity pools total = %d, want 780", got)
-	}
-	if got := PrimaryLine(26).Total(); got != 804 {
-		t.Fatalf("auth with all twelve pools total = %d, want 804", got)
-	}
-	if got := PrimaryLine(26 + 4).Total(); got != 812 {
-		t.Fatalf("auth 26 plus one admin mutation lane total = %d, want 812", got)
-	}
-	if spare := PrimaryPerReplicaShare() - (26 + 4); spare != 94 {
-		t.Fatalf("share left after auth 26 + one lane 4 = %d, want 94", spare)
-	}
-	// Joint boundary next to the twelve auth pools: 26 + 98 = 124 passes
-	// at 1000, 26 + 99 = 125 refuses at 1002.
-	if err := PrimaryLine(26 + 98).Validate(); err != nil {
-		t.Fatalf("auth 26 + adminwrite 98 = 1000 must pass: %v", err)
-	}
-	if err := PrimaryLine(26 + 99).Validate(); err == nil {
-		t.Fatal("auth 26 + adminwrite 99 = 1002 must refuse")
+	if err := PrimaryLine(125).Validate(); err == nil {
+		t.Fatal("125 per replica = 1002 must refuse")
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
-	// (1000 - 692 - 60) / 3 = 82, so 82 passes at 998 while all
-	// thirty consumers at their defaults (PrimaryDefaultDemand() = 111)
-	// exceed it and refuse at 1085.
-	second := PrimaryLine(PrimaryDefaultDemand())
+	// (1000 - 692 - 60) / 3 = 82: the cohesive demand fits at 824
+	// while 83 refuses at 1001. (The pre-#889 per-lane sum of 111
+	// refused here at 1085.)
+	second := PrimaryLine(PrimaryDefaultDemandWithAudit())
 	second.MaxReplicas = 2
-	if err := second.Validate(); err == nil || second.Total() != 1085 {
-		t.Fatalf("111 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1085 refusing", second.Total(), err)
+	if err := second.Validate(); err != nil || second.Total() != 824 {
+		t.Fatalf("24 per replica on 2 + 1 replicas = %d (%v), want 824 passing", second.Total(), err)
 	}
-	second.PerReplicaMaxConns = 82
-	if err := second.Validate(); err != nil || second.Total() != 998 {
-		t.Fatalf("82 per replica on 2 + 1 replicas = %d (%v), want 998 passing", second.Total(), err)
-	}
-	// Reader pools: delta-union alone (3 -> 758), single 2-conn reader
-	// (2 -> 756), and live QA combination through findings
-	// (auth 26 + delta 3 + collector 2 + package-registry 2 + findings 2
-	// = 35 -> 822).
-	if got := PrimaryLine(3).Total(); got != 758 {
-		t.Fatalf("delta-union reader alone total = %d, want 758", got)
-	}
-	if got := PrimaryLine(2).Total(); got != 756 {
-		t.Fatalf("single 2-conn reader total = %d, want 756", got)
-	}
-	if got := PrimaryLine(35).Total(); got != 822 {
-		t.Fatalf("QA live through findings (35) total = %d, want 822", got)
-	}
-	if err := PrimaryLine(35).Validate(); err != nil {
-		t.Fatalf("QA live through findings (35) must pass: %v", err)
-	}
-	// Prefix sums through the last twelve primary-line consumers:
-	// eleven (49 -> 850), twelve through findings (51 -> 854), thirteen
-	// through package registry (53 -> 858), fourteen through content
-	// (55 -> 862), fifteen through semantic search (57 -> 866), sixteen
-	// through work-item evidence (59 -> 870), seventeen through service
-	// catalog (61 -> 874), eighteen through manifest (63 -> 878),
-	// nineteen through correlations (65 -> 882), twenty through incident
-	// (67 -> 886), twenty-one through codeowners (69 -> 890), and all
-	// twenty-two through compare (71 -> 894, spare 53).
-	if got := PrimaryLine(49).Total(); got != 850 {
-		t.Fatalf("all eleven defaults total = %d, want 850", got)
-	}
-	if got := PrimaryLine(51).Total(); got != 854 {
-		t.Fatalf("twelve defaults through findings total = %d, want 854", got)
-	}
-	if got := PrimaryLine(53).Total(); got != 858 {
-		t.Fatalf("thirteen defaults through package registry total = %d, want 858", got)
-	}
-	if got := PrimaryLine(55).Total(); got != 862 {
-		t.Fatalf("fourteen defaults through content total = %d, want 862", got)
-	}
-	if got := PrimaryLine(57).Total(); got != 866 {
-		t.Fatalf("fifteen defaults through semantic search total = %d, want 866", got)
-	}
-	if got := PrimaryLine(59).Total(); got != 870 {
-		t.Fatalf("sixteen defaults through work-item evidence total = %d, want 870", got)
-	}
-	if got := PrimaryLine(61).Total(); got != 874 {
-		t.Fatalf("seventeen defaults through service catalog total = %d, want 874", got)
-	}
-	if ManifestReadDefaultMaxConns != 2 {
-		t.Fatalf("ManifestReadDefaultMaxConns = %d, want 2", ManifestReadDefaultMaxConns)
-	}
-	if got := PrimaryLine(63).Total(); got != 878 {
-		t.Fatalf("eighteen defaults through manifest total = %d, want 878", got)
-	}
-	if CorrelationsReadDefaultMaxConns != 2 {
-		t.Fatalf("CorrelationsReadDefaultMaxConns = %d, want 2", CorrelationsReadDefaultMaxConns)
-	}
-	if got := PrimaryLine(65).Total(); got != 882 {
-		t.Fatalf("nineteen defaults through correlations total = %d, want 882", got)
-	}
-	if IncidentReadDefaultMaxConns != 2 {
-		t.Fatalf("IncidentReadDefaultMaxConns = %d, want 2", IncidentReadDefaultMaxConns)
-	}
-	if got := PrimaryLine(67).Total(); got != 886 {
-		t.Fatalf("twenty defaults through incident total = %d, want 886", got)
-	}
-	if CodeownersReadConns != 2 {
-		t.Fatalf("CodeownersReadConns = %d, want 2", CodeownersReadConns)
-	}
-	if got := PrimaryLine(69).Total(); got != 890 {
-		t.Fatalf("twenty-one defaults through codeowners total = %d, want 890", got)
-	}
-	if CompareReadConns != 2 {
-		t.Fatalf("CompareReadConns = %d, want 2", CompareReadConns)
-	}
-	if got := PrimaryLine(71).Total(); got != 894 {
-		t.Fatalf("twenty-two defaults through compare total = %d, want 894", got)
-	}
-	if ServicesReadConns != 2 {
-		t.Fatalf("ServicesReadConns = %d, want 2", ServicesReadConns)
-	}
-	if got := PrimaryLine(73).Total(); got != 898 {
-		t.Fatalf("twenty-three defaults through services total = %d, want 898", got)
-	}
-	if CloudReadDefaultMaxConns != 2 {
-		t.Fatalf("CloudReadDefaultMaxConns = %d, want 2", CloudReadDefaultMaxConns)
-	}
-	if got := PrimaryLine(75).Total(); got != 902 {
-		t.Fatalf("twenty-four defaults through cloud total = %d, want 902", got)
-	}
-	if EvidenceReadDefaultMaxConns != 2 {
-		t.Fatalf("EvidenceReadDefaultMaxConns = %d, want 2", EvidenceReadDefaultMaxConns)
-	}
-	if got := PrimaryLine(77).Total(); got != 906 {
-		t.Fatalf("twenty-five defaults through evidence total = %d, want 906", got)
-	}
-	if InfraReadDefaultMaxConns != 2 {
-		t.Fatalf("InfraReadDefaultMaxConns = %d, want 2", InfraReadDefaultMaxConns)
-	}
-	if got := PrimaryLine(79).Total(); got != 910 {
-		t.Fatalf("twenty-six defaults through infra total = %d, want 910", got)
-	}
-	if ReplatformingReadConns != 2 {
-		t.Fatalf("ReplatformingReadConns = %d, want 2", ReplatformingReadConns)
-	}
-	if got := PrimaryLine(81).Total(); got != 914 {
-		t.Fatalf("twenty-seven defaults through replatforming total = %d, want 914", got)
-	}
-	if CicdReadConns != 2 {
-		t.Fatalf("CicdReadConns = %d, want 2", CicdReadConns)
-	}
-	if got := PrimaryLine(83).Total(); got != 918 {
-		t.Fatalf("twenty-eight defaults through cicd total = %d, want 918", got)
-	}
-	if FreshnessReadConns != 2 {
-		t.Fatalf("FreshnessReadConns = %d, want 2", FreshnessReadConns)
-	}
-	if got := PrimaryLine(87).Total(); got != 926 {
-		t.Fatalf("twenty-nine defaults through freshness total = %d, want 926", got)
-	}
-	if EntityReadConns != 2 {
-		t.Fatalf("EntityReadConns = %d, want 2", EntityReadConns)
-	}
-	if got := PrimaryDefaultDemand(); got != 111 {
-		t.Fatalf("PrimaryDefaultDemand() = %d, want 111", got)
-	}
-	if got := PrimaryLine(111).Total(); got != 974 {
-		t.Fatalf("all thirty defaults through entity total = %d, want 974", got)
-	}
-	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
-		t.Fatalf("all thirty defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
-	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 13 {
-		t.Fatalf("share left after all thirty defaults = %d, want 13", spare)
+	second.PerReplicaMaxConns = 83
+	if err := second.Validate(); err == nil || second.Total() != 1001 {
+		t.Fatalf("83 per replica on 2 + 1 replicas = %d (%v), want 1001 refusing", second.Total(), err)
 	}
 }
 

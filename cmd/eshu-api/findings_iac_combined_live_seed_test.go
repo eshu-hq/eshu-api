@@ -12,8 +12,6 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 )
 
 // Seeded identifiers for TestIaCResourcesCombinedLive. The content scope
@@ -271,13 +269,23 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 		}
 	}
 	swept := 0
-	for _, g := range findingsread.IaCGrants() {
+	for _, g := range laneGrants(t, "findings_iac") {
 		if g.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}
 		for _, column := range g.Columns {
 			swept++
 			db.exec(t, fmt.Sprintf(`REVOKE SELECT (%q) ON TABLE "public".%q FROM %q`, column, g.Table, role.name))
+			// The dirty-repos readiness gate is a no-column NOT
+			// EXISTS: since #889 the union also grants marked_at
+			// on that table, and any one column grant serves the
+			// gate. Revoking the census column alone cannot
+			// degrade it, so the sweep revokes the union's other
+			// column alongside and restores both.
+			dirtyGate := g.Table == "infra_resource_entity_dirty_repos"
+			if dirtyGate {
+				db.exec(t, fmt.Sprintf(`REVOKE SELECT ("marked_at") ON TABLE "public".%q FROM %q`, g.Table, role.name))
+			}
 			degraded := 0
 			for _, tc := range targets {
 				if got := serve(tc); got != baseline[tc.name] {
@@ -292,6 +300,9 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 						t.Errorf("%s.%s revoked: %s = %d %q, want the fixed 500", g.Table, column, tc.name, got.code, got.body)
 					}
 				}
+			}
+			if dirtyGate {
+				db.exec(t, fmt.Sprintf(`GRANT SELECT ("marked_at") ON TABLE "public".%q TO %q`, g.Table, role.name))
 			}
 			db.exec(t, fmt.Sprintf(`GRANT SELECT (%q) ON TABLE "public".%q TO %q`, column, g.Table, role.name))
 			if degraded == 0 {

@@ -24,8 +24,8 @@
 #   Go module so the reusable root-module lanes cannot run it; it carries
 #   the run-test gate, and is a ci-complete need.
 # - `live-postgres` (eshu-hq/eshu-api#540) runs the ESHU_TEST_PG_DSN live
-#   proofs (internal/adminread, internal/adminwrite, internal/authread,
-#   internal/packageregistryread, cmd/eshu-api) under -race against the same pinned postgres:18-alpine
+#   proofs (internal/adminread, internal/authread, internal/pgpools,
+#   cmd/eshu-api) under -race against the same pinned postgres:18-alpine
 #   service image and fails if any of them skips. The reusable's opt-in
 #   postgres-* inputs do not serve it: at this pin its test and race steps
 #   pass only TEST_TIMEOUT and CGO_CFLAGS, so no DSN reaches the tests and
@@ -86,8 +86,8 @@
 #   any skip. live-postgres excludes the family with -skip. Same gate
 #   as run-test; a ci-complete need.
 # - `live-postgres-search` (eshu-hq/eshu-api#441) runs the
-#   internal/searchread and cmd/eshu-api TestSemanticSearch*Live proofs
-#   (the 10-table manifest-only search reader role including 64-way
+#   cmd/eshu-api TestSemanticSearch*Live proofs
+#   (the cohesive pgpools read census including 64-way
 #   partitioned eshu_search_index_terms, document jsonb type check,
 #   per-column necessity, superuser/read-only refusals, no writes,
 #   blank/local_hash/auto_hash embedders, provider-profiles guard, and
@@ -96,8 +96,7 @@
 #   live-postgres excludes the family with -skip. Same gate as run-test;
 #   a ci-complete need.
 # - `live-postgres-w8bnarrow-pg` (#313 & #276) runs TestWorkItem*Live and
-#   TestServiceCatalog*Live across ./cmd/eshu-api/, ./internal/workitemread/,
-#   and ./internal/servicecatalogread/ against its own throwaway PostgreSQL,
+#   TestServiceCatalog*Live across ./cmd/eshu-api/ against its own throwaway PostgreSQL,
 #   under -race, failing on any skip. live-postgres excludes them with -skip.
 #   Same gate as run-test; a ci-complete need.
 # - `auth-g2-fixtures` (eshu-hq/eshu-api#514 auth-G2 L1) runs the
@@ -541,9 +540,8 @@ jobs:
 
   live-postgres:
     # eshu-hq/eshu-api#540: the ESHU_TEST_PG_DSN live proofs (the
-    # internal/adminread reader lanes, the internal/adminwrite writer pool,
-    # the internal/authread store, the internal/supplywrite writer probe
-    # and the cmd/eshu-api boot) create scratch
+    # internal/adminread reader lanes, the internal/authread store,
+    # the internal/pgpools cohesive probes and the cmd/eshu-api boot) create scratch
     # databases and roles on a throwaway PostgreSQL. `lanes / test` and
     # `lanes / race` set no DSN, so there they skip; this job gives them a
     # service-container cluster (the DSN user is its superuser, which the
@@ -589,7 +587,7 @@ jobs:
           ESHU_TEST_PG_DSN: postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/ ./internal/codeownersread/ ./internal/compareread/ ./internal/servicesread/ ./internal/evidenceread/ ./internal/cloudread/ ./internal/replatformingread/ ./internal/infraread/ ./internal/cicdread/ ./internal/freshnessread/ ./internal/entityread/ ./internal/supplywrite/)
+          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list 'Live')"
@@ -993,7 +991,7 @@ jobs:
     # Epic eshu-hq/eshu-api#69 content section (#400-#406; ruling on #69,
     # comment 7397169629): the content live proofs (cmd/eshu-api
     # TestContent*Live) build the content reader role from exactly
-    # internal/contentread.Grants on a throwaway PostgreSQL and prove the
+    # pgpools.ReadGrants on a throwaway PostgreSQL and prove the
     # probe, the per-column and per-function necessity (42501), the
     # superuser and read-only primary refusals (standby is hermetic),
     # no write privilege, and the differential of the real boot path
@@ -1055,8 +1053,8 @@ jobs:
 
   live-postgres-search:
     # eshu-hq/eshu-api#441 semantic search local compute: runs the
-    # internal/searchread and cmd/eshu-api TestSemanticSearch*Live
-    # proofs (10-table grant sufficiency including 64-way partitioned
+    # cmd/eshu-api TestSemanticSearch*Live
+    # proofs (cohesive read-census grant sufficiency including 64-way partitioned
     # eshu_search_index_terms, per-column 42501 necessity,
     # superuser/read-only refusals, no write privilege, embedder and
     # provider-profiles guard matrix, and pending_search_vector
@@ -1091,7 +1089,7 @@ jobs:
           ESHU_TEST_PG_DSN: postgres://postgres:searchlive@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          pkgs=(./cmd/eshu-api/ ./internal/searchread/)
+          pkgs=(./cmd/eshu-api/)
           listing="$(go test -race "${pkgs[@]}" -list '^TestSemanticSearch.*Live$')"
           mapfile -t proofs < <(grep '^Test' <<<"$listing")
           if [ "${#proofs[@]}" -lt 1 ]; then
@@ -1113,8 +1111,8 @@ jobs:
   live-postgres-w8bnarrow-pg:
     # Wave 1 PR 3 (eshu-hq/eshu-api#313 & #276): the work-item evidence
     # and service-catalog live proofs build least-privilege roles from
-    # internal/workitemread.Grants and internal/servicecatalogread.Grants
-    # on a throwaway PostgreSQL and prove probe sufficiency, per-column
+    # pgpools.ReadGrants (the frozen work-item and service-catalog lane
+    # censuses for the sweeps) on a throwaway PostgreSQL and prove probe sufficiency, per-column
     # necessity (including fact_records.source_uri silent-degradation
     # guard), write refusal, superuser/read-only refusals, and real boot
     # differential parity under -race, failing on any skip. live-postgres
@@ -1147,7 +1145,7 @@ jobs:
           ESHU_TEST_PG_DSN: postgres://postgres:w8bnarrowlive@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          pkgs=(./cmd/eshu-api/ ./internal/workitemread/ ./internal/servicecatalogread/)
+          pkgs=(./cmd/eshu-api/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list '^Test(WorkItem|ServiceCatalog).*Live$')"

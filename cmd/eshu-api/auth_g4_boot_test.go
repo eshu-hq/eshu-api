@@ -13,8 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -32,27 +33,19 @@ const g4SessionWriteTestDSN = "postgres://g4sw9q:g4swpw9q@127.0.0.1:1/g2db?sslmo
 var g4SecretFragments = []string{"g4swpw9q", "g4sw9q"}
 
 // g4TestPools opens lazy pools for the selected entries.
-func g4TestPools(t *testing.T, session, audit, sessionWrite bool) *authwrite.Pools {
+func g4TestPools(t *testing.T, session, audit, sessionWrite bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
 	if sessionWrite {
-		vars[authwrite.SessionWriteDSNEnv] = g4SessionWriteTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g4SessionWriteTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -143,29 +136,25 @@ func TestAuthG4BootWithoutSessionWritePoolMountsNothing(t *testing.T) {
 		absent, present              []string
 	}{
 		{
-			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.SessionWriteDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
-		{
 			name: "no pools", key: "key",
-			absent: []string{authwrite.SessionWriteDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{apiKeyEnvVar},
 		},
 		{
-			name: "session_write only", key: "key", sessionWrite: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.SessionWriteDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "session_write and session", key: "key", session: true, sessionWrite: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.SessionWriteDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			name: "audit only", key: "key", audit: true,
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, sessionWrite: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.SessionWriteDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			absent: []string{apiKeyEnvVar}, present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
+		},
+		{
+			name:   "no pools, empty key",
+			absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.sessionWrite {
 				pools = g4TestPools(t, tc.session, tc.audit, tc.sessionWrite)
 			}
@@ -215,20 +204,20 @@ func TestAuthG4BootRegistersPoolStats(t *testing.T) {
 	body := getMetrics(t, srv.Handler(""))
 	for _, want := range []string{
 		`eshu_api_db_pool_max_open_connections{otel_scope_name="eshu-api/otelsdk"`,
-		`pool="` + authG2SessionPoolLabel + `"`,
-		`pool="` + authG2AuditPoolLabel + `"`,
-		`pool="` + authG4SessionWritePoolLabel + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuditWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /metrics lacks %q", want)
 		}
 	}
-	reasons := authwrite.ConnectReasons()
-	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 3*len(reasons); got != want {
+	reasons := pgpools.ConnectReasons()
+	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 2*len(reasons); got != want {
 		t.Fatalf("%s rows = %d, want %d", otelsdk.ConnectFailuresMetric, got, want)
 	}
 	for _, r := range reasons {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG4SessionWritePoolLabel+`"`, `reason="`+r+`"`); v != 0 {
+		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="`+r+`"`); v != 0 {
 			t.Errorf("session_write %s baseline = %v, want 0", r, v)
 		}
 	}
@@ -238,55 +227,46 @@ func TestAuthG4BootRegistersPoolStats(t *testing.T) {
 	assertNoG4Secrets(t, "metrics", body)
 }
 
-// TestAuthG4ConnectFailuresCountSessionWrite pins that the single connect
-// observer covers the session_write pool too: a 28P01 on it counts auth on
-// its own series, and the G2 pools stay zero.
+// TestAuthG4ConnectFailuresCountSessionWrite pins that the cohesive
+// connect observer covers the pool the G4 mux writes through (the
+// auth writer, #889): a 28P01 on it counts auth on the pg_auth_write
+// series, and the audit pool stays zero.
 func TestAuthG4ConnectFailuresCountSessionWrite(t *testing.T) {
-	cfg, err := authwrite.LoadConfig(bootEnv(map[string]string{
-		authwrite.SessionDSNEnv:      g2SessionTestDSN,
-		authwrite.AuditDSNEnv:        g2AuditTestDSN,
-		authwrite.SessionWriteDSNEnv: "postgres://g4connsw:pw@/g2db?sslmode=disable&host=" + authRefusingPG(t),
-	}))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, map[string]string{
+		pgpools.AuthWriteDSNEnv:  "postgres://g4connsw:pw@/g2db?sslmode=disable&host=" + authRefusingPG(t),
+		pgpools.AuditWriteDSNEnv: g2AuditTestDSN,
+	})
 	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), pools)
 	if err != nil || lib.g4 == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G4 mounted %v)", err, lib != nil && lib.g4 != nil)
 	}
-	db, _ := pools.DB(authwrite.SessionWrite)
+	db, _ := pools.DB()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if c, err := db.Conn(ctx); err == nil {
 		_ = c.Close()
-		t.Fatal("session_write connect succeeded, want an auth failure")
+		t.Fatal("auth writer connect succeeded, want an auth failure")
 	}
 	body := getMetrics(t, srv.Handler(""))
-	if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG4SessionWritePoolLabel+`"`, `reason="auth"`); v != 1 {
-		t.Errorf("session_write auth failures = %v, want 1", v)
+	if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="auth"`); v != 1 {
+		t.Errorf("auth writer auth failures = %v, want 1", v)
 	}
-	for _, label := range []string{authG2SessionPoolLabel, authG2AuditPoolLabel} {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+label+`"`, `reason="auth"`); v != 0 {
-			t.Errorf("%s auth failures = %v, want 0", label, v)
-		}
+	if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuditWrite.PoolLabel()+`"`, `reason="auth"`); v != 0 {
+		t.Errorf("%s auth failures = %v, want 0", pgpools.AuditWrite.PoolLabel(), v)
 	}
 }
 
 // TestBootWiresAuthG4ThroughBuild pins that build() mounts the G4 library
 // when the G2 DSNs and the session_write DSN are in the environment.
 func TestBootWiresAuthG4ThroughBuild(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	stubAuthPoolOpen(t)
 	restoreOtelGlobal(t)
 	bootFlag(t, true)
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
-	t.Setenv(authwrite.SessionWriteDSNEnv, g4SessionWriteTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+	t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g4SessionWriteTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
@@ -306,7 +286,7 @@ func TestBootWiresAuthG4ThroughBuild(t *testing.T) {
 // and the WARN names no other /api/ route.
 func TestAuthG4UnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	var buf bytes.Buffer
-	warnAuthG4Unmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{authwrite.SessionWriteDSNEnv})
+	warnAuthG4Unmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{pgpools.AuthWriteDSNEnv})
 	text := buf.String()
 	routes := api.AuthG4Routes()
 	if len(routes) != 7 {

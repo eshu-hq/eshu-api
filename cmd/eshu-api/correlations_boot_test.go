@@ -16,10 +16,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 )
 
 const corrBootTestDSN = "postgres://corruser:corrsecret@corrhost.invalid:5432/corrdb?sslmode=disable"
@@ -73,7 +74,7 @@ func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	var openCalls, probeCalls, muxCalls atomic.Int32
+	var muxCalls atomic.Int32
 	stubDB := newCorrStubDB(t, 2)
 	local := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -81,25 +82,15 @@ func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 	})
 
 	env := bootEnv(map[string]string{
-		correlationsread.DSNEnv: corrBootTestDSN,
+		pgpools.ReadDSNEnv: corrBootTestDSN,
 	})
 	log, _ := bootLog()
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: log}
 
 	// Pre-seed the memoized runtime for b with testable seams to verify
 	// exact call counts when applyWaveComputeLanes invokes BOTH wirers.
+	stagedBootPG(b, stagedPGRead(stubDB))
 	rt := correlationsRuntimeFor(deps)
-	rt.open = func(cfg correlationsread.Config, _ correlationsread.OpenOptions) (*sql.DB, error) {
-		openCalls.Add(1)
-		if cfg.MaxConns() != correlationsread.DefaultMaxConns {
-			t.Errorf("MaxConns = %d, want %d", cfg.MaxConns(), correlationsread.DefaultMaxConns)
-		}
-		return stubDB, nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
-		probeCalls.Add(1)
-		return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
-	}
 	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		return local, nil
@@ -112,11 +103,11 @@ func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 	if err := applyWaveComputeLanes(srv, wirers, deps); err != nil {
 		t.Fatalf("applyWaveComputeLanes: %v", err)
 	}
-	if openCalls.Load() != 1 || probeCalls.Load() != 1 || muxCalls.Load() != 1 {
-		t.Fatalf("calls open=%d probe=%d mux=%d, want 1/1/1 (shared pool and mux)", openCalls.Load(), probeCalls.Load(), muxCalls.Load())
+	if muxCalls.Load() != 1 {
+		t.Fatalf("calls mux=%d, want 1 (shared pool and mux)", muxCalls.Load())
 	}
-	if got := countClosersNamed(b, correlationsReadPoolCloser); got != 1 {
-		t.Fatalf("correlations_read_pool closers = %d, want 1", got)
+	if got := countClosersNamed(b, otelProvidersCloser); got != 1 {
+		t.Fatalf("otel_providers closers = %d, want 1", got)
 	}
 
 	h := srv.Handler(api.DefaultV0Sunset)
@@ -136,8 +127,8 @@ func TestCorrelationsBootUnconfiguredStrayMaxConnsOpensNothing(t *testing.T) {
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 	env := bootEnv(map[string]string{
-		correlationsread.DSNEnv:      "",
-		correlationsread.MaxConnsEnv: "bogus",
+		pgpools.ReadDSNEnv:      "",
+		pgpools.ReadMaxConnsEnv: "bogus",
 	})
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key"}
 	wirers := map[api.WaveComputeLane]waveLaneWirer{
@@ -168,45 +159,45 @@ func TestCorrelationsBootFailClosed503Cases(t *testing.T) {
 		name        string
 		apiKey      string
 		env         map[string]string
-		probe       func(context.Context, *sql.DB) (correlationsread.Report, error)
+		probe       func(context.Context, *sql.DB) (pgpools.Report, error)
 		wantMissing string
 	}{
 		{
 			name:        "missing_shared_key",
 			apiKey:      "",
-			env:         map[string]string{correlationsread.DSNEnv: corrBootTestDSN},
+			env:         map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN},
 			wantMissing: "enforcement source (shared key)",
 		},
 		{
 			name:        "missing_dsn",
 			apiKey:      "key",
 			env:         map[string]string{},
-			wantMissing: correlationsread.DSNEnv,
+			wantMissing: pgpools.ReadDSNEnv,
 		},
 		{
 			name:   "probe_error",
 			apiKey: "key",
-			env:    map[string]string{correlationsread.DSNEnv: corrBootTestDSN},
-			probe: func(context.Context, *sql.DB) (correlationsread.Report, error) {
-				return correlationsread.Report{}, context.DeadlineExceeded
+			env:    map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN},
+			probe: func(context.Context, *sql.DB) (pgpools.Report, error) {
+				return pgpools.Report{}, context.DeadlineExceeded
 			},
 			wantMissing: "failed (reason=timeout)",
 		},
 		{
 			name:   "probe_incompatible",
 			apiKey: "key",
-			env:    map[string]string{correlationsread.DSNEnv: corrBootTestDSN},
-			probe: func(context.Context, *sql.DB) (correlationsread.Report, error) {
-				return correlationsread.Report{Verdict: correlationsread.VerdictIncompatible, Missing: []string{"fact_records.payload"}}, nil
+			env:    map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN},
+			probe: func(context.Context, *sql.DB) (pgpools.Report, error) {
+				return pgpools.Report{Verdict: pgpools.VerdictIncompatible, Missing: []string{"fact_records.payload"}}, nil
 			},
 			wantMissing: "incompatible (missing: fact_records.payload)",
 		},
 		{
 			name:   "probe_absent",
 			apiKey: "key",
-			env:    map[string]string{correlationsread.DSNEnv: corrBootTestDSN},
-			probe: func(context.Context, *sql.DB) (correlationsread.Report, error) {
-				return correlationsread.Report{Verdict: correlationsread.VerdictAbsent, Missing: []string{"table fact_records"}}, nil
+			env:    map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN},
+			probe: func(context.Context, *sql.DB) (pgpools.Report, error) {
+				return pgpools.Report{Verdict: pgpools.VerdictAbsent, Missing: []string{"table fact_records"}}, nil
 			},
 			wantMissing: "absent (missing: table fact_records)",
 		},
@@ -226,11 +217,11 @@ func TestCorrelationsBootFailClosed503Cases(t *testing.T) {
 			}
 			deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: tc.apiKey}
 			rt := correlationsRuntimeFor(deps)
-			rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-				return newCorrStubDB(t, 2), nil
-			}
+			_ = rt
 			if tc.probe != nil {
-				rt.probe = tc.probe
+				stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: " + tc.wantMissing}))
+			} else if vars[pgpools.ReadDSNEnv] != "" {
+				stagedBootPG(b, stagedPGRead(newCorrStubDB(t, 2)))
 			}
 			h, missing, err := wireCorrelationsWaveLane(deps)
 			if err != nil || h != nil || len(missing) == 0 || !strings.Contains(strings.Join(missing, ","), tc.wantMissing) {
@@ -245,38 +236,6 @@ func TestCorrelationsBootFailClosed503Cases(t *testing.T) {
 
 func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 	t.Parallel()
-
-	t.Run("invalid_config_refuses", func(t *testing.T) {
-		t.Parallel()
-		_, _, err := wireCorrelationsWaveLane(waveLaneBootDeps{
-			Getenv: bootEnv(map[string]string{
-				correlationsread.DSNEnv:      corrBootTestDSN,
-				correlationsread.MaxConnsEnv: "many",
-			}),
-			APIKey: "key",
-		})
-		if err == nil || !strings.Contains(err.Error(), correlationsread.MaxConnsEnv) {
-			t.Fatalf("err = %v, want config refusal", err)
-		}
-	})
-
-	t.Run("primary_line_overflow_refuses", func(t *testing.T) {
-		t.Parallel()
-		b := &boot{
-			adminMutation: &adminMutationRuntime{perReplicaConns: 123},
-			contentReader: &contentReaderRuntime{db: newCorrStubDB(t, 2)},
-		}
-		deps := waveLaneBootDeps{
-			Boot:   b,
-			Getenv: bootEnv(map[string]string{correlationsread.DSNEnv: corrBootTestDSN}),
-			APIKey: "key",
-		}
-		_, _, err := wireCorrelationsWaveLane(deps)
-		if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
-			t.Fatalf("err = %v, want primary-line pool budget refusal", err)
-		}
-	})
-
 	t.Run("open_telemetry_and_mux_errors_refuse", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
@@ -289,18 +248,7 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 					return nil, errors.New("otel boom")
 				}
 			}, "otel providers"},
-			{"open", func(rt *correlationsLaneRuntime) {
-				rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-					return nil, errors.New("open boom")
-				}
-			}, "open boom"},
 			{"mux", func(rt *correlationsLaneRuntime) {
-				rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-					return newCorrStubDB(t, 2), nil
-				}
-				rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
-					return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
-				}
 				rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 					return nil, errors.New("mux boom")
 				}
@@ -310,9 +258,10 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 				t.Parallel()
 				b := &boot{}
 				t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+				stagedBootPG(b, stagedPGRead(newCorrStubDB(t, 2)))
 				rt := newCorrelationsLaneRuntime(waveLaneBootDeps{
 					Boot:   b,
-					Getenv: bootEnv(map[string]string{correlationsread.DSNEnv: corrBootTestDSN}),
+					Getenv: bootEnv(map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN}),
 					APIKey: "key",
 				})
 				tc.edit(rt)
@@ -336,24 +285,16 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		rt := newCorrelationsLaneRuntime(waveLaneBootDeps{
 			Boot:   b,
-			Getenv: bootEnv(map[string]string{correlationsread.DSNEnv: corrBootTestDSN, "SECRET_ENV": "never"}),
+			Getenv: bootEnv(map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN, "SECRET_ENV": "never"}),
 			APIKey: "key",
 		})
-		rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-			return newCorrStubDB(t, 2), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
-			return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
-		}
+		stagedBootPG(b, stagedPGRead(newCorrStubDB(t, 2)))
 		h, missing, err := rt.resolve(b)
 		if err != nil || len(missing) != 0 || h == nil {
 			t.Fatalf("resolve = (%v, %v, %v), want real coreserve mux", h, missing, err)
 		}
 		if countClosersNamed(b, otelProvidersCloser) != 0 {
 			t.Fatal("reused telemetry must not register a second otel closer")
-		}
-		if len(b.wavePrimaryPools) != 1 || b.wavePrimaryPools[0].name != correlationsProbeRole || b.wavePrimaryPools[0].conns != correlationsread.DefaultMaxConns {
-			t.Fatalf("wavePrimaryPools = %+v, want correlations reader %d", b.wavePrimaryPools, correlationsread.DefaultMaxConns)
 		}
 		deps := correlationsMuxDeps(bootEnv(map[string]string{"SECRET_ENV": "never"}), "key", nil, nil, nil, nil)
 		if deps.Graph != nil || deps.GovernanceAudit != nil || deps.Profile != correlationsQueryProfile || deps.Getenv("SECRET_ENV") != "" {

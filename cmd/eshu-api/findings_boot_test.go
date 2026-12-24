@@ -19,10 +19,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -43,8 +44,8 @@ func TestApplyFindingsLanesAbsentConfigOpensNothing(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		findingsread.DSNEnv: "",
-		graphread.EnvURI:    "",
+		pgpools.ReadDSNEnv: "",
+		graphread.EnvURI:   "",
 	}}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
@@ -54,8 +55,8 @@ func TestApplyFindingsLanesAbsentConfigOpensNothing(t *testing.T) {
 		t.Fatalf("absent config: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != findingsread.DSNEnv && key != graphread.EnvURI {
-			t.Errorf("absent config read %q; only %s and %s may be read", key, findingsread.DSNEnv, graphread.EnvURI)
+		if key != pgpools.ReadDSNEnv && key != graphread.EnvURI {
+			t.Errorf("absent config read %q; only %s and %s may be read", key, pgpools.ReadDSNEnv, graphread.EnvURI)
 		}
 	}
 	if b.findingsReader == nil || b.findingsReader.built || b.findingsReader.db != nil || len(b.pools) != 0 || graph.loadBuilt || graph.source != nil {
@@ -73,7 +74,7 @@ func TestApplyFindingsLanesAbsentConfigOpensNothing(t *testing.T) {
 func TestApplyFindingsComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN})
 	src := &countingFindingsSource{}
 	var logs bytes.Buffer
 	srv := api.NewServer("")
@@ -93,7 +94,7 @@ func TestApplyFindingsComputeNoEnforcementStaysUnmounted(t *testing.T) {
 func TestApplyFindingsComputeRefusesABrokenScopedRegistry(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN, scopedTokensFileEnv: "/nonexistent/scoped-tokens.json"})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN, scopedTokensFileEnv: "/nonexistent/scoped-tokens.json"})
 	srv := api.NewServer("key")
 	err := applyFindingsCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), (&countingFindingsSource{}).source, &supplyChainChainSource{}, discardLog())
 	if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
@@ -117,7 +118,7 @@ func TestApplyFindingsComputeMissingDSNServesLocal503(t *testing.T) {
 	if err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
-	if !strings.Contains(logs.String(), findingsread.DSNEnv) || !strings.Contains(logs.String(), `"db_ready":false`) {
+	if !strings.Contains(logs.String(), pgpools.ReadDSNEnv) || !strings.Contains(logs.String(), `"db_ready":false`) {
 		t.Fatalf("logs = %s, want the missing DSN named and db_ready=false", logs.String())
 	}
 	rec := findingsServe(srv, "key")
@@ -141,7 +142,7 @@ func TestApplyFindingsComputeReadyReaderWiresDBReady(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN})
+			get := bootEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN})
 			graph := newGraphReadRuntime(&boot{}, get)
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
@@ -172,7 +173,7 @@ func TestFindingsGateGetenvIsTheCensusAllowList(t *testing.T) {
 		"ESHU_STATUS_SUMMARY_READ_ENABLED":      "true",
 		"ESHU_INFRA_SEARCH_KEY_READ":            "x",
 		"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ": "true",
-		findingsread.DSNEnv:                     findingsReaderDSN,
+		pgpools.ReadDSNEnv:                      findingsReaderDSN,
 	}
 	gated := findingsGateGetenv(bootEnv(vars))
 	for k := range vars {

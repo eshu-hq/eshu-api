@@ -29,17 +29,17 @@ func requireReopenLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 	}{
 		{
 			"fence unit revoked", db.roleDSN(short, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the reopen writer role: incompatible (privilege_missing=1)",
+			"schema probe for the admin_write role: incompatible (missing: ingestion_scopes.ingested_at UPDATE)",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the reopen writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
 		{
 			"audit role without probe rows", db.roleDSN(writer, "auto"), db.roleDSN(noProbe, "auto"),
-			"schema probe for the audit role: incompatible",
+			"schema probe for the audit_write role: incompatible",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + retireAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + reopenWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {
@@ -102,7 +102,7 @@ func requireReopenLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, p
 		},
 		// The fence FOR UPDATE on the scope row is refused.
 		{
-			"scope fence", `REVOKE UPDATE (ingested_at) ON ingestion_scopes FROM %s`, "workload_materialization",
+			"scope fence", `REVOKE UPDATE (active_generation_id, ingested_at, observed_at, status) ON ingestion_scopes FROM %s`, "workload_materialization",
 			"reopen failed", "in_progress", http.StatusConflict, "succeeded/-/false/3", 0,
 		},
 		// The reopen committed; only the ledger finalize is refused.

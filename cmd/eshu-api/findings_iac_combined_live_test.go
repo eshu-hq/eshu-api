@@ -19,7 +19,7 @@ import (
 // (eshu-hq/eshu-api#230, #411–#414) on the shared findings harness
 // (findings_combined_live_harness_test.go): the real binary build with
 // iac compute lane on, a disposable PostgreSQL where the findings
-// role holds only findingsread.Grants, and a disposable Neo4j with
+// role holds only pgpools.ReadGrants, and a disposable Neo4j with
 // seeded Terraform nodes. The boot probes the role compatible and opens
 // the shared graph source, so every statement of the five routes runs
 // on the real servers through production code: resources over the read
@@ -52,7 +52,7 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 	seedIaCLive(t, h.db)
 	seedIaCLiveGraph(t, h)
 	b, logs := h.boot(t, true)
-	for _, want := range []string{`"graph_ready":true`, `"db_ready":true`, "findings schema probe passed"} {
+	for _, want := range []string{`"graph_ready":true`, `"db_ready":true`, "pg pool schema probe passed"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("IaC boot lacks %s; logs:\n%s", want, logs.String())
 		}
@@ -132,28 +132,26 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			`SELECT constraints, generation_id, hash_count, line_number, provider_alias, provider_name, provider_source, raw_version, relative_path, repo_id, scope_id, source_kind, spec_kind, updated_at, version_major, version_minor, version_patch FROM terraform_provider_declarations`,
 			`SELECT * FROM iac_reachability_rows`,
 		}
+		// Since #889 the role holds the cohesive
+		// pgpools.ReadGrants() union: environment, marked_at, the
+		// content_files read columns, relationship run ids, and
+		// the fully granted resolved_relationships (and the
+		// two-column dirty-repos table) read legitimately. The
+		// denied set is the credential columns no read census
+		// carries, still-ungranted infra columns, stars over
+		// partially granted tables, and every write shape below.
 		denied := []string{
-			`SELECT environment FROM infra_resource_entities`,
+			`SELECT password_hash FROM identity_local_credentials`,
+			`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+			`SELECT session_hash FROM browser_sessions`,
 			`SELECT scope_id FROM infra_resource_entities`,
 			`SELECT marker_name FROM infra_resource_entity_backfill_markers`,
 			`SELECT completed_at FROM infra_resource_entity_backfill_markers`,
-			`SELECT marked_at FROM infra_resource_entity_dirty_repos`,
 			`SELECT cursor FROM infra_resource_entity_reconcile_cursor`,
-			`SELECT artifact_type FROM content_files`,
-			`SELECT commit_sha FROM content_files`,
-			`SELECT content_hash FROM content_files`,
-			`SELECT content_lower FROM content_files`,
-			`SELECT language FROM content_files`,
-			`SELECT line_count FROM content_files`,
-			`SELECT run_id FROM relationship_generations`,
-			`SELECT confidence FROM resolved_relationships`,
-			`SELECT rationale FROM resolved_relationships`,
 			`SELECT * FROM content_files`,
 			`SELECT * FROM infra_resource_entities`,
 			`SELECT * FROM infra_resource_entity_backfill_markers`,
-			`SELECT * FROM infra_resource_entity_dirty_repos`,
 			`SELECT * FROM relationship_generations`,
-			`SELECT * FROM resolved_relationships`,
 		}
 		for table, column := range map[string]string{
 			"infra_resource_entities":                "entity_name",
@@ -186,16 +184,21 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 		}
 	})
 
-	t.Run("the dirty-repos NOT EXISTS needs its one column grant", func(t *testing.T) {
+	t.Run("the dirty-repos NOT EXISTS needs its column grants", func(t *testing.T) {
+		// The readiness gate is a no-column NOT EXISTS over the
+		// dirty-repos table: Postgres serves it while the role
+		// holds SELECT on any one column. Since #889 the union
+		// grants both marked_at and repo_id, so the proof revokes
+		// both (denied) and restores them (served).
 		const probe = `SELECT 1 FROM infra_resource_entity_dirty_repos`
-		db.exec(t, `REVOKE SELECT (repo_id) ON TABLE public.infra_resource_entity_dirty_repos FROM `+fmt.Sprintf("%q", role.name))
+		db.exec(t, `REVOKE SELECT (repo_id, marked_at) ON TABLE public.infra_resource_entity_dirty_repos FROM `+fmt.Sprintf("%q", role.name))
 		got := db.sqlStateAsMode(t, role, "auto", probe)
-		db.exec(t, `GRANT SELECT (repo_id) ON TABLE public.infra_resource_entity_dirty_repos TO `+fmt.Sprintf("%q", role.name))
+		db.exec(t, `GRANT SELECT (repo_id, marked_at) ON TABLE public.infra_resource_entity_dirty_repos TO `+fmt.Sprintf("%q", role.name))
 		if got != sqlStateDenied {
-			t.Fatalf("%s without the repo_id grant = %q, want %s", probe, got, sqlStateDenied)
+			t.Fatalf("%s without the dirty-repos grants = %q, want %s", probe, got, sqlStateDenied)
 		}
 		if got := db.sqlStateAsMode(t, role, "auto", probe); got != "" {
-			t.Fatalf("%s with the repo_id grant = %q, want success", probe, got)
+			t.Fatalf("%s with the dirty-repos grants = %q, want success", probe, got)
 		}
 	})
 

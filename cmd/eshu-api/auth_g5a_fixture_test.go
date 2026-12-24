@@ -209,7 +209,7 @@ func TestFixture_AuthG5aStoreDown(t *testing.T) {
 		g5aPost("begin scoped token", g5aBeginPath, `{}`, bearer(g2TokenValid)),
 	}
 	env := g5aFixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_IDENTITY_LOGIN_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g5aDest(t, env)
@@ -231,7 +231,7 @@ func TestFixture_AuthG5aStoreDown(t *testing.T) {
 	}
 
 	partial := g5aFixtureEnv(t, f)
-	partial["ESHU_API_AUTH_IDENTITY_LOGIN_DSN"] = deadHost(partial["ESHU_API_AUTH_IDENTITY_LOGIN_DSN"])
+	partial["ESHU_API_AUTH_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_WRITE_DSN"])
 	half, _, _ := g5aDest(t, partial)
 	before := g5aState(t, f.owner)
 	for _, c := range legs {

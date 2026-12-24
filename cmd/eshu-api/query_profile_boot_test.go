@@ -9,18 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 func TestValidateProductionQueryProfile(t *testing.T) {
@@ -78,7 +70,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 	cases := []laneCase{
 		{
 			name:  "impact",
-			onEnv: map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://impact:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyImpactCompute(srv, get, "", nil, nil, nil, discard)
@@ -86,7 +78,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "repositories",
-			onEnv: map[string]string{repositoriesread.DSNEnv: "postgres://repositories:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://repositories:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
@@ -134,7 +126,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "codeowners",
-			onEnv: map[string]string{codeownersread.DSNEnv: "postgres://codeowners:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://codeowners:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCodeownersCompute(srv, get, "", nil, nil, nil, discard)
@@ -142,7 +134,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "compare",
-			onEnv: map[string]string{compareread.DSNEnv: "postgres://compare:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://compare:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyCompareCompute(srv, get, "", nil, nil, nil, discard)
@@ -150,7 +142,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "correlations_kubernetes",
-			onEnv: map[string]string{correlationsread.DSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
@@ -162,7 +154,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "correlations_observability",
-			onEnv: map[string]string{correlationsread.DSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://corr:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
@@ -182,7 +174,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "findings",
-			onEnv: map[string]string{findingsread.DSNEnv: "postgres://findings:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://findings:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyFindingsLanes(&boot{}, srv, get, "", nil, nil, discard)
@@ -198,7 +190,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "package_registry",
-			onEnv: map[string]string{packageregistryread.DSNEnv: "postgres://pkgreg:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://pkgreg:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyPackageRegistryCompute(srv, get, "", nil, nil, nil, discard)
@@ -218,7 +210,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "status",
-			onEnv: map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://status:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applyStatusCompute(srv, get, "", nil, discard)
@@ -226,7 +218,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "supply_chain",
-			onEnv: map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"},
+			onEnv: map[string]string{pgpools.ReadDSNEnv: "postgres://supply:1/eshu?sslmode=disable"},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applySupplyChainCompute(srv, get, "", nil, discard)
@@ -234,7 +226,7 @@ func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
 		},
 		{
 			name:  "supply_chain_suppression",
-			onEnv: map[string]string{supplywrite.DSNEnv: suppressionWriterDSN},
+			onEnv: map[string]string{pgpools.AdminWriteDSNEnv: suppressionWriterDSN},
 			apply: func(get func(string) string) error {
 				srv := api.NewServer("key")
 				return applySupplyChainSuppressionCompute(srv, get, "", nil, nil, discard)

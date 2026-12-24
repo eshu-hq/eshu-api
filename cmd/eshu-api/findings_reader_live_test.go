@@ -14,10 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -45,7 +46,7 @@ func TestFindingsReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the findings reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "fr", grants)
 	seedFindingsLive(t, db)
 
@@ -96,30 +97,34 @@ func TestFindingsReaderLive(t *testing.T) {
 			`SELECT alias_name, auth_method, bound_namespaces, bound_service_account_join_keys, capabilities, configured_roles, engine_type, entity_key, entity_kind, entity_name, fact_id, generation_id, group_name, kv_path, metadata, mount_path, namespace, observed_at, policy_name, policy_names, role_name, rule_count, rules, scope_id, vault_cluster_id FROM vault_inventory_current`,
 			`SELECT * FROM iac_reachability_rows`,
 		}
+		// Since #889 the role holds the cohesive pgpools.ReadGrants()
+		// union, so cross-domain read columns (fact_records stable
+		// keys, content_files bodies, scope payloads) read
+		// legitimately. The denied set is the genuinely ungranted
+		// remainder: credential columns no read census carries, the
+		// ungranted vault/scope columns, and every write shape.
 		denied := []string{
-			`SELECT stable_fact_key FROM fact_records`,
-			`SELECT ingested_at FROM fact_records`,
-			`SELECT source_fact_key FROM fact_records`,
+			`SELECT password_hash FROM identity_local_credentials`,
+			`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+			`SELECT session_hash FROM browser_sessions`,
 			`SELECT partition_key FROM ingestion_scopes`,
-			`SELECT collector_kind FROM ingestion_scopes`,
-			`SELECT trigger_kind FROM scope_generations`,
-			`SELECT payload FROM scope_generations`,
 			`SELECT fencing_token FROM vault_inventory_current`,
 			`SELECT bound_service_accounts FROM vault_inventory_current`,
 			`SELECT updated_at FROM vault_inventory_current`,
-			`SELECT artifact_type FROM content_files`,
-			`SELECT commit_sha FROM content_files`,
-			`SELECT content_hash FROM content_files`,
-			`SELECT content_lower FROM content_files`,
-			`SELECT language FROM content_files`,
-			`SELECT line_count FROM content_files`,
 			`SELECT * FROM content_files`,
+			`SELECT * FROM ingestion_scopes`,
+			`SELECT * FROM scope_generations`,
+			`SELECT * FROM vault_inventory_current`,
+			`INSERT INTO identity_local_credentials DEFAULT VALUES`,
+			`DELETE FROM identity_local_credentials`,
 		}
 		for table, column := range map[string]string{
 			"fact_records": "payload", "ingestion_scopes": "scope_id", "scope_generations": "status", "vault_inventory_current": "role_name",
 		} {
+			// fact_records is fully SELECT-granted in the union, so
+			// its star reads; only its writes deny (appended for
+			// every table below).
 			denied = append(denied,
-				`SELECT * FROM `+table,
 				`INSERT INTO `+table+` DEFAULT VALUES`,
 				`UPDATE `+table+` SET `+column+` = `+column,
 				`DELETE FROM `+table,
@@ -153,12 +158,12 @@ func TestFindingsReaderLive(t *testing.T) {
 		t.Cleanup(func() { _ = roleDB.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		report, err := findingsread.Probe(ctx, roleDB)
-		if err != nil || report.Verdict != findingsread.VerdictIncompatible {
+		report, err := pgpools.ProbeRead(ctx, roleDB)
+		if err != nil || report.Verdict != pgpools.VerdictIncompatible {
 			t.Fatalf("Probe = (%v, %v), want incompatible on the revoked column", report, err)
 		}
-		if len(report.Missing) != 1 || report.Missing[0] != "scope_generations.status" {
-			t.Fatalf("Missing = %v, want [scope_generations.status]", report.Missing)
+		if len(report.Missing) != 1 || report.Missing[0] != "scope_generations.status SELECT" {
+			t.Fatalf("Missing = %v, want [scope_generations.status SELECT]", report.Missing)
 		}
 	})
 
@@ -175,8 +180,8 @@ func TestFindingsReaderLive(t *testing.T) {
 		t.Cleanup(func() { _ = roleDB.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		report, err := findingsread.Probe(ctx, roleDB)
-		if err != nil || report.Verdict != findingsread.VerdictAbsent {
+		report, err := pgpools.ProbeRead(ctx, roleDB)
+		if err != nil || report.Verdict != pgpools.VerdictAbsent {
 			t.Fatalf("Probe = (%v, %v), want absent on the renamed table", report, err)
 		}
 		if len(report.Missing) != 1 || report.Missing[0] != "table scope_generations" {
@@ -213,20 +218,21 @@ func findingsLiveServerWithDSN(t *testing.T, dsn string, role liveRole, graph *f
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	vars := map[string]string{
-		findingsread.DSNEnv:      dsn,
-		findingsread.MaxConnsEnv: "4",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: "4",
 	}
 	if graph != nil {
 		vars = graphEnv(vars)
 	}
 	env := bootEnv(vars)
+	stagePGPools(t, b, srv, env, log)
 	runtime := newGraphReadRuntime(b, env)
 	runtime.openSource = func(cfg graphread.Config) (*graphread.Source, error) { return graphread.NewSource(graph, cfg) }
 	if err := applyFindingsLanes(b, srv, env, "key", runtime, &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes: %v", err)
 	}
 	wantGraph := fmt.Sprintf(`"graph_ready":%t`, graph != nil)
-	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") || !strings.Contains(logs.String(), wantGraph) {
+	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "pg pool schema probe passed") || !strings.Contains(logs.String(), wantGraph) {
 		t.Fatalf("boot logs = %s, want a passed probe, db_ready=true, and %s", logs.String(), wantGraph)
 	}
 	reader, missing, err := b.findingsReader.source()
@@ -400,7 +406,7 @@ func requireFindingsColumnNecessity(t *testing.T, db *retireLiveDB, role liveRol
 		}
 	}
 	swept := 0
-	for _, g := range findingsread.SecretsIAMGrants() {
+	for _, g := range laneGrants(t, "findings_secrets") {
 		if g.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}

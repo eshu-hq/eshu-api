@@ -19,10 +19,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // impactDigest is the subject digest of the digest-scoped seed
@@ -235,7 +236,7 @@ const impactServeConcurrency = 8
 // supplyLiveEnv.
 func impactWidePoolEnv(db *retireLiveDB, reader liveRole, mode string, gates map[string]string) map[string]string {
 	env := supplyLiveEnv(db.roleDSN(reader, mode), gates)
-	env[supplyread.MaxConnsEnv] = "8"
+	env[pgpools.ReadMaxConnsEnv] = "8"
 	return env
 }
 
@@ -358,7 +359,7 @@ func TestSupplyChainImpactLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the supply-chain impact proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sci", slices.Concat(manifest, probeRows))
 	seedImpactLive(t, db)
@@ -452,7 +453,7 @@ func TestSupplyChainImpactLive(t *testing.T) {
 		defer core.Close()
 		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
+		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range impactTargetsLive() {

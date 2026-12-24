@@ -157,12 +157,11 @@ func replayRequest(key string, selectors map[string]any) map[string]any {
 // with every other lane and the auth compute flag off.
 func replayLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		replayWriterDSNEnv:        writerDSN,
-		replayWriterMaxConnsEnv:   "",
-		replayAuditDSNEnv:         auditDSN,
-		replayAuditMaxConnsEnv:    "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		replayWriterDSNEnv:      writerDSN,
+		replayWriterMaxConnsEnv: "",
+		replayAuditDSNEnv:       auditDSN,
+		replayAuditMaxConnsEnv:  "",
+		"ESHU_API_READ_DSN":     "",
 	}
 }
 

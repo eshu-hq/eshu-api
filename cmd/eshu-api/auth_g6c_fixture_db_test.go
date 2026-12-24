@@ -16,8 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6c fixture harness (eshu-hq/eshu-api#600). The TestFixture_AuthG6c*
@@ -117,6 +118,8 @@ type g6cFixture struct {
 	*g2Fixture
 	providerReadRole string
 	providerReadDSN  string
+	authRole         string
+	authDSN          string
 }
 
 // newG6cFixture builds the G2 fixture on ESHU_API_AUTH_G6C_PG_DSN, adds the
@@ -135,6 +138,26 @@ func newG6cFixture(t *testing.T) *g6cFixture {
 	})
 	f.providerReadDSN = dsnWith(t, f.base, f.scratch, f.providerReadRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG6cProviderReadGrants, f.providerReadRole))
+	// The cohesive AuthWrite login (#889): one pool serves session
+	// resolution, prior waves, and this wave, so this role holds the
+	// cumulative grant sets; the wave role above stays the pure
+	// census role (its least privilege is pinned directly).
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5bIdentityWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6aAdminWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6bProviderWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6cProviderReadGrants, f.authRole))
 	seedG6c(t, f.owner)
 	return f
 }
@@ -199,30 +222,22 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 func g6cFixtureEnv(t *testing.T, f *g6cFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[authwrite.ProviderReadDSNEnv] = f.providerReadDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 
 // g6cDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g6cDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6cDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	return g6cDestLog(t, core, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 // g6cDestLog is g6cDest with the boot, library, and request logs in log.
-func g6cDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6cDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {

@@ -42,9 +42,9 @@ Exit status: `0` when every row passes, `1` on any `FAIL` or `UNKNOWN`,
 | `resource_uri` | `ESHU_AUTH_RESOURCE_URI` absent on both sides | either container defines it, even empty. The eshu-api boot refusal checks only its own environment; the preflight catches any stale `ESHU_AUTH_RESOURCE_URI` in rendered `-core` or `-dest` manifests before OIDC bearers receive silent 401s. |
 | `scoped_tokens_file` | `ESHU_SCOPED_TOKENS_FILE` parity | one side sets it and the other does not, the paths differ, or the secret, configMap or projected volume source behind the path differs (mount `subPath` and the path inside the mount included) |
 | `api_key` | `ESHU_API_KEY` on dest | it is absent, an empty literal, or comes from anything other than a literal or a `secretKeyRef` |
-| `auth_dsns` | wiring any of the eleven auth DSNs (`ESHU_API_AUTH_READ_DSN`, `ESHU_API_AUTH_SESSION_DSN`, `ESHU_API_AUTH_AUDIT_DSN`, `ESHU_API_AUTH_ADMIN_READ_DSN` (auth-G3), `ESHU_API_AUTH_SESSION_WRITE_DSN` (auth-G4), `ESHU_API_AUTH_IDENTITY_LOGIN_DSN` (auth-G5a), `ESHU_API_AUTH_IDENTITY_WRITE_DSN` (auth-G5b), `ESHU_API_AUTH_ADMIN_WRITE_DSN` (auth-G6a), `ESHU_API_AUTH_PROVIDER_WRITE_DSN` (auth-G6b), `ESHU_API_AUTH_PROVIDER_READ_DSN` (auth-G6c), `ESHU_API_AUTH_SAML_LOGIN_DSN` (auth-G7a)) requires all eleven | at least one auth DSN is set and another is absent or an empty literal (the upgrade trap in [the G2 census](decisions/auth-g2-census.md#upgrade-trap), and the same trap for each later wave: [G3](decisions/auth-g3-census.md#upgrade-trap), [G4](decisions/auth-g4-census.md#upgrade-trap), [G5a](decisions/auth-g5a-census.md#upgrade-trap), [G5b](decisions/auth-g5b-census.md#upgrade-trap), [G6a](decisions/auth-g6a-census.md#upgrade-trap), [G6b](decisions/auth-g6b-census.md#upgrade-trap), [G6c](decisions/auth-g6c-census.md#upgrade-trap), [G7a](decisions/auth-g7a-census.md#upgrade-trap)). When none of the eleven is set, every row passes (`all_absent`). The tool checks presence only; it never reads a DSN, so the primary pin (`target_session_attrs=read-write`) the admin_read, session_write, identity_login, identity_write, admin_write, provider_write, provider_read and saml_login DSNs need is enforced by the boot's pool pin on connect, not here. |
+| `auth_dsns` | configuring either cohesive auth DSN (`ESHU_API_READ_DSN` or `ESHU_API_AUTH_WRITE_DSN`, `#889`) requires both; `ESHU_API_AUDIT_WRITE_DSN` is an optional third row | one of the two required DSNs is set and the other is absent or an empty literal (the same partial-wiring trap the retired eleven per-lane auth DSNs had, now over two names: each lane whose pool is unset answers `503`, so partial wiring fails closed). When neither required DSN is set, they pass (`all_absent`) and the audit row passes (`optional_absent`). The tool checks presence only; it never reads a DSN, so the primary pin both pools need is enforced by the boot's pool pin on connect, not here. |
 | `env_from` | every `envFrom` source resolves from the render | never fails: an unresolved source is always `UNKNOWN` |
-| `egress_policy` | a set `ESHU_API_AUTH_PROVIDER_PROBE_DSN` (auth-G6d) or `ESHU_API_AUTH_OAUTH_LOGIN_DSN` (auth-G7b) needs a restrictive egress `NetworkPolicy` selecting the dest workload in its own namespace | no egress-governing policy selects the dest workload, or a selecting policy reaches a protected range (an empty rule, an empty `to`, or an `ipBlock` whose cidr-minus-except coverage overlaps a protected range). Policies are additive-allow, so one permissive policy fails even beside restrictive or undecided ones, and an undecided policy holds the row at `UNKNOWN` only when none is permissive |
+| `egress_policy` | a set `ESHU_API_AUTH_WRITE_DSN` (the one cohesive auth writer behind the provider-probe and OAuth-login lanes) needs a restrictive egress `NetworkPolicy` selecting the dest workload in its own namespace | no egress-governing policy selects the dest workload, or a selecting policy reaches a protected range (an empty rule, an empty `to`, or an `ipBlock` whose cidr-minus-except coverage overlaps a protected range). Policies are additive-allow, so one permissive policy fails even beside restrictive or undecided ones, and an undecided policy holds the row at `UNKNOWN` only when none is permissive |
 
 `UNKNOWN` means the render cannot decide, and it never counts as a pass.
 The causes:
@@ -108,26 +108,17 @@ resource_uri        ESHU_AUTH_RESOURCE_URI            dest  envFrom       UNKNOW
 scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE           core  literal       PASS     same_path_same_source
 scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE           dest  literal       PASS     same_path_same_source
 api_key             ESHU_API_KEY                      dest  secretKeyRef  PASS     secret
-auth_dsns           ESHU_API_AUTH_READ_DSN            dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_SESSION_DSN         dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_AUDIT_DSN           dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_ADMIN_READ_DSN      dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_SESSION_WRITE_DSN   dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_IDENTITY_LOGIN_DSN  dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_IDENTITY_WRITE_DSN  dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_ADMIN_WRITE_DSN     dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_PROVIDER_WRITE_DSN  dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_PROVIDER_READ_DSN   dest  secretKeyRef  PASS     set
-auth_dsns           ESHU_API_AUTH_SAML_LOGIN_DSN      dest  secretKeyRef  PASS     set
-egress_policy       ESHU_API_AUTH_PROVIDER_PROBE_DSN  dest  envFrom       UNKNOWN  presence_unknown
-egress_policy       ESHU_API_AUTH_OAUTH_LOGIN_DSN     dest  envFrom       UNKNOWN  presence_unknown
+auth_dsns           ESHU_API_READ_DSN                 dest  secretKeyRef  PASS     set
+auth_dsns           ESHU_API_AUTH_WRITE_DSN           dest  secretKeyRef  PASS     set
+auth_dsns           ESHU_API_AUDIT_WRITE_DSN          dest  secretKeyRef  PASS     set
+egress_policy       ESHU_API_AUTH_WRITE_DSN           dest  envFrom       UNKNOWN  presence_unknown
 env_from            -                                 dest  envFrom       UNKNOWN  secret_ref
 verdict: UNKNOWN
 ```
 
 This dest container also loads an `envFrom` `secretRef`. The preflight
-cannot rule out `ESHU_AUTH_RESOURCE_URI` or either
-outbound DSN coming from it, so the run exits `1`.
+cannot rule out `ESHU_AUTH_RESOURCE_URI` or the auth writer DSN coming
+from it, so the run exits `1`.
 
 ## What it does not cover
 
@@ -136,7 +127,8 @@ secret contents, or the running pods.
 
 The SAML environment is outside its matrix (auth-G7a,
 [census](decisions/auth-g7a-census.md#saml-environment)). Check these by
-hand before a roll that sets `ESHU_API_AUTH_SAML_LOGIN_DSN`:
+hand before a roll that sets `ESHU_API_AUTH_WRITE_DSN` (the cohesive
+pool behind the SAML routes):
 
 - The satellite must carry the same SAML environment as core:
   `ESHU_SAML_PROVIDERS_JSON` and every metadata variable it names. With it
@@ -146,7 +138,7 @@ hand before a roll that sets `ESHU_API_AUTH_SAML_LOGIN_DSN`:
 - Every wave's library wiring parses `ESHU_SAML_PROVIDERS_JSON`, so a
   malformed value refuses the whole flag-on boot, not only auth-G7a. Build
   the wiring from the rendered environment before the roll.
-- Without the saml_login DSN a set SAML environment still refuses the
+- Without the auth writer DSN a set SAML environment still refuses the
   flag-on boot, as before auth-G7a. Checks that need the live cluster
 belong to `eshu-hq/eshu-api#528`: no OIDC bearer traffic on the three
 routes, the audit-pool capacity against the live denial rate, and the

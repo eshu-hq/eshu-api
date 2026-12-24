@@ -36,24 +36,12 @@ type readinessFlipper interface{ BeginDrain() }
 // poolCloser is one backing pool the drain closes last. name is the
 // closed pool vocabulary of the timeout log line: otel_providers (the
 // flag-ON OTEL providers, closed first; see (*boot).closers),
-// auth_library_pools, admin_read, auth_read, graph_read,
-// status_graph_read (the status lane's own graph pool, PR5; an
-// adapter derived from the delta-union runner closes with
-// graph_read instead),
-// admin_mutation_pools (the admin mutation writer and audit pools, opened
-// only for an ON lane with a wirer, eshu-hq/eshu-api#336).
-// auth_library_pools (the twelve auth library pools: session, audit,
-// admin_read, session_write, identity_login, identity_write,
-// admin_write, provider_write, provider_read, provider_probe,
-// saml_login, and oauth_login, opened whenever any auth pool DSN is set)
-// closes last:
-// pools close in reverse open order and it opens first.
-// collector_failure_read_pool (the collector-failure reader pool) opens
-// only when a collector-failure read flag is on and
-// ESHU_API_COLLECTOR_FAILURE_READ_DSN is set. When the reader builds its
-// own OTEL providers (no auth library, no mutation runtime) it opens after
-// otel_providers, so it closes BEFORE otel_providers; with the auth
-// library on, otel_providers still closes first.
+// pg_pools (the one closer for every cohesive Postgres pool, #889:
+// read, auth writer, admin writer, and the optional audit writer),
+// graph_read, status_graph_read (the status lane's own graph pool,
+// PR5; an adapter derived from the delta-union runner closes with
+// graph_read instead), code_stores_graph, and metrics_http_client.
+// Pools close in reverse open order.
 type poolCloser struct {
 	name  string
 	close func(context.Context)

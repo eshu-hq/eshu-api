@@ -38,8 +38,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/internal/impactread"
 )
 
 // consumerSearchWidth is the pin's per-request consumer-search
@@ -138,7 +136,7 @@ func TestImpactTraceConsumerSearchPGFanout(t *testing.T) {
 	const delay = 10 * time.Millisecond
 	slow := &slowPGDriver{delay: delay}
 	db := sql.OpenDB(slow)
-	db.SetMaxOpenConns(impactread.DefaultMaxConns)
+	db.SetMaxOpenConns(2)
 	t.Cleanup(func() { _ = db.Close() })
 
 	ctx, cancel := context.WithTimeout(context.Background(), ImpactRequestBudget)
@@ -146,14 +144,14 @@ func TestImpactTraceConsumerSearchPGFanout(t *testing.T) {
 
 	start := time.Now()
 	if err := consumerSearchFanout(ctx, db, consumerSearchWidth); err != nil {
-		t.Fatalf("single 5-wide fan-out on pool %d: %v, want bounded wait, not refusal", impactread.DefaultMaxConns, err)
+		t.Fatalf("single 5-wide fan-out on pool %d: %v, want bounded wait, not refusal", 2, err)
 	}
 	elapsed := time.Since(start)
 	peak := slow.peak.Load()
 	t.Logf("single request: width %d on pool %d, peak in-flight %d, elapsed %v (statement delay %v)",
-		consumerSearchWidth, impactread.DefaultMaxConns, peak, elapsed, delay)
-	if peak != int64(impactread.DefaultMaxConns) {
-		t.Fatalf("peak in-flight = %d, want the pool cap %d: the fan-out must saturate, not exceed or serialize below, the pool", peak, impactread.DefaultMaxConns)
+		consumerSearchWidth, 2, peak, elapsed, delay)
+	if peak != int64(2) {
+		t.Fatalf("peak in-flight = %d, want the pool cap %d: the fan-out must saturate, not exceed or serialize below, the pool", peak, 2)
 	}
 	// 5 statements over 2 connections = 3 waves; allow generous
 	// scheduling slack above the 3-wave floor.
@@ -193,7 +191,7 @@ func BenchmarkImpactTraceConsumerSearchFanout(b *testing.B) {
 		name string
 		pool int
 	}{
-		{"pool-default-2", impactread.DefaultMaxConns},
+		{"pool-default-2", 2},
 		{"pool-width-5", consumerSearchWidth},
 	} {
 		b.Run(leg.name, func(b *testing.B) {

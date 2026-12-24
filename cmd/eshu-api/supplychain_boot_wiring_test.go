@@ -17,9 +17,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestApplySupplyChainComputeOnAcceptsNilLog pins the logger default:
@@ -82,7 +83,7 @@ func TestApplySupplyChainComputeOnDegenerateSources(t *testing.T) {
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&logBuf, nil))
 			srv := api.NewServer("key")
-			env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
+			env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 			if err := applySupplyChainCompute(srv, env, "key", tc.source, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil (the lane answers its 503)", err)
 			}

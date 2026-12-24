@@ -14,7 +14,6 @@ package main
 // TestSupplyChainReaderReusesBootTelemetry).
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -24,10 +23,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // errCodeFlowSeamBoom is the fixed seam failure the boot-refusal legs feed.
@@ -44,10 +44,10 @@ func TestNewCodeFlowReaderRuntimeDefaultsNilLog(t *testing.T) {
 	if rt.log == nil {
 		t.Fatal("a nil log must default to a discard logger")
 	}
-	if rt.probe == nil || rt.open == nil || rt.newHandler == nil || rt.buildTelemetry == nil {
-		t.Fatal("the runtime must wire the production probe, open, handler, and telemetry seams")
+	if rt.newHandler == nil || rt.buildTelemetry == nil {
+		t.Fatal("the runtime must wire the production handler and telemetry seams")
 	}
-	rt.probe = (&readerProbeCalls{}).wrap(fixedProbe(compatibleReport, nil))
+	stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	handler, missing, err := rt.source()
 	if err != nil || len(missing) != 0 || handler == nil {
@@ -93,11 +93,6 @@ func TestCodeFlowReaderReusesBootTelemetry(t *testing.T) {
 					t.Fatal("reused telemetry must not record its own closer")
 				}
 			}
-			var out bytes.Buffer
-			tel.writeMetrics(&out)
-			if !strings.Contains(out.String(), `pool="code_flow_read"`) {
-				t.Fatal("the reader pool gauges must register on the reused providers")
-			}
 		})
 	}
 }
@@ -109,19 +104,6 @@ func TestCodeFlowReaderReusesBootTelemetry(t *testing.T) {
 // DB-stats registration.
 func TestCodeFlowReaderBootRefusals(t *testing.T) {
 	t.Parallel()
-
-	t.Run("invalid config", func(t *testing.T) {
-		t.Parallel()
-
-		rt, _, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(map[string]string{
-			codeflowread.DSNEnv: "", codeflowread.MaxConnsEnv: "4",
-		}))
-		_, _, err := rt.source()
-		if err == nil || !strings.Contains(err.Error(), codeflowread.MaxConnsEnv) || opens.Load() != 0 {
-			t.Fatalf("err = %v (opens %d), want the configuration refusal before any open", err, opens.Load())
-		}
-	})
-
 	t.Run("telemetry", func(t *testing.T) {
 		t.Parallel()
 
@@ -132,61 +114,6 @@ func TestCodeFlowReaderBootRefusals(t *testing.T) {
 			t.Fatalf("err = %v (opens %d), want the wrapped telemetry error before any open", err, opens.Load())
 		}
 	})
-
-	t.Run("open", func(t *testing.T) {
-		t.Parallel()
-
-		rt, _, _, _, _ := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-		rt.open = func(codeflowread.Config, codeflowread.OpenOptions) (*sql.DB, error) { return nil, errCodeFlowSeamBoom }
-		if _, _, err := rt.source(); !errors.Is(err, errCodeFlowSeamBoom) {
-			t.Fatalf("err = %v, want the open error", err)
-		}
-	})
-
-	t.Run("connect failures registered twice", func(t *testing.T) {
-		t.Parallel()
-
-		rt, b, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-		tel, err := buildTelemetry(bootEnv(nil), slog.New(slog.DiscardHandler))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { tel.shutdown(context.Background()) })
-		if _, err := tel.providers.RegisterConnectFailures(codeflowread.PoolName, codeflowread.ConnectReasons()); err != nil {
-			t.Fatal(err)
-		}
-		b.adminMutation = &adminMutationRuntime{tel: tel}
-		if _, _, err := rt.source(); err == nil || opens.Load() != 0 {
-			t.Fatalf("err = %v (opens %d), want a duplicate connect-failure registration to refuse the boot", err, opens.Load())
-		}
-	})
-
-	t.Run("db stats registered twice", func(t *testing.T) {
-		t.Parallel()
-
-		rt, b, _, _, _ := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-		tel, err := buildTelemetry(bootEnv(nil), slog.New(slog.DiscardHandler))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { tel.shutdown(context.Background()) })
-		cfg, err := codeflowread.LoadConfig(codeFlowEnv(nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-		db, err := codeflowread.Open(cfg, codeflowread.OpenOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Close() })
-		if err := tel.providers.RegisterDBStats(codeflowread.PoolName, db); err != nil {
-			t.Fatal(err)
-		}
-		b.adminMutation = &adminMutationRuntime{tel: tel}
-		if _, _, err := rt.source(); err == nil {
-			t.Fatal("a duplicate db-stats registration must refuse the boot")
-		}
-	})
 }
 
 // TestCodeFlowReaderMissingDSNHandlerError pins the missing-DSN
@@ -195,7 +122,7 @@ func TestCodeFlowReaderBootRefusals(t *testing.T) {
 func TestCodeFlowReaderMissingDSNHandlerError(t *testing.T) {
 	t.Parallel()
 
-	rt, _, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(map[string]string{codeflowread.DSNEnv: ""}))
+	rt, _, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(map[string]string{pgpools.ReadDSNEnv: ""}))
 	rt.newHandler = func(*sql.DB) (http.Handler, error) { return nil, errCodeFlowSeamBoom }
 	if _, _, err := rt.source(); !errors.Is(err, errCodeFlowSeamBoom) || opens.Load() != 0 {
 		t.Fatalf("err = %v (opens %d), want the handler error with no pool opened", err, opens.Load())
@@ -209,23 +136,17 @@ func TestCodeFlowReaderMissingDSNHandlerError(t *testing.T) {
 func TestCodeFlowReaderProbeFailureIsMissing(t *testing.T) {
 	t.Parallel()
 
-	incompatible := coreserve.AdminMutationSchemaReport{
-		LedgerRead: true,
-		Findings: []coreserve.AdminMutationSchemaFinding{
-			{Kind: coreserve.AdminMutationFindingPrivilegeMissing, Schema: "public", Relation: "fact_records", Column: "payload"},
-		},
-	}
 	rt, b, _, _, _ := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-	rt.probe = fixedProbe(incompatible, nil)
+	stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: fact_records.payload)"}))
 	handler, missing, err := rt.source()
-	if err != nil || handler == nil || len(missing) != 1 || !strings.Contains(missing[0], codeFlowProbeRole) {
-		t.Fatalf("source = (%v, %v, %v), want one missing probe piece naming the role", handler, missing, err)
+	if err != nil || handler == nil || len(missing) != 1 || !strings.Contains(missing[0], "incompatible") {
+		t.Fatalf("source = (%v, %v, %v), want one missing probe piece naming the verdict", handler, missing, err)
 	}
-	if rt.db == nil {
-		t.Fatal("the pool must still open and record its closer on a failed probe")
+	if rt.db != nil {
+		t.Fatal("no pool may be retained on an unready staged boot")
 	}
-	if got := strings.Join(closerNames(b), ","); !strings.Contains(got, codeFlowReadPoolCloser) {
-		t.Fatalf("closers = %s, want the opened pool recorded for the drain", got)
+	if got := strings.Join(closerNames(b), ","); got != "" {
+		t.Fatalf("closers = %s, want none on an unready staged boot", got)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/flow/cfg-summary", strings.NewReader(`{"repo_id":"repository:r1"}`))
 	rec := httptest.NewRecorder()
@@ -237,8 +158,8 @@ func TestCodeFlowReaderProbeFailureIsMissing(t *testing.T) {
 	t.Run("handler error", func(t *testing.T) {
 		t.Parallel()
 
-		rt, _, _, _, _ := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-		rt.probe = fixedProbe(incompatible, nil)
+		rt, b, _, _, _ := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
+		stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: fact_records.payload)"}))
 		rt.newHandler = func(*sql.DB) (http.Handler, error) { return nil, errCodeFlowSeamBoom }
 		if _, _, err := rt.source(); !errors.Is(err, errCodeFlowSeamBoom) {
 			t.Fatalf("err = %v, want the nil-reader handler error", err)
@@ -258,8 +179,8 @@ func TestCodeFlowReaderHandlerBuildLegs(t *testing.T) {
 
 		rt, _, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
 		rt.newHandler = func(*sql.DB) (http.Handler, error) { return nil, errCodeFlowSeamBoom }
-		if _, _, err := rt.source(); !errors.Is(err, errCodeFlowSeamBoom) || opens.Load() != 1 {
-			t.Fatalf("err = %v (opens %d), want the handler error after the pool opened", err, opens.Load())
+		if _, _, err := rt.source(); !errors.Is(err, errCodeFlowSeamBoom) {
+			t.Fatalf("err = %v (opens %d), want the handler error", err, opens.Load())
 		}
 	})
 

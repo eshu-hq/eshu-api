@@ -12,25 +12,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestWorkloadsCombinedLive is the dual-store live proof for the two Wave 2G
 // workloads routes (#314 context, #315 story): boots real srv.build with
 // workloads-context compute lane and workloads-story compute lane
 // over a disposable PG18 database (least-privilege role holding ONLY
-// servicesread.Grants()) and a disposable Community Neo4j graph, proves
+// pgpools.ReadGrants()) and a disposable Community Neo4j graph, proves
 // differential parity against a standalone coreserve reference mux across
 // 200 (plain/envelope/handles/handle-lookup), 400, 404, /api/v1/, and trailing
 // slashes, proves zero core-origin calls (screaming core), and proves flag-OFF
@@ -50,7 +45,7 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "wkld", servicesread.Grants())
+	role := db.createLoginRole(t, "wkld", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -77,17 +72,9 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			servicesread.DSNEnv:       dsn,
-			servicesread.MaxConnsEnv:  "",
-			compareread.DSNEnv:        "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
-			supplyread.DSNEnv:         "",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
-			scopedTokensFileEnv:       "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {
@@ -99,19 +86,7 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 		return env
 	}
 
-	refCfg, err := servicesread.LoadConfig(func(k string) string {
-		if k == servicesread.DSNEnv {
-			return db.roleDSN(role, "auto")
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("ref servicesread.LoadConfig: %v", err)
-	}
-	refDB, err := servicesread.Open(refCfg, servicesread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("ref servicesread.Open: %v", err)
-	}
+	refDB := openCohesiveReadPool(t, db.roleDSN(role, "auto"))
 	t.Cleanup(func() { _ = refDB.Close() })
 	refGraphCfg, refGraphEnabled, err := graphread.LoadConfig(func(k string) string { return statusGraphGates(neoURI, user, pass)[k] }, "neo4j")
 	if err != nil || !refGraphEnabled {
@@ -198,13 +173,23 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	})
 
 	t.Run("least privilege probe and ungranted column refusal", func(t *testing.T) {
-		rep, err := servicesread.Probe(ctx, refDB)
-		if err != nil || rep.Verdict != servicesread.VerdictCompatible || len(rep.Missing) != 0 {
+		rep, err := pgpools.ProbeRead(ctx, refDB)
+		if err != nil || rep.Verdict != pgpools.VerdictCompatible || len(rep.Missing) != 0 {
 			t.Fatalf("Probe = (%+v, %v), want compatible", rep, err)
 		}
+		// Since #889 content_lower is part of the cohesive
+		// pgpools.ReadGrants() union and reads legitimately; the
+		// denied set is the credential columns no read census
+		// carries plus writes.
 		var dummy string
-		if err := refDB.QueryRowContext(ctx, `SELECT content_lower FROM content_files LIMIT 1`).Scan(&dummy); err == nil {
-			t.Error("SELECT content_files.content_lower succeeded, want permission refusal")
+		if err := refDB.QueryRowContext(ctx, `SELECT password_hash FROM identity_local_credentials LIMIT 1`).Scan(&dummy); err == nil {
+			t.Error("SELECT identity_local_credentials.password_hash succeeded, want permission refusal")
+		}
+		if err := refDB.QueryRowContext(ctx, `SELECT session_hash FROM browser_sessions LIMIT 1`).Scan(&dummy); err == nil {
+			t.Error("SELECT browser_sessions.session_hash succeeded, want permission refusal")
+		}
+		if _, err := refDB.ExecContext(ctx, `DELETE FROM content_files`); err == nil {
+			t.Error("DELETE content_files succeeded, want permission refusal")
 		}
 	})
 

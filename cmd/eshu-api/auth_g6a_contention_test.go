@@ -10,19 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
-// g6aContentionEnv is the G6a dest environment plus an identity_write role
-// (the G5b census grants) on the same database, so the dest mounts the G5b
-// invitation accept beside the G6a revoke for the revoke-against-accept
-// leg.
+// g6aContentionEnv is the G6a dest environment. Under the cohesive
+// pools (#889) the fixture's AuthWrite login already holds the G5b
+// identity_write census beside session resolution and the G6a
+// admin_write census, so the dest mounts the G5b invitation accept
+// beside the G6a revoke for the revoke-against-accept leg without a
+// second role.
 func g6aContentionEnv(t *testing.T, f *g6aFixture) map[string]string {
 	t.Helper()
-	role := "g6aiw_" + strings.TrimPrefix(f.sessRole, "g2sess_")
-	env := g6aFixtureEnv(t, f)
-	env[authwrite.IdentityWriteDSNEnv] = g6aCreateRole(t, f.g2Fixture, role, authG5bIdentityWriteGrants)
-	return env
+	return g6aFixtureEnv(t, f)
 }
 
 // g6aCountBody counts answers whose status is code and whose body carries
@@ -73,8 +72,8 @@ func TestFixture_AuthG6aContention(t *testing.T) {
 	p.destH, p.lib, p.pools = g6aDest(t, core.URL, destEnv)
 	p.refH = g2Reference(t, p.ref.owner, g6aContentionEnv(t, p.ref))
 	second, _, secondPools := g6aDest(t, core.URL, destEnv)
-	if got := p.pools.MaxConns(authwrite.AdminWrite); got != authwrite.DefaultAdminWriteMaxConns {
-		t.Fatalf("admin_write max conns = %d, want the production default %d", got, authwrite.DefaultAdminWriteMaxConns)
+	if got := p.pools.pg.pools.MaxConns(pgpools.AuthWrite); got != pgpools.DefaultAuthWriteMaxConns {
+		t.Fatalf("admin_write max conns = %d, want the production default %d", got, pgpools.DefaultAuthWriteMaxConns)
 	}
 	dest := []http.Handler{p.destH, second}
 	ref := []http.Handler{p.refH, p.refH}
@@ -266,8 +265,8 @@ AND absolute_timeout_seconds < idle_timeout_seconds`); inv != 0 {
 
 	// Close the dest pools so their backends exit and flush their
 	// statistics, then require no deadlock on the dest database.
-	_ = p.pools.Close()
-	_ = secondPools.Close()
+	_ = p.pools.pg.pools.Close()
+	_ = secondPools.pg.pools.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if busy := count(p.dest.owner, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); busy == 0 || time.Now().After(deadline) {

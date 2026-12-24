@@ -8,15 +8,12 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/idpegress"
 )
 
@@ -68,7 +65,7 @@ type authLibraryInputs struct {
 	unifiedAuth   bool
 	cookieSecure  coreserve.CookieSecureMode
 	bootstrapMode string
-	pools         *authwrite.Pools
+	pools         *authPools
 	log           *slog.Logger
 }
 
@@ -189,55 +186,6 @@ func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibr
 		return nil, nil, fmt.Errorf("eshu-api: auth: %s library mux: %w", class.wave, err)
 	}
 	return mux, wiring, nil
-}
-
-// registerAuthPoolTelemetry registers the eshu_api_db_pool_* gauges and the
-// connect-failure counter (eshu-hq/eshu-api#523) for each pool in labels,
-// with a zero row for every connect reason, and points the pools' single
-// connect observer at every counter registered so far. A pool already
-// registered is skipped, so waves that share a pool never register it
-// twice. It binds late: the pools opened before the providers existed,
-// and they never dial before first use, so no failure precedes it.
-func registerAuthPoolTelemetry(lib *libraryAuth, pools *authwrite.Pools, labels map[authwrite.Pool]string) error {
-	providers := lib.telemetry.providers
-	if lib.connectCounters == nil {
-		lib.connectCounters = make(map[authwrite.Pool]func(string), len(labels))
-	}
-	// The closed pool order (session, audit, admin_read, session_write,
-	// identity_login, identity_write, admin_write, provider_write,
-	// provider_read, provider_probe, saml_login, oauth_login), not map
-	// order.
-	order := slices.DeleteFunc(authwrite.All(), func(p authwrite.Pool) bool { _, ok := labels[p]; return !ok })
-	for _, pool := range order {
-		if _, done := lib.connectCounters[pool]; done {
-			continue
-		}
-		db, ok := pools.DB(pool)
-		if !ok {
-			return fmt.Errorf("auth library pool %s is not open", pool)
-		}
-		if err := providers.RegisterDBStats(labels[pool], db); err != nil {
-			return err
-		}
-	}
-	reasons := authwrite.ConnectReasons()
-	for _, pool := range order {
-		if _, done := lib.connectCounters[pool]; done {
-			continue
-		}
-		fn, err := providers.RegisterConnectFailures(labels[pool], reasons)
-		if err != nil {
-			return err
-		}
-		lib.connectCounters[pool] = fn
-	}
-	count := maps.Clone(lib.connectCounters)
-	pools.SetConnectObserver(func(pool authwrite.Pool, reason string) {
-		if fn, ok := count[pool]; ok {
-			fn(reason)
-		}
-	})
-	return nil
 }
 
 // noEnforcementReason is the WARN wording for a boot with no auth

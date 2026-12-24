@@ -17,8 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codecontentread"
 )
 
 // bootServeSecrets runs one shared-key secrets-investigate POST
@@ -143,7 +144,7 @@ func TestApplyCodeSecretsComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
+		if key != "ESHU_API_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -250,7 +251,7 @@ func TestApplyCodeSecretsComputeWithMissingPoolServesCore503(t *testing.T) {
 		_, _ = w.Write([]byte(`{"relayed":true}`))
 	}))
 	defer core.Close()
-	src := &secretsCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + codecontentread.DSNEnv + ")"}}
+	src := &secretsCountingSource{stores: &codeStores{}, missing: []string{"content pool (" + pgpools.ReadDSNEnv + ")"}}
 	env := &recordingEnv{vars: map[string]string{codeStoresGraphURIEnv: "bolt://127.0.0.1:1"}}
 	srv := api.NewServer("key")
 	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {

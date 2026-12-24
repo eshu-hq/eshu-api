@@ -12,18 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestServicesCombinedLive is the dual-store live proof for the four
@@ -31,7 +26,7 @@ import (
 // #279 downstream-consumers, #281 story): the real binary boot
 // (srv.build) with services compute lane serves from a
 // disposable PostgreSQL 18 database (a least-privilege role holding
-// ONLY servicesread.Grants())
+// ONLY pgpools.ReadGrants())
 // and a disposable Community Neo4j, proves differential parity against
 // a standalone reference coreserve mux, proves per-column necessity and
 // ungranted-column refusal on PG 18 (including the SECURITY INVOKER view
@@ -54,7 +49,7 @@ func TestServicesCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "svc", servicesread.Grants())
+	role := db.createLoginRole(t, "svc", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -82,17 +77,9 @@ func TestServicesCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			servicesread.DSNEnv:       dsn,
-			servicesread.MaxConnsEnv:  "",
-			compareread.DSNEnv:        "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
-			supplyread.DSNEnv:         "",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
-			scopedTokensFileEnv:       "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {
@@ -105,19 +92,7 @@ func TestServicesCombinedLive(t *testing.T) {
 	}
 
 	// Build standalone reference coreserve mux over the same live PG role + live Neo4j.
-	refCfg, err := servicesread.LoadConfig(func(k string) string {
-		if k == servicesread.DSNEnv {
-			return db.roleDSN(role, "auto")
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("ref servicesread.LoadConfig: %v", err)
-	}
-	refDB, err := servicesread.Open(refCfg, servicesread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("ref servicesread.Open: %v", err)
-	}
+	refDB := openCohesiveReadPool(t, db.roleDSN(role, "auto"))
 	t.Cleanup(func() { _ = refDB.Close() })
 	refGraphCfg, refGraphEnabled, err := graphread.LoadConfig(func(k string) string { return statusGraphGates(neoURI, user, pass)[k] }, "neo4j")
 	if err != nil || !refGraphEnabled {

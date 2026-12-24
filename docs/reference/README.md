@@ -6,6 +6,7 @@ Exact values, no narrative. If you want the why, start in
 | Page | Covers |
 | --- | --- |
 | [Configuration](configuration.md) | Every flag and env var, the API key, and which routes need a token |
+| [Postgres roles](postgres-roles.md) | The three cohesive roles (plus optional audit role), connection budget, and the exact `GRANT` SQL to provision them |
 | [Telemetry](../telemetry.md) | Every `/metrics` series and every field in the `api request` log line |
 | [Core read contracts](../../contracts/core-read-contracts.md) | The versioned read contracts dispatch relies on |
 

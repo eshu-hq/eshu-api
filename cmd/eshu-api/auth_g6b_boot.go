@@ -8,10 +8,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6b L1 boot (eshu-hq/eshu-api#597, G6/G7 ruling sections 1, 2, 3,
@@ -38,8 +39,8 @@ import (
 //     and scoped tokens over the session pool.
 //   - Read-your-writes (a create committed on provider_write, updated or
 //     reverted by the next request) holds because every auth library pool
-//     is primary-pinned (authwrite.Open opens each through
-//     adminwrite.OpenPinned).
+//     is primary-pinned (pgpools.Open opens each through
+//     its primary pin).
 //   - Any precondition absent (the provider_write DSN, a G2 DSN, or an
 //     enforcement source) leaves the mux unbuilt: the four routes answer
 //     the G1 local 503, never the relay, and the boot logs one WARN naming
@@ -47,15 +48,11 @@ import (
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_provider_write beside the other auth library pools.
 
-// authG6bProviderWritePoolLabel is the provider_write pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG6bProviderWritePoolLabel = "auth_library_provider_write"
-
 // buildAuthG6b builds the G6b library mux onto lib when its preconditions
 // hold, and leaves lib.g6b nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
 func buildAuthG6b(lib *libraryAuth, in authLibraryInputs) error {
-	providerWrite, haveProviderWrite := in.pools.DB(authwrite.ProviderWrite)
+	providerWrite, haveProviderWrite := in.pools.DB()
 	if !haveProviderWrite || lib.chain == nil {
 		warnAuthG6bUnmounted(in.log, authG6bAbsent(in, haveProviderWrite))
 		return nil
@@ -68,11 +65,6 @@ func buildAuthG6b(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.ProviderWrite: authG6bProviderWritePoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g6b = mux
 	return nil
 }
@@ -81,7 +73,7 @@ func buildAuthG6b(lib *libraryAuth, in authLibraryInputs) error {
 // decorator over a governance audit store on the AUDIT pool, sharing the
 // chain's counted appender.
 func authG6bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStore, error) {
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G6b governance audit store needs the counted audit pool appender")
@@ -100,12 +92,7 @@ func authG6bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 func authG6bAbsent(in authLibraryInputs, haveProviderWrite bool) []string {
 	var absent []string
 	if !haveProviderWrite {
-		absent = append(absent, authwrite.ProviderWriteDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

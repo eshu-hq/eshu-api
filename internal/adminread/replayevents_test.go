@@ -253,7 +253,7 @@ type stubReplayEventsPool struct {
 	closed bool
 }
 
-func (p *stubReplayEventsPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (p *stubReplayEventsPool) Query(context.Context, string, ...any) (Rows, error) {
 	if p.err != nil {
 		return nil, p.err
 	}

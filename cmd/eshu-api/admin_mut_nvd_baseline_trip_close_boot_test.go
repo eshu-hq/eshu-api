@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -25,10 +24,10 @@ import (
 const (
 	nvdBaselineTripClosePath              = "/api/v0/admin/nvd-baseline-trip/close"
 	nvdBaselineTripCloseV1Path            = "/api/v1/admin/nvd-baseline-trip/close"
-	nvdBaselineTripCloseWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_DSN"
-	nvdBaselineTripCloseWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_NVD_BASELINE_TRIP_CLOSE_MAX_CONNS"
-	nvdBaselineTripCloseAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
-	nvdBaselineTripCloseAuditMaxConnsEnv  = "ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS"
+	nvdBaselineTripCloseWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DSN"
+	nvdBaselineTripCloseWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_MAX_CONNS"
+	nvdBaselineTripCloseAuditDSNEnv       = "ESHU_API_AUDIT_WRITE_DSN"
+	nvdBaselineTripCloseAuditMaxConnsEnv  = "ESHU_API_AUDIT_WRITE_MAX_CONNS"
 	nvdBaselineTripCloseBody              = `{"baseline_run_id":"nvd-run-live","reason":"six quiet hours confirmed","actor":"oncall-alice"}`
 )
 
@@ -91,7 +90,7 @@ func TestNVDBaselineTripCloseLaneOffAnswersLocal503(t *testing.T) {
 	getenv := nvdBaselineTripCloseEnv("", nil)
 	rt := passingRuntime(t, srv, getenv)
 	lane := laneHandler(t, srv, rt, getenv)
-	if rt.pools != nil || rt.b.adminMutation != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
 	for _, path := range []string{nvdBaselineTripClosePath, nvdBaselineTripClosePath + "/", nvdBaselineTripCloseV1Path} {
@@ -186,33 +185,21 @@ func TestNVDBaselineTripCloseLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestNVDBaselineTripCloseLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	incompatible := fixedProbe(coreserve.AdminMutationSchemaReport{}, nil)
-	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
-	auditGrants := coreserve.GovernanceAuditAppendGrants()
-	probeFailsFor := func(role string) adminMutationProbeFunc {
-		return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-			if isAudit := reflect.DeepEqual(grants, auditGrants); isAudit == (role == "audit") {
-				return incompatible(ctx, db, grants)
-			}
-			return compatible(ctx, db, grants)
-		}
-	}
 	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
 	cases := []struct {
 		name        string
 		env         map[string]string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		noAppender  bool
 		mount       nvdBaselineTripCloseMountFunc
 		wantMissing string
 	}{
-		{name: "writer dsn absent", env: map[string]string{nvdBaselineTripCloseWriterDSNEnv: ""}, probe: compatible, wantMissing: "writer pool (" + nvdBaselineTripCloseWriterDSNEnv + ")"},
-		{name: "audit dsn absent", env: map[string]string{nvdBaselineTripCloseAuditDSNEnv: ""}, probe: compatible, wantMissing: "audit pool (" + nvdBaselineTripCloseAuditDSNEnv + ")"},
-		{name: "writer probe incompatible", probe: probeFailsFor("writer"), wantMissing: "schema probe for the nvd_baseline_trip_close writer role: incompatible"},
-		{name: "audit probe incompatible", probe: probeFailsFor("audit"), wantMissing: "schema probe for the audit role: incompatible"},
-		{name: "probe failure", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("dial")), wantMissing: "failed (reason=failed)"},
-		{name: "no audit appender", probe: compatible, noAppender: true, wantMissing: "governance audit appender"},
-		{name: "mount error", probe: compatible, mount: refused, wantMissing: "operation mount (coreserve.MountAdminNVDBaselineTripClose failed)"},
+		{name: "writer dsn absent", env: map[string]string{nvdBaselineTripCloseWriterDSNEnv: ""}, wantMissing: "writer pool (" + nvdBaselineTripCloseWriterDSNEnv + ")"},
+		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
+		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
+		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
+		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminNVDBaselineTripClose failed)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -222,7 +209,9 @@ func TestNVDBaselineTripCloseLaneOnUnconfigured(t *testing.T) {
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
 			rt.log = log
-			rt.probe = tc.probe
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
+			}
 			if tc.noAppender {
 				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
 			}
@@ -281,7 +270,7 @@ func TestNVDBaselineTripCloseLaneRollback(t *testing.T) {
 	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
-	if rt.pools != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("rollback opened a pool")
 	}
 }
@@ -292,8 +281,8 @@ func TestNVDBaselineTripCloseLaneRollback(t *testing.T) {
 func TestNVDBaselineTripCloseLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv(nvdBaselineTripCloseWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "nvd_baseline_trip_close_role", 1))
 	t.Setenv(nvdBaselineTripCloseAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {

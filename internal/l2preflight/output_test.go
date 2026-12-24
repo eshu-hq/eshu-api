@@ -35,9 +35,9 @@ func leakFixture() (core, dest workload, extra []any) {
 	dest = workload{
 		kind: "StatefulSet", name: "sentdestwl7", namespace: "sentnsq7", container: "sentctrq7d", image: "senthostq7/sentimgq7:2",
 		env: []any{
-			lit("ESHU_API_AUTH_SESSION_DSN", "postgres://u:sentpassq7@senthostq7:5432/db"),
-			configMapKey("ESHU_API_AUTH_READ_DSN", "sentcmq7", "sentkeyq7", false),
-			secretKey("ESHU_API_AUTH_AUDIT_DSN", "sentsecretq7", "sentkeyq7"),
+			lit("ESHU_API_AUTH_WRITE_DSN", "postgres://u:sentpassq7@senthostq7:5432/db"),
+			configMapKey("ESHU_API_READ_DSN", "sentcmq7", "sentkeyq7", false),
+			secretKey("ESHU_API_AUDIT_WRITE_DSN", "sentsecretq7", "sentkeyq7"),
 			lit("ESHU_API_KEY", "sentvalq7"),
 			lit(tokensVar, "/sentpathq7/b.json"),
 		},
@@ -113,7 +113,7 @@ func TestParseRenderAcceptsStreamsAndNestedLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nested := renderList(t, map[string]any{"kind": "DeploymentList", "items": []any{dest.object()}})
+	nested := renderList(t, map[string]any{"kind": "DeploymentList", "items": []any{dest.object(), networkPolicy("default-egress", "ns-a", denyAll())}})
 	stream := bytes.Join([][]byte{coreDoc, []byte("null"), nested}, []byte("\n"))
 	render, err := lp.ParseRender(bytes.NewReader(stream))
 	if err != nil {

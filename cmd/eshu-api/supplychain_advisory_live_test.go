@@ -16,10 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // supplyLiveEnv is the flag-ON supply-chain environment over dsn,
@@ -29,12 +30,10 @@ import (
 // both start blanked so an ambient value cannot leak into a leg.
 func supplyLiveEnv(dsn string, gates map[string]string) map[string]string {
 	env := map[string]string{
-		supplyread.DSNEnv:         dsn,
-		supplyread.MaxConnsEnv:    "",
+		pgpools.ReadDSNEnv:        dsn,
+		pgpools.ReadMaxConnsEnv:   "",
 		supplyChainRollupGateEnv:  "",
 		supplyChainWinnersGateEnv: "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
 	}
 	for k, v := range gates {
 		env[k] = v
@@ -188,7 +187,7 @@ func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, refere
 	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","lane":"supply_chain","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
-	if !strings.Contains(logs.String(), `"role":"supply-chain reader","verdict":"compatible"`) {
+	if !strings.Contains(logs.String(), `"role":"read role","verdict":"compatible"`) {
 		t.Fatalf("probe did not pass; logs:\n%s", logs.String())
 	}
 	if b.supplyChainReader == nil || b.supplyChainReader.db == nil {
@@ -281,7 +280,7 @@ func TestSupplyChainAdvisoryLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the supply-chain advisory proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "scr", slices.Concat(manifest, probeRows))
 	seedSupplyLive(t, db)
@@ -384,7 +383,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 		defer core.Close()
 		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
+		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range []string{
@@ -435,7 +434,7 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// and the canonical-winners table joined the union census
 		// with L-IMPACT (the impact handlers read them); the rows
 		// below stay past the union.
-		`SELECT trigger_kind FROM scope_generations`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
 		`SELECT materialized_at FROM advisory_catalog_rollup`,
 		`SELECT count(*) FROM advisory_catalog_dirty_scopes`,
 		`SELECT cursor_scope_id FROM supply_chain_impact_finding_supports_backfill`,

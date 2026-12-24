@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 func TestSemanticSearchComputeLive(t *testing.T) {
@@ -26,7 +26,7 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 
 	db := newRetireLiveDB(t, baseDSN)
 	seedSearchLiveCorpus(t, db)
-	role := db.createLoginRole(t, "search_ro", searchread.Grants())
+	role := db.createLoginRole(t, "search_ro", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 	auth := "Bearer " + searchLiveSharedSecret
 
@@ -194,8 +194,8 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 
 		metricsRec := httptest.NewRecorder()
 		destON.handler.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-		if !strings.Contains(metricsRec.Body.String(), `pool="search_read"`) {
-			t.Fatalf("/metrics missing search_read pool series:\n%s", metricsRec.Body.String())
+		if !strings.Contains(metricsRec.Body.String(), `pool="`+pgpools.Read.PoolLabel()+`"`) {
+			t.Fatalf("/metrics missing %s pool series:\n%s", pgpools.Read.PoolLabel(), metricsRec.Body.String())
 		}
 
 		// Keyless denied 401.

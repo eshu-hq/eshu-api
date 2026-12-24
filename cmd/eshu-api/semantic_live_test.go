@@ -16,10 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -32,7 +33,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the semantic evidence proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "sem", grants)
 	roleDSN := documentationLiveRoleDSN(db, role, "UTC")
 	seedSemanticEvidenceLive(t, db)
@@ -55,8 +56,8 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	t.Cleanup(func() { _ = neo4jLn.Close() })
 
 	semanticClearWaveAndFindingsEnv(t)
-	t.Setenv(findingsread.DSNEnv, roleDSN)
-	t.Setenv(findingsread.MaxConnsEnv, "4")
+	t.Setenv(pgpools.ReadDSNEnv, roleDSN)
+	t.Setenv(pgpools.ReadMaxConnsEnv, "4")
 	t.Setenv(graphBackendEnvVar, "neo4j")
 	t.Setenv(graphread.EnvURI, "bolt://"+neo4jLn.Addr().String())
 	t.Setenv(graphread.EnvUsername, "neo4j")
@@ -69,7 +70,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	if got := countClosersNamed(b, findingsReadPoolCloser); got != 1 {
+	if got := countClosersNamed(b, pgPoolsCloser); got != 1 {
 		t.Fatalf("findings_read_pool closers = %d, want 1", got)
 	}
 
@@ -125,7 +126,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 						t.Errorf("%s accept=%q: recorded 0 store spans, want >= 1 findings read span", tc.path, accept)
 					}
 					for _, s := range spans {
-						if s.Name != "findings read" || s.System != storespans.StoreSystemPostgreSQL || s.Operation != storespans.StoreOpRead {
+						if s.Name != "pg read" || s.System != storespans.StoreSystemPostgreSQL || s.Operation != storespans.StoreOpRead {
 							t.Errorf("%s accept=%q: span %+v, want findings read postgresql/read span", tc.path, accept, s)
 						}
 					}
@@ -169,13 +170,13 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	})
 
 	t.Run("shared findings plus semantic reuses one reader pool", func(t *testing.T) {
-		t.Setenv(findingsread.MaxConnsEnv, "4")
+		t.Setenv(pgpools.ReadMaxConnsEnv, "4")
 		b2, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 		if err != nil {
 			t.Fatalf("build() with documentation + semantic ON = %v", err)
 		}
 		t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
-		if got := countClosersNamed(b2, findingsReadPoolCloser); got != 1 {
+		if got := countClosersNamed(b2, pgPoolsCloser); got != 1 {
 			t.Fatalf("shared findings_read_pool closers = %d, want 1", got)
 		}
 		rec := documentationLiveServe(b2.handler, "/api/v0/semantic/code-hints?scope_id=s1", "", nil)
@@ -214,11 +215,11 @@ func TestSemanticEvidenceLive(t *testing.T) {
 				}
 				defer func() { _ = pool.Close() }()
 
-				report, err := findingsread.Probe(context.Background(), pool)
+				report, err := pgpools.ProbeRead(context.Background(), pool)
 				if err != nil {
 					t.Fatalf("findingsread.Probe error = %v", err)
 				}
-				if report.Verdict != findingsread.VerdictIncompatible || !strings.Contains(strings.Join(report.Missing, ","), tc.table+"."+tc.column) {
+				if report.Verdict != pgpools.VerdictIncompatible || !strings.Contains(strings.Join(report.Missing, ","), tc.table+"."+tc.column) {
 					t.Fatalf("Probe = %+v, want VerdictIncompatible missing %s.%s", report, tc.table, tc.column)
 				}
 

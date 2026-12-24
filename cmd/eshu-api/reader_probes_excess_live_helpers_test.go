@@ -4,38 +4,25 @@
 package main
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// createGroupRole creates a NOLOGIN group role dropped with the test.
+// createGroupRole creates a NOLOGIN group role dropped with the scratch database.
 func createGroupRole(t *testing.T, db *retireLiveDB) string {
 	t.Helper()
 	name := "grp_" + liveHex(t, 5)
 	db.exec(t, "CREATE ROLE "+name+" NOLOGIN NOSUPERUSER")
-	t.Cleanup(func() {
-		for _, s := range []string{"DROP OWNED BY " + name, "DROP ROLE IF EXISTS " + name} {
-			if _, err := db.admin.Exec(context.Background(), s); err != nil {
-				t.Errorf("cleanup %s: %v", s, err)
-			}
-		}
-	})
+	db.trackRole(name)
 	return name
 }
 
 // grantAllTo renders every grant row onto role the way createLoginRole does.
 func grantAllTo(t *testing.T, db *retireLiveDB, role string, grants []coreserve.AdminMutationGrant) {
 	t.Helper()
-	for _, g := range grants {
-		stmt, err := g.Statement(role)
-		if err != nil {
-			t.Fatalf("render grant %+v: %v", g, err)
-		}
-		db.exec(t, stmt)
-	}
+	db.execGrants(t, role, grants)
 }
 
 // groupExcessRole builds a documented-grants login role holding group

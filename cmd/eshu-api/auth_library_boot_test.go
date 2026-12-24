@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // Issue #508 boot wiring: with auth compute lane on, the boot
@@ -170,8 +170,8 @@ func TestApplyAuthComputeOnRefusals(t *testing.T) {
 // with a valid DEK, the boot holds the library wiring; flag off, it
 // holds none.
 func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -191,8 +191,8 @@ func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
 // build goes through srv.build(), so both the boot's apiKey hand-off
 // and the GovernanceStatusConfigFromEnv argument are covered.
 func TestBootGovernanceTracksAPIKey(t *testing.T) {
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	for _, tc := range []struct {
@@ -221,23 +221,33 @@ func TestBootGovernanceTracksAPIKey(t *testing.T) {
 }
 
 // TestBootLibraryAuthRefusalClosesOpenedPool pins the unwind: a flag-ON
-// DEK refusal after the admin reader pool opened closes that pool
-// exactly once, so a refused boot leaks no pool.
+// DEK refusal inside the library wiring, after the cohesive Postgres
+// pools opened, closes those pools, so a refused boot leaks no pool.
 func TestBootLibraryAuthRefusalClosesOpenedPool(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	swapPGSeams(t, compatibleProbe)
+	var captured *pgpools.Pools
+	pgPoolsOpen = func(cfg pgpools.Config, opts pgpools.OpenOptions) (*pgpools.Pools, error) {
+		pools, err := pgpools.Open(cfg, opts)
+		captured = pools
+		return pools, err
+	}
+	t.Setenv(pgpools.ReadDSNEnv, "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", "not-base64!")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY_FILE", "")
-	pool := &closeCountPool{}
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	srv.openAdminRead = func(context.Context, adminread.Config) (*adminread.Store, error) {
-		return adminread.NewStoreFromPool(pool), nil
-	}
 	if b, err := srv.build(); err == nil {
 		t.Fatalf("build() = %v, want the malformed-DEK boot refusal", b)
 	}
-	if got := pool.closes.Load(); got != 1 {
-		t.Errorf("admin reader pool closed %d times after the refused boot, want 1", got)
+	if captured == nil {
+		t.Fatal("pg pools never opened; want the refusal after openPGPools")
+	}
+	db, ok := captured.DB(pgpools.Read)
+	if !ok || db == nil {
+		t.Fatal("captured pools have no read DB")
+	}
+	if err := db.PingContext(context.Background()); err == nil ||
+		!strings.Contains(err.Error(), "database is closed") {
+		t.Errorf("read pool ping after refused boot = %v, want database is closed", err)
 	}
 }

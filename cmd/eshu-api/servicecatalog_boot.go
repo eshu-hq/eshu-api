@@ -4,27 +4,18 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
-	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
-)
-
-const (
-	serviceCatalogReadPoolCloser = "service_catalog_read_pool"
-	serviceCatalogProbeRole      = "service-catalog reader"
 )
 
 type serviceCatalogReader struct {
@@ -42,8 +33,6 @@ type serviceCatalogReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          func(context.Context, *sql.DB) (servicecatalogread.Report, error)
-	open           func(servicecatalogread.Config, servicecatalogread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	mu      sync.Mutex
@@ -64,8 +53,6 @@ func newServiceCatalogReaderRuntime(b *boot, srv *api.Server, getenv func(string
 		srv:            srv,
 		getenv:         getenv,
 		log:            log,
-		probe:          servicecatalogread.Probe,
-		open:           servicecatalogread.Open,
 		buildTelemetry: telemetryBuilder,
 	}
 }
@@ -81,121 +68,21 @@ func (rt *serviceCatalogReaderRuntime) source() (*serviceCatalogReader, []string
 }
 
 func (rt *serviceCatalogReaderRuntime) build() (*serviceCatalogReader, []string, error) {
-	cfg, err := servicecatalogread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + servicecatalogread.DSNEnv + ")"}, nil
-	}
-	terms := rt.serviceCatalogPrimaryLine(cfg.MaxConns())
-	total, summary := sumPrimaryLineTerms(terms)
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
-			summary, poolbudget.PrimaryPerReplicaShare(), err)
-	}
-	rt.log.Info("service-catalog reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
 	tel, owned, err := reuseOrBuildLaneTelemetry(rt.b, nil, rt.getenv, rt.log, rt.buildTelemetry)
 	if err != nil {
 		return nil, nil, err
 	}
 	rt.tel = tel
-	countFailure, err := tel.providers.RegisterConnectFailures(servicecatalogread.PoolName, servicecatalogread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, servicecatalogread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
 	rt.db = db
-	rt.b.opened(serviceCatalogReadPoolCloser, func(context.Context) { _ = db.Close() })
-	if err := tel.providers.RegisterDBStats(servicecatalogread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	if owned {
 		rt.srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	if missing := probeServiceCatalogRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &serviceCatalogReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-func (rt *serviceCatalogReaderRuntime) serviceCatalogPrimaryLine(own int) []primaryLineTerm {
-	admin := 0
-	if m := rt.b.adminMutation; m != nil {
-		admin = m.perReplicaConns
-	}
-	return []primaryLineTerm{
-		{"auth", authPerReplicaConns(rt.b.authPools)},
-		{"adminwrite", admin},
-		{"delta-union reader", rt.b.deltaUnionPerReplicaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(rt.b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(rt.b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(rt.b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(rt.b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(rt.b)},
-		{"status reader", statusReaderPerReplicaConns(rt.b)},
-		{"impact reader", impactReaderPerReplicaConns(rt.b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
-		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
-		{"package registry reader", packageRegistryReaderPerReplicaConns(rt.b)},
-		{"content reader", contentReaderPerReplicaConns(rt.b)},
-		{"search reader", searchReaderPerReplicaConns(rt.b)},
-		{"work-item evidence reader", workItemReaderPerReplicaConns(rt.b)},
-		{"service-catalog reader", own},
-	}
-}
-
-func serviceCatalogReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.serviceCatalogReader == nil {
-		return 0
-	}
-	b.serviceCatalogReader.mu.Lock()
-	db := b.serviceCatalogReader.db
-	if db == nil && b.serviceCatalogReader.reader != nil {
-		db = b.serviceCatalogReader.reader.DB
-	}
-	b.serviceCatalogReader.mu.Unlock()
-	if db == nil {
-		return 0
-	}
-	return db.Stats().MaxOpenConnections
-}
-
-func probeServiceCatalogRole(ctx context.Context, probe func(context.Context, *sql.DB) (servicecatalogread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("service-catalog schema probe failed",
-			"role", serviceCatalogProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", serviceCatalogProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", serviceCatalogProbeRole,
-		"verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == servicecatalogread.VerdictCompatible {
-		log.Info("service-catalog schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("service-catalog schema probe did not pass; service-catalog reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		serviceCatalogProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 func serviceCatalogLaneReader(source serviceCatalogReaderSource) (*serviceCatalogReader, []string, error) {
@@ -213,7 +100,7 @@ func serviceCatalogLaneReader(source serviceCatalogReaderSource) (*serviceCatalo
 }
 
 func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, apiKey string, source serviceCatalogReaderSource, chains *supplyChainChainSource, buildMux serviceCatalogMuxBuilder, log *slog.Logger) error {
-	if !envPresent(getenv, servicecatalogread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

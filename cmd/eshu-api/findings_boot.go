@@ -11,10 +11,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -46,14 +47,8 @@ const (
 // wires the lanes. It runs after the repositories reader, before the
 // package-registry, content, semantic search, Wave 2
 // manifest/correlations/incident, codeowners, and compare lanes and
-// localAuth; its reader pool joins the primary line as the twelfth
-// term, so its joint check validates the twelve-term prefix;
-// package-registry validates thirteen, content fourteen, semantic
-// search fifteen, work-item evidence sixteen, service-catalog
-// seventeen, Wave 2 manifest eighteen, Wave 2 correlations nineteen,
-// Wave 2 incident twenty, codeowners twenty-one, compare twenty-two,
-// services twenty-three, and the pre-allocated cloud/evidence/infra
-// terms twenty-four through twenty-six (PrimaryDefaultDemand = 79 / 124). OFF
+// localAuth, all over the one cohesive read pool (#889;
+// PrimaryDefaultDemand = 22 / 124, 24 with the audit pool). OFF
 // everywhere (default) reads only the six flags and constructs the
 // strictly lazy findingsReaderRuntime (zero DSN reads, zero pool opens,
 // no graph, no mux) so explicitly permitted bounded Wave 2 lanes
@@ -72,7 +67,7 @@ func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, ap
 // applyFindingsCompute wires the findings lane when either the findings
 // reader DSN or the graph read URI is present.
 func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source findingsReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	hasDSN := envPresent(getenv, findingsread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	hasGraph := envPresent(getenv, graphread.EnvURI)
 	if !hasDSN && !hasGraph {
 		return nil
@@ -107,7 +102,7 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 			return fmt.Errorf("eshu-api: findings compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + findingsread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments

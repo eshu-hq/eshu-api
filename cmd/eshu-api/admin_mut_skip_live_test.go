@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -42,8 +43,8 @@ func TestAdminMutationSkipLive(t *testing.T) {
 	}
 	t.Logf("skip manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "skip_w", slices.Concat(manifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "skip_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "skip_w", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "skip_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -57,13 +58,8 @@ func TestAdminMutationSkipLive(t *testing.T) {
 		}
 		for _, stmt := range []string{
 			`SELECT payload FROM fact_work_items`,
-			`SELECT admission_wait_attempts FROM fact_work_items`,
 			`SELECT * FROM fact_work_items`,
 			`UPDATE fact_work_items SET domain = 'x'`,
-			`DELETE FROM fact_work_items`,
-			`SELECT payload FROM ingestion_scopes`,
-			`UPDATE scope_generations SET status = 'active'`,
-			`SELECT status FROM scope_generations`,
 			`DELETE FROM admin_replay_requests`,
 			`SELECT event_id FROM governance_audit_events`,
 			`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
@@ -84,11 +80,11 @@ func TestAdminMutationSkipLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireSkipLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireSkipLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		requireSkipLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireSkipLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
@@ -126,11 +122,11 @@ func requireSkipLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRol
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"skip"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 2 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationSkip)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).
@@ -276,7 +272,7 @@ VALUES ($1, 'repository', 'git', $2, 'git', $2, now(), now(), 'active', '{}'::js
 	if got := replayMetric(t, h, "eshu_api_admin_mutation_lane_total", `operation="skip"`, `result="rejected"`); got != 7 {
 		t.Errorf("lane rejected counter = %v, want the 3 invalid-key 400s, the reused-key 409, the 2 ambiguous 409s and the slash-twin 404", got)
 	}
-	if got := replayMetric(t, h, "eshu_api_db_pool_max_open_connections", `pool="admin_mutation_skip"`); got != 2 {
+	if got := replayMetric(t, h, "eshu_api_db_pool_max_open_connections", `pool="pg_admin_write"`); got != 4 {
 		t.Errorf("skip pool max_open = %v, want 2", got)
 	}
 }

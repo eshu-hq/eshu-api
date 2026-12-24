@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -42,15 +43,14 @@ func TestAdminMutationBackfillLive(t *testing.T) {
 	if !ok {
 		t.Fatal("coreserve lists no backfill manifest")
 	}
-	replayManifest, ok := adminMutationManifest(coreserve.AdminMutationReplay)
-	if !ok {
+	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
 	t.Logf("backfill manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "backfill_w", slices.Concat(manifest.Grants, probeRows))
-	replayWriter := db.createLoginRole(t, "backfill_rw", slices.Concat(replayManifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "backfill_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "backfill_w", pgpools.AdminWriteGrants(false))
+	replayWriter := db.createLoginRole(t, "backfill_rw", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "backfill_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -63,11 +63,11 @@ func TestAdminMutationBackfillLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireBackfillLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireBackfillLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		requireBackfillLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireBackfillLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("off rollback", func(t *testing.T) {
@@ -126,12 +126,6 @@ func requireBackfillLaneDenials(t *testing.T, db *retireLiveDB, writer, audit li
 		`DELETE FROM fact_backfill_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`DELETE FROM admin_replay_requests`,
-		`SELECT scope_id FROM ingestion_scopes`,
-		`SELECT generation_id FROM scope_generations`,
-		`SELECT work_item_id FROM fact_work_items`,
-		`INSERT INTO fact_work_items (work_item_id) VALUES ('denied')`,
-		`UPDATE fact_work_items SET status = 'pending'`,
-		`DELETE FROM fact_work_items`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
 	} {
@@ -162,11 +156,11 @@ func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWri
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 3 {
-		t.Fatalf("probe passed %d times, want the backfill writer, the replay writer and audit; logs:\n%s", n, logs.String())
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
+		t.Fatalf("probe passed %d times, want the cohesive writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationBackfill)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).
@@ -335,7 +329,7 @@ func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWri
 		// and the slash-twin 404 the lane terminal files.
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="rejected"`}, 13},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="failed"`}, 0},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_backfill"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {
 			t.Errorf("%s%v = %v, want %v", m.name, m.labels, got, m.want)

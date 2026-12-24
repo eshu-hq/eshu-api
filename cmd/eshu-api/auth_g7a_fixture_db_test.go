@@ -17,8 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G7a fixture harness (eshu-hq/eshu-api#606). The TestFixture_AuthG7a*
@@ -144,8 +145,10 @@ func g7aGroupHash() string { return g7aStableHash("saml-groups", g7aProvider) }
 // saml_login role.
 type g7aFixture struct {
 	*g2Fixture
-	slRole string
-	slDSN  string
+	slRole   string
+	slDSN    string
+	authRole string
+	authDSN  string
 }
 
 // newG7aFixture builds one G7a fixture database on ESHU_API_AUTH_G7A_PG_DSN.
@@ -163,6 +166,28 @@ func newG7aFixture(t *testing.T) *g7aFixture {
 	})
 	f.slDSN = dsnWith(t, f.base, f.scratch, f.slRole, g2FixturePassword)
 	mustExec(t, f.owner, fmt.Sprintf(authG7aSAMLLoginGrants, f.slRole))
+	// The cohesive AuthWrite login (#889): one pool serves session
+	// resolution, prior waves, and this wave, so this role holds the
+	// cumulative grant sets; the wave role above stays the pure
+	// census role (its least privilege is pinned directly).
+	f.authRole = "eshu_api_auth_" + strings.TrimPrefix(g2.sessRole, "g2sess_")
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.authRole, g2FixturePassword))
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.authRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.authRole)
+	})
+	f.authDSN = dsnWith(t, f.base, f.scratch, f.authRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG2SessionGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG3AdminReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5aIdentityLoginGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG5bIdentityWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6aAdminWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6bProviderWriteGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6cProviderReadGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG6dProviderProbeGrants, f.authRole))
+	mustExec(t, f.owner, fmt.Sprintf(authG7aSAMLLoginGrants, f.authRole))
 	seedG3(t, f.owner)
 	seedG7a(t, f.owner)
 	return f
@@ -199,35 +224,27 @@ external_subject_kind, status, group_claims_hash, first_seen_at, last_seen_at) V
 }
 
 // g7aFixtureEnv is the dest environment: the G2 environment, the IdP's
-// SAML environment, and the saml_login DSN.
+// SAML environment, and AuthWrite pointed at the cohesive auth role (#889).
 func g7aFixtureEnv(t *testing.T, f *g7aFixture, idp *g7aIdP) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	maps.Copy(env, idp.env())
-	env[authwrite.SAMLLoginDSNEnv] = f.slDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	return env
 }
 
 // g7aDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g7aDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g7aDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	return g7aDestLog(t, core, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 // g7aDestLog is g7aDest with the boot and request log sent to log.
-func g7aDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g7aDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
@@ -247,7 +264,7 @@ type g7aPair struct {
 	idp         *g7aIdP
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 }
 
 // newG7aPair builds two identical fixtures and both sides.

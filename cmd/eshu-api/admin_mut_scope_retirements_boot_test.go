@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -26,10 +25,10 @@ const (
 	scopeRetirementsPath              = "/api/v0/admin/scope-retirements"
 	scopeRetirementsStatusPath        = "/api/v0/admin/scope-retirements/sr_live_1"
 	scopeRetirementsV1Path            = "/api/v1/admin/scope-retirements"
-	scopeRetirementsWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_SCOPE_RETIREMENTS_DSN"
-	scopeRetirementsWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_SCOPE_RETIREMENTS_MAX_CONNS"
-	scopeRetirementsAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
-	scopeRetirementsAuditMaxConnsEnv  = "ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS"
+	scopeRetirementsWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DSN"
+	scopeRetirementsWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_MAX_CONNS"
+	scopeRetirementsAuditDSNEnv       = "ESHU_API_AUDIT_WRITE_DSN"
+	scopeRetirementsAuditMaxConnsEnv  = "ESHU_API_AUDIT_WRITE_MAX_CONNS"
 	scopeRetirementsBody              = `{"scope_ids":["aws-account-scope:live"],"reason":"live proof","idempotency_key":"live-key","dry_run":true}`
 )
 
@@ -127,7 +126,7 @@ func TestScopeRetirementsLaneOffAnswersLocal503(t *testing.T) {
 	getenv := scopeRetirementsEnv("", nil)
 	rt := passingRuntime(t, srv, getenv)
 	lane := laneHandler(t, srv, rt, getenv)
-	if rt.pools != nil || rt.b.adminMutation != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
 	for _, path := range []string{scopeRetirementsPath, scopeRetirementsPath + "/", scopeRetirementsV1Path} {
@@ -238,17 +237,6 @@ func TestScopeRetirementsLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestScopeRetirementsLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	incompatible := fixedProbe(coreserve.AdminMutationSchemaReport{}, nil)
-	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
-	auditGrants := coreserve.GovernanceAuditAppendGrants()
-	probeFailsFor := func(role string) adminMutationProbeFunc {
-		return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-			if isAudit := reflect.DeepEqual(grants, auditGrants); isAudit == (role == "audit") {
-				return incompatible(ctx, db, grants)
-			}
-			return compatible(ctx, db, grants)
-		}
-	}
 	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
 	newVersion := func(v int, err error) scopeRetirementsVersionFunc {
 		return func(context.Context, *sql.DB) (int, error) { return v, err }
@@ -256,21 +244,20 @@ func TestScopeRetirementsLaneOnUnconfigured(t *testing.T) {
 	cases := []struct {
 		name        string
 		env         map[string]string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		noAppender  bool
 		mount       scopeRetirementsMountFunc
 		version     scopeRetirementsVersionFunc
 		wantMissing string
 	}{
-		{name: "writer dsn absent", env: map[string]string{scopeRetirementsWriterDSNEnv: ""}, probe: compatible, wantMissing: "writer pool (" + scopeRetirementsWriterDSNEnv + ")"},
-		{name: "audit dsn absent", env: map[string]string{scopeRetirementsAuditDSNEnv: ""}, probe: compatible, wantMissing: "audit pool (" + scopeRetirementsAuditDSNEnv + ")"},
-		{name: "writer probe incompatible", probe: probeFailsFor("writer"), wantMissing: "schema probe for the scope_retirements writer role: incompatible"},
-		{name: "audit probe incompatible", probe: probeFailsFor("audit"), wantMissing: "schema probe for the audit role: incompatible"},
-		{name: "probe failure", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("dial")), wantMissing: "failed (reason=failed)"},
-		{name: "no audit appender", probe: compatible, noAppender: true, wantMissing: "governance audit appender"},
-		{name: "mount error", probe: compatible, mount: refused, wantMissing: "operation mount (coreserve.MountAdminScopeRetirements failed)"},
-		{name: "pg17 version guard", probe: compatible, version: newVersion(170000, nil), wantMissing: "postgresql 18"},
-		{name: "version read error", probe: compatible, version: newVersion(0, errors.New("boom")), wantMissing: "postgresql 18"},
+		{name: "writer dsn absent", env: map[string]string{scopeRetirementsWriterDSNEnv: ""}, wantMissing: "writer pool (" + scopeRetirementsWriterDSNEnv + ")"},
+		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
+		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
+		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
+		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminScopeRetirements failed)"},
+		{name: "pg17 version guard", version: newVersion(170000, nil), wantMissing: "postgresql 18"},
+		{name: "version read error", version: newVersion(0, errors.New("boom")), wantMissing: "postgresql 18"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -280,7 +267,9 @@ func TestScopeRetirementsLaneOnUnconfigured(t *testing.T) {
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
 			rt.log = log
-			rt.probe = tc.probe
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
+			}
 			if tc.noAppender {
 				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
 			}
@@ -384,7 +373,7 @@ func TestScopeRetirementsLaneRollback(t *testing.T) {
 	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
-	if rt.pools != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("rollback opened a pool")
 	}
 }
@@ -396,8 +385,8 @@ func TestScopeRetirementsLaneRollback(t *testing.T) {
 func TestScopeRetirementsLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv(scopeRetirementsWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "scope_retirements_role", 1))
 	t.Setenv(scopeRetirementsAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {

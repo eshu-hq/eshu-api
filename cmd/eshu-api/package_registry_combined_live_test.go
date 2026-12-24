@@ -15,10 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 )
 
 // TestPackageRegistryCombinedLive is the dual-store live proof for all
@@ -46,7 +47,7 @@ func TestPackageRegistryCombinedLive(t *testing.T) {
 
 	// One migrated scratch database shared across all subtests.
 	db := newRetireLiveDB(t, base)
-	grants := slices.Concat(packageregistryread.Grants(), coreserve.AdminMutationSchemaProbeGrants())
+	grants := slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants())
 	role := db.createLoginRole(t, "pr", grants)
 	seed := newPackageRegistryLiveSeed(t)
 	seedPackageRegistryPGLive(t, db, seed)
@@ -63,7 +64,7 @@ func TestPackageRegistryCombinedLive(t *testing.T) {
 
 	booted, logs := bootRetireLane(t, packageRegistryLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, true))
 	for _, want := range []string{
-		"package registry schema probe passed",
+		"pg pool schema probe passed",
 		`"graph_ready":true`,
 		`"db_ready":true`,
 		`"library":true`,

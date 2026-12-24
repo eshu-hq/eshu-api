@@ -34,18 +34,19 @@ fail-on-skip), `live-impact` (the combined dual-store proofs
 boot flag-ON over the job's own throwaway PostgreSQL and Community
 Neo4j services, zero core-origin calls, flag-OFF forward
 control; same fail-on-skip), `live-postgres-content` (the content
-proofs `TestContent*Live` on their own clock — the content reader
-role built from exactly `contentread.Grants`, per-column and
+proofs `TestContent*Live` on their own clock — the reader role
+built from exactly the cohesive read census (`pgpools.ReadGrants`),
+per-column and
 per-function necessity, and the real boot path's library against a
 reference library mux; same fail-on-skip), `live-postgres-search`
 (issue `#441` semantic search live proofs `TestSemanticSearch*Live` on
-their own clock — the 10-table `searchread` grant role including
+their own clock — the search tables of the cohesive read census
+(`pgpools.ReadGrants`) including
 64-way partitioned `eshu_search_index_terms`, `document` `jsonb` check,
 per-column necessity, embedder and provider-profiles matrix, and
 `pending_search_vector` differential; same fail-on-skip),
 `live-postgres-w8bnarrow-pg` (the #313 work-item evidence and #276
-service-catalog correlation PG proofs across `./cmd/eshu-api/`,
-`./internal/workitemread/`, and `./internal/servicecatalogread/`; same
+service-catalog correlation PG proofs in `./cmd/eshu-api/`; same
 fail-on-skip),
 `live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same
@@ -191,7 +192,7 @@ docker run -d --rm --name eshu-api-pg -e POSTGRES_PASSWORD=liveproof \
   -p 127.0.0.1:5432:5432 postgres:18-alpine
 ESHU_TEST_PG_DSN='postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable' \
 CGO_CFLAGS=-std=gnu17 go test -race -p 1 -count=1 -run Live -v \
-  ./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/ ./internal/codeownersread/ ./internal/workitemread/ ./internal/servicecatalogread/ ./internal/compareread/ ./internal/servicesread/ ./internal/evidenceread/ ./internal/cloudread/ ./internal/replatformingread/ ./internal/infraread/ ./internal/cicdread/ ./internal/freshnessread/ ./internal/entityread/
+  ./cmd/eshu-api/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/
 docker rm -f eshu-api-pg
 ```
 

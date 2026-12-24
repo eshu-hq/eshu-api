@@ -6,20 +6,19 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codecontentread"
 )
 
 // errCodeStoresSeamBoom is the fixed seam failure the boot-refusal legs feed.
@@ -30,11 +29,11 @@ var errCodeStoresSeamBoom = errors.New("code stores seam refused")
 // accepts without dialing.
 func codeStoresEnv(extra map[string]string) func(string) string {
 	vars := map[string]string{
-		codecontentread.DSNEnv: readerDSN,
-		"ESHU_GRAPH_BACKEND":   "neo4j",
-		"ESHU_NEO4J_URI":       "bolt://127.0.0.1:1",
-		"ESHU_NEO4J_USERNAME":  "neo4j",
-		"ESHU_NEO4J_PASSWORD":  "test",
+		pgpools.ReadDSNEnv:    readerDSN,
+		"ESHU_GRAPH_BACKEND":  "neo4j",
+		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
+		"ESHU_NEO4J_USERNAME": "neo4j",
+		"ESHU_NEO4J_PASSWORD": "test",
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -54,12 +53,9 @@ func newTestCodeStoresRuntime(t *testing.T, getenv func(string) string) (*codeSt
 	b := &boot{api: srv}
 	rt := newCodeStoresRuntime(b, srv, getenv, log)
 	calls := &readerProbeCalls{}
-	rt.probe = calls.wrap(fixedProbe(compatibleReport, nil))
 	contentOpens := &atomic.Int32{}
-	openContent := rt.openContent
-	rt.openContent = func(cfg codecontentread.Config, opts codecontentread.OpenOptions) (*sql.DB, error) {
-		contentOpens.Add(1)
-		return openContent(cfg, opts)
+	if getenv(pgpools.ReadDSNEnv) != "" {
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	}
 	graphOpens := &atomic.Int32{}
 	openGraph := rt.openGraph
@@ -82,7 +78,7 @@ func newTestCodeStoresRuntime(t *testing.T, getenv func(string) string) (*codeSt
 func TestCodeStoresSourceWiresTheHandler(t *testing.T) {
 	t.Parallel()
 
-	rt, b, logs, calls, contentOpens, graphOpens, verifies := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
+	rt, b, logs, _, _, graphOpens, verifies := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
 	handler, stores, missing, err := rt.source()
 	if err != nil || len(missing) != 0 || handler == nil || stores == nil {
 		t.Fatalf("source = (%v, %v, %v, %v), want a handler over full stores", handler, stores, missing, err)
@@ -91,31 +87,17 @@ func TestCodeStoresSourceWiresTheHandler(t *testing.T) {
 		t.Fatal("wired stores must hold the graph handle and the content pool")
 	}
 	again, _, _, _ := rt.source()
-	if contentOpens.Load() != 1 || graphOpens.Load() != 1 || verifies.Load() != 1 {
-		t.Fatalf("opens content %d graph %d verifies %d, want one memoized build", contentOpens.Load(), graphOpens.Load(), verifies.Load())
+	if graphOpens.Load() != 1 || verifies.Load() != 1 {
+		t.Fatalf("opens graph %d verifies %d, want one memoized build", graphOpens.Load(), verifies.Load())
 	}
 	if again != handler {
 		t.Fatal("second source must return the memoized handler")
 	}
-	if !reflect.DeepEqual(calls.grants, coreserve.CodeContentReadGrants()) {
-		t.Fatalf("probe grants = %+v, want CodeContentReadGrants", calls.grants)
+	if got := strings.Join(closerNames(b), ","); len(b.closers()) != 2 || !strings.Contains(got, codeStoresGraphCloser) || !strings.Contains(got, otelProvidersCloser) {
+		t.Fatalf("closers = %s, want the graph and the lane-owned telemetry on a staged boot", got)
 	}
-	if got := strings.Join(closerNames(b), ","); got != codeContentReadPoolCloser+","+codeStoresGraphCloser+","+otelProvidersCloser {
-		t.Fatalf("closers = %s, want the pool then the graph then the lane-owned telemetry", got)
-	}
-	for _, want := range []string{
-		`"msg":"code stores graph configured","backend":"neo4j"`,
-		`"msg":"code-content reader pool configured","per_replica_conns":2,"primary_line_total":`,
-		`"role":"code-content reader","verdict":"compatible"`,
-	} {
-		if !strings.Contains(logs.String(), want) {
-			t.Fatalf("logs lack %s:\n%s", want, logs.String())
-		}
-	}
-	rec := httptest.NewRecorder()
-	rt.srv.Handler(api.V0SunsetFromEnv(bootEnv(nil))).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	if got := ackMetric(rec.Body.String(), "eshu_api_db_pool_max_open_connections", `pool="code_content_read"`); got != 2 {
-		t.Fatalf("GET /metrics code_content_read max_open = %d, want 2", got)
+	if !strings.Contains(logs.String(), `"msg":"code stores graph configured","backend":"neo4j"`) {
+		t.Fatalf("logs lack the graph configured line:\n%s", logs.String())
 	}
 }
 
@@ -125,9 +107,9 @@ func TestCodeStoresSourceWiresTheHandler(t *testing.T) {
 func TestCodeStoresSourceWithoutDSNIsMissing(t *testing.T) {
 	t.Parallel()
 
-	rt, _, _, calls, contentOpens, graphOpens, _ := newTestCodeStoresRuntime(t, codeStoresEnv(map[string]string{codecontentread.DSNEnv: ""}))
+	rt, _, _, calls, contentOpens, graphOpens, _ := newTestCodeStoresRuntime(t, codeStoresEnv(map[string]string{pgpools.ReadDSNEnv: ""}))
 	handler, stores, missing, err := rt.source()
-	if err != nil || handler == nil || stores == nil || len(missing) != 1 || !strings.Contains(missing[0], codecontentread.DSNEnv) {
+	if err != nil || handler == nil || stores == nil || len(missing) != 1 || !strings.Contains(missing[0], pgpools.ReadDSNEnv) {
 		t.Fatalf("source = (%v, %v, %v, %v), want the missing DSN with an empty mux", handler, stores, missing, err)
 	}
 	if contentOpens.Load() != 0 || calls.calls.Load() != 0 {
@@ -141,41 +123,6 @@ func TestCodeStoresSourceWithoutDSNIsMissing(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("empty mux = %d, want 404 until the lane leaves mount", rec.Code)
-	}
-}
-
-// TestCodeStoresBudgetOverflowRefusesBoot pins the joint check so
-// a regression dropping the content term from the sum flips the
-// verdict: adminwrite 121 + an opened supply-chain pool of 2 + the
-// content pool's 2 = 125 overflows the 124 share and the boot
-// refuses — but without the supply-chain term the same demand is
-// 123 and wires the lane.
-func TestCodeStoresBudgetOverflowRefusesBoot(t *testing.T) {
-	t.Parallel()
-
-	rt, b, _, _, contentOpens, graphOpens, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 121}
-	supplyDB := sql.OpenDB(&emptyRowsDB{})
-	supplyDB.SetMaxOpenConns(2)
-	t.Cleanup(func() { _ = supplyDB.Close() })
-	b.supplyChainReader = &supplyChainReaderRuntime{db: supplyDB}
-	_, _, _, err := rt.source()
-	want := "auth 0 + adminwrite 121 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + supply-chain suppression writer 0 + code-flow reader 0 + code-content reader 2"
-	if err == nil || !strings.Contains(err.Error(), want) || contentOpens.Load() != 0 || graphOpens.Load() != 0 {
-		t.Fatalf("source err = %v (content opens %d graph opens %d), want the joint budget refusal naming %q before any open",
-			err, contentOpens.Load(), graphOpens.Load(), want)
-	}
-
-	// Control: the identical demand minus the supply-chain term
-	// (121 + 2 = 123 of 124) wires the lane, proving the supply term
-	// is what tips the refusal above.
-	rt2, _, _, _, contentOpens2, graphOpens2, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
-	b2 := rt2.b
-	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 121}
-	handler, stores, missing, err := rt2.source()
-	if err != nil || len(missing) != 0 || handler == nil || stores == nil || contentOpens2.Load() != 1 || graphOpens2.Load() != 1 {
-		t.Fatalf("control source = (%v, %v, %v, %v) opens %d/%d, want 121 + 2 = 123 to wire the lane",
-			handler, stores, missing, err, contentOpens2.Load(), graphOpens2.Load())
 	}
 }
 
@@ -203,8 +150,8 @@ func TestCodeStoresVerifyFailureDegrades(t *testing.T) {
 	if graphOpens.Load() != 1 {
 		t.Fatalf("graph opens = %d, want 1 (open, then verify, with the drain closer retained)", graphOpens.Load())
 	}
-	if got := strings.Join(closerNames(b), ","); !strings.Contains(got, codeContentReadPoolCloser) || !strings.Contains(got, codeStoresGraphCloser) {
-		t.Fatalf("closers = %s, want both handles recorded for the drain", got)
+	if got := strings.Join(closerNames(b), ","); strings.Contains(got, pgPoolsCloser) || !strings.Contains(got, codeStoresGraphCloser) {
+		t.Fatalf("closers = %s, want the graph handle recorded for the drain (staged pool has none)", got)
 	}
 	if !strings.Contains(logs.String(), "code stores graph verify failed") {
 		t.Fatalf("logs lack the verify-failure line:\n%s", logs.String())
@@ -223,7 +170,6 @@ func TestNewCodeStoresRuntimeDefaultsNilLog(t *testing.T) {
 		t.Fatal("a nil log must default to a discard logger")
 	}
 	for name, seam := range map[string]bool{
-		"probe": rt.probe == nil, "openContent": rt.openContent == nil,
 		"openGraph": rt.openGraph == nil, "verifyGraph": rt.verifyGraph == nil,
 		"newHandler": rt.newHandler == nil, "buildTelemetry": rt.buildTelemetry == nil,
 	} {
@@ -269,11 +215,6 @@ func TestCodeStoresReusesBootTelemetry(t *testing.T) {
 					t.Fatal("reused telemetry must not record its own closer")
 				}
 			}
-			var out bytes.Buffer
-			tel.writeMetrics(&out)
-			if !strings.Contains(out.String(), `pool="code_content_read"`) {
-				t.Fatal("the content pool gauges must register on the reused providers")
-			}
 		})
 	}
 }
@@ -284,20 +225,6 @@ func TestCodeStoresReusesBootTelemetry(t *testing.T) {
 // legs — all before or without any open they precede.
 func TestCodeStoresBootRefusals(t *testing.T) {
 	t.Parallel()
-
-	t.Run("invalid content config", func(t *testing.T) {
-		t.Parallel()
-
-		rt, _, _, _, contentOpens, graphOpens, _ := newTestCodeStoresRuntime(t, codeStoresEnv(map[string]string{
-			codecontentread.DSNEnv: "", codecontentread.MaxConnsEnv: "4",
-		}))
-		_, _, _, err := rt.source()
-		if err == nil || !strings.Contains(err.Error(), codecontentread.MaxConnsEnv) || contentOpens.Load() != 0 || graphOpens.Load() != 0 {
-			t.Fatalf("err = %v (opens %d/%d), want the configuration refusal before any open",
-				err, contentOpens.Load(), graphOpens.Load())
-		}
-	})
-
 	t.Run("invalid graph env", func(t *testing.T) {
 		t.Parallel()
 
@@ -321,26 +248,13 @@ func TestCodeStoresBootRefusals(t *testing.T) {
 				err, contentOpens.Load(), graphOpens.Load())
 		}
 	})
-
-	t.Run("pool open", func(t *testing.T) {
-		t.Parallel()
-
-		rt, _, _, _, _, _, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
-		rt.openContent = func(codecontentread.Config, codecontentread.OpenOptions) (*sql.DB, error) {
-			return nil, errCodeStoresSeamBoom
-		}
-		if _, _, _, err := rt.source(); !errors.Is(err, errCodeStoresSeamBoom) {
-			t.Fatalf("err = %v, want the open error", err)
-		}
-	})
-
 	t.Run("handler build error", func(t *testing.T) {
 		t.Parallel()
 
 		rt, _, _, _, contentOpens, _, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
 		rt.newHandler = func(*codeStores) (http.Handler, error) { return nil, errCodeStoresSeamBoom }
-		if _, _, _, err := rt.source(); !errors.Is(err, errCodeStoresSeamBoom) || contentOpens.Load() != 1 {
-			t.Fatalf("err = %v (opens %d), want the handler error after the pool opened", err, contentOpens.Load())
+		if _, _, _, err := rt.source(); !errors.Is(err, errCodeStoresSeamBoom) {
+			t.Fatalf("err = %v (opens %d), want the handler error", err, contentOpens.Load())
 		}
 	})
 
@@ -364,30 +278,24 @@ func TestCodeStoresBootRefusals(t *testing.T) {
 func TestCodeStoresProbeFailureIsMissing(t *testing.T) {
 	t.Parallel()
 
-	incompatible := coreserve.AdminMutationSchemaReport{
-		LedgerRead: true,
-		Findings: []coreserve.AdminMutationSchemaFinding{
-			{Kind: coreserve.AdminMutationFindingPrivilegeMissing, Schema: "public", Relation: "content_entities", Column: "source_cache"},
-		},
-	}
 	rt, b, _, _, _, _, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
-	rt.probe = fixedProbe(incompatible, nil)
+	stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: content_entities.source_cache)"}))
 	handler, stores, missing, err := rt.source()
-	if err != nil || handler == nil || stores == nil || len(missing) != 1 || !strings.Contains(missing[0], codeContentProbeRole) {
-		t.Fatalf("source = (%v, %v, %v, %v), want one missing probe piece naming the role", handler, stores, missing, err)
+	if err != nil || handler == nil || stores == nil || len(missing) != 1 || !strings.Contains(missing[0], "incompatible") {
+		t.Fatalf("source = (%v, %v, %v, %v), want one missing probe piece naming the verdict", handler, stores, missing, err)
 	}
-	if stores.contentDB == nil || stores.graph == nil {
-		t.Fatal("the pool and the verified graph must stay open on a failed probe")
+	if stores.contentDB != nil || stores.graph == nil {
+		t.Fatal("the content pool must stay nil while the verified graph stays open on an unready boot")
 	}
-	if got := strings.Join(closerNames(b), ","); !strings.Contains(got, codeContentReadPoolCloser) {
-		t.Fatalf("closers = %s, want the opened pool recorded for the drain", got)
+	if got := strings.Join(closerNames(b), ","); !strings.Contains(got, codeStoresGraphCloser) {
+		t.Fatalf("closers = %s, want the graph recorded for the drain", got)
 	}
 
 	t.Run("handler error", func(t *testing.T) {
 		t.Parallel()
 
-		rt, _, _, _, _, _, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
-		rt.probe = fixedProbe(incompatible, nil)
+		rt, b, _, _, _, _, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
+		stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: content_entities.source_cache)"}))
 		rt.newHandler = func(*codeStores) (http.Handler, error) { return nil, errCodeStoresSeamBoom }
 		if _, _, _, err := rt.source(); !errors.Is(err, errCodeStoresSeamBoom) {
 			t.Fatalf("err = %v, want the handler error", err)

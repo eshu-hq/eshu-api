@@ -26,10 +26,9 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
-	"github.com/eshu-hq/eshu-api/internal/freshnessread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 const ledgerReadEnvVar = "ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED"
@@ -249,7 +248,7 @@ func (r *freshnessScriptedRows) Next(dest []driver.Value) error {
 func openFreshnessScriptedDB(t *testing.T, cfg freshnessScriptedConfig) (*sql.DB, *freshnessScriptedRecorder) {
 	t.Helper()
 	rec := &freshnessScriptedRecorder{}
-	conn := codeflowread.WrapConnectorWithName(&freshnessScriptedConnector{cfg: cfg, rec: rec}, freshnessread.ReadSpanName)
+	conn := pgpools.WrapReadSpanConnector(&freshnessScriptedConnector{cfg: cfg, rec: rec}, "freshness read")
 	db := sql.OpenDB(conn)
 	t.Cleanup(func() { _ = db.Close() })
 	return db, rec

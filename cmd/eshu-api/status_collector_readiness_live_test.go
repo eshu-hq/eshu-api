@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 var statusCollectorReadinessLiveInputs = []statusSnapshotLiveInput{
@@ -47,7 +48,7 @@ func TestStatusCollectorReadinessLive(t *testing.T) {
 		t.Logf("TestStatusCollectorReadinessLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	manifest := statusread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "str", slices.Concat(manifest, probeRows))
 	seedStatusCollectorsLive(t, db)
@@ -86,9 +87,8 @@ func TestStatusCollectorReadinessLive(t *testing.T) {
 			[]string{
 				`SELECT materialized_at FROM collector_evidence_summary`,
 				`SELECT * FROM collector_evidence_summary`,
-				`SELECT source_system FROM fact_records`,
-				`SELECT stable_fact_key FROM fact_records`,
-				`SELECT * FROM fact_records`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT count(*) FROM container_image_identity_support_sets`,
 				`INSERT INTO collector_evidence_summary DEFAULT VALUES`,
 				`DELETE FROM collector_evidence_summary`,
 			})

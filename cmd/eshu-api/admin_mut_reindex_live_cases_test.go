@@ -29,11 +29,11 @@ func requireReindexLaneServes(t *testing.T, db *retireLiveDB, writer, replayWrit
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 3 {
-		t.Fatalf("probe passed %d times, want the reindex writer, the replay writer and audit; logs:\n%s", n, logs.String())
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
+		t.Fatalf("probe passed %d times, want the cohesive writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationReindex)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).
@@ -180,7 +180,7 @@ func requireReindexLaneServes(t *testing.T, db *retireLiveDB, writer, replayWrit
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="reindex"`, `result="ok"`}, 7},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="reindex"`, `result="rejected"`}, 16},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="reindex"`, `result="failed"`}, 0},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_reindex"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {
 			t.Errorf("%s%v = %v, want %v", m.name, m.labels, got, m.want)
@@ -188,10 +188,11 @@ func requireReindexLaneServes(t *testing.T, db *retireLiveDB, writer, replayWrit
 	}
 }
 
-// requireReindexLaneDenials runs statements outside the reindex and
-// audit manifests as each role directly, after a positive control, and
-// pins the one residual the reindex manifest carries: SELECT(payload) on
-// any ingestion_scopes row (README, Owner decisions 7).
+// requireReindexLaneDenials runs statements outside the cohesive
+// admin writer and audit censuses as each role directly, after a
+// positive control, and pins the one residual the reindex manifest
+// carries: SELECT(payload) on any ingestion_scopes row (README,
+// Owner decisions 7).
 func requireReindexLaneDenials(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
 	if got := db.sqlStateAs(t, writer, `SELECT scope_id, scope_kind FROM ingestion_scopes LIMIT 1`); got != "" {
@@ -219,18 +220,18 @@ func requireReindexLaneDenials(t *testing.T, db *retireLiveDB, writer, audit liv
 		`SELECT reindex_request_status FROM runtime_ingester_control`,
 		`UPDATE runtime_ingester_control SET scan_request_status = 'pending'`,
 		`DELETE FROM runtime_ingester_control`,
-		`SELECT source_key FROM ingestion_scopes`,
 		`SELECT ingested_at FROM ingestion_scopes`,
 		`UPDATE ingestion_scopes SET payload = '{}'::jsonb`,
-		`DELETE FROM ingestion_scopes`,
-		`SELECT work_item_id FROM fact_work_items`,
 		`UPDATE repository_reindex_requests SET scope_id = 'denied'`,
-		`DELETE FROM repository_reindex_requests`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`DELETE FROM admin_replay_requests`,
-		`SELECT status FROM workflow_work_items`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
+		`INSERT INTO identity_users DEFAULT VALUES`,
+		`UPDATE governance_audit_events SET event_id = event_id`,
+		`DELETE FROM governance_audit_events`,
+		`TRUNCATE ingestion_scopes`,
+		`CREATE TABLE public.reindex_live_probe (i int)`,
 	} {
 		if got := db.sqlStateAs(t, writer, stmt); got != sqlStateDenied {
 			t.Errorf("writer %q = SQLSTATE %q, want %s", stmt, got, sqlStateDenied)
@@ -238,7 +239,6 @@ func requireReindexLaneDenials(t *testing.T, db *retireLiveDB, writer, audit liv
 	}
 	for _, stmt := range []string{
 		`SELECT scope_id FROM ingestion_scopes`,
-		`SELECT work_item_id FROM fact_work_items`,
 		`SELECT idempotency_key FROM admin_replay_requests`,
 		`SELECT scope_id FROM repository_reindex_requests`,
 	} {
@@ -262,17 +262,17 @@ func requireReindexLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probe
 	}{
 		{
 			"catalog unit revoked", db.roleDSN(short, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the reindex writer role: incompatible (privilege_missing=1)",
+			"schema probe for the admin_write role: incompatible (missing: ingestion_scopes.payload SELECT)",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the reindex writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
 		{
 			"audit role without probe rows", db.roleDSN(writer, "auto"), db.roleDSN(noProbe, "auto"),
-			"schema probe for the audit role: incompatible",
+			"schema probe for the audit_write role: incompatible",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + retireAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + reindexWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {

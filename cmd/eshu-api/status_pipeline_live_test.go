@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 var statusPipelineLiveInputs = []statusSnapshotLiveInput{
@@ -43,7 +44,7 @@ func TestStatusPipelineLive(t *testing.T) {
 		t.Logf("TestStatusPipelineLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	manifest := statusread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "stp", slices.Concat(manifest, probeRows))
 	seedStatusPipelineLive(t, db)
@@ -81,9 +82,8 @@ func TestStatusPipelineLive(t *testing.T) {
 				`SELECT model_key, rows FROM status_summary_snapshots`,
 			},
 			[]string{
-				`SELECT source_system FROM fact_records`,
-				`SELECT stable_fact_key FROM fact_records`,
-				`SELECT * FROM fact_records`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT count(*) FROM container_image_identity_support_sets`,
 				`SELECT materialized_at FROM collector_evidence_summary`,
 				`INSERT INTO fact_records DEFAULT VALUES`,
 				`DELETE FROM fact_records`,

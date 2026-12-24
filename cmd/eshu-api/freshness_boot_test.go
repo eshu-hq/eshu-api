@@ -6,18 +6,16 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/freshnessread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 const freshnessBootTestDSN = "postgres://fruser:frsecret@frhost.invalid:5432/frdb?sslmode=disable"
@@ -35,7 +33,7 @@ func (c *countingFreshnessSource) source() (*freshnessReader, []string, error) {
 }
 
 func missingFreshnessSource() freshnessReaderSource {
-	return (&countingFreshnessSource{missing: []string{"reader pool (" + freshnessread.DSNEnv + ")"}}).source
+	return (&countingFreshnessSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source
 }
 
 func TestApplyFreshnessComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
@@ -51,8 +49,8 @@ func TestApplyFreshnessComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 		t.Errorf("source calls = %d, want 0 while DSN absent", src.calls.Load())
 	}
 	for _, key := range env.read {
-		if key != freshnessread.DSNEnv {
-			t.Errorf("absent DSN read %q; only %s may be read", key, freshnessread.DSNEnv)
+		if key != pgpools.ReadDSNEnv {
+			t.Errorf("absent DSN read %q; only %s may be read", key, pgpools.ReadDSNEnv)
 		}
 	}
 	for _, path := range []string{
@@ -74,7 +72,7 @@ func TestApplyFreshnessComputeOnMissingEnfStaysUnmounted(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	src := &countingFreshnessSource{}
 	srv := api.NewServer("")
-	env := bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN})
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: freshnessBootTestDSN})
 	if err := applyFreshnessCompute(srv, env, "", src.source, log); err != nil {
 		t.Fatalf("ON without enforcement = %v, want nil", err)
 	}
@@ -99,7 +97,7 @@ func TestApplyFreshnessComputeProfileRefusal(t *testing.T) {
 	for _, bad := range []string{"local_lightweight", "staging"} {
 		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
-			freshnessread.DSNEnv:  freshnessBootTestDSN,
+			pgpools.ReadDSNEnv:    freshnessBootTestDSN,
 			g2PureQueryProfileEnv: bad,
 		})
 		err := applyFreshnessCompute(srv, env, "key", src.source, discardLog())
@@ -115,7 +113,7 @@ func TestApplyFreshnessComputeProfileRefusal(t *testing.T) {
 	for _, okVal := range []string{"", "production", " production "} {
 		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
-			freshnessread.DSNEnv:  freshnessBootTestDSN,
+			pgpools.ReadDSNEnv:    freshnessBootTestDSN,
 			g2PureQueryProfileEnv: okVal,
 		})
 		if err := applyFreshnessCompute(srv, env, "key", missingFreshnessSource(), discardLog()); err != nil {
@@ -130,11 +128,11 @@ func TestApplyFreshnessComputeMissingPieceFailsClosed(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN})
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: freshnessBootTestDSN})
 	if err := applyFreshnessCompute(srv, env, "key", missingFreshnessSource(), log); err != nil {
 		t.Fatalf("missing reader err = %v, want nil (fail-closed 503)", err)
 	}
-	if !strings.Contains(logBuf.String(), freshnessread.DSNEnv) || !strings.Contains(logBuf.String(), `"db_ready":false`) {
+	if !strings.Contains(logBuf.String(), pgpools.ReadDSNEnv) || !strings.Contains(logBuf.String(), `"db_ready":false`) {
 		t.Errorf("log = %s, want missing DSN and db_ready=false", logBuf.String())
 	}
 	for _, target := range []string{
@@ -168,7 +166,7 @@ func TestApplyFreshnessComputeReadyWiresMux(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{
-		freshnessread.DSNEnv:      freshnessBootTestDSN,
+		pgpools.ReadDSNEnv:        freshnessBootTestDSN,
 		freshnessLedgerReadEnvVar: "true",
 	})
 	if err := applyFreshnessCompute(srv, env, "key", src.source, log); err != nil {
@@ -190,7 +188,7 @@ func TestApplyFreshnessComputeReaderErrorRefuses(t *testing.T) {
 	boom := errors.New("freshness reader broken")
 	src := &countingFreshnessSource{err: boom}
 	srv := api.NewServer("key")
-	err := applyFreshnessCompute(srv, bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN}), "key", src.source, discardLog())
+	err := applyFreshnessCompute(srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: freshnessBootTestDSN}), "key", src.source, discardLog())
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want wrapped %v", err, boom)
 	}
@@ -236,8 +234,8 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		b := &boot{api: api.NewServer("key")}
 		rt := newFreshnessReaderRuntime(b, b.api, bootEnv(nil), discardLog())
 		r, missing, err := rt.source()
-		if err != nil || r != nil || len(missing) != 1 || !strings.Contains(missing[0], freshnessread.DSNEnv) {
-			t.Fatalf("unset = (%v, %v, %v), want missing %s", r, missing, err, freshnessread.DSNEnv)
+		if err != nil || r != nil || len(missing) != 1 || !strings.Contains(missing[0], pgpools.ReadDSNEnv) {
+			t.Fatalf("unset = (%v, %v, %v), want missing %s", r, missing, err, pgpools.ReadDSNEnv)
 		}
 		if len(b.wave5PrimaryPools) != 0 || len(b.pools) != 0 {
 			t.Fatalf("unset mutated boot: pools=%d wave5Pools=%d", len(b.pools), len(b.wave5PrimaryPools))
@@ -259,20 +257,8 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		stubDB := newCorrStubDB(t, 2)
-		var openCalls, probeCalls atomic.Int32
-		rt := newFreshnessReaderRuntime(b, srv, bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN}), discardLog())
-		rt.open = func(cfg freshnessread.Config, opts freshnessread.OpenOptions) (*sql.DB, error) {
-			openCalls.Add(1)
-			if cfg.MaxConns() != freshnessread.DefaultMaxConns {
-				t.Errorf("MaxConns = %d, want %d", cfg.MaxConns(), freshnessread.DefaultMaxConns)
-			}
-			_ = opts.Connector(corrStubConnector{})
-			return stubDB, nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (freshnessread.Report, error) {
-			probeCalls.Add(1)
-			return freshnessread.Report{Verdict: freshnessread.VerdictCompatible}, nil
-		}
+		rt := newFreshnessReaderRuntime(b, srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: freshnessBootTestDSN}), discardLog())
+		stagedBootPG(b, stagedPGRead(stubDB))
 
 		r1, m1, err1 := rt.source()
 		r2, m2, err2 := rt.source()
@@ -282,15 +268,9 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		if err2 != nil || len(m2) != 0 || r2 != r1 {
 			t.Fatalf("second source = (%v, %v, %v), want memoized %p", r2, m2, err2, r1)
 		}
-		if openCalls.Load() != 1 || probeCalls.Load() != 1 {
-			t.Fatalf("open=%d probe=%d, want 1 and 1", openCalls.Load(), probeCalls.Load())
-		}
-		if b.wave5Telemetry == nil || countClosersNamed(b, otelProvidersCloser) != 1 || countClosersNamed(b, freshnessReadPoolCloser) != 1 {
+		if b.wave5Telemetry == nil || countClosersNamed(b, otelProvidersCloser) != 1 || countClosersNamed(b, pgPoolsCloser) != 0 {
 			t.Fatalf("closers/telemetry wrong: wave5Tel=%v otelClosers=%d poolClosers=%d",
-				b.wave5Telemetry != nil, countClosersNamed(b, otelProvidersCloser), countClosersNamed(b, freshnessReadPoolCloser))
-		}
-		if !slices.Equal(b.wave5PrimaryPools, []primaryLineTerm{{name: freshnessProbeRole, conns: 2}}) {
-			t.Fatalf("wave5PrimaryPools = %+v, want [{freshness reader 2}]", b.wave5PrimaryPools)
+				b.wave5Telemetry != nil, countClosersNamed(b, otelProvidersCloser), countClosersNamed(b, pgPoolsCloser))
 		}
 	})
 
@@ -308,11 +288,8 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		stubDB := newCorrStubDB(t, 2)
-		rt := newFreshnessReaderRuntime(b, srv, bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN}), discardLog())
-		rt.open = func(freshnessread.Config, freshnessread.OpenOptions) (*sql.DB, error) { return stubDB, nil }
-		rt.probe = func(context.Context, *sql.DB) (freshnessread.Report, error) {
-			return freshnessread.Report{Verdict: freshnessread.VerdictCompatible}, nil
-		}
+		rt := newFreshnessReaderRuntime(b, srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: freshnessBootTestDSN}), discardLog())
+		stagedBootPG(b, stagedPGRead(stubDB))
 		r, m, err := rt.source()
 		if err != nil || len(m) != 0 || r == nil || rt.tel != existingTel {
 			t.Fatalf("reuse = (%v, %v, %v), want reused tel %p (got %p)", r, m, err, existingTel, rt.tel)
@@ -326,22 +303,23 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			name    string
-			report  freshnessread.Report
+			report  pgpools.Report
 			err     error
 			wantSub string
 		}{
-			{"probe_err", freshnessread.Report{}, errors.New("dial tcp refused"), "failed (reason="},
-			{"absent", freshnessread.Report{Verdict: freshnessread.VerdictAbsent, Missing: []string{"table scope_generations"}}, nil, "absent (missing: table scope_generations)"},
-			{"incompatible", freshnessread.Report{Verdict: freshnessread.VerdictIncompatible, Missing: []string{"schema public"}}, nil, "incompatible (missing: schema public)"},
+			{"probe_err", pgpools.Report{}, errors.New("dial tcp refused"), "failed (reason="},
+			{"absent", pgpools.Report{Verdict: pgpools.VerdictAbsent, Missing: []string{"table scope_generations"}}, nil, "absent (missing: table scope_generations)"},
+			{"incompatible", pgpools.Report{Verdict: pgpools.VerdictIncompatible, Missing: []string{"schema public"}}, nil, "incompatible (missing: schema public)"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				b := &boot{api: api.NewServer("key")}
 				t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 				stubDB := newCorrStubDB(t, 2)
-				rt := newFreshnessReaderRuntime(b, b.api, bootEnv(map[string]string{freshnessread.DSNEnv: freshnessBootTestDSN}), discardLog())
-				rt.open = func(freshnessread.Config, freshnessread.OpenOptions) (*sql.DB, error) { return stubDB, nil }
-				rt.probe = func(context.Context, *sql.DB) (freshnessread.Report, error) { return tc.report, tc.err }
+				rt := newFreshnessReaderRuntime(b, b.api, bootEnv(map[string]string{pgpools.ReadDSNEnv: freshnessBootTestDSN}), discardLog())
+				miss := "schema probe for the read role: " + tc.wantSub
+				_ = stubDB
+				stagedBootPG(b, &pgPoolsBoot{readDB: stubDB, readMiss: []string{miss}})
 				r, missing, err := rt.source()
 				if err != nil || r != nil || len(missing) != 1 || !strings.Contains(missing[0], tc.wantSub) {
 					t.Fatalf("%s: got (%v, %v, %v), want substring %q", tc.name, r, missing, err, tc.wantSub)
@@ -350,39 +328,16 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		}
 	})
 
-	t.Run("refusals: invalid DSN, primary-line overflow, telemetry err, open err", func(t *testing.T) {
+	t.Run("refusals: telemetry err", func(t *testing.T) {
 		t.Parallel()
-		if _, _, err := newFreshnessReaderRuntime(&boot{}, nil, bootEnv(map[string]string{
-			freshnessread.DSNEnv: "postgres://u:frsecret@h:badport/db",
-		}), discardLog()).source(); err == nil || strings.Contains(err.Error(), "frsecret") {
-			t.Fatalf("bad DSN err = %v", err)
-		}
-
-		overBoot := &boot{
-			wave5PrimaryPools: []primaryLineTerm{{name: "prior wave5", conns: poolbudget.PrimaryPerReplicaShare()}},
-		}
-		if _, _, err := newFreshnessReaderRuntime(overBoot, nil, bootEnv(map[string]string{
-			freshnessread.DSNEnv: freshnessBootTestDSN,
-		}), discardLog()).source(); err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
-			t.Fatalf("overflow err = %v", err)
-		}
-
 		boom := errors.New("otel boom")
 		telRT := newFreshnessReaderRuntime(&boot{}, nil, bootEnv(map[string]string{
-			freshnessread.DSNEnv: freshnessBootTestDSN,
+			pgpools.ReadDSNEnv: freshnessBootTestDSN,
 		}), discardLog())
+		stagedBootPG(telRT.b, stagedPGRead(stagedDB(t, 2)))
 		telRT.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, boom }
 		if _, _, err := telRT.source(); !errors.Is(err, boom) {
 			t.Fatalf("tel err = %v, want %v", err, boom)
-		}
-
-		openBoom := errors.New("open boom")
-		openRT := newFreshnessReaderRuntime(&boot{}, nil, bootEnv(map[string]string{
-			freshnessread.DSNEnv: freshnessBootTestDSN,
-		}), discardLog())
-		openRT.open = func(freshnessread.Config, freshnessread.OpenOptions) (*sql.DB, error) { return nil, openBoom }
-		if _, _, err := openRT.source(); !errors.Is(err, openBoom) {
-			t.Fatalf("open err = %v, want %v", err, openBoom)
 		}
 	})
 
@@ -401,7 +356,7 @@ func TestApplyWave5LanesWiresFreshness(t *testing.T) {
 	srv := newServer("key", discardLog())
 	apiSrv := api.NewServer("key")
 	b := &boot{api: apiSrv}
-	t.Setenv(freshnessread.DSNEnv, "")
+	t.Setenv(pgpools.ReadDSNEnv, "")
 	if err := srv.applyWave5Lanes(b, apiSrv, nil); err != nil {
 		t.Fatalf("applyWave5Lanes(missing DSN) = %v, want nil", err)
 	}

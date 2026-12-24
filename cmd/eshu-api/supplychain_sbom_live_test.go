@@ -17,10 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 const (
@@ -210,7 +211,7 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 	start := time.Now()
 	t.Cleanup(func() { t.Logf("TestSupplyChainSBOMLive wall: %s", time.Since(start).Round(time.Millisecond)) })
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sbm", slices.Concat(manifest, probeRows))
 	seedSBOMLive(t, db)
@@ -288,7 +289,7 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 		defer core.Close()
 		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
+		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range sbomTargetsLive() {
@@ -312,8 +313,8 @@ func requireSBOMLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 	denied := []string{
 		`SELECT template_dialect FROM content_files`,
 		`SELECT parent_scope_id FROM ingestion_scopes`,
-		`SELECT trigger_kind FROM scope_generations`,
-		`SELECT mode FROM collector_instances`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+		`SELECT count(*) FROM container_image_identity_support_sets`,
 		`SELECT * FROM content_files`,
 		`INSERT INTO fact_records DEFAULT VALUES`,
 		`DELETE FROM fact_records`,

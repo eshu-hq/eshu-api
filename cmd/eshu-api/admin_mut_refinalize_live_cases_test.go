@@ -30,7 +30,7 @@ func requireRefinalizeLaneServes(t *testing.T, db *retireLiveDB, writer liveRole
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"refinalize"`) {
 		t.Fatalf("refinalize lane not wired; logs:\n%s", logs.String())
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 1 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 1 {
 		t.Fatalf("probe passed %d times, want only the refinalize writer (no audit pool); logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationRefinalize)
@@ -170,7 +170,7 @@ func requireRefinalizeLaneServes(t *testing.T, db *retireLiveDB, writer liveRole
 		// never enters the lane, so it files no lane series.
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="refinalize"`, `result="rejected"`}, 6},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="refinalize"`, `result="failed"`}, 0},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_refinalize"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 		{"eshu_dp_recovery_scopes_skipped_total", nil, 2},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {
@@ -202,12 +202,11 @@ func requireRefinalizeLaneDenials(t *testing.T, db *retireLiveDB, writer liveRol
 		}
 	}
 	for _, q := range []string{
-		`DELETE FROM ingestion_scopes WHERE scope_id = 'x'`,
-		`UPDATE ingestion_scopes SET active_generation_id = 'x' WHERE scope_id = 'x'`,
 		`SELECT payload FROM fact_work_items LIMIT 1`,
 		`SELECT trigger_kind FROM scope_generations LIMIT 1`,
 		`SELECT payload FROM shared_projection_intents LIMIT 1`,
-		`SELECT event_id FROM governance_audit_events LIMIT 1`,
+		`UPDATE governance_audit_events SET event_id = event_id`,
+		`DELETE FROM governance_audit_events`,
 	} {
 		if got := db.sqlStateAs(t, writer, q); got != "42501" {
 			t.Fatalf("denied statement %.60q = SQLSTATE %q, want 42501", q, got)
@@ -230,11 +229,11 @@ func requireRefinalizeLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, pr
 	}{
 		{
 			"fence unit revoked", db.roleDSN(short, "auto"),
-			"schema probe for the refinalize writer role: incompatible (privilege_missing=1)",
+			"schema probe for the admin_write role: incompatible (missing:",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}),
-			"schema probe for the refinalize writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
 		{"writer dsn absent", "", "writer pool (" + refinalizeWriterDSNEnv + ")"},
 	}

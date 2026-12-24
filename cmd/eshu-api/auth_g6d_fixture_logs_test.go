@@ -11,13 +11,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // g6dFixtureBearerScheme opens an Authorization header; the canary bearer
@@ -34,15 +35,7 @@ const g6dIdPCanary = "g6d-canary-idp-response"
 func g6dCanaryBoot(t *testing.T, core string, env map[string]string, log *slog.Logger) http.Handler {
 	t.Helper()
 	g6dUsePermissiveProbe(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
@@ -98,8 +91,17 @@ func TestFixture_AuthG6dRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prevDefault) })
 	h := g6dCanaryBoot(t, core.URL, env, log)
 	down := maps.Clone(env)
-	live := hostPort(t, f.sessionDSN)
-	down[authwrite.ProviderProbeDSNEnv] = strings.Replace(down[authwrite.ProviderProbeDSNEnv], "@"+live+"/", "@127.0.0.1:1/", 1)
+	// The 500 leg's AuthWrite login is the cohesive union (#889) minus
+	// the sealed_secret grant: session resolution still works, so the
+	// probe reaches the provider store and fails there with 42501,
+	// where a dead AuthWrite DSN would fail the chain with 401 first.
+	brokenRole := "eshu_api_auth_broken_" + strings.TrimPrefix(f.sessRole, "g2sess_")
+	brokenDSN := g6dRole(t, f.g2Fixture, brokenRole,
+		authG2SessionGrants+authG3AdminReadGrants+authG4SessionWriteGrants+
+			authG5aIdentityLoginGrants+authG5bIdentityWriteGrants+authG6aAdminWriteGrants+
+			authG6bProviderWriteGrants+authG6cProviderReadGrants+authG6dProviderProbeGrants)
+	mustExec(t, f.owner, "REVOKE SELECT (sealed_secret) ON identity_provider_config_revisions FROM "+brokenRole)
+	down[pgpools.AuthWriteDSNEnv] = brokenDSN
 	half := g6dCanaryBoot(t, core.URL, down, log)
 
 	const query = "?client_secret=g6d-canary-query&issuer=g6d-canary-query"

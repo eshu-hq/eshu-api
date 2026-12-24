@@ -17,12 +17,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 type workloadsBootRoute struct {
@@ -45,15 +46,15 @@ func workloadsWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 
 func workloadsAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[servicesread.DSNEnv] = servicesReaderDSN
+	vars[pgpools.ReadDSNEnv] = servicesReaderDSN
 	return vars
 }
 
 func clearWorkloadsBinaryEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		"ESHU_API_ADMIN_READ_DSN", "ESHU_API_AUTH_READ_DSN",
-		g2PureQueryProfileEnv, servicesread.DSNEnv, servicesread.MaxConnsEnv,
+		"ESHU_API_READ_DSN", "ESHU_API_READ_DSN",
+		g2PureQueryProfileEnv, pgpools.ReadDSNEnv, pgpools.ReadMaxConnsEnv,
 		graphBackendEnvVar, graphread.EnvURI, graphread.EnvUsername, graphread.EnvPassword,
 	} {
 		t.Setenv(k, "")
@@ -149,25 +150,23 @@ func testGraphOpen(cfg graphread.Config) (*graphread.Source, error) {
 	return graphread.NewSource(workloadsBootGraphFake{}, cfg)
 }
 
-func setupWorkloadsTestDeps(t *testing.T, coreURL string, env func(string) string, log *slog.Logger) (*api.Server, *boot, *servicesReaderRuntime, *graphReadRuntime, *atomic.Int32, *atomic.Int32) {
+// setupWorkloadsTestDeps stages the one cohesive read pool (#889)
+// when the env carries a parseable read DSN and returns the shared
+// DB handle the services reader must bind.
+func setupWorkloadsTestDeps(t *testing.T, coreURL string, env func(string) string, log *slog.Logger) (*api.Server, *boot, *servicesReaderRuntime, *graphReadRuntime, *sql.DB) {
 	t.Helper()
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	var opens, probes atomic.Int32
+	shared := newWorkloadsBootPGDB(t, 2)
+	if env != nil && strings.HasPrefix(env(pgpools.ReadDSNEnv), "postgres://") {
+		b.pgPools = stagedPGRead(shared)
+	}
 	svcRT := newServicesReaderRuntime(b, srv, env, log)
-	svcRT.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return newWorkloadsBootPGDB(t, cfg.MaxConns()), nil
-	}
-	svcRT.probe = func(context.Context, *sql.DB) (servicesread.Report, error) {
-		probes.Add(1)
-		return servicesread.Report{Verdict: servicesread.VerdictCompatible}, nil
-	}
 	b.servicesReader = svcRT
 	graph := newGraphReadRuntime(b, env)
 	graph.openSource = testGraphOpen
-	return srv, b, svcRT, graph, &opens, &probes
+	return srv, b, svcRT, graph, shared
 }
 
 func TestWorkloadsInitRegistersWaveLanes(t *testing.T) {
@@ -182,11 +181,11 @@ func TestWorkloadsInitRegistersWaveLanes(t *testing.T) {
 func TestWorkloadsBootUnconfiguredOpensNothing(t *testing.T) {
 	t.Parallel()
 	env := &recordingEnv{vars: map[string]string{
-		servicesread.MaxConnsEnv: "4",
-		graphread.EnvMaxConns:    "4",
+		pgpools.ReadMaxConnsEnv: "4",
+		graphread.EnvMaxConns:   "4",
 	}}
 
-	srv, b, _, graph, _, _ := setupWorkloadsTestDeps(t, "", env.get, slog.New(slog.DiscardHandler))
+	srv, b, _, graph, _ := setupWorkloadsTestDeps(t, "", env.get, slog.New(slog.DiscardHandler))
 	if err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
@@ -211,7 +210,7 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 	t.Run("missing apiKey fails closed without opening stores", func(t *testing.T) {
 		t.Parallel()
 		env := bootEnv(workloadsAllOnEnv(nil))
-		_, b, _, graph, _, _ := setupWorkloadsTestDeps(t, "", env, nil)
+		_, b, _, graph, _ := setupWorkloadsTestDeps(t, "", env, nil)
 		srv := api.NewServer("")
 		if err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: env, APIKey: "", Graph: graph,
@@ -246,10 +245,10 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 				}
 			}
 			if tc.dbReady {
-				vars[servicesread.DSNEnv] = servicesReaderDSN
+				vars[pgpools.ReadDSNEnv] = servicesReaderDSN
 			}
 			log, buf := bootLog()
-			srv, b, _, graph, _, _ := setupWorkloadsTestDeps(t, "", bootEnv(vars), log)
+			srv, b, _, graph, _ := setupWorkloadsTestDeps(t, "", bootEnv(vars), log)
 			if err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "key", Graph: graph, Log: log,
 			}); err != nil {
@@ -273,7 +272,7 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 	}
 	t.Run("nil servicesReader and nil-store mux guards fail closed", func(t *testing.T) {
 		t.Parallel()
-		_, _, _, graph, _, _ := setupWorkloadsTestDeps(t, "http://core.invalid", bootEnv(workloadsAllOnEnv(nil)), nil)
+		_, _, _, graph, _ := setupWorkloadsTestDeps(t, "http://core.invalid", bootEnv(workloadsAllOnEnv(nil)), nil)
 		if _, missing, err := wireWorkloadsContextWaveLane(waveLaneBootDeps{
 			Boot: &boot{}, Getenv: bootEnv(workloadsAllOnEnv(nil)), APIKey: "key", Graph: graph,
 		}); err != nil || len(missing) == 0 {
@@ -297,7 +296,7 @@ func TestWorkloadsBootLazyServicesReaderSharing(t *testing.T) {
 	env := bootEnv(allOn)
 	log, buf := bootLog()
 	srv := newServer("key", log)
-	apiSrv, b, _, graph, opens, probes := setupWorkloadsTestDeps(t, "", env, log)
+	apiSrv, b, svcRT, graph, sharedDB := setupWorkloadsTestDeps(t, "", env, log)
 
 	var muxBuilds atomic.Int32
 	deps := waveLaneBootDeps{Boot: b, Server: apiSrv, Getenv: env, APIKey: "key", Graph: graph, Log: log}
@@ -314,10 +313,13 @@ func TestWorkloadsBootLazyServicesReaderSharing(t *testing.T) {
 	if _, err := srv.applyPostWaveLanes(b, apiSrv, graph, &supplyChainChainSource{}); err != nil {
 		t.Fatalf("applyPostWaveLanes = %v", err)
 	}
-	if opens.Load() != 1 || probes.Load() != 1 || muxBuilds.Load() != 1 {
-		t.Fatalf("opens=%d probes=%d muxBuilds=%d, want 1/1/1", opens.Load(), probes.Load(), muxBuilds.Load())
+	if muxBuilds.Load() != 1 {
+		t.Fatalf("muxBuilds=%d, want 1 (shared services reader built once)", muxBuilds.Load())
 	}
-	if countClosersNamed(b, servicesReadPoolCloser) != 1 || countClosersNamed(b, graphReadPoolCloser) != 1 || countClosersNamed(b, otelProvidersCloser) != 1 {
+	if !svcRT.built || svcRT.db != sharedDB {
+		t.Fatalf("services reader built=%v db=%p, want built over the shared read pool %p", svcRT.built, svcRT.db, sharedDB)
+	}
+	if countClosersNamed(b, graphReadPoolCloser) != 1 || countClosersNamed(b, otelProvidersCloser) != 1 {
 		t.Fatalf("unexpected closer counts: closers=%v", closerNames(b))
 	}
 	if !strings.Contains(buf.String(), `"db_ready":true`) {
@@ -343,16 +345,13 @@ func TestWorkloadsBootErrorsAndDirectV1Wrapper(t *testing.T) {
 	boom := errors.New("boom")
 
 	for _, tc := range []struct {
-		name, uri, dsn string
-		wantErr        string
-		extraConns     int
-		failMux        bool
+		name, uri string
+		wantErr   string
+		failMux   bool
 	}{
-		{"invalid profile", "", "", g2PureQueryProfileEnv, 0, false},
-		{"invalid graph URI", ":::bogus:::", "", "graph", 0, false},
-		{"invalid services DSN", "", "postgres://u:secretpw@h:notaport/db", servicesread.DSNEnv, 0, false},
-		{"budget overflow", "", "", "primary-line pool budget", poolbudget.PrimaryPerReplicaShare(), false},
-		{"buildMux error", "", "", boom.Error(), 0, true},
+		{"invalid profile", "", g2PureQueryProfileEnv, false},
+		{"invalid graph URI", ":::bogus:::", "graph", false},
+		{"buildMux error", "", boom.Error(), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -363,14 +362,8 @@ func TestWorkloadsBootErrorsAndDirectV1Wrapper(t *testing.T) {
 			if tc.uri != "" {
 				vars[graphread.EnvURI] = tc.uri
 			}
-			if tc.dsn != "" {
-				vars[servicesread.DSNEnv] = tc.dsn
-			}
 			env := bootEnv(vars)
-			srv, b, _, g, _, _ := setupWorkloadsTestDeps(t, "http://core.invalid", env, nil)
-			if tc.extraConns > 0 {
-				b.wavePrimaryPools = []primaryLineTerm{{name: "prior", conns: tc.extraConns}}
-			}
+			srv, b, _, g, _ := setupWorkloadsTestDeps(t, "http://core.invalid", env, nil)
 			deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: g}
 			if tc.failMux {
 				workloadsRuntimeFor(deps).buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
@@ -383,6 +376,34 @@ func TestWorkloadsBootErrorsAndDirectV1Wrapper(t *testing.T) {
 			}
 		})
 	}
+	// Cohesive boot (#889): an unparseable read DSN refuses in
+	// pgpools.LoadConfig at pool open, and primary-line overflow
+	// is caught by applyWaveComputeLanes' validateCurrentPrimaryLine
+	// after the wirer builds over the shared pool.
+	t.Run("invalid services DSN refuses at pg pool open", func(t *testing.T) {
+		t.Parallel()
+		badSrv := api.NewServer("key")
+		_, err := openPGPools(&boot{api: badSrv}, badSrv, bootEnv(map[string]string{
+			pgpools.ReadDSNEnv: "postgres://u:secretpw@[::1/db",
+		}), nil)
+		if err == nil || !strings.Contains(err.Error(), pgpools.ReadDSNEnv) || strings.Contains(err.Error(), "secretpw") {
+			t.Fatalf("err = %v, want refusal naming %s without secret leak", err, pgpools.ReadDSNEnv)
+		}
+	})
+
+	t.Run("budget overflow", func(t *testing.T) {
+		t.Parallel()
+		env := bootEnv(workloadsAllOnEnv(nil))
+		srv, b, _, g, _ := setupWorkloadsTestDeps(t, "http://core.invalid", env, nil)
+		b.wavePrimaryPools = []primaryLineTerm{{name: "prior", conns: poolbudget.PrimaryPerReplicaShare()}}
+		err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
+			Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: g,
+		})
+		if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
+			t.Fatalf("err = %v, want primary-line pool budget refusal", err)
+		}
+	})
+
 	t.Run("graph open error", func(t *testing.T) {
 		t.Parallel()
 		gEnv := bootEnv(workloadsAllOnEnv(nil))
@@ -396,7 +417,7 @@ func TestWorkloadsBootErrorsAndDirectV1Wrapper(t *testing.T) {
 	t.Run("direct handler invocation rewrites /api/v1/ including RawPath", func(t *testing.T) {
 		t.Parallel()
 		env := bootEnv(workloadsAllOnEnv(nil))
-		srv, b, _, g, _, _ := setupWorkloadsTestDeps(t, "http://core.invalid", env, nil)
+		srv, b, _, g, _ := setupWorkloadsTestDeps(t, "http://core.invalid", env, nil)
 		h, missing, err := wireWorkloadsStoryWaveLane(waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: g,
 		})

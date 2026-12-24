@@ -47,8 +47,12 @@ status, created_at, updated_at, tombstoned_at) VALUES ($1, 't-active', $2, $3, '
 		t.Fatalf("open fixture cluster: %v", err)
 	}
 	var store *authread.Store
+	var readerDB *sql.DB
 	t.Cleanup(func() {
 		store.Close()
+		if readerDB != nil {
+			_ = readerDB.Close()
+		}
 		_, _ = f.owner.ExecContext(context.Background(), "REVOKE ALL ON identity_provider_configs FROM "+role)
 		_, _ = admin.ExecContext(context.Background(), "DROP ROLE IF EXISTS "+role)
 		_ = admin.Close()
@@ -56,11 +60,14 @@ status, created_at, updated_at, tombstoned_at) VALUES ($1, 't-active', $2, $3, '
 	mustExec(t, admin, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER", role, g2FixturePassword))
 	mustExec(t, f.owner, fmt.Sprintf(`GRANT SELECT (provider_config_id, provider_kind, tenant_id, status, tombstoned_at,
     display_label, brand_preset) ON identity_provider_configs TO %s`, role))
-	store, err = authread.NewStore(context.Background(), authread.Config{
-		DSN: dsnWith(t, f.base, f.scratch, role, g2FixturePassword), MaxConns: 1,
-	})
+	readerDB, err = sql.Open("pgx", dsnWith(t, f.base, f.scratch, role, g2FixturePassword))
 	if err != nil {
-		t.Fatalf("authread.NewStore as the reader role: %v", err)
+		t.Fatalf("open reader role DB: %v", err)
+	}
+	readerDB.SetMaxOpenConns(1)
+	store = authread.NewStoreFromSQLDB(readerDB)
+	if store == nil {
+		t.Fatal("authread.NewStoreFromSQLDB as the reader role: nil store")
 	}
 
 	for _, tc := range []struct {

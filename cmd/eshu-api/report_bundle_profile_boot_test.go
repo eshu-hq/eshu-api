@@ -92,8 +92,8 @@ func TestReportBundleNilGetenvDefaultsToProcessEnv(t *testing.T) {
 }
 
 func TestReportBundleBinaryBuildRefusesNonProductionProfile(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 
 	_, err := testHandler(t, newServer("key", nil))

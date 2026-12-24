@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/internal/replatformingread"
 )
 
 type replatformingRequest struct {
@@ -384,7 +382,7 @@ func TestReplatformingOnUsesNoCoreAndFlagOffAnswersLocal503(t *testing.T) {
 // TestReplatformingProofRead is the runtime P-READ proof across all four
 // replatforming routes through the real coreserve library over the
 // production span connector: #256 emits 1 PG read span and #435-#437
-// emit 2 PG read spans each, all named replatformingread.ReadSpanName,
+// emit 2 PG read spans each, all named "replatforming read",
 // with 0 Neo4j spans and 0 core calls; denials are span-silent.
 func TestReplatformingProofRead(t *testing.T) {
 	t.Parallel()
@@ -418,8 +416,8 @@ func TestReplatformingProofRead(t *testing.T) {
 	}
 	RunProof(t, handler, rec, cases)
 	for _, span := range rec.Snapshot() {
-		if span.System != StoreSystemPostgreSQL || span.Name != replatformingread.ReadSpanName {
-			t.Errorf("unexpected span %+v, want only %q postgresql spans", span, replatformingread.ReadSpanName)
+		if span.System != StoreSystemPostgreSQL || span.Name != "replatforming read" {
+			t.Errorf("unexpected span %+v, want only %q postgresql spans", span, "replatforming read")
 		}
 	}
 }

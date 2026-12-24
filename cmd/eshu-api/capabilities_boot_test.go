@@ -43,7 +43,7 @@ func TestApplyCapabilitiesComputeOnWiresLibraryZeroStores(t *testing.T) {
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus-should-not-be-read",
 		"ESHU_STATUS_SUMMARY_STALE_AFTER":     "not-a-duration",
 		"ESHU_API_GRAPH_READ_URI":             ":::bogus:::",
-		"ESHU_API_STATUS_READ_DSN":            ":::bogus:::",
+		"ESHU_API_READ_DSN":                   ":::bogus:::",
 	}
 	srv := api.NewServer("key")
 	if err := applyCapabilitiesCompute(srv, bootEnv(vars), "key", nil, discardLog()); err != nil {
@@ -127,8 +127,8 @@ func TestApplyCapabilitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 // answers 200 locally with zero core calls.
 func TestBootCapabilitiesComputeOnOpensZeroPools(t *testing.T) {
 	_, hits := countingCore(t)
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	b, err := newServer("key", discardLog()).build()
 	if err != nil {

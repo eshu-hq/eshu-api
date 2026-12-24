@@ -102,11 +102,8 @@ INSERT INTO scope_generations (generation_id, scope_id, is_delta, observed_at, i
 		t.Fatalf("seed progress tables: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: scratchDSN, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open reader store: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, scratchDSN)
+	defer closeStore()
 
 	// Fleet watermark: the stored instant, not the zero time.
 	fleet, err := store.GetReindexState(ctx, "repository")

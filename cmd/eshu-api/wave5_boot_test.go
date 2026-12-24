@@ -4,7 +4,6 @@
 package main
 
 import (
-	"database/sql"
 	"io"
 	"log/slog"
 	"strings"
@@ -25,71 +24,74 @@ func TestServicesReaderPerReplicaConns(t *testing.T) {
 	if got := servicesReaderPerReplicaConns(&boot{servicesReader: &servicesReaderRuntime{}}); got != 0 {
 		t.Fatalf("servicesReaderPerReplicaConns(nil db) = %d, want 0", got)
 	}
-	stubDB := &sql.DB{}
-	stubDB.SetMaxOpenConns(7)
-	b := &boot{servicesReader: &servicesReaderRuntime{db: stubDB}}
-	if got := servicesReaderPerReplicaConns(b); got != 7 {
-		t.Fatalf("servicesReaderPerReplicaConns(7) = %d, want 7", got)
+	// Cohesive boot (#889): the services reader demand lives in
+	// the shared "pg pools" term, so the legacy accessor is
+	// always 0 (no double count).
+	b := &boot{
+		pgPools:        stagedPGRead(stubPoolWithMaxOpen(7)),
+		servicesReader: &servicesReaderRuntime{db: stubPoolWithMaxOpen(7)},
+	}
+	if got := servicesReaderPerReplicaConns(b); got != 0 {
+		t.Fatalf("servicesReaderPerReplicaConns(staged) = %d, want 0 (demand counted in pg pools)", got)
+	}
+	if got := b.pgPools.PerReplicaConns(); got != 7 {
+		t.Fatalf("pg pools demand = %d, want 7", got)
 	}
 }
 
 func TestPostServicesPrimaryLineTerms(t *testing.T) {
 	t.Parallel()
 
-	t.Run("nil boot produces pre-wave-5 zero terms plus candidate last", func(t *testing.T) {
+	t.Run("empty boot produces zero pg pools terms plus candidate last", func(t *testing.T) {
 		t.Parallel()
-		terms := postServicesPrimaryLineTerms(nil, "freshness reader", 4)
-		if len(terms) != 21 {
-			t.Fatalf("len(terms) = %d, want 21 (17 pre-Wave-2 + codeowners + compare + services + candidate)", len(terms))
-		}
-		tail := terms[len(terms)-4:]
-		wantTail := []primaryLineTerm{
-			{name: "codeowners reader", conns: 0},
-			{name: "compare reader", conns: 0},
-			{name: "services reader", conns: 0},
+		// Cohesive boot (#889): the twenty-plus per-lane terms
+		// collapse to the "pg pools" base term (plus its
+		// zero-conn wave placeholder); a nil boot is not used
+		// here because wavePrimaryLineBaseTerms dereferences it.
+		terms := postServicesPrimaryLineTerms(&boot{}, "freshness reader", 4)
+		want := []primaryLineTerm{
+			{name: "pg pools", conns: 0},
+			{name: "pg pools", conns: 0},
 			{name: "freshness reader", conns: 4},
 		}
-		for i, want := range wantTail {
-			if tail[i] != want {
-				t.Errorf("tail[%d] = %+v, want %+v", i, tail[i], want)
+		if len(terms) != len(want) {
+			t.Fatalf("terms = %+v, want %+v", terms, want)
+		}
+		for i, w := range want {
+			if terms[i] != w {
+				t.Errorf("terms[%d] = %+v, want %+v", i, terms[i], w)
 			}
 		}
 	})
 
 	t.Run("populated boot preserves open order through wave5PrimaryPools and candidate", func(t *testing.T) {
 		t.Parallel()
-		codeownersDB := &sql.DB{}
-		codeownersDB.SetMaxOpenConns(3)
-		compareDB := &sql.DB{}
-		compareDB.SetMaxOpenConns(5)
-		servicesDB := &sql.DB{}
-		servicesDB.SetMaxOpenConns(6)
-
 		b := &boot{
-			deltaUnionPerReplicaConns: 2,
-			wavePrimaryPools:          []primaryLineTerm{{name: "manifest reader", conns: 4}},
-			codeownersReader:          &codeownersReaderRuntime{db: codeownersDB},
-			compareReader:             &compareReaderRuntime{db: compareDB},
-			servicesReader:            &servicesReaderRuntime{db: servicesDB},
+			pgPools:          stagedPGRead(stagedDB(t, 14)),
+			wavePrimaryPools: []primaryLineTerm{{name: "manifest reader", conns: 4}},
+			codeownersReader: &codeownersReaderRuntime{db: stubPoolWithMaxOpen(3)},
+			compareReader:    &compareReaderRuntime{db: stubPoolWithMaxOpen(5)},
+			servicesReader:   &servicesReaderRuntime{db: stubPoolWithMaxOpen(6)},
 			wave5PrimaryPools: []primaryLineTerm{
 				{name: "wave5 first reader", conns: 2},
 				{name: "wave5 second reader", conns: 3},
 			},
 		}
 		terms := postServicesPrimaryLineTerms(b, "wave5 third reader", 8)
-		tail := terms[len(terms)-7:]
-		wantTail := []primaryLineTerm{
+		want := []primaryLineTerm{
+			{name: "pg pools", conns: 14},
 			{name: "manifest reader", conns: 4},
-			{name: "codeowners reader", conns: 3},
-			{name: "compare reader", conns: 5},
-			{name: "services reader", conns: 6},
+			{name: "pg pools", conns: 0},
 			{name: "wave5 first reader", conns: 2},
 			{name: "wave5 second reader", conns: 3},
 			{name: "wave5 third reader", conns: 8},
 		}
-		for i, want := range wantTail {
-			if tail[i] != want {
-				t.Errorf("tail[%d] = %+v, want %+v", i, tail[i], want)
+		if len(terms) != len(want) {
+			t.Fatalf("terms = %+v, want %+v", terms, want)
+		}
+		for i, w := range want {
+			if terms[i] != w {
+				t.Errorf("terms[%d] = %+v, want %+v", i, terms[i], w)
 			}
 		}
 	})

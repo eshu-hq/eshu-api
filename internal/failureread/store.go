@@ -11,7 +11,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
-	"github.com/eshu-hq/eshu-api/internal/adminwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -120,7 +120,7 @@ func (s *Store) requirePrimary(ctx context.Context, spanPrefix string) error {
 // primaryError shapes a failed standby check. The connect-time pin's
 // standby refusal is the same verdict as an in-recovery answer.
 func primaryError(err error) error {
-	if errors.Is(err, adminwrite.ErrNotPrimary) {
+	if errors.Is(err, pgpools.ErrNotPrimary) {
 		return readError(StepPrimary, ErrReplica)
 	}
 	return readError(StepPrimary, err)
@@ -132,7 +132,7 @@ func primaryError(err error) error {
 // with its SQLSTATE.
 func storeError(err error, kind, instanceID string) error {
 	switch {
-	case errors.Is(err, adminwrite.ErrNotPrimary):
+	case errors.Is(err, pgpools.ErrNotPrimary):
 		return readError(StepPrimary, ErrReplica)
 	case isCoreNotCurrent(err):
 		return readError(StepStore, &ProjectionNotCurrentError{Kind: kind, InstanceID: instanceID, Err: err})

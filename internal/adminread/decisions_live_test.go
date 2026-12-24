@@ -98,11 +98,8 @@ VALUES
 		t.Fatalf("seed decision tables: %v", err)
 	}
 
-	store, err := NewStore(ctx, Config{DSN: scratchDSN, MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open reader store: %v", err)
-	}
-	defer store.Close()
+	store, closeStore := newLiveStore(t, scratchDSN)
+	defer closeStore()
 
 	decisions, err := store.ListDecisions(ctx, apilibadmin.DecisionQueryFilter{RepositoryID: "r1", SourceRunID: "s1"})
 	if err != nil {

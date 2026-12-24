@@ -23,8 +23,8 @@ curl -s -H 'Authorization: Bearer change-me' \
 ```
 
 Your token never shows up in logs or probe output. With
-`ESHU_API_UNIFIED_AUTH=1` and the `auth_session` and `auth_audit`
-Postgres pools configured, `eshu-api` also
+`ESHU_API_UNIFIED_AUTH=1` and the cohesive auth pools configured
+(`ESHU_API_READ_DSN` and `ESHU_API_AUTH_WRITE_DSN`), `eshu-api` also
 verifies scoped tokens, OIDC bearers, and browser session cookies
 locally.
 

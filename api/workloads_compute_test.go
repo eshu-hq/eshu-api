@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -265,7 +265,7 @@ func newWorkloadsMux(t testing.TB, world *workloadsFakeWorld) http.Handler {
 	}
 	t.Cleanup(func() { _ = gSrc.Close(context.Background()) })
 
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(world, servicesread.ReadSpanName))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(world, "services read"))
 	t.Cleanup(func() { _ = db.Close() })
 
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
@@ -393,7 +393,7 @@ func TestWorkloadsCypherCorpusAndSpans(t *testing.T) {
 			}
 			var sawPG, sawNeo bool
 			for _, sp := range rec.Snapshot() {
-				if sp.System == storespans.StoreSystemPostgreSQL && sp.Name == servicesread.ReadSpanName && sp.Operation == storespans.StoreOpRead {
+				if sp.System == storespans.StoreSystemPostgreSQL && sp.Name == "services read" && sp.Operation == storespans.StoreOpRead {
 					sawPG = true
 				}
 				if sp.System == storespans.StoreSystemNeo4j && sp.Name == graphread.ImpactSpanName && sp.Operation == storespans.StoreOpRead {

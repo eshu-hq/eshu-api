@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // codeFlowCfgProofHandler is the production pair over a scripted
@@ -22,7 +22,7 @@ import (
 func codeFlowCfgProofHandler(t *testing.T) http.Handler {
 	t.Helper()
 	d := &codeFlowCfgDB{}
-	db := sql.OpenDB(codeflowread.WrapConnector(d))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeFlowCfgSummary(mux, coreserve.CodeFlowCfgSummaryDeps{

@@ -226,7 +226,14 @@ external_group_hash, 'UTF8')), 'hex') AS mapping_ref, status, (xmax = 0) AS inse
 	grant := g6aCase(http.MethodPost, "/api/v0/auth/admin/role-assignments", g6aGrantBody(g6aMember, "r-reader"),
 		g4Case{apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)})
 	env := g6aFixtureEnv(t, f)
-	env["ESHU_API_AUTH_ADMIN_WRITE_DSN"] = noXmaxDSN
+	// The broken dest's AuthWrite login is the cohesive union (#889)
+	// with the G6a census stripped of its xmax grants: session
+	// resolution still works, so the grant reaches the library SQL
+	// and fails there, not in the chain.
+	brokenRole := "g6anoxb_" + strings.TrimPrefix(f.sessRole, "g2sess_")
+	env["ESHU_API_AUTH_WRITE_DSN"] = g6aCreateRole(t, f.g2Fixture, brokenRole,
+		authG2SessionGrants+authG3AdminReadGrants+authG4SessionWriteGrants+
+			authG5aIdentityLoginGrants+authG5bIdentityWriteGrants+stripped)
 	broken, _, _ := g6aDest(t, core.URL, env)
 	if rec := g4Raw(broken, grant); rec.Code != http.StatusInternalServerError {
 		t.Errorf("grant on the role without SELECT (xmax) = %d, want the library 500", rec.Code)

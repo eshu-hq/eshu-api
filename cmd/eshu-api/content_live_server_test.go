@@ -14,10 +14,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // contentDestOptions shape one dest server over a contentLive database.
@@ -76,7 +77,7 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 		vars = map[string]string{}
 	}
 	if !opts.noDSN {
-		vars[contentread.DSNEnv] = h.db.roleDSN(h.role, "auto")
+		vars[pgpools.ReadDSNEnv] = h.db.roleDSN(h.role, "auto")
 	}
 	getenv := bootEnv(vars)
 	log, logs := jsonBootLog()
@@ -85,6 +86,7 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 	if !opts.bare {
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+		stagePGPools(t, b, srv, getenv, log)
 		rt := newContentReaderRuntime(b, srv, getenv, log)
 		d.rt = rt
 		build := func(getenv func(string) string, apiKey string, pool *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {

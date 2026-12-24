@@ -14,9 +14,9 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // requireImpactLeastPrivilege proves the shared reader role holds
@@ -26,8 +26,8 @@ import (
 // authority bookkeeping, and maintainer state — are denied.
 func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 	t.Helper()
-	for _, g := range supplyread.Grants() {
-		if g.Table == "" {
+	for _, g := range pgpools.ReadGrants() {
+		if g.Table == "" || g.Kind != coreserve.AdminMutationObjectTable || len(g.Columns) == 0 {
 			continue
 		}
 		var cols []string
@@ -53,14 +53,13 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// No winners-ON leg reads the widened watermark row whole.
 		`SELECT * FROM supply_chain_impact_winners_materialization`,
 		`SELECT count(*) FROM supply_chain_impact_winners_dirty_log`,
-		`SELECT count(*) FROM supply_chain_impact_scope_pass_state`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
 		// fact_records holds all 18 columns (including domain_family)
 		// because Graph != nil enables runtime environment evidence
 		// SELECT fact.*; excess-column denial rides content_files instead.
 		`SELECT template_dialect FROM content_files`,
 		`SELECT * FROM content_files`,
 		`SELECT updated_at FROM graph_node_owner`,
-		`SELECT mode FROM collector_instances`,
 		`SELECT scan_scope_id FROM scanner_image_result_fact_classifications`,
 		`SELECT system_identifier FROM eshu_security.role_policy_state`,
 		`SELECT count(*) FROM eshu_security.role_contracts`,
@@ -71,13 +70,11 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// never granted across the whole union, never read by
 		// any landed leaf.
 		`SELECT count(*) FROM container_image_identity_support_sets`,
-		// kubernetes_live_objects_current (#12920/#12947) grants only the 9
-		// namespace-environment columns; bookkeeping and non-Namespace columns
-		// stay denied.
+		// kubernetes_live_objects_current (#12920/#12947): the cohesive
+		// read census (#889) also grants the environment/generation
+		// columns other lanes read; bookkeeping columns stay denied.
 		`SELECT uid FROM kubernetes_live_objects_current`,
 		`SELECT fencing_token FROM kubernetes_live_objects_current`,
-		`SELECT generation_id FROM kubernetes_live_objects_current`,
-		`SELECT environment FROM kubernetes_live_objects_current`,
 		`SELECT updated_at FROM kubernetes_live_objects_current`,
 		`SELECT * FROM kubernetes_live_objects_current`,
 	}
@@ -134,7 +131,7 @@ func impactNecessityColumns(t *testing.T) []impactNecessityColumn {
 		},
 	}
 	var out []impactNecessityColumn
-	for _, g := range supplyread.Grants() {
+	for _, g := range laneGrants(t, "supply") {
 		switch {
 		case newObjects[g.Table]:
 			for _, c := range g.Columns {
@@ -210,7 +207,7 @@ func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB) {
 	db.exec(t, `UPDATE supply_chain_impact_winners_materialization SET materialized_at = now() + interval '1 hour'`)
 	columns := impactNecessityColumns(t)
 	exempt := requireImpactNecessityExemptionsCurrent(t, columns)
-	grants := slices.Concat(supplyread.Grants(), coreserve.AdminMutationSchemaProbeGrants())
+	grants := slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants())
 	shards := impactNecessityShards(columns, impactNecessityShardCount())
 	t.Logf("column necessity sweep: %d census columns in %d shards (%d planner-eliminated exemptions)", len(columns), len(shards), exempt)
 	// Hints are shared across shards: round-robin dealing splits

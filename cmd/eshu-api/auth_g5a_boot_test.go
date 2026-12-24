@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -32,27 +33,19 @@ const g5aIdentityLoginTestDSN = "postgres://g5al9q:g5alpw9q@127.0.0.1:1/g2db?ssl
 var g5aSecretFragments = []string{"g5alpw9q", "g5al9q"}
 
 // g5aTestPools opens lazy pools for the selected entries.
-func g5aTestPools(t *testing.T, session, audit, identityLogin bool) *authwrite.Pools {
+func g5aTestPools(t *testing.T, session, audit, identityLogin bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
 	if identityLogin {
-		vars[authwrite.IdentityLoginDSNEnv] = g5aIdentityLoginTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g5aIdentityLoginTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -148,29 +141,25 @@ func TestAuthG5aBootWithoutPoolMountsNothing(t *testing.T) {
 		absent, present               []string
 	}{
 		{
-			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.IdentityLoginDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
-		{
 			name: "no pools", key: "key",
-			absent: []string{authwrite.IdentityLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{apiKeyEnvVar},
 		},
 		{
-			name: "identity_login only", key: "key", identityLogin: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.IdentityLoginDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "identity_login and session", key: "key", session: true, identityLogin: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.IdentityLoginDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			name: "audit only", key: "key", audit: true,
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, identityLogin: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.IdentityLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			absent: []string{apiKeyEnvVar}, present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
+		},
+		{
+			name:   "no pools, empty key",
+			absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.identityLogin {
 				pools = g5aTestPools(t, tc.session, tc.audit, tc.identityLogin)
 			}
@@ -229,23 +218,20 @@ func TestAuthG5aBootRegistersPoolStats(t *testing.T) {
 	}
 	body := getMetrics(t, srv.Handler(""))
 	for _, want := range []string{
-		`pool="` + authG2SessionPoolLabel + `"`,
-		`pool="` + authG2AuditPoolLabel + `"`,
-		`pool="` + authG5aIdentityLoginPoolLabel + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuditWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /metrics lacks %q", want)
 		}
 	}
-	if authG5aIdentityLoginPoolLabel != "auth_library_identity_login" {
-		t.Errorf("identity_login pool label = %q, want auth_library_identity_login", authG5aIdentityLoginPoolLabel)
-	}
-	reasons := authwrite.ConnectReasons()
-	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 3*len(reasons); got != want {
+	reasons := pgpools.ConnectReasons()
+	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 2*len(reasons); got != want {
 		t.Fatalf("%s rows = %d, want %d", otelsdk.ConnectFailuresMetric, got, want)
 	}
 	for _, r := range reasons {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG5aIdentityLoginPoolLabel+`"`, `reason="`+r+`"`); v != 0 {
+		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="`+r+`"`); v != 0 {
 			t.Errorf("identity_login %s baseline = %v, want 0", r, v)
 		}
 	}
@@ -260,7 +246,7 @@ func TestAuthG5aBootRegistersPoolStats(t *testing.T) {
 // once, and the WARN names no other /api/ route.
 func TestAuthG5aUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	var buf bytes.Buffer
-	warnAuthG5aUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{authwrite.IdentityLoginDSNEnv})
+	warnAuthG5aUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{pgpools.AuthWriteDSNEnv})
 	text := buf.String()
 	routes := api.AuthG5aRoutes()
 	if len(routes) != 5 {

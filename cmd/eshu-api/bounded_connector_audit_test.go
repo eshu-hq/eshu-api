@@ -15,14 +15,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/stdlib"
-
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 func startFakePGWireServer(t *testing.T, reject *pgproto3.ErrorResponse) *pgx.ConnConfig {
@@ -179,7 +179,7 @@ func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 		}
 	})
 
-	t.Run("authwrite_openwith_production_stack_withholds_request_values", func(t *testing.T) {
+	t.Run("pgpools_open_production_stack_withholds_request_values", func(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		pgErrCfg := startFakePGWireServer(t, &pgproto3.ErrorResponse{
@@ -190,32 +190,34 @@ func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 		pgEncCfg := startFakePGWireServer(t, nil)
 		sessDSN := strings.Replace(pgErrCfg.ConnString(), "postgres://u@", "postgres://sess717@", 1)
 		audDSN := strings.Replace(pgEncCfg.ConnString(), "postgres://u@", "postgres://aud717@", 1)
-		awCfg, err := authwrite.LoadConfig(bootEnv(map[string]string{
-			authwrite.SessionDSNEnv: sessDSN,
-			authwrite.AuditDSNEnv:   audDSN,
+		pgCfg, err := pgpools.LoadConfig(bootEnv(map[string]string{
+			pgpools.AuthWriteDSNEnv:  sessDSN,
+			pgpools.AuditWriteDSNEnv: audDSN,
 		}))
 		if err != nil {
-			t.Fatalf("authwrite.LoadConfig() error = %v", err)
+			t.Fatalf("pgpools.LoadConfig() error = %v", err)
 		}
-		pools, err := authwrite.OpenWith(awCfg, func(inner driver.Connector) driver.Connector {
-			return coreserve.NewBoundedConnector(inner, logger)
+		pools, err := pgpools.Open(pgCfg, pgpools.OpenOptions{
+			Connector: func(inner driver.Connector) driver.Connector {
+				return coreserve.NewBoundedConnector(inner, logger)
+			},
 		})
 		if err != nil {
-			t.Fatalf("authwrite.OpenWith() error = %v", err)
+			t.Fatalf("pgpools.Open() error = %v", err)
 		}
 		defer func() { _ = pools.Close() }()
 
-		sessDB, ok := pools.DB(authwrite.Session)
+		sessDB, ok := pools.DB(pgpools.AuthWrite)
 		if !ok {
-			t.Fatal("missing session pool from authwrite.OpenWith")
+			t.Fatal("missing session pool from pgpools.Open")
 		}
-		audDB, ok := pools.DB(authwrite.Audit)
+		audDB, ok := pools.DB(pgpools.AuditWrite)
 		if !ok {
-			t.Fatal("missing audit pool from authwrite.OpenWith")
+			t.Fatal("missing audit pool from pgpools.Open")
 		}
 		_, err = sessDB.ExecContext(context.Background(), "SELECT $1::text::uuid", requestCanary)
 		if err == nil {
-			t.Fatal("ExecContext() via authwrite.OpenWith error = nil, want 22P02 failure")
+			t.Fatal("ExecContext() via pgpools.Open error = nil, want 22P02 failure")
 		}
 		if strings.Contains(err.Error(), requestCanary) {
 			t.Fatalf("client error %q leaked request canary", err.Error())
@@ -225,17 +227,17 @@ func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 			_ = rows.Close()
 		}
 		if encErr == nil {
-			t.Fatal("QueryContext() via authwrite.OpenWith error = nil, want encode failure")
+			t.Fatal("QueryContext() via pgpools.Open error = nil, want encode failure")
 		}
 		if strings.Contains(encErr.Error(), requestCanary) {
 			t.Fatalf("encode client error %q leaked request canary", encErr.Error())
 		}
 		logged := buf.String()
 		if strings.Contains(logged, requestCanary) || strings.Contains(logged, "invalid input syntax") {
-			t.Fatalf("authwrite.OpenWith operator log %q leaked SQL parameter/driver text", logged)
+			t.Fatalf("pgpools.Open operator log %q leaked SQL parameter/driver text", logged)
 		}
 		if !strings.Contains(logged, `"postgres.store.error"`) || !strings.Contains(logged, "data exception message withheld") || !strings.Contains(logged, "driver error text withheld") {
-			t.Fatalf("authwrite.OpenWith log = %q, want sanitized postgres.store.error for 22P02 and encode", logged)
+			t.Fatalf("pgpools.Open log = %q, want sanitized postgres.store.error for 22P02 and encode", logged)
 		}
 	})
 }

@@ -4,28 +4,15 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/entityread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
-
-// entityReadPoolCloser is the drain closer name of the entity reader
-// pool (epic eshu-hq/eshu-api#69, issues #220 and #408).
-const entityReadPoolCloser = "entity_read_pool"
-
-// entityProbeRole is the probe log and budget term name of the reader.
-const entityProbeRole = "entity reader"
 
 // entityReader is what one ready reader hands the entities mux build:
 // the reader pool (CoreServeDeps.DB) and the lane telemetry's Instruments.
@@ -47,8 +34,6 @@ type entityReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          func(context.Context, *sql.DB) (entityread.Report, error)
-	open           func(entityread.Config, entityread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	mu      sync.Mutex
@@ -66,8 +51,6 @@ func newEntityReaderRuntime(b *boot, srv *api.Server, getenv func(string) string
 	}
 	return &entityReaderRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
-		probe:          entityread.Probe,
-		open:           entityread.Open,
 		buildTelemetry: telemetryBuilder,
 	}
 }
@@ -84,91 +67,29 @@ func (rt *entityReaderRuntime) source() (*entityReader, []string, error) {
 }
 
 func (rt *entityReaderRuntime) build() (*entityReader, []string, error) {
-	cfg, err := entityread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + entityread.DSNEnv + ")"}, nil
-	}
-	terms := postServicesPrimaryLineTerms(rt.b, entityProbeRole, cfg.MaxConns())
-	total := 0
-	parts := make([]string, 0, len(terms))
-	for _, term := range terms {
-		total = poolbudget.SaturatingAdd(total, term.conns)
-		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
-	}
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
-			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
-	}
-	rt.log.Info("entity reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
 	tel, owned, err := rt.laneTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
 	rt.tel = tel
-	countFailure, err := tel.providers.RegisterConnectFailures(entityread.PoolName, entityread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, entityread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
 	rt.db = db
-	if rt.b != nil {
-		rt.b.wave5PrimaryPools = append(rt.b.wave5PrimaryPools, primaryLineTerm{name: entityProbeRole, conns: cfg.MaxConns()})
-		rt.b.opened(entityReadPoolCloser, func(context.Context) { _ = db.Close() })
-	}
-	if err := tel.providers.RegisterDBStats(entityread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	if owned {
 		if rt.srv != nil {
 			rt.srv.WithMetricsAppender(tel.writeMetrics)
 		}
 		tel.installGlobals()
 	}
-	if missing := probeEntityRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &entityReader{DB: db, Instruments: tel.instruments}, nil, nil
 }
 
-func probeEntityRole(ctx context.Context, probe func(context.Context, *sql.DB) (entityread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("entity schema probe failed",
-			"role", entityProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", entityProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", entityProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == entityread.VerdictCompatible {
-		log.Info("entity schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("entity schema probe did not pass; entity reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		entityProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
-}
-
 func (rt *entityReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
+	if rt.b != nil && rt.b.pgPools != nil && rt.b.pgPools.tel != nil {
+		return rt.b.pgPools.tel, false, nil
+	}
 	if tel := existingPostServicesTelemetry(rt.b); tel != nil {
 		return tel, false, nil
 	}

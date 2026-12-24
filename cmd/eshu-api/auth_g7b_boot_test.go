@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G7b L1 boot (eshu-hq/eshu-api#609): with the compute flag on, the
@@ -36,27 +37,19 @@ const g7bOAuthTestDSN = "postgres://g7bou7k:g7boupw7k@127.0.0.1:1/g2db?sslmode=d
 var g7bSecretFragments = []string{"g7boupw7k", "g7bou7k"}
 
 // g7bTestPools opens lazy pools for the selected entries.
-func g7bTestPools(t *testing.T, session, audit, oauth bool) *authwrite.Pools {
+func g7bTestPools(t *testing.T, session, audit, oauth bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
 	if oauth {
-		vars[authwrite.OAuthLoginDSNEnv] = g7bOAuthTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g7bOAuthTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -106,29 +99,25 @@ func TestAuthG7bBootMountsNothingWithoutFullPreconditions(t *testing.T) {
 		absent, present       []string
 	}{
 		{
-			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.OAuthLoginDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
-		{
 			name: "no pools", key: "key",
-			absent: []string{authwrite.OAuthLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{apiKeyEnvVar},
 		},
 		{
-			name: "oauth only", key: "key", oauth: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.OAuthLoginDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "oauth and session", key: "key", session: true, oauth: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.OAuthLoginDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			name: "audit only", key: "key", audit: true,
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, oauth: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.OAuthLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			absent: []string{apiKeyEnvVar}, present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
+		},
+		{
+			name:   "no pools, empty key",
+			absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.oauth {
 				pools = g7bTestPools(t, tc.session, tc.audit, tc.oauth)
 			}
@@ -225,7 +214,7 @@ func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 		session, audit, oauth bool
 		chain                 bool
 	}{
-		{"config file, oauth pool missing", true, true, false, true},
+		{"config file, auth writer missing", false, true, false, true},
 		{"config file, session pool missing (no chain)", false, true, true, false},
 		{"config file, chain missing", true, true, true, false},
 		{"config file, everything missing", false, false, false, false},
@@ -233,7 +222,7 @@ func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			extra := map[string]string{"ESHU_AUTH_OIDC_CONFIG_FILE": "/etc/eshu/oidc.json"}
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.oauth {
 				pools = g7bTestPools(t, tc.session, tc.audit, tc.oauth)
 			}

@@ -103,6 +103,9 @@ func (b *boot) closers() []poolCloser {
 	if b.libraryAuth == nil || b.libraryAuth.telemetry == nil {
 		return b.pools
 	}
+	if b.pgPools != nil && b.pgPools.tel == b.libraryAuth.telemetry {
+		return b.pools
+	}
 	tel := b.libraryAuth.telemetry
 	return append([]poolCloser{{name: otelProvidersCloser, close: tel.shutdown}}, b.pools...)
 }

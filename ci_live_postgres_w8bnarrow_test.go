@@ -13,8 +13,7 @@ const w8bNarrowPGDSNLine = "          " + liveDSNEnv + ": postgres://postgres:w8
 // TestLivePostgresW8bNarrowPGJobShape pins the live-postgres-w8bnarrow-pg
 // job in .github/workflows/ci.yml: triggers cleanly from changes, uses
 // the pinned Postgres container, sets CGO_CFLAGS: -std=gnu17, lists and
-// runs ^Test(WorkItem|ServiceCatalog).*Live$ across ./cmd/eshu-api/,
-// ./internal/workitemread/, and ./internal/servicecatalogread/, and
+// runs ^Test(WorkItem|ServiceCatalog).*Live$ across ./cmd/eshu-api/, and
 // fails on any SKIP or missing PASS.
 func TestLivePostgresW8bNarrowPGJobShape(t *testing.T) {
 	t.Parallel()
@@ -40,7 +39,7 @@ func TestLivePostgresW8bNarrowPGJobShape(t *testing.T) {
 	script := stepRunScript(t, "live-postgres-w8bnarrow-pg")
 	for _, want := range []string{
 		"set -euo pipefail",
-		"pkgs=(./cmd/eshu-api/ ./internal/workitemread/ ./internal/servicecatalogread/)",
+		"pkgs=(./cmd/eshu-api/)",
 		`listing="$(go test -race "${pkgs[@]}" -list '^Test(WorkItem|ServiceCatalog).*Live$')"`,
 		`go test -race "${pkgs[@]}" -run '^Test(WorkItem|ServiceCatalog).*Live$' -count=1 -timeout 10m -v -p 1`,
 		"--- SKIP",

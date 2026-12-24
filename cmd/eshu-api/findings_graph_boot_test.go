@@ -20,8 +20,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -55,7 +56,7 @@ func findingsServeSummary(srv *api.Server, key string) *httptest.ResponseRecorde
 func TestApplyFindingsComputeSecretsIAMOpensTheSharedGraph(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(graphEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN}))
+	get := bootEnv(graphEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN}))
 	b := &boot{}
 	fake := &fakeGraphFactory{rows: []map[string]any{{"total": int64(0)}}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
@@ -99,7 +100,7 @@ func TestApplyFindingsComputeSecretsIAMOpensTheSharedGraph(t *testing.T) {
 func TestApplyFindingsComputeInvalidGraphRefusesBeforeThePool(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(graphEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN, graphread.EnvDatabase: "system"}))
+	get := bootEnv(graphEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN, graphread.EnvDatabase: "system"}))
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
 	srv := api.NewServer("key")
 	err := applyFindingsCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), src.source, &supplyChainChainSource{}, discardLog())
@@ -118,7 +119,7 @@ func TestApplyFindingsComputeInvalidGraphRefusesBeforeThePool(t *testing.T) {
 func TestApplyFindingsComputeAbsentGraphKeepsSummaryOn503(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN})
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}

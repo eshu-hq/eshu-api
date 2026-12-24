@@ -10,16 +10,17 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cicdread"
 )
 
 // CI/CD boot (epic #69, issues #199 run-correlations, #200
 // run-correlations/count, #201 run-correlations/inventory; census
 // docs/decisions/ci-cd-census.md): builds the CI/CD coreserve library
-// mux over the probed internal/cicdread pool (zero Neo4j handles),
+// mux over the probed cohesive read pool (zero Neo4j handles),
 // only when dbReady holds so the nil-DB 500/404 degradation paths are
 // unreachable.
 //
@@ -36,7 +37,7 @@ func applyCICDCompute(srv *api.Server, getenv func(string) string, apiKey string
 }
 
 func applyCICDComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source cicdReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
-	if !envPresent(getenv, cicdread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if getenv != nil {

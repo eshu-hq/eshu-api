@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
 )
 
 const (
@@ -26,9 +27,10 @@ const (
 type searchMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
 
 // applySemanticSearchCompute wires local compute for /api/v0/search/semantic
-// when ESHU_API_SEARCH_READ_DSN is present: validates the local embedder and
-// query profile, enforces the provider-profiles guard, opens and probes
-// searchread, and mounts the pinned coreserve library mux over searchGateGetenv.
+// when the cohesive read pool (ESHU_API_READ_DSN) is present: validates the
+// local embedder and query profile, enforces the provider-profiles guard,
+// resolves the probed shared read pool, and mounts the pinned coreserve
+// library mux over searchGateGetenv.
 func applySemanticSearchCompute(srv *api.Server, getenv func(string) string, apiKey string, source searchReaderSource, build searchMuxBuilder, log *slog.Logger) error {
 	return applySemanticSearchComputeUnified(srv, getenv, apiKey, source, build, nil, log)
 }
@@ -37,7 +39,7 @@ func applySemanticSearchComputeUnified(srv *api.Server, getenv func(string) stri
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	if !envPresent(getenv, searchread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

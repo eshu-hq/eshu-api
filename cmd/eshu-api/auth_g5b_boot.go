@@ -8,10 +8,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G5b L1 boot (eshu-hq/eshu-api#582, G5 ruling): with the compute
@@ -39,7 +40,7 @@ import (
 //   - Read-your-writes (a password reset or disable committed on
 //     identity_write, judged on the next request over the session pool)
 //     holds because every auth library pool is primary-pinned
-//     (authwrite.Open opens each through adminwrite.OpenPinned).
+//     (pgpools.Open opens each through its primary pin).
 //   - Any precondition absent (the identity_write DSN, a G2 DSN, or an
 //     enforcement source) leaves the mux unbuilt: the eleven routes answer
 //     the G1 local 503, never the relay, and the boot logs one WARN naming
@@ -47,15 +48,11 @@ import (
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_identity_write beside the other auth library pools.
 
-// authG5bIdentityWritePoolLabel is the identity_write pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG5bIdentityWritePoolLabel = "auth_library_identity_write"
-
 // buildAuthG5b builds the G5b library mux onto lib when its preconditions
 // hold, and leaves lib.g5b nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
 func buildAuthG5b(lib *libraryAuth, in authLibraryInputs) error {
-	identityWrite, haveIdentityWrite := in.pools.DB(authwrite.IdentityWrite)
+	identityWrite, haveIdentityWrite := in.pools.DB()
 	if !haveIdentityWrite || lib.chain == nil {
 		warnAuthG5bUnmounted(in.log, authG5bAbsent(in, haveIdentityWrite))
 		return nil
@@ -68,11 +65,6 @@ func buildAuthG5b(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.IdentityWrite: authG5bIdentityWritePoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g5b = mux
 	return nil
 }
@@ -81,7 +73,7 @@ func buildAuthG5b(lib *libraryAuth, in authLibraryInputs) error {
 // decorator over a governance audit store on the AUDIT pool, sharing the
 // chain's counted appender.
 func authG5bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStore, error) {
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G5b governance audit store needs the counted audit pool appender")
@@ -100,12 +92,7 @@ func authG5bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 func authG5bAbsent(in authLibraryInputs, haveIdentityWrite bool) []string {
 	var absent []string
 	if !haveIdentityWrite {
-		absent = append(absent, authwrite.IdentityWriteDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

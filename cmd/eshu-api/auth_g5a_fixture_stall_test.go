@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // g5aLoginErrorRows counts the identity_authentication rows a failed
@@ -48,7 +49,7 @@ func TestFixture_AuthG5aAuditSurvivesExpiredRequest(t *testing.T) {
 	_, calls := failingCore(t)
 	pg := newStallPG(t, true)
 	env := g5aFixtureEnv(t, f)
-	env[authwrite.IdentityLoginDSNEnv] = "postgres://g5astall_login@/eshu?sslmode=disable&host=" + pg.dir
+	env[pgpools.AuthWriteDSNEnv] = "postgres://g5astall_login@/eshu?sslmode=disable&host=" + pg.dir
 	dest, lib, pools := g5aDest(t, env)
 	login := g5aPost("login", g5aLoginPath, g5aLoginBody(g5aUser, g5aPassword, "", ""), g5aNoCred)
 
@@ -72,8 +73,8 @@ func TestFixture_AuthG5aAuditSurvivesExpiredRequest(t *testing.T) {
 		t.Errorf("audit counter result=error = %v, want 0", n)
 	}
 
-	loginDB, _ := pools.DB(authwrite.IdentityLogin)
-	audit, _ := pools.DB(authwrite.Audit)
+	loginDB, _ := pools.DB()
+	audit, _ := pools.AuditDB()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	trap, _, err := buildAuthLibraryMux(lib, authLibraryInputs{
 		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: coreserve.CookieSecureAuto,

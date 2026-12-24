@@ -16,11 +16,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// adminMutationProbeTimeout bounds one boot schema probe. It is a design
-// default, not a measured value: the probe runs at most three catalog
-// SELECTs in one read-only transaction.
-const adminMutationProbeTimeout = 5 * time.Second
-
 // adminMutationProbeFunc is coreserve.ProbeAdminMutationSchema's shape.
 type adminMutationProbeFunc func(context.Context, *sql.DB, []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error)
 
@@ -100,9 +95,9 @@ func adminMutationFindingCounts(report coreserve.AdminMutationSchemaReport) stri
 }
 
 // adminMutationProbeReason classifies a probe error into a closed label:
-// input, timeout, canceled, connect_<adminwrite reason>, or failed. A
+// input, timeout, canceled, connect_<pgpools reason>, or failed. A
 // connect error exposes its closed reason through a Reason method
-// (adminwrite.ConnectError), so this file needs no adminwrite import.
+// (pgpools.ConnectError), so this file needs no pgpools import.
 func adminMutationProbeReason(err error) string {
 	var connect interface{ Reason() string }
 	switch {

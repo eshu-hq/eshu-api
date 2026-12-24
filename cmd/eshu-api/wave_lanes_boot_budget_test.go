@@ -31,17 +31,21 @@ func TestWaveLaneBootDepsValidateCurrentPrimaryLine(t *testing.T) {
 
 	t.Run("exact share passes and one over share refuses", func(t *testing.T) {
 		t.Parallel()
+		// Cohesive boot (#889): validateCurrentPrimaryLine sums
+		// only the shared pg pools demand plus recorded Wave
+		// terms; per-reader DB ceilings no longer enter the sum.
 		b := &boot{
+			pgPools:          stagedPGRead(stagedDB(t, 10)),
 			wavePrimaryPools: []primaryLineTerm{{name: "manifest reader", conns: share - 10}},
-			findingsReader:   &findingsReaderRuntime{db: stubPoolWithMaxOpen(10)},
+			findingsReader:   &findingsReaderRuntime{db: stagedDB(t, 10)},
 		}
 		if err := (waveLaneBootDeps{Boot: b}).validateCurrentPrimaryLine(); err != nil {
 			t.Fatalf("exact share = %v, want nil", err)
 		}
-		b.findingsReader.db = stubPoolWithMaxOpen(11)
+		b.pgPools = stagedPGRead(stagedDB(t, 11))
 		err := (waveLaneBootDeps{Boot: b}).validateCurrentPrimaryLine()
-		if err == nil || !strings.Contains(err.Error(), "findings reader 11") || !strings.Contains(err.Error(), "manifest reader") {
-			t.Fatalf("overflow = %v, want primary-line refusal naming findings reader 11 and manifest reader", err)
+		if err == nil || !strings.Contains(err.Error(), "pg pools 11") || !strings.Contains(err.Error(), "manifest reader") {
+			t.Fatalf("overflow = %v, want primary-line refusal naming pg pools 11 and manifest reader", err)
 		}
 	})
 }
@@ -52,29 +56,27 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 	share := poolbudget.PrimaryPerReplicaShare()
 	halfPlus := share/2 + 1 // two pools of this size exceed share by 2
 
+	// Cohesive boot (#889): lazily warming any earlier reader
+	// surfaces the one shared pg pool; validateCurrentPrimaryLine
+	// after the wirer must see that pool's staged ceiling.
 	cases := []struct {
 		name     string
-		termName string
 		openLazy func(*boot, *sql.DB)
 	}{
 		{
 			name:     "statusReader",
-			termName: "status reader",
 			openLazy: func(b *boot, db *sql.DB) { b.statusReader = &statusReaderRuntime{db: db} },
 		},
 		{
 			name:     "findingsReader",
-			termName: "findings reader",
 			openLazy: func(b *boot, db *sql.DB) { b.findingsReader = &findingsReaderRuntime{db: db} },
 		},
 		{
 			name:     "impactReader",
-			termName: "impact reader",
 			openLazy: func(b *boot, db *sql.DB) { b.impactReader = &impactReaderRuntime{db: db} },
 		},
 		{
 			name:     "supplyChainReader",
-			termName: "supply-chain reader",
 			openLazy: func(b *boot, db *sql.DB) { b.supplyChainReader = &supplyChainReaderRuntime{db: db} },
 		},
 	}
@@ -86,11 +88,14 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 				wavePrimaryPools: []primaryLineTerm{{name: "evidence reader", conns: halfPlus}},
 			}
 			srv := api.NewServer("key")
+			lazyDB := stagedDB(t, halfPlus)
 			wirers := map[api.WaveComputeLane]waveLaneWirer{
 				api.WaveLaneCloudRuntimeDrift: func(deps waveLaneBootDeps) (http.Handler, []string, error) {
-					// Simulate a wirer lazily warming an earlier reader runtime whose own
-					// prefix check does not see wavePrimaryPools.
-					tc.openLazy(deps.Boot, stubPoolWithMaxOpen(halfPlus))
+					// Simulate a wirer lazily warming an earlier
+					// reader over the shared pg pool, whose demand
+					// wavePrimaryPools alone does not see.
+					tc.openLazy(deps.Boot, lazyDB)
+					deps.Boot.pgPools = stagedPGRead(lazyDB)
 					return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 						w.WriteHeader(http.StatusOK)
 					}), nil, nil
@@ -106,9 +111,9 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 				t.Fatalf("applyWaveComputeLanes with lazy %s overflow succeeded, want refusal", tc.name)
 			}
 			if !strings.Contains(err.Error(), string(api.WaveLaneCloudRuntimeDrift)) ||
-				!strings.Contains(err.Error(), tc.termName) ||
+				!strings.Contains(err.Error(), "pg pools") ||
 				!strings.Contains(err.Error(), "evidence reader") {
-				t.Fatalf("error = %v, want refusal naming lane, %q, and evidence reader", err, tc.termName)
+				t.Fatalf("error = %v, want refusal naming lane, pg pools, and evidence reader", err)
 			}
 		})
 	}
@@ -119,9 +124,11 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 			wavePrimaryPools: []primaryLineTerm{{name: "evidence reader", conns: halfPlus}},
 		}
 		srv := api.NewServer("key")
+		lazyDB := stagedDB(t, halfPlus)
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneEvidenceBundle: func(deps waveLaneBootDeps) (http.Handler, []string, error) {
-				deps.Boot.statusReader = &statusReaderRuntime{db: stubPoolWithMaxOpen(halfPlus)}
+				deps.Boot.statusReader = &statusReaderRuntime{db: lazyDB}
+				deps.Boot.pgPools = stagedPGRead(lazyDB)
 				return nil, []string{"probe failed"}, nil
 			},
 		}
@@ -131,8 +138,8 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 			Server: srv,
 			Getenv: env,
 		})
-		if err == nil || !strings.Contains(err.Error(), "status reader") {
-			t.Fatalf("error = %v, want primary-line overflow refusal naming status reader", err)
+		if err == nil || !strings.Contains(err.Error(), "pg pools") {
+			t.Fatalf("error = %v, want primary-line overflow refusal naming pg pools", err)
 		}
 	})
 }

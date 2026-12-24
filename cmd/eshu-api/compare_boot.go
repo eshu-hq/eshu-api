@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -21,7 +22,7 @@ import (
 // docs/decisions/compare-census.md, Option A): builds the
 // compare-specific coreserve library mux over the shared graph
 // QueryRunner and the probed
-// internal/compareread pool, only when BOTH graphReady && dbReady hold
+// cohesive read pool, only when BOTH graphReady && dbReady hold
 // so both the nil-Neo4j panic trap and the silent nil-DB downgrade trap
 // in pinned CompareHandler are unreachable.
 
@@ -35,7 +36,7 @@ const (
 // applyCodeownersCompute.
 func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source compareReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasDSN := envPresent(getenv, compareread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasDSN {
 		return nil
 	}
@@ -86,7 +87,7 @@ func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey str
 			return fmt.Errorf("eshu-api: compare compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + compareread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	dbReady := len(missing) == 0 && reader != nil
 	if !dbReady {

@@ -13,23 +13,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestCompareCombinedLive is the dual-store live proof for
 // POST /api/v0/compare/environments (#399): the real binary boot
 // (srv.build) with compare compute lane serves from a
 // disposable PostgreSQL (a least-privilege role holding ONLY
-// compareread.Grants()) and a disposable Neo4j (seeded Workload,
+// pgpools.ReadGrants()) and a disposable Neo4j (seeded Workload,
 // WorkloadInstance, and CloudResource nodes), with zero core-origin
 // hits. Selected by the dual-store live-impact CI job via
 // ^Test.*CombinedLive$ and excluded by live-postgres.
@@ -48,7 +44,7 @@ func TestCompareCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "cmp", compareread.Grants())
+	role := db.createLoginRole(t, "cmp", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -72,16 +68,9 @@ func TestCompareCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			compareread.DSNEnv:        dsn,
-			compareread.MaxConnsEnv:   "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
-			supplyread.DSNEnv:         "",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
-			scopedTokensFileEnv:       "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {
@@ -128,7 +117,7 @@ func TestCompareCombinedLive(t *testing.T) {
 		}
 
 		// 2) Inferred environment (staging vs prod): proves least-privilege
-		//    compareread.Grants() on public.content_files drives
+		//    pgpools.ReadGrants() on public.content_files drives
 		//    status="inferred" / confidence=0.35 end-to-end.
 		inferredReq := fmt.Sprintf(`{"workload_id":%q,"left":"staging","right":"prod"}`, workloadID)
 		recInf := postAccept(b, inferredReq, "")

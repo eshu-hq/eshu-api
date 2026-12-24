@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestSupplyChainGateGetenvPassesOnlyTheTwoGates pins arbiter A1:
@@ -100,7 +101,7 @@ func TestApplySupplyChainComputeWinnersReadPosture(t *testing.T) {
 			t.Cleanup(func() { _ = db.Close() })
 			src := &countingSupplySource{reader: &supplyChainReader{DB: db}}
 			srv := api.NewServer("key")
-			vars := map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"}
+			vars := map[string]string{pgpools.ReadDSNEnv: "postgres://supply:1/eshu?sslmode=disable"}
 			if winners.env != "" {
 				vars[supplyChainWinnersGateEnv] = winners.env
 			}

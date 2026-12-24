@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
@@ -40,20 +42,18 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 	if !ok {
 		t.Fatal("coreserve lists no recover-generations manifest")
 	}
-	replayManifest, ok := adminMutationManifest(coreserve.AdminMutationReplay)
-	if !ok {
+	if _, ok := adminMutationManifest(coreserve.AdminMutationReplay); !ok {
 		t.Fatal("coreserve lists no replay manifest")
 	}
-	reopenManifest, ok := adminMutationManifest(coreserve.AdminMutationReopen)
-	if !ok {
+	if _, ok := adminMutationManifest(coreserve.AdminMutationReopen); !ok {
 		t.Fatal("coreserve lists no reopen manifest")
 	}
 	t.Logf("recover-generations manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "recover_w", slices.Concat(manifest.Grants, probeRows))
-	replayWriter := db.createLoginRole(t, "recover_rw", slices.Concat(replayManifest.Grants, probeRows))
-	reopenWriter := db.createLoginRole(t, "recover_ow", slices.Concat(reopenManifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "recover_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "recover_w", pgpools.AdminWriteGrants(false))
+	replayWriter := db.createLoginRole(t, "recover_rw", pgpools.AdminWriteGrants(false))
+	reopenWriter := db.createLoginRole(t, "recover_ow", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "recover_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -66,11 +66,11 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireRecoverGenerationsLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireRecoverGenerationsLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		requireRecoverGenerationsLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireRecoverGenerationsLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("fence", func(t *testing.T) {
@@ -137,17 +137,17 @@ func requireRecoverGenerationsLaneFailsClosed(t *testing.T, db *retireLiveDB, gr
 	}{
 		{
 			"fence unit revoked", db.roleDSN(short, "auto"), db.roleDSN(audit, "auto"),
-			"schema probe for the recover_generations writer role: incompatible (privilege_missing=1)",
+			"schema probe for the admin_write role: incompatible (missing:",
 		},
 		{
 			"superuser writer login", db.dsn("", "", map[string]string{"sslmode": "disable"}), db.roleDSN(audit, "auto"),
-			"schema probe for the recover_generations writer role: failed (reason=connect_superuser)",
+			"schema probe for the admin_write role: failed (reason=connect_superuser)",
 		},
 		{
 			"audit role without probe rows", db.roleDSN(writer, "auto"), db.roleDSN(noProbe, "auto"),
-			"schema probe for the audit role: incompatible",
+			"schema probe for the audit_write role: incompatible",
 		},
-		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "audit pool (" + recoverGenerationsAuditDSNEnv + ")"},
+		{"audit dsn absent", db.roleDSN(writer, "auto"), "", "schema probe for the admin_write role: incompatible (missing: governance_audit_events.actor_class INSERT"},
 		{"writer dsn absent", "", db.roleDSN(audit, "auto"), "writer pool (" + recoverGenerationsWriterDSNEnv + ")"},
 	}
 	for i, tc := range cases {

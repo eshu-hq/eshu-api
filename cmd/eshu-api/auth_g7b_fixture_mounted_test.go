@@ -16,8 +16,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Mounted G7b login-guard fixture (eshu-hq/eshu-api#609): the strict
@@ -61,7 +62,7 @@ func newG7bMockIdP(t *testing.T) *g7bMockIdP {
 func g7bMountedEnv(t *testing.T, f *g7bFixture, issuer string) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[authwrite.OAuthLoginDSNEnv] = f.oauthDSN
+	env[pgpools.AuthWriteDSNEnv] = f.authDSN
 	path := filepath.Join(t.TempDir(), "oidc.json")
 	conf := fmt.Sprintf(`{"version":1,"providers":[{"provider_config_id":"pc-g7b-mounted","issuer_url":%q,"client_id":"eshu-fixture","redirect_url":"https://eshu.example.invalid/api/v0/auth/oidc/callback","scopes":["openid"],"tenant_id":"t-active","workspace_id":"w-1"}]}`, issuer)
 	if err := os.WriteFile(path, []byte(conf), 0o600); err != nil {
@@ -76,15 +77,7 @@ func g7bMountedEnv(t *testing.T, f *g7bFixture, issuer string) map[string]string
 func g7bMountedBoot(t *testing.T, core string, env map[string]string) http.Handler {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

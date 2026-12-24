@@ -4,7 +4,6 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"log/slog"
@@ -13,10 +12,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -37,13 +37,7 @@ func (h *corrGraphHarness) resolve(t *testing.T, b *boot, env map[string]string,
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: bootEnv(env), APIKey: "key", Graph: graph, Log: log}
 	rt := newCorrelationsLaneRuntime(deps)
 	stubDB := newCorrStubDB(t, 2)
-	rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-		h.openCalls.Add(1)
-		return stubDB, nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
-		return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
-	}
+	stagedBootPG(b, stagedPGRead(stubDB))
 	rt.buildMux = func(_ func(string) string, _ string, _ *sql.DB, graph coreserve.GraphQuery, _ *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
 		h.muxCalls.Add(1)
 		h.graph = graph
@@ -54,7 +48,7 @@ func (h *corrGraphHarness) resolve(t *testing.T, b *boot, env map[string]string,
 }
 
 func corrGraphEnv(extra map[string]string) map[string]string {
-	vars := map[string]string{correlationsread.DSNEnv: corrBootTestDSN}
+	vars := map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN}
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -82,8 +76,8 @@ func TestCorrelationsBootHandsTheOpenedGraphToTheMux(t *testing.T) {
 	if _, ok := h.graph.(*graphread.QueryRunner); !ok {
 		t.Fatalf("mux graph = %T, want *graphread.QueryRunner", h.graph)
 	}
-	if got := countClosersNamed(b, graphReadPoolCloser); got != 1 {
-		t.Fatalf("%s closers = %d, want 1", graphReadPoolCloser, got)
+	if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
+		t.Fatalf("%s closers = %d, want 0 on a staged boot", pgPoolsCloser, got)
 	}
 }
 
@@ -120,8 +114,8 @@ func TestCorrelationsBootWithoutGraphKeepsTheMuxGraphFree(t *testing.T) {
 			if !strings.Contains(logs, "correlations graph reads are unconfigured") || !strings.Contains(logs, graphread.EnvURI) {
 				t.Fatalf("logs = %s, want the degraded-graph warning naming %s", logs, graphread.EnvURI)
 			}
-			if got := countClosersNamed(b, graphReadPoolCloser); got != 0 {
-				t.Fatalf("%s closers = %d, want 0", graphReadPoolCloser, got)
+			if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
+				t.Fatalf("%s closers = %d, want 0", pgPoolsCloser, got)
 			}
 		})
 	}

@@ -15,10 +15,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 // errStatusSourceBoom is the fixed reader refusal the boot-refusal
@@ -44,7 +45,7 @@ func (c *countingStatusSource) source() (*statusReader, []string, error) {
 // the no-DSN boot.
 func missingStatusSource(t *testing.T) statusReaderSource {
 	t.Helper()
-	return (&countingStatusSource{missing: []string{"reader pool (ESHU_API_STATUS_READ_DSN)"}}).source
+	return (&countingStatusSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source
 }
 
 // TestApplyStatusComputeOnServesListLocally pins the wired lane end
@@ -287,15 +288,15 @@ func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("key")
-	src := &countingStatusSource{missing: []string{"reader pool (ESHU_API_STATUS_READ_DSN)"}}
-	env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
+	src := &countingStatusSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 	if err := applyStatusCompute(srv, env, "key", src.source, log); err != nil {
 		t.Fatalf("no store: err = %v, want nil", err)
 	}
 	if src.calls.Load() != 1 {
 		t.Fatalf("source calls = %d, want 1", src.calls.Load())
 	}
-	if !strings.Contains(logBuf.String(), "store-backed reads are unconfigured") || !strings.Contains(logBuf.String(), "ESHU_API_STATUS_READ_DSN") {
+	if !strings.Contains(logBuf.String(), "store-backed reads are unconfigured") || !strings.Contains(logBuf.String(), pgpools.ReadDSNEnv) {
 		t.Errorf("log = %q, want one line naming the missing reader pool", logBuf.String())
 	}
 	if rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters"); rec.Code != http.StatusOK || hits.Load() != 0 {
@@ -344,7 +345,7 @@ func TestApplyStatusComputeOnWithStoreReachesLibraryOverPool(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	src := &countingStatusSource{reader: &statusReader{DB: db}}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 	if err := applyStatusCompute(srv, env, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("ON with store: err = %v, want nil", err)
 	}
@@ -404,7 +405,7 @@ func TestApplyStatusComputeOnSourceErrorRefusesBoot(t *testing.T) {
 
 	src := &countingStatusSource{err: errStatusSourceBoom}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 	err := applyStatusCompute(srv, env, "key", src.source, discardLog())
 	if err == nil || !strings.Contains(err.Error(), "status compute") {
 		t.Fatalf("err = %v, want a boot refusal for status compute", err)

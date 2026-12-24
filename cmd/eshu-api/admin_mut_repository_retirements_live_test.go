@@ -5,9 +5,10 @@ package main
 
 import (
 	"os"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -40,8 +41,8 @@ func TestAdminMutationRepositoryRetirementsLive(t *testing.T) {
 	}
 	t.Logf("retirements manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "rr_w", slices.Concat(manifest.Grants, probeRows))
-	audit := db.createLoginRole(t, "rr_a", slices.Concat(coreserve.GovernanceAuditAppendGrants(), probeRows))
+	writer := db.createLoginRole(t, "rr_w", pgpools.AdminWriteGrants(false))
+	audit := db.createLoginRole(t, "rr_a", pgpools.AuditWriteGrants())
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -74,11 +75,11 @@ func TestAdminMutationRepositoryRetirementsLive(t *testing.T) {
 	})
 
 	t.Run("fails closed", func(t *testing.T) {
-		requireRRLaneFailsClosed(t, db, manifest.Grants, probeRows, writer, audit)
+		requireRRLaneFailsClosed(t, db, pgpools.AdminWriteGrants(false), probeRows, writer, audit)
 	})
 
 	t.Run("revoked after boot", func(t *testing.T) {
-		requireRRLaneRevokedAfterBoot(t, db, manifest.Grants, probeRows, audit)
+		requireRRLaneRevokedAfterBoot(t, db, pgpools.AdminWriteGrants(false), probeRows, audit)
 	})
 
 	t.Run("contention", func(t *testing.T) {

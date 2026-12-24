@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // The boot state lives here, apart from the build sequence in
@@ -23,13 +22,12 @@ type boot struct {
 	handler http.Handler
 	api     *api.Server
 	pools   []poolCloser
-	// authPools are the twelve auth library pools (session, audit,
-	// admin_read, session_write, identity_login, identity_write,
-	// admin_write, provider_write, provider_read, provider_probe,
-	// saml_login, and oauth_login) opened lazily when any auth pool DSN
-	// is present (issue #512); nil when no pool DSN is set. With session
-	// and audit open, the G2 library mux runs on them (#514).
-	authPools *authwrite.Pools
+	// pgPools are the cohesive Postgres pools (#889) opened once at
+	// boot (cmd/eshu-api/pgpools_boot.go); nil on the zero-DSN boot.
+	pgPools *pgPoolsBoot
+	// authPools adapts pgPools to the auth library wiring; nil when
+	// the auth writer DSN is unset.
+	authPools *authPools
 	// libraryAuth is the coreserve v0.3.0 auth wiring built
 	// unconditionally at boot (issue #508). Its g2 mux, when built,
 	// serves the auth-G2 routes (#514).

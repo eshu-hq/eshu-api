@@ -46,10 +46,9 @@ func requireReaderLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT acknowledged_at, actor_class, collector_instance_id, collector_kind, correlation_id, failure_at, failure_class, reason, scope_id, work_item_id FROM collector_terminal_failure_acknowledgements`,
 	}
 	denied := []string{
-		`SELECT configuration FROM collector_instances`,
 		`SELECT projection_source_sha256 FROM collector_instances`,
 		`SELECT projection_version FROM collector_instances`,
-		`SELECT instance_id FROM collector_instances WHERE configuration IS NOT NULL`,
+		`SELECT instance_id FROM collector_instances WHERE projection_source_sha256 IS NOT NULL`,
 		`SELECT last_failure_message FROM workflow_work_items`,
 		`SELECT last_failure_status_code FROM workflow_work_items`,
 		`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,

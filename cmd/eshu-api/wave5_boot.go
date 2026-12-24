@@ -15,8 +15,8 @@ import (
 // applyPostWaveLanes wires the post-Wave-2 compute lanes in exact boot
 // open order: storeless G2 pure, service-report compose, capabilities,
 // ask, codeowners, compare, services, and Wave 5 lanes. Keeping this
-// sequence here preserves boot.go headroom while leaving every
-// primary-line budget prefix check intact.
+// sequence here preserves boot.go headroom; the reader lanes all
+// share the one cohesive read pool (#889).
 func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRuntime, supplyChains *supplyChainChainSource) (*deferredHandler, error) {
 	if err := applyG2PureComputeWith(b, srv, os.Getenv, s.apiKey, s.log); err != nil {
 		return nil, err
@@ -40,16 +40,16 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 	}
 	askDeferred := applyAskComputeBuiltUnified(srv, os.Getenv, s.apiKey, askBuild, s.askBuilder(), b.unifiedAuthBoot(), s.log)
 	// The codeowners lane (#205, Option 3A) wires when its graph URI or
-	// reader DSN is present. It builds the codeowners library mux only
-	// when both the shared graph source and the probed codeowners reader
-	// pool are ready; its reader pool is the 21st primary-line term.
+	// the cohesive read DSN is present. It builds the codeowners library
+	// mux only when both the shared graph source and the probed read
+	// pool are ready.
 	b.codeownersReader = newCodeownersReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyCodeownersCompute(srv, os.Getenv, s.apiKey, graph, b.codeownersReader.source, supplyChains, s.log); err != nil {
 		return nil, err
 	}
-	// The compare lane (#399, Option A; 22nd term) and services lane
-	// (#277/#278/#279/#281; 23rd term) wire when their graph URI or
-	// reader DSN is present.
+	// The compare lane (#399, Option A) and services lane
+	// (#277/#278/#279/#281) wire when their graph URI or the cohesive
+	// read DSN is present.
 	b.compareReader = newCompareReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyCompareCompute(srv, os.Getenv, s.apiKey, graph, b.compareReader.source, supplyChains, s.log); err != nil {
 		return nil, err
@@ -110,8 +110,8 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 	if err := applyFreshnessComputeUnified(srv, os.Getenv, s.apiKey, freshSrc, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
-	// The entities lane (#220/#408) wires when its graph URI or reader
-	// DSN is present (30th primary-line consumer).
+	// The entities lane (#220/#408) wires when its graph URI or the
+	// cohesive read DSN is present.
 	var entitySrc entityReaderSource
 	if b != nil {
 		b.entityReader = newEntityReaderRuntime(b, srv, os.Getenv, s.log)
@@ -120,22 +120,13 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 	return applyEntitiesComputeUnified(srv, os.Getenv, s.apiKey, graph, entitySrc, b.unifiedAuthBoot(), s.log)
 }
 
-func servicesReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.servicesReader == nil || b.servicesReader.db == nil {
-		return 0
-	}
-	return b.servicesReader.db.Stats().MaxOpenConnections
-}
+func servicesReaderPerReplicaConns(_ *boot) int { return 0 }
 
-// postServicesPrimaryLineTerms returns every primary-line term opened
-// through servicesReader plus any previously reserved Wave 5 pools and
-// the candidate (name, conns) term last.
+// postServicesPrimaryLineTerms returns the cohesive pools' primary-line
+// term plus any previously reserved Wave 5 pools and the candidate
+// (name, conns) term last.
 func postServicesPrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
-	terms := append(
-		wavePrimaryLineTerms(b, "codeowners reader", codeownersReaderPerReplicaConns(b)),
-		primaryLineTerm{name: "compare reader", conns: compareReaderPerReplicaConns(b)},
-		primaryLineTerm{name: "services reader", conns: servicesReaderPerReplicaConns(b)},
-	)
+	terms := wavePrimaryLineTerms(b, "pg pools", 0)
 	if b != nil {
 		terms = append(terms, b.wave5PrimaryPools...)
 	}

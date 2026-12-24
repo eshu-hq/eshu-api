@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,10 +15,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
 
 type stubBootConnector struct{}
@@ -77,7 +77,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
-				workitemread.DSNEnv:    "postgres://ro@localhost/eshu",
+				pgpools.ReadDSNEnv:     "postgres://ro@localhost/eshu",
 				contentQueryProfileEnv: "development",
 			}),
 			"k",
@@ -99,7 +99,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv,
-			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) {
 				return nil, []string{"reader pool (ESHU_API_WORK_ITEMS_READ_DSN)"}, nil
@@ -122,7 +122,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("")
 		err := applyWorkItemEvidenceCompute(
 			srv,
-			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"",
 			func() (*workItemReader, []string, error) {
 				t.Fatal("reader source must not open when auth enforcement is unconfigured")
@@ -148,7 +148,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
-				workitemread.DSNEnv: "postgres://ro@localhost/eshu",
+				pgpools.ReadDSNEnv:  "postgres://ro@localhost/eshu",
 				scopedTokensFileEnv: tokenFile,
 			}),
 			"",
@@ -187,7 +187,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv1 := api.NewServer("k")
 		err := applyWorkItemEvidenceCompute(
 			srv1,
-			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) { return nil, nil, errSourceBoom },
 			&supplyChainChainSource{},
@@ -204,7 +204,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		srv2 := api.NewServer("k")
 		err = applyWorkItemEvidenceCompute(
 			srv2,
-			envMap(map[string]string{workitemread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) { return &workItemReader{DB: db}, nil, nil },
 			&supplyChainChainSource{},
@@ -240,7 +240,7 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		err = applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{
-				workitemread.DSNEnv:    "postgres://ro@localhost/eshu",
+				pgpools.ReadDSNEnv:     "postgres://ro@localhost/eshu",
 				contentQueryProfileEnv: "production",
 			}),
 			"test-api-key",
@@ -272,40 +272,14 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 
 func TestWorkItemReaderRuntime_BudgetProbeAndCloser(t *testing.T) {
 	t.Parallel()
-
-	t.Run("primary line budget sums contentReader and overflows cleanly", func(t *testing.T) {
-		t.Parallel()
-		b := &boot{
-			contentReader: &contentReaderRuntime{
-				db: newStubSQLDB(t, 123),
-			},
-		}
-		srv := api.NewServer("k")
-		rt := newWorkItemReaderRuntime(b, srv, envMap(map[string]string{
-			workitemread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
-		}), slog.New(slog.DiscardHandler))
-		_, _, err := rt.source()
-		if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
-			t.Fatalf("err = %v, want primary-line pool budget refusal", err)
-		}
-	})
-
 	t.Run("incompatible probe returns missing and still registers closer", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
 		srv := api.NewServer("k")
 		rt := newWorkItemReaderRuntime(b, srv, envMap(map[string]string{
-			workitemread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
+			pgpools.ReadDSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
 		}), slog.New(slog.DiscardHandler))
-		rt.open = func(cfg workitemread.Config, opts workitemread.OpenOptions) (*sql.DB, error) {
-			return newStubSQLDB(t, cfg.MaxConns()), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (workitemread.Report, error) {
-			return workitemread.Report{
-				Verdict: workitemread.VerdictIncompatible,
-				Missing: []string{"fact_records.payload"},
-			}, nil
-		}
+		stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: fact_records.payload)"}))
 		reader, missing, err := rt.source()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -313,11 +287,8 @@ func TestWorkItemReaderRuntime_BudgetProbeAndCloser(t *testing.T) {
 		if reader != nil || len(missing) != 1 || !strings.Contains(missing[0], "fact_records.payload") {
 			t.Fatalf("got reader=%v missing=%v, want nil with fact_records.payload missing", reader, missing)
 		}
-		if len(b.closers()) == 0 {
-			t.Fatal("expected opened pool closer even when probe fails")
-		}
-		for _, cl := range b.closers() {
-			cl.close(context.Background())
+		if len(b.closers()) != 0 {
+			t.Fatal("a staged unready boot must register no closers")
 		}
 	})
 
@@ -337,27 +308,16 @@ func TestWorkItemReaderRuntime_BudgetProbeAndCloser(t *testing.T) {
 		}
 		srv := api.NewServer("k")
 		rt := newWorkItemReaderRuntime(b, srv, envMap(map[string]string{
-			workitemread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
+			pgpools.ReadDSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
 		}), slog.New(slog.DiscardHandler))
 		rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
 			t.Fatal("buildTelemetry should not be called when prior lane holds telemetry")
 			return nil, nil
 		}
-		rt.open = func(cfg workitemread.Config, opts workitemread.OpenOptions) (*sql.DB, error) {
-			return newStubSQLDB(t, cfg.MaxConns()), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (workitemread.Report, error) {
-			return workitemread.Report{Verdict: workitemread.VerdictCompatible}, nil
-		}
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 		reader, missing, err := rt.source()
 		if err != nil || len(missing) != 0 || reader == nil {
 			t.Fatalf("got reader=%v missing=%v err=%v, want valid reader", reader, missing, err)
 		}
-		var out strings.Builder
-		priorTel.writeMetrics(&out)
-		if !strings.Contains(out.String(), workitemread.PoolName) {
-			t.Fatalf("metrics output missing %q: %s", workitemread.PoolName, out.String())
-		}
-		_ = io.Discard
 	})
 }

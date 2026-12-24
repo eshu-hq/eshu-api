@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,10 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/replatformingread"
 )
 
 const (
@@ -43,7 +45,7 @@ func TestReplatformingLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: replatforming live proof needs a live PostgreSQL cluster")
 	}
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "repl", replatformingread.Grants())
+	role := db.createLoginRole(t, "repl", pgpools.ReadGrants())
 	seedReplatformingLive(t, db)
 
 	coreOrigin, coreHits := countingCore(t)
@@ -51,7 +53,7 @@ func TestReplatformingLive(t *testing.T) {
 
 	roleDSN := db.roleDSN(role, "auto")
 	b, logs := bootRetireLane(t, map[string]string{
-		replatformingread.DSNEnv:  roleDSN,
+		pgpools.ReadDSNEnv:        roleDSN,
 		g2PureQueryProfileEnv:     "production",
 		"ESHU_API_GRAPH_READ_URI": "",
 		"ESHU_NEO4J_URI":          "",
@@ -60,13 +62,10 @@ func TestReplatformingLive(t *testing.T) {
 		t.Fatalf("boot touched graphRead (load=%v open=%v): replatforming must stay PG-only",
 			b.graphRead.loadBuilt, b.graphRead.openBuilt)
 	}
-	if b.codeStores != nil && b.codeStores.built {
-		t.Fatalf("boot touched codeStores: replatforming must stay PG-only")
-	}
 	if b.replatformingReader == nil || b.replatformingReader.db == nil {
 		t.Fatalf("replatformingReader pool did not open; logs=%s", logs.String())
 	}
-	for _, want := range []string{"replatforming schema probe passed", `"db_ready":true`} {
+	for _, want := range []string{"pg pool schema probe passed", `"db_ready":true`} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("boot logs missing %q:\n%s", want, logs.String())
 		}
@@ -261,63 +260,47 @@ func TestReplatformingLive(t *testing.T) {
 
 	t.Run("42501 on ungranted columns and tables plus every column necessary", func(t *testing.T) {
 		for _, denied := range []string{
-			`SELECT schema_version FROM public.fact_records LIMIT 1`,
-			`SELECT payload FROM public.ingestion_scopes LIMIT 1`,
-			`SELECT generation_id FROM public.scope_generations LIMIT 1`,
+			// Cohesive read role (#889): secret columns and tables
+			// outside the union census stay denied, and every write
+			// is denied.
+			`SELECT sealed_credential FROM public.identity_bootstrap_credentials LIMIT 1`,
+			`SELECT count(*) FROM public.container_image_identity_support_sets`,
+			`DELETE FROM public.fact_records WHERE false`,
+			`UPDATE public.ingestion_scopes SET scope_id = scope_id WHERE false`,
 		} {
 			if code := db.sqlStateAs(t, role, denied); code != "42501" {
 				t.Fatalf("%q SQLSTATE = %q, want 42501", denied, code)
 			}
 		}
 
-		// Dropping any single granted column fails Probe with VerdictIncompatible.
-		allGrants := replatformingread.Grants()
-		for gi, g := range allGrants {
+		// Dropping any single lane column from the cohesive census
+		// fails Probe with VerdictIncompatible naming exactly it.
+		allGrants := pgpools.ReadGrants()
+		sweepRole := db.createLoginRole(t, "part", allGrants)
+		pDB := openCohesiveReadPool(t, db.roleDSN(sweepRole, "auto"))
+		for _, g := range laneGrants(t, "replatforming") {
 			if g.Table == "" {
 				continue
 			}
-			for ci, col := range g.Columns {
-				trimmed := make([]coreserve.AdminMutationGrant, 0, len(allGrants))
-				for gj, orig := range allGrants {
-					cp := orig
-					if gj == gi {
-						cols := make([]string, 0, len(orig.Columns)-1)
-						for ck, c := range orig.Columns {
-							if ck != ci {
-								cols = append(cols, c)
-							}
-						}
-						cp.Columns = cols
-					}
-					trimmed = append(trimmed, cp)
-				}
-				partialRole := db.createLoginRole(t, "part", trimmed)
-				cfg, err := replatformingread.LoadConfig(func(k string) string {
-					if k == replatformingread.DSNEnv {
-						return db.roleDSN(partialRole, "auto")
-					}
-					return ""
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				pDB, err := replatformingread.Open(cfg, replatformingread.OpenOptions{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				rep, pErr := replatformingread.Probe(context.Background(), pDB)
-				_ = pDB.Close()
-				if pErr != nil || rep.Verdict != replatformingread.VerdictIncompatible || len(rep.Missing) != 1 || rep.Missing[0] != g.Table+"."+col {
-					t.Fatalf("dropped %s.%s: Probe = (%+v, %v), want incompatible [%s.%s]",
-						g.Table, col, rep, pErr, g.Table, col)
+			for _, col := range g.Columns {
+				db.exec(t, fmt.Sprintf(`REVOKE SELECT (%q) ON TABLE %q.%q FROM %q`, col, g.Schema, g.Table, sweepRole.name))
+				rep, pErr := pgpools.ProbeRead(context.Background(), pDB)
+				db.exec(t, fmt.Sprintf(`GRANT SELECT (%q) ON TABLE %q.%q TO %q`, col, g.Schema, g.Table, sweepRole.name))
+				want := g.Table + "." + col + " SELECT"
+				if pErr != nil || rep.Verdict != pgpools.VerdictIncompatible || len(rep.Missing) != 1 || rep.Missing[0] != want {
+					t.Fatalf("dropped %s.%s: Probe = (%+v, %v), want incompatible [%s]",
+						g.Table, col, rep, pErr, want)
 				}
 			}
+		}
+		if rep, pErr := pgpools.ProbeRead(context.Background(), pDB); pErr != nil || rep.Verdict != pgpools.VerdictCompatible || len(rep.Missing) != 0 {
+			t.Fatalf("after column sweep: Probe = (%+v, %v), want compatible", rep, pErr)
 		}
 
 		// Missing column in full boot fails closed 503 with zero core hits and no nil-DB panic.
 		partialRole := db.createLoginRole(t, "miss", allGrants[:2]) // omits ingestion_scopes
 		pb, _ := bootRetireLane(t, map[string]string{
-			replatformingread.DSNEnv: db.roleDSN(partialRole, "auto"),
+			pgpools.ReadDSNEnv: db.roleDSN(partialRole, "auto"),
 		})
 		before := coreHits.Load()
 		rec := serve(pb.api.Handler(api.DefaultV0Sunset), http.MethodPost, "/api/v0/replatforming/ownership-packets", `{"account_id":"123456789012"}`, "", "Bearer key", "")
@@ -330,7 +313,7 @@ func TestReplatformingLive(t *testing.T) {
 	t.Run("absent DSN fails closed locally on all four routes", func(t *testing.T) {
 		before := coreHits.Load()
 		offBoot, _ := bootRetireLane(t, map[string]string{
-			replatformingread.DSNEnv: "",
+			pgpools.ReadDSNEnv: "",
 		})
 		if offBoot.replatformingReader != nil && offBoot.replatformingReader.db != nil {
 			t.Fatal("absent DSN opened replatforming reader pool")
@@ -355,19 +338,7 @@ func TestReplatformingLive(t *testing.T) {
 
 func replatformingLiveCoreMux(t *testing.T, _ *retireLiveDB, dsn string) http.Handler {
 	t.Helper()
-	cfg, err := replatformingread.LoadConfig(func(k string) string {
-		if k == replatformingread.DSNEnv {
-			return dsn
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("replatformingLiveCoreMux LoadConfig: %v", err)
-	}
-	refDB, err := replatformingread.Open(cfg, replatformingread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("replatformingLiveCoreMux Open: %v", err)
-	}
+	refDB := openCohesiveReadPool(t, dsn)
 	t.Cleanup(func() { _ = refDB.Close() })
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        refDB,

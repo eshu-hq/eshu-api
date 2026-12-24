@@ -10,10 +10,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/idpegress"
 )
 
@@ -72,10 +73,6 @@ import (
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_oauth_login beside the other auth library pools.
 
-// authG7bOAuthLoginPoolLabel is the oauth_login pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG7bOAuthLoginPoolLabel = "auth_library_oauth_login"
-
 // authG7bEgressGuardStrict is the boot-line guard state when the G7b
 // login client is the strict idpegress client.
 const authG7bEgressGuardStrict = "strict"
@@ -132,7 +129,7 @@ var authG7bNewLoginClient = func() (*http.Client, error) {
 // client is built only in the mount branch, after the pools and chain
 // check.
 func buildAuthG7b(lib *libraryAuth, in authLibraryInputs) error {
-	oauthLogin, haveOAuth := in.pools.DB(authwrite.OAuthLogin)
+	oauthLogin, haveOAuth := in.pools.DB()
 	if !haveOAuth || lib.chain == nil {
 		absent := authG7bAbsent(in, haveOAuth)
 		lib.g7bGuard = "unmounted:" + strings.Join(absent, ",")
@@ -162,11 +159,6 @@ func buildAuthG7b(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.OAuthLogin: authG7bOAuthLoginPoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g7bGuard = authG7bEgressGuardStrict
 	lib.g7b = mux
 	return nil
@@ -176,7 +168,7 @@ func buildAuthG7b(lib *libraryAuth, in authLibraryInputs) error {
 // decorator over a governance audit store on the AUDIT pool, sharing the
 // chain's counted appender.
 func authG7bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStore, error) {
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G7b governance audit store needs the counted audit pool appender")
@@ -215,12 +207,7 @@ func authG7bLiveIdP(in authLibraryInputs) []string {
 func authG7bAbsent(in authLibraryInputs, haveOAuth bool) []string {
 	var absent []string
 	if !haveOAuth {
-		absent = append(absent, authwrite.OAuthLoginDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

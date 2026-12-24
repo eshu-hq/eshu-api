@@ -14,10 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // TestContentReaderLive is the content reader lane's least-privilege
@@ -43,7 +44,7 @@ func TestContentReaderLive(t *testing.T) {
 	for _, fn := range contentReadinessFunctions {
 		db.exec(t, "REVOKE EXECUTE ON FUNCTION "+fn+" FROM PUBLIC")
 	}
-	grants := contentread.Grants()
+	grants := pgpools.ReadGrants()
 	role := db.createLoginRole(t, "cr", grants)
 
 	t.Run("manifest role probes compatible through the runtime", func(t *testing.T) {
@@ -69,9 +70,9 @@ func TestContentReaderLive(t *testing.T) {
 				var q string
 				switch g.Kind {
 				case coreserve.AdminMutationObjectTable:
-					q = "SELECT " + strings.Join(g.Columns, ", ") + " FROM " + g.Table
+					q = "SELECT " + strings.Join(g.Columns, ", ") + " FROM " + g.Schema + "." + g.Table
 				case coreserve.AdminMutationObjectFunction:
-					q = "SELECT " + g.Table + "()"
+					q = "SELECT " + g.Schema + "." + g.Table + "()"
 				default:
 					continue
 				}
@@ -86,16 +87,16 @@ func TestContentReaderLive(t *testing.T) {
 	})
 
 	t.Run("each withheld column or function is 42501 and probes incompatible", func(t *testing.T) {
-		for _, g := range grants {
+		for _, g := range laneGrants(t, "content") {
 			switch g.Kind {
 			case coreserve.AdminMutationObjectTable:
 				for _, column := range g.Columns {
 					short := withoutColumn(grants, g.Table, coreserve.AdminMutationPrivilegeSelect, column)
-					assertContentWithheld(t, db, short, "SELECT "+column+" FROM "+g.Table, g.Table+"."+column)
+					assertContentWithheld(t, db, short, "SELECT "+column+" FROM "+g.Schema+"."+g.Table, g.Table+"."+column+" SELECT")
 				}
 			case coreserve.AdminMutationObjectFunction:
 				short := withoutGrantRow(grants, g)
-				assertContentWithheld(t, db, short, "SELECT "+g.Table+"()", "function "+g.Table+"()")
+				assertContentWithheld(t, db, short, "SELECT "+g.Schema+"."+g.Table+"()", "function "+g.Table)
 			case coreserve.AdminMutationObjectSchema:
 				short := withoutGrantRow(grants, g)
 				assertContentWithheld(t, db, short, "SELECT repo_id FROM public.content_files", "schema public")
@@ -142,7 +143,7 @@ func TestContentReaderLive(t *testing.T) {
 		weak := db.createLoginRole(t, "crw", grants)
 		db.exec(t, "REVOKE EXECUTE ON FUNCTION public.eshu_require_content_lower_trgm_index_ready() FROM "+weak.name)
 		reader, missing := contentRuntimeSource(t, db.roleDSN(weak, "auto"))
-		if reader != nil || len(missing) != 1 || !strings.Contains(missing[0], "incompatible (missing: function eshu_require_content_lower_trgm_index_ready())") {
+		if reader != nil || len(missing) != 1 || !strings.Contains(missing[0], "incompatible (missing: function eshu_require_content_lower_trgm_index_ready)") {
 			t.Fatalf("source = (%v, %v), want the revoked function as the one missing piece", reader, missing)
 		}
 		source := func() (*contentReader, []string, error) { return reader, missing, nil }
@@ -175,7 +176,7 @@ func TestContentReaderLive(t *testing.T) {
 		// table's name, so only the relation kind can fail the probe.
 		r := db.createLoginRole(t, "crv", grants)
 		report, err := contentProbeAs(t, db, r)
-		if err != nil || report.Verdict != contentread.VerdictIncompatible || !slices.Equal(report.Missing, []string{"table " + table}) {
+		if err != nil || report.Verdict != pgpools.VerdictIncompatible || !slices.Equal(report.Missing, []string{"table " + table}) {
 			t.Fatalf("view in place of %s: Probe = (%+v, %v), want incompatible naming only the table", table, report, err)
 		}
 	})
@@ -189,7 +190,9 @@ func contentRuntimeSource(t *testing.T, dsn string) (*contentReader, []string) {
 	srv := api.NewServer(contentLiveKey)
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	rt := newContentReaderRuntime(b, srv, bootEnv(map[string]string{contentread.DSNEnv: dsn}), log)
+	getenv := bootEnv(map[string]string{pgpools.ReadDSNEnv: dsn})
+	stagePGPools(t, b, srv, getenv, log)
+	rt := newContentReaderRuntime(b, srv, getenv, log)
 	reader, missing, err := rt.source()
 	if err != nil {
 		t.Fatalf("source refused the boot: %v", err)
@@ -206,7 +209,7 @@ func assertContentWithheld(t *testing.T, db *retireLiveDB, short []coreserve.Adm
 		t.Errorf("without %s: %s = %q, want %s", want, q, got, sqlStateDenied)
 	}
 	report, err := contentProbeAs(t, db, r)
-	if err != nil || report.Verdict != contentread.VerdictIncompatible || !slices.Contains(report.Missing, want) {
+	if err != nil || report.Verdict != pgpools.VerdictIncompatible || !slices.Contains(report.Missing, want) {
 		t.Errorf("without %s: Probe = (%+v, %v), want incompatible naming it", want, report, err)
 	}
 }
@@ -220,7 +223,7 @@ func withoutGrantRow(grants []coreserve.AdminMutationGrant, row coreserve.AdminM
 }
 
 // contentProbeAs runs contentread.Probe on a fresh pool logged in as r.
-func contentProbeAs(t *testing.T, db *retireLiveDB, r liveRole) (contentread.Report, error) {
+func contentProbeAs(t *testing.T, db *retireLiveDB, r liveRole) (pgpools.Report, error) {
 	t.Helper()
 	pool, err := sql.Open("pgx", db.roleDSN(r, "auto"))
 	if err != nil {
@@ -229,5 +232,5 @@ func contentProbeAs(t *testing.T, db *retireLiveDB, r liveRole) (contentread.Rep
 	defer func() { _ = pool.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return contentread.Probe(ctx, pool)
+	return pgpools.ProbeRead(ctx, pool)
 }

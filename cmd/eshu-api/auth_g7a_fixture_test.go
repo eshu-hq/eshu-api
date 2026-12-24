@@ -222,7 +222,7 @@ func TestFixture_AuthG7aStoreDown(t *testing.T) {
 		acs,
 	}
 	env := g7aFixtureEnv(t, f, idp)
-	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_SAML_LOGIN_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g7aDest(t, core.URL, env)
@@ -244,7 +244,7 @@ func TestFixture_AuthG7aStoreDown(t *testing.T) {
 	}
 
 	partial := g7aFixtureEnv(t, f, idp)
-	partial["ESHU_API_AUTH_SAML_LOGIN_DSN"] = deadHost(partial["ESHU_API_AUTH_SAML_LOGIN_DSN"])
+	partial["ESHU_API_AUTH_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_WRITE_DSN"])
 	half, _, _ := g7aDest(t, core.URL, partial)
 	before := g7aState(t, f.owner)
 	failures := 0

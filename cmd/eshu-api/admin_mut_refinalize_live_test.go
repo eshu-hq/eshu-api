@@ -9,10 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -41,7 +42,7 @@ func TestAdminMutationRefinalizeLive(t *testing.T) {
 	}
 	t.Logf("refinalize manifest: %s %s, %d grant rows, audits %v", manifest.Method, manifest.Path, len(manifest.Grants), manifest.Audits)
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "refinalize_w", slices.Concat(manifest.Grants, probeRows))
+	writer := db.createLoginRole(t, "refinalize_w", pgpools.AdminWriteGrants(true))
 
 	for i, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
 		t.Run("serves/"+mode, func(t *testing.T) {
@@ -54,7 +55,7 @@ func TestAdminMutationRefinalizeLive(t *testing.T) {
 	})
 
 	t.Run("fail closed", func(t *testing.T) {
-		requireRefinalizeLaneFailsClosed(t, db, manifest.Grants, probeRows, writer)
+		requireRefinalizeLaneFailsClosed(t, db, pgpools.AdminWriteGrants(true), probeRows, writer)
 	})
 
 	t.Run("grant revoked after boot", func(t *testing.T) {

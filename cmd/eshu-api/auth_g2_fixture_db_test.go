@@ -20,11 +20,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G2 fixture harness (eshu-hq/eshu-api#514). The TestFixture_AuthG2*
@@ -297,8 +298,8 @@ func g2FixtureEnv(t *testing.T, sessionDSN, auditDSN string) map[string]string {
 	t.Helper()
 	return map[string]string{
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
-		authwrite.SessionDSNEnv:    sessionDSN,
-		authwrite.AuditDSNEnv:      auditDSN,
+		pgpools.AuthWriteDSNEnv:    sessionDSN,
+		pgpools.AuditWriteDSNEnv:   auditDSN,
 	}
 }
 
@@ -307,15 +308,7 @@ func g2FixtureEnv(t *testing.T, sessionDSN, auditDSN string) map[string]string {
 func g2Dest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

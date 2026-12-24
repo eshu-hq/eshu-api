@@ -17,7 +17,7 @@ import (
 // dual-store live proof (eshu-hq/eshu-api#271): the real boot with
 // secrets-iam compute lane on serves GET
 // /api/v0/secrets-iam/posture-summary from a disposable PostgreSQL (a
-// role holding only findingsread.Grants, seeded facts) and a disposable
+// role holding only pgpools.ReadGrants, seeded facts) and a disposable
 // Neo4j (seeded GRANTS_ACCESS_TO edges), with zero core-origin calls.
 // The five grant statements run unmodified on the real server through
 // the shared graph runner, so the answer's non-zero counts prove the

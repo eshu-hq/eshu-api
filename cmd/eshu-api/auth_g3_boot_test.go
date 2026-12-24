@@ -13,8 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -41,27 +42,19 @@ var g3RoutePaths = []string{
 }
 
 // g3TestPools opens lazy pools for the selected entries.
-func g3TestPools(t *testing.T, session, audit, adminRead bool) *authwrite.Pools {
+func g3TestPools(t *testing.T, session, audit, adminRead bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
 	if adminRead {
-		vars[authwrite.AdminReadDSNEnv] = g3AdminReadTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g3AdminReadTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -150,33 +143,25 @@ func TestAuthG3BootWithoutAdminReadPoolMountsNothing(t *testing.T) {
 		absent, present           []string
 	}{
 		{
-			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.AdminReadDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
-		{
 			name: "no pools", key: "key",
-			absent: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{apiKeyEnvVar},
 		},
 		{
-			name: "admin_read only", key: "key", adminRead: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.AdminReadDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "admin_read and session", key: "key", session: true, adminRead: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			name: "audit only", key: "key", audit: true,
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, adminRead: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			absent: []string{apiKeyEnvVar}, present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
 		},
 		{
-			name: "admin_read absent, empty key", session: true, audit: true,
-			absent: []string{authwrite.AdminReadDSNEnv, apiKeyEnvVar}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			name:   "no pools, empty key",
+			absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.adminRead {
 				pools = g3TestPools(t, tc.session, tc.audit, tc.adminRead)
 			}
@@ -225,20 +210,20 @@ func TestAuthG3BootRegistersPoolStats(t *testing.T) {
 	body := getMetrics(t, srv.Handler(""))
 	for _, want := range []string{
 		`eshu_api_db_pool_max_open_connections{otel_scope_name="eshu-api/otelsdk"`,
-		`pool="` + authG2SessionPoolLabel + `"`,
-		`pool="` + authG2AuditPoolLabel + `"`,
-		`pool="` + authG3AdminReadPoolLabel + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuditWrite.PoolLabel() + `"`,
+		`pool="` + pgpools.AuthWrite.PoolLabel() + `"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /metrics lacks %q", want)
 		}
 	}
-	reasons := authwrite.ConnectReasons()
-	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 3*len(reasons); got != want {
+	reasons := pgpools.ConnectReasons()
+	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 2*len(reasons); got != want {
 		t.Fatalf("%s rows = %d, want %d", otelsdk.ConnectFailuresMetric, got, want)
 	}
 	for _, r := range reasons {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG3AdminReadPoolLabel+`"`, `reason="`+r+`"`); v != 0 {
+		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="`+r+`"`); v != 0 {
 			t.Errorf("admin_read %s baseline = %v, want 0", r, v)
 		}
 	}
@@ -248,55 +233,46 @@ func TestAuthG3BootRegistersPoolStats(t *testing.T) {
 	assertNoG3Secrets(t, "metrics", body)
 }
 
-// TestAuthG3ConnectFailuresCountAdminRead pins that the single connect
-// observer covers the admin_read pool too: a 28P01 on it counts auth on its
-// own series, and the G2 pools stay zero.
+// TestAuthG3ConnectFailuresCountAdminRead pins that the cohesive
+// connect observer covers the pool the G3 mux reads through (the
+// auth writer, #889): a 28P01 on it counts auth on the pg_auth_write
+// series, and the audit pool stays zero.
 func TestAuthG3ConnectFailuresCountAdminRead(t *testing.T) {
-	cfg, err := authwrite.LoadConfig(bootEnv(map[string]string{
-		authwrite.SessionDSNEnv:   g2SessionTestDSN,
-		authwrite.AuditDSNEnv:     g2AuditTestDSN,
-		authwrite.AdminReadDSNEnv: "postgres://g3connadm:pw@/g2db?sslmode=disable&host=" + authRefusingPG(t),
-	}))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, map[string]string{
+		pgpools.AuthWriteDSNEnv:  "postgres://g3connadm:pw@/g2db?sslmode=disable&host=" + authRefusingPG(t),
+		pgpools.AuditWriteDSNEnv: g2AuditTestDSN,
+	})
 	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), pools)
 	if err != nil || lib.g3 == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G3 mounted %v)", err, lib != nil && lib.g3 != nil)
 	}
-	db, _ := pools.DB(authwrite.AdminRead)
+	db, _ := pools.DB()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if c, err := db.Conn(ctx); err == nil {
 		_ = c.Close()
-		t.Fatal("admin_read connect succeeded, want an auth failure")
+		t.Fatal("auth writer connect succeeded, want an auth failure")
 	}
 	body := getMetrics(t, srv.Handler(""))
-	if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG3AdminReadPoolLabel+`"`, `reason="auth"`); v != 1 {
-		t.Errorf("admin_read auth failures = %v, want 1", v)
+	if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="auth"`); v != 1 {
+		t.Errorf("auth writer auth failures = %v, want 1", v)
 	}
-	for _, label := range []string{authG2SessionPoolLabel, authG2AuditPoolLabel} {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+label+`"`, `reason="auth"`); v != 0 {
-			t.Errorf("%s auth failures = %v, want 0", label, v)
-		}
+	if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuditWrite.PoolLabel()+`"`, `reason="auth"`); v != 0 {
+		t.Errorf("%s auth failures = %v, want 0", pgpools.AuditWrite.PoolLabel(), v)
 	}
 }
 
 // TestBootWiresAuthG3ThroughBuild pins that build() mounts the G3 library
 // when all three DSNs are in the environment.
 func TestBootWiresAuthG3ThroughBuild(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	stubAuthPoolOpen(t)
 	restoreOtelGlobal(t)
 	bootFlag(t, true)
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
-	t.Setenv(authwrite.AdminReadDSNEnv, g3AdminReadTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+	t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g3AdminReadTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
@@ -322,7 +298,7 @@ func TestBootWiresAuthG3ThroughBuild(t *testing.T) {
 func TestAuthG3UnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, nil))
-	warnAuthG3Unmounted(log, []string{"ESHU_API_AUTH_ADMIN_READ_DSN"})
+	warnAuthG3Unmounted(log, []string{"ESHU_API_AUTH_WRITE_DSN"})
 	text := buf.String()
 	routes := api.AuthG3Routes()
 	if len(routes) != 9 {

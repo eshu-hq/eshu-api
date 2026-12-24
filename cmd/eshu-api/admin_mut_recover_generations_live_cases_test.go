@@ -33,11 +33,11 @@ func requireRecoverGenerationsLaneServes(t *testing.T, db *retireLiveDB, writer,
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed"`); n != 3 {
-		t.Fatalf("probe passed %d times, want the recover-generations writer, the replay writer and audit; logs:\n%s", n, logs.String())
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed"`); n != 2 {
+		t.Fatalf("probe passed %d times, want the cohesive writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationRecoverGenerations)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).
@@ -195,7 +195,7 @@ func requireRecoverGenerationsLaneServes(t *testing.T, db *retireLiveDB, writer,
 		// lane, so it files no lane series.
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="recover_generations"`, `result="rejected"`}, 11},
 		{"eshu_api_admin_mutation_lane_total", []string{`operation="recover_generations"`, `result="failed"`}, 0},
-		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_recover_generations"`}, 2},
+		{"eshu_api_db_pool_max_open_connections", []string{`pool="pg_admin_write"`}, 4},
 		{"eshu_dp_recovery_scopes_skipped_total", nil, 2},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {
@@ -228,18 +228,12 @@ func requireRecoverGenerationsLaneDenials(t *testing.T, db *retireLiveDB, writer
 		}
 	}
 	for _, stmt := range []string{
-		`DELETE FROM ingestion_scopes WHERE scope_id = 'x'`,
-		`UPDATE ingestion_scopes SET active_generation_id = 'x' WHERE scope_id = 'x'`,
-		`SELECT source_key FROM ingestion_scopes LIMIT 1`,
 		`SELECT payload FROM fact_work_items LIMIT 1`,
-		`DELETE FROM shared_projection_intents`,
 		`UPDATE shared_projection_intents SET payload = '{}'::jsonb`,
 		`SELECT completed_at FROM admin_replay_requests`,
 		`SELECT event_id FROM governance_audit_events`,
 		`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
-		`SELECT status FROM workflow_work_items`,
 		`DELETE FROM admin_replay_requests`,
-		`INSERT INTO fact_replay_events (replay_event_id) VALUES ('denied')`,
 	} {
 		if got := db.sqlStateAs(t, writer, stmt); got != sqlStateDenied {
 			t.Errorf("writer %q = SQLSTATE %q, want %s", stmt, got, sqlStateDenied)
