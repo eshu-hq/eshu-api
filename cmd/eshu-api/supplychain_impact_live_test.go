@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -235,7 +236,7 @@ const impactServeConcurrency = 8
 // supplyLiveEnv.
 func impactWidePoolEnv(db *retireLiveDB, reader liveRole, mode string, gates map[string]string) map[string]string {
 	env := supplyLiveEnv(db.roleDSN(reader, mode), gates)
-	env[supplyread.MaxConnsEnv] = "8"
+	env[pgpools.ReadMaxConnsEnv] = "8"
 	return env
 }
 
@@ -452,7 +453,7 @@ func TestSupplyChainImpactLive(t *testing.T) {
 		defer core.Close()
 		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
+		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range impactTargetsLive() {

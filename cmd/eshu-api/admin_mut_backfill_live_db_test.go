@@ -117,12 +117,9 @@ func backfillLaneEnv(writerDSN, auditDSN string) map[string]string {
 	for k, v := range map[string]string{
 		backfillWriterDSNEnv:      writerDSN,
 		backfillWriterMaxConnsEnv: "",
-		replayWriterDSNEnv:        "",
-		replayWriterMaxConnsEnv:   "",
 		retireAuditDSNEnv:         auditDSN,
 		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		"ESHU_API_READ_DSN":       "",
 	} {
 		env[k] = v
 	}

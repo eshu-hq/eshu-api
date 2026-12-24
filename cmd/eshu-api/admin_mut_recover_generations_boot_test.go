@@ -25,10 +25,10 @@ import (
 const (
 	recoverGenerationsPath              = "/api/v0/admin/recover-generations"
 	recoverGenerationsV1Path            = "/api/v1/admin/recover-generations"
-	recoverGenerationsWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN"
-	recoverGenerationsWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_MAX_CONNS"
-	recoverGenerationsAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
-	recoverGenerationsAuditMaxConnsEnv  = "ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS"
+	recoverGenerationsWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DSN"
+	recoverGenerationsWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_MAX_CONNS"
+	recoverGenerationsAuditDSNEnv       = "ESHU_API_AUDIT_WRITE_DSN"
+	recoverGenerationsAuditMaxConnsEnv  = "ESHU_API_AUDIT_WRITE_MAX_CONNS"
 	recoverGenerationsBody              = `{"scope_ids":["scope-1"],"reason":"proof","idempotency_key":"proof-key"}`
 )
 
@@ -91,7 +91,7 @@ func TestRecoverGenerationsLaneOffAnswersLocal503(t *testing.T) {
 	getenv := recoverGenerationsEnv("", nil)
 	rt := passingRuntime(t, srv, getenv)
 	lane := laneHandler(t, srv, rt, getenv)
-	if rt.pools != nil || rt.b.adminMutation != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("flag off must open no pool")
 	}
 	for _, path := range []string{recoverGenerationsPath, recoverGenerationsPath + "/", recoverGenerationsV1Path} {
@@ -117,7 +117,9 @@ func TestRecoverGenerationsLaneOnServesCoreHandlerLocally(t *testing.T) {
 
 	srv := api.NewServer("key")
 	getenv := recoverGenerationsEnv("true", nil)
-	h := laneHandler(t, srv, passingRuntime(t, srv, getenv), getenv)
+	rt := passingRuntime(t, srv, getenv)
+	stageUnreachableAdminWriter(t, rt)
+	h := laneHandler(t, srv, rt, getenv)
 	for _, tc := range []struct {
 		path, body, want string
 		code             int
@@ -194,35 +196,22 @@ func TestRecoverGenerationsLaneOnInjectsSharedPrincipal(t *testing.T) {
 func TestRecoverGenerationsLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	incompatible := fixedProbe(coreserve.AdminMutationSchemaReport{}, nil)
-	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
-	unknown := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true, Findings: []coreserve.AdminMutationSchemaFinding{{Kind: coreserve.AdminMutationFindingMigrationUnrecognized}}}, nil)
-	auditGrants := coreserve.GovernanceAuditAppendGrants()
-	probeFailsFor := func(role string) adminMutationProbeFunc {
-		return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-			if isAudit := reflect.DeepEqual(grants, auditGrants); isAudit == (role == "audit") {
-				return incompatible(ctx, db, grants)
-			}
-			return compatible(ctx, db, grants)
-		}
-	}
 	refused := func(*http.ServeMux, coreserve.AdminMutationDeps) error { return errors.New("mount refused") }
 	cases := []struct {
 		name        string
 		env         map[string]string
-		probe       adminMutationProbeFunc
+		probeRole   string
 		noAppender  bool
 		mount       recoverGenerationsMountFunc
 		wantMissing string
 	}{
-		{name: "writer dsn absent", env: map[string]string{recoverGenerationsWriterDSNEnv: ""}, probe: compatible, wantMissing: "writer pool (" + recoverGenerationsWriterDSNEnv + ")"},
-		{name: "audit dsn absent", env: map[string]string{recoverGenerationsAuditDSNEnv: ""}, probe: compatible, wantMissing: "audit pool (" + recoverGenerationsAuditDSNEnv + ")"},
-		{name: "writer probe incompatible", probe: probeFailsFor("writer"), wantMissing: "schema probe for the recover_generations writer role: incompatible"},
-		{name: "writer probe unknown", probe: unknown, wantMissing: "schema probe for the recover_generations writer role: unknown"},
-		{name: "audit probe incompatible", probe: probeFailsFor("audit"), wantMissing: "schema probe for the audit role: incompatible"},
-		{name: "probe failure", probe: fixedProbe(coreserve.AdminMutationSchemaReport{}, errors.New("dial")), wantMissing: "failed (reason=failed)"},
-		{name: "no audit appender", probe: compatible, noAppender: true, wantMissing: "governance audit appender"},
-		{name: "mount error", probe: compatible, mount: refused, wantMissing: "operation mount (coreserve.MountAdminRecoverGenerations failed)"},
+		{name: "writer dsn absent", env: map[string]string{recoverGenerationsWriterDSNEnv: ""}, wantMissing: "writer pool (" + recoverGenerationsWriterDSNEnv + ")"},
+		{name: "writer probe incompatible", probeRole: "writer", wantMissing: "schema probe for the admin_write role: incompatible (missing: test)"},
+		{name: "writer probe unknown", probeRole: "writer", wantMissing: "schema probe for the admin_write role: unknown (missing: test)"},
+		{name: "audit probe incompatible", probeRole: "audit", wantMissing: "schema probe for the audit_write role: incompatible (missing: test)"},
+		{name: "probe failure", probeRole: "writer", wantMissing: "schema probe for the admin_write role: failed (reason=failed)"},
+		{name: "no audit appender", noAppender: true, wantMissing: "governance audit appender"},
+		{name: "mount error", mount: refused, wantMissing: "operation mount (coreserve.MountAdminRecoverGenerations failed)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -232,7 +221,9 @@ func TestRecoverGenerationsLaneOnUnconfigured(t *testing.T) {
 			rt := passingRuntime(t, srv, getenv)
 			log, logs := bootLog()
 			rt.log = log
-			rt.probe = tc.probe
+			if tc.probeRole != "" {
+				stageAdminProbeUnready(t, rt, tc.probeRole, tc.wantMissing)
+			}
 			if tc.noAppender {
 				rt.newAuditAppender = func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender { return nil }
 			}
@@ -347,7 +338,7 @@ func TestRecoverGenerationsLaneRollback(t *testing.T) {
 	if got.Code != want.Code || !bodiesEqual(got.Body.String(), want.Body.String()) || !headersEqual(got.Header(), want.Header()) || got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("rollback = %d %q, want %d %q local unconfigured 503", got.Code, got.Body, want.Code, want.Body)
 	}
-	if rt.pools != nil {
+	if rt.b.adminMutation != nil {
 		t.Fatal("rollback opened a pool")
 	}
 }
@@ -358,8 +349,8 @@ func TestRecoverGenerationsLaneRollback(t *testing.T) {
 func TestRecoverGenerationsLaneBinaryProbeFailsClosed(t *testing.T) {
 	t.Setenv(recoverGenerationsWriterDSNEnv, strings.Replace(unreachableDSN, "%s", "recover_role", 1))
 	t.Setenv(recoverGenerationsAuditDSNEnv, strings.Replace(unreachableDSN, "%s", "audit_role", 1))
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.DiscardHandler)))
 	if err != nil {

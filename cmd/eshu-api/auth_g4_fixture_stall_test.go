@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,7 +17,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // g4IssueFailedRows counts the token_lifecycle rows a failed token create
@@ -49,7 +49,7 @@ func TestFixture_AuthG4AuditSurvivesExpiredRequest(t *testing.T) {
 	core, calls := failingCore(t)
 	pg := newStallPG(t, true)
 	env := g4FixtureEnv(t, f)
-	env[authwrite.SessionWriteDSNEnv] = "postgres://g4stall_sw@/eshu?sslmode=disable&host=" + pg.dir
+	env[pgpools.AuthWriteDSNEnv] = "postgres://g4stall_sw@/eshu?sslmode=disable&host=" + pg.dir
 	dest, lib, pools := g4Dest(t, core.URL, env)
 	create := g4Case{method: http.MethodPost, path: "/api/v0/auth/local/api-tokens", body: g4TokenBody("g4-stall"), apply: bearer(g2FixtureKey)}
 
@@ -79,8 +79,8 @@ func TestFixture_AuthG4AuditSurvivesExpiredRequest(t *testing.T) {
 		t.Errorf("stalled list = %d %q (Retry-After %q), want the G2 retryable 503", list.Code, list.Body.String(), list.Header().Get("Retry-After"))
 	}
 
-	sw, _ := pools.DB(authwrite.SessionWrite)
-	audit, _ := pools.DB(authwrite.Audit)
+	sw, _ := pools.DB()
+	audit, _ := pools.AuditDB()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	trap, _, err := buildAuthLibraryMux(lib, authLibraryInputs{
 		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: coreserve.CookieSecureAuto,

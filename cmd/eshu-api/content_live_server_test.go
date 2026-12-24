@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // contentDestOptions shape one dest server over a contentLive database.
@@ -76,7 +76,7 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 		vars = map[string]string{}
 	}
 	if !opts.noDSN {
-		vars[contentread.DSNEnv] = h.db.roleDSN(h.role, "auto")
+		vars[pgpools.ReadDSNEnv] = h.db.roleDSN(h.role, "auto")
 	}
 	getenv := bootEnv(vars)
 	log, logs := jsonBootLog()

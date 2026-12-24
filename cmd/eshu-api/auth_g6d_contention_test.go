@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // g6dTally counts the 200 answers by shape: a passing probe, an enable or
@@ -77,8 +77,8 @@ func TestFixture_AuthG6dContention(t *testing.T) {
 	env := g6dWithProviderWrite(t, p.dest, g6dFixtureEnv(t, p.dest))
 	first, _, firstPools := g6dDest(t, core.URL, env)
 	second, _, secondPools := g6dDest(t, core.URL, maps.Clone(env))
-	if got := firstPools.MaxConns(authwrite.ProviderProbe); got != authwrite.DefaultProviderProbeMaxConns {
-		t.Fatalf("provider_probe max conns = %d, want the production default %d", got, authwrite.DefaultProviderProbeMaxConns)
+	if got := firstPools.pg.pools.MaxConns(pgpools.AuthWrite); got != pgpools.DefaultAuthWriteMaxConns {
+		t.Fatalf("provider_probe max conns = %d, want the production default %d", got, pgpools.DefaultAuthWriteMaxConns)
 	}
 	dest := []http.Handler{first, second}
 	ref := []http.Handler{p.refH, p.refH}
@@ -149,9 +149,9 @@ func TestFixture_AuthG6dContention(t *testing.T) {
 
 	// Close the dest pools so their backends exit and flush their
 	// statistics, then require no deadlock on the dest database.
-	_ = p.pools.Close()
-	_ = firstPools.Close()
-	_ = secondPools.Close()
+	_ = p.pools.pg.pools.Close()
+	_ = firstPools.pg.pools.Close()
+	_ = secondPools.pg.pools.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if busy := count(p.dest.owner, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); busy == 0 || time.Now().After(deadline) {

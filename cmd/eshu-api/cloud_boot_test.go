@@ -4,9 +4,9 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,9 +18,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cloudread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 const cloudBootTestDSN = "postgres://clouduser:cloudsecret@cloudhost.invalid:5432/clouddb?sslmode=disable"
@@ -43,7 +41,7 @@ func cloudWirerMap() map[api.WaveComputeLane]waveLaneWirer {
 
 func cloudAllOnEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[cloudread.DSNEnv] = cloudBootTestDSN
+	vars[pgpools.ReadDSNEnv] = cloudBootTestDSN
 	return vars
 }
 
@@ -59,8 +57,8 @@ func TestCloudWaveWirersRegistered(t *testing.T) {
 func TestCloudBootUnconfiguredOpensNothing(t *testing.T) {
 	t.Parallel()
 	env := &recordingEnv{vars: map[string]string{
-		cloudread.MaxConnsEnv: "4",
-		graphread.EnvMaxConns: "4",
+		pgpools.ReadMaxConnsEnv: "4",
+		graphread.EnvMaxConns:   "4",
 	}}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
@@ -85,33 +83,18 @@ func TestCloudBootSharesOnePoolAcrossAllFourFlags(t *testing.T) {
 
 	env := bootEnv(cloudAllOnEnv(nil))
 	graph := newGraphReadRuntime(b, env)
-	log, buf := bootLog()
+	log, _ := bootLog()
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: graph, Log: log}
 
-	var openCalls, probeCalls, muxCalls atomic.Int32
+	var muxCalls atomic.Int32
 	stubDB := newCorrStubDB(t, 2)
 	local := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, `{"path":"`+r.URL.Path+`"}`)
 	})
 
+	stagedBootPG(b, stagedPGRead(stubDB))
 	rt := cloudRuntimeFor(deps)
-	rt.open = func(cfg cloudread.Config, opts cloudread.OpenOptions) (*sql.DB, error) {
-		openCalls.Add(1)
-		if cfg.MaxConns() != cloudread.DefaultMaxConns {
-			t.Errorf("MaxConns = %d, want %d", cfg.MaxConns(), cloudread.DefaultMaxConns)
-		}
-		if opts.Connector == nil || opts.OnConnectFailure == nil {
-			t.Error("expected Connector and OnConnectFailure hooks")
-		} else {
-			_ = opts.Connector(corrStubConnector{})
-		}
-		return stubDB, nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (cloudread.Report, error) {
-		probeCalls.Add(1)
-		return cloudread.Report{Verdict: cloudread.VerdictCompatible}, nil
-	}
 	rt.buildMux = func(mode cloudLaneMode, _ func(string) string, _ string, db *sql.DB, g coreserve.GraphQuery, ins *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		if db != stubDB || ins == nil {
@@ -129,22 +112,12 @@ func TestCloudBootSharesOnePoolAcrossAllFourFlags(t *testing.T) {
 	if err := applyWaveComputeLanes(srv, cloudWirerMap(), deps); err != nil {
 		t.Fatalf("applyWaveComputeLanes: %v", err)
 	}
-	// 1 pool open, 1 probe, 3 distinct modes (#202/#370 share pgOnly, #203 dual, #204 dualSSM).
-	if openCalls.Load() != 1 || probeCalls.Load() != 1 || muxCalls.Load() != 3 {
-		t.Fatalf("calls open=%d probe=%d mux=%d, want 1/1/3", openCalls.Load(), probeCalls.Load(), muxCalls.Load())
+	// 3 distinct modes (#202/#370 share pgOnly, #203 dual, #204 dualSSM).
+	if muxCalls.Load() != 3 {
+		t.Fatalf("calls mux=%d, want 3", muxCalls.Load())
 	}
-	if got := countClosersNamed(b, cloudReadPoolCloser); got != 1 {
-		t.Fatalf("cloud_read_pool closers = %d, want 1", got)
-	}
-	if got := countClosersNamed(b, graphReadPoolCloser); got != 1 {
-		t.Fatalf("graph_read closers = %d, want 1", got)
-	}
-	if len(b.wavePrimaryPools) != 1 || b.wavePrimaryPools[0].name != cloudProbeRole || b.wavePrimaryPools[0].conns != 2 {
-		t.Fatalf("wavePrimaryPools = %+v, want [{cloud reader 2}]", b.wavePrimaryPools)
-	}
-	if !strings.Contains(buf.String(), `"msg":"cloud reader pool configured"`) ||
-		!strings.Contains(buf.String(), `"msg":"cloud schema probe passed"`) {
-		t.Errorf("logs = %s, want pool configured and probe passed", buf.String())
+	if got := countClosersNamed(b, otelProvidersCloser); got != 1 {
+		t.Fatalf("otel_providers closers = %d, want 1", got)
 	}
 
 	h := srv.Handler(api.DefaultV0Sunset)
@@ -168,7 +141,7 @@ func TestCloudBootInvalidProfileRefusesBoot(t *testing.T) {
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 			env := bootEnv(map[string]string{
-				cloudread.DSNEnv:      "postgres://cloud:pw@127.0.0.1:5432/eshu",
+				pgpools.ReadDSNEnv:    "postgres://cloud:pw@127.0.0.1:5432/eshu",
 				g2PureQueryProfileEnv: "local_lightweight",
 			})
 			srv := api.NewServer("key")
@@ -206,7 +179,7 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 		b := &boot{}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		vars := cloudAllOnEnv(nil)
-		delete(vars, cloudread.DSNEnv)
+		delete(vars, pgpools.ReadDSNEnv)
 		env := bootEnv(vars)
 		graph := newGraphReadRuntime(b, env)
 		srv := api.NewServer("key")
@@ -237,16 +210,13 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 		vars := map[string]string{
-			cloudread.DSNEnv: cloudBootTestDSN,
+			pgpools.ReadDSNEnv: cloudBootTestDSN,
 		}
 		env := bootEnv(vars)
 		graph := newGraphReadRuntime(b, env)
 		deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: graph}
+		stagedBootPG(b, stagedPGRead(newCorrStubDB(t, 2)))
 		rt := cloudRuntimeFor(deps)
-		rt.open = func(cloudread.Config, cloudread.OpenOptions) (*sql.DB, error) { return newCorrStubDB(t, 2), nil }
-		rt.probe = func(context.Context, *sql.DB) (cloudread.Report, error) {
-			return cloudread.Report{Verdict: cloudread.VerdictCompatible}, nil
-		}
 		rt.buildMux = func(mode cloudLaneMode, _ func(string) string, _ string, _ *sql.DB, _ coreserve.GraphQuery, _ *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
 			if mode != cloudModePGOnly {
 				t.Fatalf("dual-store mode %d built mux despite missing graph", mode)
@@ -279,34 +249,30 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			name    string
-			report  cloudread.Report
+			report  pgpools.Report
 			err     error
 			wantSub string
 		}{
-			{"probe_err", cloudread.Report{}, errors.New("dial tcp refused"), "failed (reason="},
-			{"absent", cloudread.Report{Verdict: cloudread.VerdictAbsent, Missing: []string{"table fact_records"}}, nil, "absent (missing: table fact_records)"},
-			{"incompatible", cloudread.Report{Verdict: cloudread.VerdictIncompatible, Missing: []string{"schema public"}}, nil, "incompatible (missing: schema public)"},
+			{"probe_err", pgpools.Report{}, errors.New("dial tcp refused"), "failed (reason="},
+			{"absent", pgpools.Report{Verdict: pgpools.VerdictAbsent, Missing: []string{"table fact_records"}}, nil, "absent (missing: table fact_records)"},
+			{"incompatible", pgpools.Report{Verdict: pgpools.VerdictIncompatible, Missing: []string{"schema public"}}, nil, "incompatible (missing: schema public)"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				b := &boot{}
 				t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-				log, buf := bootLog()
+				log, _ := bootLog()
 				deps := waveLaneBootDeps{
 					Boot:   b,
-					Getenv: bootEnv(map[string]string{cloudread.DSNEnv: cloudBootTestDSN}),
+					Getenv: bootEnv(map[string]string{pgpools.ReadDSNEnv: cloudBootTestDSN}),
 					APIKey: "key",
 					Log:    log,
 				}
-				rt := cloudRuntimeFor(deps)
-				rt.open = func(cloudread.Config, cloudread.OpenOptions) (*sql.DB, error) { return newCorrStubDB(t, 2), nil }
-				rt.probe = func(context.Context, *sql.DB) (cloudread.Report, error) { return tc.report, tc.err }
+				_ = cloudRuntimeFor(deps)
+				stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: " + tc.wantSub}))
 				h, missing, err := wireCloudInventoryWaveLane(deps)
 				if err != nil || h != nil || len(missing) != 1 || !strings.Contains(missing[0], tc.wantSub) {
 					t.Fatalf("%s = (%v, %v, %v), want missing containing %q", tc.name, h, missing, err, tc.wantSub)
-				}
-				if !strings.Contains(buf.String(), `"level":"WARN"`) {
-					t.Errorf("%s logs = %s, want WARN", tc.name, buf.String())
 				}
 			})
 		}
@@ -315,27 +281,9 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 
 func TestCloudBootRefusalsAndErrors(t *testing.T) {
 	t.Parallel()
-
-	t.Run("primary-line overflow refuses before opening pool", func(t *testing.T) {
-		t.Parallel()
-		b := &boot{wavePrimaryPools: []primaryLineTerm{{name: "prior", conns: poolbudget.PrimaryPerReplicaShare()}}}
-		deps := waveLaneBootDeps{Boot: b, Getenv: bootEnv(map[string]string{cloudread.DSNEnv: cloudBootTestDSN}), APIKey: "key"}
-		var opened atomic.Int32
-		rt := cloudRuntimeFor(deps)
-		rt.open = func(cloudread.Config, cloudread.OpenOptions) (*sql.DB, error) { opened.Add(1); return nil, nil }
-		if _, _, err := wireCloudInventoryWaveLane(deps); err == nil || !strings.Contains(err.Error(), "primary-line pool budget") || opened.Load() != 0 {
-			t.Fatalf("overflow = (%v, opened=%d), want budget refusal with 0 opens", err, opened.Load())
-		}
-	})
-
 	t.Run("invalid config and seam errors refuse boot", func(t *testing.T) {
 		t.Parallel()
-		dsnEnv := bootEnv(map[string]string{cloudread.DSNEnv: cloudBootTestDSN})
-		if _, _, err := wireCloudInventoryWaveLane(waveLaneBootDeps{
-			Getenv: bootEnv(map[string]string{cloudread.DSNEnv: "postgres://u:secret@h:notaport/db"}), APIKey: "key",
-		}); err == nil || strings.Contains(err.Error(), "secret") {
-			t.Fatalf("invalid DSN err = %v, want redacted refusal", err)
-		}
+		dsnEnv := bootEnv(map[string]string{pgpools.ReadDSNEnv: cloudBootTestDSN})
 
 		badGraphEnv := bootEnv(graphEnv(map[string]string{graphread.EnvURI: ":::bogus:::"}))
 		if _, _, err := wireCloudResourcesWaveLane(waveLaneBootDeps{
@@ -355,26 +303,17 @@ func TestCloudBootRefusalsAndErrors(t *testing.T) {
 		}
 
 		if _, _, err := wireCloudInventoryWaveLane(waveLaneBootDeps{
-			Boot: &boot{}, Getenv: dsnEnv, APIKey: "key",
+			Boot: stagedBootPG(&boot{}, stagedPGRead(stagedDB(t, 2))), Getenv: dsnEnv, APIKey: "key",
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, boom },
 		}); !errors.Is(err, boom) {
 			t.Fatalf("telemetry err = %v, want %v", err, boom)
 		}
 
-		openDeps := waveLaneBootDeps{Boot: &boot{}, Getenv: dsnEnv, APIKey: "key"}
-		cloudRuntimeFor(openDeps).open = func(cloudread.Config, cloudread.OpenOptions) (*sql.DB, error) { return nil, boom }
-		if _, _, err := wireCloudInventoryWaveLane(openDeps); !errors.Is(err, boom) {
-			t.Fatalf("open err = %v, want %v", err, boom)
-		}
-
 		bMux := &boot{}
 		t.Cleanup(func() { closePools(bMux.closers(), poolCloseTimeout, nil) })
 		muxDeps := waveLaneBootDeps{Boot: bMux, Getenv: dsnEnv, APIKey: "key"}
+		stagedBootPG(bMux, stagedPGRead(newCorrStubDB(t, 2)))
 		muxRT := cloudRuntimeFor(muxDeps)
-		muxRT.open = func(cloudread.Config, cloudread.OpenOptions) (*sql.DB, error) { return newCorrStubDB(t, 2), nil }
-		muxRT.probe = func(context.Context, *sql.DB) (cloudread.Report, error) {
-			return cloudread.Report{Verdict: cloudread.VerdictCompatible}, nil
-		}
 		muxRT.buildMux = func(cloudLaneMode, func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 			return nil, boom
 		}

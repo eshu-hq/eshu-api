@@ -319,8 +319,8 @@ func TestQueryPlaybooksBootOnErrorPropagation(t *testing.T) {
 
 func TestQueryPlaybooksBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_QUERY_PROFILE", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", nil))
 	if err != nil {

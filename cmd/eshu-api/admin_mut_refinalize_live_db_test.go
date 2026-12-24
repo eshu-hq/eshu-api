@@ -91,8 +91,7 @@ func refinalizeLaneEnv(writerDSN string) map[string]string {
 	for k, v := range map[string]string{
 		refinalizeWriterDSNEnv:      writerDSN,
 		refinalizeWriterMaxConnsEnv: "",
-		"ESHU_API_ADMIN_READ_DSN":   "",
-		"ESHU_API_AUTH_READ_DSN":    "",
+		"ESHU_API_READ_DSN":         "",
 	} {
 		env[k] = v
 	}

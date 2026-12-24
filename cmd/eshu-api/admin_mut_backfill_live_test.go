@@ -166,7 +166,7 @@ func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWri
 		t.Fatalf("probe passed %d times, want the backfill writer, the replay writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationBackfill)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).

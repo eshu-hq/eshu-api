@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -46,27 +46,19 @@ func g7aBootSAMLEnv() map[string]string {
 }
 
 // g7aTestPools opens lazy pools for the selected entries.
-func g7aTestPools(t *testing.T, session, audit, samlLogin bool) *authwrite.Pools {
+func g7aTestPools(t *testing.T, session, audit, samlLogin bool) *authPools {
 	t.Helper()
 	vars := map[string]string{}
 	if session {
-		vars[authwrite.SessionDSNEnv] = g2SessionTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g2SessionTestDSN
 	}
 	if audit {
-		vars[authwrite.AuditDSNEnv] = g2AuditTestDSN
+		vars[pgpools.AuditWriteDSNEnv] = g2AuditTestDSN
 	}
 	if samlLogin {
-		vars[authwrite.SAMLLoginDSNEnv] = g7aSAMLLoginTestDSN
+		vars[pgpools.AuthWriteDSNEnv] = g7aSAMLLoginTestDSN
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(vars))
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, vars)
 	return pools
 }
 
@@ -129,10 +121,7 @@ func TestAuthG7aBootMountsTheLibrary(t *testing.T) {
 	if lib == nil || lib.g2 == nil || lib.g7a == nil {
 		t.Fatal("boot did not mount both the G2 and the G7a library")
 	}
-	if lib.g6a != nil || lib.g6b != nil || lib.g6c != nil || lib.g6d != nil || lib.g7b != nil {
-		t.Fatal("the G7a boot built another G6 or G7 class mux")
-	}
-	for _, want := range []string{`"auth_g7a_mounted":true`, `"auth_g7a_saml_env":false`, "auth-G7a routes are mounted"} {
+	for _, want := range []string{`"auth_g7a_mounted":true`, `"auth_g7a_saml_env":false`, "auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a, auth-G6b, auth-G6c, auth-G6d, auth-G7a, auth-G7b routes are mounted"} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("boot log %q lacks %s", logs, want)
 		}
@@ -166,29 +155,25 @@ func TestAuthG7aBootWithoutPoolMountsNothing(t *testing.T) {
 		absent, present           []string
 	}{
 		{
-			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.SAMLLoginDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
-		{
 			name: "no pools", key: "key",
-			absent: []string{authwrite.SAMLLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{apiKeyEnvVar},
 		},
 		{
-			name: "saml_login only", key: "key", samlLogin: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.SAMLLoginDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "saml_login and session", key: "key", session: true, samlLogin: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.SAMLLoginDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			name: "audit only", key: "key", audit: true,
+			absent: []string{pgpools.AuthWriteDSNEnv}, present: []string{pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, samlLogin: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.SAMLLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			absent: []string{apiKeyEnvVar}, present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
+		},
+		{
+			name:   "no pools, empty key",
+			absent: []string{pgpools.AuthWriteDSNEnv, apiKeyEnvVar},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pools *authwrite.Pools
+			var pools *authPools
 			if tc.session || tc.audit || tc.samlLogin {
 				pools = g7aTestPools(t, tc.session, tc.audit, tc.samlLogin)
 			}
@@ -255,7 +240,7 @@ func TestAuthG7aBootWithoutPoolMountsNothing(t *testing.T) {
 //     names the flag, the SAML variable, and every absent variable (never
 //     a value), and no library holder comes back.
 func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
-	if _, _, _, err := g2Apply(t, g2BootEnv(t, g7aBootSAMLEnv()), g7aTestPools(t, true, true, false)); err == nil ||
+	if _, _, _, err := g2Apply(t, g2BootEnv(t, g7aBootSAMLEnv()), g7aTestPools(t, false, false, false)); err == nil ||
 		!strings.Contains(err.Error(), "postgres is required when SAML providers are configured") {
 		t.Fatalf("SAML env without the saml_login pool: boot err = %v, want the probe refusal", err)
 	}
@@ -300,28 +285,32 @@ func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 	for _, tc := range []struct {
 		name                      string
 		session, audit, samlLogin bool
+		unreadyAudit              bool
 		key                       string
 		absent, present           []string
 	}{
 		{
-			name: "saml_login only", session: false, audit: false, samlLogin: true, key: "key",
-			absent:  []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
-			present: []string{authwrite.SAMLLoginDSNEnv, apiKeyEnvVar},
-		},
-		{
-			name: "saml_login and session", session: true, audit: false, samlLogin: true, key: "key",
-			absent:  []string{authwrite.AuditDSNEnv},
-			present: []string{authwrite.SAMLLoginDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+			// The auth writer is ready (the probe hides the SAML
+			// variables) but the dedicated audit pool failed its boot
+			// probe, so no chain exists and G7a stays unmounted.
+			name: "audit pool unready (no chain)", unreadyAudit: true, key: "key",
+			present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv, apiKeyEnvVar},
 		},
 		{
 			name: "all pools, empty key", session: true, audit: true, samlLogin: true, key: "",
 			absent:  []string{apiKeyEnvVar},
-			present: []string{authwrite.SAMLLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			present: []string{pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, g7aBootSAMLEnv()),
-				g7aTestPools(t, tc.session, tc.audit, tc.samlLogin))
+			pools := g7aTestPools(t, tc.session, tc.audit, tc.samlLogin)
+			if tc.unreadyAudit {
+				pools = &authPools{pg: &pgPoolsBoot{
+					authDB: stagedDB(t, 2), authReady: true,
+					auditDB: stagedDB(t, 2), auditMiss: []string{"schema probe for the audit_write role: failed (reason=other)"},
+				}}
+			}
+			_, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, g7aBootSAMLEnv()), pools)
 			if err == nil {
 				t.Fatalf("SAML env with G7a unmounted (%s): boot err = nil, want the fail-fast refusal", tc.name)
 			}
@@ -354,15 +343,15 @@ func TestAuthG7aBootRegistersPoolStats(t *testing.T) {
 		t.Fatalf("applyAuthComputeWith() = %v (G7a mounted %v)", err, lib != nil && lib.g7a != nil)
 	}
 	body := getMetrics(t, srv.Handler(""))
-	if !strings.Contains(body, `pool="`+authG7aSAMLLoginPoolLabel+`"`) {
-		t.Errorf("GET /metrics lacks the %s pool", authG7aSAMLLoginPoolLabel)
+	if !strings.Contains(body, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`) {
+		t.Errorf("GET /metrics lacks the %s pool", pgpools.AuthWrite.PoolLabel())
 	}
-	reasons := authwrite.ConnectReasons()
-	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 3*len(reasons); got != want {
+	reasons := pgpools.ConnectReasons()
+	if got, want := strings.Count(body, otelsdk.ConnectFailuresMetric+"{"), 2*len(reasons); got != want {
 		t.Fatalf("%s rows = %d, want %d", otelsdk.ConnectFailuresMetric, got, want)
 	}
 	for _, r := range reasons {
-		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+authG7aSAMLLoginPoolLabel+`"`, `reason="`+r+`"`); v != 0 {
+		if v := metricValue(t, body, otelsdk.ConnectFailuresMetric, `pool="`+pgpools.AuthWrite.PoolLabel()+`"`, `reason="`+r+`"`); v != 0 {
 			t.Errorf("saml_login %s baseline = %v, want 0", r, v)
 		}
 	}
@@ -404,8 +393,8 @@ func TestAuthG7aAuditAppendSurvivesExpiredRequest(t *testing.T) {
 		t.Fatalf("append ran %d times, ctx err %v, deadline %s, want one append on a live context within %s",
 			inner.appends, inner.ctxErr, inner.deadline, authG4AuditAppendTimeout)
 	}
-	if _, err := authG7aAuditStore(lib, authLibraryInputs{pools: g7aTestPools(t, true, false, true), log: slog.New(slog.DiscardHandler)}); err == nil {
-		t.Fatal("authG7aAuditStore without the audit pool = nil error, want a refusal")
+	if _, err := authG7aAuditStore(lib, authLibraryInputs{pools: g7aTestPools(t, false, false, false), log: slog.New(slog.DiscardHandler)}); err == nil {
+		t.Fatal("authG7aAuditStore with no auth pool = nil error, want a refusal")
 	}
 }
 
@@ -414,7 +403,7 @@ func TestAuthG7aAuditAppendSurvivesExpiredRequest(t *testing.T) {
 // and the WARN names no other /api/ route (not the OIDC or GitHub pairs).
 func TestAuthG7aUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 	var buf bytes.Buffer
-	warnAuthG7aUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{authwrite.SAMLLoginDSNEnv})
+	warnAuthG7aUnmounted(slog.New(slog.NewTextHandler(&buf, nil)), []string{pgpools.AuthWriteDSNEnv})
 	text := buf.String()
 	routes := api.AuthG7aRoutes()
 	if len(routes) != 3 {
@@ -438,13 +427,14 @@ func TestAuthG7aUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 // TestBootWiresAuthG7aThroughBuild pins that build() mounts the G7a library
 // when the G2 DSNs and the saml_login DSN are in the environment.
 func TestBootWiresAuthG7aThroughBuild(t *testing.T) {
+	swapPGSeams(t, compatibleProbe)
 	stubAuthPoolOpen(t)
 	restoreOtelGlobal(t)
 	bootFlag(t, true)
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
-	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
-	t.Setenv(authwrite.SAMLLoginDSNEnv, g7aSAMLLoginTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+	t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
+	t.Setenv(pgpools.AuthWriteDSNEnv, g7aSAMLLoginTestDSN)
 	t.Setenv(authSAMLProvidersEnv, "")
 	t.Setenv(oidcBearerAudienceEnv, "")
 	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()

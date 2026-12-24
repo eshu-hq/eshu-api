@@ -71,9 +71,9 @@ func clearBootStatusAskEnv(t *testing.T) {
 		askMaxToolCallsPerTurnVar,
 		askProviderProfilesEnvVar,
 		"LLM_ASK_API_KEY",
-		"ESHU_API_ADMIN_READ_DSN",
-		"ESHU_API_AUTH_READ_DSN",
-		"ESHU_API_STATUS_READ_DSN",
+		"ESHU_API_READ_DSN",
+		"ESHU_API_READ_DSN",
+		"ESHU_API_READ_DSN",
 		"ESHU_API_GRAPH_READ_URI",
 		"ESHU_GRAPH_BACKEND",
 	} {

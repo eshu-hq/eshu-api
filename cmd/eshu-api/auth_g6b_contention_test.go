@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // g6bChanged counts the answers whose body reports changed=true.
@@ -61,8 +61,8 @@ func TestFixture_AuthG6bContention(t *testing.T) {
 	_, calls := failingCore(t)
 	p := newG6bPair(t)
 	second, _, secondPools := g6bDest(t, g6bFixtureEnv(t, p.dest))
-	if got := p.pools.MaxConns(authwrite.ProviderWrite); got != authwrite.DefaultProviderWriteMaxConns {
-		t.Fatalf("provider_write max conns = %d, want the production default %d", got, authwrite.DefaultProviderWriteMaxConns)
+	if got := p.pools.pg.pools.MaxConns(pgpools.AuthWrite); got != pgpools.DefaultAuthWriteMaxConns {
+		t.Fatalf("provider_write max conns = %d, want the production default %d", got, pgpools.DefaultAuthWriteMaxConns)
 	}
 	dest := []http.Handler{p.destH, second}
 	ref := []http.Handler{p.refH, p.refH}
@@ -162,8 +162,8 @@ AND revision_id = $2 AND status = 'active'`, g6bRace, g6bRaceRev0); r != 1 || ac
 
 	// Close the dest pools so their backends exit and flush their
 	// statistics, then require no deadlock on the dest database.
-	_ = p.pools.Close()
-	_ = secondPools.Close()
+	_ = p.pools.pg.pools.Close()
+	_ = secondPools.pg.pools.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if busy := count(p.dest.owner, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); busy == 0 || time.Now().After(deadline) {

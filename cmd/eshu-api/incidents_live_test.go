@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -186,9 +187,9 @@ func TestIncidentContextLive(t *testing.T) {
 	bootHandler := func(t *testing.T, on string) (*boot, *bytes.Buffer) {
 		t.Helper()
 		if on == "1" {
-			t.Setenv(incidentread.DSNEnv, roleDSN)
+			t.Setenv(pgpools.ReadDSNEnv, roleDSN)
 		} else {
-			t.Setenv(incidentread.DSNEnv, "")
+			t.Setenv(pgpools.ReadDSNEnv, "")
 		}
 		log, logs := jsonBootLog()
 		s := newServer(incidentLiveKey, log)
@@ -272,7 +273,7 @@ func TestIncidentContextLive(t *testing.T) {
 
 	t.Run("flag OFF rollback fails closed locally and opens no reader pool", func(t *testing.T) {
 		offBoot, offLogs := bootHandler(t, "0")
-		if slices.Contains(closerNames(offBoot), incidentReadPoolCloser) {
+		if slices.Contains(closerNames(offBoot), pgPoolsCloser) {
 			t.Fatalf("absent DSN opened incident reader pool; closers=%v", closerNames(offBoot))
 		}
 		if strings.Contains(offLogs.String(), "incident reader pool configured") ||
@@ -292,7 +293,7 @@ func TestIncidentContextLive(t *testing.T) {
 
 	t.Run("live column necessity on container_image_identity_current_supports and fact_records", func(t *testing.T) {
 		cfg, err := incidentread.LoadConfig(func(k string) string {
-			if k == incidentread.DSNEnv {
+			if k == pgpools.ReadDSNEnv {
 				return roleDSN
 			}
 			return ""

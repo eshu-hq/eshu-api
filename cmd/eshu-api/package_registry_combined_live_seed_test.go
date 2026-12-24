@@ -13,6 +13,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"testing"
 	"time"
@@ -20,13 +21,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu-api/internal/contentread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 const (
@@ -316,16 +311,9 @@ func packageRegistryLiveEnv(dsn, uri, user, pass string, on bool) map[string]str
 		effectiveDSN = dsn
 	}
 	env := map[string]string{
-		packageregistryread.DSNEnv:      effectiveDSN,
-		packageregistryread.MaxConnsEnv: "",
-		impactread.DSNEnv:               "",
-		statusread.DSNEnv:               "",
-		supplyread.DSNEnv:               "",
-		findingsread.DSNEnv:             "",
-		contentread.DSNEnv:              "",
-		"ESHU_API_ADMIN_READ_DSN":       "",
-		"ESHU_API_AUTH_READ_DSN":        "",
-		scopedTokensFileEnv:             "",
+		pgpools.ReadDSNEnv:      effectiveDSN,
+		pgpools.ReadMaxConnsEnv: "",
+		scopedTokensFileEnv:     "",
 	}
 	if on {
 		for k, v := range statusGraphGates(uri, user, pass) {

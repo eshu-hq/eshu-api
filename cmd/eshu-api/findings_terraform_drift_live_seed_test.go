@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -41,12 +42,12 @@ func tdLiveEnv(flagOn bool, dsn string) map[string]string {
 		maxConns = "4"
 	}
 	return map[string]string{
-		findingsread.DSNEnv:      effectiveDSN,
-		findingsread.MaxConnsEnv: maxConns,
-		graphread.EnvURI:         "",
-		graphread.EnvUsername:    "",
-		graphread.EnvPassword:    "",
-		graphread.EnvDatabase:    "",
+		pgpools.ReadDSNEnv:      effectiveDSN,
+		pgpools.ReadMaxConnsEnv: maxConns,
+		graphread.EnvURI:        "",
+		graphread.EnvUsername:   "",
+		graphread.EnvPassword:   "",
+		graphread.EnvDatabase:   "",
 	}
 }
 

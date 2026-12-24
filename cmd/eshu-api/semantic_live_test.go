@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net"
 	"net/http"
@@ -55,8 +56,8 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	t.Cleanup(func() { _ = neo4jLn.Close() })
 
 	semanticClearWaveAndFindingsEnv(t)
-	t.Setenv(findingsread.DSNEnv, roleDSN)
-	t.Setenv(findingsread.MaxConnsEnv, "4")
+	t.Setenv(pgpools.ReadDSNEnv, roleDSN)
+	t.Setenv(pgpools.ReadMaxConnsEnv, "4")
 	t.Setenv(graphBackendEnvVar, "neo4j")
 	t.Setenv(graphread.EnvURI, "bolt://"+neo4jLn.Addr().String())
 	t.Setenv(graphread.EnvUsername, "neo4j")
@@ -69,7 +70,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	if got := countClosersNamed(b, findingsReadPoolCloser); got != 1 {
+	if got := countClosersNamed(b, pgPoolsCloser); got != 1 {
 		t.Fatalf("findings_read_pool closers = %d, want 1", got)
 	}
 
@@ -169,13 +170,13 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	})
 
 	t.Run("shared findings plus semantic reuses one reader pool", func(t *testing.T) {
-		t.Setenv(findingsread.MaxConnsEnv, "4")
+		t.Setenv(pgpools.ReadMaxConnsEnv, "4")
 		b2, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 		if err != nil {
 			t.Fatalf("build() with documentation + semantic ON = %v", err)
 		}
 		t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
-		if got := countClosersNamed(b2, findingsReadPoolCloser); got != 1 {
+		if got := countClosersNamed(b2, pgPoolsCloser); got != 1 {
 			t.Fatalf("shared findings_read_pool closers = %d, want 1", got)
 		}
 		rec := documentationLiveServe(b2.handler, "/api/v0/semantic/code-hints?scope_id=s1", "", nil)

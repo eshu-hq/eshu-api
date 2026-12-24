@@ -15,6 +15,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // bootSealStore is the minimal store behind the boot-wiring proof:
@@ -32,6 +33,86 @@ func (bootSealStore) SetupNeeded(_ context.Context) (bool, error) { return true,
 // bootEnv returns a getenv over a fixed map.
 func bootEnv(vars map[string]string) func(string) string {
 	return func(key string) string { return vars[key] }
+}
+
+// authPoolsFromPG stages cohesive pools as the auth library pools:
+// every configured role is ready over its own handle, mirroring a
+// boot whose probes passed (#889).
+func authPoolsFromPG(pools *pgpools.Pools) *authPools {
+	pg := &pgPoolsBoot{pools: pools}
+	pg.readDB, _ = pools.DB(pgpools.Read)
+	pg.readReady = pg.readDB != nil
+	pg.authDB, _ = pools.DB(pgpools.AuthWrite)
+	pg.authReady = pg.authDB != nil
+	pg.adminDB, _ = pools.DB(pgpools.AdminWrite)
+	pg.adminReady = pg.adminDB != nil
+	pg.auditDB, _ = pools.DB(pgpools.AuditWrite)
+	pg.auditReady = pg.auditDB != nil
+	return &authPools{pg: pg}
+}
+
+// openAuthPoolsForTest loads the cohesive pool config from vars,
+// opens the pools lazily, and returns them staged as authPools. It
+// mirrors the pg boot's telemetry registration (pg_* pool gauges and
+// connect-failure counters) so metrics assertions read the same
+// series production serves.
+func openAuthPoolsForTest(t *testing.T, vars map[string]string) *authPools {
+	t.Helper()
+	cfg, err := pgpools.LoadConfig(bootEnv(vars))
+	if err != nil {
+		t.Fatalf("pgpools.LoadConfig: %v", err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tel, err := telemetryBuilder(bootEnv(vars), log)
+	if err != nil {
+		t.Fatalf("telemetryBuilder: %v", err)
+	}
+	t.Cleanup(func() { tel.shutdown(context.Background()) })
+	counters := make(map[pgpools.Role]func(string), len(cfg.Configured()))
+	for _, role := range cfg.Configured() {
+		fn, err := tel.providers.RegisterConnectFailures(role.PoolLabel(), pgpools.ConnectReasons())
+		if err != nil {
+			t.Fatalf("RegisterConnectFailures: %v", err)
+		}
+		counters[role] = fn
+	}
+	pools, err := pgpools.Open(cfg, pgpools.OpenOptions{
+		OnConnectFailure: func(role pgpools.Role, reason string) {
+			if fn, ok := counters[role]; ok {
+				fn(reason)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatalf("pgpools.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = pools.Close() })
+	for _, role := range pools.Configured() {
+		db, _ := pools.DB(role)
+		if err := tel.providers.RegisterDBStats(role.PoolLabel(), db); err != nil {
+			t.Fatalf("RegisterDBStats: %v", err)
+		}
+	}
+	ap := authPoolsFromPG(pools)
+	ap.pg.tel = tel
+	return ap
+}
+
+// stubAuthPoolOpen swaps the cohesive pool constructor for the test
+// and records each call and the pools it built.
+func stubAuthPoolOpen(t *testing.T) *[]*pgpools.Pools {
+	t.Helper()
+	var opened []*pgpools.Pools
+	prev := pgPoolsOpen
+	pgPoolsOpen = func(cfg pgpools.Config, opts pgpools.OpenOptions) (*pgpools.Pools, error) {
+		p, err := pgpools.Open(cfg, opts)
+		if err == nil {
+			opened = append(opened, p)
+		}
+		return p, err
+	}
+	t.Cleanup(func() { pgPoolsOpen = prev })
+	return &opened
 }
 
 // serveBootSetupState wires a server through applyAuthCompute with

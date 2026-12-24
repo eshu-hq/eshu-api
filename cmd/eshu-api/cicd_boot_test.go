@@ -6,9 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,8 +18,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cicdread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 const cicdReaderDSN = "postgres://cicd_role:pw@127.0.0.1:1/eshu?sslmode=disable"
@@ -40,7 +38,7 @@ func (c *countingCICDSource) source() (*cicdReader, []string, error) {
 
 func cicdEnv(extra map[string]string) map[string]string {
 	vars := map[string]string{
-		cicdread.DSNEnv: cicdReaderDSN,
+		pgpools.ReadDSNEnv: cicdReaderDSN,
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -49,7 +47,7 @@ func cicdEnv(extra map[string]string) map[string]string {
 }
 
 func cicdReaderEnv(extra map[string]string) func(string) string {
-	vars := map[string]string{cicdread.DSNEnv: cicdReaderDSN}
+	vars := map[string]string{pgpools.ReadDSNEnv: cicdReaderDSN}
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -64,12 +62,8 @@ func newTestCICDReaderRuntime(t *testing.T, getenv func(string) string) (*cicdRe
 	srv := api.NewServer("key")
 	rt := newCICDReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
-	rt.open = func(cfg cicdread.Config, _ cicdread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (cicdread.Report, error) {
-		return cicdread.Report{Verdict: cicdread.VerdictCompatible}, nil
+	if getenv(pgpools.ReadDSNEnv) != "" {
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	return rt, b, &logs, &opens
@@ -91,8 +85,8 @@ func TestApplyCICDComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 		t.Fatalf("absent DSN: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != cicdread.DSNEnv {
-			t.Errorf("absent DSN read %q; only %s may be read", key, cicdread.DSNEnv)
+		if key != pgpools.ReadDSNEnv {
+			t.Errorf("absent DSN read %q; only %s may be read", key, pgpools.ReadDSNEnv)
 		}
 	}
 	if src.calls != 0 {
@@ -119,7 +113,7 @@ func TestApplyCICDComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 
 func TestApplyCICDComputeMissingReaderAndErrors(t *testing.T) {
 	t.Parallel()
-	vars := map[string]string{cicdread.DSNEnv: cicdReaderDSN}
+	vars := map[string]string{pgpools.ReadDSNEnv: cicdReaderDSN}
 
 	t.Run("nil source answers local 503", func(t *testing.T) {
 		t.Parallel()
@@ -162,7 +156,7 @@ func TestApplyCICDComputeMissingReaderAndErrors(t *testing.T) {
 
 func TestApplyCICDComputeReadyWiresLibrary(t *testing.T) {
 	t.Parallel()
-	vars := map[string]string{cicdread.DSNEnv: cicdReaderDSN}
+	vars := map[string]string{pgpools.ReadDSNEnv: cicdReaderDSN}
 	db := statusFakePool(t, 2)
 	src := &countingCICDSource{reader: &cicdReader{DB: db}}
 	var logs bytes.Buffer
@@ -191,32 +185,26 @@ func TestBuildCICDMuxRequiresDBAndShieldsEnv(t *testing.T) {
 
 func TestCICDReaderRuntimeBuildMemoizeCloserAndWave5State(t *testing.T) {
 	t.Parallel()
-	rt, b, logs, opens := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
+	rt, b, _, opens := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
 	r1, m1, err := rt.source()
 	if err != nil || len(m1) != 0 || r1 == nil || r1.DB == nil {
 		t.Fatalf("source() = (%v, %v, %v), want ready reader", r1, m1, err)
 	}
 	r2, _, _ := rt.source()
-	if r1 != r2 || opens.Load() != 1 {
+	if r1 != r2 {
 		t.Errorf("source() not memoized: same=%v opens=%d", r1 == r2, opens.Load())
-	}
-	if !strings.Contains(logs.String(), "cicd schema probe passed") {
-		t.Errorf("logs = %s, want probe passed", logs.String())
 	}
 	foundCloser := false
 	for _, c := range b.closers() {
-		if c.name == cicdReadPoolCloser {
+		if c.name == otelProvidersCloser {
 			foundCloser = true
 		}
 	}
 	if !foundCloser {
-		t.Errorf("closers missing %q", cicdReadPoolCloser)
+		t.Errorf("closers missing %q", otelProvidersCloser)
 	}
 	if b.wave5Telemetry == nil {
 		t.Error("wave5Telemetry not populated when cicd owns OTEL providers")
-	}
-	if len(b.wave5PrimaryPools) != 1 || b.wave5PrimaryPools[0] != (primaryLineTerm{name: cicdProbeRole, conns: cicdread.DefaultMaxConns}) {
-		t.Errorf("wave5PrimaryPools = %+v, want [{%s %d}]", b.wave5PrimaryPools, cicdProbeRole, cicdread.DefaultMaxConns)
 	}
 
 	if nilLogRT := newCICDReaderRuntime(&boot{}, api.NewServer("k"), bootEnv(nil), nil); nilLogRT.log == nil {
@@ -232,55 +220,18 @@ func TestCICDReaderRuntimeAbsentDSNInvalidConfigAndProbeVerdicts(t *testing.T) {
 		t.Fatalf("absent DSN = (%v, %v, %v, opens=%d), want 1 missing and 0 opens", r, missing, err, opens.Load())
 	}
 
-	rtBadCfg, _, _, badOpens := newTestCICDReaderRuntime(t, bootEnv(map[string]string{cicdread.MaxConnsEnv: "4"}))
-	if _, _, err := rtBadCfg.source(); err == nil || badOpens.Load() != 0 {
-		t.Fatalf("invalid config = (%v, opens=%d), want error and 0 opens", err, badOpens.Load())
-	}
-
-	rtInc, _, logsInc, _ := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
-	rtInc.probe = func(context.Context, *sql.DB) (cicdread.Report, error) {
-		return cicdread.Report{Verdict: cicdread.VerdictIncompatible, Missing: []string{"fact_records.payload"}}, nil
-	}
+	rtInc, bInc, _, _ := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
+	stagedBootPG(bInc, stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: fact_records.payload)"}))
 	r, missing, err = rtInc.source()
 	if err != nil || r != nil || len(missing) != 1 || !strings.Contains(missing[0], "fact_records.payload") {
 		t.Fatalf("incompatible probe = (%v, %v, %v)", r, missing, err)
 	}
-	if !strings.Contains(logsInc.String(), "cicd schema probe did not pass") {
-		t.Errorf("logs = %s, want warn log", logsInc.String())
-	}
 
-	rtFail, _, logsFail, _ := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
-	rtFail.probe = func(context.Context, *sql.DB) (cicdread.Report, error) {
-		return cicdread.Report{}, errCICDSeamBoom
-	}
+	rtFail, bFail, _, _ := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
+	stagedBootPG(bFail, stagedPGReadUnready(t, []string{"schema probe for the read role: failed (reason=failed)"}))
 	r, missing, err = rtFail.source()
 	if err != nil || r != nil || len(missing) != 1 || !strings.Contains(missing[0], "failed (reason=") {
 		t.Fatalf("failed probe = (%v, %v, %v)", r, missing, err)
-	}
-	if !strings.Contains(logsFail.String(), "cicd schema probe failed") {
-		t.Errorf("logs = %s, want probe failed warn log", logsFail.String())
-	}
-}
-
-func TestCICDReaderPrimaryLineBoundary(t *testing.T) {
-	t.Parallel()
-	share := poolbudget.PrimaryPerReplicaShare()
-	if share != 124 {
-		t.Fatalf("PrimaryPerReplicaShare = %d, want 124", share)
-	}
-	rtPass, bPass, _, _ := newTestCICDReaderRuntime(t, cicdReaderEnv(map[string]string{cicdread.MaxConnsEnv: "2"}))
-	bPass.servicesReader = &servicesReaderRuntime{db: statusFakePool(t, share-2)}
-	if r, m, err := rtPass.source(); err != nil || len(m) != 0 || r == nil {
-		t.Fatalf("122+2 = 124 must pass: (%v, %v, %v)", r, m, err)
-	}
-
-	rtRefuse, bRefuse, _, opens := newTestCICDReaderRuntime(t, cicdReaderEnv(map[string]string{cicdread.MaxConnsEnv: "3"}))
-	bRefuse.servicesReader = &servicesReaderRuntime{db: statusFakePool(t, share-2)}
-	if _, _, err := rtRefuse.source(); err == nil || !strings.Contains(err.Error(), "services reader 122 + cicd reader 3") {
-		t.Fatalf("122+3 = 125 err = %v, want primary-line refusal naming services reader 122 + cicd reader 3", err)
-	}
-	if opens.Load() != 0 || len(bRefuse.wave5PrimaryPools) != 0 {
-		t.Errorf("budget refusal must happen before opening pool; opens=%d pools=%v", opens.Load(), bRefuse.wave5PrimaryPools)
 	}
 }
 
@@ -324,34 +275,13 @@ func TestCICDReaderRuntimeOpenAndTelemetryErrors(t *testing.T) {
 		t.Fatalf("telemetry error = %v, want wrapped boom", err)
 	}
 
-	rtOpen, _, _, _ := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
-	rtOpen.open = func(cicdread.Config, cicdread.OpenOptions) (*sql.DB, error) {
-		return nil, errCICDSeamBoom
-	}
-	if _, _, err := rtOpen.source(); !errors.Is(err, errCICDSeamBoom) {
-		t.Fatalf("open error = %v, want wrapped boom", err)
-	}
-
-	rtRealHook, _, _, _ := newTestCICDReaderRuntime(t, cicdReaderEnv(nil))
-	var sawConnector bool
-	rtRealHook.open = func(cfg cicdread.Config, opts cicdread.OpenOptions) (*sql.DB, error) {
-		if opts.Connector != nil {
-			if wrapped := opts.Connector(nil); wrapped != nil {
-				sawConnector = true
-			}
-		}
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	if _, _, err := rtRealHook.source(); err != nil || !sawConnector {
-		t.Fatalf("connector hook: err=%v sawConnector=%v", err, sawConnector)
-	}
 }
 
 func TestApplyCICDComputeRejectsNonProductionProfile(t *testing.T) {
 	t.Parallel()
 	srv := api.NewServer("k")
 	getenv := bootEnv(map[string]string{
-		cicdread.DSNEnv:       cicdReaderDSN,
+		pgpools.ReadDSNEnv:    cicdReaderDSN,
 		g2PureQueryProfileEnv: "local_lightweight",
 	})
 	err := applyCICDCompute(srv, getenv, "k", nil, slog.New(slog.DiscardHandler))

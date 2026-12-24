@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,7 +16,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G5a fixture harness (eshu-hq/eshu-api#581). The TestFixture_AuthG5a*
@@ -299,24 +299,16 @@ policy_revision_hash, effective_at, created_at, updated_at) VALUES ('t-active', 
 func g5aFixtureEnv(t *testing.T, f *g5aFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[authwrite.IdentityLoginDSNEnv] = f.loginDSN
+	env[pgpools.AuthWriteDSNEnv] = f.loginDSN
 	return env
 }
 
 // g5aDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g5aDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g5aDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -335,7 +327,7 @@ type g5aPair struct {
 	dest, ref   *g5aFixture
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 }
 
 // newG5aPair builds two identical fixtures and both sides.

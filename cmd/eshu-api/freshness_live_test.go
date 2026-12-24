@@ -5,6 +5,7 @@ package main
 
 import (
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,15 +14,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/freshnessread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 type freshnessLiveSeed struct {
@@ -124,16 +118,9 @@ func freshnessLiveBootEnv(on bool, dsn, ledgerEnabled string) map[string]string 
 		effectiveDSN = dsn
 	}
 	return map[string]string{
-		freshnessread.DSNEnv:      effectiveDSN,
-		freshnessread.MaxConnsEnv: "",
+		pgpools.ReadDSNEnv:        effectiveDSN,
+		pgpools.ReadMaxConnsEnv:   "",
 		freshnessLedgerReadEnvVar: ledgerEnabled,
-		servicesread.DSNEnv:       "",
-		compareread.DSNEnv:        "",
-		codeownersread.DSNEnv:     "",
-		findingsread.DSNEnv:       "",
-		impactread.DSNEnv:         "",
-		statusread.DSNEnv:         "",
-		supplyread.DSNEnv:         "",
 	}
 }
 

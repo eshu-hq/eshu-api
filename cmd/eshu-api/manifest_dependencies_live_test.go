@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -60,10 +61,10 @@ func TestManifestDependenciesLive(t *testing.T) {
 	}
 
 	t.Run("configured DSN boots real eshu-api with byte-for-byte parity and zero core calls", func(t *testing.T) {
-		t.Setenv(manifestread.DSNEnv, roleDSN)
-		t.Setenv(manifestread.MaxConnsEnv, "2")
-		t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-		t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+		t.Setenv(pgpools.ReadDSNEnv, roleDSN)
+		t.Setenv(pgpools.ReadMaxConnsEnv, "2")
+		t.Setenv("ESHU_API_READ_DSN", "")
+		t.Setenv("ESHU_API_READ_DSN", "")
 
 		handler, err := testHandler(t, newServer(manifestLiveKey, slog.New(slog.DiscardHandler)))
 		if err != nil {
@@ -176,9 +177,9 @@ func TestManifestDependenciesLive(t *testing.T) {
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		t.Setenv(manifestread.DSNEnv, "")
-		t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-		t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+		t.Setenv(pgpools.ReadDSNEnv, "")
+		t.Setenv("ESHU_API_READ_DSN", "")
+		t.Setenv("ESHU_API_READ_DSN", "")
 
 		handler, err := testHandler(t, newServer(manifestLiveKey, slog.New(slog.DiscardHandler)))
 		if err != nil {
@@ -255,7 +256,7 @@ func assertManifestPieceNecessary(t *testing.T, db *retireLiveDB, short []corese
 
 func openManifestRolePool(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
-	cfg, err := manifestread.LoadConfig(bootEnv(map[string]string{manifestread.DSNEnv: dsn}))
+	cfg, err := manifestread.LoadConfig(bootEnv(map[string]string{pgpools.ReadDSNEnv: dsn}))
 	if err != nil {
 		t.Fatalf("manifestread.LoadConfig: %v", err)
 	}

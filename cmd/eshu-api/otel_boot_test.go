@@ -52,8 +52,8 @@ func restoreOtelGlobal(t *testing.T) {
 // bootFlag clears the pool DSNs for one build.
 func bootFlag(t *testing.T, _ bool) {
 	t.Helper()
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv(api.BootstrapModeEnvVar, "")
 	t.Setenv(otelsdk.EndpointEnv, "")
 	t.Setenv(otelsdk.TracesEndpointEnv, "")

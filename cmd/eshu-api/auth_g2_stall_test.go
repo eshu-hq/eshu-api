@@ -4,6 +4,7 @@
 package main
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net"
@@ -20,7 +21,6 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G2 request budget (eshu-hq/eshu-api#524) against the real library:
@@ -167,7 +167,7 @@ func (s *stallPG) serve(c net.Conn) {
 
 // stallDest boots one flag-ON dest the production way with both G2 pools
 // on pg and returns its handler and the pools.
-func stallDest(t *testing.T, pg *stallPG, sessionConns int) (http.Handler, *authwrite.Pools) {
+func stallDest(t *testing.T, pg *stallPG, sessionConns int) (http.Handler, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
 	dsn := func(user string) string {
@@ -175,21 +175,13 @@ func stallDest(t *testing.T, pg *stallPG, sessionConns int) (http.Handler, *auth
 	}
 	env := map[string]string{
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
-		authwrite.SessionDSNEnv:    dsn("g2stall_session"),
-		authwrite.AuditDSNEnv:      dsn("g2stall_audit"),
+		pgpools.AuthWriteDSNEnv:    dsn("g2stall_session"),
+		pgpools.AuditWriteDSNEnv:   dsn("g2stall_audit"),
 	}
 	if sessionConns > 0 {
-		env[authwrite.SessionMaxConnsEnv] = strconv.Itoa(sessionConns)
+		env[pgpools.AuthWriteMaxConnsEnv] = strconv.Itoa(sessionConns)
 	}
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	_, calls := failingCore(t)
 	t.Cleanup(func() {
 		if n := calls.Load(); n != 0 {
@@ -254,8 +246,8 @@ func TestAuthG2StalledStoreReturnsWithinBudget(t *testing.T) {
 				}
 			}
 			wg.Wait()
-			for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-				waitNoneInUse(t, pools, pool, drainBound(pools.Stats(pool).MaxOpenConnections))
+			for _, pool := range []pgpools.Role{pgpools.AuthWrite, pgpools.AuditWrite} {
+				waitNoneInUse(t, pools, pool, drainBound(pools.pg.pools.Stats(pool).MaxOpenConnections))
 			}
 		})
 	}
@@ -315,11 +307,11 @@ func drainBound(ceiling int) time.Duration {
 
 // waitNoneInUse waits up to limit for pool to report no connection in
 // use. database/sql counts a dial in progress as in use (see drainBound).
-func waitNoneInUse(t *testing.T, pools *authwrite.Pools, pool authwrite.Pool, limit time.Duration) {
+func waitNoneInUse(t *testing.T, pools *authPools, pool pgpools.Role, limit time.Duration) {
 	t.Helper()
 	start := time.Now()
 	for {
-		inUse := pools.Stats(pool).InUse
+		inUse := pools.pg.pools.Stats(pool).InUse
 		if inUse == 0 {
 			t.Logf("%s pool drained %s after the burst answered (bound %s)", pool, time.Since(start).Round(time.Millisecond), limit)
 			return

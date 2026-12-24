@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // g6aCanaryQuery is the query-string canary every G6a canary request
@@ -59,15 +58,7 @@ func TestFixture_AuthG6aRealLibraryTelemetryCarriesNoSecrets(t *testing.T) {
 	f := newG6aFixture(t)
 	env := g6aFixtureEnv(t, f)
 	canary := recordCanarySpans(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	logs := &g5bLockedBuffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
 	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))

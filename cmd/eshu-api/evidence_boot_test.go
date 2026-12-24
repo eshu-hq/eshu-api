@@ -4,9 +4,8 @@
 package main
 
 import (
-	"context"
-	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,10 +15,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/evidenceread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 const evidenceBundleStatusTestDSN = "postgres://stuser:stsecret@sthost.invalid:5432/stdb?sslmode=disable"
@@ -41,18 +37,13 @@ func TestEvidenceBootRegistersAllFourWirersAndUnconfiguredOpensNothing(t *testin
 	}
 
 	env := &recordingEnv{vars: map[string]string{
-		evidenceread.MaxConnsEnv: "4",
-		statusread.MaxConnsEnv:   "4",
-		graphread.EnvMaxConns:    "4",
+		pgpools.ReadMaxConnsEnv: "4",
+		graphread.EnvMaxConns:   "4",
 	}}
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	b.statusReader = newStatusReaderRuntime(b, srv, env.get, discardLog())
 	b.statusGraph = newStatusGraphRuntime(b, env.get, nil, discardLog())
-	b.statusReader.open = func(statusread.Config, statusread.OpenOptions) (*sql.DB, error) {
-		t.Fatal("statusReader.open must not run when DSN is unset")
-		return nil, nil
-	}
 	b.statusGraph.open = func(graphread.Config) (*graphread.StatusRunner, error) {
 		t.Fatal("statusGraph.open must not run when graph URI is unset")
 		return nil, nil
@@ -95,8 +86,7 @@ func TestEvidenceBootInvalidQueryProfileRefusesBoot(t *testing.T) {
 			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			env := bootEnv(map[string]string{
-				evidenceread.DSNEnv:    "postgres://ev:pw@127.0.0.1:5432/eshu",
-				statusread.DSNEnv:      evidenceBundleStatusTestDSN,
+				pgpools.ReadDSNEnv:     evidenceBundleStatusTestDSN,
 				graphread.EnvURI:       "bolt://127.0.0.1:7687",
 				contentQueryProfileEnv: "local_lightweight",
 			})
@@ -118,28 +108,21 @@ func TestEvidenceBootPGSharedPoolAndMuxAcrossThreeLanes(t *testing.T) {
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	var openCalls, probeCalls, muxCalls atomic.Int32
+	var muxCalls atomic.Int32
 	stubDB := newCorrStubDB(t, 2)
 	deps := waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
 		Getenv: bootEnv(map[string]string{
-			evidenceread.DSNEnv:    evidenceBootTestDSN,
+			pgpools.ReadDSNEnv:     evidenceBootTestDSN,
 			contentQueryProfileEnv: "production",
 		}),
 		APIKey: "key",
 		Log:    discardLog(),
 	}
 
-	readerRT := evidenceRuntimeFor(deps)
-	readerRT.open = func(evidenceread.Config, evidenceread.OpenOptions) (*sql.DB, error) {
-		openCalls.Add(1)
-		return stubDB, nil
-	}
-	readerRT.probe = func(context.Context, *sql.DB) (evidenceread.Report, error) {
-		probeCalls.Add(1)
-		return evidenceread.Report{Verdict: evidenceread.VerdictCompatible}, nil
-	}
+	stagedBootPG(b, stagedPGRead(stubDB))
+	_ = evidenceRuntimeFor(deps)
 	muxRT := evidenceMuxRuntimeFor(b)
 	muxRT.newMux = func(c coreserve.CoreServeDeps) (http.Handler, error) {
 		muxCalls.Add(1)
@@ -158,11 +141,11 @@ func TestEvidenceBootPGSharedPoolAndMuxAcrossThreeLanes(t *testing.T) {
 	if err := applyWaveComputeLanes(srv, waveLaneWirers, deps); err != nil {
 		t.Fatalf("applyWaveComputeLanes = %v", err)
 	}
-	if openCalls.Load() != 1 || probeCalls.Load() != 1 || muxCalls.Load() != 1 {
-		t.Fatalf("open=%d probe=%d mux=%d, want 1/1/1 shared across #221/#223/#409", openCalls.Load(), probeCalls.Load(), muxCalls.Load())
+	if muxCalls.Load() != 1 {
+		t.Fatalf("mux=%d, want 1 shared across #221/#223/#409", muxCalls.Load())
 	}
-	if got := countClosersNamed(b, evidenceReadPoolCloser); got != 1 {
-		t.Fatalf("evidence_read_pool closers = %d, want 1", got)
+	if got := countClosersNamed(b, otelProvidersCloser); got != 1 {
+		t.Fatalf("otel_providers closers = %d, want 1", got)
 	}
 
 	// Verify real coreserve mux handles validation requests locally with zero core calls (no boxed-nil panic or 501).
@@ -193,8 +176,8 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 			vars    map[string]string
 			wantLog string
 		}{
-			{"empty_api_key", "", map[string]string{evidenceread.DSNEnv: evidenceBootTestDSN}, "enforcement source"},
-			{"missing_dsn", "key", map[string]string{}, evidenceread.DSNEnv},
+			{"empty_api_key", "", map[string]string{pgpools.ReadDSNEnv: evidenceBootTestDSN}, "enforcement source"},
+			{"missing_dsn", "key", map[string]string{}, pgpools.ReadDSNEnv},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -227,7 +210,7 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 		bNilDB := &boot{}
 		depsNilDB := waveLaneBootDeps{
 			Boot:   bNilDB,
-			Getenv: bootEnv(map[string]string{evidenceread.DSNEnv: "postgres://ev:pw@127.0.0.1:5432/eshu"}),
+			Getenv: bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://ev:pw@127.0.0.1:5432/eshu"}),
 			APIKey: "key",
 		}
 		rt := evidenceRuntimeFor(depsNilDB)
@@ -238,22 +221,12 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 			t.Fatalf("nil DB guard = (%v, %v, %v), want missing", h, missing, err)
 		}
 
-		// Invalid evidenceread DSN refuses boot cleanly.
-		_, _, err = wireEvidencePGCompute(waveLaneBootDeps{
-			Boot:   &boot{},
-			Getenv: bootEnv(map[string]string{evidenceread.DSNEnv: ":::bogus:::"}),
-			APIKey: "key",
-		})
-		if err == nil || !strings.Contains(err.Error(), evidenceread.DSNEnv) {
-			t.Fatalf("invalid DSN err = %v, want refusal naming %s", err, evidenceread.DSNEnv)
-		}
-
 		// PG mux build failure propagates error.
 		boom := errors.New("mux init boom")
 		bErr := &boot{}
 		depsErr := waveLaneBootDeps{
 			Boot:   bErr,
-			Getenv: bootEnv(map[string]string{evidenceread.DSNEnv: "postgres://ev:pw@127.0.0.1:5432/eshu"}),
+			Getenv: bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://ev:pw@127.0.0.1:5432/eshu"}),
 			APIKey: "key",
 		}
 		rtErr := evidenceRuntimeFor(depsErr)
@@ -285,11 +258,8 @@ func newReadyBundleBoot(t *testing.T, vars map[string]string) (*api.Server, *boo
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+	stagedBootPG(b, stagedPGRead(statusFakePool(t, 2)))
 	sr := newStatusReaderRuntime(b, srv, env, discardLog())
-	sr.open = func(statusread.Config, statusread.OpenOptions) (*sql.DB, error) { return statusFakePool(t, 2), nil }
-	sr.probe = func(context.Context, *sql.DB) (statusread.Report, error) {
-		return statusread.Report{Verdict: statusread.VerdictCompatible}, nil
-	}
 	b.statusReader = sr
 	b.statusGraph = &statusGraphRuntime{b: b, built: true, query: fakeBootGraphQuery{}}
 	return srv, b, env
@@ -309,7 +279,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 		}{
 			{"nil_runtimes", false, false, true, "status reader"},
 			{"reader_ready_graph_unready", true, false, false, graphread.EnvURI},
-			{"graph_ready_reader_unready", false, true, false, statusread.DSNEnv},
+			{"graph_ready_reader_unready", false, true, false, pgpools.ReadDSNEnv},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -321,7 +291,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 					if tc.readerReady {
 						sr.reader = &statusReader{DB: statusFakePool(t, 2)}
 					} else {
-						sr.missing = []string{"reader pool (" + statusread.DSNEnv + ")"}
+						sr.missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 					}
 					sg := &statusGraphRuntime{built: true}
 					if tc.graphReady {
@@ -333,7 +303,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 				}
 				envVars := map[string]string{}
 				if tc.nilRuntimes || tc.readerReady {
-					envVars[statusread.DSNEnv] = evidenceBundleStatusTestDSN
+					envVars[pgpools.ReadDSNEnv] = evidenceBundleStatusTestDSN
 				}
 				if tc.nilRuntimes || tc.graphReady {
 					envVars[graphread.EnvURI] = "bolt://graph.invalid:7687"
@@ -360,7 +330,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 	t.Run("forwards status summary env gates and refuses invalid stale-after", func(t *testing.T) {
 		t.Parallel()
 		srv, b, env := newReadyBundleBoot(t, map[string]string{
-			statusread.DSNEnv:      evidenceBundleStatusTestDSN,
+			pgpools.ReadDSNEnv:     evidenceBundleStatusTestDSN,
 			graphread.EnvURI:       "bolt://graph.invalid:7687",
 			statusSummaryReadEnv:   "true",
 			statusSummaryStaleEnv:  "2m",
@@ -401,7 +371,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 		// Invalid ESHU_STATUS_SUMMARY_STALE_AFTER refuses boot.
 		for _, badStale := range []string{"junk", "1ns"} {
 			srvBad, bBad, envBad := newReadyBundleBoot(t, map[string]string{
-				statusread.DSNEnv:     evidenceBundleStatusTestDSN,
+				pgpools.ReadDSNEnv:    evidenceBundleStatusTestDSN,
 				graphread.EnvURI:      "bolt://graph.invalid:7687",
 				statusSummaryReadEnv:  "true",
 				statusSummaryStaleEnv: badStale,
@@ -423,7 +393,7 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 			name string
 			vars map[string]string
 		}{
-			{"bad_status_dsn", map[string]string{statusread.DSNEnv: ":::bogus:::"}},
+			{"bad_status_dsn", map[string]string{pgpools.ReadDSNEnv: ":::bogus:::"}},
 			{"bad_graph_uri", map[string]string{graphread.EnvURI: ":::bogus:::", graphBackendEnvVar: "neo4j"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -433,6 +403,22 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 				b := &boot{api: srv}
 				b.statusReader = newStatusReaderRuntime(b, srv, env, discardLog())
 				b.statusGraph = newStatusGraphRuntime(b, env, nil, discardLog())
+				if tc.name == "bad_status_dsn" {
+					// Cohesive pools: an unparseable read DSN refuses at
+					// pgpools config load, before any dial; the wave lane
+					// itself only degrades over the never-opened pool.
+					if _, err := openPGPools(b, srv, env, discardLog()); err == nil || !strings.Contains(err.Error(), pgpools.ReadDSNEnv) {
+						t.Fatalf("%s: openPGPools = %v, want refusal naming %s", tc.name, err, pgpools.ReadDSNEnv)
+					}
+					if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
+						api.WaveLaneEvidenceBundle: wireEvidenceBundleCompute,
+					}, waveLaneBootDeps{
+						Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: discardLog(),
+					}); err != nil {
+						t.Fatalf("%s: wave lane err = %v, want degraded boot over the unopened pool", tc.name, err)
+					}
+					return
+				}
 				if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
 					api.WaveLaneEvidenceBundle: wireEvidenceBundleCompute,
 				}, waveLaneBootDeps{
@@ -451,16 +437,11 @@ func TestEvidenceBundleLazyStatusWarmPreservesWaveTelemetryAndChecksBudget(t *te
 	t.Run("lazy statusReader reuses waveTelemetry warmed by #221", func(t *testing.T) {
 		t.Parallel()
 		srv, b, env := newReadyBundleBoot(t, map[string]string{
-			evidenceread.DSNEnv: evidenceBootTestDSN,
-			statusread.DSNEnv:   evidenceBundleStatusTestDSN,
-			graphread.EnvURI:    "bolt://graph.invalid:7687",
+			pgpools.ReadDSNEnv: evidenceBundleStatusTestDSN,
+			graphread.EnvURI:   "bolt://graph.invalid:7687",
 		})
 		deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: discardLog()}
-		evRT := evidenceRuntimeFor(deps)
-		evRT.open = func(evidenceread.Config, evidenceread.OpenOptions) (*sql.DB, error) { return newCorrStubDB(t, 2), nil }
-		evRT.probe = func(context.Context, *sql.DB) (evidenceread.Report, error) {
-			return evidenceread.Report{Verdict: evidenceread.VerdictCompatible}, nil
-		}
+		_ = evidenceRuntimeFor(deps)
 		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneEvidenceAdmissionDecisions: wireEvidencePGCompute,
 			api.WaveLaneEvidenceBundle:             wireEvidenceBundleCompute,
@@ -472,26 +453,6 @@ func TestEvidenceBundleLazyStatusWarmPreservesWaveTelemetryAndChecksBudget(t *te
 		}
 		if got := countClosersNamed(b, otelProvidersCloser); got != 1 {
 			t.Fatalf("otel_providers closers = %d, want 1", got)
-		}
-	})
-
-	t.Run("lazy statusReader warm overflowing primary-line budget refuses boot", func(t *testing.T) {
-		t.Parallel()
-		halfPlus := poolbudget.PrimaryPerReplicaShare()/2 + 1
-		srv, b, env := newReadyBundleBoot(t, map[string]string{
-			statusread.DSNEnv:      evidenceBundleStatusTestDSN,
-			statusread.MaxConnsEnv: "63",
-			graphread.EnvURI:       "bolt://graph.invalid:7687",
-		})
-		b.wavePrimaryPools = []primaryLineTerm{{name: evidenceProbeRole, conns: halfPlus}}
-		b.statusReader.open = func(statusread.Config, statusread.OpenOptions) (*sql.DB, error) {
-			return statusFakePool(t, halfPlus), nil
-		}
-		err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
-			api.WaveLaneEvidenceBundle: wireEvidenceBundleCompute,
-		}, waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key", Log: discardLog()})
-		if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") || !strings.Contains(err.Error(), "status reader") {
-			t.Fatalf("overflow err = %v, want primary-line refusal naming status reader", err)
 		}
 	})
 }

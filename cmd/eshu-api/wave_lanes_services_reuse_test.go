@@ -5,7 +5,7 @@ package main
 
 import (
 	"context"
-	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,15 +15,14 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenUnconfigured(t *testing.T) {
 	// With no services DSN set (and no graph URI), build() must
 	// pre-construct b.servicesReader before applyWaveComputeLanes
 	// without opening a pool.
-	t.Setenv(servicesread.DSNEnv, "")
-	t.Setenv(servicesread.MaxConnsEnv, "4")
+	t.Setenv(pgpools.ReadDSNEnv, "")
+	t.Setenv(pgpools.ReadMaxConnsEnv, "4")
 
 	var logBuf strings.Builder
 	srv := newServer("key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
@@ -80,18 +79,14 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 	env := bootEnv(map[string]string{
-		servicesread.DSNEnv: servicesReaderDSN,
+		pgpools.ReadDSNEnv: servicesReaderDSN,
 	})
+	// Cohesive boot (#889): the services reader serves from the
+	// one shared read pool staged on the boot; reuse is the
+	// memoized source over that pool.
+	sharedDB := statusFakePool(t, 2)
+	b.pgPools = stagedPGRead(sharedDB)
 	rt := newServicesReaderRuntime(b, apiSrv, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	var opens, probes atomic.Int32
-	rt.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (servicesread.Report, error) {
-		probes.Add(1)
-		return servicesread.Report{Verdict: servicesread.VerdictCompatible}, nil
-	}
 	b.servicesReader = rt
 
 	var waveReader *servicesReader
@@ -116,7 +111,7 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 		t.Fatal("waveReader = nil, want ready reader")
 	}
 
-	t.Setenv(servicesread.DSNEnv, servicesReaderDSN)
+	t.Setenv(pgpools.ReadDSNEnv, servicesReaderDSN)
 	graph := newGraphReadRuntime(b, env)
 	if _, err := srv.applyPostWaveLanes(b, apiSrv, graph, &supplyChainChainSource{}); err != nil {
 		t.Fatalf("applyPostWaveLanes = %v", err)
@@ -124,14 +119,14 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	if b.servicesReader != rt {
 		t.Fatalf("applyPostWaveLanes replaced b.servicesReader (%p != %p)", b.servicesReader, rt)
 	}
-	if opens.Load() != 1 || probes.Load() != 1 {
-		t.Fatalf("opens=%d probes=%d, want 1 and 1 (idempotent reuse)", opens.Load(), probes.Load())
+	if !rt.built || rt.db != sharedDB || rt.reader != waveReader {
+		t.Fatalf("built=%v db=%p reader=%p, want the memoized reader over the shared read pool %p", rt.built, rt.db, rt.reader, sharedDB)
 	}
 	if !strings.Contains(logBuf.String(), `"db_ready":true`) {
 		t.Fatalf("logs = %s, want services compute lane wired with db_ready:true", logBuf.String())
 	}
-	if got := countClosersNamed(b, servicesReadPoolCloser); got != 1 {
-		t.Fatalf("services_read_pool closers = %d, want 1", got)
+	if got := countClosersNamed(b, otelProvidersCloser); got != 1 {
+		t.Fatalf("otel_providers closers = %d, want 1", got)
 	}
 }
 
@@ -141,78 +136,73 @@ func TestPrimaryLineChecksIncludeLazyServicesReader(t *testing.T) {
 	share := poolbudget.PrimaryPerReplicaShare()
 	halfPlus := share/2 + 1
 
-	t.Run("validateCurrentPrimaryLine catches lazy servicesReader overflow", func(t *testing.T) {
+	// Cohesive boot (#889): reader runtimes no longer carry
+	// per-lane budget terms; the shared pool demand enters the
+	// primary line once as the "pg pools" base term.
+	t.Run("validateCurrentPrimaryLine catches pg pools overflow", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{
+			pgPools:          stagedPGRead(stubPoolWithMaxOpen(halfPlus)),
 			wavePrimaryPools: []primaryLineTerm{{name: "manifest reader", conns: halfPlus}},
 			servicesReader:   &servicesReaderRuntime{db: stubPoolWithMaxOpen(halfPlus)},
 		}
 		err := (waveLaneBootDeps{Boot: b}).validateCurrentPrimaryLine()
-		if err == nil || !strings.Contains(err.Error(), "services reader") || !strings.Contains(err.Error(), "manifest reader") {
-			t.Fatalf("validateCurrentPrimaryLine() = %v, want overflow naming services reader and manifest reader", err)
+		if err == nil || !strings.Contains(err.Error(), "pg pools") || !strings.Contains(err.Error(), "manifest reader") {
+			t.Fatalf("validateCurrentPrimaryLine() = %v, want overflow naming pg pools and manifest reader", err)
 		}
 	})
 
-	t.Run("reservePrimaryLinePool counts lazy servicesReader", func(t *testing.T) {
+	t.Run("reservePrimaryLinePool counts pg pools", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{
+			pgPools:        stagedPGRead(stubPoolWithMaxOpen(share - 1)),
 			servicesReader: &servicesReaderRuntime{db: stubPoolWithMaxOpen(share - 1)},
 		}
 		_, err := (waveLaneBootDeps{Boot: b}).reservePrimaryLinePool("evidence reader", 2)
-		if err == nil || !strings.Contains(err.Error(), "services reader") || !strings.Contains(err.Error(), "evidence reader") {
-			t.Fatalf("reservePrimaryLinePool() = %v, want overflow naming services reader and evidence reader", err)
+		if err == nil || !strings.Contains(err.Error(), "pg pools") || !strings.Contains(err.Error(), "evidence reader") {
+			t.Fatalf("reservePrimaryLinePool() = %v, want overflow naming pg pools and evidence reader", err)
 		}
 	})
 
-	t.Run("codeownersPrimaryLine counts lazy servicesReader", func(t *testing.T) {
+	t.Run("reservePrimaryLinePool counts pg pools for codeowners candidate", func(t *testing.T) {
 		t.Parallel()
-		b := &boot{
-			servicesReader: &servicesReaderRuntime{db: stubPoolWithMaxOpen(share - 1)},
-		}
-		rt := newCodeownersReaderRuntime(b, api.NewServer("key"), codeownersReaderEnv(nil), nil)
-		_, _, err := rt.source()
-		if err == nil || !strings.Contains(err.Error(), "services reader") || !strings.Contains(err.Error(), "codeowners reader") {
-			t.Fatalf("codeowners source() = %v, want overflow naming services reader and codeowners reader", err)
+		b := &boot{pgPools: stagedPGRead(stubPoolWithMaxOpen(share - 1))}
+		_, err := (waveLaneBootDeps{Boot: b}).reservePrimaryLinePool("codeowners reader", 2)
+		if err == nil || !strings.Contains(err.Error(), "pg pools") || !strings.Contains(err.Error(), "codeowners reader") {
+			t.Fatalf("reservePrimaryLinePool() = %v, want overflow naming pg pools and codeowners reader", err)
 		}
 	})
 
-	t.Run("comparePrimaryLine counts lazy servicesReader", func(t *testing.T) {
+	t.Run("reservePrimaryLinePool counts pg pools for compare candidate", func(t *testing.T) {
 		t.Parallel()
-		b := &boot{
-			servicesReader: &servicesReaderRuntime{db: stubPoolWithMaxOpen(share - 1)},
-		}
-		rt := newCompareReaderRuntime(b, api.NewServer("key"), compareReaderEnv(nil), nil)
-		_, _, err := rt.source()
-		if err == nil || !strings.Contains(err.Error(), "services reader") || !strings.Contains(err.Error(), "compare reader") {
-			t.Fatalf("compare source() = %v, want overflow naming services reader and compare reader", err)
+		b := &boot{pgPools: stagedPGRead(stubPoolWithMaxOpen(share - 1))}
+		_, err := (waveLaneBootDeps{Boot: b}).reservePrimaryLinePool("compare reader", 2)
+		if err == nil || !strings.Contains(err.Error(), "pg pools") || !strings.Contains(err.Error(), "compare reader") {
+			t.Fatalf("reservePrimaryLinePool() = %v, want overflow naming pg pools and compare reader", err)
 		}
 	})
 
-	t.Run("servicesPrimaryLine and postServicesPrimaryLineTerms do not double-count servicesReader", func(t *testing.T) {
+	t.Run("postServicesPrimaryLineTerms counts pg pools demand once", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{
+			pgPools:        stagedPGRead(stubPoolWithMaxOpen(10)),
 			servicesReader: &servicesReaderRuntime{db: stubPoolWithMaxOpen(10)},
 		}
-		rt := b.servicesReader
-		terms := rt.servicesPrimaryLine(10)
-		count := 0
-		for _, term := range terms {
-			if term.name == "services reader" {
-				count++
-			}
-		}
-		if count != 1 {
-			t.Fatalf("servicesPrimaryLine has %d services reader terms, want 1", count)
-		}
 		postTerms := postServicesPrimaryLineTerms(b, "wave5 reader", 2)
-		postCount := 0
+		pgDemand := 0
 		for _, term := range postTerms {
+			if term.name == "pg pools" {
+				pgDemand += term.conns
+			}
 			if term.name == "services reader" {
-				postCount++
+				t.Fatalf("postServicesPrimaryLineTerms carries a services reader term: %+v", postTerms)
 			}
 		}
-		if postCount != 1 {
-			t.Fatalf("postServicesPrimaryLineTerms has %d services reader terms, want 1", postCount)
+		if pgDemand != 10 {
+			t.Fatalf("summed pg pools demand = %d, want 10 counted once in %+v", pgDemand, postTerms)
+		}
+		if last := postTerms[len(postTerms)-1]; last != (primaryLineTerm{name: "wave5 reader", conns: 2}) {
+			t.Fatalf("candidate term = %+v, want wave5 reader 2 last", last)
 		}
 	})
 }
@@ -227,13 +217,8 @@ func TestLazyServicesReaderTelemetrySharing(t *testing.T) {
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 		var builds atomic.Int32
+		b.pgPools = stagedPGRead(statusFakePool(t, 2))
 		rt := newServicesReaderRuntime(b, srv, servicesReaderEnv(nil), nil)
-		rt.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
-			return statusFakePool(t, cfg.MaxConns()), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (servicesread.Report, error) {
-			return servicesread.Report{Verdict: servicesread.VerdictCompatible}, nil
-		}
 		rt.buildTelemetry = func(g func(string) string, l *slog.Logger) (*telemetry, error) {
 			builds.Add(1)
 			return telemetryBuilder(g, l)
@@ -304,13 +289,8 @@ func TestLazyServicesReaderTelemetrySharing(t *testing.T) {
 
 		b := &boot{api: srv, waveTelemetry: existing}
 		b.opened(otelProvidersCloser, existing.shutdown)
+		b.pgPools = stagedPGRead(statusFakePool(t, 2))
 		rt := newServicesReaderRuntime(b, srv, servicesReaderEnv(nil), nil)
-		rt.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
-			return statusFakePool(t, cfg.MaxConns()), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (servicesread.Report, error) {
-			return servicesread.Report{Verdict: servicesread.VerdictCompatible}, nil
-		}
 		rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
 			t.Fatal("buildTelemetry called despite existing b.waveTelemetry")
 			return nil, nil

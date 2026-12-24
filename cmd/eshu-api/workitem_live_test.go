@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/url"
 	"os"
@@ -41,7 +42,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	role := db.createLoginRole(t, "wi_live_full", workitemread.Grants())
 	roleDSN := roleDSNWithParams(t, adminDSN, role, nil)
 	_, _, handler, tel := newBootedW8bHarness(t, coreSpy.URL, map[string]string{
-		workitemread.DSNEnv: roleDSN,
+		pgpools.ReadDSNEnv: roleDSN,
 	})
 
 	// Zero write privileges check directly on a role connection.
@@ -136,8 +137,8 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	// Telemetry pool gauges + store spans check.
 	var metricsOut strings.Builder
 	tel.writeMetrics(&metricsOut)
-	if !strings.Contains(metricsOut.String(), workitemread.PoolName) {
-		t.Fatalf("telemetry missing pool metrics %q", workitemread.PoolName)
+	if !strings.Contains(metricsOut.String(), "pg_read") {
+		t.Fatalf("telemetry missing pool metrics %q", "pg_read")
 	}
 	var spanRec storespans.RecordingStoreSpans
 	spanReq, _ := http.NewRequestWithContext(storespans.WithStoreSpanRecorder(ctx, &spanRec), http.MethodGet, "/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=20", nil)
@@ -176,7 +177,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 
 	// 4. Superuser & read-only session refusal through workitemread.Open.
 	supCfg, err := workitemread.LoadConfig(func(k string) string {
-		if k == workitemread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return adminDSN
 		}
 		return ""
@@ -194,7 +195,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	roRole := db.createLoginRole(t, "wi_live_ro", workitemread.Grants())
 	db.exec(t, "ALTER ROLE "+pgx.Identifier{roRole.name}.Sanitize()+" SET default_transaction_read_only = on")
 	roCfg, err := workitemread.LoadConfig(func(k string) string {
-		if k == workitemread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return roleDSNWithParams(t, adminDSN, roRole, nil)
 		}
 		return ""
@@ -219,7 +220,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 			dropRole := db.createLoginRole(t, "wi_drop", trimmed)
 			dropDSN := roleDSNWithParams(t, adminDSN, dropRole, nil)
 			dropCfg, err := workitemread.LoadConfig(func(k string) string {
-				if k == workitemread.DSNEnv {
+				if k == pgpools.ReadDSNEnv {
 					return dropDSN
 				}
 				return ""

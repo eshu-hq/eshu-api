@@ -46,7 +46,7 @@ func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
 	_, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{
 		"ESHU_API_KEY":               "super-secret-key",
-		"ESHU_API_FINDINGS_READ_DSN": "postgres://secret",
+		"ESHU_API_READ_DSN":          "postgres://secret",
 		"PGPASSWORD":                 "pg-secret",
 		"DATABASE_URL":               "postgres://db",
 		"OTEL_EXPORTER_OTLP_HEADERS": "auth=secret",
@@ -149,7 +149,7 @@ func TestAskGateGetenvAllowlistAndCollisionGuard(t *testing.T) {
 		askMaxToolCallsPerTurnVar,
 		askProviderProfilesEnvVar,
 		"ESHU_API_KEY",
-		"ESHU_API_FINDINGS_READ_DSN",
+		"ESHU_API_READ_DSN",
 		"eshu_api_key",
 		"PGPASSWORD",
 		"PGHOST",
@@ -305,8 +305,8 @@ func TestBootAskComputeOnOpensZeroPoolsAndDispatchesInProcess(t *testing.T) {
 	t.Setenv(askEnabledEnvVar, "true")
 	t.Setenv(askProviderProfilesEnvVar, profilesJSON)
 	t.Setenv("LLM_ASK_API_KEY", "boot-llm-secret")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	b, err := newServer("key", discardLog()).build()
 	if err != nil {

@@ -5,8 +5,8 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,7 +17,6 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/replatformingread"
 )
 
 func testReplatformingTelemetry(t *testing.T) *telemetry {
@@ -63,16 +62,16 @@ func TestApplyReplatformingComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 	if sourceCalled {
 		t.Fatal("reader source ran when replatforming DSN was absent")
 	}
-	if len(readKeys) != 1 || readKeys[0] != replatformingread.DSNEnv {
-		t.Fatalf("absent DSN read keys %v, want only [%s]", readKeys, replatformingread.DSNEnv)
+	if len(readKeys) != 1 || readKeys[0] != pgpools.ReadDSNEnv {
+		t.Fatalf("absent DSN read keys %v, want only [%s]", readKeys, pgpools.ReadDSNEnv)
 	}
 }
 
 func TestApplyReplatformingComputeRejectsNonProductionProfile(t *testing.T) {
 	srv := api.NewServer("secret")
 	getenv := bootEnv(map[string]string{
-		replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
-		g2PureQueryProfileEnv:    "local_lightweight",
+		pgpools.ReadDSNEnv:    "postgres://reader:pw@127.0.0.1:5432/eshu",
+		g2PureQueryProfileEnv: "local_lightweight",
 	})
 	err := applyReplatformingCompute(srv, getenv, "secret", nil, nil)
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), "production") {
@@ -84,7 +83,7 @@ func TestApplyReplatformingComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 	log, buf := bootLog()
 	sourceCalled := false
 	srv := api.NewServer("")
-	getenv := bootEnv(map[string]string{replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
+	getenv := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
 	err := applyReplatformingCompute(srv, getenv, "", func() (*replatformingReader, []string, error) {
 		sourceCalled = true
 		return nil, nil, nil
@@ -112,7 +111,7 @@ func TestApplyReplatformingComputeMissingReaderAndErrors(t *testing.T) {
 		{
 			name:   "nil source",
 			source: nil,
-			want:   replatformingread.DSNEnv,
+			want:   pgpools.ReadDSNEnv,
 		},
 		{
 			name: "missing probe table",
@@ -132,7 +131,7 @@ func TestApplyReplatformingComputeMissingReaderAndErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			log, buf := bootLog()
 			srv := api.NewServer("secret")
-			getenv := bootEnv(map[string]string{replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
+			getenv := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
 			if err := applyReplatformingCompute(srv, getenv, "secret", tc.source, log); err != nil {
 				t.Fatalf("applyReplatformingCompute() = %v", err)
 			}
@@ -157,7 +156,7 @@ func TestApplyReplatformingComputeMissingReaderAndErrors(t *testing.T) {
 
 	t.Run("source error aborts boot", func(t *testing.T) {
 		srv := api.NewServer("secret")
-		getenv := bootEnv(map[string]string{replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
+		getenv := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu"})
 		wantErr := errors.New("boom")
 		err := applyReplatformingCompute(srv, getenv, "secret", func() (*replatformingReader, []string, error) {
 			return nil, nil, wantErr
@@ -172,8 +171,8 @@ func TestBuildReplatformingMuxRequiresDBAndShieldsEnv(t *testing.T) {
 	if _, err := buildReplatformingMuxForFlag(nil, "secret", nil, nil, nil, "replatforming"); err == nil {
 		t.Fatal("buildReplatformingMuxForFlag(nil DB) = nil, want error")
 	}
-	if v := replatformingGateGetenv()(replatformingread.DSNEnv); v != "" {
-		t.Fatalf("replatformingGateGetenv(%s) = %q, want empty", replatformingread.DSNEnv, v)
+	if v := replatformingGateGetenv()(pgpools.ReadDSNEnv); v != "" {
+		t.Fatalf("replatformingGateGetenv(%s) = %q, want empty", pgpools.ReadDSNEnv, v)
 	}
 	core := newCountingTestCore(t)
 	defer core.srv.Close()
@@ -181,10 +180,10 @@ func TestBuildReplatformingMuxRequiresDBAndShieldsEnv(t *testing.T) {
 	tel := testReplatformingTelemetry(t)
 	srv := api.NewServer("secret")
 	getenv := bootEnv(map[string]string{
-		replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
-		g2PureQueryProfileEnv:    "production",
-		"ESHU_GRAPH_READ_URI":    "bolt://127.0.0.1:1",
-		"ESHU_NEO4J_URI":         "bolt://127.0.0.1:1",
+		pgpools.ReadDSNEnv:    "postgres://reader:pw@127.0.0.1:5432/eshu",
+		g2PureQueryProfileEnv: "production",
+		"ESHU_GRAPH_READ_URI": "bolt://127.0.0.1:1",
+		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 	})
 	log, _ := bootLog()
 	err := applyReplatformingCompute(srv, getenv, "secret", func() (*replatformingReader, []string, error) {
@@ -196,31 +195,15 @@ func TestBuildReplatformingMuxRequiresDBAndShieldsEnv(t *testing.T) {
 }
 
 func TestReplatformingReaderRuntimeBuildMemoizeAndCloser(t *testing.T) {
-	cfg, err := replatformingread.LoadConfig(bootEnv(map[string]string{
-		replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
-	}))
-	if err != nil {
-		t.Fatalf("LoadConfig() = %v", err)
-	}
 	tel := testReplatformingTelemetry(t)
 	b := &boot{}
 	apiSrv := api.NewServer("secret")
 	rt := newReplatformingReaderRuntime(b, apiSrv, bootEnv(nil), nil)
 
-	calls := 0
 	db := statusFakePool(t, 2)
-	rt.loadConfig = func(func(string) string) (replatformingread.Config, error) {
-		calls++
-		return cfg, nil
-	}
+	stagedBootPG(b, stagedPGRead(db))
 	rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
 		return tel, nil
-	}
-	rt.open = func(replatformingread.Config, replatformingread.OpenOptions) (*sql.DB, error) {
-		return db, nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (replatformingread.Report, error) {
-		return replatformingread.Report{Verdict: replatformingread.VerdictCompatible}, nil
 	}
 
 	r1, missing1, err1 := rt.source()
@@ -228,18 +211,15 @@ func TestReplatformingReaderRuntimeBuildMemoizeAndCloser(t *testing.T) {
 	if err1 != nil || err2 != nil || len(missing1) != 0 || len(missing2) != 0 {
 		t.Fatalf("source() = (%v, %v), (%v, %v), want nil missing/error", missing1, err1, missing2, err2)
 	}
-	if r1 != r2 || r1 == nil || r1.DB != db || calls != 1 {
-		t.Fatalf("source() memoization failed: calls=%d r1=%p r2=%p", calls, r1, r2)
+	if r1 != r2 || r1 == nil || r1.DB != db {
+		t.Fatalf("source() memoization failed: r1=%p r2=%p", r1, r2)
 	}
 	if b.wave5Telemetry != tel {
 		t.Fatal("wave5Telemetry not cached on boot")
 	}
-	if len(b.wave5PrimaryPools) != 1 || b.wave5PrimaryPools[0].name != replatformingProbeRole || b.wave5PrimaryPools[0].conns != 2 {
-		t.Fatalf("wave5PrimaryPools = %+v, want [%s=2]", b.wave5PrimaryPools, replatformingProbeRole)
-	}
 	closers := b.closers()
-	if len(closers) != 2 || closers[0].name != replatformingReadPoolCloser || closers[1].name != otelProvidersCloser {
-		t.Fatalf("closers = %+v, want [%s, %s]", closers, replatformingReadPoolCloser, otelProvidersCloser)
+	if len(closers) != 1 || closers[0].name != otelProvidersCloser {
+		t.Fatalf("closers = %+v, want [%s] on a staged boot", closers, otelProvidersCloser)
 	}
 }
 
@@ -251,23 +231,13 @@ func TestReplatformingReaderRuntimeAbsentDSNAndProbeVerdicts(t *testing.T) {
 			return nil, nil
 		}
 		reader, missing, err := rt.source()
-		if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], replatformingread.DSNEnv) {
+		if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], pgpools.ReadDSNEnv) {
 			t.Fatalf("source(absent) = (%v, %v, %v)", reader, missing, err)
 		}
 	})
-
-	t.Run("invalid config", func(t *testing.T) {
-		rt := newReplatformingReaderRuntime(&boot{}, nil, bootEnv(map[string]string{
-			replatformingread.MaxConnsEnv: "4",
-		}), nil)
-		if _, _, err := rt.source(); err == nil || !strings.Contains(err.Error(), replatformingread.DSNEnv) {
-			t.Fatalf("source(bad cfg) = %v, want %s error", err, replatformingread.DSNEnv)
-		}
-	})
-
 	for _, tc := range []struct {
 		name   string
-		report replatformingread.Report
+		report pgpools.Report
 		err    error
 		want   string
 	}{
@@ -278,39 +248,29 @@ func TestReplatformingReaderRuntimeAbsentDSNAndProbeVerdicts(t *testing.T) {
 		},
 		{
 			name:   "absent relation",
-			report: replatformingread.Report{Verdict: replatformingread.VerdictAbsent, Missing: []string{"table fact_records"}},
+			report: pgpools.Report{Verdict: pgpools.VerdictAbsent, Missing: []string{"table fact_records"}},
 			want:   "absent (missing: table fact_records)",
 		},
 		{
 			name:   "incompatible column",
-			report: replatformingread.Report{Verdict: replatformingread.VerdictIncompatible, Missing: []string{"fact_records.payload"}},
+			report: pgpools.Report{Verdict: pgpools.VerdictIncompatible, Missing: []string{"fact_records.payload"}},
 			want:   "incompatible (missing: fact_records.payload)",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, err := replatformingread.LoadConfig(bootEnv(map[string]string{
-				replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
-			}))
-			if err != nil {
-				t.Fatalf("LoadConfig() = %v", err)
-			}
-			tel := testReplatformingTelemetry(t)
 			b := &boot{}
 			rt := newReplatformingReaderRuntime(b, nil, bootEnv(nil), nil)
-			rt.loadConfig = func(func(string) string) (replatformingread.Config, error) { return cfg, nil }
-			rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) { return tel, nil }
-			rt.open = func(replatformingread.Config, replatformingread.OpenOptions) (*sql.DB, error) {
-				return statusFakePool(t, 2), nil
+			miss := "schema probe for the read role: " + tc.want
+			if tc.err != nil {
+				miss = "schema probe for the read role: failed (reason=failed)"
 			}
-			rt.probe = func(context.Context, *sql.DB) (replatformingread.Report, error) {
-				return tc.report, tc.err
-			}
+			stagedBootPG(b, stagedPGReadUnready(t, []string{miss}))
 			reader, missing, err := rt.source()
 			if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], tc.want) {
 				t.Fatalf("source() = (%v, %v, %v), want %q", reader, missing, err, tc.want)
 			}
-			if len(b.closers()) != 2 || b.closers()[0].name != replatformingReadPoolCloser {
-				t.Fatalf("pool closer not registered on probe miss: %+v", b.closers())
+			if len(b.closers()) != 0 {
+				t.Fatalf("closers registered on an unready staged boot: %+v", b.closers())
 			}
 		})
 	}
@@ -325,104 +285,36 @@ func TestReplatformingReaderPrimaryLineBudgetAndWave5TelemetryReuse(t *testing.T
 	}
 
 	t.Run("exact share passes and reuses services telemetry", func(t *testing.T) {
-		cfg, err := replatformingread.LoadConfig(bootEnv(map[string]string{
-			replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
-		}))
-		if err != nil {
-			t.Fatalf("LoadConfig() = %v", err)
-		}
 		rt := newReplatformingReaderRuntime(b, nil, bootEnv(nil), nil)
-		rt.loadConfig = func(func(string) string) (replatformingread.Config, error) { return cfg, nil }
+		stagedBootPG(b, stagedPGRead(statusFakePool(t, 2)))
 		rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
 			t.Fatal("must reuse servicesReader.tel instead of building a second provider")
 			return nil, nil
 		}
-		rt.open = func(replatformingread.Config, replatformingread.OpenOptions) (*sql.DB, error) {
-			return statusFakePool(t, 2), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (replatformingread.Report, error) {
-			return replatformingread.Report{Verdict: replatformingread.VerdictCompatible}, nil
-		}
 		if _, missing, err := rt.source(); err != nil || len(missing) != 0 {
 			t.Fatalf("source(at boundary) = (%v, %v)", missing, err)
 		}
-		if len(b.closers()) != 1 || b.closers()[0].name != replatformingReadPoolCloser {
-			t.Fatalf("closers = %+v, want only %s when telemetry reused", b.closers(), replatformingReadPoolCloser)
-		}
-	})
-
-	t.Run("share plus one refuses", func(t *testing.T) {
-		b2 := &boot{
-			servicesReader: &servicesReaderRuntime{db: statusFakePool(t, share-1), tel: servicesTel},
-		}
-		cfg, err := replatformingread.LoadConfig(bootEnv(map[string]string{
-			replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
-		}))
-		if err != nil {
-			t.Fatalf("LoadConfig() = %v", err)
-		}
-		rt := newReplatformingReaderRuntime(b2, nil, bootEnv(nil), nil)
-		rt.loadConfig = func(func(string) string) (replatformingread.Config, error) { return cfg, nil }
-		_, _, err = rt.source()
-		if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") || !strings.Contains(err.Error(), replatformingProbeRole) {
-			t.Fatalf("source(overflow) = %v, want primary-line pool budget refusal", err)
+		if len(b.closers()) != 0 {
+			t.Fatalf("closers = %+v, want none when telemetry reused on a staged boot", b.closers())
 		}
 	})
 }
 
 func TestReplatformingReaderRuntimeOpenTelemetryErrorsAndWave5(t *testing.T) {
-	cfg, err := replatformingread.LoadConfig(bootEnv(map[string]string{
-		replatformingread.DSNEnv: "postgres://reader:pw@127.0.0.1:5432/eshu",
-	}))
-	if err != nil {
-		t.Fatalf("LoadConfig() = %v", err)
-	}
 	wantErr := errors.New("boom")
 
 	t.Run("telemetry error", func(t *testing.T) {
 		rt := newReplatformingReaderRuntime(&boot{}, nil, bootEnv(nil), nil)
-		rt.loadConfig = func(func(string) string) (replatformingread.Config, error) { return cfg, nil }
+		stagedBootPG(rt.b, stagedPGRead(stagedDB(t, 2)))
 		rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, wantErr }
 		if _, _, err := rt.source(); !errors.Is(err, wantErr) {
 			t.Fatalf("err = %v, want %v", err, wantErr)
 		}
 	})
-
-	t.Run("open error", func(t *testing.T) {
-		tel := testReplatformingTelemetry(t)
-		rt := newReplatformingReaderRuntime(&boot{}, nil, bootEnv(nil), nil)
-		rt.loadConfig = func(func(string) string) (replatformingread.Config, error) { return cfg, nil }
-		rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) { return tel, nil }
-		rt.open = func(replatformingread.Config, replatformingread.OpenOptions) (*sql.DB, error) { return nil, wantErr }
-		if _, _, err := rt.source(); !errors.Is(err, wantErr) {
-			t.Fatalf("err = %v, want %v", err, wantErr)
-		}
-	})
-
-	t.Run("duplicate RegisterConnectFailures and RegisterDBStats errors", func(t *testing.T) {
-		tel := testReplatformingTelemetry(t)
-		if _, err := tel.providers.RegisterConnectFailures(replatformingread.PoolName, replatformingread.ConnectReasons()); err != nil {
-			t.Fatalf("pre-register connect failures: %v", err)
-		}
-		rt := newReplatformingReaderRuntime(&boot{wave5Telemetry: tel}, nil, bootEnv(nil), nil)
-		rt.loadConfig = func(func(string) string) (replatformingread.Config, error) { return cfg, nil }
-		if _, _, err := rt.source(); err == nil {
-			t.Fatal("duplicate RegisterConnectFailures succeeded, want error")
-		}
-
-		tel2 := testReplatformingTelemetry(t)
-		rt2 := newReplatformingReaderRuntime(&boot{wave5Telemetry: tel2}, nil, bootEnv(nil), nil)
-		rt2.loadConfig = func(func(string) string) (replatformingread.Config, error) { return cfg, nil }
-		rt2.open = func(replatformingread.Config, replatformingread.OpenOptions) (*sql.DB, error) { return nil, nil }
-		if _, _, err := rt2.source(); err == nil {
-			t.Fatal("RegisterDBStats(nil) succeeded, want error")
-		}
-	})
-
 	t.Run("applyWave5Lanes wires nil and boot", func(t *testing.T) {
 		srv := newServer("secret", slog.New(slog.NewTextHandler(io.Discard, nil)))
 		apiSrv := api.NewServer("secret")
-		t.Setenv(replatformingread.DSNEnv, "")
+		t.Setenv(pgpools.ReadDSNEnv, "")
 		if err := srv.applyWave5Lanes(nil, apiSrv, nil); err != nil {
 			t.Fatalf("applyWave5Lanes(nil boot) = %v", err)
 		}

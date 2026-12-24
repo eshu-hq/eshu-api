@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -24,7 +25,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // errContentSeamBoom is the fixed seam failure the refusal legs feed.
@@ -71,7 +71,7 @@ func (c *countingContentBuilder) build(getenv func(string) string, apiKey string
 // contentBootEnv provides a content reader DSN over extra.
 func contentBootEnv(extra map[string]string) map[string]string {
 	vars := map[string]string{
-		contentread.DSNEnv: "postgres://content_read:pw@127.0.0.1:1/eshu?sslmode=disable",
+		pgpools.ReadDSNEnv: "postgres://content_read:pw@127.0.0.1:1/eshu?sslmode=disable",
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -92,7 +92,7 @@ func TestApplyContentComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 
 	env := &recordingEnv{vars: map[string]string{
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "not-a-valid-embedder",
-		contentread.DSNEnv:                    "",
+		pgpools.ReadDSNEnv:                    "",
 	}}
 	source, builder := &countingContentSource{}, &countingContentBuilder{}
 	srv := api.NewServer("key")
@@ -100,8 +100,8 @@ func TestApplyContentComputeAbsentDSNReadsOnlyDSN(t *testing.T) {
 		t.Fatalf("absent DSN: err = %v (an invalid embedder must not refuse when DSN is absent)", err)
 	}
 	for key := range env.keys() {
-		if key != contentread.DSNEnv {
-			t.Errorf("absent DSN read %q; only %s may be read", key, contentread.DSNEnv)
+		if key != pgpools.ReadDSNEnv {
+			t.Errorf("absent DSN read %q; only %s may be read", key, pgpools.ReadDSNEnv)
 		}
 	}
 	if source.calls != 0 || builder.calls != 0 {
@@ -191,7 +191,7 @@ func TestApplyContentComputeNoKeyStaysUnconfigured(t *testing.T) {
 func TestApplyContentComputeReaderMissingLeavesLibraryUnset(t *testing.T) {
 	t.Parallel()
 
-	source := &countingContentSource{missing: []string{"reader pool (ESHU_API_CONTENT_READ_DSN)"}}
+	source := &countingContentSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}
 	builder := &countingContentBuilder{}
 	log, logs := jsonBootLog()
 	srv := api.NewServer("key")
@@ -201,7 +201,7 @@ func TestApplyContentComputeReaderMissingLeavesLibraryUnset(t *testing.T) {
 	if builder.calls != 0 {
 		t.Fatalf("builder %d, want no mux over a missing reader", builder.calls)
 	}
-	for _, want := range []string{`"level":"ERROR"`, "ESHU_API_CONTENT_READ_DSN", `"library_ready":false`} {
+	for _, want := range []string{`"level":"ERROR"`, pgpools.ReadDSNEnv, `"library_ready":false`} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("logs lack %s:\n%s", want, logs.String())
 		}

@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,14 +17,8 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestWorkloadsCombinedLive is the dual-store live proof for the two Wave 2G
@@ -77,17 +72,9 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			servicesread.DSNEnv:       dsn,
-			servicesread.MaxConnsEnv:  "",
-			compareread.DSNEnv:        "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
-			supplyread.DSNEnv:         "",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
-			scopedTokensFileEnv:       "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {
@@ -100,7 +87,7 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	}
 
 	refCfg, err := servicesread.LoadConfig(func(k string) string {
-		if k == servicesread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return db.roleDSN(role, "auto")
 		}
 		return ""

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // bootServeReachingDef runs one shared-key reaching-def POST through srv.
@@ -34,7 +34,7 @@ func TestApplyCodeFlowReachingDefComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		codeflowread.DSNEnv: "",
+		pgpools.ReadDSNEnv: "",
 	}}
 	src := &cfgCountingSource{}
 	srv := api.NewServer("key")
@@ -42,7 +42,7 @@ func TestApplyCodeFlowReachingDefComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != codeflowread.DSNEnv {
+		if key != pgpools.ReadDSNEnv {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
@@ -67,7 +67,7 @@ func TestApplyCodeFlowReachingDefComputeOnServesLocally(t *testing.T) {
 	defer core.Close()
 	handler, _ := cfgScriptedHandler(t)
 	src := &cfgCountingSource{handler: handler}
-	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
+	env := &recordingEnv{vars: map[string]string{pgpools.ReadDSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowReachingDefCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
@@ -98,8 +98,8 @@ func TestApplyCodeFlowReachingDefComputeWithMissingReaderServesCore503(t *testin
 		_, _ = w.Write([]byte(`{"relayed":true}`))
 	}))
 	defer core.Close()
-	src := &cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + codeflowread.DSNEnv + ")"}}
-	env := &recordingEnv{vars: map[string]string{codeflowread.DSNEnv: readerDSN}}
+	src := &cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}
+	env := &recordingEnv{vars: map[string]string{pgpools.ReadDSNEnv: readerDSN}}
 	srv := api.NewServer("key")
 	if err := applyCodeFlowReachingDefCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)

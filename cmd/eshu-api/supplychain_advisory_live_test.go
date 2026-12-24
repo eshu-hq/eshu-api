@@ -5,6 +5,7 @@ package main
 
 import (
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,12 +30,10 @@ import (
 // both start blanked so an ambient value cannot leak into a leg.
 func supplyLiveEnv(dsn string, gates map[string]string) map[string]string {
 	env := map[string]string{
-		supplyread.DSNEnv:         dsn,
-		supplyread.MaxConnsEnv:    "",
+		pgpools.ReadDSNEnv:        dsn,
+		pgpools.ReadMaxConnsEnv:   "",
 		supplyChainRollupGateEnv:  "",
 		supplyChainWinnersGateEnv: "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
 	}
 	for k, v := range gates {
 		env[k] = v
@@ -384,7 +383,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 		defer core.Close()
 		env := supplyLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
+		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range []string{

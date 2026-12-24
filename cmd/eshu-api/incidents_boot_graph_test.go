@@ -5,8 +5,8 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,7 +17,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/incidentread"
 )
 
 const incidentBootGraphTestDSN = "postgres://eshu_api_incident_read:pw@db.example:5432/eshu?sslmode=disable&target_session_attrs=read-write"
@@ -36,13 +35,7 @@ func (h *incidentGraphHarness) wire(t *testing.T, b *boot, env map[string]string
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: bootEnv(env), APIKey: "key", Graph: graph, Log: log}
 	rt := newIncidentReaderRuntime(deps)
 	stubDB := newCorrStubDB(t, 2)
-	rt.open = func(incidentread.Config, incidentread.OpenOptions) (*sql.DB, error) {
-		h.openCalls.Add(1)
-		return stubDB, nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (incidentread.Report, error) {
-		return incidentread.Report{Verdict: incidentread.VerdictCompatible}, nil
-	}
+	stagedBootPG(b, stagedPGRead(stubDB))
 	rt.buildMux = func(cfg incidentMuxConfig) (http.Handler, error) {
 		h.muxCalls.Add(1)
 		h.graph = cfg.graph
@@ -54,7 +47,7 @@ func (h *incidentGraphHarness) wire(t *testing.T, b *boot, env map[string]string
 
 func incidentGraphEnv(extra map[string]string) map[string]string {
 	vars := map[string]string{
-		incidentread.DSNEnv: incidentBootGraphTestDSN,
+		pgpools.ReadDSNEnv: incidentBootGraphTestDSN,
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -134,8 +127,8 @@ func TestIncidentBootConfiguredGraphPassesIncidentSpanRunner(t *testing.T) {
 	if !ok || runner == nil {
 		t.Fatalf("mux graph = %#v, want non-nil *graphread.QueryRunner", h.graph)
 	}
-	if got := countClosersNamed(b, graphReadPoolCloser); got != 1 {
-		t.Fatalf("%s closers = %d, want 1", graphReadPoolCloser, got)
+	if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
+		t.Fatalf("%s closers = %d, want 0 on a staged boot", pgPoolsCloser, got)
 	}
 }
 

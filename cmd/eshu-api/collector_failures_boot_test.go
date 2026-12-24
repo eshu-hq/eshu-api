@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // bootServeFailures runs one shared-key collector-failures query
@@ -34,7 +34,7 @@ func bootServeFailures(srv *api.Server) *httptest.ResponseRecorder {
 func TestApplyCollectorFailuresComputeAbsentDSNSkipsSource(t *testing.T) {
 	t.Parallel()
 
-	env := &recordingEnv{vars: map[string]string{failureread.DSNEnv: "", failureread.MaxConnsEnv: "4"}}
+	env := &recordingEnv{vars: map[string]string{pgpools.ReadDSNEnv: "", pgpools.ReadMaxConnsEnv: "4"}}
 	src := &countingSource{}
 	srv := api.NewServer("key")
 	if err := applyCollectorFailuresCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
@@ -57,7 +57,7 @@ func TestApplyCollectorFailuresComputeWithMissingReaderStaysUnconfigured(t *test
 		source collectorFailureReadSource
 		want   string
 	}{
-		"missing dsn": {(&countingSource{missing: []string{"reader pool (" + failureread.DSNEnv + ")"}}).source, failureread.DSNEnv},
+		"missing dsn": {(&countingSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source, pgpools.ReadDSNEnv},
 		"no source":   {nil, "no source in this build"},
 		"no store":    {(&countingSource{}).source, "source returned none"},
 	} {
@@ -65,7 +65,7 @@ func TestApplyCollectorFailuresComputeWithMissingReaderStaysUnconfigured(t *test
 			t.Parallel()
 			var logs bytes.Buffer
 			srv := api.NewServer("key")
-			if err := applyCollectorFailuresCompute(srv, bootEnv(map[string]string{failureread.DSNEnv: readerDSN}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			if err := applyCollectorFailuresCompute(srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: readerDSN}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("apply = %v, want a boot", err)
 			}
 			if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), tc.want) {
@@ -86,7 +86,7 @@ func TestApplyCollectorFailuresComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid reader configuration")
 	srv := api.NewServer("key")
-	err := applyCollectorFailuresCompute(srv, bootEnv(map[string]string{failureread.DSNEnv: readerDSN}), (&countingSource{err: boom}).source, nil)
+	err := applyCollectorFailuresCompute(srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: readerDSN}), (&countingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "collector-failures compute") {
 		t.Fatalf("err = %v, want the wrapped source error", err)
 	}
@@ -99,7 +99,7 @@ func TestApplyCollectorFailuresComputeWiresStore(t *testing.T) {
 
 	store, db := emptyReaderStore(t)
 	srv := api.NewServer("key")
-	if err := applyCollectorFailuresCompute(srv, bootEnv(map[string]string{failureread.DSNEnv: readerDSN}), (&countingSource{store: store}).source, nil); err != nil {
+	if err := applyCollectorFailuresCompute(srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: readerDSN}), (&countingSource{store: store}).source, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := bootServeFailures(srv)
@@ -111,9 +111,9 @@ func TestApplyCollectorFailuresComputeWiresStore(t *testing.T) {
 // TestHandlerCollectorFailuresOnWithoutReaderBoots pins the handler
 // wiring: with no reader mounted boot succeeds and the lane answers 503.
 func TestHandlerCollectorFailuresOnWithoutReaderBoots(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv(failureread.DSNEnv, "")
-	t.Setenv(failureread.MaxConnsEnv, "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv(pgpools.ReadDSNEnv, "")
+	t.Setenv(pgpools.ReadMaxConnsEnv, "")
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h, err := testHandler(t, srv)
 	if err != nil {

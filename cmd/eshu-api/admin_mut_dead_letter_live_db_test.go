@@ -179,8 +179,7 @@ func deadLetterLaneEnv(writerDSN, auditDSN string) map[string]string {
 		deadLetterWriterMaxConnsEnv: "",
 		deadLetterAuditDSNEnv:       auditDSN,
 		deadLetterAuditMaxConnsEnv:  "",
-		"ESHU_API_ADMIN_READ_DSN":   "",
-		"ESHU_API_AUTH_READ_DSN":    "",
+		"ESHU_API_READ_DSN":         "",
 	} {
 		env[k] = v
 	}

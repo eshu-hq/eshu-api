@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,13 +17,8 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
 	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestCompareCombinedLive is the dual-store live proof for
@@ -72,16 +68,9 @@ func TestCompareCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			compareread.DSNEnv:        dsn,
-			compareread.MaxConnsEnv:   "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
-			supplyread.DSNEnv:         "",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
-			scopedTokensFileEnv:       "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {

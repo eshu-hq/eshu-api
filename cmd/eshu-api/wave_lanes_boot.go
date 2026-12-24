@@ -95,8 +95,12 @@ func (d waveLaneBootDeps) validateCurrentPrimaryLine() error {
 }
 
 func wavePrimaryLineBaseTerms(b *boot) []primaryLineTerm {
+	conns := 0
+	if b != nil {
+		conns = b.pgPools.PerReplicaConns()
+	}
 	terms := []primaryLineTerm{
-		{"pg pools", b.pgPools.PerReplicaConns()},
+		{"pg pools", conns},
 	}
 	if b != nil {
 		terms = append(terms, b.wavePrimaryPools...)

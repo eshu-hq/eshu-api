@@ -220,7 +220,7 @@ const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 // OpenPinnedWith and reuses ConnectReason, ConnectReasons, and
 // ErrNotPrimary (epic eshu-hq/eshu-api#69 entities #220/#408); it opens
 // no writer pool.
-var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true, "internal/codecontentread": true, "internal/findingsread": true, "internal/packageregistryread": true, "internal/contentread": true, "internal/manifestread": true, "internal/searchread": true, "internal/incidentread": true, "internal/correlationsread": true, "internal/codeownersread": true, "internal/workitemread": true, "internal/servicecatalogread": true, "internal/compareread": true, "internal/servicesread": true, "internal/cloudread": true, "internal/evidenceread": true, "internal/infraread": true, "internal/replatformingread": true, "internal/cicdread": true, "internal/freshnessread": true, "internal/entityread": true}
+var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true, "internal/codecontentread": true, "internal/findingsread": true, "internal/packageregistryread": true, "internal/contentread": true, "internal/manifestread": true, "internal/searchread": true, "internal/incidentread": true, "internal/correlationsread": true, "internal/codeownersread": true, "internal/workitemread": true, "internal/servicecatalogread": true, "internal/compareread": true, "internal/servicesread": true, "internal/cloudread": true, "internal/evidenceread": true, "internal/infraread": true, "internal/replatformingread": true, "internal/cicdread": true, "internal/freshnessread": true, "internal/entityread": true, "internal/pgpools": true}
 
 // allowedOutsideImporterFiles lists repo-relative files (slash-separated)
 // that may import the package. The admin mutation lane boot
@@ -229,16 +229,7 @@ var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "inter
 // its test is the only other file in cmd/eshu-api that may name the
 // package. Every other file in cmd/eshu-api (main.go, boot.go, the leaf
 // wirers) stays refused, so pool opening has one reviewed home.
-var allowedOutsideImporterFiles = map[string]bool{
-	"cmd/eshu-api/admin_mutation_pools.go":      true,
-	"cmd/eshu-api/admin_mutation_pools_test.go": true,
-	// internal/adminread/deltaunion.go maps the connect-time standby
-	// pin (ErrNotPrimary) to the delta-union replica refusal
-	// (eshu-hq/eshu-api#169), and its test drives the fake pool with
-	// the sentinel; neither opens a writer pool.
-	"internal/adminread/deltaunion.go":      true,
-	"internal/adminread/deltaunion_test.go": true,
-}
+var allowedOutsideImporterFiles = map[string]bool{}
 
 // outsideImporterAllowed reports whether the repo-relative file rel may
 // import the package.
@@ -252,10 +243,11 @@ func outsideImporterAllowed(rel string) bool {
 // directory stay refused.
 func TestOutsideImporterAllowlistIsNarrow(t *testing.T) {
 	for rel, want := range map[string]bool{
-		"cmd/eshu-api/admin_mutation_pools.go":                     true,
-		"cmd/eshu-api/admin_mutation_pools_test.go":                true,
-		"internal/adminread/deltaunion.go":                         true,
-		"internal/adminread/deltaunion_test.go":                    true,
+		"cmd/eshu-api/admin_mutation_pools.go":                     false,
+		"cmd/eshu-api/admin_mutation_pools_test.go":                false,
+		"internal/adminread/deltaunion.go":                         false,
+		"internal/adminread/deltaunion_test.go":                    false,
+		"internal/pgpools/removed_test.go":                         true,
 		"internal/authwrite/pools.go":                              true,
 		"internal/failureread/pool.go":                             true,
 		"internal/deltaunionread/pool.go":                          true,

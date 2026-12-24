@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,7 +21,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
 )
 
 const (
@@ -174,7 +174,7 @@ func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL strin
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
 	getenv := func(k string) string {
 		switch k {
-		case searchread.DSNEnv:
+		case pgpools.ReadDSNEnv:
 			if computeOn {
 				return roleDSN
 			}

@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"strings"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 )
 
 // packageRegistryEnv returns graphEnv with optional extra vars.
@@ -36,8 +36,8 @@ func TestApplyPackageRegistryComputeAbsentStoresReadsOnlyPresenceKeys(t *testing
 		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != graphread.EnvURI && key != packageregistryread.DSNEnv {
-			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, packageregistryread.DSNEnv)
+		if key != graphread.EnvURI && key != pgpools.ReadDSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, pgpools.ReadDSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil {
@@ -88,7 +88,7 @@ func TestApplyPackageRegistryComputeRefusesInvalidGraphConfig(t *testing.T) {
 func TestApplyPackageRegistryComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{packageregistryread.DSNEnv: "postgres://ro@localhost/eshu"})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -140,7 +140,7 @@ func TestApplyPackageRegistryComputeWiresDBReadyFromReader(t *testing.T) {
 
 	pool := statusFakePool(t, 2)
 	b := &boot{}
-	get := bootEnv(packageRegistryEnv(map[string]string{packageregistryread.DSNEnv: "postgres://ro@localhost/eshu"}))
+	get := bootEnv(packageRegistryEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -181,7 +181,7 @@ func TestApplyPackageRegistryComputeReaderMissingKeepsGraphReady(t *testing.T) {
 		}
 	})
 	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":false`) ||
-		!strings.Contains(logs.String(), `"library":false`) || !strings.Contains(logs.String(), "ESHU_API_PACKAGE_REGISTRY_READ_DSN") {
+		!strings.Contains(logs.String(), `"library":false`) || !strings.Contains(logs.String(), "ESHU_API_READ_DSN") {
 		t.Errorf("logs = %s, want graph_ready=true, db_ready=false, no library mux, and the missing DSN", logs.String())
 	}
 }
@@ -192,7 +192,7 @@ func TestApplyPackageRegistryComputeReaderMissingKeepsGraphReady(t *testing.T) {
 func TestApplyPackageRegistryComputeReaderErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(packageRegistryEnv(map[string]string{packageregistryread.DSNEnv: "postgres://ro@localhost/eshu"}))
+	get := bootEnv(packageRegistryEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}))
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	broken := (&countingPackageRegistrySource{err: errPackageRegistrySeamBoom}).source

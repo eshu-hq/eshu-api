@@ -267,7 +267,7 @@ func TestFixture_AuthG6cStoreDown(t *testing.T) {
 		return dead
 	}
 	env := g6cFixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_PROVIDER_READ_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN", "ESHU_API_AUTH_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g6cDest(t, core.URL, env)
@@ -291,7 +291,7 @@ func TestFixture_AuthG6cStoreDown(t *testing.T) {
 	}
 
 	partial := g6cFixtureEnv(t, f)
-	partial["ESHU_API_AUTH_PROVIDER_READ_DSN"] = deadHost(partial["ESHU_API_AUTH_PROVIDER_READ_DSN"])
+	partial["ESHU_API_AUTH_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_WRITE_DSN"])
 	half, _, _ := g6cDest(t, core.URL, partial)
 	for _, path := range []string{g6cPaths[0], g6cPaths[2], g6cPaths[9]} {
 		for _, c := range []g2Case{g6cTenantAdmin, {name: "shared_key", apply: bearer(g2FixtureKey)}, {name: "scoped_token_valid", apply: bearer(g2TokenValid)}} {

@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6c fixture harness (eshu-hq/eshu-api#600). The TestFixture_AuthG6c*
@@ -199,30 +199,22 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 func g6cFixtureEnv(t *testing.T, f *g6cFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[authwrite.ProviderReadDSNEnv] = f.providerReadDSN
+	env[pgpools.AuthWriteDSNEnv] = f.providerReadDSN
 	return env
 }
 
 // g6cDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g6cDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6cDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	return g6cDestLog(t, core, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 // g6cDestLog is g6cDest with the boot, library, and request logs in log.
-func g6cDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6cDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {

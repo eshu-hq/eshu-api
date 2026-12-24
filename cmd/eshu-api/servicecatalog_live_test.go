@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -47,7 +48,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	role := db.createLoginRole(t, "sc_live_full", servicecatalogread.Grants())
 	roleDSN := roleDSNWithParams(t, adminDSN, role, nil)
 	_, _, handler, tel := newBootedW8bHarness(t, coreSpy.URL, map[string]string{
-		servicecatalogread.DSNEnv: roleDSN,
+		pgpools.ReadDSNEnv: roleDSN,
 	})
 
 	// Zero write privileges check directly on a role connection.
@@ -110,8 +111,8 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	// Telemetry pool gauges + store spans check.
 	var metricsOut strings.Builder
 	tel.writeMetrics(&metricsOut)
-	if !strings.Contains(metricsOut.String(), servicecatalogread.PoolName) {
-		t.Fatalf("telemetry missing pool metrics %q", servicecatalogread.PoolName)
+	if !strings.Contains(metricsOut.String(), "pg_read") {
+		t.Fatalf("telemetry missing pool metrics %q", "pg_read")
 	}
 	var spanRec storespans.RecordingStoreSpans
 	spanReq, _ := http.NewRequestWithContext(storespans.WithStoreSpanRecorder(ctx, &spanRec), http.MethodGet, "/api/v0/service-catalog/correlations?repository_id=org/demo-service&limit=20", nil)
@@ -150,7 +151,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 
 	// 4. Superuser & read-only session refusal through servicecatalogread.Open.
 	supCfg, err := servicecatalogread.LoadConfig(func(k string) string {
-		if k == servicecatalogread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return adminDSN
 		}
 		return ""
@@ -168,7 +169,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	roRole := db.createLoginRole(t, "sc_live_ro", servicecatalogread.Grants())
 	db.exec(t, "ALTER ROLE "+pgx.Identifier{roRole.name}.Sanitize()+" SET default_transaction_read_only = on")
 	roCfg, err := servicecatalogread.LoadConfig(func(k string) string {
-		if k == servicecatalogread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return roleDSNWithParams(t, adminDSN, roRole, nil)
 		}
 		return ""
@@ -196,7 +197,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 			dropRole := db.createLoginRole(t, "sc_drop", trimmed)
 			dropDSN := roleDSNWithParams(t, adminDSN, dropRole, nil)
 			dropCfg, err := servicecatalogread.LoadConfig(func(k string) string {
-				if k == servicecatalogread.DSNEnv {
+				if k == pgpools.ReadDSNEnv {
 					return dropDSN
 				}
 				return ""

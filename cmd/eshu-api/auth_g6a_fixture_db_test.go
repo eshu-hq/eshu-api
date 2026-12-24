@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6a fixture harness (eshu-hq/eshu-api#594). The TestFixture_AuthG6a*
@@ -141,24 +141,16 @@ VALUES ('pc-act', $1, 't-active', 'w-1', 'r-reader', 'active', 'oidc', 'sha256:5
 func g6aFixtureEnv(t *testing.T, f *g6aFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	env[authwrite.AdminWriteDSNEnv] = f.awDSN
+	env[pgpools.AuthWriteDSNEnv] = f.awDSN
 	return env
 }
 
 // g6aDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g6aDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6aDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -177,7 +169,7 @@ type g6aPair struct {
 	dest, ref   *g6aFixture
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 }
 
 // newG6aPair builds two identical fixtures and both sides.

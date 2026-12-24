@@ -17,6 +17,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -28,8 +29,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
-	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
 
 func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
@@ -176,8 +175,7 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 		srv := api.NewServer(key)
 		chains := &supplyChainChainSource{}
 		bootEnv := envMap(map[string]string{
-			workitemread.DSNEnv:       "postgres://work_items_read:pw@127.0.0.1:1/eshu?sslmode=disable",
-			servicecatalogread.DSNEnv: "postgres://service_catalog_read:pw@127.0.0.1:1/eshu?sslmode=disable",
+			pgpools.ReadDSNEnv: "postgres://eshu_api_read:pw@127.0.0.1:1/eshu?sslmode=disable",
 		})
 		if err := applyWorkItemEvidenceCompute(
 			srv,

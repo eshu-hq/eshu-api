@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
 )
 
 func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
@@ -52,8 +52,8 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyServiceCatalogCompute(
 			srv,
 			envMap(map[string]string{
-				servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu",
-				contentQueryProfileEnv:    "staging",
+				pgpools.ReadDSNEnv:     "postgres://ro@localhost/eshu",
+				contentQueryProfileEnv: "staging",
 			}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
@@ -74,7 +74,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("k")
 		err := applyServiceCatalogCompute(
 			srv,
-			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) {
 				return nil, []string{"reader pool (ESHU_API_SERVICE_CATALOG_READ_DSN)"}, nil
@@ -97,7 +97,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv := api.NewServer("")
 		err := applyServiceCatalogCompute(
 			srv,
-			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"",
 			func() (*serviceCatalogReader, []string, error) {
 				t.Fatal("reader source must not open when auth enforcement is unconfigured")
@@ -123,8 +123,8 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		err := applyServiceCatalogCompute(
 			srv,
 			envMap(map[string]string{
-				servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu",
-				scopedTokensFileEnv:       tokenFile,
+				pgpools.ReadDSNEnv:  "postgres://ro@localhost/eshu",
+				scopedTokensFileEnv: tokenFile,
 			}),
 			"",
 			func() (*serviceCatalogReader, []string, error) {
@@ -162,7 +162,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv1 := api.NewServer("k")
 		err := applyServiceCatalogCompute(
 			srv1,
-			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) { return nil, nil, errSourceBoom },
 			&supplyChainChainSource{},
@@ -179,7 +179,7 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		srv2 := api.NewServer("k")
 		err = applyServiceCatalogCompute(
 			srv2,
-			envMap(map[string]string{servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu"}),
+			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*serviceCatalogReader, []string, error) { return &serviceCatalogReader{DB: db}, nil, nil },
 			&supplyChainChainSource{},
@@ -215,8 +215,8 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 		err = applyServiceCatalogCompute(
 			srv,
 			envMap(map[string]string{
-				servicecatalogread.DSNEnv: "postgres://ro@localhost/eshu",
-				contentQueryProfileEnv:    "",
+				pgpools.ReadDSNEnv:     "postgres://ro@localhost/eshu",
+				contentQueryProfileEnv: "",
 			}),
 			"test-api-key",
 			func() (*serviceCatalogReader, []string, error) {
@@ -247,40 +247,14 @@ func TestServiceCatalogBoot_ApplyComputeBranches(t *testing.T) {
 
 func TestServiceCatalogReaderRuntime_BudgetProbeAndTelemetryReuse(t *testing.T) {
 	t.Parallel()
-
-	t.Run("primary line budget sums workItemReader and overflows cleanly", func(t *testing.T) {
-		t.Parallel()
-		b := &boot{
-			workItemReader: &workItemReaderRuntime{
-				db: newStubSQLDB(t, 123),
-			},
-		}
-		srv := api.NewServer("k")
-		rt := newServiceCatalogReaderRuntime(b, srv, envMap(map[string]string{
-			servicecatalogread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
-		}), slog.New(slog.DiscardHandler))
-		_, _, err := rt.source()
-		if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
-			t.Fatalf("err = %v, want primary-line pool budget refusal", err)
-		}
-	})
-
 	t.Run("incompatible probe missing source_uri fails cleanly and registers closer", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
 		srv := api.NewServer("k")
 		rt := newServiceCatalogReaderRuntime(b, srv, envMap(map[string]string{
-			servicecatalogread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
+			pgpools.ReadDSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
 		}), slog.New(slog.DiscardHandler))
-		rt.open = func(cfg servicecatalogread.Config, opts servicecatalogread.OpenOptions) (*sql.DB, error) {
-			return newStubSQLDB(t, cfg.MaxConns()), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (servicecatalogread.Report, error) {
-			return servicecatalogread.Report{
-				Verdict: servicecatalogread.VerdictIncompatible,
-				Missing: []string{"fact_records.source_uri"},
-			}, nil
-		}
+		stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: fact_records.source_uri)"}))
 		reader, missing, err := rt.source()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -288,11 +262,8 @@ func TestServiceCatalogReaderRuntime_BudgetProbeAndTelemetryReuse(t *testing.T) 
 		if reader != nil || len(missing) != 1 || !strings.Contains(missing[0], "fact_records.source_uri") {
 			t.Fatalf("got reader=%v missing=%v, want nil with fact_records.source_uri missing", reader, missing)
 		}
-		if len(b.closers()) == 0 {
-			t.Fatal("expected opened pool closer even when probe fails")
-		}
-		for _, cl := range b.closers() {
-			cl.close(context.Background())
+		if len(b.closers()) != 0 {
+			t.Fatal("a staged unready boot must register no closers")
 		}
 	})
 
@@ -312,26 +283,16 @@ func TestServiceCatalogReaderRuntime_BudgetProbeAndTelemetryReuse(t *testing.T) 
 		}
 		srv := api.NewServer("k")
 		rt := newServiceCatalogReaderRuntime(b, srv, envMap(map[string]string{
-			servicecatalogread.DSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
+			pgpools.ReadDSNEnv: "postgres://u:p@127.0.0.1:5432/db?sslmode=disable",
 		}), slog.New(slog.DiscardHandler))
 		rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
 			t.Fatal("buildTelemetry should not be called when workItemReader holds telemetry")
 			return nil, nil
 		}
-		rt.open = func(cfg servicecatalogread.Config, opts servicecatalogread.OpenOptions) (*sql.DB, error) {
-			return newStubSQLDB(t, cfg.MaxConns()), nil
-		}
-		rt.probe = func(context.Context, *sql.DB) (servicecatalogread.Report, error) {
-			return servicecatalogread.Report{Verdict: servicecatalogread.VerdictCompatible}, nil
-		}
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 		reader, missing, err := rt.source()
 		if err != nil || len(missing) != 0 || reader == nil {
 			t.Fatalf("got reader=%v missing=%v err=%v, want valid reader", reader, missing, err)
-		}
-		var out strings.Builder
-		priorTel.writeMetrics(&out)
-		if !strings.Contains(out.String(), servicecatalogread.PoolName) {
-			t.Fatalf("metrics output missing %q: %s", servicecatalogread.PoolName, out.String())
 		}
 	})
 }

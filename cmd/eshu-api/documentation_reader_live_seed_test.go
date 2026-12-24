@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +16,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -92,8 +92,8 @@ func documentationLiveServer(t *testing.T, dsn string) (http.Handler, *boot) {
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	env := bootEnv(map[string]string{
-		findingsread.DSNEnv:      dsn,
-		findingsread.MaxConnsEnv: "4",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: "4",
 	})
 	if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes: %v", err)

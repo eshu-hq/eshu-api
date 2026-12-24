@@ -4,24 +4,19 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/evidenceread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 type investigationsLaneCase struct {
@@ -38,61 +33,53 @@ var investigationsLaneCases = []investigationsLaneCase{
 
 func investigationsReadyEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	vars[evidenceread.DSNEnv] = "postgres://ev:pw@127.0.0.1:1/eshu?sslmode=disable"
-	vars[findingsread.DSNEnv] = "postgres://fn:pw@127.0.0.1:1/eshu?sslmode=disable"
-	vars[impactread.DSNEnv] = "postgres://im:pw@127.0.0.1:1/eshu?sslmode=disable"
-	vars[supplyread.DSNEnv] = "postgres://sc:pw@127.0.0.1:1/eshu?sslmode=disable"
+	if _, ok := vars[pgpools.ReadDSNEnv]; !ok {
+		vars[pgpools.ReadDSNEnv] = "postgres://eshu_api_read:pw@127.0.0.1:1/eshu?sslmode=disable"
+	}
 	for k, v := range extra {
 		vars[k] = v
 	}
 	return vars
 }
 
-func wireTestInvestigationsBoot(t *testing.T, getenv func(string) string) (*boot, *api.Server, *graphReadRuntime, *atomic.Int32) {
+// wireTestInvestigationsBoot stages the one cohesive read pool
+// (#889) shared by the findings, impact, supply-chain, and evidence
+// readers when the env carries a parseable read DSN, and returns the
+// shared DB handle every lane must bind.
+func wireTestInvestigationsBoot(t *testing.T, getenv func(string) string) (*boot, *api.Server, *graphReadRuntime, *sql.DB) {
 	t.Helper()
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	var opens atomic.Int32
 
+	shared := statusFakePool(t, 2)
+	if getenv != nil && strings.HasPrefix(getenv(pgpools.ReadDSNEnv), "postgres://") {
+		b.pgPools = stagedPGRead(shared)
+	}
 	b.findingsReader = newFindingsReaderRuntime(b, srv, getenv, nil)
-	b.findingsReader.open = func(cfg findingsread.Config, _ findingsread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	b.findingsReader.probe = func(context.Context, *sql.DB) (findingsread.Report, error) {
-		return findingsread.Report{Verdict: findingsread.VerdictCompatible}, nil
-	}
-
 	b.impactReader = newImpactReaderRuntime(b, srv, getenv, nil)
-	b.impactReader.open = func(cfg impactread.Config, _ impactread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	b.impactReader.probe = func(context.Context, *sql.DB) (impactread.Report, error) {
-		return impactread.Report{Verdict: impactread.VerdictCompatible}, nil
-	}
-
 	b.supplyChainReader = newSupplyChainReaderRuntime(b, srv, getenv, nil)
-	b.supplyChainReader.open = func(cfg supplyread.Config, _ supplyread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	b.supplyChainReader.probe = func(context.Context, *sql.DB) (supplyread.Report, error) {
-		return supplyread.Report{Verdict: supplyread.VerdictCompatible}, nil
-	}
-
-	evRT := evidenceRuntimeFor(waveLaneBootDeps{Boot: b, Server: srv, Getenv: getenv})
-	evRT.open = func(cfg evidenceread.Config, _ evidenceread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	evRT.probe = func(context.Context, *sql.DB) (evidenceread.Report, error) {
-		return evidenceread.Report{Verdict: evidenceread.VerdictCompatible}, nil
-	}
 
 	graph := newGraphReadRuntime(b, getenv)
-	return b, srv, graph, &opens
+	return b, srv, graph, shared
+}
+
+// investigationsReadersUnbuilt reports whether no investigations
+// reader source has built yet (the cohesive "opened nothing" check).
+func investigationsReadersUnbuilt(b *boot) bool {
+	if b == nil {
+		return true
+	}
+	if b.findingsReader != nil && b.findingsReader.built {
+		return false
+	}
+	if b.impactReader != nil && b.impactReader.built {
+		return false
+	}
+	if b.supplyChainReader != nil && b.supplyChainReader.built {
+		return false
+	}
+	return !evidenceRuntimeFor(waveLaneBootDeps{Boot: b}).built
 }
 
 func TestInvestigationsBootRegisteredInInit(t *testing.T) {
@@ -108,13 +95,10 @@ func TestInvestigationsBootUnconfiguredOpensNothing(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		evidenceread.MaxConnsEnv: "4",
-		findingsread.MaxConnsEnv: "4",
-		impactread.MaxConnsEnv:   "4",
-		supplyread.MaxConnsEnv:   "4",
-		graphread.EnvMaxConns:    "4",
+		pgpools.ReadMaxConnsEnv: "4",
+		graphread.EnvMaxConns:   "4",
 	}}
-	b, _, graph, opens := wireTestInvestigationsBoot(t, env.get)
+	b, _, graph, _ := wireTestInvestigationsBoot(t, env.get)
 	srv := api.NewServer("key")
 	b.api = srv
 
@@ -127,9 +111,9 @@ func TestInvestigationsBootUnconfiguredOpensNothing(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("unconfigured boot err = %v", err)
 	}
-	if opens.Load() != 0 || graph.loadBuilt || graph.openBuilt || len(b.pools) != 0 {
-		t.Fatalf("unconfigured opened stores: opens=%d loadBuilt=%v openBuilt=%v pools=%d",
-			opens.Load(), graph.loadBuilt, graph.openBuilt, len(b.pools))
+	if !investigationsReadersUnbuilt(b) || graph.loadBuilt || graph.openBuilt || len(b.pools) != 0 {
+		t.Fatalf("unconfigured opened stores: readersUnbuilt=%v loadBuilt=%v openBuilt=%v pools=%d",
+			investigationsReadersUnbuilt(b), graph.loadBuilt, graph.openBuilt, len(b.pools))
 	}
 	h := srv.Handler(api.DefaultV0Sunset)
 	for _, tc := range investigationsLaneCases {
@@ -149,15 +133,15 @@ func TestInvestigationsBootInvalidProfileRefusesAllFour(t *testing.T) {
 			vars := investigationsReadyEnv(map[string]string{
 				contentQueryProfileEnv: "staging",
 			})
-			b, srv, graph, opens := wireTestInvestigationsBoot(t, bootEnv(vars))
+			b, srv, graph, _ := wireTestInvestigationsBoot(t, bootEnv(vars))
 			err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{tc.lane: waveLaneWirers[tc.lane]}, waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "key", Graph: graph,
 			})
 			if err == nil || !strings.Contains(err.Error(), contentQueryProfileEnv) || !strings.Contains(err.Error(), string(tc.lane)) {
 				t.Fatalf("err = %v, want refusal naming %s and %s", err, contentQueryProfileEnv, tc.lane)
 			}
-			if opens.Load() != 0 || graph.loadBuilt {
-				t.Fatalf("invalid profile touched stores: opens=%d graphLoaded=%v", opens.Load(), graph.loadBuilt)
+			if !investigationsReadersUnbuilt(b) || graph.loadBuilt {
+				t.Fatalf("invalid profile touched stores: readersUnbuilt=%v graphLoaded=%v", investigationsReadersUnbuilt(b), graph.loadBuilt)
 			}
 		})
 	}
@@ -171,15 +155,15 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 		t.Run("missing_apikey/"+string(tc.lane), func(t *testing.T) {
 			t.Parallel()
 			vars := investigationsReadyEnv(nil)
-			b, srv, graph, opens := wireTestInvestigationsBoot(t, bootEnv(vars))
+			b, srv, graph, _ := wireTestInvestigationsBoot(t, bootEnv(vars))
 			h, missing, err := waveLaneWirers[tc.lane](waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "", Graph: graph,
 			})
 			if err != nil || h != nil || len(missing) != 1 || !strings.Contains(missing[0], "enforcement source") {
 				t.Fatalf("missing apiKey = (%v, %v, %v), want missing enforcement source", h, missing, err)
 			}
-			if opens.Load() != 0 || graph.loadBuilt {
-				t.Fatalf("missing apiKey touched stores: opens=%d graphLoaded=%v", opens.Load(), graph.loadBuilt)
+			if !investigationsReadersUnbuilt(b) || graph.loadBuilt {
+				t.Fatalf("missing apiKey touched stores: readersUnbuilt=%v graphLoaded=%v", investigationsReadersUnbuilt(b), graph.loadBuilt)
 			}
 		})
 	}
@@ -189,7 +173,7 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 		t.Run("missing_stores_503/"+string(tc.lane), func(t *testing.T) {
 			t.Parallel()
 			vars := map[string]string{}
-			b, _, graph, opens := wireTestInvestigationsBoot(t, bootEnv(vars))
+			b, _, graph, _ := wireTestInvestigationsBoot(t, bootEnv(vars))
 			srv := api.NewServer("key")
 			b.api = srv
 			log, buf := bootLog()
@@ -198,8 +182,8 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("missing stores must not refuse boot: %v", err)
 			}
-			if opens.Load() != 0 {
-				t.Fatalf("missing stores opened %d pools, want 0", opens.Load())
+			if !investigationsReadersUnbuilt(b) {
+				t.Fatal("missing stores built a reader, want none")
 			}
 			if !strings.Contains(buf.String(), `"level":"ERROR"`) {
 				t.Errorf("logs = %s, want ERROR line", buf.String())
@@ -217,7 +201,7 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 		t.Parallel()
 		// #240 nil reader / nil DB / reader error.
 		boom := errors.New("evidence boom")
-		evEnv := bootEnv(map[string]string{evidenceread.DSNEnv: "postgres://ev:pw@127.0.0.1:1/eshu?sslmode=disable"})
+		evEnv := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://ev:pw@127.0.0.1:1/eshu?sslmode=disable"})
 		for name, fn := range map[string]func(waveLaneBootDeps) (*evidenceReader, []string, error){
 			"nil_reader": func(waveLaneBootDeps) (*evidenceReader, []string, error) { return nil, nil, nil },
 			"nil_db":     func(waveLaneBootDeps) (*evidenceReader, []string, error) { return &evidenceReader{}, nil, nil },
@@ -239,10 +223,17 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 		if h, m, err := wireInvestigationsDriftCompute(waveLaneBootDeps{APIKey: "k", Getenv: bootEnv(nil)}); err != nil || h != nil || len(m) != 1 {
 			t.Fatalf("#241 nil boot = (%v, %v, %v), want missing", h, m, err)
 		}
-		badFindEnv := bootEnv(map[string]string{findingsread.DSNEnv: ":::bad"})
+		// Cohesive boot (#889): the lane sees a never-opened read
+		// pool as a missing piece; the malformed DSN itself
+		// refuses in pgpools.LoadConfig at pool open.
+		badFindEnv := bootEnv(map[string]string{pgpools.ReadDSNEnv: ":::bad"})
 		bDriftErr := &boot{findingsReader: newFindingsReaderRuntime(&boot{}, nil, badFindEnv, nil)}
-		if _, _, err := wireInvestigationsDriftCompute(waveLaneBootDeps{Boot: bDriftErr, APIKey: "k", Getenv: badFindEnv}); err == nil {
-			t.Fatal("#241 bad DSN must refuse boot")
+		if h, m, err := wireInvestigationsDriftCompute(waveLaneBootDeps{Boot: bDriftErr, APIKey: "k", Getenv: badFindEnv}); err != nil || h != nil || len(m) != 1 {
+			t.Fatalf("#241 unopened pool = (%v, %v, %v), want missing", h, m, err)
+		}
+		badSrv := api.NewServer("k")
+		if _, err := openPGPools(&boot{api: badSrv}, badSrv, badFindEnv, nil); err == nil {
+			t.Fatal("#241 bad DSN must refuse at pg pool open")
 		}
 
 		// #242 and #243 nil graph, invalid graph URI, missing runtime, missing PG DSN (graph ready), open error, open nil.
@@ -255,25 +246,25 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 			}
 			// Invalid graph URI with valid PG DSNs refuses boot without opening PG.
 			badGraphVars := investigationsReadyEnv(map[string]string{graphread.EnvURI: ":::bad"})
-			bBadGraph, srvBadGraph, gBadGraph, opensBadGraph := wireTestInvestigationsBoot(t, bootEnv(badGraphVars))
-			if _, _, err := w(waveLaneBootDeps{Boot: bBadGraph, Server: srvBadGraph, APIKey: "k", Getenv: bootEnv(badGraphVars), Graph: gBadGraph}); err == nil || opensBadGraph.Load() != 0 {
-				t.Fatalf("%s invalid graph URI = (err=%v, opens=%d), want error with 0 PG opens", lane, err, opensBadGraph.Load())
+			bBadGraph, srvBadGraph, gBadGraph, _ := wireTestInvestigationsBoot(t, bootEnv(badGraphVars))
+			if _, _, err := w(waveLaneBootDeps{Boot: bBadGraph, Server: srvBadGraph, APIKey: "k", Getenv: bootEnv(badGraphVars), Graph: gBadGraph}); err == nil || !investigationsReadersUnbuilt(bBadGraph) {
+				t.Fatalf("%s invalid graph URI = (err=%v, readersUnbuilt=%v), want error before any reader builds", lane, err, investigationsReadersUnbuilt(bBadGraph))
 			}
 			// Absent graph URI (all ESHU_API_GRAPH_READ_* unset) with valid PG DSNs returns missing without opening PG.
 			noGraphVars := investigationsReadyEnv(nil)
 			for _, k := range []string{graphBackendEnvVar, graphread.EnvURI, graphread.EnvUsername, graphread.EnvPassword, graphread.EnvDatabase} {
 				delete(noGraphVars, k)
 			}
-			bNoGraph, srvNoGraph, gNoGraph, opensNoGraph := wireTestInvestigationsBoot(t, bootEnv(noGraphVars))
-			if h, m, err := w(waveLaneBootDeps{Boot: bNoGraph, Server: srvNoGraph, APIKey: "k", Getenv: bootEnv(noGraphVars), Graph: gNoGraph}); err != nil || h != nil || len(m) != 1 || !strings.Contains(m[0], graphread.EnvURI) || opensNoGraph.Load() != 0 {
-				t.Fatalf("%s absent graph URI = (%v, %v, %v, opens=%d), want missing %s with 0 PG opens", lane, h, m, err, opensNoGraph.Load(), graphread.EnvURI)
+			bNoGraph, srvNoGraph, gNoGraph, _ := wireTestInvestigationsBoot(t, bootEnv(noGraphVars))
+			if h, m, err := w(waveLaneBootDeps{Boot: bNoGraph, Server: srvNoGraph, APIKey: "k", Getenv: bootEnv(noGraphVars), Graph: gNoGraph}); err != nil || h != nil || len(m) != 1 || !strings.Contains(m[0], graphread.EnvURI) || !investigationsReadersUnbuilt(bNoGraph) {
+				t.Fatalf("%s absent graph URI = (%v, %v, %v, readersUnbuilt=%v), want missing %s before any reader builds", lane, h, m, err, investigationsReadersUnbuilt(bNoGraph), graphread.EnvURI)
 			}
 			// Absent graph URI with remaining ESHU_API_GRAPH_READ_* set and valid PG DSNs returns missing (DERIVED-1 presence gate) without opening PG.
 			halfGraphVars := investigationsReadyEnv(nil)
 			delete(halfGraphVars, graphread.EnvURI)
-			bHalfGraph, srvHalfGraph, gHalfGraph, opensHalfGraph := wireTestInvestigationsBoot(t, bootEnv(halfGraphVars))
-			if h, m, err := w(waveLaneBootDeps{Boot: bHalfGraph, Server: srvHalfGraph, APIKey: "k", Getenv: bootEnv(halfGraphVars), Graph: gHalfGraph}); err != nil || h != nil || len(m) != 1 || !strings.Contains(m[0], graphread.EnvURI) || opensHalfGraph.Load() != 0 {
-				t.Fatalf("%s missing graph URI with partial config = (%v, %v, %v, opens=%d), want missing %s with 0 PG opens", lane, h, m, err, opensHalfGraph.Load(), graphread.EnvURI)
+			bHalfGraph, srvHalfGraph, gHalfGraph, _ := wireTestInvestigationsBoot(t, bootEnv(halfGraphVars))
+			if h, m, err := w(waveLaneBootDeps{Boot: bHalfGraph, Server: srvHalfGraph, APIKey: "k", Getenv: bootEnv(halfGraphVars), Graph: gHalfGraph}); err != nil || h != nil || len(m) != 1 || !strings.Contains(m[0], graphread.EnvURI) || !investigationsReadersUnbuilt(bHalfGraph) {
+				t.Fatalf("%s missing graph URI with partial config = (%v, %v, %v, readersUnbuilt=%v), want missing %s before any reader builds", lane, h, m, err, investigationsReadersUnbuilt(bHalfGraph), graphread.EnvURI)
 			}
 			// Valid graph + nil boot -> missing reader runtime.
 			goodGraph := newGraphReadRuntime(&boot{}, readyGraphEnv)
@@ -285,11 +276,13 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 			if h, m, err := w(waveLaneBootDeps{Boot: bNoPG, Server: srvNoPG, APIKey: "k", Getenv: readyGraphEnv, Graph: gNoPG}); err != nil || h != nil || len(m) != 1 || gNoPG.openBuilt {
 				t.Fatalf("%s unset PG = (%v, %v, %v, openBuilt=%v), want missing without opening graph", lane, h, m, err, gNoPG.openBuilt)
 			}
-			// Valid graph + invalid PG DSN -> error.
-			badPGVars := graphEnv(map[string]string{impactread.DSNEnv: ":::bad", supplyread.DSNEnv: ":::bad"})
+			// Valid graph + unparseable PG DSN -> the pool never
+			// opens (LoadConfig refusal in production), so the
+			// lane reports the reader pool missing.
+			badPGVars := graphEnv(map[string]string{pgpools.ReadDSNEnv: ":::bad"})
 			bBadPG, srvBadPG, gBadPG, _ := wireTestInvestigationsBoot(t, bootEnv(badPGVars))
-			if _, _, err := w(waveLaneBootDeps{Boot: bBadPG, Server: srvBadPG, APIKey: "k", Getenv: bootEnv(badPGVars), Graph: gBadPG}); err == nil {
-				t.Fatalf("%s bad PG DSN must refuse boot", lane)
+			if h, m, err := w(waveLaneBootDeps{Boot: bBadPG, Server: srvBadPG, APIKey: "k", Getenv: bootEnv(badPGVars), Graph: gBadPG}); err != nil || h != nil || len(m) != 1 {
+				t.Fatalf("%s bad PG DSN = (%v, %v, %v), want missing reader pool", lane, h, m, err)
 			}
 			// Valid graph + ready PG + graph.open error -> error.
 			readyAll := bootEnv(investigationsReadyEnv(nil))
@@ -326,36 +319,10 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		}
 	}
 
-	b, srv, graph, _ := wireTestInvestigationsBoot(t, get)
+	// Cohesive boot (#889): every investigations lane binds the
+	// one shared read pool staged on the boot.
+	b, srv, graph, sharedDB := wireTestInvestigationsBoot(t, get)
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: get, APIKey: "secret-key", Graph: graph}
-
-	// Capture per-reader *sql.DB handles to prove each lane binds its own documented reader pool.
-	var evDB, findDB, impDB, supDB *sql.DB
-	evRT := evidenceRuntimeFor(deps)
-	origEvOpen := evRT.open
-	evRT.open = func(cfg evidenceread.Config, opts evidenceread.OpenOptions) (*sql.DB, error) {
-		db, err := origEvOpen(cfg, opts)
-		evDB = db
-		return db, err
-	}
-	origFindOpen := b.findingsReader.open
-	b.findingsReader.open = func(cfg findingsread.Config, opts findingsread.OpenOptions) (*sql.DB, error) {
-		db, err := origFindOpen(cfg, opts)
-		findDB = db
-		return db, err
-	}
-	origImpOpen := b.impactReader.open
-	b.impactReader.open = func(cfg impactread.Config, opts impactread.OpenOptions) (*sql.DB, error) {
-		db, err := origImpOpen(cfg, opts)
-		impDB = db
-		return db, err
-	}
-	origSupOpen := b.supplyChainReader.open
-	b.supplyChainReader.open = func(cfg supplyread.Config, opts supplyread.OpenOptions) (*sql.DB, error) {
-		db, err := origSupOpen(cfg, opts)
-		supDB = db
-		return db, err
-	}
 
 	// #240 PG-only, empty Getenv.
 	var d240 coreserve.CoreServeDeps
@@ -363,8 +330,8 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Fatalf("#240 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#240", d240, false)
-	if evDB == nil || d240.DB != evDB {
-		t.Fatalf("#240 must bind evidenceread DB (got %p, want %p)", d240.DB, evDB)
+	if d240.DB != sharedDB {
+		t.Fatalf("#240 must bind the shared read pool (got %p, want %p)", d240.DB, sharedDB)
 	}
 	if d240.Getenv(supplyChainWinnersGateEnv) != "" || d240.Getenv("UNRELATED_SECRET_TOKEN") != "" {
 		t.Errorf("#240 Getenv must block all keys")
@@ -376,8 +343,8 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Fatalf("#241 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#241", d241, false)
-	if findDB == nil || d241.DB != findDB || d241.DB == evDB {
-		t.Fatalf("#241 must bind findingsread DB (got %p, want %p)", d241.DB, findDB)
+	if d241.DB != sharedDB {
+		t.Fatalf("#241 must bind the shared read pool (got %p, want %p)", d241.DB, sharedDB)
 	}
 	if d241.Getenv(supplyChainRollupGateEnv) != "" || d241.Getenv("UNRELATED_SECRET_TOKEN") != "" {
 		t.Errorf("#241 Getenv must block all keys")
@@ -389,8 +356,8 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Fatalf("#242 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#242", d242, true)
-	if impDB == nil || d242.DB != impDB || d242.DB == findDB || d242.DB == evDB {
-		t.Fatalf("#242 must bind impactread DB (got %p, want %p)", d242.DB, impDB)
+	if d242.DB != sharedDB {
+		t.Fatalf("#242 must bind the shared read pool (got %p, want %p)", d242.DB, sharedDB)
 	}
 	if d242.Getenv(supplyChainWinnersGateEnv) != "" || d242.Getenv("UNRELATED_SECRET_TOKEN") != "" {
 		t.Errorf("#242 Getenv must block all keys")
@@ -402,8 +369,8 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Fatalf("#243 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#243", d243, true)
-	if supDB == nil || d243.DB != supDB || d243.DB == impDB || d243.DB == findDB || d243.DB == evDB {
-		t.Fatalf("#243 must bind supplyread DB (got %p, want %p)", d243.DB, supDB)
+	if d243.DB != sharedDB {
+		t.Fatalf("#243 must bind the shared read pool (got %p, want %p)", d243.DB, sharedDB)
 	}
 	if got := d243.Getenv(supplyChainWinnersGateEnv); got != "true" {
 		t.Errorf("#243 Getenv(%s) = %q, want true", supplyChainWinnersGateEnv, got)

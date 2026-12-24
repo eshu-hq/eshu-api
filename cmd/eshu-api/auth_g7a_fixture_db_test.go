@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"maps"
@@ -18,7 +19,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G7a fixture harness (eshu-hq/eshu-api#606). The TestFixture_AuthG7a*
@@ -204,30 +204,22 @@ func g7aFixtureEnv(t *testing.T, f *g7aFixture, idp *g7aIdP) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	maps.Copy(env, idp.env())
-	env[authwrite.SAMLLoginDSNEnv] = f.slDSN
+	env[pgpools.AuthWriteDSNEnv] = f.slDSN
 	return env
 }
 
 // g7aDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g7aDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g7aDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	return g7aDestLog(t, core, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 // g7aDestLog is g7aDest with the boot and request log sent to log.
-func g7aDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g7aDestLog(t *testing.T, core string, env map[string]string, log *slog.Logger) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
@@ -247,7 +239,7 @@ type g7aPair struct {
 	idp         *g7aIdP
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 }
 
 // newG7aPair builds two identical fixtures and both sides.

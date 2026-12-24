@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G6d fixture harness (eshu-hq/eshu-api#603). The TestFixture_AuthG6d*
@@ -144,7 +144,7 @@ func g6dFixtureEnv(t *testing.T, f *g6dFixture) map[string]string {
 	t.Helper()
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	env["ESHU_AUTH_SECRET_ENC_KEY"] = f.dek
-	env[authwrite.ProviderProbeDSNEnv] = f.ppDSN
+	env[pgpools.AuthWriteDSNEnv] = f.ppDSN
 	return env
 }
 
@@ -152,19 +152,11 @@ func g6dFixtureEnv(t *testing.T, f *g6dFixture) map[string]string {
 // handler, its library holder, and its pools. It installs the permissive
 // fixture probe client, so the probes reach the in-process mock IdP;
 // strict legs boot through applyAuthComputeWith directly instead.
-func g6dDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6dDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authPools) {
 	t.Helper()
 	g6dUsePermissiveProbe(t)
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -183,7 +175,7 @@ type g6dPair struct {
 	dest, ref   *g6dFixture
 	destH, refH http.Handler
 	lib         *libraryAuth
-	pools       *authwrite.Pools
+	pools       *authPools
 	idp         *g6dIdP
 }
 
@@ -204,6 +196,6 @@ func newG6dPair(t *testing.T, core string) *g6dPair {
 func g6dWithProviderWrite(t *testing.T, f *g6dFixture, env map[string]string) map[string]string {
 	t.Helper()
 	role := authG6bProviderWriteRole + "_" + strings.TrimPrefix(f.sessRole, "g2sess_")
-	env[authwrite.ProviderWriteDSNEnv] = g6dRole(t, f.g2Fixture, role, authG6bProviderWriteGrants)
+	env[pgpools.AuthWriteDSNEnv] = g6dRole(t, f.g2Fixture, role, authG6bProviderWriteGrants)
 	return env
 }

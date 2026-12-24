@@ -91,12 +91,11 @@ func TestAdminMutationCollectorFailuresAcknowledgeLive(t *testing.T) {
 // ackLiveEnv is the ON acknowledge lane environment over the two role DSNs.
 func ackLiveEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		ackWriterDSNEnv:           writerDSN,
-		ackWriterMaxConnsEnv:      "",
-		retireAuditDSNEnv:         auditDSN,
-		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		ackWriterDSNEnv:        writerDSN,
+		ackWriterMaxConnsEnv:   "",
+		retireAuditDSNEnv:      auditDSN,
+		retireAuditMaxConnsEnv: "",
+		"ESHU_API_READ_DSN":    "",
 	}
 }
 
@@ -121,7 +120,7 @@ func requireAckLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(api.AdminMutationCollectorFailuresAcknowledge)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).

@@ -101,7 +101,7 @@ func TestFixture_AuthG4StoreDown(t *testing.T) {
 		return dead
 	}
 	env := g4FixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_SESSION_WRITE_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN", "ESHU_API_AUTH_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g4Dest(t, core.URL, env)
@@ -126,7 +126,7 @@ func TestFixture_AuthG4StoreDown(t *testing.T) {
 	}
 
 	partial := g4FixtureEnv(t, f)
-	partial["ESHU_API_AUTH_SESSION_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_SESSION_WRITE_DSN"])
+	partial["ESHU_API_AUTH_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_WRITE_DSN"])
 	half, _, _ := g4Dest(t, core.URL, partial)
 	before := g4State(t, f.owner)
 	for _, r := range g4Routes() {

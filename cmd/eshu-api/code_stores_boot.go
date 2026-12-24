@@ -188,20 +188,32 @@ func (rt *codeStoresRuntime) build() (http.Handler, *codeStores, []string, error
 		return nil, nil, nil, err
 	}
 	rt.tel = tel
-	graph, err := rt.openGraph(context.Background(), rt.getenv, rt.log)
-	if err != nil {
-		return nil, nil, nil, err
+	// The graph opens only when its URI is configured: since #889
+	// the cohesive read DSN alone activates this runtime, and a
+	// PG-only deployment must degrade the code lanes, not refuse
+	// the boot for a missing Neo4j env.
+	var graph *coreserve.CodeGraph
+	if envPresent(rt.getenv, codeStoresGraphURIEnv, "NEO4J_URI") {
+		graph, err = rt.openGraph(context.Background(), rt.getenv, rt.log)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		stores.graph = graph
+		rt.b.opened(codeStoresGraphCloser, func(ctx context.Context) { _ = graph.Close(ctx) })
+		rt.log.Info("code stores graph configured",
+			"backend", graph.Backend(),
+			"max_conns", graph.MaxConns())
+	} else {
+		missing = append(missing, "code stores graph ("+codeStoresGraphURIEnv+")")
 	}
-	stores.graph = graph
-	rt.b.opened(codeStoresGraphCloser, func(ctx context.Context) { _ = graph.Close(ctx) })
-	rt.log.Info("code stores graph configured",
-		"backend", graph.Backend(),
-		"max_conns", graph.MaxConns())
 	if owned {
 		// No other lane serves GET /metrics or the otel global tracer
 		// from these providers.
 		rt.srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
+	}
+	if graph == nil {
+		return rt.degraded(stores, missing)
 	}
 	if verr := rt.verifyGraph(context.Background(), graph); verr != nil {
 		rt.log.Error("code stores graph verify failed; the code lanes are degraded",

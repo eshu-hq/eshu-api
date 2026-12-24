@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -91,8 +92,8 @@ func runV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T, base, neoURI, us
 	seedK8sLiveGraph(ctx, t, raw, k8s)
 
 	env := impactLiveEnv(db.roleDSN(impactRole, "auto"), neoURI, user, pass, true)
-	env[repositoriesread.DSNEnv] = db.roleDSN(reposRole, "auto")
-	env[servicesread.DSNEnv] = db.roleDSN(svcRole, "auto")
+	env[pgpools.ReadDSNEnv] = db.roleDSN(reposRole, "auto")
+	env[pgpools.ReadDSNEnv] = db.roleDSN(svcRole, "auto")
 	b, logs := bootRetireLane(t, env)
 
 	cases := []struct {

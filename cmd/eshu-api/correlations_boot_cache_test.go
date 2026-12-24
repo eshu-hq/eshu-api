@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"runtime"
@@ -18,7 +19,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 )
 
 func correlationsBootCacheContains(wp weak.Pointer[boot]) bool {
@@ -59,7 +59,7 @@ func registerCorrelationsBootResolved(t *testing.T, srv *api.Server, tel *teleme
 		if b == nil {
 			return ""
 		}
-		return bootEnv(map[string]string{correlationsread.DSNEnv: corrBootTestDSN})(k)
+		return bootEnv(map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN})(k)
 	}
 	deps := waveLaneBootDeps{
 		Boot:   b,
@@ -67,13 +67,8 @@ func registerCorrelationsBootResolved(t *testing.T, srv *api.Server, tel *teleme
 		Getenv: env,
 		APIKey: "key",
 	}
+	stagedBootPG(deps.Boot, stagedPGRead(stubDB))
 	rt := correlationsRuntimeFor(deps)
-	rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-		return stubDB, nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
-		return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
-	}
 	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		return http.NewServeMux(), nil
 	}
@@ -143,25 +138,18 @@ func TestCorrelationsBootConcurrentWireSameBoot(t *testing.T) {
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
-	var openCalls, probeCalls, muxCalls atomic.Int32
+	var muxCalls atomic.Int32
 	stubDB := newCorrStubDB(t, 2)
 	sharedHandler := http.NewServeMux()
 
 	deps := waveLaneBootDeps{
 		Boot:   b,
 		Server: srv,
-		Getenv: bootEnv(map[string]string{correlationsread.DSNEnv: corrBootTestDSN}),
+		Getenv: bootEnv(map[string]string{pgpools.ReadDSNEnv: corrBootTestDSN}),
 		APIKey: "key",
 	}
+	stagedBootPG(deps.Boot, stagedPGRead(stubDB))
 	rt := correlationsRuntimeFor(deps)
-	rt.open = func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error) {
-		openCalls.Add(1)
-		return stubDB, nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
-		probeCalls.Add(1)
-		return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
-	}
 	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		return sharedHandler, nil
@@ -185,11 +173,11 @@ func TestCorrelationsBootConcurrentWireSameBoot(t *testing.T) {
 	close(start)
 	wg.Wait()
 
-	if openCalls.Load() != 1 || probeCalls.Load() != 1 || muxCalls.Load() != 1 {
-		t.Fatalf("calls open=%d probe=%d mux=%d, want 1/1/1", openCalls.Load(), probeCalls.Load(), muxCalls.Load())
+	if muxCalls.Load() != 1 {
+		t.Fatalf("calls mux=%d, want 1", muxCalls.Load())
 	}
-	if got := countClosersNamed(b, correlationsReadPoolCloser); got != 1 {
-		t.Fatalf("correlations_read_pool closers = %d, want 1", got)
+	if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
+		t.Fatalf("correlations_read_pool closers = %d, want 0 on a staged boot", got)
 	}
 	for i := range workers {
 		if errs[i] != nil || len(missings[i]) != 0 || handlers[i] == nil {

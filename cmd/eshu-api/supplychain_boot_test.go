@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,7 +20,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // errSupplySourceBoom is the fixed reader refusal the boot-refusal
@@ -259,7 +259,7 @@ func (c *countingSupplySource) source() (*supplyChainReader, []string, error) {
 // the no-DSN boot the pilot legs ran against.
 func missingSupplySource(t *testing.T) supplyChainReaderSource {
 	t.Helper()
-	return (&countingSupplySource{missing: []string{"reader pool (ESHU_API_SUPPLY_CHAIN_READ_DSN)"}}).source
+	return (&countingSupplySource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source
 }
 
 // bootServeSupply runs one shared-key GET through srv.
@@ -281,12 +281,12 @@ func TestApplySupplyChainComputeAbsentDSNSkipsSource(t *testing.T) {
 
 	src := &countingSupplySource{}
 	srv := api.NewServer("key")
-	env := &recordingEnv{vars: map[string]string{supplyread.MaxConnsEnv: "4"}}
+	env := &recordingEnv{vars: map[string]string{pgpools.ReadMaxConnsEnv: "4"}}
 	if err := applySupplyChainCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("absent DSN: err = %v, want nil", err)
 	}
 	if src.calls.Load() != 0 {
-		t.Errorf("source calls = %d, want 0 when %s is absent", src.calls.Load(), supplyread.DSNEnv)
+		t.Errorf("source calls = %d, want 0 when %s is absent", src.calls.Load(), pgpools.ReadDSNEnv)
 	}
 }
 
@@ -301,15 +301,15 @@ func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("key")
-	src := &countingSupplySource{missing: []string{"reader pool (ESHU_API_SUPPLY_CHAIN_READ_DSN)"}}
-	env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
+	src := &countingSupplySource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 	if err := applySupplyChainCompute(srv, env, "key", src.source, log); err != nil {
 		t.Fatalf("no store: err = %v, want nil (the lane answers its 503)", err)
 	}
 	if src.calls.Load() != 1 {
 		t.Fatalf("source calls = %d, want 1", src.calls.Load())
 	}
-	if !strings.Contains(logBuf.String(), "store-backed reads are unconfigured") || !strings.Contains(logBuf.String(), "ESHU_API_SUPPLY_CHAIN_READ_DSN") {
+	if !strings.Contains(logBuf.String(), "store-backed reads are unconfigured") || !strings.Contains(logBuf.String(), pgpools.ReadDSNEnv) {
 		t.Errorf("log = %q, want one line naming the missing reader pool", logBuf.String())
 	}
 	if rec := bootServeScanner(srv, "key"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "eshu.vulnerability_scanner_read_contract.v1") {
@@ -352,7 +352,7 @@ func TestApplySupplyChainComputeOnWithStoreServesAdvisoryLocally(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	src := &countingSupplySource{reader: &supplyChainReader{DB: db}}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 	if err := applySupplyChainCompute(srv, env, "key", src.source, discardLog()); err != nil {
 		t.Fatalf("ON with store: err = %v, want nil", err)
 	}
@@ -382,7 +382,7 @@ func TestApplySupplyChainComputeOnSourceErrorRefusesBoot(t *testing.T) {
 
 	src := &countingSupplySource{err: errSupplySourceBoom}
 	srv := api.NewServer("key")
-	env := bootEnv(map[string]string{supplyread.DSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
+	env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://supply:1/eshu?sslmode=disable"})
 	err := applySupplyChainCompute(srv, env, "key", src.source, discardLog())
 	if err == nil || !strings.Contains(err.Error(), "supply-chain compute") {
 		t.Fatalf("err = %v, want a boot refusal for supply-chain compute", err)

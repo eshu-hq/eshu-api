@@ -55,7 +55,7 @@ func TestApplyCodeDivergenceFindingsComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Fatalf("OFF = %v", err)
 	}
 	for _, key := range env.read {
-		if key != "ESHU_API_CODE_CONTENT_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
+		if key != "ESHU_API_READ_DSN" && key != codeStoresGraphURIEnv && key != "NEO4J_URI" {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}

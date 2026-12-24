@@ -199,7 +199,7 @@ func TestFixture_AuthG3StoreDown(t *testing.T) {
 		return dead
 	}
 	env := g3FixtureEnv(t, f)
-	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_ADMIN_READ_DSN"} {
+	for _, k := range []string{"ESHU_API_AUTH_WRITE_DSN", "ESHU_API_AUDIT_WRITE_DSN", "ESHU_API_AUTH_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
 	dest, _, _ := g3Dest(t, core.URL, env)
@@ -223,7 +223,7 @@ func TestFixture_AuthG3StoreDown(t *testing.T) {
 	}
 
 	partial := g3FixtureEnv(t, f)
-	partial["ESHU_API_AUTH_ADMIN_READ_DSN"] = deadHost(partial["ESHU_API_AUTH_ADMIN_READ_DSN"])
+	partial["ESHU_API_AUTH_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_WRITE_DSN"])
 	half, _, _ := g3Dest(t, core.URL, partial)
 	for _, path := range g3Paths {
 		for _, c := range []g2Case{

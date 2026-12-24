@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -23,15 +24,8 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/entityread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 type entitiesLiveSeed struct {
@@ -173,18 +167,9 @@ func TestEntitiesCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			entityread.DSNEnv:         dsn,
-			entityread.MaxConnsEnv:    "",
-			servicesread.DSNEnv:       "",
-			compareread.DSNEnv:        "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
-			supplyread.DSNEnv:         "",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
-			scopedTokensFileEnv:       "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {
@@ -197,7 +182,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 	}
 
 	refCfg, err := entityread.LoadConfig(func(k string) string {
-		if k == entityread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return db.roleDSN(role, "auto")
 		}
 		return ""

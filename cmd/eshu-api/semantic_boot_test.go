@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -20,7 +21,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 )
 
 type semanticBootFakeWorld struct {
@@ -88,11 +88,11 @@ func (r *semanticBootRows) Next(dest []driver.Value) error {
 func semanticClearWaveAndFindingsEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		findingsread.DSNEnv,
-		findingsread.MaxConnsEnv,
+		pgpools.ReadDSNEnv,
+		pgpools.ReadMaxConnsEnv,
 		"ESHU_QUERY_PROFILE",
-		"ESHU_API_ADMIN_READ_DSN",
-		"ESHU_API_AUTH_READ_DSN",
+		"ESHU_API_READ_DSN",
+		"ESHU_API_READ_DSN",
 		"ESHU_COLLECTOR_INSTANCES_JSON",
 		"ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID",
 	} {
@@ -124,7 +124,7 @@ func TestSemanticBootUnconfiguredZeroFindingsPool(t *testing.T) {
 	if b.findingsReader == nil || b.findingsReader.built || b.findingsReader.db != nil {
 		t.Fatalf("unconfigured build touched findingsReader: %+v", b.findingsReader)
 	}
-	if got := countClosersNamed(b, findingsReadPoolCloser); got != 0 {
+	if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
 		t.Fatalf("unconfigured build opened %d findings pools, want 0", got)
 	}
 
@@ -142,14 +142,10 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 		t.Parallel()
 		telCalled := false
 		env := &recordingEnv{vars: map[string]string{
-			findingsread.DSNEnv: "postgres://findings:pw@127.0.0.1:5432/eshu",
+			pgpools.ReadDSNEnv: "postgres://findings:pw@127.0.0.1:5432/eshu",
 		}}
 		b := &boot{}
 		b.findingsReader = newFindingsReaderRuntime(b, api.NewServer(""), env.get, slog.New(slog.DiscardHandler))
-		b.findingsReader.open = func(findingsread.Config, findingsread.OpenOptions) (*sql.DB, error) {
-			t.Fatal("open must not be called when APIKey is empty")
-			return nil, nil
-		}
 		h, missing, err := wireSemanticCodeHintsCompute(waveLaneBootDeps{
 			Boot:   b,
 			Getenv: env.get,
@@ -158,8 +154,11 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 				return nil, nil
 			},
 		})
-		if err != nil || h != nil || !slices.Equal(missing, []string{"enforcement source (shared key)"}) || telCalled || slices.Contains(env.read, findingsread.DSNEnv) {
+		if err != nil || h != nil || !slices.Equal(missing, []string{"enforcement source (shared key)"}) || telCalled || slices.Contains(env.read, pgpools.ReadDSNEnv) {
 			t.Fatalf("got h=%v missing=%v err=%v telCalled=%v read=%v, want enforcement-source missing without reading DSN/otel", h, missing, err, telCalled, env.read)
+		}
+		if b.findingsReader.built {
+			t.Fatal("findings reader source built despite the missing API key")
 		}
 	})
 
@@ -193,17 +192,20 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 		}
 	})
 
-	t.Run("missing DSN and non-compatible probes fail closed 503", func(t *testing.T) {
+	t.Run("missing DSN and unready read pool fail closed 503", func(t *testing.T) {
 		t.Parallel()
-		for name, reportErr := range map[string]struct {
+		// Cohesive boot (#889): one probe per role runs in
+		// openPGPools, so probe error/absent/incompatible all
+		// surface at the lane as a configured-but-unready read
+		// pool carrying its missing pieces.
+		for name, tc := range map[string]struct {
 			dsn     string
-			verdict findingsread.Verdict
-			err     error
+			unready bool
 		}{
-			"unset_dsn":          {"", "", nil},
-			"probe_err":          {"postgres://user@localhost:5432/db?sslmode=disable", "", errors.New("dial refused")},
-			"probe_absent":       {"postgres://user@localhost:5432/db?sslmode=disable", findingsread.VerdictAbsent, nil},
-			"probe_incompatible": {"postgres://user@localhost:5432/db?sslmode=disable", findingsread.VerdictIncompatible, nil},
+			"unset_dsn":          {"", false},
+			"probe_err":          {"postgres://user@localhost:5432/db?sslmode=disable", true},
+			"probe_absent":       {"postgres://user@localhost:5432/db?sslmode=disable", true},
+			"probe_incompatible": {"postgres://user@localhost:5432/db?sslmode=disable", true},
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
@@ -214,21 +216,14 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 				t.Cleanup(func() { tel.shutdown(context.Background()) })
 
 				env := bootEnv(map[string]string{
-					findingsread.DSNEnv: reportErr.dsn,
+					pgpools.ReadDSNEnv: tc.dsn,
 				})
 				b := &boot{waveTelemetry: tel}
+				if tc.unready {
+					b.pgPools = stagedPGReadUnready(t, []string{"schema probe for the read role: incompatible (missing: fact_records.payload)"})
+				}
 				srv := api.NewServer("key")
-				rt := newFindingsReaderRuntime(b, srv, env, slog.New(slog.DiscardHandler))
-				rt.open = func(findingsread.Config, findingsread.OpenOptions) (*sql.DB, error) {
-					return statusFakePool(t, 2), nil
-				}
-				rt.probe = func(context.Context, *sql.DB) (findingsread.Report, error) {
-					if reportErr.err != nil {
-						return findingsread.Report{}, reportErr.err
-					}
-					return findingsread.Report{Verdict: reportErr.verdict, Missing: []string{"fact_records.payload"}}, nil
-				}
-				b.findingsReader = rt
+				b.findingsReader = newFindingsReaderRuntime(b, srv, env, slog.New(slog.DiscardHandler))
 
 				if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
 					api.WaveLaneSemanticCodeHints: wireSemanticCodeHintsCompute,
@@ -255,7 +250,7 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 			Boot:   b,
 			APIKey: "key",
 			Getenv: bootEnv(map[string]string{
-				findingsread.DSNEnv:  "postgres://findings:pw@127.0.0.1:5432/eshu",
+				pgpools.ReadDSNEnv:   "postgres://findings:pw@127.0.0.1:5432/eshu",
 				"ESHU_QUERY_PROFILE": "development",
 			}),
 		})
@@ -263,23 +258,19 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 			t.Fatalf("invalid profile err = %v, want ESHU_QUERY_PROFILE refusal", err)
 		}
 
-		env := bootEnv(map[string]string{
-			findingsread.DSNEnv: "postgres://[::1",
-		})
-		bBad := &boot{}
-		srv := api.NewServer("key")
-		bBad.findingsReader = newFindingsReaderRuntime(bBad, srv, env, slog.New(slog.DiscardHandler))
-		if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
-			api.WaveLaneSemanticCodeHints: wireSemanticCodeHintsCompute,
-		}, waveLaneBootDeps{
-			Boot: bBad, Server: srv, APIKey: "key", Getenv: env,
-		}); err == nil {
-			t.Fatal("expected boot refusal for malformed findings DSN")
+		// Cohesive boot (#889): a malformed read DSN refuses in
+		// pgpools.LoadConfig when the pools open, before any lane
+		// wirer runs.
+		bBad := &boot{api: api.NewServer("key")}
+		if _, err := openPGPools(bBad, bBad.api, bootEnv(map[string]string{
+			pgpools.ReadDSNEnv: "postgres://[::1",
+		}), nil); err == nil {
+			t.Fatal("expected boot refusal for malformed read DSN")
 		}
 	})
 
 	t.Run("nil Getenv falls back to os.Getenv safely", func(t *testing.T) {
-		t.Setenv(findingsread.DSNEnv, "postgres://findings:pw@127.0.0.1:5432/eshu")
+		t.Setenv(pgpools.ReadDSNEnv, "postgres://findings:pw@127.0.0.1:5432/eshu")
 		t.Setenv("ESHU_QUERY_PROFILE", "sandbox")
 		_, _, err := wireSemanticCodeHintsCompute(waveLaneBootDeps{APIKey: "key"})
 		if err == nil || !strings.Contains(err.Error(), "ESHU_QUERY_PROFILE") {
@@ -299,10 +290,10 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := &semanticBootFakeWorld{}
-			var openCalls, probeCalls, telCalls atomic.Int64
+			var telCalls atomic.Int64
 
 			vars := map[string]string{
-				findingsread.DSNEnv: "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
+				pgpools.ReadDSNEnv: "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
 			}
 			env := bootEnv(vars)
 
@@ -310,19 +301,17 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
+			// Cohesive boot (#889): the shared read pool is staged
+			// once on the boot; the findings reader and both
+			// semantic lanes serve from that one pool and one
+			// telemetry build.
+			sharedDB := w.openFakeDB(t, 2)
+			b.pgPools = stagedPGRead(sharedDB)
 			telBuilder := func(g func(string) string, l *slog.Logger) (*telemetry, error) {
 				telCalls.Add(1)
 				return buildTelemetry(g, l)
 			}
 			rt := newFindingsReaderRuntime(b, srv, env, slog.New(slog.DiscardHandler))
-			rt.open = func(cfg findingsread.Config, _ findingsread.OpenOptions) (*sql.DB, error) {
-				openCalls.Add(1)
-				return w.openFakeDB(t, cfg.MaxConns()), nil
-			}
-			rt.probe = func(context.Context, *sql.DB) (findingsread.Report, error) {
-				probeCalls.Add(1)
-				return findingsread.Report{Verdict: findingsread.VerdictCompatible}, nil
-			}
 			rt.buildTelemetry = telBuilder
 			b.findingsReader = rt
 
@@ -340,11 +329,19 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 				t.Fatalf("applyWaveComputeLanes = %v", err)
 			}
 
-			if openCalls.Load() != 1 || probeCalls.Load() != 1 || telCalls.Load() != 1 {
-				t.Fatalf("open=%d probe=%d tel=%d, want 1/1/1 shared", openCalls.Load(), probeCalls.Load(), telCalls.Load())
+			if telCalls.Load() != 1 {
+				t.Fatalf("telemetry builds = %d, want 1 shared", telCalls.Load())
 			}
-			if got := countClosersNamed(b, findingsReadPoolCloser); got != 1 {
-				t.Fatalf("findings_read_pool closers = %d, want 1", got)
+			if !rt.built || rt.db != sharedDB {
+				t.Fatalf("findings reader built=%v db=%p, want built over the shared read pool %p", rt.built, rt.db, sharedDB)
+			}
+			first, _, err := rt.source()
+			if err != nil || first == nil || first.DB != sharedDB {
+				t.Fatalf("source() = (%v, %v), want the shared read pool reader", first, err)
+			}
+			second, _, err := rt.source()
+			if err != nil || second != first {
+				t.Fatalf("second source() = (%v, %v), want the memoized reader", second, err)
 			}
 			if got := countClosersNamed(b, otelProvidersCloser); got != 1 {
 				t.Fatalf("otel_providers closers = %d, want 1", got)
@@ -406,19 +403,13 @@ func TestSemanticBootV1DirectRewriteAndFullStackAuthZeroCore(t *testing.T) {
 	}
 
 	env := bootEnv(map[string]string{
-		findingsread.DSNEnv: "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
+		pgpools.ReadDSNEnv: "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
 	})
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	rt := newFindingsReaderRuntime(b, srv, env, slog.New(slog.DiscardHandler))
-	rt.open = func(cfg findingsread.Config, _ findingsread.OpenOptions) (*sql.DB, error) {
-		return w.openFakeDB(t, cfg.MaxConns()), nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (findingsread.Report, error) {
-		return findingsread.Report{Verdict: findingsread.VerdictCompatible}, nil
-	}
-	b.findingsReader = rt
+	b.pgPools = stagedPGRead(db)
+	b.findingsReader = newFindingsReaderRuntime(b, srv, env, slog.New(slog.DiscardHandler))
 
 	if err := applyWaveComputeLanes(srv, map[api.WaveComputeLane]waveLaneWirer{
 		api.WaveLaneSemanticCodeHints:                 wireSemanticCodeHintsCompute,

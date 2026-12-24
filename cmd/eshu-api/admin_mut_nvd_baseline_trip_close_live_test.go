@@ -137,8 +137,7 @@ func nvdLaneEnv(writerDSN, auditDSN string) map[string]string {
 		nvdBaselineTripCloseWriterMaxConnsEnv: "",
 		nvdBaselineTripCloseAuditDSNEnv:       auditDSN,
 		nvdBaselineTripCloseAuditMaxConnsEnv:  "",
-		"ESHU_API_ADMIN_READ_DSN":             "",
-		"ESHU_API_AUTH_READ_DSN":              "",
+		"ESHU_API_READ_DSN":                   "",
 	}
 }
 

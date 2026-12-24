@@ -135,16 +135,16 @@ FROM repository_reindex_requests WHERE scope_id = ANY($1)`, scopes)
 // off. The replay lane stays off unless replayWriter is non-empty, for
 // the shared-ledger cross checks.
 func reindexLaneEnv(writerDSN, auditDSN, replayWriter string) map[string]string {
+	// replayWriter rode its own pool before #889; the cohesive
+	// AdminWrite pool (writerDSN) now serves the replay lane too.
+	_ = replayWriter
 	env := map[string]string{}
 	for k, v := range map[string]string{
-		reindexWriterDSNEnv:       writerDSN,
-		reindexWriterMaxConnsEnv:  "",
-		replayWriterDSNEnv:        replayWriter,
-		replayWriterMaxConnsEnv:   "",
-		retireAuditDSNEnv:         auditDSN,
-		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		reindexWriterDSNEnv:      writerDSN,
+		reindexWriterMaxConnsEnv: "",
+		retireAuditDSNEnv:        auditDSN,
+		retireAuditMaxConnsEnv:   "",
+		"ESHU_API_READ_DSN":      "",
 	} {
 		env[k] = v
 	}

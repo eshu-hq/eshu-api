@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +23,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // statusLiveEnv is the flag-ON status environment over dsn, with
@@ -31,13 +31,10 @@ import (
 // both start blanked so an ambient value cannot leak into a leg.
 func statusLiveEnv(dsn string, gates map[string]string) map[string]string {
 	env := map[string]string{
-		statusread.DSNEnv:         dsn,
-		statusread.MaxConnsEnv:    "",
-		statusSummaryReadEnv:      "",
-		statusSummaryStaleEnv:     "",
-		supplyread.DSNEnv:         "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: "",
+		statusSummaryReadEnv:    "",
+		statusSummaryStaleEnv:   "",
 	}
 	for k, v := range gates {
 		env[k] = v
@@ -199,7 +196,7 @@ VALUES ('reducer_source', 'git', TRUE, $1, $1)`, time.Now().UTC())
 		defer core.Close()
 		env := statusLiveEnv("", nil)
 		b, _ := bootRetireLane(t, env)
-		if b.statusReader.db != nil || slices.Contains(closerNames(b), statusReadPoolCloser) {
+		if b.statusReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the reader pool")
 		}
 		for _, target := range []string{"/api/v0/status/ingesters", "/api/v0/ingesters"} {

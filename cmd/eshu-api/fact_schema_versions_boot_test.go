@@ -319,8 +319,8 @@ func TestFactSchemaVersionsBootErrorPropagation(t *testing.T) {
 }
 
 func TestFactSchemaVersionsBinaryBuildFullStack(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv("ESHU_QUERY_PROFILE", "")
 
 	h, err := testHandler(t, newServer("key", nil))

@@ -12,8 +12,6 @@ import (
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // readerCase is one request of the reader matrix and a sanity check of
@@ -122,7 +120,7 @@ func requireReaderMatrix(t *testing.T, db *retireLiveDB, r liveRole, s readerSee
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="ok"}`:                       10,
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="bad_request"}`:              2,
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="projection_not_current"}`:   3,
-		`eshu_api_db_pool_max_open_connections{|pool="collector_failure_read"`:                                         failureread.DefaultMaxConns,
+		`eshu_api_db_pool_max_open_connections{|pool="collector_failure_read"`:                                         2,
 		`eshu_api_db_pool_connect_failures_total{|pool="collector_failure_read",reason="not_primary"`:                  0,
 	} {
 		name, label, _ := strings.Cut(series, "|")
@@ -178,7 +176,7 @@ func requireReaderFailsClosed(t *testing.T, db *retireLiveDB, manifest, probeRow
 				if n := strings.Count(logs.String(), tc.wantLog); n != 2 {
 					t.Fatalf("boot log names %q %d times, want once per ON lane:\n%s", tc.wantLog, n, logs.String())
 				}
-			} else if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), collectorFailureReadPoolCloser) {
+			} else if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 				t.Fatalf("absent DSN opened the reader pool; closers=%v", closerNames(b))
 			}
 			for _, path := range []string{readerFailuresPath, readerAcksPath} {

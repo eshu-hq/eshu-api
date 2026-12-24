@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // contentBurstWorkers is the number of concurrent callers in the burst.
@@ -62,8 +61,8 @@ func assertContentConcurrentBurst(t *testing.T, h *contentLive) {
 		}
 	}
 	before := on.rt.db.Stats()
-	if before.MaxOpenConnections != contentread.DefaultMaxConns {
-		t.Fatalf("reader pool ceiling = %d, want the default %d", before.MaxOpenConnections, contentread.DefaultMaxConns)
+	if before.MaxOpenConnections != 2 {
+		t.Fatalf("reader pool ceiling = %d, want the default %d", before.MaxOpenConnections, 2)
 	}
 
 	start := make(chan struct{})

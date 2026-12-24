@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"os"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ func TestImpactReaderLive(t *testing.T) {
 		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		env := func(k string) string {
-			if k == impactread.DSNEnv {
+			if k == pgpools.ReadDSNEnv {
 				return db.roleDSN(role, "auto")
 			}
 			return ""

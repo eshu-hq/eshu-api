@@ -14,7 +14,6 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // g6bFixtureBearerScheme opens an Authorization header; the canary bearer
@@ -55,15 +54,7 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	f := newG6bFixture(t, testDEK(t))
 	env := g6bFixtureEnv(t, f)
 	canary := recordCanarySpans(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	logs := &g5bLockedBuffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
 	// The library's store-failure line logs through the slog default;

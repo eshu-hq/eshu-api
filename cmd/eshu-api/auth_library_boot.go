@@ -194,7 +194,10 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	if _, err := authG7aSAMLLive(getenv); err != nil {
 		return nil, err
 	}
-	tel := pools.pg.Telemetry()
+	var tel *telemetry
+	if pools != nil {
+		tel = pools.pg.Telemetry()
+	}
 	if tel == nil {
 		var err error
 		tel, err = telemetryBuilder(getenv, log)

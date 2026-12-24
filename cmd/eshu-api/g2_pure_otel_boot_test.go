@@ -22,8 +22,8 @@ import (
 
 func g2PureClearOtherComputeEnvs(t *testing.T) {
 	t.Helper()
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	t.Setenv(otelsdk.EndpointEnv, "")
 	t.Setenv(otelsdk.TracesEndpointEnv, "")
 	t.Setenv(otelsdk.ProtocolEnv, "")

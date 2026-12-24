@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -53,16 +54,16 @@ func TestIaCDeadLive(t *testing.T) {
 	t.Run("boot refuses MAX_CONNS below 4 when DSN configured", func(t *testing.T) {
 		for _, maxC := range []string{"", "2", "3"} {
 			vars := map[string]string{
-				findingsread.DSNEnv:      roleDSN,
-				findingsread.MaxConnsEnv: maxC,
+				pgpools.ReadDSNEnv:      roleDSN,
+				pgpools.ReadMaxConnsEnv: maxC,
 			}
 			env := bootEnv(vars)
 			b := &boot{}
 			srv := api.NewServer("key")
 			b.api = srv
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-			if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, discardLog()); err == nil || !strings.Contains(err.Error(), findingsread.MaxConnsEnv) {
-				t.Fatalf("MAX_CONNS=%q err = %v, want refusal naming %s", maxC, err, findingsread.MaxConnsEnv)
+			if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, discardLog()); err == nil || !strings.Contains(err.Error(), pgpools.ReadMaxConnsEnv) {
+				t.Fatalf("MAX_CONNS=%q err = %v, want refusal naming %s", maxC, err, pgpools.ReadMaxConnsEnv)
 			}
 		}
 	})
@@ -215,8 +216,8 @@ func iacDeadLiveServer(t *testing.T, coreURL, dsn string, on bool) http.Handler 
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	vars := map[string]string{}
 	if on {
-		vars[findingsread.DSNEnv] = dsn
-		vars[findingsread.MaxConnsEnv] = "4"
+		vars[pgpools.ReadDSNEnv] = dsn
+		vars[pgpools.ReadMaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
 	graph := newGraphReadRuntime(b, env)

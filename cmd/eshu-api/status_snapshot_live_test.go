@@ -302,7 +302,7 @@ func requireStatusSnapshotOffRollback(t *testing.T, db *retireLiveDB, reader liv
 	defer core.Close()
 	env := statusLiveEnv("", nil)
 	b, _ := bootRetireLane(t, env)
-	if b.statusReader.db != nil || slices.Contains(closerNames(b), statusReadPoolCloser) {
+	if b.statusReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 		t.Fatal("unset DSN opened the reader pool")
 	}
 	for _, target := range targets {

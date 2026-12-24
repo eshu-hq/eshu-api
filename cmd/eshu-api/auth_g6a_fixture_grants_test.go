@@ -226,7 +226,7 @@ external_group_hash, 'UTF8')), 'hex') AS mapping_ref, status, (xmax = 0) AS inse
 	grant := g6aCase(http.MethodPost, "/api/v0/auth/admin/role-assignments", g6aGrantBody(g6aMember, "r-reader"),
 		g4Case{apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)})
 	env := g6aFixtureEnv(t, f)
-	env["ESHU_API_AUTH_ADMIN_WRITE_DSN"] = noXmaxDSN
+	env["ESHU_API_AUTH_WRITE_DSN"] = noXmaxDSN
 	broken, _, _ := g6aDest(t, core.URL, env)
 	if rec := g4Raw(broken, grant); rec.Code != http.StatusInternalServerError {
 		t.Errorf("grant on the role without SELECT (xmax) = %d, want the library 500", rec.Code)

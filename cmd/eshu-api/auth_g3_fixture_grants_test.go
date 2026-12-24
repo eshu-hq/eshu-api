@@ -17,8 +17,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // authG3GrantLine parses one census GRANT of authG3AdminReadGrants.
@@ -161,8 +159,8 @@ func TestFixture_AuthG3AuditSummaryUnderRealRoles(t *testing.T) {
 			t.Errorf("GET %s [%s]: %s", path, c.name, d)
 		}
 	}
-	adminRead, _ := pools.DB(authwrite.AdminRead)
-	audit, _ := pools.DB(authwrite.Audit)
+	adminRead, _ := pools.DB()
+	audit, _ := pools.AuditDB()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	trap, _, err := buildAuthLibraryMux(lib, authLibraryInputs{
 		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: coreserve.CookieSecureAuto,

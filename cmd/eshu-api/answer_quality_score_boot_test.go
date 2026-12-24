@@ -305,8 +305,8 @@ func TestAnswerQualityScoreNilGetenvDefaultsToProcessEnv(t *testing.T) {
 }
 
 func TestAnswerQualityScoreBinaryBuildFullStack(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	// Non-production ESHU_QUERY_PROFILE refuses boot.
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")

@@ -4,9 +4,9 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"testing"
@@ -14,7 +14,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/infraread"
 )
 
 func TestInfraBootEdgeBranches(t *testing.T) {
@@ -36,7 +35,7 @@ func TestInfraBootEdgeBranches(t *testing.T) {
 	// graph.open() error refuses boot on both graph-only and aggregate lanes.
 	bOpenErr := &boot{}
 	varsOpenErr := graphEnv(map[string]string{
-		infraread.DSNEnv: infraBootTestDSN,
+		pgpools.ReadDSNEnv: infraBootTestDSN,
 	})
 	gOpenErr := newGraphReadRuntime(bOpenErr, bootEnv(varsOpenErr))
 	gOpenErr.openSource = func(graphread.Config) (*graphread.Source, error) { return nil, boom }
@@ -56,16 +55,13 @@ func TestInfraBootEdgeBranches(t *testing.T) {
 	bMuxErr := &boot{}
 	t.Cleanup(func() { closePools(bMuxErr.closers(), poolCloseTimeout, nil) })
 	varsAll := graphEnv(map[string]string{
-		infraread.DSNEnv: infraBootTestDSN,
+		pgpools.ReadDSNEnv: infraBootTestDSN,
 	})
 	gAll, _ := findingsFakeGraphRuntime(bMuxErr, bootEnv(varsAll), &fakeGraphFactory{})
 	depsMuxErr := waveLaneBootDeps{Boot: bMuxErr, Getenv: bootEnv(varsAll), APIKey: "key", Graph: gAll}
 	stubDB := newCorrStubDB(t, 2)
+	stagedBootPG(bMuxErr, stagedPGRead(stubDB))
 	rt := infraRuntimeFor(depsMuxErr)
-	rt.open = func(infraread.Config, infraread.OpenOptions) (*sql.DB, error) { return stubDB, nil }
-	rt.probe = func(context.Context, *sql.DB) (infraread.Report, error) {
-		return infraread.Report{Verdict: infraread.VerdictCompatible}, nil
-	}
 	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		return nil, boom
 	}
@@ -80,6 +76,7 @@ func TestInfraBootEdgeBranches(t *testing.T) {
 	// Aggregate telemetry failure refuses boot.
 	bTelErr := &boot{}
 	gTel, _ := findingsFakeGraphRuntime(bTelErr, bootEnv(varsAll), &fakeGraphFactory{})
+	stagedBootPG(bTelErr, stagedPGRead(stagedDB(t, 2)))
 	if _, _, err := wireInfraAggregateWaveLane(waveLaneBootDeps{
 		Boot: bTelErr, Getenv: bootEnv(varsAll), APIKey: "key", Graph: gTel,
 		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, boom },

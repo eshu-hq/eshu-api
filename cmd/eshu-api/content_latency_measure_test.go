@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"os"
 	"slices"
@@ -14,8 +15,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // contentLatencyDSNEnv gates TestContentPointReadsLatencyTable. It is
@@ -77,7 +76,7 @@ func TestContentPointReadsLatencyTable(t *testing.T) {
 		for _, conns := range []int{2, 4} {
 			for _, local := range lanes {
 				env := map[string]string{contentEmbedderEnv: "hash"}
-				env[contentread.MaxConnsEnv] = strconv.Itoa(conns)
+				env[pgpools.ReadMaxConnsEnv] = strconv.Itoa(conns)
 				d := h.dest(t, contentDestOptions{env: env, noDSN: !local, coreDown: local})
 				for _, callers := range []int{1, contentLatencyWorkers} {
 					t.Logf("%s", measureContentCell(t, d, h.refDB, op.route, op.body, local, conns, callers))

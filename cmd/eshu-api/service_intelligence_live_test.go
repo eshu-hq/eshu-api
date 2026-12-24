@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,13 +19,8 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
 	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
@@ -201,10 +197,11 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 	seedServiceIntelLiveGraph(ctx, t, raw, seed)
 
 	makeEnv := func(on, winners bool) map[string]string {
-		svcDSN, scDSN, gURI := "", "", ""
+		// Cohesive read pool (#889): one read DSN serves both lanes;
+		// Phase 3 re-provisions a single read role for this harness.
+		svcDSN, gURI := "", ""
 		if on {
 			svcDSN = db.roleDSN(svcRole, "auto")
-			scDSN = db.roleDSN(scRole, "auto")
 			gURI = neoURI
 		}
 		wflag := "false"
@@ -212,28 +209,19 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 			wflag = "true"
 		}
 		return map[string]string{
-			servicesread.DSNEnv:       svcDSN,
-			servicesread.MaxConnsEnv:  "",
-			supplyread.DSNEnv:         scDSN,
-			supplyread.MaxConnsEnv:    "",
+			pgpools.ReadDSNEnv:        svcDSN,
+			pgpools.ReadMaxConnsEnv:   "",
 			supplyChainWinnersGateEnv: wflag,
-			compareread.DSNEnv:        "",
-			codeownersread.DSNEnv:     "",
-			findingsread.DSNEnv:       "",
-			impactread.DSNEnv:         "",
-			statusread.DSNEnv:         "",
 			graphBackendEnvVar:        "neo4j",
 			graphread.EnvURI:          gURI,
 			graphread.EnvUsername:     user,
 			graphread.EnvPassword:     pass,
 			graphread.EnvDatabase:     "neo4j",
-			"ESHU_API_ADMIN_READ_DSN": "",
-			"ESHU_API_AUTH_READ_DSN":  "",
 		}
 	}
 
 	svcCfg, err := servicesread.LoadConfig(func(k string) string {
-		if k == servicesread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return db.roleDSN(svcRole, "auto")
 		}
 		return ""
@@ -248,7 +236,7 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 	t.Cleanup(func() { _ = svcRefDB.Close() })
 
 	scCfg, err := supplyread.LoadConfig(func(k string) string {
-		if k == supplyread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return db.roleDSN(scRole, "auto")
 		}
 		return ""

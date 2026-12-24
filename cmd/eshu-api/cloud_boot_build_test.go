@@ -4,13 +4,13 @@
 package main
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cloudread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -31,11 +31,11 @@ var cloudBinaryRouteCases = []cloudBinaryRouteCase{
 func clearCloudBinaryEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		"ESHU_API_ADMIN_READ_DSN",
-		"ESHU_API_AUTH_READ_DSN",
+		"ESHU_API_READ_DSN",
+		"ESHU_API_READ_DSN",
 		g2PureQueryProfileEnv,
-		cloudread.DSNEnv,
-		cloudread.MaxConnsEnv,
+		pgpools.ReadDSNEnv,
+		pgpools.ReadMaxConnsEnv,
 		graphread.EnvURI,
 		graphread.EnvUsername,
 		graphread.EnvPassword,
@@ -90,7 +90,7 @@ func TestCloudBinaryBuildOutcome(t *testing.T) {
 
 func TestCloudWireNilGetenvDefaultsToProcessEnv(t *testing.T) {
 	clearCloudBinaryEnv(t)
-	t.Setenv(cloudread.DSNEnv, "postgres://cloud:pw@127.0.0.1:5432/eshu")
+	t.Setenv(pgpools.ReadDSNEnv, "postgres://cloud:pw@127.0.0.1:5432/eshu")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 	_, _, err := wireCloudInventoryWaveLane(waveLaneBootDeps{APIKey: "key"})
 	if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {

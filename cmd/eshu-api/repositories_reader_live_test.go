@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"os"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func TestRepositoriesReaderLive(t *testing.T) {
 		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		env := func(k string) string {
-			if k == repositoriesread.DSNEnv {
+			if k == pgpools.ReadDSNEnv {
 				return db.roleDSN(role, "auto")
 			}
 			return ""

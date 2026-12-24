@@ -5,13 +5,11 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,17 +19,12 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 func serviceIntelEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	if _, ok := vars[servicesread.DSNEnv]; !ok {
-		vars[servicesread.DSNEnv] = servicesReaderDSN
-	}
-	if _, ok := vars[supplyread.DSNEnv]; !ok {
-		vars[supplyread.DSNEnv] = supplyReaderDSN
+	if _, ok := vars[pgpools.ReadDSNEnv]; !ok {
+		vars[pgpools.ReadDSNEnv] = servicesReaderDSN
 	}
 	return vars
 }
@@ -65,7 +58,7 @@ func TestApplyServiceIntelligenceReportComputeAbsentStoresAndConfigRefusals(t *t
 			t.Fatalf("absent stores opened stores: svc=%d sc=%d", svcSrc.calls, scSrc.calls.Load())
 		}
 		for _, k := range seen {
-			if k != graphread.EnvURI && k != servicesread.DSNEnv && k != supplyread.DSNEnv {
+			if k != graphread.EnvURI && k != pgpools.ReadDSNEnv {
 				t.Fatalf("absent stores read unexpected env key %q (seen=%v)", k, seen)
 			}
 		}
@@ -174,8 +167,7 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 			},
 		} {
 			vars := map[string]string{
-				servicesread.DSNEnv: servicesReaderDSN,
-				supplyread.DSNEnv:   supplyReaderDSN,
+				pgpools.ReadDSNEnv: servicesReaderDSN,
 			}
 			if tc.withNeo {
 				vars = serviceIntelEnv(nil)
@@ -222,52 +214,38 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 		}
 	})
 
-	t.Run("services_read + supply_read > 124 refuses at primary-line budget", func(t *testing.T) {
+	// Cohesive boot (#889): services and supply-chain readers
+	// share the one read pool, so the post-services primary line
+	// sums the single "pg pools" term plus reserved Wave 5 terms.
+	t.Run("pg pools + wave5 terms over the share refuse at primary-line budget", func(t *testing.T) {
 		t.Parallel()
 
-		bootFor := func(t *testing.T, svcMax, scMax int, extraWave5 []primaryLineTerm) error {
+		bootFor := func(t *testing.T, pgMax int, extraWave5 []primaryLineTerm) error {
 			t.Helper()
 			log, _ := bootLog()
 			srv := api.NewServer("key")
 			b := &boot{api: srv, wave5PrimaryPools: extraWave5}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+			b.pgPools = stagedPGRead(statusFakePool(t, pgMax))
 
-			vars := map[string]string{
-				servicesread.DSNEnv:      servicesReaderDSN,
-				servicesread.MaxConnsEnv: strconv.Itoa(svcMax),
-				supplyread.DSNEnv:        supplyReaderDSN,
-				supplyread.MaxConnsEnv:   strconv.Itoa(scMax),
-			}
-			svcRT := newServicesReaderRuntime(b, srv, bootEnv(vars), log)
-			svcRT.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
-				return statusFakePool(t, cfg.MaxConns()), nil
-			}
-			svcRT.probe = func(context.Context, *sql.DB) (servicesread.Report, error) {
-				return servicesread.Report{Verdict: servicesread.VerdictCompatible}, nil
-			}
-			scRT := newSupplyChainReaderRuntime(b, srv, bootEnv(vars), log)
-			scRT.open = func(cfg supplyread.Config, _ supplyread.OpenOptions) (*sql.DB, error) {
-				return statusFakePool(t, cfg.MaxConns()), nil
-			}
-			scRT.probe = (&supplyProbeCalls{report: supplyread.Report{Verdict: supplyread.VerdictCompatible}}).probe
-			b.servicesReader = svcRT
-			b.supplyChainReader = scRT
+			vars := map[string]string{pgpools.ReadDSNEnv: servicesReaderDSN}
+			b.servicesReader = newServicesReaderRuntime(b, srv, bootEnv(vars), log)
+			b.supplyChainReader = newSupplyChainReaderRuntime(b, srv, bootEnv(vars), log)
 			return applyServiceIntelligenceReportCompute(b, srv, bootEnv(vars), "key", newGraphReadRuntime(b, bootEnv(vars)), log)
 		}
 
 		share := poolbudget.PrimaryPerReplicaShare()
-		if err := bootFor(t, share-1, 2, nil); err == nil ||
+		if err := bootFor(t, share-1, []primaryLineTerm{{name: "wave5 probe", conns: 2}}); err == nil ||
 			!strings.Contains(err.Error(), "primary-line pool budget") ||
-			!strings.Contains(err.Error(), "services reader") ||
-			!strings.Contains(err.Error(), "supply-chain reader") {
-			t.Fatalf("123 + 2 overflow = %v, want refusal naming services reader + supply-chain reader", err)
-		}
-		if err := bootFor(t, share-2, 2, nil); err != nil {
-			t.Fatalf("122 + 2 boundary = %v, want nil", err)
-		}
-		if err := bootFor(t, share-3, 2, []primaryLineTerm{{name: "wave5 probe", conns: 2}}); err == nil ||
+			!strings.Contains(err.Error(), "pg pools") ||
 			!strings.Contains(err.Error(), "wave5 probe") {
-			t.Fatalf("121 + 2 + wave5(2) overflow = %v, want refusal naming wave5 probe", err)
+			t.Fatalf("(share-1) + wave5(2) overflow = %v, want refusal naming pg pools + wave5 probe", err)
+		}
+		if err := bootFor(t, share, nil); err != nil {
+			t.Fatalf("share boundary = %v, want nil", err)
+		}
+		if err := bootFor(t, share-2, []primaryLineTerm{{name: "wave5 probe", conns: 2}}); err != nil {
+			t.Fatalf("(share-2) + wave5(2) boundary = %v, want nil", err)
 		}
 	})
 }
@@ -301,24 +279,12 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
 			vars := serviceIntelEnv(map[string]string{
-				servicesread.DSNEnv:       servicesReaderDSN,
-				supplyread.DSNEnv:         supplyReaderDSN,
 				supplyChainWinnersGateEnv: tc.winnersEnv,
 			})
-			svcRT := newServicesReaderRuntime(b, srv, bootEnv(vars), log)
-			svcRT.open = func(cfg servicesread.Config, _ servicesread.OpenOptions) (*sql.DB, error) {
-				return statusFakePool(t, cfg.MaxConns()), nil
-			}
-			svcRT.probe = func(context.Context, *sql.DB) (servicesread.Report, error) {
-				return servicesread.Report{Verdict: servicesread.VerdictCompatible}, nil
-			}
-			scRT := newSupplyChainReaderRuntime(b, srv, bootEnv(vars), log)
-			scRT.open = func(cfg supplyread.Config, _ supplyread.OpenOptions) (*sql.DB, error) {
-				return statusFakePool(t, cfg.MaxConns()), nil
-			}
-			scRT.probe = (&supplyProbeCalls{report: supplyread.Report{Verdict: supplyread.VerdictCompatible}}).probe
-			b.servicesReader = svcRT
-			b.supplyChainReader = scRT
+			sharedDB := statusFakePool(t, 2)
+			b.pgPools = stagedPGRead(sharedDB)
+			b.servicesReader = newServicesReaderRuntime(b, srv, bootEnv(vars), log)
+			b.supplyChainReader = newSupplyChainReaderRuntime(b, srv, bootEnv(vars), log)
 
 			if err := applyServiceIntelligenceReportCompute(b, srv, bootEnv(vars), "key", newGraphReadRuntime(b, bootEnv(vars)), log); err != nil {
 				t.Fatalf("applyServiceIntelligenceReportCompute: %v", err)
@@ -326,8 +292,11 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 			if mountCalls != 1 {
 				t.Fatalf("mountCalls = %d, want 1", mountCalls)
 			}
-			if captured.DB == nil || captured.SupplyChainDB == nil || captured.DB == captured.SupplyChainDB {
-				t.Fatalf("captured DB=%p SupplyChainDB=%p, want distinct non-nil pools", captured.DB, captured.SupplyChainDB)
+			// Cohesive boot (#889): both readers serve from the
+			// one shared read pool; the mux still requires both
+			// handles non-nil (no silent fallback).
+			if captured.DB == nil || captured.SupplyChainDB == nil || captured.DB != sharedDB || captured.SupplyChainDB != sharedDB {
+				t.Fatalf("captured DB=%p SupplyChainDB=%p, want both bound to the shared read pool %p", captured.DB, captured.SupplyChainDB, sharedDB)
 			}
 			if captured.Graph == nil || captured.GraphBackend != coreserve.GraphBackendNeo4j {
 				t.Fatalf("captured Graph=%v GraphBackend=%q, want Neo4j", captured.Graph, captured.GraphBackend)
@@ -361,7 +330,7 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 
 	// Verify applyWave5Lanes rejects invalid profile when #280 stores are configured.
 	t.Run("applyWave5Lanes rejects invalid profile when #280 stores configured", func(t *testing.T) {
-		t.Setenv(servicesread.DSNEnv, servicesReaderDSN)
+		t.Setenv(pgpools.ReadDSNEnv, servicesReaderDSN)
 		t.Setenv(g2PureQueryProfileEnv, "staging")
 		s := newServer("key", slog.New(slog.DiscardHandler))
 		apiSrv := api.NewServer("key")

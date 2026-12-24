@@ -22,6 +22,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -34,9 +35,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // findingsCombinedLive is one combined proof's two stores and core.
@@ -92,14 +90,9 @@ func (h *findingsCombinedLive) env(configured bool) map[string]string {
 		maxConns = "4"
 	}
 	env := map[string]string{
-		findingsread.DSNEnv:       dsn,
-		findingsread.MaxConnsEnv:  maxConns,
-		impactread.DSNEnv:         "",
-		statusread.DSNEnv:         "",
-		supplyread.DSNEnv:         "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
-		scopedTokensFileEnv:       "",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: maxConns,
+		scopedTokensFileEnv:     "",
 	}
 	if configured {
 		for k, v := range statusGraphGates(h.neoURI, h.neoUser, h.neoPass) {

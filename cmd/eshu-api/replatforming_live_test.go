@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -51,7 +52,7 @@ func TestReplatformingLive(t *testing.T) {
 
 	roleDSN := db.roleDSN(role, "auto")
 	b, logs := bootRetireLane(t, map[string]string{
-		replatformingread.DSNEnv:  roleDSN,
+		pgpools.ReadDSNEnv:        roleDSN,
 		g2PureQueryProfileEnv:     "production",
 		"ESHU_API_GRAPH_READ_URI": "",
 		"ESHU_NEO4J_URI":          "",
@@ -293,7 +294,7 @@ func TestReplatformingLive(t *testing.T) {
 				}
 				partialRole := db.createLoginRole(t, "part", trimmed)
 				cfg, err := replatformingread.LoadConfig(func(k string) string {
-					if k == replatformingread.DSNEnv {
+					if k == pgpools.ReadDSNEnv {
 						return db.roleDSN(partialRole, "auto")
 					}
 					return ""
@@ -317,7 +318,7 @@ func TestReplatformingLive(t *testing.T) {
 		// Missing column in full boot fails closed 503 with zero core hits and no nil-DB panic.
 		partialRole := db.createLoginRole(t, "miss", allGrants[:2]) // omits ingestion_scopes
 		pb, _ := bootRetireLane(t, map[string]string{
-			replatformingread.DSNEnv: db.roleDSN(partialRole, "auto"),
+			pgpools.ReadDSNEnv: db.roleDSN(partialRole, "auto"),
 		})
 		before := coreHits.Load()
 		rec := serve(pb.api.Handler(api.DefaultV0Sunset), http.MethodPost, "/api/v0/replatforming/ownership-packets", `{"account_id":"123456789012"}`, "", "Bearer key", "")
@@ -330,7 +331,7 @@ func TestReplatformingLive(t *testing.T) {
 	t.Run("absent DSN fails closed locally on all four routes", func(t *testing.T) {
 		before := coreHits.Load()
 		offBoot, _ := bootRetireLane(t, map[string]string{
-			replatformingread.DSNEnv: "",
+			pgpools.ReadDSNEnv: "",
 		})
 		if offBoot.replatformingReader != nil && offBoot.replatformingReader.db != nil {
 			t.Fatal("absent DSN opened replatforming reader pool")
@@ -356,7 +357,7 @@ func TestReplatformingLive(t *testing.T) {
 func replatformingLiveCoreMux(t *testing.T, _ *retireLiveDB, dsn string) http.Handler {
 	t.Helper()
 	cfg, err := replatformingread.LoadConfig(func(k string) string {
-		if k == replatformingread.DSNEnv {
+		if k == pgpools.ReadDSNEnv {
 			return dsn
 		}
 		return ""

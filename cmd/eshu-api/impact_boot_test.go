@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"strings"
@@ -16,7 +17,6 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
 )
 
 // impactEnv is graphEnv with optional overrides.
@@ -31,8 +31,8 @@ func TestApplyImpactComputeAbsentInputsSkipsGraph(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{
-		impactread.MaxConnsEnv: "4",
-		graphread.EnvMaxConns:  "4",
+		pgpools.ReadMaxConnsEnv: "4",
+		graphread.EnvMaxConns:   "4",
 	}}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	srv := api.NewServer("key")
@@ -85,7 +85,7 @@ func TestApplyImpactComputeRefusesInvalidGraphConfig(t *testing.T) {
 func TestApplyImpactComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://impact:1/eshu?sslmode=disable"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -134,7 +134,7 @@ func TestApplyImpactComputeWiresDBReadyFromReader(t *testing.T) {
 
 	pool := statusFakePool(t, 2)
 	b := &boot{}
-	get := bootEnv(impactEnv(map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"}))
+	get := bootEnv(impactEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://impact:1/eshu?sslmode=disable"}))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -174,7 +174,7 @@ func TestApplyImpactComputeReaderMissingKeepsGraphReady(t *testing.T) {
 		}
 	})
 	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":false`) ||
-		!strings.Contains(logs.String(), "ESHU_API_IMPACT_READ_DSN") {
+		!strings.Contains(logs.String(), "ESHU_API_READ_DSN") {
 		t.Errorf("logs = %s, want graph_ready=true, db_ready=false, and the missing DSN", logs.String())
 	}
 }
@@ -185,7 +185,7 @@ func TestApplyImpactComputeReaderMissingKeepsGraphReady(t *testing.T) {
 func TestApplyImpactComputeReaderErrorRefusesBoot(t *testing.T) {
 	t.Parallel()
 
-	get := bootEnv(impactEnv(map[string]string{impactread.DSNEnv: "postgres://impact:1/eshu?sslmode=disable"}))
+	get := bootEnv(impactEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://impact:1/eshu?sslmode=disable"}))
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("key")
 	broken := (&countingImpactSource{err: errImpactSeamBoom}).source

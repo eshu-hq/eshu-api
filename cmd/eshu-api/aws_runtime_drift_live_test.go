@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -200,8 +201,8 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 
 	vars := map[string]string{}
 	if on {
-		vars[findingsread.DSNEnv] = documentationLiveRoleDSN(db, role, "UTC")
-		vars[findingsread.MaxConnsEnv] = "4"
+		vars[pgpools.ReadDSNEnv] = documentationLiveRoleDSN(db, role, "UTC")
+		vars[pgpools.ReadMaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
 	graph := newGraphReadRuntime(b, env)

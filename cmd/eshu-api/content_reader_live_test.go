@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"os"
@@ -189,7 +190,7 @@ func contentRuntimeSource(t *testing.T, dsn string) (*contentReader, []string) {
 	srv := api.NewServer(contentLiveKey)
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	rt := newContentReaderRuntime(b, srv, bootEnv(map[string]string{contentread.DSNEnv: dsn}), log)
+	rt := newContentReaderRuntime(b, srv, bootEnv(map[string]string{pgpools.ReadDSNEnv: dsn}), log)
 	reader, missing, err := rt.source()
 	if err != nil {
 		t.Fatalf("source refused the boot: %v", err)

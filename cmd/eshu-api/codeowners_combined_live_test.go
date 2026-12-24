@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,11 +21,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/codeownersread"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // TestCodeownersCombinedLive is the dual-store live proof for
@@ -73,15 +70,9 @@ func TestCodeownersCombinedLive(t *testing.T) {
 			dsn = db.roleDSN(role, "auto")
 		}
 		env := map[string]string{
-			codeownersread.DSNEnv:      dsn,
-			codeownersread.MaxConnsEnv: "",
-			findingsread.DSNEnv:        "",
-			impactread.DSNEnv:          "",
-			statusread.DSNEnv:          "",
-			supplyread.DSNEnv:          "",
-			"ESHU_API_ADMIN_READ_DSN":  "",
-			"ESHU_API_AUTH_READ_DSN":   "",
-			scopedTokensFileEnv:        "",
+			pgpools.ReadDSNEnv:      dsn,
+			pgpools.ReadMaxConnsEnv: "",
+			scopedTokensFileEnv:     "",
 		}
 		if on {
 			for k, v := range statusGraphGates(neoURI, user, pass) {

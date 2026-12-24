@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,9 +23,6 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // The core origin is the package's countingCore stub
@@ -41,13 +39,9 @@ func impactLiveEnv(dsn, uri, user, pass string, on bool) map[string]string {
 		dsn, uri, user, pass = "", "", "", ""
 	}
 	env := map[string]string{
-		impactread.DSNEnv:         dsn,
-		impactread.MaxConnsEnv:    "",
-		statusread.DSNEnv:         "",
-		supplyread.DSNEnv:         "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
-		scopedTokensFileEnv:       "",
+		pgpools.ReadDSNEnv:      dsn,
+		pgpools.ReadMaxConnsEnv: "",
+		scopedTokensFileEnv:     "",
 	}
 	if uri != "" {
 		for k, v := range statusGraphGates(uri, user, pass) {

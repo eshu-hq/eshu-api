@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -37,8 +38,8 @@ const (
 // overrides).
 func suppressionLiveEnv(writerDSN string) map[string]string {
 	env := supplyLiveEnv("", nil)
-	env[supplywrite.DSNEnv] = writerDSN
-	env[supplywrite.MaxConnsEnv] = ""
+	env[pgpools.AdminWriteDSNEnv] = writerDSN
+	env[pgpools.AdminWriteMaxConnsEnv] = ""
 	return env
 }
 
@@ -256,7 +257,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 	t.Run("both flags on", func(t *testing.T) {
 		suppReset(t, db)
 		env := suppressionLiveEnv(db.roleDSN(writer, "auto"))
-		env[supplyread.DSNEnv] = db.roleDSN(reader, "auto")
+		env[pgpools.ReadDSNEnv] = db.roleDSN(reader, "auto")
 		b3 := bootSuppressionLane(t, "", env)
 		if rec := bootScannerIdentical(b3.handler, "key", "/api/v0/supply-chain/vulnerability-scanner/contract", ""); rec.Code != http.StatusOK {
 			t.Fatalf("scanner with both flags = %d %q, want the local contract", rec.Code, rec.Body.String())
@@ -276,7 +277,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 		defer relay.Close()
 		env := suppressionLiveEnv("")
 		b4, _ := bootRetireLane(t, env)
-		if b4.supplyChainSuppressionWriter.db != nil || slices.Contains(closerNames(b4), supplyChainSuppressionWritePoolCloser) {
+		if b4.supplyChainSuppressionWriter.db != nil || slices.Contains(closerNames(b4), pgPoolsCloser) {
 			t.Fatal("unset DSN opened the writer pool")
 		}
 		for _, target := range []string{suppLivePath, suppLivePath + "/"} {

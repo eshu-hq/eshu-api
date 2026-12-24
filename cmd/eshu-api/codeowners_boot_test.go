@@ -6,9 +6,8 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"strings"
@@ -18,9 +17,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 const codeownersReaderDSN = "postgres://codeowners_role:pw@127.0.0.1:1/eshu?sslmode=disable"
@@ -41,14 +38,14 @@ func (c *countingCodeownersSource) source() (*codeownersReader, []string, error)
 
 func codeownersEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	if _, ok := vars[codeownersread.DSNEnv]; !ok {
-		vars[codeownersread.DSNEnv] = codeownersReaderDSN
+	if _, ok := vars[pgpools.ReadDSNEnv]; !ok {
+		vars[pgpools.ReadDSNEnv] = codeownersReaderDSN
 	}
 	return vars
 }
 
 func codeownersReaderEnv(extra map[string]string) func(string) string {
-	vars := map[string]string{codeownersread.DSNEnv: codeownersReaderDSN}
+	vars := map[string]string{pgpools.ReadDSNEnv: codeownersReaderDSN}
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -63,12 +60,8 @@ func newTestCodeownersReaderRuntime(t *testing.T, getenv func(string) string) (*
 	srv := api.NewServer("key")
 	rt := newCodeownersReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
-	rt.open = func(cfg codeownersread.Config, _ codeownersread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (codeownersread.Report, error) {
-		return codeownersread.Report{Verdict: codeownersread.VerdictCompatible}, nil
+	if getenv(pgpools.ReadDSNEnv) != "" {
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	return rt, b, &logs, &opens
@@ -84,8 +77,8 @@ func TestApplyCodeownersComputeAbsentStoresReadsOnlyPresenceKeys(t *testing.T) {
 		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != graphread.EnvURI && key != codeownersread.DSNEnv {
-			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, codeownersread.DSNEnv)
+		if key != graphread.EnvURI && key != pgpools.ReadDSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, pgpools.ReadDSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil || src.calls != 0 {
@@ -123,7 +116,7 @@ func TestApplyCodeownersComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 func TestApplyCodeownersComputeGraphAbsentBootsNotReady(t *testing.T) {
 	t.Parallel()
-	get := bootEnv(map[string]string{codeownersread.DSNEnv: codeownersReaderDSN})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: codeownersReaderDSN})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -166,7 +159,7 @@ func TestApplyCodeownersComputeReaderMissingLeavesLibraryNil(t *testing.T) {
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
-	missing := (&countingCodeownersSource{missing: []string{"reader pool (" + codeownersread.DSNEnv + ")"}}).source
+	missing := (&countingCodeownersSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source
 	if err := applyCodeownersCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -176,7 +169,7 @@ func TestApplyCodeownersComputeReaderMissingLeavesLibraryNil(t *testing.T) {
 		}
 	})
 	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":false`) ||
-		!strings.Contains(logs.String(), `"library":false`) || !strings.Contains(logs.String(), codeownersread.DSNEnv) {
+		!strings.Contains(logs.String(), `"library":false`) || !strings.Contains(logs.String(), pgpools.ReadDSNEnv) {
 		t.Errorf("logs = %s, want graph_ready=true db_ready=false library=false", logs.String())
 	}
 }
@@ -200,7 +193,7 @@ func TestCodeownersGateGetenvReturnsEmpty(t *testing.T) {
 		"",
 		"ESHU_API_KEY",
 		"ESHU_QUERY_PROFILE",
-		codeownersread.DSNEnv,
+		pgpools.ReadDSNEnv,
 	} {
 		if got := get(key); got != "" {
 			t.Errorf("codeownersGateGetenv()(%q) = %q, want empty", key, got)
@@ -218,63 +211,6 @@ func TestBuildCodeownersMuxRefusesNilDependencies(t *testing.T) {
 	if _, err := buildCodeownersMuxForFlag(nil, bootEnv(nil), "key", statusFakePool(t, 2), nil, nil, log, "flag"); err == nil {
 		t.Fatal("nil graph must refuse mux build")
 	}
-}
-
-// TestCodeownersReaderTwentyOneTermBoundary pins the twenty-one-term
-// primary-line prefix sum at the 124 share and refuses at 126.
-func TestCodeownersReaderTwentyOneTermBoundary(t *testing.T) {
-	t.Parallel()
-	t.Run("124 passes", func(t *testing.T) {
-		t.Parallel()
-		rt, b, logs, _ := newTestCodeownersReaderRuntime(t, codeownersReaderEnv(nil))
-		contentPredecessors{
-			auth: 4, writer: 81, delta: 3, collector: 2, supply: 2,
-			suppression: 2, codeFlow: 2, codeContent: 2, status: 2,
-			impact: 2, repositories: 2, findings: 2, packageRegistry: 2,
-		}.attach(t, b)
-		b.contentReader = &contentReaderRuntime{db: statusFakePool(t, 2)}
-		b.searchReader = &searchReaderRuntime{db: statusFakePool(t, 2)}
-		b.workItemReader = &workItemReaderRuntime{db: statusFakePool(t, 2)}
-		b.serviceCatalogReader = &serviceCatalogReaderRuntime{db: statusFakePool(t, 2)}
-		b.wavePrimaryPools = []primaryLineTerm{
-			{name: "manifest reader", conns: 2},
-			{name: "correlations reader", conns: 2},
-			{name: "incident reader", conns: 2},
-		}
-		// 4 + 81 + 3 + 2*18 = 124
-		reader, missing, err := rt.source()
-		if err != nil || reader == nil || len(missing) != 0 {
-			t.Fatalf("source = (%v, %v, %v), want 21-term sum of 124 to pass", reader, missing, err)
-		}
-		want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(124).Total())
-		if !strings.Contains(logs.String(), want) {
-			t.Fatalf("logs lack %s:\n%s", want, logs.String())
-		}
-	})
-	t.Run("wave primary pools tip sum over 124", func(t *testing.T) {
-		t.Parallel()
-		rt, b, _, opens := newTestCodeownersReaderRuntime(t, codeownersReaderEnv(nil))
-		contentPredecessors{
-			auth: 4, writer: 83, delta: 3, collector: 2, supply: 2,
-			suppression: 2, codeFlow: 2, codeContent: 2, status: 2,
-			impact: 2, repositories: 2, findings: 2, packageRegistry: 2,
-		}.attach(t, b)
-		b.contentReader = &contentReaderRuntime{db: statusFakePool(t, 2)}
-		b.searchReader = &searchReaderRuntime{db: statusFakePool(t, 2)}
-		b.workItemReader = &workItemReaderRuntime{db: statusFakePool(t, 2)}
-		b.serviceCatalogReader = &serviceCatalogReaderRuntime{db: statusFakePool(t, 2)}
-		b.wavePrimaryPools = []primaryLineTerm{
-			{name: "manifest reader", conns: 2},
-			{name: "correlations reader", conns: 2},
-			{name: "incident reader", conns: 2},
-		}
-		// 124 + 2 = 126 > 124
-		_, _, err := rt.source()
-		want := "+ content reader 2 + search reader 2 + work-item evidence reader 2 + service-catalog reader 2 + manifest reader 2 + correlations reader 2 + incident reader 2 + codeowners reader 2"
-		if err == nil || !strings.Contains(err.Error(), want) || opens.Load() != 0 {
-			t.Fatalf("err = %v (opens %d), want refusal naming %q before open", err, opens.Load(), want)
-		}
-	})
 }
 
 func TestCodeownersReaderReusesWaveTelemetry(t *testing.T) {
@@ -313,20 +249,18 @@ func TestCodeownersRequestBudgetUnderServerWriteTimeout(t *testing.T) {
 func TestCodeownersReaderProbePolicyFailsClosed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		report codeownersread.Report
+		report pgpools.Report
 		err    error
 		want   string
 	}{
-		"incompatible": {codeownersread.Report{Verdict: codeownersread.VerdictIncompatible, Missing: []string{"fact_records.payload"}}, nil, "incompatible"},
-		"absent":       {codeownersread.Report{Verdict: codeownersread.VerdictAbsent, Missing: []string{"table fact_records"}}, nil, "absent"},
-		"query failed": {codeownersread.Report{}, errors.New("probe timeout"), "failed"},
+		"incompatible": {pgpools.Report{Verdict: pgpools.VerdictIncompatible, Missing: []string{"fact_records.payload"}}, nil, "incompatible"},
+		"absent":       {pgpools.Report{Verdict: pgpools.VerdictAbsent, Missing: []string{"table fact_records"}}, nil, "absent"},
+		"query failed": {pgpools.Report{}, errors.New("probe timeout"), "failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			rt, _, _, _ := newTestCodeownersReaderRuntime(t, codeownersReaderEnv(nil))
-			rt.probe = func(context.Context, *sql.DB) (codeownersread.Report, error) {
-				return tc.report, tc.err
-			}
+			rt, b, _, _ := newTestCodeownersReaderRuntime(t, codeownersReaderEnv(nil))
+			stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: " + tc.want}))
 			reader, missing, err := rt.source()
 			if err != nil || reader != nil || len(missing) == 0 || !strings.Contains(missing[0], tc.want) {
 				t.Fatalf("source = (%v, %v, %v), want nil reader + missing containing %q", reader, missing, err, tc.want)

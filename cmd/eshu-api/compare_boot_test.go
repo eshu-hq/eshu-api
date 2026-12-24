@@ -9,7 +9,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,9 +22,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 const compareReaderDSN = "postgres://compare_role:pw@127.0.0.1:1/eshu?sslmode=disable"
@@ -45,14 +43,14 @@ func (c *countingCompareSource) source() (*compareReader, []string, error) {
 
 func compareEnv(extra map[string]string) map[string]string {
 	vars := graphEnv(extra)
-	if _, ok := vars[compareread.DSNEnv]; !ok {
-		vars[compareread.DSNEnv] = compareReaderDSN
+	if _, ok := vars[pgpools.ReadDSNEnv]; !ok {
+		vars[pgpools.ReadDSNEnv] = compareReaderDSN
 	}
 	return vars
 }
 
 func compareReaderEnv(extra map[string]string) func(string) string {
-	vars := map[string]string{compareread.DSNEnv: compareReaderDSN}
+	vars := map[string]string{pgpools.ReadDSNEnv: compareReaderDSN}
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -67,12 +65,8 @@ func newTestCompareReaderRuntime(t *testing.T, getenv func(string) string) (*com
 	srv := api.NewServer("key")
 	rt := newCompareReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
-	rt.open = func(cfg compareread.Config, _ compareread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return statusFakePool(t, cfg.MaxConns()), nil
-	}
-	rt.probe = func(context.Context, *sql.DB) (compareread.Report, error) {
-		return compareread.Report{Verdict: compareread.VerdictCompatible}, nil
+	if getenv(pgpools.ReadDSNEnv) != "" {
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	return rt, b, &logs, &opens
@@ -99,8 +93,8 @@ func TestApplyCompareComputeAbsentStoresReadsOnlyPresenceKeys(t *testing.T) {
 		t.Fatalf("absent stores: err = %v", err)
 	}
 	for key := range env.keys() {
-		if key != graphread.EnvURI && key != compareread.DSNEnv {
-			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, compareread.DSNEnv)
+		if key != graphread.EnvURI && key != pgpools.ReadDSNEnv {
+			t.Errorf("absent stores read %q; only %s and %s may be read", key, graphread.EnvURI, pgpools.ReadDSNEnv)
 		}
 	}
 	if graph.loadBuilt || graph.source != nil || src.calls != 0 {
@@ -138,7 +132,7 @@ func TestApplyCompareComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 func TestApplyCompareComputeGraphAbsentBootsNotReady503(t *testing.T) {
 	t.Parallel()
-	get := bootEnv(map[string]string{compareread.DSNEnv: compareReaderDSN})
+	get := bootEnv(map[string]string{pgpools.ReadDSNEnv: compareReaderDSN})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
@@ -165,13 +159,13 @@ func TestApplyCompareComputeReaderMissingBootsNotReady503(t *testing.T) {
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("key")
-	missing := (&countingCompareSource{missing: []string{"reader pool (" + compareread.DSNEnv + ")"}}).source
+	missing := (&countingCompareSource{missing: []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}}).source
 	if err := applyCompareCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":false`) ||
-		!strings.Contains(logs.String(), `"library":false`) || !strings.Contains(logs.String(), compareread.DSNEnv) {
+		!strings.Contains(logs.String(), `"library":false`) || !strings.Contains(logs.String(), pgpools.ReadDSNEnv) {
 		t.Errorf("logs = %s, want graph_ready=true db_ready=false library=false", logs.String())
 	}
 	rec := bootComparePost(srv.Handler(api.DefaultV0Sunset), `{"workload_id":"w","left":"staging","right":"prod"}`, context.Background())
@@ -272,7 +266,7 @@ func TestApplyCompareComputeShieldsMuxFromPoisonedEnv(t *testing.T) {
 func TestCompareGateGetenvReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	get := compareGateGetenv()
-	for _, key := range []string{"", "ESHU_API_KEY", "ESHU_QUERY_PROFILE", compareread.DSNEnv} {
+	for _, key := range []string{"", "ESHU_API_KEY", "ESHU_QUERY_PROFILE", pgpools.ReadDSNEnv} {
 		if got := get(key); got != "" {
 			t.Errorf("compareGateGetenv()(%q) = %q, want empty", key, got)
 		}
@@ -291,59 +285,12 @@ func TestBuildCompareMuxRefusesNilDependencies(t *testing.T) {
 	}
 }
 
-// TestCompareReaderTwentyTwoTermBoundary pins the full twenty-two-term
-// primary-line sum at the 124 share and refuses at 126.
-func TestCompareReaderTwentyTwoTermBoundary(t *testing.T) {
-	t.Parallel()
-	attach21 := func(t *testing.T, b *boot, writer int) {
-		t.Helper()
-		contentPredecessors{
-			auth: 4, writer: writer, delta: 3, collector: 2, supply: 2,
-			suppression: 2, codeFlow: 2, codeContent: 2, status: 2,
-			impact: 2, repositories: 2, findings: 2, packageRegistry: 2,
-		}.attach(t, b)
-		b.contentReader = &contentReaderRuntime{db: statusFakePool(t, 2)}
-		b.searchReader = &searchReaderRuntime{db: statusFakePool(t, 2)}
-		b.workItemReader = &workItemReaderRuntime{db: statusFakePool(t, 2)}
-		b.serviceCatalogReader = &serviceCatalogReaderRuntime{db: statusFakePool(t, 2)}
-		b.wavePrimaryPools = []primaryLineTerm{
-			{name: "manifest reader", conns: 2},
-			{name: "correlations reader", conns: 2},
-			{name: "incident reader", conns: 2},
-		}
-		b.codeownersReader = &codeownersReaderRuntime{db: statusFakePool(t, 2)}
-	}
-	t.Run("124 passes", func(t *testing.T) {
-		t.Parallel()
-		rt, b, logs, _ := newTestCompareReaderRuntime(t, compareReaderEnv(nil))
-		attach21(t, b, 79) // 4 + 79 + 3 + 2*19 = 124
-		reader, missing, err := rt.source()
-		if err != nil || reader == nil || len(missing) != 0 {
-			t.Fatalf("source = (%v, %v, %v), want 22-term sum of 124 to pass", reader, missing, err)
-		}
-		want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(124).Total())
-		if !strings.Contains(logs.String(), want) {
-			t.Fatalf("logs lack %s:\n%s", want, logs.String())
-		}
-	})
-	t.Run("126 refuses before open", func(t *testing.T) {
-		t.Parallel()
-		rt, b, _, opens := newTestCompareReaderRuntime(t, compareReaderEnv(nil))
-		attach21(t, b, 81) // 4 + 81 + 3 + 2*19 = 126 > 124
-		_, _, err := rt.source()
-		want := "+ search reader 2 + work-item evidence reader 2 + service-catalog reader 2 + manifest reader 2 + correlations reader 2 + incident reader 2 + codeowners reader 2 + compare reader 2"
-		if err == nil || !strings.Contains(err.Error(), want) || opens.Load() != 0 {
-			t.Fatalf("err = %v (opens %d), want refusal naming %q before open", err, opens.Load(), want)
-		}
-	})
-}
-
 func TestCompareReaderUnconfiguredDSNReturnsMissing(t *testing.T) {
 	t.Parallel()
 	rt, _, _, opens := newTestCompareReaderRuntime(t, bootEnv(nil))
 	reader, missing, err := rt.source()
-	if err != nil || reader != nil || opens.Load() != 0 || len(missing) != 1 || !strings.Contains(missing[0], compareread.DSNEnv) {
-		t.Fatalf("source = (%v, %v, %v) opens=%d, want missing %s and 0 opens", reader, missing, err, opens.Load(), compareread.DSNEnv)
+	if err != nil || reader != nil || opens.Load() != 0 || len(missing) != 1 || !strings.Contains(missing[0], pgpools.ReadDSNEnv) {
+		t.Fatalf("source = (%v, %v, %v) opens=%d, want missing %s and 0 opens", reader, missing, err, opens.Load(), pgpools.ReadDSNEnv)
 	}
 }
 
@@ -373,20 +320,18 @@ func TestCompareReaderLaneTelemetryReusesEarlierLanes(t *testing.T) {
 func TestCompareReaderProbePolicyFailsClosed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		report compareread.Report
+		report pgpools.Report
 		err    error
 		want   string
 	}{
-		"incompatible": {compareread.Report{Verdict: compareread.VerdictIncompatible, Missing: []string{"content_files.content"}}, nil, "incompatible"},
-		"absent":       {compareread.Report{Verdict: compareread.VerdictAbsent, Missing: []string{"table content_files"}}, nil, "absent"},
-		"query failed": {compareread.Report{}, errors.New("probe timeout"), "failed"},
+		"incompatible": {pgpools.Report{Verdict: pgpools.VerdictIncompatible, Missing: []string{"content_files.content"}}, nil, "incompatible"},
+		"absent":       {pgpools.Report{Verdict: pgpools.VerdictAbsent, Missing: []string{"table content_files"}}, nil, "absent"},
+		"query failed": {pgpools.Report{}, errors.New("probe timeout"), "failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			rt, _, _, _ := newTestCompareReaderRuntime(t, compareReaderEnv(nil))
-			rt.probe = func(context.Context, *sql.DB) (compareread.Report, error) {
-				return tc.report, tc.err
-			}
+			rt, b, _, _ := newTestCompareReaderRuntime(t, compareReaderEnv(nil))
+			stagedBootPG(b, stagedPGReadUnready(t, []string{"schema probe for the read role: " + tc.want}))
 			reader, missing, err := rt.source()
 			if err != nil || reader != nil || len(missing) == 0 || !strings.Contains(missing[0], tc.want) {
 				t.Fatalf("source = (%v, %v, %v), want nil reader + missing containing %q", reader, missing, err, tc.want)

@@ -12,6 +12,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -35,8 +35,8 @@ func TestApplyFindingsComputeIaCOpensTheGraph(t *testing.T) {
 		wantReady string
 		wantOpen  bool
 	}{
-		"configured": {graphEnv(map[string]string{findingsread.DSNEnv: findingsReaderDSN}), `"graph_ready":true`, true},
-		"absent":     {map[string]string{findingsread.DSNEnv: findingsReaderDSN}, `"graph_ready":false`, false},
+		"configured": {graphEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN}), `"graph_ready":true`, true},
+		"absent":     {map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN}, `"graph_ready":false`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -64,10 +64,13 @@ func TestApplyFindingsComputeIaCOpensTheGraph(t *testing.T) {
 	}
 }
 
-// TestApplyFindingsLanesIaCDeadBootPolicy pins the #410 boot rules:
+// TestApplyFindingsLanesIaCDeadBootPolicy pins the #410 boot rules
+// under the cohesive pg pools (#889):
 //  1. DSN unset -> boots degraded (db_ready=false, local 503), zero refusal.
-//  2. DSN set + MAX_CONNS unset / 2 / 3 -> refuses boot with zero PG reader pool opens.
-//  3. DSN set + MAX_CONNS=4 -> succeeds, opens pool at 4.
+//  2. DSN set + MAX_CONNS 2 / 3 -> pgpools config load refuses (the
+//     min-4 floor lives in pgpools.MinReadMaxConns) before any pool opens.
+//  3. DSN set + MAX_CONNS unset -> the cohesive default (12) satisfies
+//     the floor; MAX_CONNS=4 -> succeeds over a read pool capped at 4.
 func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 	t.Parallel()
 
@@ -96,31 +99,41 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 		}
 	})
 
+	t.Run("default max conns (unset) satisfies the floor via the cohesive default", func(t *testing.T) {
+		t.Parallel()
+		cfg, err := pgpools.LoadConfig(bootEnv(map[string]string{pgpools.ReadDSNEnv: findingsReaderDSN}))
+		if err != nil {
+			t.Fatalf("LoadConfig(unset MAX_CONNS) = %v, want the cohesive default", err)
+		}
+		if got := cfg.MaxConns(pgpools.Read); got != pgpools.DefaultReadMaxConns || got < findingsIaCDeadMinConns {
+			t.Fatalf("read ceiling = %d, want the default %d (>= floor %d)", got, pgpools.DefaultReadMaxConns, findingsIaCDeadMinConns)
+		}
+	})
+
 	for _, tc := range []struct {
 		name string
 		maxC string
 	}{
-		{"default max conns (unset)", ""},
 		{"max conns 2", "2"},
 		{"max conns 3", "3"},
 	} {
 		t.Run("refuses "+tc.name, func(t *testing.T) {
 			t.Parallel()
-			vars := map[string]string{findingsread.DSNEnv: findingsReaderDSN}
-			if tc.maxC != "" {
-				vars[findingsread.MaxConnsEnv] = tc.maxC
+			vars := map[string]string{
+				pgpools.ReadDSNEnv:      findingsReaderDSN,
+				pgpools.ReadMaxConnsEnv: tc.maxC,
 			}
 			get := bootEnv(vars)
 			b := &boot{}
 			srv := api.NewServer("key")
 			b.api = srv
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-			err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, discardLog())
-			if err == nil || !strings.Contains(err.Error(), findingsread.MaxConnsEnv) || !strings.Contains(err.Error(), "4") {
-				t.Fatalf("err = %v, want refusal naming %s and 4", err, findingsread.MaxConnsEnv)
+			if _, err := openPGPools(b, srv, get, discardLog()); err == nil ||
+				!strings.Contains(err.Error(), pgpools.ReadMaxConnsEnv) || !strings.Contains(err.Error(), "from 4 to") {
+				t.Fatalf("err = %v, want refusal naming %s and 4", err, pgpools.ReadMaxConnsEnv)
 			}
 			for _, closer := range closerNames(b) {
-				if closer == findingsReadPoolCloser {
+				if closer == pgPoolsCloser {
 					t.Fatalf("findings reader pool opened = %v, want no PG reader pool opened before refusal", closerNames(b))
 				}
 			}
@@ -130,13 +143,14 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 	t.Run("max conns 4 succeeds PG-only without Neo4j", func(t *testing.T) {
 		t.Parallel()
 		vars := map[string]string{
-			findingsread.DSNEnv:      findingsReaderDSN,
-			findingsread.MaxConnsEnv: "4",
+			pgpools.ReadDSNEnv:      findingsReaderDSN,
+			pgpools.ReadMaxConnsEnv: "4",
 		}
 		get := bootEnv(vars)
 		b := &boot{}
 		srv := api.NewServer("key")
 		b.api = srv
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 4)))
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		graph := newGraphReadRuntime(b, get)
 		if err := applyFindingsLanes(b, srv, get, "key", graph, &supplyChainChainSource{}, discardLog()); err != nil {

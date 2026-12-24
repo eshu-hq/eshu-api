@@ -15,15 +15,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 // errStatusSeamBoom is the fixed seam failure the boot-refusal legs feed.
@@ -32,11 +31,11 @@ var errStatusSeamBoom = errors.New("status seam refused")
 // statusProbeCalls counts probe calls and answers a fixed report.
 type statusProbeCalls struct {
 	calls  atomic.Int32
-	report statusread.Report
+	report pgpools.Report
 	err    error
 }
 
-func (c *statusProbeCalls) probe(context.Context, *sql.DB) (statusread.Report, error) {
+func (c *statusProbeCalls) probe(context.Context, *sql.DB) (pgpools.Report, error) {
 	c.calls.Add(1)
 	return c.report, c.err
 }
@@ -45,7 +44,7 @@ func (c *statusProbeCalls) probe(context.Context, *sql.DB) (statusread.Report, e
 const statusReaderDSN = "postgres://status_role:pw@127.0.0.1:1/eshu?sslmode=disable"
 
 func statusReaderEnv(extra map[string]string) func(string) string {
-	vars := map[string]string{statusread.DSNEnv: statusReaderDSN}
+	vars := map[string]string{pgpools.ReadDSNEnv: statusReaderDSN}
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -60,13 +59,10 @@ func newTestStatusReaderRuntime(t *testing.T, getenv func(string) string) (*stat
 	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newStatusReaderRuntime(b, srv, getenv, log)
-	calls := &statusProbeCalls{report: statusread.Report{Verdict: statusread.VerdictCompatible}}
-	rt.probe = calls.probe
+	calls := &statusProbeCalls{report: pgpools.Report{Verdict: pgpools.VerdictCompatible}}
 	opens := &atomic.Int32{}
-	open := rt.open
-	rt.open = func(cfg statusread.Config, opts statusread.OpenOptions) (*sql.DB, error) {
-		opens.Add(1)
-		return open(cfg, opts)
+	if getenv(pgpools.ReadDSNEnv) != "" {
+		stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	return rt, b, buf, calls, opens
@@ -93,10 +89,10 @@ func TestStatusReaderRuntimeDefaultsNilLog(t *testing.T) {
 	if rt.log == nil {
 		t.Fatal("a nil log must default to a discard logger")
 	}
-	if rt.probe == nil || rt.open == nil || rt.buildTelemetry == nil {
-		t.Fatal("the runtime must wire the production probe, open, and telemetry seams")
+	if rt.buildTelemetry == nil {
+		t.Fatal("the runtime must wire the production telemetry seam")
 	}
-	rt.probe = (&statusProbeCalls{report: statusread.Report{Verdict: statusread.VerdictCompatible}}).probe
+	stagedBootPG(b, stagedPGRead(stagedDB(t, 2)))
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	reader, missing, err := rt.source()
 	if err != nil || len(missing) != 0 || reader == nil || reader.DB == nil {
@@ -107,7 +103,7 @@ func TestStatusReaderRuntimeDefaultsNilLog(t *testing.T) {
 func TestStatusReaderSourceWiresThePool(t *testing.T) {
 	t.Parallel()
 
-	rt, b, logs, calls, opens := newTestStatusReaderRuntime(t, statusReaderEnv(nil))
+	rt, b, _, _, _ := newTestStatusReaderRuntime(t, statusReaderEnv(nil))
 	reader, missing, err := rt.source()
 	if err != nil || len(missing) != 0 || reader == nil || reader.DB == nil {
 		t.Fatalf("source = (%v, %v, %v), want a reader with a pool", reader, missing, err)
@@ -116,40 +112,20 @@ func TestStatusReaderSourceWiresThePool(t *testing.T) {
 		t.Fatal("the reader must hand the mux the lane telemetry's instruments")
 	}
 	again, _, _ := rt.source()
-	if again != reader || calls.calls.Load() != 1 || opens.Load() != 1 {
-		t.Fatalf("second source = %p (first %p), probes %d, opens %d: want one memoized build", again, reader, calls.calls.Load(), opens.Load())
+	if again != reader {
+		t.Fatalf("second source = %p (first %p): want one memoized build", again, reader)
 	}
-	if got := strings.Join(closerNames(b), ","); got != statusReadPoolCloser+","+otelProvidersCloser {
+	if got := strings.Join(closerNames(b), ","); got != otelProvidersCloser {
 		t.Fatalf("closers = %s, want the pool then the lane-owned telemetry", got)
-	}
-	for _, want := range []string{
-		`"msg":"status reader pool configured","per_replica_conns":2,"primary_line_total":`,
-		`"msg":"status schema probe passed"`,
-		`"role":"status reader","verdict":"compatible"`,
-	} {
-		if !strings.Contains(logs.String(), want) {
-			t.Fatalf("logs lack %s:\n%s", want, logs.String())
-		}
-	}
-	rec := httptest.NewRecorder()
-	rt.srv.Handler(api.V0SunsetFromEnv(bootEnv(nil))).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	for series, want := range map[string]int{
-		`eshu_api_db_pool_max_open_connections{|pool="status_read"`:                        2,
-		`eshu_api_db_pool_connect_failures_total{|pool="status_read",reason="not_primary"`: 0,
-	} {
-		name, label, _ := strings.Cut(series, "|")
-		if got := ackMetric(rec.Body.String(), name, label); got != want {
-			t.Fatalf("GET /metrics %s%s = %d, want %d", name, label, got, want)
-		}
 	}
 }
 
 func TestStatusReaderSourceWithoutDSNIsMissing(t *testing.T) {
 	t.Parallel()
 
-	rt, b, _, calls, opens := newTestStatusReaderRuntime(t, statusReaderEnv(map[string]string{statusread.DSNEnv: ""}))
+	rt, b, _, calls, opens := newTestStatusReaderRuntime(t, statusReaderEnv(map[string]string{pgpools.ReadDSNEnv: ""}))
 	reader, missing, err := rt.source()
-	if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], statusread.DSNEnv) {
+	if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], pgpools.ReadDSNEnv) {
 		t.Fatalf("source = (%v, %v, %v), want the missing DSN", reader, missing, err)
 	}
 	if calls.calls.Load() != 0 || opens.Load() != 0 || len(b.closers()) != 0 || rt.db != nil {
@@ -157,97 +133,33 @@ func TestStatusReaderSourceWithoutDSNIsMissing(t *testing.T) {
 	}
 }
 
-func TestStatusReaderSourceRefusals(t *testing.T) {
-	t.Parallel()
-
-	for name, tc := range map[string]struct {
-		env                           map[string]string
-		writer, delta, collector      int
-		supply, suppression, codeFlow int
-		want                          string
-	}{
-		"max without dsn":   {map[string]string{statusread.DSNEnv: "", statusread.MaxConnsEnv: "4"}, 0, 0, 0, 0, 0, 0, statusread.MaxConnsEnv},
-		"reader over share": {map[string]string{statusread.MaxConnsEnv: "125"}, 0, 0, 0, 0, 0, 0, "+ status reader 125"},
-		"joint over share":  {map[string]string{statusread.MaxConnsEnv: "10"}, 111, 0, 4, 2, 2, 2, "auth 0 + adminwrite 111 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 10"},
-		// Without the code-flow term this sum is exactly the 124 share;
-		// its 3 connections tip the nine-term sum over.
-		"code-flow tips the sum": {map[string]string{statusread.MaxConnsEnv: "4"}, 111, 3, 2, 2, 2, 3, "+ code-flow reader 3 + code-content reader 0 + status reader 4"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			rt, b, _, _, opens := newTestStatusReaderRuntime(t, statusReaderEnv(tc.env))
-			if tc.writer > 0 {
-				b.adminMutation = &adminMutationRuntime{perReplicaConns: tc.writer}
-			}
-			b.deltaUnionPerReplicaConns = tc.delta
-			if tc.collector > 0 {
-				b.collectorFailureReader = &collectorFailureReaderRuntime{db: statusFakePool(t, tc.collector)}
-			}
-			if tc.supply > 0 {
-				b.supplyChainReader = &supplyChainReaderRuntime{db: statusFakePool(t, tc.supply)}
-			}
-			if tc.suppression > 0 {
-				b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{db: statusFakePool(t, tc.suppression)}
-			}
-			if tc.codeFlow > 0 {
-				b.codeFlowReader = &codeFlowReaderRuntime{db: statusFakePool(t, tc.codeFlow)}
-			}
-			_, _, err := rt.source()
-			if err == nil || !strings.Contains(err.Error(), tc.want) || opens.Load() != 0 {
-				t.Fatalf("err = %v (opens %d), want a refusal naming %q before any open", err, opens.Load(), tc.want)
-			}
-		})
-	}
-}
-
-// TestStatusReaderNineTermBoundary pins the nine-term
-// primary-line prefix at the share: 0 + 109 + 3 + 2 + 2 + 2 + 2 +
-// 0 + 4 = 124 still wires the pool (the auth library and
-// code-content lanes opened nothing here).
-func TestStatusReaderNineTermBoundary(t *testing.T) {
-	t.Parallel()
-
-	rt, b, _, _, _ := newTestStatusReaderRuntime(t, statusReaderEnv(map[string]string{statusread.MaxConnsEnv: "4"}))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 109}
-	b.deltaUnionPerReplicaConns = 3
-	b.collectorFailureReader = &collectorFailureReaderRuntime{db: statusFakePool(t, 2)}
-	b.supplyChainReader = &supplyChainReaderRuntime{db: statusFakePool(t, 2)}
-	b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{db: statusFakePool(t, 2)}
-	b.codeFlowReader = &codeFlowReaderRuntime{db: statusFakePool(t, 2)}
-	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the nine-term sum of 124 to pass", reader, missing, err)
-	}
-}
-
 func TestStatusReaderProbePolicyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
-		report statusread.Report
+		report pgpools.Report
 		err    error
 		want   string
 		log    string
 	}{
-		"incompatible": {statusread.Report{Verdict: statusread.VerdictIncompatible, Missing: []string{"fact_records.payload"}}, nil, "incompatible (missing: fact_records.payload)", `"verdict":"incompatible"`},
-		"absent":       {statusread.Report{Verdict: statusread.VerdictAbsent, Missing: []string{"table fact_records"}}, nil, "absent (missing: table fact_records)", `"verdict":"absent"`},
-		"timeout":      {statusread.Report{}, context.DeadlineExceeded, "reason=timeout", `"reason":"timeout"`},
-		"failed":       {statusread.Report{}, errors.New("dial refused"), "reason=failed", `"reason":"failed"`},
-		"connect":      {statusread.Report{}, fmt.Errorf("probe: %w", reasonErr{"not_primary"}), "reason=connect_not_primary", `"reason":"connect_not_primary"`},
-		"canceled":     {statusread.Report{}, context.Canceled, "reason=canceled", `"reason":"canceled"`},
+		"incompatible": {pgpools.Report{Verdict: pgpools.VerdictIncompatible, Missing: []string{"fact_records.payload"}}, nil, "incompatible (missing: fact_records.payload)", `"verdict":"incompatible"`},
+		"absent":       {pgpools.Report{Verdict: pgpools.VerdictAbsent, Missing: []string{"table fact_records"}}, nil, "absent (missing: table fact_records)", `"verdict":"absent"`},
+		"timeout":      {pgpools.Report{}, context.DeadlineExceeded, "reason=timeout", `"reason":"timeout"`},
+		"failed":       {pgpools.Report{}, errors.New("dial refused"), "reason=failed", `"reason":"failed"`},
+		"connect":      {pgpools.Report{}, fmt.Errorf("probe: %w", reasonErr{"not_primary"}), "reason=connect_not_primary", `"reason":"connect_not_primary"`},
+		"canceled":     {pgpools.Report{}, context.Canceled, "reason=canceled", `"reason":"canceled"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			rt, b, logs, _, _ := newTestStatusReaderRuntime(t, statusReaderEnv(nil))
-			rt.probe = (&statusProbeCalls{report: tc.report, err: tc.err}).probe
+			rt, b, _, _, _ := newTestStatusReaderRuntime(t, statusReaderEnv(nil))
+			miss := "schema probe for the read role: " + tc.want
+			if tc.err != nil {
+				miss = "schema probe for the read role: failed (" + tc.want + ")"
+			}
+			stagedBootPG(b, stagedPGReadUnready(t, []string{miss}))
 			reader, missing, err := rt.source()
 			if err != nil || reader != nil || len(missing) != 1 || !strings.Contains(missing[0], tc.want) {
 				t.Fatalf("source = (%v, %v, %v), want one missing piece naming %q", reader, missing, err, tc.want)
-			}
-			if !strings.Contains(logs.String(), tc.log) {
-				t.Fatalf("logs lack %s:\n%s", tc.log, logs.String())
-			}
-			if rt.db == nil || !strings.Contains(strings.Join(closerNames(b), ","), statusReadPoolCloser) {
-				t.Fatal("the pool must still open and record its closer on a failed probe")
 			}
 		})
 	}
@@ -310,76 +222,6 @@ func TestStatusReaderBootRefusals(t *testing.T) {
 			t.Fatalf("err = %v (opens %d), want the wrapped telemetry error before any open", err, opens.Load())
 		}
 	})
-
-	t.Run("open", func(t *testing.T) {
-		t.Parallel()
-		rt, _, _, _, _ := newTestStatusReaderRuntime(t, statusReaderEnv(nil))
-		rt.open = func(statusread.Config, statusread.OpenOptions) (*sql.DB, error) { return nil, errStatusSeamBoom }
-		if _, _, err := rt.source(); !errors.Is(err, errStatusSeamBoom) {
-			t.Fatalf("err = %v, want the open error", err)
-		}
-	})
-
-	t.Run("connect failures registered twice", func(t *testing.T) {
-		t.Parallel()
-		rt, b, _, _, opens := newTestStatusReaderRuntime(t, statusReaderEnv(nil))
-		tel, err := buildTelemetry(bootEnv(nil), slog.New(slog.DiscardHandler))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { tel.shutdown(context.Background()) })
-		if _, err := tel.providers.RegisterConnectFailures(statusread.PoolName, statusread.ConnectReasons()); err != nil {
-			t.Fatal(err)
-		}
-		b.adminMutation = &adminMutationRuntime{tel: tel}
-		if _, _, err := rt.source(); err == nil || opens.Load() != 0 {
-			t.Fatalf("err = %v (opens %d), want a duplicate registration to refuse before any open", err, opens.Load())
-		}
-	})
-
-	t.Run("db stats registered twice", func(t *testing.T) {
-		t.Parallel()
-		rt, b, _, _, _ := newTestStatusReaderRuntime(t, statusReaderEnv(nil))
-		tel, err := buildTelemetry(bootEnv(nil), slog.New(slog.DiscardHandler))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { tel.shutdown(context.Background()) })
-		cfg, err := statusread.LoadConfig(statusReaderEnv(nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-		db, err := statusread.Open(cfg, statusread.OpenOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Close() })
-		if err := tel.providers.RegisterDBStats(statusread.PoolName, db); err != nil {
-			t.Fatal(err)
-		}
-		b.adminMutation = &adminMutationRuntime{tel: tel}
-		if _, _, err := rt.source(); err == nil {
-			t.Fatal("a duplicate db-stats registration must refuse the boot")
-		}
-	})
-}
-
-func TestCodeFlowReaderPerReplicaConns(t *testing.T) {
-	t.Parallel()
-
-	if got := codeFlowReaderPerReplicaConns(nil); got != 0 {
-		t.Fatalf("nil boot = %d, want 0", got)
-	}
-	if got := codeFlowReaderPerReplicaConns(&boot{}); got != 0 {
-		t.Fatalf("no code-flow runtime = %d, want 0", got)
-	}
-	if got := codeFlowReaderPerReplicaConns(&boot{codeFlowReader: &codeFlowReaderRuntime{}}); got != 0 {
-		t.Fatalf("no pool = %d, want 0", got)
-	}
-	b := &boot{codeFlowReader: &codeFlowReaderRuntime{db: statusFakePool(t, 7)}}
-	if got := codeFlowReaderPerReplicaConns(b); got != 7 {
-		t.Fatalf("pool ceiling = %d, want 7", got)
-	}
 }
 
 func TestStatusLaneReader(t *testing.T) {
@@ -480,7 +322,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&logBuf, nil))
 			srv := api.NewServer("key")
-			env := bootEnv(map[string]string{statusread.DSNEnv: "postgres://status:1/eshu?sslmode=disable"})
+			env := bootEnv(map[string]string{pgpools.ReadDSNEnv: "postgres://status:1/eshu?sslmode=disable"})
 			if err := applyStatusComputeChained(srv, env, "key", tc.source, nil, nil, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil", err)
 			}

@@ -24,10 +24,10 @@ import (
 )
 
 const (
-	retireWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN"
-	retireWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS"
-	retireAuditDSNEnv       = "ESHU_API_ADMIN_WRITE_AUDIT_DSN"
-	retireAuditMaxConnsEnv  = "ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS"
+	retireWriterDSNEnv      = "ESHU_API_ADMIN_WRITE_DSN"
+	retireWriterMaxConnsEnv = "ESHU_API_ADMIN_WRITE_MAX_CONNS"
+	retireAuditDSNEnv       = "ESHU_API_AUDIT_WRITE_DSN"
+	retireAuditMaxConnsEnv  = "ESHU_API_AUDIT_WRITE_MAX_CONNS"
 
 	reasonAccepted       = "retire_unclaimed_accepted"
 	reasonUnknownRefused = "retire_unclaimed_refused_unknown_instance"
@@ -130,7 +130,7 @@ func requireRetireLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveR
 		t.Fatalf("probe passed %d times, want writer and audit; logs:\n%s", n, logs.String())
 	}
 	writerDB, _ := b.adminMutation.writer(retireOp)
-	auditDB, _ := b.adminMutation.pools.AuditDB()
+	auditDB, _ := b.pgPools.AuditOrAdminWrite()
 	for name, pool := range map[string]*sql.DB{"writer": writerDB, "audit": auditDB} {
 		var user, gotMode, path, super string
 		if err := pool.QueryRowContext(db.ctx, `SELECT current_user, current_setting('plan_cache_mode'), current_setting('search_path'), current_setting('is_superuser')`).
@@ -231,12 +231,11 @@ func sum(m map[string]int) int {
 // retireLaneEnv is the ON lane environment over the two role DSNs.
 func retireLaneEnv(writerDSN, auditDSN string) map[string]string {
 	return map[string]string{
-		retireWriterDSNEnv:        writerDSN,
-		retireWriterMaxConnsEnv:   "",
-		retireAuditDSNEnv:         auditDSN,
-		retireAuditMaxConnsEnv:    "",
-		"ESHU_API_ADMIN_READ_DSN": "",
-		"ESHU_API_AUTH_READ_DSN":  "",
+		retireWriterDSNEnv:      writerDSN,
+		retireWriterMaxConnsEnv: "",
+		retireAuditDSNEnv:       auditDSN,
+		retireAuditMaxConnsEnv:  "",
+		"ESHU_API_READ_DSN":     "",
 	}
 }
 

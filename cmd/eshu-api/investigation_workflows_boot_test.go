@@ -331,8 +331,8 @@ func TestInvestigationWorkflowsBootOnErrorPropagation(t *testing.T) {
 
 func TestInvestigationWorkflowsBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_QUERY_PROFILE", "")
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	h, err := testHandler(t, newServer("key", nil))
 	if err != nil {

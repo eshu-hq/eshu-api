@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,8 +15,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eshu-hq/eshu-api/internal/adminread"
-	"github.com/eshu-hq/eshu-api/internal/authread"
 	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -46,7 +45,7 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 		pinned := func(t *testing.T, dsn string) *pgxpool.Pool {
 			t.Helper()
 			cfg, err := deltaunionread.LoadConfig(func(k string) string {
-				if k == deltaunionread.DSNEnv {
+				if k == pgpools.ReadDSNEnv {
 					return dsn
 				}
 				return ""
@@ -100,7 +99,7 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		cfg, err := deltaunionread.LoadConfig(func(k string) string {
-			if k == deltaunionread.DSNEnv {
+			if k == pgpools.ReadDSNEnv {
 				return db.dsn("", "", map[string]string{"sslmode": "disable"})
 			}
 			return ""
@@ -136,8 +135,8 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 			!strings.Contains(got, `"msg":"delta-union compute lane wired"`) {
 			t.Fatalf("logs lack the reader pool and wired lane lines:\n%s", got)
 		}
-		if closers := strings.Join(closerNames(b), ","); !strings.Contains(closers, deltaUnionReadPoolCloser+",") &&
-			!strings.Contains(closers, ","+deltaUnionReadPoolCloser) {
+		if closers := strings.Join(closerNames(b), ","); !strings.Contains(closers, pgPoolsCloser+",") &&
+			!strings.Contains(closers, ","+pgPoolsCloser) {
 			t.Fatalf("closers = %s, want the delta pool on the drain list", closers)
 		}
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=s1", nil)
@@ -154,15 +153,13 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 // DSN. Every other lane stays dark.
 func deltaLiveEnv(deltaDSN string) map[string]string {
 	return map[string]string{
-		deltaunionread.DSNEnv:      deltaDSN,
-		deltaunionread.MaxConnsEnv: "",
-		graphBackendEnvVar:         "neo4j",
-		graphread.EnvURI:           "bolt://127.0.0.1:1",
-		graphread.EnvUsername:      "reader",
-		graphread.EnvPassword:      "pw",
-		graphread.EnvDatabase:      "neo4j",
-		graphread.EnvMaxConns:      "",
-		adminread.AdminReadDSNEnv:  "",
-		authread.AuthReadDSNEnv:    "",
+		pgpools.ReadDSNEnv:      deltaDSN,
+		pgpools.ReadMaxConnsEnv: "",
+		graphBackendEnvVar:      "neo4j",
+		graphread.EnvURI:        "bolt://127.0.0.1:1",
+		graphread.EnvUsername:   "reader",
+		graphread.EnvPassword:   "pw",
+		graphread.EnvDatabase:   "neo4j",
+		graphread.EnvMaxConns:   "",
 	}
 }

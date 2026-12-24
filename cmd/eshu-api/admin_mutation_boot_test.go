@@ -219,8 +219,8 @@ func TestAdminMutationRegisterGlobal(t *testing.T) {
 // wiring: with a lane flag set and no library auth context at this pin,
 // the route answers the local unconfigured 503 and core sees nothing.
 func TestHandlerAdminMutationFlagOnAnswersUnconfigured503(t *testing.T) {
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 
 	handler, err := testHandler(t, newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))))
 	if err != nil {

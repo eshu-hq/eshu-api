@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // TestFixture_AuthG2EmptyKeyNeverServesAValidCookie pins the A2 guard on
@@ -78,15 +77,7 @@ func TestFixture_AuthG2EmptyKeyNeverServesAValidCookie(t *testing.T) {
 func g2EmptyKeyDest(t *testing.T, env map[string]string) (http.Handler, bool) {
 	t.Helper()
 	restoreOtelGlobal(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer("")
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), "", pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

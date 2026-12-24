@@ -153,16 +153,26 @@ func TestHandlerReaderDSNUnsetKeepsUnconfiguredLane(t *testing.T) {
 	}
 }
 
-// TestHandlerReaderDSNBadFailsBoot pins the fail-closed wiring: a
-// mounted but unreachable reader DSN refuses the boot instead of
-// serving a half-wired lane.
+// TestHandlerReaderDSNBadFailsBoot pins the cohesive fail-closed
+// wiring (#889): a mounted but unreachable reader DSN no longer
+// refuses the boot (pools are lazy and the one boot probe marks
+// the role unready), but the lane still never serves half-wired —
+// it answers the local 503.
 func TestHandlerReaderDSNBadFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := testHandler(t, srv); err == nil {
-		t.Fatal("build() error = nil, want a boot refusal on an unreachable reader DSN")
+	handler, err := testHandler(t, srv)
+	if err != nil {
+		t.Fatalf("build() error = %v, want a degraded boot on an unreachable reader DSN", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/work-items/query", strings.NewReader(`{"limit":10}`))
+	req.Header.Set("Authorization", "Bearer key")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("POST work-items/query with unreachable reader = %d, want the local 503", rec.Code)
 	}
 }
 
@@ -315,17 +325,24 @@ func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
 	}
 }
 
-// TestHandlerAuthComputeBadDSNFailsBoot pins the fail-closed wiring:
-// a mounted but unreachable auth reader DSN refuses the boot instead
-// of serving a half-wired compute lane.
+// TestHandlerAuthComputeBadDSNFailsBoot pins the cohesive-pool wiring
+// (#889): an unparseable reader DSN refuses the boot in LoadConfig,
+// while a parseable but unreachable DSN builds — the boot probe marks
+// the read role unready and its lanes answer the local 503 instead of
+// refusing the whole boot.
 func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
-	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "postgres://%zz")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
-		t.Fatal("build() error = nil, want a boot refusal on an unreachable auth reader DSN")
+		t.Fatal("build() error = nil, want a boot refusal on an unparseable reader DSN")
+	}
+
+	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	srv = newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := testHandler(t, srv); err != nil {
+		t.Fatalf("build() error = %v, want a boot with the read role unready on an unreachable reader DSN", err)
 	}
 }
 

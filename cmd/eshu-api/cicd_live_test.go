@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -106,14 +107,14 @@ func seedCICDLiveCorpus(t *testing.T, db *retireLiveDB) {
 
 func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot {
 	t.Helper()
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
+	t.Setenv("ESHU_API_READ_DSN", "")
 	if cicdOn {
-		t.Setenv(cicdread.DSNEnv, roleDSN)
+		t.Setenv(pgpools.ReadDSNEnv, roleDSN)
 	} else {
-		t.Setenv(cicdread.DSNEnv, "")
+		t.Setenv(pgpools.ReadDSNEnv, "")
 	}
-	t.Setenv(cicdread.MaxConnsEnv, "")
+	t.Setenv(pgpools.ReadMaxConnsEnv, "")
 
 	b, err := newServer(cicdLiveKey, nil).build()
 	if err != nil {
@@ -160,7 +161,7 @@ func TestCICDLive(t *testing.T) {
 
 	t.Run("flag ON zero-core differential parity across #199 #200 #201", func(t *testing.T) {
 		b := buildCICDLiveBoot(t, "", roleDSN, true)
-		if got := countClosersNamed(b, cicdReadPoolCloser); got != 1 {
+		if got := countClosersNamed(b, pgPoolsCloser); got != 1 {
 			t.Fatalf("cicd_read_pool closers = %d, want 1", got)
 		}
 
@@ -331,7 +332,7 @@ func TestCICDLive(t *testing.T) {
 	t.Run("flag OFF fails closed locally without opening cicd pool", func(t *testing.T) {
 		core, hits := openCoreSpyServer(t, refMux)
 		b := buildCICDLiveBoot(t, core.URL, roleDSN, false)
-		if got := countClosersNamed(b, cicdReadPoolCloser); got != 0 {
+		if got := countClosersNamed(b, pgPoolsCloser); got != 0 {
 			t.Fatalf("flag OFF cicd_read_pool closers = %d, want 0", got)
 		}
 		for _, target := range []string{

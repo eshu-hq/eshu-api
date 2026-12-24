@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // g5bTally is a compact status multiset of a burst, such as "201x1 400x63".
@@ -64,8 +64,8 @@ func TestFixture_AuthG5bContention(t *testing.T) {
 	_, calls := failingCore(t)
 	p := newG5bPair(t)
 	second, _, secondPools := g5bDest(t, g5bFixtureEnv(t, p.dest))
-	if got := p.pools.MaxConns(authwrite.IdentityWrite); got != authwrite.DefaultIdentityWriteMaxConns {
-		t.Fatalf("identity_write max conns = %d, want the production default %d", got, authwrite.DefaultIdentityWriteMaxConns)
+	if got := p.pools.pg.pools.MaxConns(pgpools.AuthWrite); got != pgpools.DefaultAuthWriteMaxConns {
+		t.Fatalf("identity_write max conns = %d, want the production default %d", got, pgpools.DefaultAuthWriteMaxConns)
 	}
 	dest := []http.Handler{p.destH, second}
 	ref := []http.Handler{p.refH, p.refH}
@@ -234,8 +234,8 @@ func TestFixture_AuthG5bContention(t *testing.T) {
 
 	// Close the dest pools so their backends exit and flush their
 	// statistics, then require no deadlock on the dest database.
-	_ = p.pools.Close()
-	_ = secondPools.Close()
+	_ = p.pools.pg.pools.Close()
+	_ = secondPools.pg.pools.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if busy := count(p.dest.owner, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`); busy == 0 || time.Now().After(deadline) {

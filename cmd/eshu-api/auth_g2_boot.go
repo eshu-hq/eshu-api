@@ -78,7 +78,7 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 		if !haveAudit {
 			absent = append(absent, pgpools.AuditWriteDSNEnv)
 		}
-		reason := "both auth library DSNs are required"
+		reason := "the cohesive auth writer DSN is required"
 		// Name the second cause in the same single WARN: the chain below
 		// never runs without pools, so an operator who only fixed the DSNs
 		// would meet a second unmounted boot for the empty key.
@@ -87,8 +87,8 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 			reason += " and " + noEnforcementReason
 		}
 		if in.unifiedAuth {
-			return fmt.Errorf("eshu-api: %s on requires both %s and %s (%s)",
-				api.UnifiedAuthEnvVar, pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv, strings.Join(absent, ", "))
+			return fmt.Errorf("eshu-api: %s on requires %s and an enforcement source (%s)",
+				api.UnifiedAuthEnvVar, pgpools.AuthWriteDSNEnv, strings.Join(absent, ", "))
 		}
 		warnAuthG2Unmounted(in.log, reason, absent)
 		return nil

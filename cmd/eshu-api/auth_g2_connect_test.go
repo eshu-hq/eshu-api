@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net"
@@ -22,7 +23,6 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -74,9 +74,9 @@ func authRefusingPG(t *testing.T) string {
 }
 
 // g2PoolLabel is the metrics pool label of each auth library pool.
-var g2PoolLabel = map[authwrite.Pool]string{
-	authwrite.Session: authG2SessionPoolLabel,
-	authwrite.Audit:   authG2AuditPoolLabel,
+var g2PoolLabel = map[pgpools.Role]string{
+	pgpools.AuthWrite:  pgpools.AuthWrite.PoolLabel(),
+	pgpools.AuditWrite: pgpools.AuditWrite.PoolLabel(),
 }
 
 // TestAuthG2ConnectFailuresOnMetrics pins the wiring end to end: for each
@@ -85,35 +85,27 @@ var g2PoolLabel = map[authwrite.Pool]string{
 // every other pool x reason series stays 0. The baseline lists all
 // 2 x 9 series before any failure.
 func TestAuthG2ConnectFailuresOnMetrics(t *testing.T) {
-	reasons := authwrite.ConnectReasons()
+	reasons := pgpools.ConnectReasons()
 	// The G2 pools only: the boot counts connect failures for the pools the
 	// G2 mux registers (the admin_read pool is the G3 mux's, #557).
-	for _, target := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
+	for _, target := range []pgpools.Role{pgpools.AuthWrite, pgpools.AuditWrite} {
 		for scenario, want := range map[string]string{"refused": "refused", "auth": "auth"} {
 			t.Run(string(target)+"/"+scenario, func(t *testing.T) {
-				dsn := map[authwrite.Pool]string{authwrite.Session: g2SessionTestDSN, authwrite.Audit: g2AuditTestDSN}
+				dsn := map[pgpools.Role]string{pgpools.AuthWrite: g2SessionTestDSN, pgpools.AuditWrite: g2AuditTestDSN}
 				if scenario == "auth" {
 					dsn[target] = "postgres://g2conn" + string(target) + ":pw@/g2db?sslmode=disable&host=" + authRefusingPG(t)
 				}
-				cfg, err := authwrite.LoadConfig(bootEnv(map[string]string{
-					authwrite.SessionDSNEnv: dsn[authwrite.Session],
-					authwrite.AuditDSNEnv:   dsn[authwrite.Audit],
-				}))
-				if err != nil {
-					t.Fatalf("LoadConfig: %v", err)
-				}
-				pools, err := authwrite.Open(cfg)
-				if err != nil {
-					t.Fatalf("Open: %v", err)
-				}
-				t.Cleanup(func() { _ = pools.Close() })
+				pools := openAuthPoolsForTest(t, map[string]string{
+					pgpools.AuthWriteDSNEnv:  dsn[pgpools.AuthWrite],
+					pgpools.AuditWriteDSNEnv: dsn[pgpools.AuditWrite],
+				})
 				srv, _, _, err := g2Apply(t, g2BootEnv(t, nil), pools)
 				if err != nil {
 					t.Fatalf("applyAuthComputeWith() = %v", err)
 				}
 				assertConnectFailures(t, getMetrics(t, srv.Handler("")), reasons, "", "")
 
-				db, _ := pools.DB(target)
+				db, _ := pools.pg.pools.DB(target)
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
 				if c, err := db.Conn(ctx); err == nil {
@@ -190,11 +182,11 @@ func TestAuthG2ConnectFailuresFlagOffGoldenUnchanged(t *testing.T) {
 		bootFlag(t, configured)
 		t.Setenv(oidcBearerAudienceEnv, "")
 		if configured {
-			t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
-			t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
+			t.Setenv(pgpools.AuthWriteDSNEnv, g2SessionTestDSN)
+			t.Setenv(pgpools.AuditWriteDSNEnv, g2AuditTestDSN)
 		} else {
-			t.Setenv(authwrite.SessionDSNEnv, "")
-			t.Setenv(authwrite.AuditDSNEnv, "")
+			t.Setenv(pgpools.AuthWriteDSNEnv, "")
+			t.Setenv(pgpools.AuditWriteDSNEnv, "")
 		}
 		b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 		if err != nil {

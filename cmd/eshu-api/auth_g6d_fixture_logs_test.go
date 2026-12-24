@@ -4,6 +4,7 @@
 package main
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // g6dFixtureBearerScheme opens an Authorization header; the canary bearer
@@ -34,15 +34,7 @@ const g6dIdPCanary = "g6d-canary-idp-response"
 func g6dCanaryBoot(t *testing.T, core string, env map[string]string, log *slog.Logger) http.Handler {
 	t.Helper()
 	g6dUsePermissiveProbe(t)
-	cfg, err := authwrite.LoadConfig(bootEnv(env))
-	if err != nil {
-		t.Fatalf("authwrite.LoadConfig: %v", err)
-	}
-	pools, err := authwrite.Open(cfg)
-	if err != nil {
-		t.Fatalf("authwrite.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pools.Close() })
+	pools := openAuthPoolsForTest(t, env)
 	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
@@ -99,7 +91,7 @@ func TestFixture_AuthG6dRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	h := g6dCanaryBoot(t, core.URL, env, log)
 	down := maps.Clone(env)
 	live := hostPort(t, f.sessionDSN)
-	down[authwrite.ProviderProbeDSNEnv] = strings.Replace(down[authwrite.ProviderProbeDSNEnv], "@"+live+"/", "@127.0.0.1:1/", 1)
+	down[pgpools.AuthWriteDSNEnv] = strings.Replace(down[pgpools.AuthWriteDSNEnv], "@"+live+"/", "@127.0.0.1:1/", 1)
 	half := g6dCanaryBoot(t, core.URL, down, log)
 
 	const query = "?client_secret=g6d-canary-query&issuer=g6d-canary-query"
