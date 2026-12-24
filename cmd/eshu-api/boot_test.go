@@ -50,7 +50,7 @@ func TestBootOpenedClosesInReverseOpenOrder(t *testing.T) {
 // closeCountPool is an admin reader pool that only counts its closes.
 type closeCountPool struct{ closes atomic.Int32 }
 
-func (*closeCountPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (*closeCountPool) Query(context.Context, string, ...any) (adminread.Rows, error) {
 	return nil, errors.New("closeCountPool: no query expected")
 }
 

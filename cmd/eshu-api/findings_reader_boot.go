@@ -4,28 +4,15 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
-
-// findingsReadPoolCloser is the drain closer name of the findings
-// reader pool (findings drive PR1).
-const findingsReadPoolCloser = "findings_read_pool"
-
-// findingsProbeRole is the probe log role value of the reader.
-const findingsProbeRole = "findings reader"
 
 // findingsReader is what one ready reader hands the findings mux build:
 // the reader pool (CoreServeDeps.DB, from which the library builds the
@@ -51,8 +38,6 @@ type findingsReaderRuntime struct {
 	log             *slog.Logger
 	requireMinConns int
 
-	probe          func(context.Context, *sql.DB) (findingsread.Report, error)
-	open           func(findingsread.Config, findingsread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	// mu serializes source so concurrent callers share one build.
@@ -86,8 +71,6 @@ func newFindingsReaderRuntime(b *boot, srv *api.Server, getenv func(string) stri
 	}
 	return &findingsReaderRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
-		probe:          findingsread.Probe,
-		open:           findingsread.Open,
 		buildTelemetry: telemetryBuilder,
 	}
 }
@@ -107,29 +90,6 @@ func (rt *findingsReaderRuntime) source() (*findingsReader, []string, error) {
 type primaryLineTerm struct {
 	name  string
 	conns int
-}
-
-// findingsPrimaryLine returns the primary-line terms the boot opened
-// before this lane, in open order, plus this lane's ceiling last.
-func (rt *findingsReaderRuntime) findingsPrimaryLine(own int) []primaryLineTerm {
-	writers := 0
-	if m := rt.b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	return []primaryLineTerm{
-		{"auth", authPerReplicaConns(rt.b.authPools)},
-		{"adminwrite", writers},
-		{"delta-union reader", rt.b.deltaUnionPerReplicaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(rt.b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(rt.b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(rt.b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(rt.b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(rt.b)},
-		{"status reader", statusReaderPerReplicaConns(rt.b)},
-		{"impact reader", impactReaderPerReplicaConns(rt.b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
-		{"findings reader", own},
-	}
 }
 
 // build runs the reader boot steps in order:
@@ -153,95 +113,23 @@ func (rt *findingsReaderRuntime) findingsPrimaryLine(own int) []primaryLineTerm 
 //     missing piece, so the PG-legged routes answer the local 503 until
 //     the next restart.
 func (rt *findingsReaderRuntime) build() (*findingsReader, []string, error) {
-	cfg, err := findingsread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + findingsread.DSNEnv + ")"}, nil
-	}
-	if rt.requireMinConns > 0 && cfg.MaxConns() < rt.requireMinConns {
-		return nil, nil, fmt.Errorf("findingsread: %s must be at least %d", findingsread.MaxConnsEnv, rt.requireMinConns)
-	}
-	terms := rt.findingsPrimaryLine(cfg.MaxConns())
-	total := 0
-	parts := make([]string, 0, len(terms))
-	for _, term := range terms {
-		total = poolbudget.SaturatingAdd(total, term.conns)
-		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
-	}
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
-			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
-	}
-	rt.log.Info("findings reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
 	tel, owned, err := rt.laneTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
 	rt.tel = tel
-	countFailure, err := tel.providers.RegisterConnectFailures(findingsread.PoolName, findingsread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, findingsread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
 	rt.db = db
-	rt.b.opened(findingsReadPoolCloser, func(context.Context) { _ = db.Close() })
-	if err := tel.providers.RegisterDBStats(findingsread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	if owned {
 		// No other lane serves GET /metrics or the otel global tracer from
 		// these providers.
 		rt.srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	if missing := probeFindingsRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &findingsReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-// probeFindingsRole runs one bounded boot probe of the reader role and
-// applies the sibling lane-gate policy: compatible passes; absent,
-// incompatible, or any probe failure returns one missing piece, so the
-// PG-legged routes answer the local 503 and never run with an unprobed
-// role. It never refuses the boot. Every outcome logs one line with a
-// closed reason; the missing list names only census tables and columns,
-// never driver text, a role name, or a DSN.
-func probeFindingsRole(ctx context.Context, probe func(context.Context, *sql.DB) (findingsread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("findings schema probe failed",
-			"role", findingsProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", findingsProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", findingsProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == findingsread.VerdictCompatible {
-		log.Info("findings schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("findings schema probe did not pass; PG-legged reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		findingsProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 // laneTelemetry reuses the first already-installed boot telemetry
@@ -249,6 +137,9 @@ func probeFindingsRole(ctx context.Context, probe func(context.Context, *sql.DB)
 // warms this reader lazily), and otherwise builds lane-owned providers
 // whose closer it records. owned reports the last case.
 func (rt *findingsReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
+	if rt.b != nil && rt.b.pgPools != nil && rt.b.pgPools.tel != nil {
+		return rt.b.pgPools.tel, false, nil
+	}
 	if tel := existingWaveTelemetry(rt.b); tel != nil {
 		return tel, false, nil
 	}
@@ -258,16 +149,6 @@ func (rt *findingsReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	}
 	rt.b.opened(otelProvidersCloser, tel.shutdown)
 	return tel, true, nil
-}
-
-// repositoriesReaderPerReplicaConns is the per-replica demand of the
-// repositories reader pool the boot opened, read from the pool's own
-// ceiling; zero when that lane opened nothing.
-func repositoriesReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.repositoriesReader == nil || b.repositoriesReader.db == nil {
-		return 0
-	}
-	return b.repositoriesReader.db.Stats().MaxOpenConnections
 }
 
 // findingsLaneReader asks source for the reader of the ON lanes and

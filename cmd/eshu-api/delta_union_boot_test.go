@@ -106,7 +106,7 @@ func (emptyDeltaRows) TypeMap() *pgtype.Map                         { return nil
 // ACTIVE read returns the empty snapshot.
 type emptyDeltaPool struct{}
 
-func (emptyDeltaPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (emptyDeltaPool) Query(context.Context, string, ...any) (adminread.Rows, error) {
 	return emptyDeltaRows{}, nil
 }
 func (emptyDeltaPool) Close() {}

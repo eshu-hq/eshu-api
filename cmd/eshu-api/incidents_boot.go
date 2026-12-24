@@ -4,21 +4,17 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"os"
-	"strings"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/incidentread"
 )
 
 func init() {
@@ -51,8 +47,6 @@ type incidentReaderRuntime struct {
 	apiKey         string
 	graph          *graphReadRuntime
 	log            *slog.Logger
-	probe          func(context.Context, *sql.DB) (incidentread.Report, error)
-	open           func(incidentread.Config, incidentread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 	buildMux       func(incidentMuxConfig) (http.Handler, error)
 }
@@ -78,8 +72,6 @@ func newIncidentReaderRuntime(deps waveLaneBootDeps) *incidentReaderRuntime {
 		apiKey:         deps.APIKey,
 		graph:          deps.Graph,
 		log:            log,
-		probe:          incidentread.Probe,
-		open:           incidentread.Open,
 		buildTelemetry: telemetryBuilder,
 		buildMux:       buildIncidentMux,
 	}
@@ -94,8 +86,8 @@ func wireIncidentCompute(deps waveLaneBootDeps) (http.Handler, []string, error) 
 }
 
 func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
-	if !envPresent(rt.getenv, incidentread.DSNEnv) {
-		return nil, []string{"reader pool (" + incidentread.DSNEnv + ")"}, nil
+	if !envPresent(rt.getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	if profile := rt.getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("incident compute: %s=%q in eshu-api's environment; the incident lane answers as the %s profile only (unset it or set %s)",
@@ -104,12 +96,9 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	cfg, err := incidentread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + incidentread.DSNEnv + ")"}, nil
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
 	graph, err := rt.incidentGraph()
 	if err != nil {
@@ -121,32 +110,8 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 		Log:            rt.log,
 		buildTelemetry: rt.buildTelemetry,
 	}
-	total, err := bootDeps.reservePrimaryLinePool(incidentProbeRole, cfg.MaxConns())
-	if err != nil {
-		return nil, nil, err
-	}
-	rt.log.Info("incident reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", total)
-
 	tel, owned, err := bootDeps.waveTelemetry()
 	if err != nil {
-		return nil, nil, err
-	}
-	countFailure, err := tel.providers.RegisterConnectFailures(incidentread.PoolName, incidentread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, incidentread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	rt.b.opened(incidentReadPoolCloser, func(context.Context) { _ = db.Close() })
-	if err := tel.providers.RegisterDBStats(incidentread.PoolName, db); err != nil {
 		return nil, nil, err
 	}
 	if owned {
@@ -154,9 +119,6 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 			rt.srv.WithMetricsAppender(tel.writeMetrics)
 		}
 		tel.installGlobals()
-	}
-	if missing := probeIncidentRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
 	}
 	mux, err := rt.buildMux(incidentMuxConfig{
 		unified:     rt.unified,
@@ -210,32 +172,6 @@ func (rt *incidentReaderRuntime) incidentGraph() (coreserve.GraphQuery, error) {
 		return nil, nil
 	}
 	return runner, nil
-}
-
-func probeIncidentRole(ctx context.Context, probe func(context.Context, *sql.DB) (incidentread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("incident schema probe failed",
-			"role", incidentProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", incidentProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", incidentProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == incidentread.VerdictCompatible {
-		log.Info("incident schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("incident schema probe did not pass; incident reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		incidentProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 func incidentCoreServeDeps(cfg incidentMuxConfig) coreserve.CoreServeDeps {

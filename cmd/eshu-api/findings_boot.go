@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -14,7 +15,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -72,7 +72,7 @@ func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, ap
 // applyFindingsCompute wires the findings lane when either the findings
 // reader DSN or the graph read URI is present.
 func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source findingsReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	hasDSN := envPresent(getenv, findingsread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	hasGraph := envPresent(getenv, graphread.EnvURI)
 	if !hasDSN && !hasGraph {
 		return nil
@@ -107,7 +107,7 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 			return fmt.Errorf("eshu-api: findings compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + findingsread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments

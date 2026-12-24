@@ -5,13 +5,13 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G2 L1 boot (eshu-hq/eshu-api#514, arbiter ruling on epic #69):
@@ -68,15 +68,15 @@ const (
 // auth chain on lib.chain for the later waves. On error the caller shuts
 // the telemetry down.
 func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
-	session, haveSession := in.pools.DB(authwrite.Session)
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	session, haveSession := in.pools.DB()
+	audit, haveAudit := in.pools.AuditDB()
 	if !haveSession || !haveAudit {
 		var absent []string
 		if !haveSession {
-			absent = append(absent, authwrite.SessionDSNEnv)
+			absent = append(absent, pgpools.AuthWriteDSNEnv)
 		}
 		if !haveAudit {
-			absent = append(absent, authwrite.AuditDSNEnv)
+			absent = append(absent, pgpools.AuditWriteDSNEnv)
 		}
 		reason := "both auth library DSNs are required"
 		// Name the second cause in the same single WARN: the chain below
@@ -88,14 +88,14 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 		}
 		if in.unifiedAuth {
 			return fmt.Errorf("eshu-api: %s on requires both %s and %s (%s)",
-				api.UnifiedAuthEnvVar, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, strings.Join(absent, ", "))
+				api.UnifiedAuthEnvVar, pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv, strings.Join(absent, ", "))
 		}
 		warnAuthG2Unmounted(in.log, reason, absent)
 		return nil
 	}
 	if !in.unifiedAuth && strings.TrimSpace(in.getenv(oidcBearerAudienceEnv)) != "" {
 		return fmt.Errorf("eshu-api: auth: %s cannot be set while %s and %s are set: OIDC bearer resolution stays dark until its own wave; unset it",
-			oidcBearerAudienceEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv)
+			oidcBearerAudienceEnv, pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv)
 	}
 	store := coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log)
 	chain, err := buildAuthLibraryChain(lib, in, session, store)
@@ -116,12 +116,6 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 	mux, wiring, err := buildAuthLibraryMux(lib, in, chain, authMuxClass{wave: "auth-G2", db: session, audit: store})
 	if err != nil {
 		return err
-	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.Session: authG2SessionPoolLabel,
-		authwrite.Audit:   authG2AuditPoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.wiring = wiring
 	lib.chain = chain

@@ -120,22 +120,13 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 	return applyEntitiesComputeUnified(srv, os.Getenv, s.apiKey, graph, entitySrc, b.unifiedAuthBoot(), s.log)
 }
 
-func servicesReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.servicesReader == nil || b.servicesReader.db == nil {
-		return 0
-	}
-	return b.servicesReader.db.Stats().MaxOpenConnections
-}
+func servicesReaderPerReplicaConns(_ *boot) int { return 0 }
 
 // postServicesPrimaryLineTerms returns every primary-line term opened
 // through servicesReader plus any previously reserved Wave 5 pools and
 // the candidate (name, conns) term last.
 func postServicesPrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
-	terms := append(
-		wavePrimaryLineTerms(b, "codeowners reader", codeownersReaderPerReplicaConns(b)),
-		primaryLineTerm{name: "compare reader", conns: compareReaderPerReplicaConns(b)},
-		primaryLineTerm{name: "services reader", conns: servicesReaderPerReplicaConns(b)},
-	)
+	terms := wavePrimaryLineTerms(b, "pg pools", 0)
 	if b != nil {
 		terms = append(terms, b.wave5PrimaryPools...)
 	}

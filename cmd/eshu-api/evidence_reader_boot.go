@@ -4,21 +4,16 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
-	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"runtime"
-	"strings"
 	"sync"
-	"time"
 	"weak"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/evidenceread"
 )
 
 // evidenceReadPoolCloser is the drain closer name of the shared
@@ -48,8 +43,6 @@ type evidenceReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          func(context.Context, *sql.DB) (evidenceread.Report, error)
-	open           func(evidenceread.Config, evidenceread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	mu      sync.Mutex
@@ -100,8 +93,6 @@ func newEvidenceReaderRuntime(deps waveLaneBootDeps) *evidenceReaderRuntime {
 		srv:            deps.Server,
 		getenv:         deps.Getenv,
 		log:            log,
-		probe:          evidenceread.Probe,
-		open:           evidenceread.Open,
 		buildTelemetry: telBuilder,
 	}
 }
@@ -129,15 +120,12 @@ func (rt *evidenceReaderRuntime) resolve(b *boot) (*evidenceReader, []string, er
 }
 
 func (rt *evidenceReaderRuntime) build(b *boot) (*evidenceReader, []string, error) {
-	if !envPresent(rt.getenv, evidenceread.DSNEnv) {
-		return nil, []string{"reader pool (" + evidenceread.DSNEnv + ")"}, nil
+	if !envPresent(rt.getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
-	cfg, err := evidenceread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + evidenceread.DSNEnv + ")"}, nil
+	db, missing := b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
 	bootDeps := waveLaneBootDeps{
 		Boot:           b,
@@ -145,33 +133,8 @@ func (rt *evidenceReaderRuntime) build(b *boot) (*evidenceReader, []string, erro
 		Log:            rt.log,
 		buildTelemetry: rt.buildTelemetry,
 	}
-	total, err := bootDeps.reservePrimaryLinePool(evidenceProbeRole, cfg.MaxConns())
-	if err != nil {
-		return nil, nil, err
-	}
-	rt.log.Info("evidence reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", total)
 	tel, owned, err := bootDeps.waveTelemetry()
 	if err != nil {
-		return nil, nil, err
-	}
-	countFailure, err := tel.providers.RegisterConnectFailures(evidenceread.PoolName, evidenceread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, evidenceread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	if b != nil {
-		b.opened(evidenceReadPoolCloser, func(context.Context) { _ = db.Close() })
-	}
-	if err := tel.providers.RegisterDBStats(evidenceread.PoolName, db); err != nil {
 		return nil, nil, err
 	}
 	if owned {
@@ -180,34 +143,5 @@ func (rt *evidenceReaderRuntime) build(b *boot) (*evidenceReader, []string, erro
 		}
 		tel.installGlobals()
 	}
-	if missing := probeEvidenceRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &evidenceReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-func probeEvidenceRole(ctx context.Context, probe func(context.Context, *sql.DB) (evidenceread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("evidence schema probe failed",
-			"role", evidenceProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", evidenceProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", evidenceProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == evidenceread.VerdictCompatible {
-		log.Info("evidence schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("evidence schema probe did not pass; evidence reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		evidenceProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }

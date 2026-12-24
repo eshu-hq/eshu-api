@@ -4,27 +4,14 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
 	"log/slog"
-	"strings"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
-
-// statusReadPoolCloser is the drain closer name of the status
-// reader pool (eshu-hq/eshu-api#289).
-const statusReadPoolCloser = "status_read_pool"
-
-// statusProbeRole is the probe log role value of the reader.
-const statusProbeRole = "status reader"
 
 // statusReader is what one ready reader hands the library mux
 // build: the reader pool (CoreServeDeps.DB, from which the library
@@ -52,8 +39,6 @@ type statusReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          func(context.Context, *sql.DB) (statusread.Report, error)
-	open           func(statusread.Config, statusread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	built bool
@@ -78,8 +63,6 @@ func newStatusReaderRuntime(b *boot, srv *api.Server, getenv func(string) string
 	}
 	return &statusReaderRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
-		probe:          statusread.Probe,
-		open:           statusread.Open,
 		buildTelemetry: telemetryBuilder,
 	}
 }
@@ -122,103 +105,23 @@ func (rt *statusReaderRuntime) source() (*statusReader, []string, error) {
 //     the next restart while the static ingesters list keeps
 //     serving.
 func (rt *statusReaderRuntime) build() (*statusReader, []string, error) {
-	cfg, err := statusread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + statusread.DSNEnv + ")"}, nil
-	}
-	auth := authPerReplicaConns(rt.b.authPools)
-	writers := 0
-	if m := rt.b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	delta := rt.b.deltaUnionPerReplicaConns
-	collector := collectorReaderPerReplicaConns(rt.b)
-	supply := supplyChainReaderPerReplicaConns(rt.b)
-	suppression := supplyChainSuppressionWriterPerReplicaConns(rt.b)
-	codeFlow := codeFlowReaderPerReplicaConns(rt.b)
-	codeContent := codeContentReaderPerReplicaConns(rt.b)
-	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-		poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-			poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-				poolbudget.SaturatingAdd(
-					poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), suppression), codeFlow), codeContent), cfg.MaxConns())
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d + code-content reader %d + status reader %d per replica, share %d): %w",
-			auth, writers, delta, collector, supply, suppression, codeFlow, codeContent, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
-	}
-	rt.log.Info("status reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
 	tel, owned, err := rt.laneTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
 	rt.tel = tel
-	countFailure, err := tel.providers.RegisterConnectFailures(statusread.PoolName, statusread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, statusread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
 	rt.db = db
-	rt.b.opened(statusReadPoolCloser, func(context.Context) { _ = db.Close() })
-	if err := tel.providers.RegisterDBStats(statusread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	if owned {
 		// No other lane serves GET /metrics or the otel global tracer from
 		// these providers.
 		rt.srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	if missing := probeStatusRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &statusReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-// probeStatusRole runs one bounded boot probe of the reader role
-// and applies the sibling lane-gate policy: compatible passes;
-// absent, incompatible, or any probe failure returns one missing
-// piece, so the store-backed routes answer the local 503 and never
-// run with an unprobed role. It never refuses the boot, so a
-// primary outage at boot leaves the store-backed reads
-// unconfigured until the next restart. Every outcome logs one line
-// with a closed reason; the missing list names only census tables
-// and columns, never driver text, a role name, or a DSN.
-func probeStatusRole(ctx context.Context, probe func(context.Context, *sql.DB) (statusread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("status schema probe failed",
-			"role", statusProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", statusProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", statusProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == statusread.VerdictCompatible {
-		log.Info("status schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("status schema probe did not pass; store-backed reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		statusProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 // laneTelemetry reuses the first already-installed boot telemetry
@@ -226,6 +129,9 @@ func probeStatusRole(ctx context.Context, probe func(context.Context, *sql.DB) (
 // warms this reader lazily), and otherwise builds lane-owned providers
 // whose closer it records. owned reports the last case.
 func (rt *statusReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
+	if rt.b != nil && rt.b.pgPools != nil && rt.b.pgPools.tel != nil {
+		return rt.b.pgPools.tel, false, nil
+	}
 	if tel := existingWaveTelemetry(rt.b); tel != nil {
 		return tel, false, nil
 	}
@@ -235,17 +141,6 @@ func (rt *statusReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	}
 	rt.b.opened(otelProvidersCloser, tel.shutdown)
 	return tel, true, nil
-}
-
-// codeFlowReaderPerReplicaConns is the per-replica demand of the
-// code-flow reader pool the boot opened, read from the pool's own
-// ceiling so the status joint check needs no second config load;
-// zero when that lane opened nothing.
-func codeFlowReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.codeFlowReader == nil || b.codeFlowReader.db == nil {
-		return 0
-	}
-	return b.codeFlowReader.db.Stats().MaxOpenConnections
 }
 
 // statusLaneReader asks source for the reader of the ON lane and

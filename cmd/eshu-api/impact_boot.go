@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,7 +15,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
 )
 
 // Impact boot (epic #69, L3 vehicle + #415 pilot, L5-head reader;
@@ -76,7 +76,7 @@ const (
 //     another lane's role. Values are never logged.
 func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source impactReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasDSN := envPresent(getenv, impactread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasDSN {
 		return nil
 	}
@@ -129,7 +129,7 @@ func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey stri
 			return fmt.Errorf("eshu-api: impact compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + impactread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments

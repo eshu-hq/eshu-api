@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/entityread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -40,7 +40,7 @@ func applyEntitiesCompute(srv *api.Server, getenv func(string) string, apiKey st
 
 func applyEntitiesComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source entityReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasDSN := envPresent(getenv, entityread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasDSN {
 		return nil
 	}
@@ -91,7 +91,7 @@ func applyEntitiesComputeUnified(srv *api.Server, getenv func(string) string, ap
 			return fmt.Errorf("eshu-api: entities compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + entityread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	dbReady := len(missing) == 0 && reader != nil
 	if !dbReady {

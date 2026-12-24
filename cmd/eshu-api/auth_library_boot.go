@@ -13,7 +13,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // libraryAuth is the pinned coreserve auth wiring the flag-ON boot
@@ -82,15 +81,12 @@ type libraryAuth struct {
 	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
 	// or nil when G2 left it unbuilt.
 	chain *authLibraryChain
-	// connectCounters are the per-pool connect-failure counters the waves
-	// registered so far (registerAuthPoolTelemetry).
-	connectCounters map[authwrite.Pool]func(string)
 }
 
 // applyAuthComputeWith is applyAuthCompute with the auth library pools
 // the boot opened (nil when none). With the flag on it attaches every
 // wave library mux the boot built to srv.
-func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
+func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authPools, log *slog.Logger) (*libraryAuth, error) {
 	// The providers lane resolves an empty tenant_id against the
 	// same ESHU_DEFAULT_TENANT_ID core reads (#12774); blank keeps
 	// "default".
@@ -183,7 +179,7 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // and G7 class steps (buildAuthG6a .. buildAuthG7b), which build nothing
 // until their L1 leaves land. Every error names the compute flag and never
 // a DSN.
-func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
+func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authPools, log *slog.Logger) (*libraryAuth, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -198,9 +194,13 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	if _, err := authG7aSAMLLive(getenv); err != nil {
 		return nil, err
 	}
-	tel, err := telemetryBuilder(getenv, log)
-	if err != nil {
-		return nil, fmt.Errorf("eshu-api: auth: otel providers: %w", err)
+	tel := pools.pg.Telemetry()
+	if tel == nil {
+		var err error
+		tel, err = telemetryBuilder(getenv, log)
+		if err != nil {
+			return nil, fmt.Errorf("eshu-api: auth: otel providers: %w", err)
+		}
 	}
 	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
 		// The SAML provider list and the OAuth activation variables are

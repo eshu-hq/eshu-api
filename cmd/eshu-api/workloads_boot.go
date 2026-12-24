@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,7 +19,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 // Workloads boot (epic #69 Wave 2G, issues #314 GET /api/v0/workloads/{workload_id}/context,
@@ -95,10 +95,10 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
-	if !envPresent(deps.Getenv, graphread.EnvURI) && !envPresent(deps.Getenv, servicesread.DSNEnv) {
+	if !envPresent(deps.Getenv, graphread.EnvURI) && !envPresent(deps.Getenv, pgpools.ReadDSNEnv) {
 		return nil, []string{
 			"graph read (" + graphread.EnvURI + ")",
-			"reader pool (" + servicesread.DSNEnv + ")",
+			"reader pool (" + pgpools.ReadDSNEnv + ")",
 		}, nil
 	}
 	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
@@ -140,14 +140,14 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 	}
 	var reader *servicesReader
 	var readerMissing []string
-	if envPresent(deps.Getenv, servicesread.DSNEnv) || src == nil {
+	if envPresent(deps.Getenv, pgpools.ReadDSNEnv) || src == nil {
 		var err error
 		reader, readerMissing, err = servicesLaneReader(src)
 		if err != nil {
 			return nil, nil, err
 		}
 	} else {
-		readerMissing = []string{"reader pool (" + servicesread.DSNEnv + ")"}
+		readerMissing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	missing = append(missing, readerMissing...)
 	if len(missing) > 0 || query == nil || reader == nil || reader.DB == nil {

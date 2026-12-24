@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 
@@ -12,7 +13,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
-	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -57,7 +57,7 @@ const graphBackendEnvVar = "ESHU_GRAPH_BACKEND"
 // cfg.ConcurrencyCap, same refusal texts.
 func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, source deltaUnionReadSource, graph *graphReadRuntime, log *slog.Logger) error {
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasDSN := envPresent(getenv, deltaunionread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasDSN {
 		return nil
 	}
@@ -85,7 +85,7 @@ func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, source 
 			return fmt.Errorf("eshu-api: delta-union compute: %w", err)
 		}
 	} else {
-		laneMissing = []string{"reader pool (" + deltaunionread.DSNEnv + ")"}
+		laneMissing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var missing []string
 	if !enabled {
@@ -105,7 +105,7 @@ func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, source 
 	}
 	if deltaMaxConns <= admission {
 		return fmt.Errorf("eshu-api: delta-union compute: delta-union reader pool %d must exceed the admission %d (raise %s)",
-			deltaMaxConns, admission, deltaunionread.MaxConnsEnv)
+			deltaMaxConns, admission, pgpools.ReadMaxConnsEnv)
 	}
 	graphSource, err := graph.open()
 	if err != nil {

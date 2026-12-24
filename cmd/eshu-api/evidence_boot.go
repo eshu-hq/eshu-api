@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,9 +18,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/evidenceread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
 )
 
 // Wave 2B evidence compute boot wirers (epic #69):
@@ -137,8 +136,8 @@ func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreSer
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	if !envPresent(getenv, evidenceread.DSNEnv) {
-		return nil, []string{"reader pool (" + evidenceread.DSNEnv + ")"}, nil
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	if profile := getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the evidence lane answers as the %s profile only (unset it or set %s)",
@@ -179,9 +178,9 @@ func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.Cor
 	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
-	if !envPresent(getenv, statusread.DSNEnv) && !envPresent(getenv, graphread.EnvURI) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) && !envPresent(getenv, graphread.EnvURI) {
 		return nil, []string{
-			"reader pool (" + statusread.DSNEnv + ")",
+			"reader pool (" + pgpools.ReadDSNEnv + ")",
 			"graph read (" + graphread.EnvURI + ")",
 		}, nil
 	}
@@ -196,13 +195,13 @@ func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.Cor
 	var reader *statusReader
 	var readerMissing []string
 	var err error
-	if envPresent(getenv, statusread.DSNEnv) {
+	if envPresent(getenv, pgpools.ReadDSNEnv) {
 		reader, readerMissing, err = statusLaneReader(readerSrc)
 		if err != nil {
 			return nil, nil, err
 		}
 	} else {
-		readerMissing = []string{"reader pool (" + statusread.DSNEnv + ")"}
+		readerMissing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var graphSrc statusGraphSource
 	if deps.Boot != nil && deps.Boot.statusGraph != nil {

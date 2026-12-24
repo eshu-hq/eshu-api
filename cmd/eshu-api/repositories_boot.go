@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,7 +15,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 )
 
 // Repositories boot (epic #69, repositories wave L0, census
@@ -79,7 +79,7 @@ const (
 //     lane's role. Values are never logged.
 func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source repositoriesReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasDSN := envPresent(getenv, repositoriesread.DSNEnv)
+	hasDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasDSN {
 		return nil
 	}
@@ -132,7 +132,7 @@ func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKe
 			return fmt.Errorf("eshu-api: repositories compute: %w", err)
 		}
 	} else {
-		missing = []string{"reader pool (" + repositoriesread.DSNEnv + ")"}
+		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments

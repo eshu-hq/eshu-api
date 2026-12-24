@@ -148,7 +148,7 @@ var kindsBootDataset = []kindsBootRow{
 // answers the require_sso policy read with no row (require_sso=false).
 type kindsBootPool struct{}
 
-func (kindsBootPool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (kindsBootPool) Query(_ context.Context, sql string, args ...any) (authread.Rows, error) {
 	if strings.Contains(sql, "identity_sign_in_policies") {
 		return &kindsBootRows{}, nil
 	}

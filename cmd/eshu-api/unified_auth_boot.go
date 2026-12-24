@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,7 +14,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // unifiedReadyTimeout bounds backend readiness pings under /readyz in
@@ -147,13 +147,19 @@ func unifiedReadyCheck(b *boot) func(context.Context) error {
 		}
 		probeCtx, cancel := context.WithTimeout(ctx, unifiedReadyTimeout)
 		defer cancel()
-		for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-			db, ok := b.authPools.DB(pool)
+		for _, check := range []struct {
+			name string
+			db   func() (*sql.DB, bool)
+		}{
+			{"auth_write", b.authPools.DB},
+			{"audit_write", b.authPools.AuditDB},
+		} {
+			db, ok := check.db()
 			if !ok || db == nil {
-				return fmt.Errorf("auth pool %s is not configured", pool)
+				return fmt.Errorf("auth pool %s is not configured", check.name)
 			}
 			if err := db.PingContext(probeCtx); err != nil {
-				return fmt.Errorf("auth pool %s not ready: %w", pool, err)
+				return fmt.Errorf("auth pool %s not ready: %w", check.name, err)
 			}
 		}
 		return nil

@@ -4,23 +4,20 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"runtime"
 	"strings"
 	"sync"
-	"time"
 	"weak"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/infraread"
 )
 
 // Infra Wave 2C boot (epic #69, issues #235 resources/count, #236
@@ -72,8 +69,6 @@ type infraMuxBuilder func(
 // holding no long-lived reference to *boot or *api.Server so weak cache
 // entries collect cleanly.
 type infraLaneRuntime struct {
-	probe    func(context.Context, *sql.DB) (infraread.Report, error)
-	open     func(infraread.Config, infraread.OpenOptions) (*sql.DB, error)
 	buildMux infraMuxBuilder
 
 	mu           sync.Mutex
@@ -119,8 +114,6 @@ func infraRuntimeFor(deps waveLaneBootDeps) *infraLaneRuntime {
 
 func newInfraLaneRuntime() *infraLaneRuntime {
 	return &infraLaneRuntime{
-		probe:    infraread.Probe,
-		open:     infraread.Open,
 		buildMux: buildInfraMux,
 	}
 }
@@ -233,10 +226,10 @@ func (rt *infraLaneRuntime) buildGraph(deps waveLaneBootDeps) (http.Handler, []s
 }
 
 func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	if !envPresent(deps.Getenv, infraread.DSNEnv) && !envPresent(deps.Getenv, graphread.EnvURI) {
+	if !envPresent(deps.Getenv, pgpools.ReadDSNEnv) && !envPresent(deps.Getenv, graphread.EnvURI) {
 		return nil, []string{
 			"graph read (" + graphread.EnvURI + ")",
-			"reader pool (" + infraread.DSNEnv + ")",
+			"reader pool (" + pgpools.ReadDSNEnv + ")",
 		}, nil
 	}
 	if err := validateInfraQueryProfile(deps.Getenv); err != nil {
@@ -249,14 +242,6 @@ func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler,
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	var cfg infraread.Config
-	var err error
-	if envPresent(deps.Getenv, infraread.DSNEnv) {
-		cfg, err = infraread.LoadConfig(deps.Getenv)
-		if err != nil {
-			return nil, nil, err
-		}
-	}
 	query, graphReady, err := openInfraGraphQuery(deps.Getenv, deps.Graph)
 	if err != nil {
 		return nil, nil, err
@@ -265,43 +250,17 @@ func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler,
 	if !graphReady {
 		missing = append(missing, "graph read ("+graphread.EnvURI+")")
 	}
-	if !cfg.Configured() {
-		missing = append(missing, "reader pool ("+infraread.DSNEnv+")")
+	db, pgMiss := deps.Boot.pgRead()
+	if len(pgMiss) > 0 {
+		missing = append(missing, pgMiss...)
 		return nil, missing, nil
 	}
-	total, err := deps.reservePrimaryLinePool(infraProbeRole, cfg.MaxConns())
-	if err != nil {
-		return nil, nil, err
-	}
-	log.Info("infra reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", total)
 	tel, owned, err := deps.waveTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
-	countFailure, err := tel.providers.RegisterConnectFailures(infraread.PoolName, infraread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	db, err := rt.open(cfg, infraread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	if deps.Boot != nil {
-		deps.Boot.opened(infraReadPoolCloser, func(context.Context) { _ = db.Close() })
-	}
-	if err := tel.providers.RegisterDBStats(infraread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	installOwnedInfraTelemetry(deps.Server, tel, owned)
-	probeMissing := probeInfraRole(context.Background(), rt.probe, log, db)
-	missing = append(missing, probeMissing...)
-	dbReady := len(probeMissing) == 0
-	if !dbReady || !graphReady {
+	if !graphReady {
 		return nil, missing, nil
 	}
 	mux, err := rt.buildMux(deps.Getenv, deps.APIKey, db, query, tel.instruments, log)
@@ -309,32 +268,6 @@ func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler,
 		return nil, nil, err
 	}
 	return mux, nil, nil
-}
-
-func probeInfraRole(ctx context.Context, probe func(context.Context, *sql.DB) (infraread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("infra schema probe failed",
-			"role", infraProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", infraProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", infraProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == infraread.VerdictCompatible {
-		log.Info("infra schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("infra schema probe did not pass; infra aggregate reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		infraProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 // infraGateGetenv is an empty allowlist: keeping ESHU_INFRA_SEARCH_KEY_READ

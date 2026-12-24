@@ -5,11 +5,11 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // applyCollectorFailuresCompute reads the collector-failures compute
@@ -30,7 +30,7 @@ import (
 // (collector_failure_reader_boot.go), shared with the acknowledgements
 // lane.
 func applyCollectorFailuresCompute(srv *api.Server, getenv func(string) string, source collectorFailureReadSource, log *slog.Logger) error {
-	if !envPresent(getenv, failureread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

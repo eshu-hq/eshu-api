@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/idpegress"
 )
 
@@ -53,7 +53,7 @@ import (
 //   - Read-your-writes (a config created or updated on provider_write,
 //     tested and enabled by the next request on provider_probe) holds
 //     because every auth library pool is primary-pinned (authwrite.Open
-//     opens each through adminwrite.OpenPinned).
+//     opens each through the pgpools primary pin).
 //   - Any precondition absent (the provider_probe DSN, a G2 DSN, an
 //     enforcement source, or the probe client) leaves the mux unbuilt:
 //     the two routes answer the G1 local 503, never the relay, and the
@@ -94,7 +94,7 @@ var authG6dNewProbeClient = func() (*http.Client, error) {
 // built the mux stays unbuilt and the two routes answer the G1 local 503,
 // never the relay.
 func buildAuthG6d(lib *libraryAuth, in authLibraryInputs) error {
-	providerProbe, haveProviderProbe := in.pools.DB(authwrite.ProviderProbe)
+	providerProbe, haveProviderProbe := in.pools.DB()
 	if !haveProviderProbe || lib.chain == nil {
 		lib.g6dGuard = "unmounted:" + strings.Join(authG6dAbsent(in, haveProviderProbe), ",")
 		warnAuthG6dUnmounted(in.log, authG6dAbsent(in, haveProviderProbe))
@@ -114,11 +114,6 @@ func buildAuthG6d(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.ProviderProbe: authG6dProviderProbePoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g6dGuard = authG6dEgressGuardStrict
 	lib.g6d = mux
 	return nil
@@ -128,7 +123,7 @@ func buildAuthG6d(lib *libraryAuth, in authLibraryInputs) error {
 // decorator over a governance audit store on the AUDIT pool, sharing the
 // chain's counted appender.
 func authG6dAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStore, error) {
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G6d governance audit store needs the counted audit pool appender")
@@ -147,12 +142,7 @@ func authG6dAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 func authG6dAbsent(in authLibraryInputs, haveProviderProbe bool) []string {
 	var absent []string
 	if !haveProviderProbe {
-		absent = append(absent, authwrite.ProviderProbeDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

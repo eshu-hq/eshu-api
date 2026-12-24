@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
 )
 
 const (
@@ -37,7 +37,7 @@ func applySemanticSearchComputeUnified(srv *api.Server, getenv func(string) stri
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	if !envPresent(getenv, searchread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

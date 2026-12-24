@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -13,7 +14,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G7a L1 boot (eshu-hq/eshu-api#606, G6/G7 ruling sections 1, 2, 3,
@@ -51,7 +51,7 @@ import (
 //   - State lives in Postgres only (AuthnRequest rows with a 5 minute TTL,
 //     one-shot consume, and replay keys), so a login started on one replica
 //     completes on another. Every auth library pool is primary-pinned
-//     (authwrite.Open opens each through adminwrite.OpenPinned).
+//     (pgpools.Open opens each through its primary pin).
 //   - Any precondition absent (the saml_login DSN, a G2 DSN, or an
 //     enforcement source) leaves the mux unbuilt: the three routes answer
 //     the G1 local 503, never the relay, and the boot logs one WARN naming
@@ -121,9 +121,9 @@ func authG7aSAMLActivator(getenv func(string) string) string {
 // and refuses the boot as before. Wave wirings that receive a database
 // with no login client build no login handler: those routes answer the
 // library's own 503 (census docs/decisions/auth-g7b-census.md).
-func authLibraryProbeGetenv(getenv func(string) string, pools *authwrite.Pools) func(string) string {
-	_, haveSAML := pools.DB(authwrite.SAMLLogin)
-	_, haveOAuth := pools.DB(authwrite.OAuthLogin)
+func authLibraryProbeGetenv(getenv func(string) string, pools *authPools) func(string) string {
+	_, haveSAML := pools.DB()
+	_, haveOAuth := pools.DB()
 	if !haveSAML && !haveOAuth {
 		return getenv
 	}
@@ -152,7 +152,7 @@ func buildAuthG7a(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	samlLogin, haveSAMLLogin := in.pools.DB(authwrite.SAMLLogin)
+	samlLogin, haveSAMLLogin := in.pools.DB()
 	if !haveSAMLLogin || lib.chain == nil {
 		if samlLive {
 			return fmt.Errorf("eshu-api: auth: %s activates SAML but auth-G7a is not mounted (%s); unset it or configure every absent variable",
@@ -168,11 +168,6 @@ func buildAuthG7a(lib *libraryAuth, in authLibraryInputs) error {
 	mux, _, err := buildAuthLibraryMux(lib, in, lib.chain, authMuxClass{wave: "auth-G7a", db: samlLogin, audit: store})
 	if err != nil {
 		return err
-	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.SAMLLogin: authG7aSAMLLoginPoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
 	}
 	lib.g7a = authG7aMux{Handler: mux, samlEnv: samlLive}
 	return nil
@@ -190,7 +185,7 @@ type authG7aMux struct {
 // decorator over a governance audit store on the AUDIT pool, sharing the
 // chain's counted appender.
 func authG7aAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStore, error) {
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G7a governance audit store needs the counted audit pool appender")
@@ -208,12 +203,7 @@ func authG7aAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 func authG7aAbsent(in authLibraryInputs, haveSAMLLogin bool) []string {
 	var absent []string
 	if !haveSAMLLogin {
-		absent = append(absent, authwrite.SAMLLoginDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

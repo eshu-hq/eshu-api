@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
 // Content boot (epic eshu-hq/eshu-api#69 content section, #400-#406;
@@ -106,7 +106,7 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 }
 
 func applyContentComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source contentReaderSource, build contentMuxBuilder, unified *unifiedAuthBoot, log *slog.Logger) error {
-	if !envPresent(getenv, contentread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

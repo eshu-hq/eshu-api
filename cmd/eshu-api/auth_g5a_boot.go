@@ -6,13 +6,13 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G5a L1 boot (eshu-hq/eshu-api#581, G5 ruling sections 7 and 10):
@@ -44,8 +44,8 @@ import (
 //     session pool; authorization audit rows through the counted appender.
 //   - Read-your-writes (a cookie minted on identity_login resolving on the
 //     session pool) holds because every auth library pool is
-//     primary-pinned: authwrite.Open opens each through
-//     adminwrite.OpenPinned, which refuses a standby or read-only server
+//     primary-pinned: pgpools.Open opens each through
+//     its primary pin, which refuses a standby or read-only server
 //     on connect.
 //   - Any precondition absent (the identity_login DSN, a G2 DSN, or an
 //     enforcement source) leaves the mux unbuilt: the five routes answer
@@ -68,7 +68,7 @@ const authG5aIdentityLoginPoolLabel = "auth_library_identity_login"
 // hold, and leaves lib.g5a nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
 func buildAuthG5a(lib *libraryAuth, in authLibraryInputs) error {
-	identityLogin, haveIdentityLogin := in.pools.DB(authwrite.IdentityLogin)
+	identityLogin, haveIdentityLogin := in.pools.DB()
 	if !haveIdentityLogin || lib.chain == nil {
 		warnAuthG5aUnmounted(in.log, authG5aAbsent(in, haveIdentityLogin))
 		return nil
@@ -81,11 +81,6 @@ func buildAuthG5a(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.IdentityLogin: authG5aIdentityLoginPoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g5a = mux
 	return nil
 }
@@ -94,7 +89,7 @@ func buildAuthG5a(lib *libraryAuth, in authLibraryInputs) error {
 // identity_login pool db, and the G4 decorated audit-pool store as the
 // wiring's GovernanceAudit, sharing the chain's counted appender's counter.
 func authG5aMuxClass(lib *libraryAuth, in authLibraryInputs, db *sql.DB) (authMuxClass, error) {
-	audit, haveAudit := in.pools.DB(authwrite.Audit)
+	audit, haveAudit := in.pools.AuditDB()
 	shared, counted := lib.chain.audit.(*countingAuditAppender)
 	if !haveAudit || !counted {
 		return authMuxClass{}, fmt.Errorf("eshu-api: auth: the auth-G5a governance audit store needs the counted audit pool appender")
@@ -119,12 +114,7 @@ func (lib *libraryAuth) authG5aLogAttrs() []any {
 func authG5aAbsent(in authLibraryInputs, haveIdentityLogin bool) []string {
 	var absent []string
 	if !haveIdentityLogin {
-		absent = append(absent, authwrite.IdentityLoginDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

@@ -5,13 +5,13 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 // Auth-G3 L1 boot (eshu-hq/eshu-api#557, arbiter ruling on the auth waves
@@ -50,7 +50,7 @@ const authG3AdminReadPoolLabel = "auth_library_admin_read"
 // hold, and leaves lib.g3 nil otherwise. It runs after buildAuthG2. On
 // error the caller shuts the telemetry down.
 func buildAuthG3(lib *libraryAuth, in authLibraryInputs) error {
-	adminRead, haveAdminRead := in.pools.DB(authwrite.AdminRead)
+	adminRead, haveAdminRead := in.pools.DB()
 	if !haveAdminRead || lib.chain == nil {
 		warnAuthG3Unmounted(in.log, authG3Absent(in, haveAdminRead))
 		return nil
@@ -63,11 +63,6 @@ func buildAuthG3(lib *libraryAuth, in authLibraryInputs) error {
 	if err != nil {
 		return err
 	}
-	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
-		authwrite.AdminRead: authG3AdminReadPoolLabel,
-	}); err != nil {
-		return fmt.Errorf("eshu-api: auth: %w", err)
-	}
 	lib.g3 = mux
 	return nil
 }
@@ -78,12 +73,7 @@ func buildAuthG3(lib *libraryAuth, in authLibraryInputs) error {
 func authG3Absent(in authLibraryInputs, haveAdminRead bool) []string {
 	var absent []string
 	if !haveAdminRead {
-		absent = append(absent, authwrite.AdminReadDSNEnv)
-	}
-	for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
-		if _, ok := in.pools.DB(pool); !ok {
-			absent = append(absent, pool.DSNEnv())
-		}
+		absent = append(absent, pgpools.AuthWriteDSNEnv)
 	}
 	if noEnforcementSource(in) {
 		absent = append(absent, apiKeyEnvVar)

@@ -6,8 +6,8 @@ package main
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -15,20 +15,11 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codecontentread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
-
-// codeContentReadPoolCloser is the drain closer name of the
-// code-content reader pool.
-const codeContentReadPoolCloser = "code_content_read_pool"
 
 // codeStoresGraphCloser is the drain closer name of the shared
 // code graph handle.
 const codeStoresGraphCloser = "code_stores_graph"
-
-// codeContentProbeRole is the probe log role value of the content reader.
-const codeContentProbeRole = "code-content reader"
 
 // codeStoresSource returns the shared stores (and the shared handler
 // lanes may route into); lane leaves may instead serve through their
@@ -74,7 +65,6 @@ type codeStoresRuntime struct {
 	log    *slog.Logger
 
 	probe          adminMutationProbeFunc
-	openContent    func(codecontentread.Config, codecontentread.OpenOptions) (*sql.DB, error)
 	openGraph      func(context.Context, func(string) string, *slog.Logger) (*coreserve.CodeGraph, error)
 	verifyGraph    func(context.Context, *coreserve.CodeGraph) error
 	newHandler     func(*codeStores) (http.Handler, error)
@@ -99,8 +89,6 @@ func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, 
 	}
 	return &codeStoresRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
-		probe:       coreserve.ProbeAdminMutationSchema,
-		openContent: codecontentread.Open,
 		openGraph: func(ctx context.Context, getenv func(string) string, log *slog.Logger) (*coreserve.CodeGraph, error) {
 			// The host holds no upstream instruments handle:
 			// nil keeps core's staying span-attributes-only
@@ -187,39 +175,14 @@ func (rt *codeStoresRuntime) source() (http.Handler, *codeStores, []string, erro
 //     unconfigured.
 //  8. Build the (today empty) mount mux.
 func (rt *codeStoresRuntime) build() (http.Handler, *codeStores, []string, error) {
-	cfg, err := codecontentread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	stores := &codeStores{}
 	var missing []string
-	if !cfg.Configured() {
-		missing = append(missing, "content pool ("+codecontentread.DSNEnv+")")
+	contentDB, pgMiss := rt.b.pgRead()
+	if len(pgMiss) > 0 {
+		missing = append(missing, pgMiss...)
+	} else {
+		stores.contentDB = contentDB
 	}
-	auth := authPerReplicaConns(rt.b.authPools)
-	writers := 0
-	if m := rt.b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	delta := rt.b.deltaUnionPerReplicaConns
-	collector := collectorReaderPerReplicaConns(rt.b)
-	supply := supplyChainReaderPerReplicaConns(rt.b)
-	suppression := supplyChainSuppressionWriterPerReplicaConns(rt.b)
-	codeFlow := codeFlowReaderPerReplicaConns(rt.b)
-	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-		poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-			poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-				poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), suppression), codeFlow), cfg.MaxConns())
-	if total > 0 {
-		if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-			return nil, nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d + code-content reader %d per replica, share %d): %w",
-				auth, writers, delta, collector, supply, suppression, codeFlow, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
-		}
-	}
-	// A zero total means this build opens the first primary-line
-	// pool of the process (or none at all while unconfigured):
-	// there is no demand to refuse, so the check is skipped. A
-	// zero PrimaryLine is not a valid budget input.
 	tel, owned, err := rt.laneTelemetry()
 	if err != nil {
 		return nil, nil, nil, err
@@ -234,28 +197,6 @@ func (rt *codeStoresRuntime) build() (http.Handler, *codeStores, []string, error
 	rt.log.Info("code stores graph configured",
 		"backend", graph.Backend(),
 		"max_conns", graph.MaxConns())
-	if cfg.Configured() {
-		rt.log.Info("code-content reader pool configured",
-			"per_replica_conns", cfg.MaxConns(),
-			"primary_line_total", poolbudget.PrimaryLine(total).Total())
-		countFailure, err := tel.providers.RegisterConnectFailures(codecontentread.PoolName, codecontentread.ConnectReasons())
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		log := rt.log
-		db, err := rt.openContent(cfg, codecontentread.OpenOptions{
-			Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-			OnConnectFailure: countFailure,
-		})
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		stores.contentDB = db
-		rt.b.opened(codeContentReadPoolCloser, func(context.Context) { _ = db.Close() })
-		if err := tel.providers.RegisterDBStats(codecontentread.PoolName, db); err != nil {
-			return nil, nil, nil, err
-		}
-	}
 	if owned {
 		// No other lane serves GET /metrics or the otel global tracer
 		// from these providers.
@@ -270,12 +211,6 @@ func (rt *codeStoresRuntime) build() (http.Handler, *codeStores, []string, error
 		// stores handle so no lane uses the unverified graph.
 		stores.graph = nil
 		return rt.degraded(stores, append(missing, "code stores graph (verify)"))
-	}
-	if cfg.Configured() {
-		if pmissing := probeAdminMutationRole(context.Background(), rt.probe, adminMutationProbeTimeout, rt.log,
-			codeContentProbeRole, stores.contentDB, coreserve.CodeContentReadGrants()); len(pmissing) > 0 {
-			return rt.degraded(stores, append(missing, pmissing...))
-		}
 	}
 	return rt.wired(stores, missing)
 }
@@ -353,7 +288,7 @@ const codeStoresGraphURIEnv = "ESHU_NEO4J_URI"
 // code-stores lanes skip configuration so stray *_MAX_CONNS env vars do
 // not refuse boot.
 func codeStoresEnvPresent(getenv func(string) string) bool {
-	return envPresent(getenv, codecontentread.DSNEnv, codeStoresGraphURIEnv, "NEO4J_URI")
+	return envPresent(getenv, pgpools.ReadDSNEnv, codeStoresGraphURIEnv, "NEO4J_URI")
 }
 
 // applyCodeStoresCompute wires the shared code-stores runtime when
@@ -382,18 +317,6 @@ func applyCodeStoresCompute(srv *api.Server, getenv func(string) string, source 
 	return nil
 }
 
-// codeContentReaderPerReplicaConns is the per-replica demand of the
-// code-content reader pool the boot opened, read from the pool's
-// own ceiling; zero when that lane opened nothing. The status
-// reader sums it into its joint check, exactly as the
-// code-flow reader does below.
-func codeContentReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.codeStores == nil || b.codeStores.stores == nil || b.codeStores.stores.contentDB == nil {
-		return 0
-	}
-	return b.codeStores.stores.contentDB.Stats().MaxOpenConnections
-}
-
 // laneTelemetry reuses the auth library's providers, else the
 // mutation runtime's, else the collector-failure reader's, else
 // the supply-chain reader's, else the supply-chain suppression
@@ -401,6 +324,9 @@ func codeContentReaderPerReplicaConns(b *boot) int {
 // lane-owned providers whose closer it records. owned reports the
 // last case.
 func (rt *codeStoresRuntime) laneTelemetry() (*telemetry, bool, error) {
+	if rt.b != nil && rt.b.pgPools != nil && rt.b.pgPools.tel != nil {
+		return rt.b.pgPools.tel, false, nil
+	}
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
 	}

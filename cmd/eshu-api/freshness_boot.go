@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"os"
@@ -14,7 +15,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/freshnessread"
 )
 
 const (
@@ -45,7 +45,7 @@ func applyFreshnessComputeUnified(srv *api.Server, getenv func(string) string, a
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	if !envPresent(getenv, freshnessread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if log == nil {

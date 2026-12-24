@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -16,8 +17,6 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // Service intelligence report boot (issue #280, GET /api/v0/services/{service_name}/intelligence-report):
@@ -57,8 +56,8 @@ func applyServiceIntelligenceReportComputeWith(
 		getenv = func(string) string { return "" }
 	}
 	hasGraph := envPresent(getenv, graphread.EnvURI)
-	hasSvcDSN := envPresent(getenv, servicesread.DSNEnv)
-	hasSCDSN := envPresent(getenv, supplyread.DSNEnv)
+	hasSvcDSN := envPresent(getenv, pgpools.ReadDSNEnv)
+	hasSCDSN := envPresent(getenv, pgpools.ReadDSNEnv)
 	if !hasGraph && !hasSvcDSN && !hasSCDSN {
 		return nil
 	}
@@ -111,7 +110,7 @@ func applyServiceIntelligenceReportComputeWith(
 			return fmt.Errorf("eshu-api: service intelligence report compute: %w", err)
 		}
 	} else {
-		svcMissing = []string{"reader pool (" + servicesread.DSNEnv + ")"}
+		svcMissing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	servicesDBReady := len(svcMissing) == 0 && svcReader != nil
 	if !servicesDBReady {
@@ -129,7 +128,7 @@ func applyServiceIntelligenceReportComputeWith(
 			return fmt.Errorf("eshu-api: service intelligence report compute: %w", err)
 		}
 	} else {
-		scMissing = []string{"reader pool (" + supplyread.DSNEnv + ")"}
+		scMissing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	supplyChainDBReady := len(scMissing) == 0 && scReader != nil
 	if !supplyChainDBReady {

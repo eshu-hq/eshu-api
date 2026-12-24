@@ -4,7 +4,6 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -18,7 +17,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // apiKeyEnvVar is the only credential input: the shared-key bearer value
@@ -35,10 +34,6 @@ const apiKeyEnvVar = "ESHU_API_KEY"
 type server struct {
 	apiKey string
 	log    *slog.Logger
-	// openAdminRead opens the admin reader pool (adminread.NewStore).
-	// It is a field so the boot-unwind test can register a fake pool
-	// without a live database.
-	openAdminRead func(context.Context, adminread.Config) (*adminread.Store, error)
 	// buildAsk builds core's Ask wiring (coreserve.BuildAsk). Overridden
 	// in boot tests to count single construction across status and ask.
 	buildAsk func(coreserve.AskDeps) coreserve.AskResult
@@ -46,10 +41,9 @@ type server struct {
 
 func newServer(apiKey string, log *slog.Logger) *server {
 	return &server{
-		apiKey:        apiKey,
-		log:           log,
-		openAdminRead: adminread.NewStore,
-		buildAsk:      coreserve.BuildAsk,
+		apiKey:   apiKey,
+		log:      log,
+		buildAsk: coreserve.BuildAsk,
 	}
 }
 
@@ -104,6 +98,13 @@ func runWith(args []string, logOut *slog.Logger, listen func(network, address st
 	if len(offFlags) > 0 {
 		return fmt.Errorf("eshu-api: removed compute flags still set to off values: %s; these lanes are always on since #888 — remove the variables (a value of 1/true is accepted with a warning for one release)",
 			strings.Join(offFlags, ", "))
+	}
+	if removed := pgpools.ValidateRemovedDSNs(os.Getenv); len(removed) > 0 {
+		parts := make([]string, 0, len(removed))
+		for _, r := range removed {
+			parts = append(parts, r.Name+" (use "+r.Replacement+")")
+		}
+		return fmt.Errorf("eshu-api: removed per-lane Postgres variables still set: %s; the cohesive pools (#889) replace them — remove the old variables", strings.Join(parts, ", "))
 	}
 	b, err := newServer(key, logOut).build()
 	if err != nil {

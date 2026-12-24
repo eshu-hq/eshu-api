@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cicdread"
 )
 
 // CI/CD boot (epic #69, issues #199 run-correlations, #200
@@ -36,7 +36,7 @@ func applyCICDCompute(srv *api.Server, getenv func(string) string, apiKey string
 }
 
 func applyCICDComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source cicdReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
-	if !envPresent(getenv, cicdread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if getenv != nil {

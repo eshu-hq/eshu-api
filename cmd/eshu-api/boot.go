@@ -4,14 +4,12 @@
 package main
 
 import (
-	"context"
-	"fmt"
 	"os"
-	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // build returns the production middleware chain over the dispatch
@@ -32,79 +30,28 @@ func (s *server) build() (*boot, error) {
 		closePools(b.closers(), poolCloseTimeout, s.log)
 		return nil, err
 	}
-	// The mounted reader configs load first and the combined pool
-	// ceiling validates before any NewStore dial: with both reader
-	// pools mounted, admin + auth per-replica ceilings sum through
-	// the single census source (adminread.ReaderBudget), so the two
-	// separately pooled lanes stay jointly budgeted under the
-	// server ceiling. A single mounted pool passes its own value
-	// through its own LoadConfigFromEnv check, unchanged.
-	var adminCfg *adminread.Config
-	if strings.TrimSpace(os.Getenv(adminread.AdminReadDSNEnv)) != "" {
-		cfg, err := adminread.LoadConfigFromEnv(os.Getenv)
-		if err != nil {
-			return nil, err
-		}
-		adminCfg = &cfg
-	}
-	// The G1 providers compute lane (satellite eshu-hq/eshu-api#191)
-	// reads through its own reader-role PG store when
-	// ESHU_API_AUTH_READ_DSN mounts it; unset keeps the unconfigured
-	// lane (calls answer the local 503, never a forward).
-	// The pool is separate from the admin reader pool so anonymous
-	// pre-auth traffic can never borrow admin lane connections, and
-	// the two stay jointly budgeted under the ceiling below.
-	var authCfg *authread.Config
-	if strings.TrimSpace(os.Getenv(authread.AuthReadDSNEnv)) != "" {
-		cfg, err := authread.LoadConfigFromEnv(os.Getenv)
-		if err != nil {
-			return nil, err
-		}
-		authCfg = &cfg
-	}
-	if adminCfg != nil && authCfg != nil {
-		combined := int(adminCfg.MaxConns + authCfg.MaxConns)
-		if err := adminread.ReaderBudget(combined).Validate(); err != nil {
-			return nil, fmt.Errorf("eshu-api: combined reader budget (admin %d + auth %d per replica): %w",
-				adminCfg.MaxConns, authCfg.MaxConns, err)
-		}
-	}
-	// The auth library pools (#512) load, budget-check, and open lazily
-	// when any auth pool DSN is present; with no DSN set nothing opens.
-	authPools, err := openAuthPools(os.Getenv, s.log)
+	// The cohesive Postgres pools (#889) open once, first: every
+	// lane below reads its DB and probe verdict from b.pgPools. The
+	// zero-DSN boot opens nothing (no pools, no OTEL DB stats).
+	pg, err := openPGPools(b, srv, os.Getenv, s.log)
 	if err != nil {
 		return fail(err)
 	}
-	if authPools != nil {
-		b.authPools = authPools
-		b.opened("auth_library_pools", func(context.Context) { _ = authPools.Close() })
-	}
-	if adminCfg != nil {
-		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
-		defer cancel()
-		store, err := s.openAdminRead(openCtx, *adminCfg)
-		if err != nil {
-			return fail(err)
-		}
-		b.opened("admin_read", func(context.Context) { store.Close() })
-		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
+	b.pgPools = pg
+	if pg.Configured(pgpools.AuthWrite) {
+		b.authPools = &authPools{pg: pg}
 	}
 	var authStore *authread.Store
-	if authCfg != nil {
-		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
-		defer cancel()
-		opened, err := authread.NewStore(openCtx, *authCfg)
-		if err != nil {
-			return fail(err)
-		}
-		authStore = opened
-		b.opened("auth_read", func(context.Context) { opened.Close() })
-		srv.WithAuthProviderStore(opened)
+	if db, miss := pg.Read(); len(miss) == 0 {
+		store := adminread.NewStoreFromSQLDB(db)
+		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
+		authStore = authread.NewStoreFromSQLDB(db)
+		srv.WithAuthProviderStore(authStore)
 	}
 	// Builds the standalone auth library wiring unconditionally; when
 	// the required auth library pools are open it mounts the auth wave
 	// muxes (including auth-G2 on the G2 seam, #514).
-	lib, err := applyAuthComputeWith(srv, os.Getenv, s.apiKey, authPools, s.log)
+	lib, err := applyAuthComputeWith(srv, os.Getenv, s.apiKey, b.authPools, s.log)
 	if err != nil {
 		return fail(err)
 	}

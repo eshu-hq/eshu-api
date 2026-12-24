@@ -4,29 +4,15 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
-
-// packageRegistryReadPoolCloser is the drain closer name of the
-// package-registry reader pool (epic eshu-hq/eshu-api#69,
-// package-registry vehicle for #248-#254).
-const packageRegistryReadPoolCloser = "package_registry_read_pool"
-
-// packageRegistryProbeRole is the probe log role value of the reader.
-const packageRegistryProbeRole = "package registry reader"
 
 // packageRegistryReader is what one ready reader hands the
 // package-registry mux build: the reader pool (CoreServeDeps.DB,
@@ -57,8 +43,6 @@ type packageRegistryReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          func(context.Context, *sql.DB) (packageregistryread.Report, error)
-	open           func(packageregistryread.Config, packageregistryread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	// mu serializes source so concurrent callers share one build.
@@ -95,8 +79,6 @@ func newPackageRegistryReaderRuntime(b *boot, srv *api.Server, getenv func(strin
 	}
 	return &packageRegistryReaderRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
-		probe:          packageregistryread.Probe,
-		open:           packageregistryread.Open,
 		buildTelemetry: telemetryBuilder,
 	}
 }
@@ -110,31 +92,6 @@ func (rt *packageRegistryReaderRuntime) source() (*packageRegistryReader, []stri
 		rt.reader, rt.missing, rt.err = rt.build()
 	}
 	return rt.reader, rt.missing, rt.err
-}
-
-// packageRegistryPrimaryLine returns the primary-line terms the boot
-// opened before this lane, in open order, plus this lane's ceiling last:
-// the findings reader's twelve-term prefix and this thirteenth term.
-func (rt *packageRegistryReaderRuntime) packageRegistryPrimaryLine(own int) []primaryLineTerm {
-	writers := 0
-	if m := rt.b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	return []primaryLineTerm{
-		{"auth", authPerReplicaConns(rt.b.authPools)},
-		{"adminwrite", writers},
-		{"delta-union reader", rt.b.deltaUnionPerReplicaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(rt.b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(rt.b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(rt.b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(rt.b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(rt.b)},
-		{"status reader", statusReaderPerReplicaConns(rt.b)},
-		{"impact reader", impactReaderPerReplicaConns(rt.b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
-		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
-		{"package registry reader", own},
-	}
 }
 
 // build runs the reader boot steps in order:
@@ -173,94 +130,23 @@ func (rt *packageRegistryReaderRuntime) packageRegistryPrimaryLine(own int) []pr
 //     leaf builds the mux with a nil DB and proves they never touch
 //     PG.
 func (rt *packageRegistryReaderRuntime) build() (*packageRegistryReader, []string, error) {
-	cfg, err := packageregistryread.LoadConfig(rt.getenv)
-	if err != nil {
-		return nil, nil, err
+	db, missing := rt.b.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + packageregistryread.DSNEnv + ")"}, nil
-	}
-	terms := rt.packageRegistryPrimaryLine(cfg.MaxConns())
-	total := 0
-	parts := make([]string, 0, len(terms))
-	for _, term := range terms {
-		total = poolbudget.SaturatingAdd(total, term.conns)
-		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
-	}
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
-			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
-	}
-	rt.log.Info("package registry reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
 	tel, owned, err := rt.laneTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
 	rt.tel = tel
-	countFailure, err := tel.providers.RegisterConnectFailures(packageregistryread.PoolName, packageregistryread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	log := rt.log
-	db, err := rt.open(cfg, packageregistryread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
 	rt.db = db
-	rt.b.opened(packageRegistryReadPoolCloser, func(context.Context) { _ = db.Close() })
-	if err := tel.providers.RegisterDBStats(packageregistryread.PoolName, db); err != nil {
-		return nil, nil, err
-	}
 	if owned {
 		// No other lane serves GET /metrics or the otel global tracer from
 		// these providers.
 		rt.srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	if missing := probePackageRegistryRole(context.Background(), rt.probe, rt.log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &packageRegistryReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-// probePackageRegistryRole runs one bounded boot probe of the reader role
-// and applies the sibling lane-gate policy: compatible passes;
-// absent, incompatible, or any probe failure returns one missing
-// piece, so every flipped PG-legged route answers the local 503 and
-// never runs with an unprobed role. It never refuses the boot, so a
-// primary outage at boot leaves the PG legs unconfigured until
-// the next restart. Every outcome logs one line with a closed
-// reason; the missing list names only census tables and
-// columns, never driver text, a role name, or a DSN.
-func probePackageRegistryRole(ctx context.Context, probe func(context.Context, *sql.DB) (packageregistryread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("package registry schema probe failed",
-			"role", packageRegistryProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", packageRegistryProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", packageRegistryProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == packageregistryread.VerdictCompatible {
-		log.Info("package registry schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("package registry schema probe did not pass; PG-legged reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		packageRegistryProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 // laneTelemetry reuses the auth library's providers, else the
@@ -272,6 +158,9 @@ func probePackageRegistryRole(ctx context.Context, probe func(context.Context, *
 // otherwise builds lane-owned providers whose closer it records.
 // owned reports the last case.
 func (rt *packageRegistryReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
+	if rt.b != nil && rt.b.pgPools != nil && rt.b.pgPools.tel != nil {
+		return rt.b.pgPools.tel, false, nil
+	}
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
 	}
@@ -328,15 +217,4 @@ func packageRegistryLaneReader(source packageRegistryReaderSource) (*packageRegi
 		missing = []string{"package registry reader (source returned none)"}
 	}
 	return reader, missing, nil
-}
-
-// findingsReaderPerReplicaConns is the per-replica demand of the
-// findings reader pool the boot opened, read from the pool's own
-// ceiling so the package-registry joint check needs no second config
-// load; zero when no findings lane opened it.
-func findingsReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.findingsReader == nil || b.findingsReader.db == nil {
-		return 0
-	}
-	return b.findingsReader.db.Stats().MaxOpenConnections
 }

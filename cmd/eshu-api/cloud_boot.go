@@ -4,23 +4,20 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"os"
 	"runtime"
 	"strings"
 	"sync"
-	"time"
 	"weak"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cloudread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -88,8 +85,6 @@ type cloudMuxBuilder func(mode cloudLaneMode, getenv func(string) string, apiKey
 // once per *boot, and memoizes each mode's coreserve mux (PG-only, dual-store,
 // and dual-store with the 3-var SSM bounds allowlist).
 type cloudLaneRuntime struct {
-	probe          func(context.Context, *sql.DB) (cloudread.Report, error)
-	open           func(cloudread.Config, cloudread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 	buildMux       cloudMuxBuilder
 
@@ -138,8 +133,6 @@ func newCloudLaneRuntime(deps waveLaneBootDeps) *cloudLaneRuntime {
 		}
 	}
 	return &cloudLaneRuntime{
-		probe:          cloudread.Probe,
-		open:           cloudread.Open,
 		buildTelemetry: telBuilder,
 		buildMux:       builder,
 		muxes:          map[cloudLaneMode]http.Handler{},
@@ -166,14 +159,14 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
-	hasDSN := envPresent(deps.Getenv, cloudread.DSNEnv)
+	hasDSN := envPresent(deps.Getenv, pgpools.ReadDSNEnv)
 	hasGraph := mode != cloudModePGOnly && envPresent(deps.Getenv, graphread.EnvURI)
 	if !hasDSN && !hasGraph {
 		var missing []string
 		if mode != cloudModePGOnly {
 			missing = append(missing, "graph read ("+graphread.EnvURI+")")
 		}
-		missing = append(missing, "reader pool ("+cloudread.DSNEnv+")")
+		missing = append(missing, "reader pool ("+pgpools.ReadDSNEnv+")")
 		return nil, missing, nil
 	}
 	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
@@ -257,15 +250,12 @@ func (rt *cloudLaneRuntime) buildReader(deps waveLaneBootDeps) (*cloudReader, []
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if !envPresent(deps.Getenv, cloudread.DSNEnv) {
-		return nil, []string{"reader pool (" + cloudread.DSNEnv + ")"}, nil
+	if !envPresent(deps.Getenv, pgpools.ReadDSNEnv) {
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
-	cfg, err := cloudread.LoadConfig(deps.Getenv)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !cfg.Configured() {
-		return nil, []string{"reader pool (" + cloudread.DSNEnv + ")"}, nil
+	db, missing := deps.Boot.pgRead()
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
 	bootDeps := waveLaneBootDeps{
 		Boot:           deps.Boot,
@@ -273,32 +263,8 @@ func (rt *cloudLaneRuntime) buildReader(deps waveLaneBootDeps) (*cloudReader, []
 		Log:            log,
 		buildTelemetry: rt.buildTelemetry,
 	}
-	total, err := bootDeps.reservePrimaryLinePool(cloudProbeRole, cfg.MaxConns())
-	if err != nil {
-		return nil, nil, err
-	}
-	log.Info("cloud reader pool configured",
-		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", total)
 	tel, owned, err := bootDeps.waveTelemetry()
 	if err != nil {
-		return nil, nil, err
-	}
-	countFailure, err := tel.providers.RegisterConnectFailures(cloudread.PoolName, cloudread.ConnectReasons())
-	if err != nil {
-		return nil, nil, err
-	}
-	db, err := rt.open(cfg, cloudread.OpenOptions{
-		Connector:        func(inner driver.Connector) driver.Connector { return coreserve.NewBoundedConnector(inner, log) },
-		OnConnectFailure: countFailure,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	if deps.Boot != nil {
-		deps.Boot.opened(cloudReadPoolCloser, func(context.Context) { _ = db.Close() })
-	}
-	if err := tel.providers.RegisterDBStats(cloudread.PoolName, db); err != nil {
 		return nil, nil, err
 	}
 	if owned {
@@ -307,36 +273,7 @@ func (rt *cloudLaneRuntime) buildReader(deps waveLaneBootDeps) (*cloudReader, []
 		}
 		tel.installGlobals()
 	}
-	if missing := probeCloudRole(context.Background(), rt.probe, log, db); len(missing) > 0 {
-		return nil, missing, nil
-	}
 	return &cloudReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-func probeCloudRole(ctx context.Context, probe func(context.Context, *sql.DB) (cloudread.Report, error), log *slog.Logger, db *sql.DB) []string {
-	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
-	defer cancel()
-	start := time.Now()
-	report, err := probe(ctx, db)
-	elapsed := time.Since(start)
-	if err != nil {
-		reason := supplyProbeReason(err)
-		log.Warn("cloud schema probe failed",
-			"role", cloudProbeRole, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
-		return []string{fmt.Sprintf("schema probe for the %s role: failed (reason=%s)", cloudProbeRole, reason)}
-	}
-	attrs := []any{
-		"role", cloudProbeRole, "verdict", string(report.Verdict),
-		"missing", len(report.Missing),
-		"duration_ms", elapsed.Milliseconds(),
-	}
-	if report.Verdict == cloudread.VerdictCompatible {
-		log.Info("cloud schema probe passed", attrs...)
-		return nil
-	}
-	log.Warn("cloud schema probe did not pass; cloud reads left unconfigured", attrs...)
-	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
-		cloudProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
 // cloudGateGetenv returns an empty allowlist for #202, #203, and #370: those

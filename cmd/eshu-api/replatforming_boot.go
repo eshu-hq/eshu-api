@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,14 +14,13 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/replatformingread"
 )
 
 const replatformingQueryProfile = coreserve.QueryProfile("production")
 
 func replatformingLaneReader(source replatformingReaderSource) (*replatformingReader, []string, error) {
 	if source == nil {
-		return nil, []string{"reader pool (" + replatformingread.DSNEnv + ")"}, nil
+		return nil, []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}, nil
 	}
 	return source()
 }
@@ -33,7 +33,7 @@ func applyReplatformingCompute(srv *api.Server, getenv func(string) string, apiK
 }
 
 func applyReplatformingComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source replatformingReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
-	if !envPresent(getenv, replatformingread.DSNEnv) {
+	if !envPresent(getenv, pgpools.ReadDSNEnv) {
 		return nil
 	}
 	if getenv != nil {
