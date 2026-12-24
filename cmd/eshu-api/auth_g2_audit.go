@@ -9,10 +9,11 @@ import (
 	"fmt"
 	"log/slog"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
@@ -34,7 +35,7 @@ const (
 // one WARN with the event count and a closed reason, never the driver
 // text (which can carry a host or role name).
 type countingAuditAppender struct {
-	next    coreserve.GovernanceAuditAppender
+	next    authhttp.GovernanceAuditAppender
 	counter metric.Int64Counter
 	ok      metric.AddOption
 	failed  metric.AddOption
@@ -43,7 +44,7 @@ type countingAuditAppender struct {
 
 // newCountingAuditAppender registers the counter on provider's eshu-api
 // meter, exports a zero baseline for both results, and wraps next.
-func newCountingAuditAppender(next coreserve.GovernanceAuditAppender, provider metric.MeterProvider, log *slog.Logger) (*countingAuditAppender, error) {
+func newCountingAuditAppender(next authhttp.GovernanceAuditAppender, provider metric.MeterProvider, log *slog.Logger) (*countingAuditAppender, error) {
 	if next == nil {
 		return nil, errors.New("audit appender is nil")
 	}
@@ -64,8 +65,8 @@ func newCountingAuditAppender(next coreserve.GovernanceAuditAppender, provider m
 	return a, nil
 }
 
-// Append implements coreserve.GovernanceAuditAppender.
-func (a *countingAuditAppender) Append(ctx context.Context, events []coreserve.GovernanceAuditEvent) error {
+// Append implements authhttp.GovernanceAuditAppender.
+func (a *countingAuditAppender) Append(ctx context.Context, events []governanceaudit.Event) error {
 	err := a.next.Append(ctx, events)
 	n := int64(len(events))
 	if err == nil {

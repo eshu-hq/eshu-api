@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -52,7 +52,7 @@ func buildAuthG3(lib *libraryAuth, in authLibraryInputs) error {
 		warnAuthG3Unmounted(in.log, authG3Absent(in, haveAdminRead))
 		return nil
 	}
-	store := coreserve.NewGovernanceAuditStore(adminRead, lib.telemetry.instruments, in.log)
+	store := authhttp.CoreGovernanceAuditStore(adminRead, lib.telemetry.localInstruments, in.log)
 	if store == nil {
 		return fmt.Errorf("eshu-api: auth: the auth-G3 governance audit store is unavailable")
 	}

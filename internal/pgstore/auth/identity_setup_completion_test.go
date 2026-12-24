@@ -371,32 +371,6 @@ func TestSetupClaimOpenErrorsAndValidation(t *testing.T) {
 	assertSetupBoolQueryErrors(t, (*IdentitySubjectStore).SetupClaimOpen)
 }
 
-func TestReopenSetupErrorsAndValidation(t *testing.T) {
-	t.Parallel()
-	sentinel := errors.New("boom-reopen")
-	cases := []struct {
-		name, tenant, workspace string
-		db                      *setupScriptedDB
-		wantErrIs               error
-		rb                      bool
-	}{
-		{"empty_tenant", "", "default", &setupScriptedDB{}, nil, false},
-		{"empty_workspace", "default", "", &setupScriptedDB{}, nil, false},
-		{"begin_error", "default", "default", &setupScriptedDB{beginErr: sentinel}, sentinel, false},
-		{"lock_error", "default", "default", &setupScriptedDB{failStep: 1, failExec: setupScriptedExec{execErr: sentinel}}, sentinel, true},
-		{"update_error", "default", "default", &setupScriptedDB{failStep: 2, failExec: setupScriptedExec{execErr: sentinel}}, sentinel, true},
-		{"rows_affected_error", "default", "default", &setupScriptedDB{failStep: 2, failExec: setupScriptedExec{rowErr: sentinel}}, sentinel, true},
-		{"not_found_rolls_back", "default", "default", &setupScriptedDB{failStep: 2, failExec: setupScriptedExec{affected: 0}}, ErrBootstrapCredentialNotFound, true},
-		{"commit_error", "default", "default", &setupScriptedDB{commitErr: sentinel}, sentinel, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			assertSetupErrOutcome(t, NewIdentitySubjectStore(tc.db).ReopenSetup(context.Background(), tc.tenant, tc.workspace), tc.wantErrIs, true, tc.db, tc.rb)
-		})
-	}
-}
-
 func TestCompleteSetupErrorsAndValidation(t *testing.T) {
 	t.Parallel()
 	sentinel, now := errors.New("boom-complete"), time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)

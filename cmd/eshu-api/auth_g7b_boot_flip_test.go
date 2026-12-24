@@ -17,10 +17,9 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
 // Auth-G7b mountable flip (eshu-hq/eshu-api#609): with the compute flag
@@ -333,7 +332,7 @@ func TestAuthG7bAuditAppendSurvivesExpiredRequest(t *testing.T) {
 	expired, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
 	<-expired.Done()
-	if err := store.Append(expired, make([]coreserve.GovernanceAuditEvent, 1)); err != nil {
+	if err := store.Append(expired, make([]governanceaudit.Event, 1)); err != nil {
 		t.Fatalf("Append on an expired request = %v", err)
 	}
 	if inner.appends != 1 || inner.ctxErr != nil || !inner.hadCancel || inner.deadline <= 0 || inner.deadline > authG4AuditAppendTimeout {

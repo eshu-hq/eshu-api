@@ -11,17 +11,16 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // openSetupBootStore reports setup as still needed, so the setup-state
 // lane derives claim_mode from the boot-wired token flag.
 type openSetupBootStore struct{}
 
-func (openSetupBootStore) ListLoginProviders(context.Context, string) ([]coreserve.AuthProviderItem, error) {
-	return []coreserve.AuthProviderItem{}, nil
+func (openSetupBootStore) ListLoginProviders(context.Context, string) ([]authhttp.AuthProviderItem, error) {
+	return []authhttp.AuthProviderItem{}, nil
 }
 
 func (openSetupBootStore) SetupNeeded(context.Context) (bool, error) { return true, nil }

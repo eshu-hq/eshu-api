@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
 // ctxStore is a governance audit store whose Append records the context it
@@ -29,12 +28,12 @@ type ctxStore struct {
 	summaries int
 }
 
-func (s *ctxStore) Summary(context.Context) (coreserve.GovernanceAuditSummary, error) {
+func (s *ctxStore) Summary(context.Context) (governanceaudit.Summary, error) {
 	s.summaries++
-	return coreserve.GovernanceAuditSummary{}, nil
+	return governanceaudit.Summary{}, nil
 }
 
-func (s *ctxStore) Append(ctx context.Context, _ []coreserve.GovernanceAuditEvent) error {
+func (s *ctxStore) Append(ctx context.Context, _ []governanceaudit.Event) error {
 	s.appends++
 	s.ctxErr = ctx.Err()
 	if d, ok := ctx.Deadline(); ok {
@@ -71,7 +70,7 @@ func TestAuthG4AuditAppendSurvivesExpiredRequest(t *testing.T) {
 	expired, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
 	<-expired.Done()
-	events := make([]coreserve.GovernanceAuditEvent, 2)
+	events := make([]governanceaudit.Event, 2)
 	if err := g4.Append(expired, events); err != nil {
 		t.Fatalf("Append on an expired request = %v", err)
 	}

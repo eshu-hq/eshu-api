@@ -14,22 +14,24 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/auth"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // unifiedReadyTimeout bounds backend readiness pings under /readyz in
 // standalone zero-relay mode, matching api.readyProbeTimeout.
 const unifiedReadyTimeout = 2 * time.Second
 
-// unifiedAuthBoot holds the single shared coreserve auth chain built at
-// boot from libraryAuth (the cohesive auth writer and audit pools,
-// #889) when ESHU_API_UNIFIED_AUTH=1. Zero additional pools are opened.
+// unifiedAuthBoot holds the single shared local auth chain built at boot from
+// libraryAuth (the cohesive auth writer and audit pools, #889) when
+// ESHU_API_UNIFIED_AUTH=1. Zero additional pools are opened.
 type unifiedAuthBoot struct {
 	apiKey        string
-	scoped        coreserve.ScopedTokenAuth
-	sessions      coreserve.BrowserSessionResolver
-	audit         coreserve.GovernanceAuditAppender
-	governance    coreserve.GovernanceStatusConfig
-	cookieSecure  coreserve.CookieSecureMode
+	scoped        auth.ScopedTokenChain
+	sessions      authhttp.BrowserSessionResolver
+	audit         authhttp.GovernanceAuditAppender
+	governance    authhttp.GovernanceStatusConfig
+	cookieSecure  authhttp.CookieSecureMode
 	bootstrapMode string
 	log           *slog.Logger
 }
@@ -57,11 +59,11 @@ func newUnifiedAuthBoot(lib *libraryAuth, apiKey string, log *slog.Logger) *unif
 	}
 }
 
-func (u *unifiedAuthBoot) coreServeDeps() coreserve.CoreServeDeps {
+func (u *unifiedAuthBoot) localAuthDeps() authhttp.AuthMiddlewareDeps {
 	if u == nil {
-		return coreserve.CoreServeDeps{}
+		return authhttp.AuthMiddlewareDeps{}
 	}
-	return api.MemoizeUnifiedAuthDeps(coreserve.CoreServeDeps{
+	return api.MemoizeLocalAuthDeps(authhttp.AuthMiddlewareDeps{
 		APIKey:                    u.apiKey,
 		ScopedTokenResolver:       u.scoped.Resolver,
 		BrowserSessionResolver:    u.sessions,
@@ -69,29 +71,38 @@ func (u *unifiedAuthBoot) coreServeDeps() coreserve.CoreServeDeps {
 		Governance:                u.governance,
 		GovernanceAudit:           u.audit,
 		CookieSecure:              u.cookieSecure,
-		BootstrapMode:             u.bootstrapMode,
-		Logger:                    u.log,
 	})
+}
+
+func (u *unifiedAuthBoot) coreServeDeps() coreserve.CoreServeDeps {
+	if u == nil {
+		return coreserve.CoreServeDeps{}
+	}
+	deps := api.BridgeCoreServeAuthDeps(u.localAuthDeps())
+	deps.BootstrapMode = u.bootstrapMode
+	deps.Logger = u.log
+	return deps
 }
 
 func applyUnifiedAuthDeps(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) coreserve.CoreServeDeps {
 	if u == nil {
 		return deps
 	}
-	deps.APIKey = u.apiKey
-	deps.ScopedTokenResolver = u.scoped.Resolver
-	deps.BrowserSessionResolver = u.sessions
-	deps.AuthEnforcementConfigured = u.scoped.EnforcementConfigured
-	deps.Governance = u.governance
-	deps.GovernanceAudit = u.audit
-	deps.CookieSecure = u.cookieSecure
+	bridged := u.coreServeDeps()
+	deps.APIKey = bridged.APIKey
+	deps.ScopedTokenResolver = bridged.ScopedTokenResolver
+	deps.BrowserSessionResolver = bridged.BrowserSessionResolver
+	deps.AuthEnforcementConfigured = bridged.AuthEnforcementConfigured
+	deps.Governance = bridged.Governance
+	deps.GovernanceAudit = bridged.GovernanceAudit
+	deps.CookieSecure = bridged.CookieSecure
 	if deps.BootstrapMode == "" {
 		deps.BootstrapMode = u.bootstrapMode
 	}
 	if deps.Logger == nil {
 		deps.Logger = u.log
 	}
-	return api.MemoizeUnifiedAuthDeps(deps)
+	return deps
 }
 
 func newCoreServeMuxWithUnified(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) (http.Handler, error) {
@@ -130,7 +141,7 @@ func applyUnifiedAuthBoot(b *boot, srv *api.Server, getenv func(string) string, 
 	if b != nil {
 		b.unifiedAuth = unified
 	}
-	srv.WithUnifiedAuthDeps(unified.coreServeDeps()).
+	srv.WithLocalUnifiedAuthDeps(unified.localAuthDeps()).
 		WithLocalReadyCheck(unifiedReadyCheck(b))
 	if log != nil {
 		log.Info("unified auth chain enabled across compute lanes",

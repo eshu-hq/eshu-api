@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 )
 
 // otelProvidersCloser is the drain closer name of the OTEL providers,
@@ -29,9 +30,10 @@ const otelShutdownTimeout = 2 * time.Second
 // telemetry is the flag-ON OTEL state the boot holds (issue #513): the
 // providers and the coreserve Instruments built on their meter.
 type telemetry struct {
-	providers   *otelsdk.Providers
-	instruments *coreserve.Instruments
-	log         *slog.Logger
+	providers        *otelsdk.Providers
+	instruments      *coreserve.Instruments
+	localInstruments *localtelemetry.Instruments
+	log              *slog.Logger
 }
 
 // telemetryBuilder is buildTelemetry; the unwind test wraps it to see
@@ -58,7 +60,17 @@ func telemetryFrom(p *otelsdk.Providers, log *slog.Logger) (*telemetry, error) {
 		_ = p.Shutdown(context.Background())
 		return nil, err
 	}
-	return &telemetry{providers: p, instruments: instruments, log: log}, nil
+	localInstruments, err := localtelemetry.NewInstruments(p.MeterProvider().Meter(localtelemetry.DefaultSignalName))
+	if err != nil {
+		_ = p.Shutdown(context.Background())
+		return nil, err
+	}
+	return &telemetry{
+		providers:        p,
+		instruments:      instruments,
+		localInstruments: localInstruments,
+		log:              log,
+	}, nil
 }
 
 // traceExport reports whether spans leave the process.

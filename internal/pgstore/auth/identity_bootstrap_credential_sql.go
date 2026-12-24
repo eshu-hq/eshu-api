@@ -53,7 +53,7 @@ WHERE tenant_id = $1
 // bootstrap subject's first successful login and permanently seals
 // setup_completed_at (issue #12776). Requiring envelope_present — the STORED
 // generated projection of sealed_credential <> ” (migration 533, #12822) —
-// ensures a normal owner login after `eshu admin reopen-setup` (where the
+// ensures a normal owner login after an out-of-band CLI seal reset (where the
 // envelope is already empty) is a no-op and never silently re-seals setup,
 // without reading the ciphertext column, so the login role needs no
 // SELECT (sealed_credential) privilege. subject_id_hash scopes the update so
@@ -192,21 +192,6 @@ WHERE tenant_id = $1
   AND subject_id_hash = $3
   AND setup_completed_at IS NULL
   AND consumed_at IS NULL
-`
-
-// reopenSetupQuery clears setup_completed_at (and clears consumed_at only when
-// no envelope remains — NOT envelope_present, the STORED generated projection
-// of sealed_credential <> ” from migration 533 (#12822) — so no consumed
-// ciphertext can ever become retrievable again) for the explicit, env-gated
-// `eshu admin reopen-setup` CLI (issue #12776). Gating on envelope_present
-// keeps this statement free of any sealed_credential read, so it runs under
-// a role with no SELECT (sealed_credential) privilege.
-const reopenSetupQuery = `
-UPDATE identity_bootstrap_credentials
-SET setup_completed_at = NULL,
-    consumed_at = CASE WHEN NOT envelope_present THEN NULL ELSE consumed_at END
-WHERE tenant_id = $1
-  AND workspace_id = $2
 `
 
 // selectLocalIdentitySubjectCollisionQuery checks whether another user already

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // G1 #191 RED tests: the flag-ON providers lane must serve the
@@ -34,7 +34,7 @@ import (
 // mirroring the auth-safe fixture shape. Every call records one
 // finished postgresql/read span through the request context, so the
 // P-READ span evidence can only come from the store read path. It
-// also implements coreserve.SignInPolicyReadStore (GetSignInPolicy):
+// also implements authhttp.SignInPolicyReadStore (GetSignInPolicy):
 // requireSSO sets the tenant policy, gateErr fails the policy read,
 // gateCalls counts policy consultations, and listTenants/gateTenants
 // record the tenant each read was scoped to.
@@ -42,7 +42,7 @@ type computeFakeStore struct {
 	mu          sync.Mutex
 	calls       int
 	gateCalls   int
-	items       []coreserve.AuthProviderItem
+	items       []authhttp.AuthProviderItem
 	requireSSO  bool
 	gateErr     error
 	listTenants []string
@@ -50,11 +50,11 @@ type computeFakeStore struct {
 }
 
 // seededComputeStore builds a fake store serving items.
-func seededComputeStore(items ...coreserve.AuthProviderItem) *computeFakeStore {
+func seededComputeStore(items ...authhttp.AuthProviderItem) *computeFakeStore {
 	return &computeFakeStore{items: items}
 }
 
-var fixtureProviderItem = coreserve.AuthProviderItem{
+var fixtureProviderItem = authhttp.AuthProviderItem{
 	ProviderConfigID: "fixture-oidc-1",
 	DisplayLabel:     "Single sign-on (OIDC)",
 	ProviderKind:     "oidc",
@@ -64,14 +64,14 @@ var fixtureProviderItem = coreserve.AuthProviderItem{
 // parityProviderItem mirrors the stub-core list body the
 // differential proof serves, so both sides compute over the same
 // provider.
-var parityProviderItem = coreserve.AuthProviderItem{
+var parityProviderItem = authhttp.AuthProviderItem{
 	ProviderConfigID: "prov_1",
 	DisplayLabel:     "Single sign-on (OIDC)",
 	ProviderKind:     "oidc",
 	IconHint:         "oidc",
 }
 
-func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID string) ([]authhttp.AuthProviderItem, error) {
 	f.mu.Lock()
 	f.calls++
 	f.listTenants = append(f.listTenants, tenantID)
@@ -83,19 +83,19 @@ func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID stri
 	return f.items, nil
 }
 
-// GetSignInPolicy implements coreserve.SignInPolicyReadStore: the
+// GetSignInPolicy implements authhttp.SignInPolicyReadStore: the
 // per-tenant policy the library derives local_login_offered from.
 // It is intentionally span-silent (the policy check is not a data
 // read), so the per-request P-READ evidence stays exactly-one.
-func (f *computeFakeStore) GetSignInPolicy(_ context.Context, tenantID string) (coreserve.SignInPolicy, error) {
+func (f *computeFakeStore) GetSignInPolicy(_ context.Context, tenantID string) (authhttp.SignInPolicy, error) {
 	f.mu.Lock()
 	f.gateCalls++
 	f.gateTenants = append(f.gateTenants, tenantID)
 	f.mu.Unlock()
 	if f.gateErr != nil {
-		return coreserve.SignInPolicy{}, f.gateErr
+		return authhttp.SignInPolicy{}, f.gateErr
 	}
-	return coreserve.SignInPolicy{RequireSSO: f.requireSSO}, nil
+	return authhttp.SignInPolicy{RequireSSO: f.requireSSO}, nil
 }
 
 // Tenants returns the tenants the list and policy reads were scoped
@@ -125,11 +125,11 @@ func (f *computeFakeStore) GateCalls() int {
 // instead of serving a policy-less (local-login-offered) posture.
 // calls counts list reads; the lane must refuse before any.
 type listOnlyStore struct {
-	items []coreserve.AuthProviderItem
+	items []authhttp.AuthProviderItem
 	calls int
 }
 
-func (s *listOnlyStore) ListLoginProviders(_ context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+func (s *listOnlyStore) ListLoginProviders(_ context.Context, tenantID string) ([]authhttp.AuthProviderItem, error) {
 	s.calls++
 	if tenantID == "" {
 		return nil, nil
@@ -184,12 +184,12 @@ func TestProvidersCompute_CensusNoCorePath(t *testing.T) {
 // gate legs the dedicated gate tests pin.
 type errStore struct{ err error }
 
-func (f *errStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.AuthProviderItem, error) {
+func (f *errStore) ListLoginProviders(_ context.Context, _ string) ([]authhttp.AuthProviderItem, error) {
 	return nil, f.err
 }
 
-func (f *errStore) GetSignInPolicy(_ context.Context, _ string) (coreserve.SignInPolicy, error) {
-	return coreserve.SignInPolicy{}, nil
+func (f *errStore) GetSignInPolicy(_ context.Context, _ string) (authhttp.SignInPolicy, error) {
+	return authhttp.SignInPolicy{}, nil
 }
 
 // TestProvidersCompute_N4Proof runs the #449 harness itself on the

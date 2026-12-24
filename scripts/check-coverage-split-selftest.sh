@@ -119,10 +119,26 @@ run_case() {
   echo "SELFTEST PASS [${name}]"
 }
 
-# Case 1: PASS (sat=100% >= 96.5%, moved=80% >= 70.0%, combined=90% >= 85.0%)
+# Case 1a: PASS quiet (sat=100% >= 96.5%, moved=80% >= 70.0%, combined=90% >= 85.0%)
 write_makefile "${tmpdir}/mk.pass" "85.0" "96.5" "70.0" "./sat" "./moved"
 write_profile "${tmpdir}/prof.pass" 10 1 8 1
 run_case "green-pass" 0 "coverage \[combined\]: total=90\.0%" "${tmpdir}/mk.pass" "${tmpdir}/prof.pass"
+
+# Case 1b: PASS default (non-quiet) mode — regression guard against stdout pollution
+# corrupting combined_total capture.
+set +e
+SPLIT_COV_WORKDIR="${moddir}" \
+  SPLIT_COV_MAKEFILE="${tmpdir}/mk.pass" \
+  SPLIT_COV_PROFILE="${tmpdir}/prof.pass" \
+  bash "${SPLIT_SCRIPT}" >"${tmpdir}/verbose.out" 2>&1
+verbose_rc=$?
+set -e
+if [ "${verbose_rc}" -ne 0 ] || ! grep -qE "coverage \[combined\]: total=90\.0%" "${tmpdir}/verbose.out"; then
+  echo "SELFTEST FAIL [green-pass-verbose]: exit=${verbose_rc}" >&2
+  cat "${tmpdir}/verbose.out" >&2
+  exit 1
+fi
+echo "SELFTEST PASS [green-pass-verbose]"
 
 # Case 2: FAIL combined ONLY (sat=100% >= 96.5% [10 stmts], moved=70% >= 70.0% [50 stmts] -> combined=75.0% < 85.0%)
 write_makefile "${tmpdir}/mk.comb" "85.0" "96.5" "70.0" "./sat" "./moved"

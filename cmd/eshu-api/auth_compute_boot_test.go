@@ -12,9 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
@@ -24,8 +23,8 @@ import (
 // can carry the deployment mode is through applyAuthCompute.
 type bootSealStore struct{}
 
-func (bootSealStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.AuthProviderItem, error) {
-	return []coreserve.AuthProviderItem{}, nil
+func (bootSealStore) ListLoginProviders(_ context.Context, _ string) ([]authhttp.AuthProviderItem, error) {
+	return []authhttp.AuthProviderItem{}, nil
 }
 
 func (bootSealStore) SetupNeeded(_ context.Context) (bool, error) { return true, nil }

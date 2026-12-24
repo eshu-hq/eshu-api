@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/idpegress"
@@ -173,7 +173,7 @@ func authG7bAuditStore(lib *libraryAuth, in authLibraryInputs) (*authG4AuditStor
 	if !haveAudit || !counted {
 		return nil, fmt.Errorf("eshu-api: auth: the auth-G7b governance audit store needs the counted audit pool appender")
 	}
-	store, err := newAuthG4AuditStore(coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log), shared)
+	store, err := newAuthG4AuditStore(authhttp.CoreGovernanceAuditStore(audit, lib.telemetry.localInstruments, in.log), shared)
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: auth: auth-G7b: %w", err)
 	}

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // G1 #196 RED tests: the flag-ON sign-in-policy lane must serve the
@@ -52,11 +52,11 @@ func seededSignInPolicyStore(flags map[string]bool) *signInPolicyFakeStore {
 	return &signInPolicyFakeStore{flags: flags}
 }
 
-func (f *signInPolicyFakeStore) ListLoginProviders(_ context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+func (f *signInPolicyFakeStore) ListLoginProviders(_ context.Context, tenantID string) ([]authhttp.AuthProviderItem, error) {
 	if tenantID == "" {
 		return nil, nil
 	}
-	return []coreserve.AuthProviderItem{}, nil
+	return []authhttp.AuthProviderItem{}, nil
 }
 
 func (f *signInPolicyFakeStore) GetPublicRequireSSO(ctx context.Context, tenantID string) (bool, error) {
@@ -81,8 +81,8 @@ func (f *signInPolicyFakeStore) Calls() int {
 // span silence on the failure path.
 type policyErrStore struct{ err error }
 
-func (f *policyErrStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.AuthProviderItem, error) {
-	return []coreserve.AuthProviderItem{}, nil
+func (f *policyErrStore) ListLoginProviders(_ context.Context, _ string) ([]authhttp.AuthProviderItem, error) {
+	return []authhttp.AuthProviderItem{}, nil
 }
 
 func (f *policyErrStore) GetPublicRequireSSO(_ context.Context, _ string) (bool, error) {

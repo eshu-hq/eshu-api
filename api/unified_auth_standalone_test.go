@@ -18,6 +18,7 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
@@ -110,12 +111,12 @@ func (standaloneAdminStore) ListTerminalFailureAcks(context.Context, apilibadmin
 
 type standaloneAuthProviderStore struct{}
 
-func (standaloneAuthProviderStore) ListLoginProviders(context.Context, string) ([]coreserve.AuthProviderItem, error) {
+func (standaloneAuthProviderStore) ListLoginProviders(context.Context, string) ([]authhttp.AuthProviderItem, error) {
 	return nil, nil
 }
 
-func (standaloneAuthProviderStore) GetSignInPolicy(context.Context, string) (coreserve.SignInPolicy, error) {
-	return coreserve.SignInPolicy{}, nil
+func (standaloneAuthProviderStore) GetSignInPolicy(context.Context, string) (authhttp.SignInPolicy, error) {
+	return authhttp.SignInPolicy{}, nil
 }
 
 func TestUnifiedAuthEnabled(t *testing.T) {

@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // g4IssueFailedRows counts the token_lifecycle rows a failed token create
@@ -109,9 +108,9 @@ func TestFixture_AuthG4AuditSurvivesExpiredRequest(t *testing.T) {
 	audit, _ := pools.AuditDB()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	trap, _, err := buildAuthLibraryMux(lib, authLibraryInputs{
-		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: coreserve.CookieSecureAuto,
+		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: authhttp.CookieSecureAuto,
 		bootstrapMode: "generated", pools: pools, log: log,
-	}, lib.chain, authMuxClass{wave: "trap", db: sw, audit: coreserve.NewGovernanceAuditStore(audit, nil, log)})
+	}, lib.chain, authMuxClass{wave: "trap", db: sw, audit: authhttp.CoreGovernanceAuditStore(audit, nil, log)})
 	if err != nil {
 		t.Fatalf("build the raw-store control mux: %v", err)
 	}

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
+	"github.com/eshu-hq/eshu-api/internal/auth"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	"github.com/eshu-hq/eshu-api/internal/idpegress"
 )
 
@@ -63,7 +63,7 @@ type authLibraryInputs struct {
 	getenv        func(string) string
 	apiKey        string
 	unifiedAuth   bool
-	cookieSecure  coreserve.CookieSecureMode
+	cookieSecure  authhttp.CookieSecureMode
 	bootstrapMode string
 	pools         *authPools
 	log           *slog.Logger
@@ -72,23 +72,22 @@ type authLibraryInputs struct {
 // authLibraryChain is the auth chain every library mux shares.
 type authLibraryChain struct {
 	// scoped is the scoped-token resolver chain over the session pool.
-	scoped coreserve.ScopedTokenAuth
+	scoped auth.ScopedTokenChain
 	// sessions resolves browser-session cookies over the session pool.
-	sessions coreserve.BrowserSessionResolver
+	sessions authhttp.BrowserSessionResolver
 	// audit is the counted appender over the audit pool. It is the only
-	// appender any mux's CoreServeDeps.GovernanceAudit receives.
-	audit coreserve.GovernanceAuditAppender
+	// appender any mux's AuthMiddlewareDeps.GovernanceAudit receives.
+	audit authhttp.GovernanceAuditAppender
 }
 
 // buildAuthLibraryChain builds the shared auth chain over the session pool
 // and the audit-pool store auditStore. It returns a nil chain and no error
 // when the chain has no enforcement source (an empty shared key and no
-// scoped-token file): a mux on that chain would open dev-mode reads (core:
-// internal/query/auth.go:178), while the flag-off gates fail closed on the
-// empty key. The caller then leaves its wave unmounted.
-func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.DB, auditStore coreserve.GovernanceAuditSummaryReader) (*authLibraryChain, error) {
+// scoped-token file): a mux on that chain would open dev-mode reads, while
+// the flag-off gates fail closed on the empty key.
+func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.DB, auditStore authhttp.GovernanceAuditSummaryReader) (*authLibraryChain, error) {
 	tel := lib.telemetry
-	appender := coreserve.NewGovernanceAuditAppender(auditStore)
+	appender := authhttp.CoreGovernanceAuditAppender(auditStore)
 	if auditStore == nil || appender == nil {
 		return nil, fmt.Errorf("eshu-api: auth: the governance audit store has no append surface")
 	}
@@ -98,10 +97,10 @@ func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), authLibraryBuildTimeout)
 	defer cancel()
-	scoped, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
+	scoped, err := auth.BuildScopedTokenChain(ctx, auth.ScopedTokenDeps{
 		Getenv:      in.getenv,
 		DB:          session,
-		Instruments: tel.instruments,
+		Instruments: tel.localInstruments,
 		Logger:      in.log,
 		APIKey:      in.apiKey,
 		HTTPClient:  authBearerNewHTTPClient(),
@@ -114,7 +113,7 @@ func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.
 	}
 	return &authLibraryChain{
 		scoped:   scoped,
-		sessions: coreserve.NewBrowserSessionResolver(session, tel.instruments),
+		sessions: auth.NewBrowserSessionResolver(session, tel.localInstruments),
 		audit:    counted,
 	}, nil
 }
@@ -130,7 +129,7 @@ type authMuxClass struct {
 	// appends through the counted appender; the wiring handlers append
 	// through this raw store, uncounted, and none of the mounted reads
 	// appends.
-	audit coreserve.GovernanceAuditSummaryReader
+	audit authhttp.GovernanceAuditSummaryReader
 	// probeClient is the guarded HTTP client the wiring hands to the
 	// provider-config connection tester (coreserve
 	// AuthWiringDeps.ProbeHTTPClient). Only auth-G6d sets it; a nil
@@ -146,16 +145,14 @@ type authMuxClass struct {
 	loginClient *http.Client
 }
 
-// buildAuthLibraryMux builds one wave's NewCoreServeMux: the handlers from
-// a BuildAuthWiring over class.db, the auth chain from chain. DB, Graph,
-// and Getenv stay nil: only the auth chain and the wave's handlers ever
-// see a request, and every other handler in the mux stays fail-closed.
-func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibraryChain, class authMuxClass) (http.Handler, *coreserve.CoreAuthWiring, error) {
+// buildAuthLibraryMux builds one wave's local authhttp.NewAuthMux: the
+// handlers from auth.BuildWiring over class.db wrapped in the shared auth chain.
+func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibraryChain, class authMuxClass) (http.Handler, *authhttp.CoreAuthWiring, error) {
 	tel := lib.telemetry
-	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
+	wiring, err := auth.BuildWiring(auth.Deps{
 		Getenv:          in.getenv,
 		DB:              class.db,
-		Instruments:     tel.instruments,
+		Instruments:     tel.localInstruments,
 		CookieSecure:    in.cookieSecure,
 		BootstrapMode:   in.bootstrapMode,
 		GovernanceAudit: class.audit,
@@ -166,25 +163,18 @@ func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibr
 	if err != nil {
 		return nil, nil, fmt.Errorf("eshu-api: auth: %s library wiring: %w", class.wave, err)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
-		DB:                        nil,
-		Graph:                     nil,
-		Getenv:                    nil,
-		APIKey:                    in.apiKey,
-		ScopedTokenResolver:       chain.scoped.Resolver,
-		BrowserSessionResolver:    chain.sessions,
-		AuthEnforcementConfigured: chain.scoped.EnforcementConfigured,
-		Governance:                lib.governance,
-		GovernanceAudit:           chain.audit,
-		CookieSecure:              in.cookieSecure,
-		BootstrapMode:             in.bootstrapMode,
-		Instruments:               tel.instruments,
-		Logger:                    in.log,
-		Auth:                      wiring,
+	mux := authhttp.NewAuthMux(authhttp.AuthMuxDeps{
+		Auth: wiring,
+		Middleware: authhttp.AuthMiddlewareDeps{
+			APIKey:                    in.apiKey,
+			ScopedTokenResolver:       chain.scoped.Resolver,
+			BrowserSessionResolver:    chain.sessions,
+			AuthEnforcementConfigured: chain.scoped.EnforcementConfigured,
+			Governance:                lib.governance,
+			GovernanceAudit:           chain.audit,
+			CookieSecure:              in.cookieSecure,
+		},
 	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("eshu-api: auth: %s library mux: %w", class.wave, err)
-	}
 	return mux, wiring, nil
 }
 

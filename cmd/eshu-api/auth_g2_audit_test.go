@@ -12,9 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
 // fakeAppender records batches and answers err.
@@ -23,7 +22,7 @@ type fakeAppender struct {
 	err     error
 }
 
-func (f *fakeAppender) Append(_ context.Context, _ []coreserve.GovernanceAuditEvent) error {
+func (f *fakeAppender) Append(_ context.Context, _ []governanceaudit.Event) error {
 	f.batches++
 	return f.err
 }
@@ -56,7 +55,7 @@ func TestCountingAuditAppenderCountsByResult(t *testing.T) {
 	if body := scrape(); !strings.Contains(body, line("ok", 0)) || !strings.Contains(body, line("error", 0)) {
 		t.Fatalf("baseline missing:\n%s", body)
 	}
-	events := make([]coreserve.GovernanceAuditEvent, 3)
+	events := make([]governanceaudit.Event, 3)
 	if err := a.Append(context.Background(), events); err != nil {
 		t.Fatalf("ok append = %v", err)
 	}

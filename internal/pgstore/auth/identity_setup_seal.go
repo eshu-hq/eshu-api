@@ -105,53 +105,6 @@ func (s *IdentitySubjectStore) SetupClaimOpen(
 	return open, rows.Err()
 }
 
-// ReopenSetup clears setup_completed_at on the (tenantID, workspaceID)
-// bootstrap credential row under pg_advisory_xact_lock(3456) so the first-run
-// setup wizard can be entered again (issue #12776). Callers (the explicit
-// `eshu admin reopen-setup --confirm` CLI) are responsible for enforcing the
-// ESHU_AUTH_SETUP_REOPEN=true and --confirm fail-closed gates and recording
-// the durable `setup_reopened` governance audit event.
-func (s *IdentitySubjectStore) ReopenSetup(
-	ctx context.Context,
-	tenantID, workspaceID string,
-) error {
-	tenantID = strings.TrimSpace(tenantID)
-	workspaceID = strings.TrimSpace(workspaceID)
-	if tenantID == "" || workspaceID == "" {
-		return errors.New("reopen setup requires tenant_id and workspace_id")
-	}
-	tx, err := s.beginLocalIdentityTx(ctx)
-	if err != nil {
-		return err
-	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
-
-	if _, err := tx.ExecContext(ctx, bootstrapCredentialLockQuery); err != nil {
-		return fmt.Errorf("lock bootstrap credential: %w", err)
-	}
-	result, err := tx.ExecContext(ctx, reopenSetupQuery, tenantID, workspaceID)
-	if err != nil {
-		return fmt.Errorf("reopen setup: %w", err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("reopen setup: %w", err)
-	}
-	if affected == 0 {
-		return ErrBootstrapCredentialNotFound
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit reopen setup: %w", err)
-	}
-	committed = true
-	return nil
-}
-
 // CompleteSetup atomically seals first-run setup for (tenantID, workspaceID)
 // under pg_advisory_xact_lock(3456), setting setup_completed_at and ensuring
 // any remaining bootstrap credential ciphertext is cleared and marked consumed

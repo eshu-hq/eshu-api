@@ -174,53 +174,6 @@ func TestResetBootstrapCredentialRejectsMismatchedUsernameAfterRename(t *testing
 	})
 }
 
-func TestReopenSetupClearsSetupCompletedAtUnderAdvisoryLock(t *testing.T) {
-	t.Parallel()
-
-	db := &fakeBeginnerExecQueryer{
-		fakeExecQueryer: fakeExecQueryer{
-			execResults: []sql.Result{
-				fakeResultWithRowsAffected{rowsAffected: 1}, // lock 3456
-				fakeResultWithRowsAffected{rowsAffected: 1}, // UPDATE reopen
-			},
-		},
-	}
-	store := NewIdentitySubjectStore(db)
-	if err := store.ReopenSetup(context.Background(), BootstrapAdminTenantID, BootstrapAdminWorkspaceID); err != nil {
-		t.Fatalf("ReopenSetup() error = %v", err)
-	}
-	if !db.committed || db.rolledBack {
-		t.Fatalf("committed=%t rolledBack=%t, want commit", db.committed, db.rolledBack)
-	}
-	if len(db.execs) != 2 || !strings.Contains(db.execs[0].query, "pg_advisory_xact_lock(3456)") {
-		t.Fatalf("expected advisory lock 3456 first, got %#v", db.execs)
-	}
-	if !strings.Contains(db.execs[1].query, "setup_completed_at = NULL") {
-		t.Fatalf("reopen query must clear setup_completed_at: %s", db.execs[1].query)
-	}
-}
-
-func TestReopenSetupReturnsNotFoundWhenNoBootstrapRow(t *testing.T) {
-	t.Parallel()
-
-	db := &fakeBeginnerExecQueryer{
-		fakeExecQueryer: fakeExecQueryer{
-			execResults: []sql.Result{
-				fakeResultWithRowsAffected{rowsAffected: 1}, // lock 3456
-				fakeResultWithRowsAffected{rowsAffected: 0}, // no row updated
-			},
-		},
-	}
-	store := NewIdentitySubjectStore(db)
-	err := store.ReopenSetup(context.Background(), BootstrapAdminTenantID, BootstrapAdminWorkspaceID)
-	if !errors.Is(err, ErrBootstrapCredentialNotFound) {
-		t.Fatalf("ReopenSetup() error = %v, want ErrBootstrapCredentialNotFound", err)
-	}
-	if db.committed {
-		t.Fatal("ReopenSetup must not commit when no row matched")
-	}
-}
-
 func TestCompleteSetupSealsAtomicallyAndRejectsConcurrentLoser(t *testing.T) {
 	t.Parallel()
 

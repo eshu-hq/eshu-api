@@ -151,8 +151,8 @@ func TestBootFlagOnAppendsOTELTail(t *testing.T) {
 	}
 	// The wiring holds the same Instruments: LocalIdentity is the one
 	// handler that exports the field the builder copies them into.
-	if got := b.libraryAuth.wiring.LocalIdentity.Instruments; got != b.libraryAuth.telemetry.instruments {
-		t.Fatalf("library wiring Instruments = %p, want the boot's %p", got, b.libraryAuth.telemetry.instruments)
+	if got := b.libraryAuth.wiring.LocalIdentity.Instruments; got != b.libraryAuth.telemetry.localInstruments {
+		t.Fatalf("library wiring Instruments = %p, want the boot's %p", got, b.libraryAuth.telemetry.localInstruments)
 	}
 	closers := b.closers()
 	if len(closers) != len(b.pools)+1 || closers[0].name != otelProvidersCloser {

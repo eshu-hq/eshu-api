@@ -201,15 +201,10 @@ fi
 extract_total_pct() {
   local profile="$1"
   local label="$2"
-  local func_out
-  func_out="$(go tool cover -func="${profile}")"
-  if [ "${label}" = "combined" ] && [ -z "${SPLIT_COV_QUIET:-}" ]; then
-    printf '%s\n' "${func_out}"
-  fi
   local pct
-  pct="$(printf '%s\n' "${func_out}" | awk '/^total:/ {gsub(/%/, "", $3); print $3}')"
-  if [ -z "${pct}" ]; then
-    echo "FAIL: could not parse total coverage for ${label} from ${profile}" >&2
+  pct="$(go tool cover -func="${profile}" | awk '/^total:/ {gsub(/%/, "", $3); print $3}')"
+  if ! [[ "${pct}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "FAIL: could not parse total coverage for ${label} from ${profile} (got: ${pct})" >&2
     exit 1
   fi
   printf '%s' "${pct}"
@@ -226,6 +221,10 @@ check_floor() {
   fi
   return 0
 }
+
+if [ -z "${SPLIT_COV_QUIET:-}" ]; then
+  go tool cover -func="${cover_profile}" | tail -n 30
+fi
 
 combined_total="$(extract_total_pct "${cover_profile}" "combined")"
 sat_total="$(extract_total_pct "${tmpdir}/satellite.coverage.out" "satellite")"

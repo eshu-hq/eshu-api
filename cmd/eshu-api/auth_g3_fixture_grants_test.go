@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -163,9 +163,9 @@ func TestFixture_AuthG3AuditSummaryUnderRealRoles(t *testing.T) {
 	audit, _ := pools.AuditDB()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	trap, _, err := buildAuthLibraryMux(lib, authLibraryInputs{
-		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: coreserve.CookieSecureAuto,
+		getenv: bootEnv(env), apiKey: g2FixtureKey, cookieSecure: authhttp.CookieSecureAuto,
 		bootstrapMode: "generated", pools: pools, log: log,
-	}, lib.chain, authMuxClass{wave: "trap", db: adminRead, audit: coreserve.NewGovernanceAuditStore(audit, nil, log)})
+	}, lib.chain, authMuxClass{wave: "trap", db: adminRead, audit: authhttp.CoreGovernanceAuditStore(audit, nil, log)})
 	if err != nil {
 		t.Fatalf("build the audit-pool control mux: %v", err)
 	}

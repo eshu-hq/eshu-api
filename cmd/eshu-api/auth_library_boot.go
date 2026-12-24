@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/auth"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 )
 
 // libraryAuth is the pinned coreserve auth wiring the flag-ON boot
@@ -27,14 +27,14 @@ type libraryAuth struct {
 	// the cohesive auth writer pool when g2 is mounted, over a nil
 	// database
 	// otherwise (every DB-backed route it holds would fail closed).
-	wiring *coreserve.CoreAuthWiring
+	wiring *authhttp.CoreAuthWiring
 	// governance is the hosted-governance posture for
-	// CoreServeDeps.Governance, loaded the way core-api loads it. It
+	// AuthMiddlewareDeps.Governance, loaded the way core-api loads it. It
 	// must never be left zero: the zero value admits all-scope bearers.
-	governance coreserve.GovernanceStatusConfig
+	governance authhttp.GovernanceStatusConfig
 	// cookieSecure and bootstrapMode capture the validated auth wiring settings
 	// so every unified-auth compute lane reuses the identical values.
-	cookieSecure  coreserve.CookieSecureMode
+	cookieSecure  authhttp.CookieSecureMode
 	bootstrapMode string
 	// telemetry is the OTEL providers and the Instruments the wiring
 	// was built with (issue #513). The drain shuts it down first.
@@ -197,7 +197,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	cookieSecure, err := coreserve.ValidateCookieSecureMode(getenv(coreserve.CookieSecureModeEnv))
+	cookieSecure, err := authhttp.ValidateCookieSecureMode(getenv(authhttp.CookieSecureModeEnv))
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: auth: library auth cookie mode: %w", err)
 	}
@@ -219,13 +219,13 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 			return nil, fmt.Errorf("eshu-api: auth: otel providers: %w", err)
 		}
 	}
-	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
+	wiring, err := auth.BuildWiring(auth.Deps{
 		// The SAML provider list and the OAuth activation variables are
 		// hidden from this probe once a wave can serve them
 		// (authLibraryProbeGetenv, auth_g7a_boot.go).
 		Getenv:        authLibraryProbeGetenv(getenv, pools),
 		DB:            nil,
-		Instruments:   tel.instruments,
+		Instruments:   tel.localInstruments,
 		CookieSecure:  cookieSecure,
 		BootstrapMode: bootstrapMode,
 		// An untyped nil, never a typed-nil store: this probe build has
@@ -239,7 +239,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	}
 	lib := &libraryAuth{
 		wiring:        wiring,
-		governance:    coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		governance:    authhttp.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		cookieSecure:  cookieSecure,
 		bootstrapMode: bootstrapMode,
 		telemetry:     tel,

@@ -185,8 +185,11 @@ func (c *supplyChainChainSource) unifiedAuth() *unifiedAuthBoot {
 // broken registry refuses under that lane's flag.
 func supplyChainChain(chains *supplyChainChainSource, getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*coreserve.ScopedTokenAuth, error) {
 	if chains != nil && chains.unified != nil {
-		cp := chains.unified.scoped
-		return &cp, nil
+		bridged := chains.unified.coreServeDeps()
+		return &coreserve.ScopedTokenAuth{
+			Resolver:              bridged.ScopedTokenResolver,
+			EnforcementConfigured: bridged.AuthEnforcementConfigured,
+		}, nil
 	}
 	if chains == nil {
 		return buildSupplyChainChainForFlag(getenv, apiKey, log, flag)

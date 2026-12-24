@@ -116,7 +116,6 @@ func TestOnlySelectBootstrapCredentialReadsSealedCredential(t *testing.T) {
 	for _, required := range []string{
 		"selectBootstrapCredentialQuery",
 		"consumeBootstrapCredentialQuery",
-		"reopenSetupQuery",
 		"generateBootstrapCredentialQuery",
 	} {
 		if _, ok := constants[required]; !ok {
@@ -143,9 +142,6 @@ func TestOnlySelectBootstrapCredentialReadsSealedCredential(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(reopenSetupQuery, "NOT envelope_present") {
-		t.Errorf("reopenSetupQuery must gate on NOT envelope_present:\n%s", reopenSetupQuery)
-	}
 	if !strings.Contains(consumeBootstrapCredentialQuery, "envelope_present = TRUE") {
 		t.Errorf("consumeBootstrapCredentialQuery must gate on envelope_present = TRUE:\n%s", consumeBootstrapCredentialQuery)
 	}
@@ -176,7 +172,6 @@ func TestHasWildcardColumnRead(t *testing.T) {
 		`SELECT tenant_id, COUNT(*) FROM identity_bootstrap_credentials`,
 		`SELECT a * b, tenant_id FROM identity_bootstrap_credentials`,
 		consumeBootstrapCredentialQuery,
-		reopenSetupQuery,
 	} {
 		if hasWildcardColumnRead(query) {
 			t.Errorf("hasWildcardColumnRead(%q) = true, want false", query)
