@@ -14,6 +14,9 @@ var (
 	anySchemeURLRe      = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^\s<>"'()\[\]{}]+`)
 	schemelessAuthURLRe = regexp.MustCompile(`//[^\s<>"'()\[\]{}@]+@[^\s<>"'()\[\]{}]+`)
 
+	// Closed allowlist of Prometheus/Mimir/Grafana alert annotation keys.
+	// Keys outside these two sets are dropped by construction so arbitrary
+	// secret/key/credential/callback annotations can never reach Postgres or APIs.
 	allowedAnnotationURLKeys = map[string]struct{}{
 		"runbook_url":       {},
 		"dashboard_url":     {},
@@ -44,7 +47,10 @@ var (
 
 // SanitizeAnnotations returns an allowlisted copy of raw. Only standard
 // Prometheus/Mimir/Grafana structural annotation keys are retained; all other
-// keys are dropped by construction.
+// keys are dropped by construction. URL-typed keys retain only http(s)
+// scheme+host+path (dropping userinfo, query, fragment, and webhook URLs); prose
+// keys strip credentials/queries/fragments from embedded http(s) URLs and drop
+// non-http(s) DSNs, schemeless credential URLs, and webhook token paths.
 func SanitizeAnnotations(raw map[string]string) map[string]string {
 	if len(raw) == 0 {
 		return nil
@@ -133,6 +139,8 @@ func sanitizeAnnotationProseField(raw string) string {
 		suffix := match[len(body):]
 		cleaned := sanitizeParsedHTTPURL(body, false)
 		if cleaned == "" {
+			// Non-http(s) DSNs (postgres://, ftp://, redis://, etc.) and
+			// malformed URLs are stripped rather than leaked verbatim.
 			return suffix
 		}
 		return fmt.Sprintf("%s%s", cleaned, suffix)

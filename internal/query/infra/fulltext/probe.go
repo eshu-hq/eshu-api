@@ -24,6 +24,8 @@ var infraSearchFields = []string{
 
 // probeIndexState returns the Neo4j state of graph.InfraSearchKeyIndexName
 // (ONLINE, POPULATING, FAILED, ...), or "" when the index does not exist.
+// The read cutover (#7245 PR-2) trusts the index only while it is ONLINE.
+// Neo4j only.
 func probeIndexState(ctx context.Context, runner Runner) (string, error) {
 	rows, err := runner.Run(ctx, indexStateCypher, map[string]any{"name": graph.InfraSearchKeyIndexName})
 	if err != nil {
@@ -37,7 +39,15 @@ func probeIndexState(ctx context.Context, runner Runner) (string, error) {
 }
 
 // countUnkeyedSearchable returns, per infra search label, the nodes that
-// carry no overflow flag and hold at least one searched field.
+// carry no overflow flag and hold at least one searched field (the twelve
+// properties the key joins and the free-text and "::" equality predicates
+// read). The read cutover's readiness probe (#7245 PR-2) uses it instead of
+// counting every unflagged node: a node that holds none of those fields can
+// never match a non-empty search, so the index cannot lose it. Such nodes are
+// written by posture and identity writers that MERGE an infra node by uid
+// without the search-key clause when they run before the canonical upsert. A
+// field counts when it is not null, whatever its type, so the count is a
+// superset of the nodes the search can match. Neo4j only.
 func countUnkeyedSearchable(ctx context.Context, runner Runner) (map[string]int64, error) {
 	labels := graph.InfraSearchKeyLabels()
 	counts := make(map[string]int64, len(labels))

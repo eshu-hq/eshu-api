@@ -287,5 +287,3 @@ func TestGroupedSupportsDerivationCarriesNoKEVBinds(t *testing.T) {
 		})
 	}
 }
-
-func normalizeSQL(text string) string { return strings.Join(strings.Fields(text), " ") }

@@ -1,5 +1,17 @@
 # Query store audit (package audit)
 
+> **Migration Note (`eshu-hq/eshu-api#890`, PR 3B -> PR 3C):** In PR 3B, only
+> the 19 root-independent static/classifier/canary unit test files in this
+> package run locally (`classifier`, `kind_position`, `cte_columns`, `shapes`,
+> `recorder`, `one_row`, and pure `canary` rules). The 109 root-query-coupled
+> probe, census, and `TestMain` drain files (`audit_test.go`, `main_test.go`,
+> `probes_*_test.go`, `census_*_test.go`, `coverage_test.go`,
+> `routes_source_test.go`, `structural_guards*_test.go`) depend on root
+> `package query` handlers/constructors and are deferred intact to **PR 3C**
+> when root `internal/query` lands in `eshu-api`. Sections below describing
+> `audit_test.go`, `probes_*_test.go`, `census_owners_test.go`, and `TestMain`
+> describe the full PR 3C+ test suite rather than the PR 3B slice.
+
 ## Purpose
 
 Every capability in `specs/capability-matrix.v1.yaml` declares the stores that
@@ -85,31 +97,34 @@ not declare. It is the layer-2 audit of the #10880 design record.
   serving capabilities with different declarations passes on the union. The
   per-capability claim comes from the probes only.
 
-## Waivers
+## Waivers (active in full PR 3C+ suite)
 
+In the full PR 3C+ suite (once `audit_test.go`, `census_owners_test.go`, and
+`probes_*_test.go` land alongside root `package query`),
 `testdata/probe-waivers.txt` lists capabilities with no probe, and
 `testdata/census-waivers.txt` lists query packages with no census owner.
 Both may only shrink. `CheckWaivers` (`coverage.go`) is the ratchet as a pure
-function: `probeWaiverCeiling` and `censusWaiverCeiling` in `audit_test.go` pin
-the lengths, and a stale, duplicate, or growing entry fails. Raising a ceiling
-constant is a code edit that only review catches. Regenerate the lists with
+function: `probeWaiverCeiling` and `censusWaiverCeiling` in `audit_test.go`
+(deferred to PR 3C) pin the lengths, and a stale, duplicate, or growing entry
+fails. Raising a ceiling constant is a code edit that only review catches.
+Regenerate the lists with
 `ESHU_UPDATE_STOREAUDIT_WAIVERS=1 go test ./internal/query/store/audit`, which
 records what is unprobed or unowned today.
 
-The probe ceiling is zero and the probe list is empty: every capability in the
-matrix has a store, handler, no-store or delegated probe. The ruled exceptions
-inside those probes (a `structuralAnswers` entry, a `kindFreeReads` or
-`mutationWrites` pin) each carry a reason and a guard that fails when the
-exception goes stale. A new capability lands with its probe: an unprobed one
-fails, and so does any waiver line. Probed does not mean every read is
-audited; see "Not covered".
+In that full PR 3C+ suite, the probe ceiling is zero and the probe list is
+empty: every capability in the matrix has a store, handler, no-store or
+delegated probe. The ruled exceptions inside those probes (a `structuralAnswers`
+entry, a `kindFreeReads` or `mutationWrites` pin) each carry a reason and a
+guard that fails when the exception goes stale. A new capability lands with its
+probe: an unprobed one fails, and so does any waiver line. Probed does not mean
+every read is audited; see "Not covered".
 
-The census ceiling is zero and the census list is empty: every
-store-reading query package has an owner in `census_owners_test.go`, whose
-SQL literals are checked against the union of its capabilities'
-declarations plus the listed supporting tables. A new package lands with
-its `census_owners_test.go` entry: an unowned one fails, and so does any
-waiver line.
+Likewise, the census ceiling is zero and the census list is empty: every
+store-reading query package has an owner in `census_owners_test.go` (deferred
+to PR 3C), whose SQL literals are checked against the union of its capabilities'
+declarations plus the listed supporting tables. A new package lands with its
+`census_owners_test.go` entry: an unowned one fails, and so does any waiver
+line.
 
 ## Why the package-union floor is sufficient
 
@@ -124,15 +139,15 @@ literal to one capability.
 Two accepted residuals bound what the floor itself cannot see. The first is
 sibling masking inside one package union: capability B reads a store that
 only sibling capability A declares, and the union comparison passes. Two
-mitigations bound it. The replay-gap inventory
-(`replayGapCeiling` in `probes_tool_replay_test.go`) pins the 0
-store-probed capabilities with no handler probe and may only shrink, so no
+mitigations bound it in the full PR 3C+ suite. The replay-gap inventory
+(`replayGapCeiling` in `probes_tool_replay_test.go`, deferred to PR 3C) pins the
+0 store-probed capabilities with no handler probe and may only shrink, so no
 capability is without per-capability request-shape auditing and a new
-store-probed capability fails until it gains a handler probe. And the seeded sibling-masking pair
-(`census_masking_seeded_test.go`) plants exactly that instance — a reducer
-read served by two siblings, only one of which declares it — and shows the
-union floor passing while the per-capability inventory check flags the
-undeclared sibling.
+store-probed capability fails until it gains a handler probe. And the seeded
+sibling-masking pair (`census_masking_seeded_test.go`, deferred to PR 3C) plants
+exactly that instance — a reducer read served by two siblings, only one of which
+declares it — and shows the union floor passing while the per-capability
+inventory check flags the undeclared sibling.
 
 The second is the unrecognized-prefix comma-list boundary: admission walks
 non-first `FROM`-list comma items whenever every preceding item is a recognized

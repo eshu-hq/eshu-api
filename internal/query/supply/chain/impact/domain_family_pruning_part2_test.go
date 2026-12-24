@@ -127,17 +127,3 @@ func concatKindSlices(slicesList ...[]string) []string {
 	}
 	return out
 }
-
-func stripSQLLineComments(sql string) string {
-	var kept []string
-	for _, line := range strings.Split(sql, "\n") {
-		if cut := strings.Index(line, "--"); cut >= 0 {
-			line = strings.TrimRight(line[:cut], " \t")
-			if line == "" {
-				continue
-			}
-		}
-		kept = append(kept, line)
-	}
-	return strings.Join(kept, "\n")
-}
