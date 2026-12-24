@@ -168,4 +168,4 @@ cp "${tmpdir}/prof.pass" "${tmpdir}/prof.extra"
 echo "example.com/splitcovtest/rogue/rogue.go:1.1,2.2 1 1" >>"${tmpdir}/prof.extra"
 run_case "fail-completeness-profile-rogue" 1 "FAIL: completeness violation — coverage profile contains unclassified package" "${tmpdir}/mk.pass" "${tmpdir}/prof.extra"
 
-echo "OK: check-coverage-split selftest passed all 7 cases"
+echo "OK: check-coverage-split selftest passed all 8 cases"

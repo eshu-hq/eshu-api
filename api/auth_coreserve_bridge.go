@@ -76,6 +76,43 @@ func toLocalGovernanceAuditEvent(e coreserve.GovernanceAuditEvent) governanceaud
 	}
 }
 
+func copyCoreServeGovernanceAuditCounts[E ~struct {
+	Name  string
+	Count int
+}](dst *[]E, src []governanceaudit.Count) {
+	if src == nil {
+		*dst = nil
+		return
+	}
+	out := make([]E, len(src))
+	for i, c := range src {
+		out[i] = E(struct {
+			Name  string
+			Count int
+		}{
+			Name:  c.Name,
+			Count: c.Count,
+		})
+	}
+	*dst = out
+}
+
+func toCoreServeGovernanceAuditSummary(s governanceaudit.Summary) coreserve.GovernanceAuditSummary {
+	out := coreserve.GovernanceAuditSummary{
+		Total:          s.Total,
+		Allowed:        s.Allowed,
+		Denied:         s.Denied,
+		Unavailable:    s.Unavailable,
+		LastOccurredAt: s.LastOccurredAt,
+	}
+	copyCoreServeGovernanceAuditCounts(&out.EventTypeCounts, s.EventTypeCounts)
+	copyCoreServeGovernanceAuditCounts(&out.DecisionCounts, s.DecisionCounts)
+	copyCoreServeGovernanceAuditCounts(&out.ReasonCounts, s.ReasonCounts)
+	copyCoreServeGovernanceAuditCounts(&out.ActorClassCounts, s.ActorClassCounts)
+	copyCoreServeGovernanceAuditCounts(&out.ScopeClassCounts, s.ScopeClassCounts)
+	return out
+}
+
 func toCoreServeGovernanceStatusConfig(c authhttp.GovernanceStatusConfig) coreserve.GovernanceStatusConfig {
 	return coreserve.GovernanceStatusConfig{
 		Mode:               c.Mode,
@@ -95,6 +132,7 @@ func toCoreServeGovernanceStatusConfig(c authhttp.GovernanceStatusConfig) corese
 		PolicySectionCount: c.PolicySectionCount,
 		StaleSectionCount:  c.StaleSectionCount,
 		Reasons:            c.Reasons,
+		AuditSummary:       toCoreServeGovernanceAuditSummary(c.AuditSummary),
 	}
 }
 

@@ -32,10 +32,71 @@ func assertStructFieldsMatch(t *testing.T, name string, a, b reflect.Type) {
 	}
 }
 
+func assertNoZeroExportedFields(t *testing.T, path string, val any) {
+	t.Helper()
+	checkNoZeroExportedValue(t, path, reflect.ValueOf(val))
+}
+
+func checkNoZeroExportedValue(t *testing.T, path string, v reflect.Value) {
+	t.Helper()
+	if v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			t.Errorf("%s is nil", path)
+			return
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		if v.IsZero() {
+			t.Errorf("%s is zero", path)
+		}
+		return
+	}
+	typ := v.Type()
+	for i := range v.NumField() {
+		sf := typ.Field(i)
+		if !sf.IsExported() {
+			continue
+		}
+		fv := v.Field(i)
+		fieldPath := path + "." + sf.Name
+		if fv.IsZero() {
+			t.Errorf("%s is zero", fieldPath)
+			continue
+		}
+		switch fv.Kind() {
+		case reflect.Struct:
+			if hasExportedFields(fv.Type()) {
+				checkNoZeroExportedValue(t, fieldPath, fv)
+			}
+		case reflect.Slice:
+			if fv.Len() == 0 {
+				t.Errorf("%s is empty slice", fieldPath)
+				continue
+			}
+			for j := range fv.Len() {
+				elem := fv.Index(j)
+				if elem.Kind() == reflect.Struct && hasExportedFields(elem.Type()) {
+					checkNoZeroExportedValue(t, fieldPath, elem)
+				}
+			}
+		}
+	}
+}
+
+func hasExportedFields(typ reflect.Type) bool {
+	for i := range typ.NumField() {
+		if typ.Field(i).IsExported() {
+			return true
+		}
+	}
+	return false
+}
+
 // TestAuthContextCoreServeBridgeParity locks 1:1 exported field parity between
 // local queryauth.AuthContext and coreserve.AuthContext (and governance audit
-// events / governance status config) so no field can drift silently during
-// the Wave 2 transition bridge.
+// events / governance status config / audit summary) so no field can drift
+// silently during the Wave 2 transition bridge.
 func TestAuthContextCoreServeBridgeParity(t *testing.T) {
 	t.Parallel()
 
@@ -48,8 +109,11 @@ func TestAuthContextCoreServeBridgeParity(t *testing.T) {
 	assertStructFieldsMatch(t, "GovernanceStatusConfig",
 		reflect.TypeFor[authhttp.GovernanceStatusConfig](),
 		reflect.TypeFor[coreserve.GovernanceStatusConfig]())
+	assertStructFieldsMatch(t, "GovernanceAuditSummary",
+		reflect.TypeFor[governanceaudit.Summary](),
+		reflect.TypeFor[coreserve.GovernanceAuditSummary]())
 
-	want := queryauth.AuthContext{
+	wantAuth := queryauth.AuthContext{
 		Mode:                         queryauth.AuthModeScoped,
 		TenantID:                     "tenant-1",
 		WorkspaceID:                  "ws-1",
@@ -65,10 +129,157 @@ func TestAuthContextCoreServeBridgeParity(t *testing.T) {
 		AllowedRepositoryIDs:         []string{"repo-1"},
 		ExternalProviderConfigID:     "prov-1",
 	}
-	roundTrip := fromCoreServeAuthContext(toCoreServeAuthContext(want))
-	if !reflect.DeepEqual(roundTrip, want) {
-		t.Fatalf("AuthContext round-trip mismatch:\n got=%+v\nwant=%+v", roundTrip, want)
+	csAuth := toCoreServeAuthContext(wantAuth)
+	assertNoZeroExportedFields(t, "coreserve.AuthContext", csAuth)
+	roundTrip := fromCoreServeAuthContext(csAuth)
+	assertNoZeroExportedFields(t, "queryauth.AuthContext", roundTrip)
+	if !reflect.DeepEqual(roundTrip, wantAuth) {
+		t.Fatalf("AuthContext round-trip mismatch:\n got=%+v\nwant=%+v", roundTrip, wantAuth)
 	}
+
+	now := time.Date(2026, 12, 24, 15, 30, 0, 0, time.UTC)
+	inEvent := coreserve.GovernanceAuditEvent{
+		Type:               "auth_denied",
+		ActorClass:         "scoped_token",
+		ActorIDHash:        "sha256:actor",
+		ServicePrincipalID: "sp-1",
+		ScopeClass:         "repository",
+		ScopeIDHash:        "sha256:scope",
+		Decision:           "deny",
+		ReasonCode:         "forbidden",
+		CorrelationID:      "corr-1",
+		PolicyRevisionHash: "sha256:pol",
+		OccurredAt:         now,
+		TenantID:           "t-1",
+		WorkspaceID:        "w-1",
+	}
+	gotEvent := toLocalGovernanceAuditEvent(inEvent)
+	assertNoZeroExportedFields(t, "governanceaudit.Event", gotEvent)
+	wantEvent := governanceaudit.Event{
+		Type:               governanceaudit.EventType("auth_denied"),
+		ActorClass:         governanceaudit.ActorClass("scoped_token"),
+		ActorIDHash:        "sha256:actor",
+		ServicePrincipalID: "sp-1",
+		ScopeClass:         governanceaudit.ScopeClass("repository"),
+		ScopeIDHash:        "sha256:scope",
+		Decision:           governanceaudit.Decision("deny"),
+		ReasonCode:         "forbidden",
+		CorrelationID:      "corr-1",
+		PolicyRevisionHash: "sha256:pol",
+		OccurredAt:         now,
+		TenantID:           "t-1",
+		WorkspaceID:        "w-1",
+	}
+	if !reflect.DeepEqual(gotEvent, wantEvent) {
+		t.Fatalf("GovernanceAuditEvent conversion mismatch:\n got=%+v\nwant=%+v", gotEvent, wantEvent)
+	}
+}
+
+func assertCoreServeCountSliceEqual[E ~struct {
+	Name  string
+	Count int
+}](t *testing.T, label string, got []E, want []governanceaudit.Count) {
+	t.Helper()
+	if (got == nil) != (want == nil) {
+		t.Fatalf("%s nil mismatch: got=%v want=%v", label, got == nil, want == nil)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("%s len = %d, want %d", label, len(got), len(want))
+	}
+	for i := range want {
+		elem := struct {
+			Name  string
+			Count int
+		}(got[i])
+		if elem.Name != want[i].Name || elem.Count != want[i].Count {
+			t.Fatalf("%s[%d] = %+v, want %+v", label, i, elem, want[i])
+		}
+	}
+}
+
+func TestToCoreServeGovernanceStatusConfigParity(t *testing.T) {
+	t.Parallel()
+
+	lastOccurred := time.Date(2026, 12, 24, 18, 45, 0, 0, time.UTC)
+	in := authhttp.GovernanceStatusConfig{
+		Mode:               "hosted_multi_tenant",
+		State:              "enforcing",
+		SourceKind:         "postgres",
+		PolicyRevisionHash: "sha256:rev-1",
+		AuthMode:           "scoped_token",
+		TokenConfigured:    true,
+		TenantMode:         "strict",
+		WorkspaceMode:      "isolated",
+		EgressMode:         "deny_by_default",
+		RetentionMode:      "30d",
+		RedactionState:     "active",
+		AuditState:         "recording",
+		ExtensionMode:      "allowlist",
+		DeniedDecisions:    7,
+		PolicySectionCount: 12,
+		StaleSectionCount:  2,
+		Reasons:            []string{"policy_loaded", "audit_enabled"},
+		AuditSummary: governanceaudit.Summary{
+			Total:            42,
+			Allowed:          30,
+			Denied:           10,
+			Unavailable:      2,
+			LastOccurredAt:   lastOccurred,
+			EventTypeCounts:  []governanceaudit.Count{{Name: "auth_decision", Count: 35}, {Name: "egress", Count: 7}},
+			DecisionCounts:   []governanceaudit.Count{{Name: "allow", Count: 30}, {Name: "deny", Count: 10}},
+			ReasonCounts:     []governanceaudit.Count{{Name: "ok", Count: 30}, {Name: "forbidden", Count: 10}},
+			ActorClassCounts: []governanceaudit.Count{{Name: "scoped_token", Count: 25}, {Name: "browser_session", Count: 17}},
+			ScopeClassCounts: []governanceaudit.Count{{Name: "repository", Count: 40}, {Name: "tenant", Count: 2}},
+		},
+	}
+
+	got := toCoreServeGovernanceStatusConfig(in)
+	assertNoZeroExportedFields(t, "coreserve.GovernanceStatusConfig", got)
+
+	if got.Mode != in.Mode ||
+		got.State != in.State ||
+		got.SourceKind != in.SourceKind ||
+		got.PolicyRevisionHash != in.PolicyRevisionHash ||
+		got.AuthMode != in.AuthMode ||
+		got.TokenConfigured != in.TokenConfigured ||
+		got.TenantMode != in.TenantMode ||
+		got.WorkspaceMode != in.WorkspaceMode ||
+		got.EgressMode != in.EgressMode ||
+		got.RetentionMode != in.RetentionMode ||
+		got.RedactionState != in.RedactionState ||
+		got.AuditState != in.AuditState ||
+		got.ExtensionMode != in.ExtensionMode ||
+		got.DeniedDecisions != in.DeniedDecisions ||
+		got.PolicySectionCount != in.PolicySectionCount ||
+		got.StaleSectionCount != in.StaleSectionCount ||
+		!reflect.DeepEqual(got.Reasons, in.Reasons) {
+		t.Fatalf("GovernanceStatusConfig top-level mismatch:\n got=%+v\nwant=%+v", got, in)
+	}
+
+	gotSum := got.AuditSummary
+	wantSum := in.AuditSummary
+	if gotSum.Total != wantSum.Total ||
+		gotSum.Allowed != wantSum.Allowed ||
+		gotSum.Denied != wantSum.Denied ||
+		gotSum.Unavailable != wantSum.Unavailable ||
+		!gotSum.LastOccurredAt.Equal(wantSum.LastOccurredAt) {
+		t.Fatalf("AuditSummary scalar mismatch:\n got=%+v\nwant=%+v", gotSum, wantSum)
+	}
+	assertCoreServeCountSliceEqual(t, "AuditSummary.EventTypeCounts", gotSum.EventTypeCounts, wantSum.EventTypeCounts)
+	assertCoreServeCountSliceEqual(t, "AuditSummary.DecisionCounts", gotSum.DecisionCounts, wantSum.DecisionCounts)
+	assertCoreServeCountSliceEqual(t, "AuditSummary.ReasonCounts", gotSum.ReasonCounts, wantSum.ReasonCounts)
+	assertCoreServeCountSliceEqual(t, "AuditSummary.ActorClassCounts", gotSum.ActorClassCounts, wantSum.ActorClassCounts)
+	assertCoreServeCountSliceEqual(t, "AuditSummary.ScopeClassCounts", gotSum.ScopeClassCounts, wantSum.ScopeClassCounts)
+
+	// Nil slices remain nil; non-nil empty slices remain non-nil empty.
+	zeroGot := toCoreServeGovernanceStatusConfig(authhttp.GovernanceStatusConfig{
+		AuditSummary: governanceaudit.Summary{
+			EventTypeCounts: nil,
+			DecisionCounts:  []governanceaudit.Count{},
+		},
+	})
+	assertCoreServeCountSliceEqual(t, "zero.EventTypeCounts", zeroGot.AuditSummary.EventTypeCounts, nil)
+	assertCoreServeCountSliceEqual(t, "zero.DecisionCounts", zeroGot.AuditSummary.DecisionCounts, []governanceaudit.Count{})
 }
 
 type recordingLocalAuditAppender struct {
