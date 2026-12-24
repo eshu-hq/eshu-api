@@ -509,6 +509,18 @@ if grep -q 'SRC_SHA_V0926=' scripts/check-parity.sh; then
 else
 	bad "parity script missing SRC_SHA_V0926 pin"
 fi
+if grep -q 'ESHU_API_STATUS_COMPUTE' scripts/check-parity.sh; then
+	bad "parity script references removed ESHU_API_STATUS_COMPUTE flag"
+else
+	ok "parity script has no ESHU_API_STATUS_COMPUTE reference"
+fi
+row7_dest_desc="$(sed -n "/^check_row7_answer_narration_description_at() {/,/^}/s/^  local dest_desc='\(.*\)'$/\1/p" scripts/check-parity.sh)"
+answer_narration_desc="$(awk '/^const AnswerNarration = `$/{flag=1;next} flag && /^`$/{exit} flag' openapi/paths/status/answer_narration.go | sed -n '5p')"
+if [ -n "$row7_dest_desc" ] && [ "$row7_dest_desc" = "$answer_narration_desc" ]; then
+	ok "parity script row-7 answer_narration description matches openapi/paths/status/answer_narration.go"
+else
+	bad "parity script row-7 answer_narration description drifted from openapi/paths/status/answer_narration.go"
+fi
 echo "parity self-test: pass=$pass fail=$fail"
 if ! diff -u "$SNAPSHOT" <(git status --porcelain) >"$TMP/status-diff.txt" 2>&1; then
 	echo "FAIL: tree changed by the self-test run:"
