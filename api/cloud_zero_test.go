@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/cloudread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -222,7 +221,7 @@ func BenchmarkCloudLocalDispatch(b *testing.B) {
 
 // TestCloudOnUsesNoCoreAndEmitsBothStoreSpans is the 4-layer runtime
 // zero-core proof over populated PG + Neo4j rows wired through
-// cloudread.Open and graphread.NewSource:
+// pgpools.Open and graphread.NewSource:
 //  1. http.DefaultTransport tripwire stays at 0
 //  2. stubCore stays at 0 across all spellings
 //  3. PG ("cloud read") fires on all four routes and Neo4j
@@ -264,7 +263,7 @@ func TestCloudOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 				}
 				var sawPG, sawNeo bool
 				for _, sp := range recorder.Snapshot() {
-					if sp.System == storespans.StoreSystemPostgreSQL && sp.Name == cloudread.ReadSpanName && sp.Operation == storespans.StoreOpRead {
+					if sp.System == storespans.StoreSystemPostgreSQL && sp.Name == "cloud read" && sp.Operation == storespans.StoreOpRead {
 						sawPG = true
 					}
 					if sp.System == storespans.StoreSystemNeo4j && sp.Name == "cloud graph read" && sp.Operation == storespans.StoreOpRead {

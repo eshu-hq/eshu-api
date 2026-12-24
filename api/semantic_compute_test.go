@@ -9,6 +9,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,8 +19,6 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 const (
@@ -126,7 +125,7 @@ func (r *semanticScriptedRows) Next(dest []driver.Value) error {
 
 func newSemanticTestCoreMux(t testing.TB, w *semanticScriptedWorld) http.Handler {
 	t.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(w.connector(), "findings read"))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(w.connector(), "findings read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,

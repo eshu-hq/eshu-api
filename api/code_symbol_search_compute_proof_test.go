@@ -5,13 +5,12 @@ package api
 
 import (
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // TestCodeSymbolSearchProofRead is the P-READ proof for the
@@ -25,7 +24,7 @@ func TestCodeSymbolSearchProofRead(t *testing.T) {
 	t.Parallel()
 
 	d := &codeSymbolSearchDB{}
-	db := sql.OpenDB(codeflowread.WrapConnector(d))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	handler, err := buildCodeSymbolSearchHandler(db, nil)
 	if err != nil {

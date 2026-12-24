@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -90,7 +91,7 @@ type fakeWorkItemsPool struct {
 	closed bool
 }
 
-func (p *fakeWorkItemsPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (p *fakeWorkItemsPool) Query(context.Context, string, ...any) (adminread.Rows, error) {
 	if p.err != nil {
 		return nil, p.err
 	}

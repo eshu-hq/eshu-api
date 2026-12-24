@@ -14,7 +14,7 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"github.com/eshu-hq/eshu-api/openapi"
 )
 
@@ -350,7 +350,7 @@ func TestDeploymentConfigQuery_UnifiedAuthScopedToken(t *testing.T) {
 
 // TestDeploymentConfigQuery_GrantCensusCoverage verifies that every
 // content_entities and ingestion_scopes column touched by the live
-// coreserve SQL statements is declared in internal/repositoriesread.Grants().
+// coreserve SQL statements is declared in internal/pgpools.ReadGrants().
 func TestDeploymentConfigQuery_GrantCensusCoverage(t *testing.T) {
 	t.Parallel()
 
@@ -373,7 +373,7 @@ func TestDeploymentConfigQuery_GrantCensusCoverage(t *testing.T) {
 	}
 
 	grantedByTable := make(map[string][]string)
-	for _, g := range repositoriesread.Grants() {
+	for _, g := range pgpools.ReadGrants() {
 		if g.Table != "" {
 			grantedByTable[g.Table] = g.Columns
 		}
@@ -398,7 +398,7 @@ func TestDeploymentConfigQuery_GrantCensusCoverage(t *testing.T) {
 		granted := grantedByTable[table]
 		for _, col := range cols {
 			if !slices.Contains(granted, col) {
-				t.Fatalf("column %q referenced by %s query is missing from repositoriesread.Grants()\nSQL:\n%s", col, table, q.query)
+				t.Fatalf("column %q referenced by %s query is missing from pgpools.ReadGrants()\nSQL:\n%s", col, table, q.query)
 			}
 		}
 	}

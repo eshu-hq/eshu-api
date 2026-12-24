@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"database/sql/driver"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -14,7 +15,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/cloudread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -262,22 +262,27 @@ func (w *cloudPopulatedWorld) statements() []string {
 
 func newCloudPopulatedMuxes(tb testing.TB, world *cloudPopulatedWorld) (pgMux, dualMux, ssmMux http.Handler) {
 	tb.Helper()
-	cfg, err := cloudread.LoadConfig(func(k string) string {
-		if k == cloudread.DSNEnv {
+	cfg, err := pgpools.LoadConfig(func(k string) string {
+		if k == pgpools.ReadDSNEnv {
 			return "postgres://cloud:secret@127.0.0.1:5432/eshu?sslmode=disable"
 		}
 		return ""
 	})
 	if err != nil {
-		tb.Fatalf("cloudread.LoadConfig: %v", err)
+		tb.Fatalf("pgpools.LoadConfig: %v", err)
 	}
-	db, err := cloudread.Open(cfg, cloudread.OpenOptions{
-		Connector: func(driver.Connector) driver.Connector { return world },
+	pools, err := pgpools.Open(cfg, pgpools.OpenOptions{
+		Connector:    func(driver.Connector) driver.Connector { return world },
+		ReadSpanName: "cloud read",
 	})
 	if err != nil {
-		tb.Fatalf("cloudread.Open: %v", err)
+		tb.Fatalf("pgpools.Open: %v", err)
 	}
-	tb.Cleanup(func() { _ = db.Close() })
+	db, ok := pools.DB(pgpools.Read)
+	if !ok {
+		tb.Fatal("pgpools: read pool not configured")
+	}
+	tb.Cleanup(func() { _ = pools.Close() })
 
 	src, err := graphread.NewSource(world, graphread.Config{
 		URI: "bolt://127.0.0.1:7687", Username: "reader", Password: "pw",

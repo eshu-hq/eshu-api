@@ -9,6 +9,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,8 +20,6 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 const (
@@ -281,7 +280,7 @@ func (r *terraformDriftFakeRows) Next(dest []driver.Value) error {
 
 func terraformDriftSQLDB(t testing.TB, fake *terraformDriftFakeDB) *sql.DB {
 	t.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(fake, "findings read"))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(fake, "findings read"))
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }

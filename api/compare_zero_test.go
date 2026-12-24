@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/compareread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -73,7 +72,7 @@ func TestCompareOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 			}
 			var sawPG, sawNeo bool
 			for _, sp := range recorder.Snapshot() {
-				if sp.System == storespans.StoreSystemPostgreSQL && sp.Name == compareread.ReadSpanName && sp.Operation == storespans.StoreOpRead {
+				if sp.System == storespans.StoreSystemPostgreSQL && sp.Name == "compare read" && sp.Operation == storespans.StoreOpRead {
 					sawPG = true
 				}
 				if sp.System == storespans.StoreSystemNeo4j && sp.Name == graphread.ImpactSpanName && sp.Operation == storespans.StoreOpRead {

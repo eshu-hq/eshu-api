@@ -15,6 +15,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,8 +26,6 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // awsRuntimeDriftFakeDB is the scripted database behind the library mux
@@ -170,7 +169,7 @@ func (r *awsRuntimeDriftFakeRows) Next(dest []driver.Value) error {
 // span connector, matching findingsread.Open.
 func awsRuntimeDriftSQLDB(t testing.TB, fake *awsRuntimeDriftFakeDB) *sql.DB {
 	t.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(fake, "findings read"))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(fake, "findings read"))
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }

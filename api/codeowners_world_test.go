@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,8 +23,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -269,7 +268,7 @@ func codeownersParamInt(params map[string]any, key string, def int) int {
 }
 
 // codeownersFakePG scripts ListServiceCatalogCorrelationsQuery behind
-// codeflowread.WrapConnectorWithName(..., codeownersread.ReadSpanName)
+// pgpools.WrapReadSpanConnector(..., "codeowners read")
 // so real postgresql/read spans fire on every request.
 type codeownersFakePG struct {
 	mu    sync.Mutex
@@ -416,7 +415,7 @@ func (r *codeownersPGRows) Next(dest []driver.Value) error {
 
 func codeownersPGDB(t *testing.T, pg *codeownersFakePG) *sql.DB {
 	t.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(pg, codeownersread.ReadSpanName))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(pg, "codeowners read"))
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }

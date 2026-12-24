@@ -19,6 +19,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,8 +27,6 @@ import (
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // codeFlowTaintHandler mounts the real coreserve taint-path
@@ -175,7 +174,7 @@ func TestCodeFlowTaintPathProofRead(t *testing.T) {
 	t.Parallel()
 
 	d := &codeFlowCfgDB{}
-	db := sql.OpenDB(codeflowread.WrapConnector(d))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeFlowTaintPath(mux, coreserve.CodeFlowDeps{

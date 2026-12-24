@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -84,7 +85,7 @@ type fakeInputInvalidPool struct {
 	closed bool
 }
 
-func (p *fakeInputInvalidPool) Query(_ context.Context, _ string, _ ...any) (pgx.Rows, error) {
+func (p *fakeInputInvalidPool) Query(_ context.Context, _ string, _ ...any) (adminread.Rows, error) {
 	if p.err != nil {
 		return nil, p.err
 	}

@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,8 +14,6 @@ import (
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // TestCodeSearchProofRead is the P-READ proof for the search lane:
@@ -27,7 +26,7 @@ func TestCodeSearchProofRead(t *testing.T) {
 	t.Parallel()
 
 	d := &codeSearchDB{}
-	db := sql.OpenDB(codeflowread.WrapConnector(d))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	handler, err := buildCodeSearchHandler(db, nil)
 	if err != nil {

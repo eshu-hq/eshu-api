@@ -72,7 +72,7 @@ func (r *deltaProofRows) TypeMap() *pgtype.Map                         { return 
 // fact. It emits no spans by design.
 type deltaProofPool struct{}
 
-func (deltaProofPool) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+func (deltaProofPool) Query(_ context.Context, sql string, _ ...any) (adminread.Rows, error) {
 	switch {
 	case strings.Contains(sql, "pg_is_in_recovery"):
 		return &deltaProofRows{records: [][]any{{false}}}, nil

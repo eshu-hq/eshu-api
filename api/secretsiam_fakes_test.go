@@ -18,14 +18,13 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"net/http"
 	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // Census fact kinds of the four flipped list routes.
@@ -178,7 +177,7 @@ func (r *secretsIAMFakeRows) Next(dest []driver.Value) error {
 // it), so local serves emit the lane's "findings read" spans.
 func secretsIAMSQLDB(t testing.TB, fake *secretsIAMFakeDB) *sql.DB {
 	t.Helper()
-	db := sql.OpenDB(codeflowread.WrapConnectorWithName(fake, "findings read"))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(fake, "findings read"))
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
