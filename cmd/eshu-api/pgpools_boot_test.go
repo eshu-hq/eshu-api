@@ -269,3 +269,38 @@ func TestAuthPoolsAdapter(t *testing.T) {
 		t.Fatal("unprobed auth pool must not serve")
 	}
 }
+
+func TestPGPoolsBootCoverageEdges(t *testing.T) {
+	// probeAll over a staged boot (no live pools) is a no-op.
+	staged := stagedPGRead(stagedDB(t, 2))
+	staged.probeAll(nil, false)
+
+	// Writer-kind missing pieces on a boot with only read staged.
+	if db, miss := staged.AdminWrite(); db != nil || len(miss) != 1 ||
+		!strings.HasPrefix(miss[0], "writer pool (") {
+		t.Fatalf("AdminWrite on read-only boot = (%v, %v)", db, miss)
+	}
+	if db, miss := staged.AuthWrite(); db != nil || len(miss) != 1 ||
+		!strings.HasPrefix(miss[0], "writer pool (") {
+		t.Fatalf("AuthWrite on read-only boot = (%v, %v)", db, miss)
+	}
+
+	// authPools demand over real cohesive pools (defaults 6+2).
+	srv := api.NewServer("key")
+	swapPGSeams(t, compatibleProbe)
+	b := &boot{api: srv}
+	pg, err := openPGPools(b, srv, pgEnv(map[string]string{
+		pgpools.AuthWriteDSNEnv: pgAuthDSN, pgpools.AuditWriteDSNEnv: pgAuditDSN,
+	}), nil)
+	if err != nil || pg == nil {
+		t.Fatalf("openPGPools = (%v, %v)", pg, err)
+	}
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+	pools := &authPools{pg: pg}
+	if got := pools.PerReplicaConns(); got != 8 {
+		t.Fatalf("pools-backed PerReplicaConns = %d, want 8", got)
+	}
+	if got := pg.PerReplicaConns(); got != 8 {
+		t.Fatalf("PerReplicaConns = %d, want 8", got)
+	}
+}

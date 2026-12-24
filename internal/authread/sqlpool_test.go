@@ -94,6 +94,16 @@ func TestNewStoreFromSQLDB_NilAndQueryPaths(t *testing.T) {
 	}
 }
 
+func TestSQLDBPoolCloseIsNoOp(t *testing.T) {
+	t.Parallel()
+	db := sql.OpenDB(&scriptedConnector{})
+	defer func() { _ = db.Close() }()
+	pool := sqlDBPool{db: db}
+	pool.Close()
+	store := NewStoreFromSQLDB(db)
+	store.Close()
+}
+
 func TestSQLDBPool_RowsAdapter(t *testing.T) {
 	t.Parallel()
 	db := sql.OpenDB(&scriptedConnector{rows: [][]driver.Value{{int64(7)}}, rowsErr: errors.New("boom")})

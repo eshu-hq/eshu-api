@@ -194,13 +194,17 @@ func TestHandlerReaderDSNBadConfigFailsBoot(t *testing.T) {
 // through run: a set-but-bad reader DSN fails the process with the
 // required flag present, instead of serving.
 func TestRunReaderDSNBadFailsBoot(t *testing.T) {
-	t.Setenv("ESHU_API_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
-	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
+	// Since #889 an unreachable reader DSN boots degraded (lazy
+	// pools; the boot probe marks the role unready), so the
+	// fail-boot leg is what pgpools.LoadConfig refuses before any
+	// dial: a ceiling below the cohesive floor.
+	t.Setenv("ESHU_API_READ_DSN", "postgres://reader@127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_READ_MAX_CONNS", "1")
 
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	err := run(nil, quiet)
 	if err == nil {
-		t.Fatal("run() error = nil, want a boot refusal on an unreachable reader DSN")
+		t.Fatal("run() error = nil, want a boot refusal on a below-floor reader ceiling")
 	}
 }
 
