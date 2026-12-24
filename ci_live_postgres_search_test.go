@@ -14,7 +14,7 @@ const searchDSNLine = "\n          " + liveDSNEnv + ": postgres://postgres:searc
 
 // TestLivePostgresSearchJobShape pins live-postgres-search: same PR/push
 // gate as run-test, same pinned PostgreSQL image, strict fail-on-skip
-// execution across ./cmd/eshu-api/ and ./internal/searchread/.
+// execution across ./cmd/eshu-api/.
 func TestLivePostgresSearchJobShape(t *testing.T) {
 	t.Parallel()
 
@@ -39,7 +39,7 @@ func TestLivePostgresSearchJobShape(t *testing.T) {
 	script := stepRunScript(t, "live-postgres-search")
 	for _, want := range []string{
 		"set -euo pipefail",
-		`pkgs=(./cmd/eshu-api/ ./internal/searchread/)`,
+		`pkgs=(./cmd/eshu-api/)`,
 		`listing="$(go test -race "${pkgs[@]}" -list '^TestSemanticSearch.*Live$')"`,
 		`go test -race "${pkgs[@]}" -run '^TestSemanticSearch.*Live$' -count=1 -timeout 5m -v`,
 	} {

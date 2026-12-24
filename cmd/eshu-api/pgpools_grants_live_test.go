@@ -32,13 +32,8 @@ import (
 // (or public USAGE) probes incompatible naming exactly it; and
 // superuser and read-only-primary sessions refuse at connect with
 // the pgpools connect error.
-func requireCohesiveReadGrantsLive(t *testing.T, lane, prefix string, denies []string) {
+func requireCohesiveReadGrantsLive(t *testing.T, db *retireLiveDB, lane, prefix string, denies []string) {
 	t.Helper()
-	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
-	if base == "" {
-		t.Skip("ESHU_TEST_PG_DSN unset: the cohesive read grants proof needs a live database")
-	}
-	db := newRetireLiveDB(t, base)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -107,7 +102,11 @@ func assertCohesiveConnectRefused(t *testing.T, ctx context.Context, dsn string)
 // TestSemanticSearchReadGrantsLive is the relocated search grants
 // proof on the cohesive read census.
 func TestSemanticSearchReadGrantsLive(t *testing.T) {
-	requireCohesiveReadGrantsLive(t, "search", "srch", []string{
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the cohesive read grants proof needs a live database")
+	}
+	requireCohesiveReadGrantsLive(t, newRetireLiveDB(t, base), "search", "srch", []string{
 		`INSERT INTO public.ingestion_scopes (scope_id, scope_kind, observed_at) VALUES ('s1', 'repository', now())`,
 		`UPDATE public.ingestion_scopes SET scope_kind = 'other' WHERE false`,
 		`DELETE FROM public.fact_records WHERE false`,
@@ -119,7 +118,11 @@ func TestSemanticSearchReadGrantsLive(t *testing.T) {
 // TestWorkItemReadGrantsLive is the relocated work-item grants
 // proof on the cohesive read census.
 func TestWorkItemReadGrantsLive(t *testing.T) {
-	requireCohesiveReadGrantsLive(t, "workitem", "wkgr", []string{
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the cohesive read grants proof needs a live database")
+	}
+	requireCohesiveReadGrantsLive(t, newRetireLiveDB(t, base), "workitem", "wkgr", []string{
 		`DELETE FROM public.fact_records WHERE false`,
 		`UPDATE public.ingestion_scopes SET scope_id = scope_id WHERE false`,
 		`INSERT INTO public.scope_generations (generation_id, scope_id, status) VALUES ('g', 's', 'active')`,
@@ -134,7 +137,11 @@ func TestWorkItemReadGrantsLive(t *testing.T) {
 // TestServiceCatalogReadGrantsLive is the relocated service-catalog
 // grants proof on the cohesive read census.
 func TestServiceCatalogReadGrantsLive(t *testing.T) {
-	requireCohesiveReadGrantsLive(t, "servicecatalog", "scgr", []string{
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the cohesive read grants proof needs a live database")
+	}
+	requireCohesiveReadGrantsLive(t, newRetireLiveDB(t, base), "servicecatalog", "scgr", []string{
 		`DELETE FROM public.fact_records WHERE false`,
 		`UPDATE public.ingestion_scopes SET scope_id = scope_id WHERE false`,
 		`INSERT INTO public.scope_generations (generation_id, scope_id, status) VALUES ('g', 's', 'active')`,
