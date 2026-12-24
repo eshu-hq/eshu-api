@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // Observation for the flag-gated terminal-failure read lanes (satellite

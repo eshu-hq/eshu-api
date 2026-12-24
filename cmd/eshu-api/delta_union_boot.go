@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"

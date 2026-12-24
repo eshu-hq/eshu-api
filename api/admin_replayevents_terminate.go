@@ -6,7 +6,7 @@ package api
 import (
 	"net/http"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // Admin replay-events query native termination (satellite

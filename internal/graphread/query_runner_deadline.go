@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // coreTextBoundedBudget is the cause text pinned core attaches to its

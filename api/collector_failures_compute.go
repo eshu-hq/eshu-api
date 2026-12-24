@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // Collector-failures query flag-gated local compute (satellite

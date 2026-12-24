@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // deltaUnionUpstreamHandler is the byte-exact core route copy at the

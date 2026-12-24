@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // Delta-union completeness flag-gated local compute (satellite

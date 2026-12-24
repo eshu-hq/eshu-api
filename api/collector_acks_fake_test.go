@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // fakeCollectorAckStore is the in-memory apilib TerminalFailureAckReader

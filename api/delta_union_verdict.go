@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
 // Core response texts for the delta-union route (eshu 725b5a89,
