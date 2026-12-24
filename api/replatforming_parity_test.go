@@ -42,6 +42,7 @@ func (replatformingFakeConn) Prepare(string) (driver.Stmt, error) {
 }
 func (replatformingFakeConn) Close() error              { return nil }
 func (replatformingFakeConn) Begin() (driver.Tx, error) { return nil, errors.New("no transactions") }
+
 func (replatformingFakeConn) CheckNamedValue(*driver.NamedValue) error {
 	return nil
 }

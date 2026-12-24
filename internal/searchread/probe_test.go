@@ -43,6 +43,7 @@ func (c fakeProbeConnector) Driver() driver.Driver                        { retu
 func (c fakeProbeConnector) Prepare(string) (driver.Stmt, error)          { return nil, errors.New("unused") }
 func (c fakeProbeConnector) Close() error                                 { return nil }
 func (c fakeProbeConnector) Begin() (driver.Tx, error)                    { return nil, errors.New("unused") }
+
 func (c fakeProbeConnector) QueryContext(_ context.Context, _ string, _ []driver.NamedValue) (driver.Rows, error) {
 	if c.err != nil {
 		return nil, c.err

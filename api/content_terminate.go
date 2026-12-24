@@ -102,13 +102,6 @@ func (s *Server) contentTerminatedHandler(route string) func(http.ResponseWriter
 	}
 }
 
-// serveContentTerminated enforces the family authorizer and fails closed
-// locally with permanent 503 backend_unavailable when no local
-// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
-func (s *Server) serveContentTerminated(w http.ResponseWriter, r *http.Request) {
-	s.serveContentTerminatedAs(w, r, true)
-}
-
 // serveContentUnknownRouteTerminated answers any route the
 // terminated table does not know: 404, never a leg handler.
 // Unreachable through routes(); it makes a future table add without a
