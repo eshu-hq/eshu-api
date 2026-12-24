@@ -4,6 +4,7 @@ go 1.26.12
 
 require (
 	github.com/beevik/etree v1.8.1
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0-rc.1
 	github.com/eshu-hq/eshu/go/coreserve v0.9.29
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.7
