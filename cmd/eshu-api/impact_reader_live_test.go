@@ -53,6 +53,7 @@ func TestImpactReaderLive(t *testing.T) {
 			}
 			return ""
 		}
+		stagePGPools(t, b, srv, env, log)
 		rt := newImpactReaderRuntime(b, srv, env, log)
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		reader, missing, err := rt.source()
@@ -91,19 +92,21 @@ func TestImpactReaderLive(t *testing.T) {
 			// full twelve-column expansion must succeed.
 			`SELECT * FROM resolved_relationships`,
 		}
+		// Since #889 the role holds the cohesive pgpools.ReadGrants()
+		// union: indexed_at, stable keys, collector kinds, scope
+		// payloads, and relationship run ids read legitimately, and
+		// fact_records is fully SELECT-granted. The denied set is
+		// the credential columns no read census carries, the still-
+		// ungranted content columns, and every write shape.
 		denied := []string{
 			`SELECT start_byte FROM content_entities`,
-			`SELECT indexed_at FROM content_entities`,
 			`SELECT artifact_type FROM content_entities`,
-			`SELECT entity_id FROM content_entities WHERE indexed_at IS NOT NULL`,
-			`SELECT indexed_at FROM content_files`,
 			`SELECT template_dialect FROM content_files`,
 			`SELECT indexed_at FROM content_file_references`,
-			`SELECT stable_fact_key FROM fact_records`,
-			`SELECT collector_kind FROM ingestion_scopes`,
 			`SELECT partition_key FROM ingestion_scopes`,
-			`SELECT payload FROM scope_generations`,
-			`SELECT run_id FROM relationship_generations`,
+			`SELECT password_hash FROM identity_local_credentials`,
+			`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+			`SELECT session_hash FROM browser_sessions`,
 		}
 		for table, column := range map[string]string{
 			"content_entities": "entity_name", "content_files": "relative_path",
@@ -112,8 +115,10 @@ func TestImpactReaderLive(t *testing.T) {
 			"relationship_generations":      "status",
 			"content_substring_index_state": "state",
 		} {
+			if table != "fact_records" {
+				denied = append(denied, `SELECT * FROM `+table)
+			}
 			denied = append(denied,
-				`SELECT * FROM `+table,
 				`INSERT INTO `+table+` DEFAULT VALUES`,
 				`UPDATE `+table+` SET `+column+` = `+column,
 				`DELETE FROM `+table,

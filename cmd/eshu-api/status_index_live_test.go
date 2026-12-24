@@ -138,15 +138,23 @@ func TestStatusIndexLive(t *testing.T) {
 		}
 	})
 	t.Run("least privilege", func(t *testing.T) {
+		// Since #889 the reader holds the cohesive
+		// pgpools.ReadGrants() union, so the retirements read
+		// columns (repo_id, scope_id among them) read
+		// legitimately; the denied set is the credential columns
+		// no read census carries, the still-ungranted
+		// actor_id_hash (which also keeps the star denied), and
+		// writes.
 		requireStatusLeastPrivilege(t, db, reader,
 			[]string{
 				`SELECT state, readmitted_at, requested_at, retired_at FROM repository_retirements`,
 				`SELECT payload FROM ingestion_scopes`,
 			},
 			[]string{
-				`SELECT repo_id FROM repository_retirements`,
+				`SELECT password_hash FROM identity_local_credentials`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT session_hash FROM browser_sessions`,
 				`SELECT actor_id_hash FROM repository_retirements`,
-				`SELECT scope_id FROM repository_retirements`,
 				`SELECT * FROM repository_retirements`,
 				`INSERT INTO repository_retirements DEFAULT VALUES`,
 				`DELETE FROM repository_retirements`,

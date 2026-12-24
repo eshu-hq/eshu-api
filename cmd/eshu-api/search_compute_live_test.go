@@ -194,8 +194,8 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 
 		metricsRec := httptest.NewRecorder()
 		destON.handler.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-		if !strings.Contains(metricsRec.Body.String(), `pool="search_read"`) {
-			t.Fatalf("/metrics missing search_read pool series:\n%s", metricsRec.Body.String())
+		if !strings.Contains(metricsRec.Body.String(), `pool="`+pgpools.Read.PoolLabel()+`"`) {
+			t.Fatalf("/metrics missing %s pool series:\n%s", pgpools.Read.PoolLabel(), metricsRec.Body.String())
 		}
 
 		// Keyless denied 401.

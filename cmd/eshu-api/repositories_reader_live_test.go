@@ -48,6 +48,7 @@ func TestRepositoriesReaderLive(t *testing.T) {
 			}
 			return ""
 		}
+		stagePGPools(t, b, srv, env, log)
 		rt := newRepositoriesReaderRuntime(b, srv, env, log)
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		reader, missing, err := rt.source()
@@ -87,14 +88,20 @@ func TestRepositoriesReaderLive(t *testing.T) {
 			`SELECT completed_at, generation_id, projection_domain, repository_id FROM shared_projection_intents`,
 			`SELECT received_at, ref, repository_full_name, status, target_sha, trigger_id FROM webhook_refresh_triggers`,
 		}
+		// Since #889 the role holds the cohesive pgpools.ReadGrants()
+		// union: repository_retirements and relationship run ids and
+		// the substring-index state read legitimately, and
+		// fact_records is fully SELECT-granted. The denied set is
+		// the credential columns no read census carries, the still-
+		// ungranted content columns, and every write shape.
 		denied := []string{
 			`SELECT start_byte FROM content_entities`,
 			`SELECT template_dialect FROM content_files`,
-			`SELECT requested_at FROM repository_retirements`,
-			`SELECT run_id FROM relationship_generations`,
+			`SELECT password_hash FROM identity_local_credentials`,
+			`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+			`SELECT session_hash FROM browser_sessions`,
 			`SELECT created_at FROM relationship_generations`,
 			`SELECT * FROM relationship_generations`,
-			`SELECT count(*) FROM content_substring_index_state`,
 			// No SELECT * on resolved_relationships: the role
 			// holds every one of its 12 columns, so the star
 			// succeeds — only the never-granted writes deny.
@@ -111,8 +118,10 @@ func TestRepositoriesReaderLive(t *testing.T) {
 			"content_entities": "entity_name", "content_files": "relative_path",
 			"fact_records": "payload",
 		} {
+			if table != "fact_records" {
+				denied = append(denied, `SELECT * FROM `+table)
+			}
 			denied = append(denied,
-				`SELECT * FROM `+table,
 				`INSERT INTO `+table+` DEFAULT VALUES`,
 				`UPDATE `+table+` SET `+column+` = `+column,
 				`DELETE FROM `+table,
@@ -146,8 +155,8 @@ func TestRepositoriesReaderLive(t *testing.T) {
 		if err != nil || report.Verdict != pgpools.VerdictIncompatible {
 			t.Fatalf("Probe = (%v, %v), want incompatible on the revoked column", report, err)
 		}
-		if len(report.Missing) != 1 || report.Missing[0] != "content_files.content" {
-			t.Fatalf("Missing = %v, want [content_files.content]", report.Missing)
+		if len(report.Missing) != 1 || report.Missing[0] != "content_files.content SELECT" {
+			t.Fatalf("Missing = %v, want [content_files.content SELECT]", report.Missing)
 		}
 	})
 

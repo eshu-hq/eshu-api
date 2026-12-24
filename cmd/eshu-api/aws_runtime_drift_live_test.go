@@ -205,6 +205,7 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 		vars[pgpools.ReadMaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
+	stagePGPools(t, b, srv, env, log)
 	graph := newGraphReadRuntime(b, env)
 	if err := applyFindingsLanes(b, srv, env, "key", graph, &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes(on=%v): %v", on, err)
@@ -213,7 +214,7 @@ func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, r
 		t.Fatalf("AWSRuntimeDrift boot touched graph runtime (load=%v open=%v): PG-only route must never touch graph", graph.loadBuilt, graph.openBuilt)
 	}
 	if on {
-		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", `"lane":"findings"`} {
+		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "pg pool schema probe passed", `"lane":"findings"`} {
 			if !strings.Contains(logs.String(), want) {
 				t.Fatalf("boot logs lack %s:\n%s", want, logs.String())
 			}

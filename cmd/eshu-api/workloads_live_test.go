@@ -177,9 +177,19 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 		if err != nil || rep.Verdict != pgpools.VerdictCompatible || len(rep.Missing) != 0 {
 			t.Fatalf("Probe = (%+v, %v), want compatible", rep, err)
 		}
+		// Since #889 content_lower is part of the cohesive
+		// pgpools.ReadGrants() union and reads legitimately; the
+		// denied set is the credential columns no read census
+		// carries plus writes.
 		var dummy string
-		if err := refDB.QueryRowContext(ctx, `SELECT content_lower FROM content_files LIMIT 1`).Scan(&dummy); err == nil {
-			t.Error("SELECT content_files.content_lower succeeded, want permission refusal")
+		if err := refDB.QueryRowContext(ctx, `SELECT password_hash FROM identity_local_credentials LIMIT 1`).Scan(&dummy); err == nil {
+			t.Error("SELECT identity_local_credentials.password_hash succeeded, want permission refusal")
+		}
+		if err := refDB.QueryRowContext(ctx, `SELECT session_hash FROM browser_sessions LIMIT 1`).Scan(&dummy); err == nil {
+			t.Error("SELECT browser_sessions.session_hash succeeded, want permission refusal")
+		}
+		if _, err := refDB.ExecContext(ctx, `DELETE FROM content_files`); err == nil {
+			t.Error("DELETE content_files succeeded, want permission refusal")
 		}
 	})
 

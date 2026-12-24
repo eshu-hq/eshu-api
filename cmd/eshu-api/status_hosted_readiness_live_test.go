@@ -94,14 +94,21 @@ func TestStatusHostedReadinessLive(t *testing.T) {
 		}
 	})
 	t.Run("least privilege", func(t *testing.T) {
+		// Since #889 the reader holds the cohesive
+		// pgpools.ReadGrants() union, so repository_retirements
+		// reads legitimately; the denied set is the credential
+		// columns no read census carries plus writes.
 		requireStatusLeastPrivilege(t, db, reader,
 			[]string{
 				`SELECT collector_kind, scope_id FROM ingestion_scopes`,
 				`SELECT observation_count FROM collector_evidence_summary`,
 			},
 			[]string{
-				`SELECT repo_id FROM repository_retirements`,
+				`SELECT password_hash FROM identity_local_credentials`,
+				`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+				`SELECT session_hash FROM browser_sessions`,
 				`DELETE FROM repository_retirements`,
+				`INSERT INTO repository_retirements DEFAULT VALUES`,
 			})
 	})
 	t.Run("column necessity", func(t *testing.T) {

@@ -64,7 +64,7 @@ func TestPackageRegistryCombinedLive(t *testing.T) {
 
 	booted, logs := bootRetireLane(t, packageRegistryLiveEnv(db.roleDSN(role, "auto"), neoURI, neoUser, neoPass, true))
 	for _, want := range []string{
-		"package registry schema probe passed",
+		"pg pool schema probe passed",
 		`"graph_ready":true`,
 		`"db_ready":true`,
 		`"library":true`,

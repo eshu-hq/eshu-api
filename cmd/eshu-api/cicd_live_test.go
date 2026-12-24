@@ -351,14 +351,24 @@ func TestCICDLive(t *testing.T) {
 	})
 
 	t.Run("least-privilege 42501 denials and degraded probe 503", func(t *testing.T) {
-		if state := db.sqlStateAs(t, role, "SELECT configuration::text FROM public.collector_instances LIMIT 1"); state != sqlStateDenied {
-			t.Errorf("collector_instances.configuration sqlstate = %q, want 42501", state)
+		// Since #889 the role holds the cohesive pgpools.ReadGrants()
+		// union, so collector/scopes/fact read columns read
+		// legitimately. The denied set is the credential columns no
+		// read census carries plus write shapes.
+		if state := db.sqlStateAs(t, role, "SELECT password_hash FROM public.identity_local_credentials LIMIT 1"); state != sqlStateDenied {
+			t.Errorf("identity_local_credentials.password_hash sqlstate = %q, want 42501", state)
 		}
-		if state := db.sqlStateAs(t, role, "SELECT schema_version FROM public.fact_records LIMIT 1"); state != sqlStateDenied {
-			t.Errorf("fact_records.schema_version sqlstate = %q, want 42501", state)
+		if state := db.sqlStateAs(t, role, "SELECT sealed_credential FROM public.identity_bootstrap_credentials LIMIT 1"); state != sqlStateDenied {
+			t.Errorf("identity_bootstrap_credentials.sealed_credential sqlstate = %q, want 42501", state)
 		}
-		if state := db.sqlStateAs(t, role, "SELECT source_key FROM public.ingestion_scopes LIMIT 1"); state != sqlStateDenied {
-			t.Errorf("ingestion_scopes.source_key sqlstate = %q, want 42501", state)
+		if state := db.sqlStateAs(t, role, "SELECT session_hash FROM public.browser_sessions LIMIT 1"); state != sqlStateDenied {
+			t.Errorf("browser_sessions.session_hash sqlstate = %q, want 42501", state)
+		}
+		if state := db.sqlStateAs(t, role, "DELETE FROM public.fact_records"); state != sqlStateDenied {
+			t.Errorf("DELETE fact_records sqlstate = %q, want 42501", state)
+		}
+		if state := db.sqlStateAs(t, role, "UPDATE public.ingestion_scopes SET source_key = source_key"); state != sqlStateDenied {
+			t.Errorf("UPDATE ingestion_scopes sqlstate = %q, want 42501", state)
 		}
 
 		missingGrants := withoutColumn(pgpools.ReadGrants(), "fact_records", "SELECT", "payload")

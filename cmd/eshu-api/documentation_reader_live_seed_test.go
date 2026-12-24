@@ -96,10 +96,11 @@ func documentationLiveServer(t *testing.T, dsn string) (http.Handler, *boot) {
 		pgpools.ReadDSNEnv:      dsn,
 		pgpools.ReadMaxConnsEnv: "4",
 	})
+	stagePGPools(t, b, srv, env, log)
 	if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes: %v", err)
 	}
-	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") {
+	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "pg pool schema probe passed") {
 		t.Fatalf("boot logs = %s, want a passed probe and db_ready=true", logs.String())
 	}
 	return srv.Handler(api.V0SunsetFromEnv(bootEnv(nil))), b

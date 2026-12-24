@@ -97,30 +97,34 @@ func TestFindingsReaderLive(t *testing.T) {
 			`SELECT alias_name, auth_method, bound_namespaces, bound_service_account_join_keys, capabilities, configured_roles, engine_type, entity_key, entity_kind, entity_name, fact_id, generation_id, group_name, kv_path, metadata, mount_path, namespace, observed_at, policy_name, policy_names, role_name, rule_count, rules, scope_id, vault_cluster_id FROM vault_inventory_current`,
 			`SELECT * FROM iac_reachability_rows`,
 		}
+		// Since #889 the role holds the cohesive pgpools.ReadGrants()
+		// union, so cross-domain read columns (fact_records stable
+		// keys, content_files bodies, scope payloads) read
+		// legitimately. The denied set is the genuinely ungranted
+		// remainder: credential columns no read census carries, the
+		// ungranted vault/scope columns, and every write shape.
 		denied := []string{
-			`SELECT stable_fact_key FROM fact_records`,
-			`SELECT ingested_at FROM fact_records`,
-			`SELECT source_fact_key FROM fact_records`,
+			`SELECT password_hash FROM identity_local_credentials`,
+			`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+			`SELECT session_hash FROM browser_sessions`,
 			`SELECT partition_key FROM ingestion_scopes`,
-			`SELECT collector_kind FROM ingestion_scopes`,
-			`SELECT trigger_kind FROM scope_generations`,
-			`SELECT payload FROM scope_generations`,
 			`SELECT fencing_token FROM vault_inventory_current`,
 			`SELECT bound_service_accounts FROM vault_inventory_current`,
 			`SELECT updated_at FROM vault_inventory_current`,
-			`SELECT artifact_type FROM content_files`,
-			`SELECT commit_sha FROM content_files`,
-			`SELECT content_hash FROM content_files`,
-			`SELECT content_lower FROM content_files`,
-			`SELECT language FROM content_files`,
-			`SELECT line_count FROM content_files`,
 			`SELECT * FROM content_files`,
+			`SELECT * FROM ingestion_scopes`,
+			`SELECT * FROM scope_generations`,
+			`SELECT * FROM vault_inventory_current`,
+			`INSERT INTO identity_local_credentials DEFAULT VALUES`,
+			`DELETE FROM identity_local_credentials`,
 		}
 		for table, column := range map[string]string{
 			"fact_records": "payload", "ingestion_scopes": "scope_id", "scope_generations": "status", "vault_inventory_current": "role_name",
 		} {
+			// fact_records is fully SELECT-granted in the union, so
+			// its star reads; only its writes deny (appended for
+			// every table below).
 			denied = append(denied,
-				`SELECT * FROM `+table,
 				`INSERT INTO `+table+` DEFAULT VALUES`,
 				`UPDATE `+table+` SET `+column+` = `+column,
 				`DELETE FROM `+table,
@@ -158,8 +162,8 @@ func TestFindingsReaderLive(t *testing.T) {
 		if err != nil || report.Verdict != pgpools.VerdictIncompatible {
 			t.Fatalf("Probe = (%v, %v), want incompatible on the revoked column", report, err)
 		}
-		if len(report.Missing) != 1 || report.Missing[0] != "scope_generations.status" {
-			t.Fatalf("Missing = %v, want [scope_generations.status]", report.Missing)
+		if len(report.Missing) != 1 || report.Missing[0] != "scope_generations.status SELECT" {
+			t.Fatalf("Missing = %v, want [scope_generations.status SELECT]", report.Missing)
 		}
 	})
 
@@ -221,13 +225,14 @@ func findingsLiveServerWithDSN(t *testing.T, dsn string, role liveRole, graph *f
 		vars = graphEnv(vars)
 	}
 	env := bootEnv(vars)
+	stagePGPools(t, b, srv, env, log)
 	runtime := newGraphReadRuntime(b, env)
 	runtime.openSource = func(cfg graphread.Config) (*graphread.Source, error) { return graphread.NewSource(graph, cfg) }
 	if err := applyFindingsLanes(b, srv, env, "key", runtime, &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes: %v", err)
 	}
 	wantGraph := fmt.Sprintf(`"graph_ready":%t`, graph != nil)
-	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") || !strings.Contains(logs.String(), wantGraph) {
+	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "pg pool schema probe passed") || !strings.Contains(logs.String(), wantGraph) {
 		t.Fatalf("boot logs = %s, want a passed probe, db_ready=true, and %s", logs.String(), wantGraph)
 	}
 	reader, missing, err := b.findingsReader.source()

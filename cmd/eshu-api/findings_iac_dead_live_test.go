@@ -52,7 +52,11 @@ func TestIaCDeadLive(t *testing.T) {
 	roleDSN := documentationLiveRoleDSN(db, role, "UTC")
 
 	t.Run("boot refuses MAX_CONNS below 4 when DSN configured", func(t *testing.T) {
-		for _, maxC := range []string{"", "2", "3"} {
+		// Since #889 the cohesive read ceiling is validated once in
+		// openPGPools (pgpools.LoadConfig): an explicit value below
+		// the read minimum of 4 refuses the boot, while an unset
+		// ceiling takes the production default (12) and boots.
+		for _, maxC := range []string{"2", "3"} {
 			vars := map[string]string{
 				pgpools.ReadDSNEnv:      roleDSN,
 				pgpools.ReadMaxConnsEnv: maxC,
@@ -62,9 +66,19 @@ func TestIaCDeadLive(t *testing.T) {
 			srv := api.NewServer("key")
 			b.api = srv
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-			if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, discardLog()); err == nil || !strings.Contains(err.Error(), pgpools.ReadMaxConnsEnv) {
+			if _, err := openPGPools(b, srv, env, discardLog()); err == nil || !strings.Contains(err.Error(), pgpools.ReadMaxConnsEnv) {
 				t.Fatalf("MAX_CONNS=%q err = %v, want refusal naming %s", maxC, err, pgpools.ReadMaxConnsEnv)
 			}
+		}
+		vars := map[string]string{pgpools.ReadDSNEnv: roleDSN, pgpools.ReadMaxConnsEnv: ""}
+		env := bootEnv(vars)
+		b := &boot{}
+		srv := api.NewServer("key")
+		b.api = srv
+		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+		pg, err := openPGPools(b, srv, env, discardLog())
+		if err != nil || pg == nil || pg.pools.MaxConns(pgpools.Read) != pgpools.DefaultReadMaxConns {
+			t.Fatalf("MAX_CONNS unset = (%v, %v), want the default read ceiling %d", pg, err, pgpools.DefaultReadMaxConns)
 		}
 	})
 
@@ -184,9 +198,20 @@ func TestIaCDeadLive(t *testing.T) {
 		}
 	})
 
-	t.Run("ungranted content_files columns stay 42501", func(t *testing.T) {
-		for _, col := range []string{"artifact_type", "commit_sha", "content_hash", "content_lower", "language", "line_count"} {
-			q := fmt.Sprintf("SELECT %s FROM content_files", col)
+	t.Run("ungranted columns and writes stay 42501", func(t *testing.T) {
+		// Since #889 the content_files read columns are part of the
+		// cohesive pgpools.ReadGrants() union and read legitimately;
+		// the denied set is the credential columns no read census
+		// carries, still-ungranted content columns, and writes.
+		for _, q := range []string{
+			`SELECT password_hash FROM identity_local_credentials`,
+			`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+			`SELECT session_hash FROM browser_sessions`,
+			`SELECT template_dialect FROM content_files`,
+			`INSERT INTO content_files DEFAULT VALUES`,
+			`UPDATE content_files SET content = content`,
+			`DELETE FROM content_files`,
+		} {
 			for _, mode := range readerPlanCacheModes {
 				if got := db.sqlStateAsMode(t, role, mode, q); got != sqlStateDenied {
 					t.Errorf("[%s] %s = %q, want %s", mode, q, got, sqlStateDenied)
@@ -220,6 +245,7 @@ func iacDeadLiveServer(t *testing.T, coreURL, dsn string, on bool) http.Handler 
 		vars[pgpools.ReadMaxConnsEnv] = "4"
 	}
 	env := bootEnv(vars)
+	stagePGPools(t, b, srv, env, log)
 	graph := newGraphReadRuntime(b, env)
 	if err := applyFindingsLanes(b, srv, env, "key", graph, &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes(on=%v): %v", on, err)
@@ -228,7 +254,7 @@ func iacDeadLiveServer(t *testing.T, coreURL, dsn string, on bool) http.Handler 
 		t.Fatalf("IaCDead boot touched graph runtime (load=%v open=%v): PG-only route must never touch graph", graph.loadBuilt, graph.openBuilt)
 	}
 	if on {
-		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "findings schema probe passed", `"lane":"findings"`} {
+		for _, want := range []string{`"db_ready":true`, `"graph_ready":false`, "pg pool schema probe passed", `"lane":"findings"`} {
 			if !strings.Contains(logs.String(), want) {
 				t.Fatalf("boot logs lack %s:\n%s", want, logs.String())
 			}

@@ -23,7 +23,7 @@ import (
 // parent and one login role R holding only deltaunionread.ReadGrants.
 // The role session proves current_user, search_path=public over a hostile
 // DSN value, and pg_is_in_recovery()=false; a superuser DSN is refused at
-// the lane (the fixed 500, never a wired 200); and the flag-ON build over
+// the lane (the unconfigured 503 since #889, never a wired 200); and the flag-ON build over
 // R wires the lane, serving the empty fleet locally as a 200 skipped
 // report with no core contact. It needs ESHU_TEST_PG_DSN naming a
 // superuser on a throwaway cluster; the live-postgres CI job runs it and
@@ -89,14 +89,19 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer key")
 		rec := httptest.NewRecorder()
 		superBoot.handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusInternalServerError {
-			t.Errorf("superuser lane = %d %s, want the primary-step 500 (refused, never wired)", rec.Code, rec.Body.String())
+		// Since #889 the cohesive boot probe marks the superuser
+		// read role incompatible (excess rolsuper) and the lane
+		// stays unconfigured: refused and never wired, answered
+		// with the local 503 instead of the old per-lane 500. The
+		// pin refusal above remains the connect-time guarantee.
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "not configured") {
+			t.Errorf("superuser lane = %d %s, want the unconfigured 503 (refused, never wired)", rec.Code, rec.Body.String())
 		}
 	})
 
 	t.Run("wired lane serves locally", func(t *testing.T) {
 		b, logs := bootRetireLane(t, deltaLiveEnv(db.roleDSN(role, "auto")))
-		if got := logs.String(); !strings.Contains(got, `"msg":"delta-union reader pool configured"`) ||
+		if got := logs.String(); !strings.Contains(got, `"msg":"pg pool schema probe passed"`) ||
 			!strings.Contains(got, `"msg":"delta-union compute lane wired"`) {
 			t.Fatalf("logs lack the reader pool and wired lane lines:\n%s", got)
 		}

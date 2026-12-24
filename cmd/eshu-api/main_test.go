@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,13 +12,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestHandlerServesHealth pins the binary surface: /health answers the
@@ -209,60 +207,37 @@ func TestRunReaderDSNBadFailsBoot(t *testing.T) {
 }
 
 // TestHandlerReaderDSNLiveServesLocally is the env-gated binary
-// proof: with a scratch-database DSN mounted, the boot wires the
-// reader store and a shared-key work-items query serves the live
-// rows locally. It runs only when the fixture environment sets
-// ESHU_TEST_PG_DSN; otherwise it skips, per the sessionstore
-// fixture convention. The scratch database (never the shared
-// fixture database) carries the table, and the test drops it.
+// proof: with the cohesive reader DSN mounted (#889), the boot
+// wires the reader store and a shared-key work-items query serves
+// the live rows locally. It runs only when the fixture environment
+// sets ESHU_TEST_PG_DSN; otherwise it skips, per the sessionstore
+// fixture convention. The probe requires the full core schema and
+// a least-privilege role holding pgpools.ReadGrants() (a superuser
+// DSN probes incompatible and the store stays unconfigured), so
+// the proof bootstraps a scratch database with core's schema and
+// mounts the role's DSN, never the fixture superuser DSN.
 func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
 		t.Skip("ESHU_TEST_PG_DSN unset: binary reader proof needs a live database")
 	}
-	ctx := context.Background()
-	admin, err := pgxpool.New(ctx, base)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer admin.Close()
+	db := newRetireLiveDB(t, base)
+	role := db.createLoginRole(t, "bw", pgpools.ReadGrants())
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO ingestion_scopes (
+		scope_id, scope_kind, source_system, source_key, collector_kind,
+		partition_key, observed_at, ingested_at, status, active_generation_id, payload
+	) VALUES ('s1', 'repository', 'git', 's1', 'git', 'p0', $1, $1, 'active', 'g1', '{}'::jsonb)`, now)
+	db.exec(t, `INSERT INTO scope_generations (
+		generation_id, scope_id, trigger_kind, is_delta, observed_at, ingested_at, status, activated_at, superseded_at, freshness_hint
+	) VALUES ('g1', 's1', 'manual', false, $1, $1, 'active', $1, NULL, 'fresh')`, now)
+	db.exec(t, `INSERT INTO fact_work_items (
+		work_item_id, scope_id, generation_id, stage, domain, status,
+		attempt_count, failure_class, failure_message, failure_details, created_at, updated_at, payload
+	) VALUES ('bw1', 's1', 'g1', 'build', 'd', 'pending', 0, NULL, NULL, NULL, $1, $1, '{}'::jsonb)`, now)
 
-	scratch := fmt.Sprintf("adminread_binary_proof_%d_%d", os.Getpid(), time.Now().UTC().UnixNano())
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+scratch); err != nil {
-		t.Fatalf("create scratch database: %v", err)
-	}
-	defer func() {
-		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+scratch+" WITH (FORCE)")
-	}()
-	u, err := url.Parse(base)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		t.Fatalf("fixture DSN is not a URL DSN: %v", err)
-	}
-	u.Path = "/" + scratch
-	scratchPool, err := pgxpool.New(ctx, u.String())
-	if err != nil {
-		t.Fatalf("open scratch pool: %v", err)
-	}
-	defer scratchPool.Close()
-	if _, err := scratchPool.Exec(ctx, `CREATE TABLE fact_work_items (
-    work_item_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL,
-    generation_id TEXT NOT NULL, stage TEXT NOT NULL, domain TEXT NOT NULL,
-    status TEXT NOT NULL, attempt_count INTEGER NOT NULL DEFAULT 0,
-    replay_attempt_baseline BIGINT NOT NULL DEFAULT 0, lease_owner TEXT NULL,
-    failure_class TEXT NULL, failure_message TEXT NULL,
-    created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
-    visible_at TIMESTAMPTZ NULL, failure_details TEXT NULL)`); err != nil {
-		t.Fatalf("create fact_work_items: %v", err)
-	}
-	if _, err := scratchPool.Exec(ctx, `INSERT INTO fact_work_items
-    (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
-    VALUES ('bw1', 's1', 'g1', 'build', 'd', 'pending',
-     '2026-03-04T05:06:07Z', '2026-03-04T06:06:07Z')`); err != nil {
-		t.Fatalf("seed fact_work_items: %v", err)
-	}
-
-	t.Setenv("ESHU_API_READ_DSN", u.String())
-	t.Setenv("ESHU_API_READ_MAX_CONNS", "")
+	t.Setenv(pgpools.ReadDSNEnv, db.roleDSN(role, "auto"))
+	t.Setenv(pgpools.ReadMaxConnsEnv, "")
 
 	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)

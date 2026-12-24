@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 const (
@@ -164,8 +166,8 @@ func runCodeownersResolveLatencyProbe(
 	maxOpen := stats.MaxOpenConnections
 	waitCount := stats.WaitCount
 	waitDur := stats.WaitDuration
-	if maxOpen != 2 {
-		t.Errorf("codeownersread MaxOpenConnections = %d, want %d", maxOpen, 2)
+	if maxOpen != pgpools.DefaultReadMaxConns {
+		t.Errorf("codeownersread MaxOpenConnections = %d, want %d", maxOpen, pgpools.DefaultReadMaxConns)
 	}
 	if waitCount != 0 || waitDur != 0 {
 		t.Errorf("codeownersread pool waits = %d (%s), want 0 (0s)", waitCount, waitDur)

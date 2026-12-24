@@ -214,6 +214,7 @@ func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL strin
 
 	srv := api.NewServer(searchLiveSharedSecret)
 	b := &boot{api: srv}
+	stagePGPools(t, b, srv, getenv, log)
 	rt := newSearchReaderRuntime(b, srv, getenv, log)
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	if err := applySemanticSearchCompute(srv, getenv, searchLiveSharedSecret, rt.source, buildSearchMux, log); err != nil {

@@ -88,13 +88,21 @@ func seedEntitiesLiveGraph(ctx context.Context, t *testing.T, raw neo4j.DriverWi
 
 func verifyEntitiesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *retireLiveDB, role liveRole, readerPool *sql.DB) {
 	t.Helper()
-	// Verify least privilege refuses ungranted columns/tables with 42501.
+	// Verify least privilege refuses ungranted columns/tables with
+	// 42501. Since #889 the role holds the cohesive
+	// pgpools.ReadGrants() union, so content bodies and the fully
+	// granted fact_records read legitimately; the denied set is
+	// the credential columns no read census carries, still-
+	// ungranted tables/columns, and writes.
 	for _, stmt := range []string{
-		"SELECT content FROM public.content_files LIMIT 1",
-		"SELECT content_lower FROM public.content_files LIMIT 1",
+		"SELECT password_hash FROM public.identity_local_credentials LIMIT 1",
+		"SELECT sealed_credential FROM public.identity_bootstrap_credentials LIMIT 1",
+		"SELECT session_hash FROM public.browser_sessions LIMIT 1",
+		"SELECT template_dialect FROM public.content_files LIMIT 1",
 		"SELECT * FROM public.content_files LIMIT 1",
 		"SELECT * FROM public.eshu_schema_migrations LIMIT 1",
-		"SELECT * FROM public.fact_records LIMIT 1",
+		"DELETE FROM public.content_files",
+		"INSERT INTO public.fact_records DEFAULT VALUES",
 	} {
 		if _, err := readerPool.ExecContext(ctx, stmt); err == nil {
 			t.Fatalf("least-privilege query %q succeeded, want 42501", stmt)
@@ -113,8 +121,8 @@ func verifyEntitiesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *re
 	if err != nil {
 		t.Fatalf("Probe after revoke: %v", err)
 	}
-	if rep.Verdict != pgpools.VerdictIncompatible || !slices.Contains(rep.Missing, "content_entities.source_cache") {
-		t.Fatalf("Probe after revoke = %+v, want incompatible [content_entities.source_cache]", rep)
+	if rep.Verdict != pgpools.VerdictIncompatible || !slices.Contains(rep.Missing, "content_entities.source_cache SELECT") {
+		t.Fatalf("Probe after revoke = %+v, want incompatible [content_entities.source_cache SELECT]", rep)
 	}
 }
 

@@ -108,13 +108,20 @@ func verifyServicesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *re
 	if err := pool.QueryRowContext(ctx, `SELECT COUNT(*) FROM container_image_identity_current_supports`).Scan(&viewCount); err != nil {
 		t.Fatalf("SELECT container_image_identity_current_supports failed: %v", err)
 	}
-	// 3. Ungranted columns (content_files.content_lower, fact_records.schema_version) and writes are refused.
+	// 3. Ungranted columns and writes are refused. Since #889 the
+	// role holds the cohesive pgpools.ReadGrants() union, so
+	// content_lower and schema_version read legitimately; the
+	// denied set is the credential columns no read census carries
+	// plus writes.
 	var dummy string
-	if err := pool.QueryRowContext(ctx, `SELECT content_lower FROM content_files LIMIT 1`).Scan(&dummy); err == nil {
-		t.Error("SELECT content_files.content_lower succeeded, want permission refusal")
+	if err := pool.QueryRowContext(ctx, `SELECT password_hash FROM identity_local_credentials LIMIT 1`).Scan(&dummy); err == nil {
+		t.Error("SELECT identity_local_credentials.password_hash succeeded, want permission refusal")
 	}
-	if err := pool.QueryRowContext(ctx, `SELECT schema_version FROM fact_records LIMIT 1`).Scan(&dummy); err == nil {
-		t.Error("SELECT fact_records.schema_version succeeded, want permission refusal")
+	if err := pool.QueryRowContext(ctx, `SELECT sealed_credential FROM identity_bootstrap_credentials LIMIT 1`).Scan(&dummy); err == nil {
+		t.Error("SELECT identity_bootstrap_credentials.sealed_credential succeeded, want permission refusal")
+	}
+	if err := pool.QueryRowContext(ctx, `SELECT session_hash FROM browser_sessions LIMIT 1`).Scan(&dummy); err == nil {
+		t.Error("SELECT browser_sessions.session_hash succeeded, want permission refusal")
 	}
 	if _, err := pool.ExecContext(ctx, `DELETE FROM content_files`); err == nil {
 		t.Error("DELETE content_files succeeded, want permission refusal")
@@ -134,7 +141,7 @@ func verifyServicesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *re
 	} {
 		db.exec(t, fmt.Sprintf(`REVOKE SELECT (%s) ON public.%s FROM %s`, check.col, check.table, role.name))
 		rep, err := pgpools.ProbeRead(ctx, pool)
-		wantMissing := []string{check.table + "." + check.col}
+		wantMissing := []string{check.table + "." + check.col + " SELECT"}
 		if err != nil || rep.Verdict != pgpools.VerdictIncompatible || !slices.Equal(rep.Missing, wantMissing) {
 			t.Errorf("revoked %s.%s: Probe = (%+v, %v), want incompatible missing %v", check.table, check.col, rep, err, wantMissing)
 		}

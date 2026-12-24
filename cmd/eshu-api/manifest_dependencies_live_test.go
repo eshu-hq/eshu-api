@@ -61,9 +61,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 
 	t.Run("configured DSN boots real eshu-api with byte-for-byte parity and zero core calls", func(t *testing.T) {
 		t.Setenv(pgpools.ReadDSNEnv, roleDSN)
-		t.Setenv(pgpools.ReadMaxConnsEnv, "2")
-		t.Setenv("ESHU_API_READ_DSN", "")
-		t.Setenv("ESHU_API_READ_DSN", "")
+		t.Setenv(pgpools.ReadMaxConnsEnv, "4")
 
 		handler, err := testHandler(t, newServer(manifestLiveKey, slog.New(slog.DiscardHandler)))
 		if err != nil {
@@ -177,8 +175,6 @@ func TestManifestDependenciesLive(t *testing.T) {
 		}))
 		defer core.Close()
 		t.Setenv(pgpools.ReadDSNEnv, "")
-		t.Setenv("ESHU_API_READ_DSN", "")
-		t.Setenv("ESHU_API_READ_DSN", "")
 
 		handler, err := testHandler(t, newServer(manifestLiveKey, slog.New(slog.DiscardHandler)))
 		if err != nil {
