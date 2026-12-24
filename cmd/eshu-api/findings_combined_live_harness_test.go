@@ -34,7 +34,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -56,7 +55,7 @@ type findingsCombinedLive struct {
 func newFindingsCombinedLive(t *testing.T, baseDSN, neoURI string) *findingsCombinedLive {
 	t.Helper()
 	db := newRetireLiveDB(t, baseDSN)
-	role := db.createLoginRole(t, "fc", slices.Concat(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
+	role := db.createLoginRole(t, "fc", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)

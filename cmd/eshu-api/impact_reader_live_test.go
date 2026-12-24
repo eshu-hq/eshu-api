@@ -15,7 +15,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
 )
 
 // TestImpactReaderLive is the impact reader lane's least-privilege
@@ -41,7 +40,7 @@ func TestImpactReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the impact reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(impactread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "ir", grants)
 
 	t.Run("runtime probes compatible and serves a reader", func(t *testing.T) {

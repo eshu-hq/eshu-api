@@ -23,7 +23,7 @@ import (
 // origin unreachable.
 // Each call opens one eshu-api.content.local span labeled with the
 // route, the library exports its postgres.query spans through dest's
-// providers, the reader pool records its "content read" store spans
+// providers, the reader pool records its "pg read" store spans
 // (internal/storespans, through the request context), the native
 // local_ok dispatch series counts the calls, and no
 // contentCanaryValues value reaches a log line, a metric, or any span
@@ -74,7 +74,7 @@ func TestContentFlippedTelemetryLive(t *testing.T) {
 			}
 			stored := 0
 			for _, span := range recorder.Snapshot() {
-				if span.Name == "content read" && span.System == api.StoreSystemPostgreSQL && span.Operation == api.StoreOpRead {
+				if span.Name == "pg read" && span.System == api.StoreSystemPostgreSQL && span.Operation == api.StoreOpRead {
 					stored++
 				}
 			}

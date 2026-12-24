@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/contentread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // TestCaptureDefaultLogRestoresLogOutput guards the helper's cleanup:
@@ -153,7 +153,7 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 	// Last: the role it revokes from is its own.
 	t.Run("snippet degraded", func(t *testing.T) {
 		own := *h
-		own.role = h.db.createLoginRole(t, "csdl", contentread.Grants())
+		own.role = h.db.createLoginRole(t, "csdl", pgpools.ReadGrants())
 		on := own.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 		h.db.exec(t, "REVOKE SELECT (content) ON public.content_files FROM "+own.role.name)
 		from := defaultLog.Len()

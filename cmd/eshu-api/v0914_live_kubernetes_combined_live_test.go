@@ -21,9 +21,6 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 // k8sLiveSeed names the v0.9.14 live Kubernetes bridge one run seeds:
@@ -60,9 +57,9 @@ func runV0914LiveKubernetesEnrichmentCombinedLive(t *testing.T, base, neoURI, us
 	t.Cleanup(cancel)
 
 	db := newRetireLiveDB(t, base)
-	impactRole := db.createLoginRole(t, "k8i", slices.Concat(impactread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
-	reposRole := db.createLoginRole(t, "k8r", slices.Concat(repositoriesread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
-	svcRole := db.createLoginRole(t, "k8s", servicesread.Grants())
+	impactRole := db.createLoginRole(t, "k8i", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
+	reposRole := db.createLoginRole(t, "k8r", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
+	svcRole := db.createLoginRole(t, "k8s", pgpools.ReadGrants())
 	raw, err := neo4j.NewDriverWithContext(neoURI, neo4j.BasicAuth(user, pass, ""))
 	if err != nil {
 		t.Fatalf("raw graph driver: %v", err)

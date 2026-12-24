@@ -24,7 +24,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // impactDigest is the subject digest of the digest-scoped seed
@@ -360,7 +359,7 @@ func TestSupplyChainImpactLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the supply-chain impact proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sci", slices.Concat(manifest, probeRows))
 	seedImpactLive(t, db)

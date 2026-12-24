@@ -17,10 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // Seeded digests. A rides the supports arm of the current view with
@@ -224,7 +225,7 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the supply-chain container-image proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "cic", slices.Concat(manifest, probeRows))
 	seedContainerLive(t, db)

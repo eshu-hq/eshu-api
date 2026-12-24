@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,9 +15,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -36,40 +34,21 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the delta-union reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "dur", deltaunionread.ReadGrants())
+	role := db.createLoginRole(t, "dur", pgpools.ReadGrants())
 
 	t.Run("identity", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		// Every session below runs through the pinned pool: the pin,
 		// not the DSN, owns search_path.
-		pinned := func(t *testing.T, dsn string) *pgxpool.Pool {
+		pinned := func(t *testing.T, dsn string) *sql.DB {
 			t.Helper()
-			cfg, err := deltaunionread.LoadConfig(func(k string) string {
-				if k == pgpools.ReadDSNEnv {
-					return dsn
-				}
-				return ""
-			})
-			if err != nil {
-				t.Fatalf("load reader config: %v", err)
-			}
-			pool, err := deltaunionread.Open(cfg)
-			if err != nil {
-				t.Fatalf("Open is lazy and must not refuse: %v", err)
-			}
-			t.Cleanup(pool.Close)
-			return pool
+			return openCohesiveReadPool(t, dsn)
 		}
-		queryRow := func(t *testing.T, pool *pgxpool.Pool, sql string, dest ...any) {
+		queryRow := func(t *testing.T, pool *sql.DB, query string, dest ...any) {
 			t.Helper()
-			conn, err := pool.Acquire(ctx)
-			if err != nil {
-				t.Fatalf("acquire: %v", err)
-			}
-			defer conn.Release()
-			if err := conn.QueryRow(ctx, sql).Scan(dest...); err != nil {
-				t.Fatalf("query %.40q: %v", sql, err)
+			if err := pool.QueryRowContext(ctx, query).Scan(dest...); err != nil {
+				t.Fatalf("query %.40q: %v", query, err)
 			}
 		}
 		pool := pinned(t, db.roleDSN(role, "auto"))
@@ -99,24 +78,9 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 	t.Run("superuser refused", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		cfg, err := deltaunionread.LoadConfig(func(k string) string {
-			if k == pgpools.ReadDSNEnv {
-				return db.dsn("", "", map[string]string{"sslmode": "disable"})
-			}
-			return ""
-		})
-		if err != nil {
-			t.Fatalf("load superuser config: %v", err)
-		}
-		pool, err := deltaunionread.Open(cfg)
-		if err != nil {
-			t.Fatalf("Open is lazy and must not refuse: %v", err)
-		}
-		defer pool.Close()
-		conn, err := pool.Acquire(ctx)
-		if err == nil {
-			conn.Release()
-			t.Fatal("Acquire as superuser succeeded, want the pin refusal")
+		pool := openCohesiveReadPool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
+		if err := pool.PingContext(ctx); err == nil {
+			t.Fatal("Ping as superuser succeeded, want the pin refusal")
 		}
 
 		superEnv := deltaLiveEnv(db.dsn("", "", map[string]string{"sslmode": "disable"}))

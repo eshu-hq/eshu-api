@@ -21,8 +21,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/manifestread"
 )
 
 const manifestLiveKey = "manifest-live-shared-key"
@@ -30,7 +28,7 @@ const manifestLiveKey = "manifest-live-shared-key"
 // TestManifestDependenciesLive is the end-to-end live PostgreSQL proof
 // for GET /api/v0/repository/manifest-dependencies (#268). It runs on one
 // corebootstrap-migrated scratch database, provisions a least-privilege
-// login role from manifestread.Grants(), seeds both a full-generation
+// login role from pgpools.ReadGrants(), seeds both a full-generation
 // repository and a delta-active repository with a superseded full base
 // plus generation_retention_events, boots real eshu-api flag-ON, and
 // proves:
@@ -42,7 +40,7 @@ const manifestLiveKey = "manifest-live-shared-key"
 //   - flag-OFF forward rollback,
 //   - least-privilege write refusal (42501), and
 //   - full column-necessity sweep confirming every column and schema
-//     USAGE in manifestread.Grants() is required at request time.
+//     USAGE in pgpools.ReadGrants() is required at request time.
 func TestManifestDependenciesLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -51,7 +49,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 
 	db := newRetireLiveDB(t, base)
 	seedManifestLiveCorpus(t, db)
-	grants := manifestread.Grants()
+	grants := pgpools.ReadGrants()
 	role := db.createLoginRole(t, "ml", grants)
 	roleDSN := db.roleDSN(role, "auto")
 
@@ -212,7 +210,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 			"/api/v0/repository/manifest-dependencies?repository_id=repo-manifest-full&include_dev_dependencies=true",
 			"/api/v0/repository/manifest-dependencies?repository_id=repo-manifest-delta",
 		}
-		for _, g := range grants {
+		for _, g := range laneGrants(t, "manifest") {
 			switch g.Kind {
 			case coreserve.AdminMutationObjectSchema:
 				short := withoutGrantRow(grants, g)
@@ -220,7 +218,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 			case coreserve.AdminMutationObjectTable:
 				for _, col := range g.Columns {
 					short := withoutColumn(grants, g.Table, coreserve.AdminMutationPrivilegeSelect, col)
-					assertManifestPieceNecessary(t, db, short, g.Table+"."+col, corpusPaths)
+					assertManifestPieceNecessary(t, db, short, g.Table+"."+col+" SELECT", corpusPaths)
 				}
 			}
 		}
@@ -232,9 +230,9 @@ func assertManifestPieceNecessary(t *testing.T, db *retireLiveDB, short []corese
 	r := db.createLoginRole(t, "mn", short)
 	pool := openManifestRolePool(t, db.roleDSN(r, "auto"))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	report, err := manifestread.Probe(ctx, pool)
+	report, err := pgpools.ProbeRead(ctx, pool)
 	cancel()
-	if err != nil || report.Verdict != manifestread.VerdictIncompatible || !slices.Contains(report.Missing, piece) {
+	if err != nil || report.Verdict != pgpools.VerdictIncompatible || !slices.Contains(report.Missing, piece) {
 		t.Errorf("without %s: Probe = (%+v, %v), want incompatible naming %s", piece, report, err, piece)
 	}
 	mux, err := buildManifestMux(bootEnv(nil), manifestLiveKey, pool, nil, slog.New(slog.DiscardHandler))
@@ -257,16 +255,7 @@ func assertManifestPieceNecessary(t *testing.T, db *retireLiveDB, short []corese
 
 func openManifestRolePool(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
-	cfg, err := manifestread.LoadConfig(bootEnv(map[string]string{pgpools.ReadDSNEnv: dsn}))
-	if err != nil {
-		t.Fatalf("manifestread.LoadConfig: %v", err)
-	}
-	pool, err := manifestread.Open(cfg, manifestread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("manifestread.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = pool.Close() })
-	return pool
+	return openCohesiveReadPool(t, dsn)
 }
 
 func decodeManifestCount(t *testing.T, body string) int {

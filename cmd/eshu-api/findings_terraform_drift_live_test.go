@@ -13,9 +13,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -33,7 +34,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the terraform drift live proof needs PostgreSQL")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "td", grants)
 	seedTerraformDriftLive(t, db)
 
@@ -175,7 +176,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 			t.Fatalf("spans=%d (%+v), want 2 findings read spans", len(spans), spans)
 		}
 		for _, sp := range spans {
-			if sp.Name != "findings read" || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
+			if sp.Name != "pg read" || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
 				t.Errorf("unexpected span %+v", sp)
 			}
 		}
@@ -196,7 +197,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 			t.Fatalf("missing DSN: code=%d retryAfter=%q, want 503 empty Retry-After", rNoDSN.code, rNoDSN.retryAfter)
 		}
 
-		short := withoutColumn(findingsread.Grants(), "fact_records", coreserve.AdminMutationPrivilegeSelect, "payload")
+		short := withoutColumn(pgpools.ReadGrants(), "fact_records", coreserve.AdminMutationPrivilegeSelect, "payload")
 		weakRole := db.createLoginRole(t, "tdw", slices.Concat(short, coreserve.AdminMutationSchemaProbeGrants()))
 		bWeak, logsWeak := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, weakRole, "UTC")))
 		if !strings.Contains(logsWeak.String(), `"db_ready":false`) {

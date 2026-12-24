@@ -20,7 +20,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/eshu-hq/eshu-api/internal/storespans"
-	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
 
 func TestWorkItemEvidenceLive(t *testing.T) {
@@ -39,8 +38,8 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	refHandler := buildReferenceCoreMux(t, adminDSN)
 	coreSpy, coreHits := openCoreSpyServer(t, refHandler)
 
-	// 1. Real boot path with least-privilege role built strictly from workitemread.Grants().
-	role := db.createLoginRole(t, "wi_live_full", workitemread.Grants())
+	// 1. Real boot path with least-privilege role built strictly from pgpools.ReadGrants().
+	role := db.createLoginRole(t, "wi_live_full", pgpools.ReadGrants())
 	roleDSN := roleDSNWithParams(t, adminDSN, role, nil)
 	_, _, handler, tel := newBootedW8bHarness(t, coreSpy.URL, map[string]string{
 		pgpools.ReadDSNEnv: roleDSN,
@@ -149,7 +148,7 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 		t.Fatalf("span check = %d", recW.status)
 	}
 	if !slices.ContainsFunc(spanRec.Snapshot(), func(sp storespans.StoreSpan) bool {
-		return sp.System == storespans.StoreSystemPostgreSQL && sp.Operation == storespans.StoreOpRead && sp.Name == "work item read"
+		return sp.System == storespans.StoreSystemPostgreSQL && sp.Operation == storespans.StoreOpRead && sp.Name == "pg read"
 	}) {
 		t.Fatalf("missing postgresql/read 'work item read' span in %+v", spanRec.Snapshot())
 	}
@@ -177,68 +176,32 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	}
 
 	// 4. Superuser & read-only session refusal through workitemread.Open.
-	supCfg, err := workitemread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return adminDSN
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	supDB, err := workitemread.Open(supCfg, workitemread.OpenOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	supDB := openCohesiveReadPool(t, adminDSN)
 	defer func() { _ = supDB.Close() }()
 	assertSuperuserOpenAndPingFails(t, ctx, supDB, "workitemread superuser")
 
-	roRole := db.createLoginRole(t, "wi_live_ro", workitemread.Grants())
+	roRole := db.createLoginRole(t, "wi_live_ro", pgpools.ReadGrants())
 	db.exec(t, "ALTER ROLE "+pgx.Identifier{roRole.name}.Sanitize()+" SET default_transaction_read_only = on")
-	roCfg, err := workitemread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return roleDSNWithParams(t, adminDSN, roRole, nil)
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	roDB, err := workitemread.Open(roCfg, workitemread.OpenOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	roDB := openCohesiveReadPool(t, roleDSNWithParams(t, adminDSN, roRole, nil))
 	defer func() { _ = roDB.Close() }()
 	assertSuperuserOpenAndPingFails(t, ctx, roDB, "workitemread read-only role")
 
 	// 5. Full per-column necessity sweep: each dropped column fails Probe AND causes 42501 / 500 when queried.
-	for _, g := range workitemread.Grants() {
+	for _, g := range laneGrants(t, "workitem") {
 		if g.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}
 		for _, col := range g.Columns {
-			trimmed := withoutColumn(workitemread.Grants(), g.Table, g.Privilege, col)
+			trimmed := withoutColumn(pgpools.ReadGrants(), g.Table, g.Privilege, col)
 			dropRole := db.createLoginRole(t, "wi_drop", trimmed)
 			dropDSN := roleDSNWithParams(t, adminDSN, dropRole, nil)
-			dropCfg, err := workitemread.LoadConfig(func(k string) string {
-				if k == pgpools.ReadDSNEnv {
-					return dropDSN
-				}
-				return ""
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			dropPool, err := workitemread.Open(dropCfg, workitemread.OpenOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			rep, err := workitemread.Probe(ctx, dropPool)
+			dropPool := openCohesiveReadPool(t, dropDSN)
+			rep, err := pgpools.ProbeRead(ctx, dropPool)
 			if err != nil {
 				_ = dropPool.Close()
 				t.Fatalf("Probe(drop %s.%s): %v", g.Table, col, err)
 			}
-			if rep.Verdict != workitemread.VerdictIncompatible || !slices.Contains(rep.Missing, g.Table+"."+col) {
+			if rep.Verdict != pgpools.VerdictIncompatible || !slices.Contains(rep.Missing, g.Table+"."+col+" "+string(g.Privilege)) {
 				_ = dropPool.Close()
 				t.Fatalf("Probe(drop %s.%s) = %+v, want incompatible missing %s.%s", g.Table, col, rep, g.Table, col)
 			}

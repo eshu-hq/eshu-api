@@ -288,7 +288,7 @@ func requireSecretsIAMShapedRows(t *testing.T, dest http.Handler) {
 	}
 }
 
-// requireSecretsIAMStoreSpans pins the "findings read" PostgreSQL spans
+// requireSecretsIAMStoreSpans pins the "pg read" PostgreSQL spans
 // per request: one per statement the library runs, none when it runs
 // none. posture-summary's graph leg adds its own five graph spans.
 func requireSecretsIAMStoreSpans(t *testing.T, dest http.Handler) {
@@ -315,7 +315,7 @@ func requireSecretsIAMStoreSpans(t *testing.T, dest http.Handler) {
 		pg, graph := 0, 0
 		for _, span := range rec.Snapshot() {
 			switch {
-			case span.Name == "findings read" && span.System == storespans.StoreSystemPostgreSQL && span.Operation == storespans.StoreOpRead:
+			case span.Name == "pg read" && span.System == storespans.StoreSystemPostgreSQL && span.Operation == storespans.StoreOpRead:
 				pg++
 			case span.Name == graphread.FindingsSpanName:
 				graph++

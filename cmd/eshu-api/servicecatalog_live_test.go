@@ -19,7 +19,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -45,8 +44,8 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	refHandler := buildReferenceCoreMux(t, adminDSN)
 	coreSpy, coreHits := openCoreSpyServer(t, refHandler)
 
-	// 1. Real boot path with least-privilege role built strictly from servicecatalogread.Grants().
-	role := db.createLoginRole(t, "sc_live_full", servicecatalogread.Grants())
+	// 1. Real boot path with least-privilege role built strictly from pgpools.ReadGrants().
+	role := db.createLoginRole(t, "sc_live_full", pgpools.ReadGrants())
 	roleDSN := roleDSNWithParams(t, adminDSN, role, nil)
 	_, _, handler, tel := newBootedW8bHarness(t, coreSpy.URL, map[string]string{
 		pgpools.ReadDSNEnv: roleDSN,
@@ -123,7 +122,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 		t.Fatalf("span check = %d", recW.status)
 	}
 	if !slices.ContainsFunc(spanRec.Snapshot(), func(sp storespans.StoreSpan) bool {
-		return sp.System == storespans.StoreSystemPostgreSQL && sp.Operation == storespans.StoreOpRead && sp.Name == "service catalog read"
+		return sp.System == storespans.StoreSystemPostgreSQL && sp.Operation == storespans.StoreOpRead && sp.Name == "pg read"
 	}) {
 		t.Fatalf("missing postgresql/read 'service catalog read' span in %+v", spanRec.Snapshot())
 	}
@@ -151,37 +150,13 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	}
 
 	// 4. Superuser & read-only session refusal through servicecatalogread.Open.
-	supCfg, err := servicecatalogread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return adminDSN
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	supDB, err := servicecatalogread.Open(supCfg, servicecatalogread.OpenOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	supDB := openCohesiveReadPool(t, adminDSN)
 	defer func() { _ = supDB.Close() }()
 	assertSuperuserOpenAndPingFails(t, ctx, supDB, "servicecatalogread superuser")
 
-	roRole := db.createLoginRole(t, "sc_live_ro", servicecatalogread.Grants())
+	roRole := db.createLoginRole(t, "sc_live_ro", pgpools.ReadGrants())
 	db.exec(t, "ALTER ROLE "+pgx.Identifier{roRole.name}.Sanitize()+" SET default_transaction_read_only = on")
-	roCfg, err := servicecatalogread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return roleDSNWithParams(t, adminDSN, roRole, nil)
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	roDB, err := servicecatalogread.Open(roCfg, servicecatalogread.OpenOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	roDB := openCohesiveReadPool(t, roleDSNWithParams(t, adminDSN, roRole, nil))
 	defer func() { _ = roDB.Close() }()
 	assertSuperuserOpenAndPingFails(t, ctx, roDB, "servicecatalogread read-only role")
 
@@ -189,33 +164,21 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	// - Dropping ANY column fails Probe (`VerdictIncompatible`, missing `<table>.<col>`).
 	// - Bypassing Probe: `fact_records.source_uri` silently degrades to `local_descriptors.state == "unavailable"`!
 	// - All other 13 columns fail with HTTP 500 when querying non-canonical `repository_id=org/demo-service`.
-	for _, g := range servicecatalogread.Grants() {
+	for _, g := range laneGrants(t, "servicecatalog") {
 		if g.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}
 		for _, col := range g.Columns {
-			trimmed := withoutColumn(servicecatalogread.Grants(), g.Table, g.Privilege, col)
+			trimmed := withoutColumn(pgpools.ReadGrants(), g.Table, g.Privilege, col)
 			dropRole := db.createLoginRole(t, "sc_drop", trimmed)
 			dropDSN := roleDSNWithParams(t, adminDSN, dropRole, nil)
-			dropCfg, err := servicecatalogread.LoadConfig(func(k string) string {
-				if k == pgpools.ReadDSNEnv {
-					return dropDSN
-				}
-				return ""
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			dropPool, err := servicecatalogread.Open(dropCfg, servicecatalogread.OpenOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			rep, err := servicecatalogread.Probe(ctx, dropPool)
+			dropPool := openCohesiveReadPool(t, dropDSN)
+			rep, err := pgpools.ProbeRead(ctx, dropPool)
 			if err != nil {
 				_ = dropPool.Close()
 				t.Fatalf("Probe(drop %s.%s): %v", g.Table, col, err)
 			}
-			if rep.Verdict != servicecatalogread.VerdictIncompatible || !slices.Contains(rep.Missing, g.Table+"."+col) {
+			if rep.Verdict != pgpools.VerdictIncompatible || !slices.Contains(rep.Missing, g.Table+"."+col+" "+string(g.Privilege)) {
 				_ = dropPool.Close()
 				t.Fatalf("Probe(drop %s.%s) = %+v, want incompatible missing %s.%s", g.Table, col, rep, g.Table, col)
 			}

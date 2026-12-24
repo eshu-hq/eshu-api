@@ -18,7 +18,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/cicdread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -129,7 +128,7 @@ func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot
 // routes (#199 run-correlations, #200 count, #201 inventory):
 //   - real server.build() with cicd compute lane opens the
 //     least-privilege cicd_read pool (0 Neo4j) with role holding ONLY
-//     cicdread.Grants(), emits "cicd read" spans, and contacts zero core
+//     pgpools.ReadGrants(), emits "pg read" spans, and contacts zero core
 //   - byte-for-byte differential parity vs a direct coreserve mux across
 //     #199 (including PG repository selector + workflow artifact evidence +
 //     collector_instances readiness), #200, and #201
@@ -142,7 +141,7 @@ func TestCICDLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	seedCICDLiveCorpus(t, db)
-	role := db.createLoginRole(t, "cicd", cicdread.Grants())
+	role := db.createLoginRole(t, "cicd", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 
 	refPool := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
@@ -301,8 +300,8 @@ func TestCICDLive(t *testing.T) {
 			t.Fatal("expected cicd read store spans during live parity suite")
 		}
 		for _, sp := range spans {
-			if sp.Name != cicdread.ReadSpanName || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
-				t.Fatalf("unexpected span = %+v, want %q postgresql/read", sp, cicdread.ReadSpanName)
+			if sp.Name != "pg read" || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
+				t.Fatalf("unexpected span = %+v, want %q postgresql/read", sp, "pg read")
 			}
 		}
 
@@ -362,7 +361,7 @@ func TestCICDLive(t *testing.T) {
 			t.Errorf("ingestion_scopes.source_key sqlstate = %q, want 42501", state)
 		}
 
-		missingGrants := withoutColumn(cicdread.Grants(), "fact_records", "SELECT", "payload")
+		missingGrants := withoutColumn(pgpools.ReadGrants(), "fact_records", "SELECT", "payload")
 		degradedRole := db.createLoginRole(t, "cicd_deg", missingGrants)
 		degradedDSN := db.roleDSN(degradedRole, "auto")
 

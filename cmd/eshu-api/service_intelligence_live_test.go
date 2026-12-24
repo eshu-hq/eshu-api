@@ -21,8 +21,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 type serviceIntelLiveSeed struct {
@@ -150,8 +148,8 @@ CREATE (b:Workload {id: $ambB, name: $ambName, kind: 'service', repo_id: 'repo-a
 
 // TestServiceIntelligenceReportCombinedLive is the dual-store live proof for
 // eshu-hq/eshu-api#280 (GET /api/v0/services/{service_name}/intelligence-report):
-// boots the full eshu-api server over least-privilege servicesread.Grants() +
-// supplyread.Grants() PG 18 roles and Community Neo4j, proves differential parity
+// boots the full eshu-api server over least-privilege pgpools.ReadGrants() +
+// pgpools.ReadGrants() PG 18 roles and Community Neo4j, proves differential parity
 // (populated incidents_support + supply_chain under both ReadImpactFromWinners=false
 // and true, 404, 409, /api/v1/, envelope, trailing-slash 404), proves 135-col role
 // rejection vs 136-col readiness, proves zero core calls when ON, and proves
@@ -171,8 +169,8 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	svcRole := db.createLoginRole(t, "svcintel", servicesread.Grants())
-	scRole := db.createLoginRole(t, "scintel", supplyread.Grants())
+	svcRole := db.createLoginRole(t, "svcintel", pgpools.ReadGrants())
+	scRole := db.createLoginRole(t, "scintel", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -221,34 +219,10 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		}
 	}
 
-	svcCfg, err := servicesread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return db.roleDSN(svcRole, "auto")
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("ref servicesread.LoadConfig: %v", err)
-	}
-	svcRefDB, err := servicesread.Open(svcCfg, servicesread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("ref servicesread.Open: %v", err)
-	}
+	svcRefDB := openCohesiveReadPool(t, db.roleDSN(svcRole, "auto"))
 	t.Cleanup(func() { _ = svcRefDB.Close() })
 
-	scCfg, err := supplyread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return db.roleDSN(scRole, "auto")
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("ref supplyread.LoadConfig: %v", err)
-	}
-	scRefDB, err := supplyread.Open(scCfg, supplyread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("ref supplyread.Open: %v", err)
-	}
+	scRefDB := openCohesiveReadPool(t, db.roleDSN(scRole, "auto"))
 	t.Cleanup(func() { _ = scRefDB.Close() })
 
 	refGraphCfg, refGraphEnabled, err := graphread.LoadConfig(func(k string) string { return statusGraphGates(neoURI, user, pass)[k] }, "neo4j")

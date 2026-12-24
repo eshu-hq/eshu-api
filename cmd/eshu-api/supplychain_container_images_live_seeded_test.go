@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // requireContainerSeededViewViolations executes the probe's one
@@ -33,28 +33,28 @@ func requireContainerSeededViewViolations(t *testing.T, base string) {
 	t.Helper()
 	const named = "container_image_identity_current_supports"
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	reader := db.createLoginRole(t, "cis", slices.Concat(manifest, coreserve.AdminMutationSchemaProbeGrants()))
 	pool, err := sql.Open("pgx", db.roleDSN(reader, "auto"))
 	if err != nil {
 		t.Fatalf("open reader pool: %v", err)
 	}
 	defer func() { _ = pool.Close() }()
-	probe := func() supplyread.Report {
-		report, err := supplyread.Probe(db.ctx, pool)
+	probe := func() pgpools.Report {
+		report, err := pgpools.ProbeRead(db.ctx, pool)
 		if err != nil {
 			t.Fatalf("Probe over the seeded-violation database: %v", err)
 		}
 		return report
 	}
-	if report := probe(); report.Verdict != supplyread.VerdictCompatible {
+	if report := probe(); report.Verdict != pgpools.VerdictCompatible {
 		t.Fatalf("baseline Probe = %q (missing %v), want compatible over the unmutated view", report.Verdict, report.Missing)
 	}
 
 	// Definer view: the object stays a view, only the invoker
 	// option flips off.
 	db.exec(t, `ALTER VIEW public.`+named+` SET (security_invoker = false)`)
-	if report := probe(); report.Verdict != supplyread.VerdictIncompatible ||
+	if report := probe(); report.Verdict != pgpools.VerdictIncompatible ||
 		!slices.Contains(report.Missing, "table "+named) {
 		t.Fatalf("Probe over the definer view = %q (missing %v), want incompatible naming table %s",
 			report.Verdict, report.Missing, named)
@@ -74,7 +74,7 @@ func requireContainerSeededViewViolations(t *testing.T, base string) {
 	// Restoring the option restores compatibility: the option,
 	// not collateral damage from the mutation, files the verdict.
 	db.exec(t, `ALTER VIEW public.`+named+` SET (security_invoker = true)`)
-	if report := probe(); report.Verdict != supplyread.VerdictCompatible {
+	if report := probe(); report.Verdict != pgpools.VerdictCompatible {
 		t.Fatalf("Probe after restoring security_invoker = %q (missing %v), want compatible", report.Verdict, report.Missing)
 	}
 
@@ -105,7 +105,7 @@ func requireContainerSeededViewViolations(t *testing.T, base string) {
 	}
 	db.exec(t, stmt)
 	report := probe()
-	if report.Verdict != supplyread.VerdictIncompatible || !slices.Contains(report.Missing, "table "+named) {
+	if report.Verdict != pgpools.VerdictIncompatible || !slices.Contains(report.Missing, "table "+named) {
 		t.Fatalf("Probe over the table masquerade = %q (missing %v), want incompatible naming table %s",
 			report.Verdict, report.Missing, named)
 	}

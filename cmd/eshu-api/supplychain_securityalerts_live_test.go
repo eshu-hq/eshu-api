@@ -17,10 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 const secAlertsBase = "/api/v0/supply-chain/security-alerts/reconciliations"
@@ -225,7 +226,7 @@ func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 		t.Logf("TestSupplyChainSecurityAlertsLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sea", slices.Concat(manifest, probeRows))
 	seedSecurityAlertsLive(t, db)

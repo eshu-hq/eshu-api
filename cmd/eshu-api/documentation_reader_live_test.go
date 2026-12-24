@@ -10,9 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -51,7 +52,7 @@ func TestDocumentationReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the documentation reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "dr", grants)
 	seedDocumentationLive(t, db)
 
@@ -136,7 +137,7 @@ func TestDocumentationReaderLive(t *testing.T) {
 				t.Errorf("%s: %d store spans, want %d (one per statement)", target, len(spans), want)
 			}
 			for _, s := range spans {
-				if s.Name != "findings read" || s.System != storespans.StoreSystemPostgreSQL || s.Operation != storespans.StoreOpRead {
+				if s.Name != "pg read" || s.System != storespans.StoreSystemPostgreSQL || s.Operation != storespans.StoreOpRead {
 					t.Errorf("%s: span %+v, want a findings read postgresql/read span", target, s)
 				}
 			}
@@ -191,7 +192,7 @@ func requireDocumentationColumnNecessity(t *testing.T, db *retireLiveDB, role li
 		baseline[target] = documentationLiveServe(handler, target, "", nil)
 	}
 	swept := 0
-	for _, g := range findingsread.DocumentationGrants() {
+	for _, g := range laneGrants(t, "findings_doc") {
 		if g.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}

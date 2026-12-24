@@ -113,6 +113,7 @@ func (p *pgPoolsBoot) open(b *boot, srv *api.Server, getenv func(string) string,
 		counters[role] = fn
 	}
 	pools, err := p.openPools(cfg, pgpools.OpenOptions{
+		ReadSpanName: "pg read",
 		Connector: func(inner driver.Connector) driver.Connector {
 			return coreserve.NewBoundedConnector(inner, log)
 		},

@@ -12,14 +12,9 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
-	"github.com/eshu-hq/eshu-api/internal/impactread"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
-	"github.com/eshu-hq/eshu-api/internal/statusread"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // readerProbeLane is one dest-owned boot probe judged live in this
@@ -33,33 +28,19 @@ type readerProbeLane struct {
 	probe  func(context.Context, *sql.DB) (string, []string, error)
 }
 
-// convertedProbeLanes are the six probes #712 converts from text-form
-// object resolution to catalog OIDs (the five the issue names plus
-// findingsread, which carries the identical text forms).
+// convertedProbeLanes are the cohesive pgpools probes (#889): the
+// unified read census and the admin writer census, which judge
+// every object through catalog OIDs (#712).
 func convertedProbeLanes() []readerProbeLane {
 	return []readerProbeLane{
-		{name: "impactread", prefix: "ipu", grants: impactread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := impactread.Probe(ctx, db)
+		{name: "pgpools_read", prefix: "pgr", grants: pgpools.ReadGrants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
+			r, err := pgpools.ProbeRead(ctx, db)
 			return string(r.Verdict), r.Missing, err
 		}},
-		{name: "repositoriesread", prefix: "rpu", grants: repositoriesread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := repositoriesread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "statusread", prefix: "stu", grants: statusread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := statusread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "supplyread", prefix: "sru", grants: supplyread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := supplyread.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "supplywrite", prefix: "swu", grants: supplywrite.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := supplywrite.Probe(ctx, db)
-			return string(r.Verdict), r.Missing, err
-		}},
-		{name: "findingsread", prefix: "fiu", grants: findingsread.Grants, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
-			r, err := findingsread.Probe(ctx, db)
+		{name: "pgpools_admin_write", prefix: "pga", grants: func() []coreserve.AdminMutationGrant {
+			return pgpools.AdminWriteGrants(false)
+		}, probe: func(ctx context.Context, db *sql.DB) (string, []string, error) {
+			r, err := pgpools.ProbeAdminWrite(ctx, db, false)
 			return string(r.Verdict), r.Missing, err
 		}},
 	}
@@ -167,25 +148,25 @@ func TestImpactReadAbsentFunctionLive(t *testing.T) {
 
 	var lane readerProbeLane
 	for _, l := range convertedProbeLanes() {
-		if l.name == "impactread" {
+		if l.name == "pgpools_read" {
 			lane = l
 		}
 	}
 	if lane.name == "" {
-		t.Fatal("impactread lane missing from convertedProbeLanes")
+		t.Fatal("pgpools_read lane missing from convertedProbeLanes")
 	}
 	role := db.createLoginRole(t, lane.prefix, lane.grants())
 	if verdict, missing, err := probeAsRole(t, db, lane, role); err != nil || verdict != "compatible" || len(missing) != 0 {
 		t.Fatalf("documented grants: probe = (%q, %v, %v), want compatible with nothing missing", verdict, missing, err)
 	}
 
-	const dropped = "eshu_require_content_substring_indexes_ready()"
-	db.exec(t, `DROP FUNCTION public.`+dropped)
+	const dropped = "eshu_require_content_substring_indexes_ready"
+	db.exec(t, `DROP FUNCTION public.`+dropped+`()`)
 	verdict, missing, err := probeAsRole(t, db, lane, role)
 	if err != nil {
 		t.Fatalf("absent function: probe error = %v, want an incompatible report naming only the function (never a raised probe)", err)
 	}
-	if verdict != "incompatible" || !slices.Equal(missing, []string{"function " + dropped}) {
-		t.Fatalf("absent function: probe = (%q, %v, nil), want incompatible missing only [function %s]", verdict, missing, dropped)
+	if verdict != "absent" || !slices.Equal(missing, []string{"function " + dropped}) {
+		t.Fatalf("absent function: probe = (%q, %v, nil), want absent missing only [function %s]", verdict, missing, dropped)
 	}
 }

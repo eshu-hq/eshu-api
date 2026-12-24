@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type servicesLiveSeed struct {
@@ -99,8 +99,8 @@ CREATE (cr)-[:DEPENDS_ON]->(r)`, params)
 func verifyServicesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *retireLiveDB, role liveRole, pool *sql.DB) {
 	t.Helper()
 	// 1. Full least-privilege role probes compatible.
-	rep, err := servicesread.Probe(ctx, pool)
-	if err != nil || rep.Verdict != servicesread.VerdictCompatible || len(rep.Missing) != 0 {
+	rep, err := pgpools.ProbeRead(ctx, pool)
+	if err != nil || rep.Verdict != pgpools.VerdictCompatible || len(rep.Missing) != 0 {
 		t.Fatalf("Probe(least-privilege) = (%+v, %v), want compatible", rep, err)
 	}
 	// 2. SECURITY INVOKER view query succeeds as least-privilege role.
@@ -133,9 +133,9 @@ func verifyServicesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *re
 		{"workflow_work_items", "last_failure_class", false},
 	} {
 		db.exec(t, fmt.Sprintf(`REVOKE SELECT (%s) ON public.%s FROM %s`, check.col, check.table, role.name))
-		rep, err := servicesread.Probe(ctx, pool)
+		rep, err := pgpools.ProbeRead(ctx, pool)
 		wantMissing := []string{check.table + "." + check.col}
-		if err != nil || rep.Verdict != servicesread.VerdictIncompatible || !slices.Equal(rep.Missing, wantMissing) {
+		if err != nil || rep.Verdict != pgpools.VerdictIncompatible || !slices.Equal(rep.Missing, wantMissing) {
 			t.Errorf("revoked %s.%s: Probe = (%+v, %v), want incompatible missing %v", check.table, check.col, rep, err, wantMissing)
 		}
 		if check.viewQuery {

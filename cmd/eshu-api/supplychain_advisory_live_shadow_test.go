@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // requireSupplyShadowJSONBDomain pins the namespace half of the
@@ -28,7 +28,7 @@ import (
 func requireSupplyShadowJSONBDomain(t *testing.T, base string) {
 	t.Helper()
 	db := newRetireLiveDB(t, base)
-	reader := db.createLoginRole(t, "scs", slices.Concat(supplyread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
+	reader := db.createLoginRole(t, "scs", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
 	db.exec(t, `CREATE DOMAIN public.jsonb AS text`)
 	// Views, trigger WHEN clauses, extended statistics, and
 	// indexes built over the payload column block the retype (at
@@ -113,7 +113,7 @@ END $$`)
 		t.Fatalf("open reader pool: %v", err)
 	}
 	defer func() { _ = pool.Close() }()
-	report, err := supplyread.Probe(db.ctx, pool)
+	report, err := pgpools.ProbeRead(db.ctx, pool)
 	if err != nil {
 		t.Fatalf("Probe over the shadow-domain database: %v", err)
 	}
@@ -122,7 +122,7 @@ END $$`)
 	// mis-shaped payload column; before L-CIMG it filed
 	// incompatible. Either way the payload column must be named and
 	// the verdict must not be compatible.
-	if report.Verdict == supplyread.VerdictCompatible {
+	if report.Verdict == pgpools.VerdictCompatible {
 		t.Errorf("Probe verdict = %q (missing %v), want a non-compatible verdict for a payload column of domain public.jsonb", report.Verdict, report.Missing)
 	}
 	if !slices.Contains(report.Missing, "fact_records.payload") {
@@ -175,11 +175,11 @@ func requireSupplyFactStarDomainFamily(t *testing.T, db *retireLiveDB, reader li
 		t.Fatalf("open reader pool: %v", err)
 	}
 	defer func() { _ = pool.Close() }()
-	report, err := supplyread.Probe(db.ctx, pool)
+	report, err := pgpools.ProbeRead(db.ctx, pool)
 	if err != nil {
 		t.Fatalf("Probe with revoked domain_family: %v", err)
 	}
-	if report.Verdict != supplyread.VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records.domain_family"}) {
+	if report.Verdict != pgpools.VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records.domain_family"}) {
 		t.Fatalf("Probe with revoked domain_family = (%s, %v), want incompatible naming only fact_records.domain_family", report.Verdict, report.Missing)
 	}
 }

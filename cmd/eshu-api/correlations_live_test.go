@@ -20,7 +20,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 )
 
 const corrLiveKey = "corr-live-shared-key"
@@ -141,7 +140,7 @@ func TestCorrelationsLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	seedCorrelationsLiveCorpus(t, db)
-	role := db.createLoginRole(t, "corr", correlationsread.Grants())
+	role := db.createLoginRole(t, "corr", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 
 	refDB, err := sql.Open("pgx", db.dsn("", "", map[string]string{"sslmode": "disable"}))

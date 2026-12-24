@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/contentread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // contentWithheldPiece is one manifest piece withheld from a role:
@@ -32,17 +32,18 @@ type contentWithheldPiece struct {
 
 // contentWithheldPieces lists every column, function, and the schema
 // USAGE, each with the manifest minus exactly that piece.
-func contentWithheldPieces() []contentWithheldPiece {
-	grants := contentread.Grants()
+func contentWithheldPieces(t *testing.T) []contentWithheldPiece {
+	t.Helper()
+	grants := pgpools.ReadGrants()
 	var out []contentWithheldPiece
-	for _, g := range grants {
+	for _, g := range laneGrants(t, "content") {
 		switch g.Kind {
 		case coreserve.AdminMutationObjectTable:
 			for _, column := range g.Columns {
-				out = append(out, contentWithheldPiece{g.Table + "." + column, withoutColumn(grants, g.Table, coreserve.AdminMutationPrivilegeSelect, column)})
+				out = append(out, contentWithheldPiece{g.Table + "." + column + " SELECT", withoutColumn(grants, g.Table, coreserve.AdminMutationPrivilegeSelect, column)})
 			}
 		case coreserve.AdminMutationObjectFunction:
-			out = append(out, contentWithheldPiece{"function " + g.Table + "()", withoutGrantRow(grants, g)})
+			out = append(out, contentWithheldPiece{"function " + g.Table, withoutGrantRow(grants, g)})
 		case coreserve.AdminMutationObjectSchema:
 			out = append(out, contentWithheldPiece{"schema " + g.Schema, withoutGrantRow(grants, g)})
 		}
@@ -64,13 +65,13 @@ func assertContentRequestNecessity(t *testing.T, h *contentLive) {
 	for i, tc := range contentDifferentialCases {
 		want[i] = contentAnswerOf(serveContentLive(h.reference, contentLivePost(tc.path, tc.body)))
 	}
-	for _, piece := range contentWithheldPieces() {
+	for _, piece := range contentWithheldPieces(t) {
 		role := h.db.createLoginRole(t, "cq", piece.short)
 		pool := h.rolePool(t, role)
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		report, err := contentread.Probe(ctx, pool)
+		report, err := pgpools.ProbeRead(ctx, pool)
 		cancel()
-		if err != nil || report.Verdict != contentread.VerdictIncompatible || !slices.Contains(report.Missing, piece.probeName) {
+		if err != nil || report.Verdict != pgpools.VerdictIncompatible || !slices.Contains(report.Missing, piece.probeName) {
 			t.Errorf("without %s: Probe = (%+v, %v), want incompatible naming it", piece.probeName, report, err)
 		}
 		library := libraryOver(t, pool, "hash")
@@ -93,7 +94,7 @@ func assertContentRequestNecessity(t *testing.T, h *contentLive) {
 		if fatal == 0 {
 			t.Errorf("without %s: no corpus request failed at request time (the corpus does not exercise it)", piece.probeName)
 		}
-		if piece.probeName == "content_files.content" && omitted == 0 {
+		if piece.probeName == "content_files.content SELECT" && omitted == 0 {
 			t.Errorf("without %s: the unscoped files search did not omit its snippets", piece.probeName)
 		}
 	}

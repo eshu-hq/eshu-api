@@ -16,7 +16,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 )
 
 // TestRepositoriesReaderLive is the repositories reader lane's
@@ -36,7 +35,7 @@ func TestRepositoriesReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the repositories reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(repositoriesread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "rr", grants)
 
 	t.Run("runtime probes compatible and serves a reader", func(t *testing.T) {
@@ -143,8 +142,8 @@ func TestRepositoriesReaderLive(t *testing.T) {
 		t.Cleanup(func() { _ = roleDB.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		report, err := repositoriesread.Probe(ctx, roleDB)
-		if err != nil || report.Verdict != repositoriesread.VerdictIncompatible {
+		report, err := pgpools.ProbeRead(ctx, roleDB)
+		if err != nil || report.Verdict != pgpools.VerdictIncompatible {
 			t.Fatalf("Probe = (%v, %v), want incompatible on the revoked column", report, err)
 		}
 		if len(report.Missing) != 1 || report.Missing[0] != "content_files.content" {
@@ -168,8 +167,8 @@ func TestRepositoriesReaderLive(t *testing.T) {
 		t.Cleanup(func() { _ = roleDB.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		report, err := repositoriesread.Probe(ctx, roleDB)
-		if err != nil || report.Verdict != repositoriesread.VerdictAbsent {
+		report, err := pgpools.ProbeRead(ctx, roleDB)
+		if err != nil || report.Verdict != pgpools.VerdictAbsent {
 			t.Fatalf("Probe = (%v, %v), want absent on the dropped table", report, err)
 		}
 		if len(report.Missing) != 1 || report.Missing[0] != "table fact_records" {

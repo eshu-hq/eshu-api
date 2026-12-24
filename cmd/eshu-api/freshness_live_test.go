@@ -15,7 +15,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/freshnessread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -126,7 +125,7 @@ func freshnessLiveBootEnv(on bool, dsn, ledgerEnabled string) map[string]string 
 }
 
 // TestFreshnessLive proves end-to-end Wave 2B freshness execution against
-// live PostgreSQL 18: least-privilege role (ONLY freshnessread.Grants()),
+// live PostgreSQL 18: least-privilege role (ONLY pgpools.ReadGrants()),
 // zero core HTTP calls when flag ON, zero Neo4j dependencies, byte-identical
 // parity against standalone coreserve across #226 (both ledger OFF and
 // ledger ON), #227, and #228, fail-closed 503 on missing grant, and flag OFF
@@ -142,7 +141,7 @@ func TestFreshnessLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "frsh", freshnessread.Grants())
+	role := db.createLoginRole(t, "frsh", pgpools.ReadGrants())
 	suffix := liveHex(t, 4)
 	seed := freshnessLiveSeed{
 		scopeID:      "scope-fresh-live-" + suffix,
@@ -269,7 +268,7 @@ func TestFreshnessLive(t *testing.T) {
 			}
 
 			// Verify Option A ledger read executes the ledger query path ONLY when ledgerEnabled == "true"
-			// by counting synchronous "freshness read" PostgreSQL store spans (3 legacy vs 9 ledger).
+			// by counting synchronous "pg read" PostgreSQL store spans (3 legacy vs 9 ledger).
 			var spanRec storespans.RecordingStoreSpans
 			spanReq, err := http.NewRequest(http.MethodGet,
 				"/api/v0/freshness/changed-since?scope_id="+seed.scopeID+"&since_generation_id="+seed.priorGenID, nil)

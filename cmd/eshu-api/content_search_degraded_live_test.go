@@ -20,7 +20,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/contentread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // contentSearchEnvelopeAccept negotiates core's data/truth envelope.
@@ -288,7 +288,7 @@ func assertContentSearchRevoked(t *testing.T, h *contentLive, canary *spanCanary
 		{contentEntitiesSearchPrefix, "content_entities", "source_cache", `{"query":"` + contentSearchCanary + `"}`, http.StatusInternalServerError},
 	} {
 		own := *h
-		own.role = h.db.createLoginRole(t, "cs"+strconv.Itoa(i), contentread.Grants())
+		own.role = h.db.createLoginRole(t, "cs"+strconv.Itoa(i), pgpools.ReadGrants())
 		on := own.dest(t, contentDestOptions{env: map[string]string{contentEmbedderEnv: "hash"}, coreDown: true})
 		before, _, _ := on.serve(contentLivePost(c.route, c.body))
 		if before.status != http.StatusOK {

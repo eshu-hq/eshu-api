@@ -20,7 +20,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 )
 
 // bootServeCfgSummary runs one shared-key cfg-summary POST through srv.
@@ -79,7 +78,7 @@ func (cfgScriptedRows) Next([]driver.Value) error { return io.EOF }
 func cfgScriptedHandler(t *testing.T) (http.Handler, *cfgScriptedDB) {
 	t.Helper()
 	d := &cfgScriptedDB{}
-	db := sql.OpenDB(codeflowread.WrapConnector(d))
+	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	handler, err := buildCodeFlowHandler(db)
 	if err != nil {

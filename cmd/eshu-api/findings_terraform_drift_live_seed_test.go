@@ -16,7 +16,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -246,7 +245,7 @@ func requireTDLiveLeastPrivilege(t *testing.T, db *retireLiveDB, role liveRole) 
 	t.Helper()
 	var writeChecks []string
 	var readChecks []string
-	for _, row := range findingsread.IaCGrants() {
+	for _, row := range laneGrants(t, "findings_iac") {
 		if row.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}

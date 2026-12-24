@@ -18,7 +18,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 )
 
 const (
@@ -47,7 +46,7 @@ func TestAWSRuntimeDriftLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the AWS runtime-drift proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "ad", slices.Concat(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
+	role := db.createLoginRole(t, "ad", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
 	seedAWSRuntimeDriftLive(t, db)
 
 	coreOrigin, coreHits := countingCore(t)

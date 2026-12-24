@@ -25,7 +25,6 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/entityread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -110,11 +109,11 @@ func verifyEntitiesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *re
 	// Revoke one censused column and confirm Probe fails incompatible, then restore.
 	db.exec(t, fmt.Sprintf("REVOKE SELECT (source_cache) ON public.content_entities FROM %s", role.name))
 	defer db.exec(t, fmt.Sprintf("GRANT SELECT (source_cache) ON public.content_entities TO %s", role.name))
-	rep, err := entityread.Probe(ctx, readerPool)
+	rep, err := pgpools.ProbeRead(ctx, readerPool)
 	if err != nil {
 		t.Fatalf("Probe after revoke: %v", err)
 	}
-	if rep.Verdict != entityread.VerdictIncompatible || !slices.Contains(rep.Missing, "content_entities.source_cache") {
+	if rep.Verdict != pgpools.VerdictIncompatible || !slices.Contains(rep.Missing, "content_entities.source_cache") {
 		t.Fatalf("Probe after revoke = %+v, want incompatible [content_entities.source_cache]", rep)
 	}
 }
@@ -139,7 +138,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "ent", entityread.Grants())
+	role := db.createLoginRole(t, "ent", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -182,19 +181,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 		return env
 	}
 
-	refCfg, err := entityread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return db.roleDSN(role, "auto")
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("ref entityread.LoadConfig: %v", err)
-	}
-	refDB, err := entityread.Open(refCfg, entityread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("ref entityread.Open: %v", err)
-	}
+	refDB := openCohesiveReadPool(t, db.roleDSN(role, "auto"))
 	t.Cleanup(func() { _ = refDB.Close() })
 	refGraphCfg, refGraphEnabled, err := graphread.LoadConfig(func(k string) string { return statusGraphGates(neoURI, user, pass)[k] }, "neo4j")
 	if err != nil || !refGraphEnabled {

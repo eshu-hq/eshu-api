@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/searchread"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 func TestSemanticSearchComputeLive(t *testing.T) {
@@ -26,7 +26,7 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 
 	db := newRetireLiveDB(t, baseDSN)
 	seedSearchLiveCorpus(t, db)
-	role := db.createLoginRole(t, "search_ro", searchread.Grants())
+	role := db.createLoginRole(t, "search_ro", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 	auth := "Bearer " + searchLiveSharedSecret
 

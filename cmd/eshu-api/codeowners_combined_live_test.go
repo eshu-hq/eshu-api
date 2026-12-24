@@ -21,7 +21,6 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/codeownersread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -29,7 +28,7 @@ import (
 // GET /api/v0/codeowners/ownership (#205): the real binary boot
 // (srv.build) with codeowners compute lane serves from a
 // disposable PostgreSQL (a least-privilege role holding ONLY
-// codeownersread.Grants) and a disposable Neo4j (seeded
+// pgpools.ReadGrants) and a disposable Neo4j (seeded
 // DECLARES_CODEOWNER edges), with zero core-origin hits. Selected by
 // the dual-store live-impact CI job via ^Test.*CombinedLive$ and
 // excluded by live-postgres.
@@ -48,7 +47,7 @@ func TestCodeownersCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "co", codeownersread.Grants())
+	role := db.createLoginRole(t, "co", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)

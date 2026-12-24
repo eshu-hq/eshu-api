@@ -19,7 +19,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -47,7 +46,7 @@ func TestFindingsReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the findings reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "fr", grants)
 	seedFindingsLive(t, db)
 
@@ -155,8 +154,8 @@ func TestFindingsReaderLive(t *testing.T) {
 		t.Cleanup(func() { _ = roleDB.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		report, err := findingsread.Probe(ctx, roleDB)
-		if err != nil || report.Verdict != findingsread.VerdictIncompatible {
+		report, err := pgpools.ProbeRead(ctx, roleDB)
+		if err != nil || report.Verdict != pgpools.VerdictIncompatible {
 			t.Fatalf("Probe = (%v, %v), want incompatible on the revoked column", report, err)
 		}
 		if len(report.Missing) != 1 || report.Missing[0] != "scope_generations.status" {
@@ -177,8 +176,8 @@ func TestFindingsReaderLive(t *testing.T) {
 		t.Cleanup(func() { _ = roleDB.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		report, err := findingsread.Probe(ctx, roleDB)
-		if err != nil || report.Verdict != findingsread.VerdictAbsent {
+		report, err := pgpools.ProbeRead(ctx, roleDB)
+		if err != nil || report.Verdict != pgpools.VerdictAbsent {
 			t.Fatalf("Probe = (%v, %v), want absent on the renamed table", report, err)
 		}
 		if len(report.Missing) != 1 || report.Missing[0] != "table scope_generations" {
@@ -402,7 +401,7 @@ func requireFindingsColumnNecessity(t *testing.T, db *retireLiveDB, role liveRol
 		}
 	}
 	swept := 0
-	for _, g := range findingsread.SecretsIAMGrants() {
+	for _, g := range laneGrants(t, "findings_secrets") {
 		if g.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}

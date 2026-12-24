@@ -21,7 +21,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -34,7 +33,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the semantic evidence proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	grants := append(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	grants := append(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()...)
 	role := db.createLoginRole(t, "sem", grants)
 	roleDSN := documentationLiveRoleDSN(db, role, "UTC")
 	seedSemanticEvidenceLive(t, db)
@@ -127,7 +126,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 						t.Errorf("%s accept=%q: recorded 0 store spans, want >= 1 findings read span", tc.path, accept)
 					}
 					for _, s := range spans {
-						if s.Name != "findings read" || s.System != storespans.StoreSystemPostgreSQL || s.Operation != storespans.StoreOpRead {
+						if s.Name != "pg read" || s.System != storespans.StoreSystemPostgreSQL || s.Operation != storespans.StoreOpRead {
 							t.Errorf("%s accept=%q: span %+v, want findings read postgresql/read span", tc.path, accept, s)
 						}
 					}
@@ -216,11 +215,11 @@ func TestSemanticEvidenceLive(t *testing.T) {
 				}
 				defer func() { _ = pool.Close() }()
 
-				report, err := findingsread.Probe(context.Background(), pool)
+				report, err := pgpools.ProbeRead(context.Background(), pool)
 				if err != nil {
 					t.Fatalf("findingsread.Probe error = %v", err)
 				}
-				if report.Verdict != findingsread.VerdictIncompatible || !strings.Contains(strings.Join(report.Missing, ","), tc.table+"."+tc.column) {
+				if report.Verdict != pgpools.VerdictIncompatible || !strings.Contains(strings.Join(report.Missing, ","), tc.table+"."+tc.column) {
 					t.Fatalf("Probe = %+v, want VerdictIncompatible missing %s.%s", report, tc.table, tc.column)
 				}
 

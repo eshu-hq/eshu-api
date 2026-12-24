@@ -18,7 +18,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -39,7 +38,7 @@ const (
 //     ListRepoFilePaths/GetFileBodies while all 6 ungranted content_files
 //     columns stay 42501.
 //   - Differential parity vs standalone coreserve mux (200, 400, 404,
-//     /api/v1/iac/dead alias, EnvelopeMIME), "findings read" store
+//     /api/v1/iac/dead alias, EnvelopeMIME), "pg read" store
 //     spans with 0 Neo4j spans, zero core-origin calls, and flag-OFF
 //     relay control.
 func TestIaCDeadLive(t *testing.T) {
@@ -48,7 +47,7 @@ func TestIaCDeadLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the dead-IaC live proof needs PostgreSQL")
 	}
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "id", slices.Concat(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
+	role := db.createLoginRole(t, "id", slices.Concat(pgpools.ReadGrants(), coreserve.AdminMutationSchemaProbeGrants()))
 	seedIaCDeadLive(t, db)
 	roleDSN := documentationLiveRoleDSN(db, role, "UTC")
 
@@ -179,7 +178,7 @@ func TestIaCDeadLive(t *testing.T) {
 			t.Fatal("expected findings read store spans, got 0")
 		}
 		for _, sp := range spans {
-			if sp.Name != "findings read" || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
+			if sp.Name != "pg read" || sp.System != storespans.StoreSystemPostgreSQL || sp.Operation != storespans.StoreOpRead {
 				t.Errorf("unexpected span %+v", sp)
 			}
 		}

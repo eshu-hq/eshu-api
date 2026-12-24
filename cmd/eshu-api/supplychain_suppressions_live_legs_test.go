@@ -21,7 +21,7 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // requireSuppressionAuthLegs pins the moved auth judgment at the
@@ -232,14 +232,13 @@ func TestSupplyChainSuppressionsArbiterProbeLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the suppression arbiter probe leg needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := supplywrite.Grants()
-	role := db.createLoginRole(t, "sarb", slices.Concat(manifest, coreserve.AdminMutationSchemaProbeGrants()))
+	role := db.createLoginRole(t, "sarb", pgpools.AdminWriteGrants(false))
 	roleDB, err := sql.Open("pgx", db.roleDSN(role, "auto"))
 	if err != nil {
 		t.Fatalf("open probe role pool: %v", err)
 	}
 	t.Cleanup(func() { _ = roleDB.Close() })
-	if report, err := supplywrite.Probe(context.Background(), roleDB); err != nil || report.Verdict != supplywrite.VerdictCompatible {
+	if report, err := pgpools.ProbeAdminWrite(context.Background(), roleDB, false); err != nil || report.Verdict != pgpools.VerdictCompatible {
 		t.Fatalf("full-manifest probe = (%v, %v), want compatible before the arbiter drop", report, err)
 	}
 	db.exec(t, `ALTER TABLE projector_scope_claim_fences DROP CONSTRAINT projector_scope_claim_fences_pkey`)
@@ -255,11 +254,11 @@ func TestSupplyChainSuppressionsArbiterProbeLive(t *testing.T) {
 	if err := roleDB.QueryRow(relkindOnly).Scan(&relkindOK); err != nil || !relkindOK {
 		t.Fatalf("relkind-only shape = (%v, %v), want true: the red leg needs the pre-arbiter check to pass the dropped-arbiter schema", relkindOK, err)
 	}
-	report, err := supplywrite.Probe(context.Background(), roleDB)
+	report, err := pgpools.ProbeAdminWrite(context.Background(), roleDB, false)
 	if err != nil {
 		t.Fatalf("arbiter-dropped probe error = %v, want a verdict", err)
 	}
-	if report.Verdict != supplywrite.VerdictIncompatible || !slices.Equal(report.Missing, []string{"table projector_scope_claim_fences"}) {
+	if report.Verdict != pgpools.VerdictIncompatible || !slices.Equal(report.Missing, []string{"table projector_scope_claim_fences"}) {
 		t.Fatalf("arbiter-dropped probe = (%s, %v), want incompatible naming only the arbiter-less table", report.Verdict, report.Missing)
 	}
 }
@@ -275,13 +274,15 @@ func requireSuppressionLeastPrivilege(t *testing.T, db *retireLiveDB, writer, re
 		`SELECT scope_id, status, active_generation_id FROM ingestion_scopes`,
 	}
 	writerDenied := []string{
-		`SELECT advisory_key FROM advisory_catalog_rollup`,
-		`SELECT payload FROM scope_generations`,
-		`SELECT collector_kind FROM ingestion_scopes`,
-		`SELECT domain FROM fact_work_items`,
-		`DELETE FROM fact_records`,
+		// Cohesive admin writer (#889): no auth-table writes, the
+		// audit table stays append-only, and no TRUNCATE or DDL
+		// rides any census.
+		`INSERT INTO identity_users DEFAULT VALUES`,
+		`UPDATE browser_sessions SET tenant_id = tenant_id`,
+		`UPDATE governance_audit_events SET event_id = event_id`,
+		`DELETE FROM governance_audit_events`,
 		`TRUNCATE fact_records`,
-		`UPDATE fact_records SET scope_id = scope_id`,
+		`CREATE TABLE public.suppression_live_probe (i int)`,
 	}
 	readerGranted := []string{`SELECT payload FROM fact_records`}
 	readerDenied := []string{

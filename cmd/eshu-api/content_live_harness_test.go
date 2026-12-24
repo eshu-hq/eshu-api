@@ -7,7 +7,7 @@ package main
 // ruling on #69, comment 7397169629). Shared by every content leaf:
 // one scratch database bootstrapped by core at the pinned parent and
 // seeded with a small content corpus, a login role built from exactly
-// contentread.Grants, a reference library mux wired the way core-api
+// pgpools.ReadGrants, a reference library mux wired the way core-api
 // wires it (superuser pool, governance audit appender, production
 // profile), and the dest library and server built through the real
 // boot path (newContentReaderRuntime + applyContentCompute +
@@ -29,9 +29,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	"github.com/eshu-hq/eshu-api/internal/contentread"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // contentLiveKey is the shared key both sides enforce.
@@ -94,7 +94,7 @@ func newContentLive(t *testing.T, base string, env map[string]string) *contentLi
 		db.exec(t, "REVOKE EXECUTE ON FUNCTION "+fn+" FROM PUBLIC")
 	}
 	seedContentCorpus(t, db)
-	role := db.createLoginRole(t, "cl", contentread.Grants())
+	role := db.createLoginRole(t, "cl", pgpools.ReadGrants())
 	h := &contentLive{db: db, role: role}
 
 	refDB := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))

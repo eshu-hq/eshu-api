@@ -24,8 +24,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
-	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 const (
@@ -126,7 +124,7 @@ func bootSuppressionLane(t *testing.T, coreURL string, env map[string]string) *b
 	if !strings.Contains(logs.String(), `"msg":"supply-chain suppression compute lane wired","lane":"supply_chain_suppression","write_ready":true`) {
 		t.Fatalf("lane not wired write-ready; logs:\n%s", logs.String())
 	}
-	if !strings.Contains(logs.String(), `"role":"supply-chain suppression writer","verdict":"compatible"`) {
+	if !strings.Contains(logs.String(), `"role":"admin_write role","verdict":"compatible"`) {
 		t.Fatalf("probe did not pass; logs:\n%s", logs.String())
 	}
 	if b.supplyChainSuppressionWriter == nil || b.supplyChainSuppressionWriter.db == nil {
@@ -152,10 +150,9 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 		t.Logf("TestSupplyChainSuppressionsLive wall: %s", time.Since(start).Round(time.Millisecond))
 	})
 	db := newRetireLiveDB(t, base)
-	manifest := supplywrite.Grants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	writer := db.createLoginRole(t, "supw", slices.Concat(manifest, probeRows))
-	reader := db.createLoginRole(t, "supr", slices.Concat(supplyread.Grants(), probeRows))
+	manifest := laneGrants(t, "supplywrite")
+	writer := db.createLoginRole(t, "supw", pgpools.AdminWriteGrants(true))
+	reader := db.createLoginRole(t, "supr", pgpools.ReadGrants())
 
 	ownerDB, err := sql.Open("pgx", db.dsn("", "", nil))
 	if err != nil {
@@ -239,7 +236,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 
 	t.Run("contention", func(t *testing.T) { requireSuppressionContention(t, db, b.handler) })
 	t.Run("least privilege", func(t *testing.T) { requireSuppressionLeastPrivilege(t, db, writer, reader) })
-	t.Run("probe necessity sweep", func(t *testing.T) { requireSuppressionProbeSweep(t, db, manifest, probeRows) })
+	t.Run("probe necessity sweep", func(t *testing.T) { requireSuppressionProbeSweep(t, db, manifest) })
 	t.Run("execution necessity sweep", func(t *testing.T) { requireSuppressionExecutionSweep(t, db, writer, manifest, b.handler) })
 
 	t.Run("store down after boot", func(t *testing.T) {

@@ -22,7 +22,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/incidentread"
 )
 
 const incidentLiveKey = "incident-live-shared-key"
@@ -162,7 +161,7 @@ func TestIncidentContextLive(t *testing.T) {
 	}
 	db := newRetireLiveDB(t, base)
 	seedIncidentLiveDB(t, db)
-	role := db.createLoginRole(t, "inc", incidentread.Grants())
+	role := db.createLoginRole(t, "inc", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 
 	refDB := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
@@ -293,19 +292,7 @@ func TestIncidentContextLive(t *testing.T) {
 	})
 
 	t.Run("live column necessity on container_image_identity_current_supports and fact_records", func(t *testing.T) {
-		cfg, err := incidentread.LoadConfig(func(k string) string {
-			if k == pgpools.ReadDSNEnv {
-				return roleDSN
-			}
-			return ""
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		pool, err := incidentread.Open(cfg, incidentread.OpenOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		pool := openCohesiveReadPool(t, roleDSN)
 		t.Cleanup(func() { _ = pool.Close() })
 		mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 			DB: pool, APIKey: incidentLiveKey, AuthEnforcementConfigured: true,
@@ -318,7 +305,7 @@ func TestIncidentContextLive(t *testing.T) {
 
 		// Test revoking each of the 16 granted columns of fact_records against live HTTP 200 execution.
 		var requiredFactCols, unusedAtRuntimeCols []string
-		for _, g := range incidentread.Grants() {
+		for _, g := range laneGrants(t, "incident") {
 			if g.Table != "fact_records" {
 				continue
 			}

@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
-	"github.com/eshu-hq/eshu-api/internal/correlationsread"
 )
 
 // runV0914KubernetesRoutesCombinedLive is the dual-store live proof
 // for the three v0.9.14 Kubernetes routes behind
 // kubernetes compute lane, served through the real binary boot
-// over a role holding ONLY correlationsread.Grants() against the
+// over a role holding ONLY pgpools.ReadGrants() against the
 // bootstrapped migration-466 schema, on PostgreSQL 18 and Community
 // Neo4j (invoked as a subtest of TestImpactCombinedLive):
 //
@@ -41,7 +41,7 @@ func runV0914KubernetesRoutesCombinedLive(t *testing.T, base, neoURI, user, pass
 	t.Cleanup(cancel)
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "k8c", correlationsread.Grants())
+	role := db.createLoginRole(t, "k8c", pgpools.ReadGrants())
 	roleDSN := db.roleDSN(role, "auto")
 	raw, err := neo4j.NewDriverWithContext(neoURI, neo4j.BasicAuth(user, pass, ""))
 	if err != nil {

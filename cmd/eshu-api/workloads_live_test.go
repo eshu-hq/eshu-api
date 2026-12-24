@@ -19,14 +19,13 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/servicesread"
 )
 
 // TestWorkloadsCombinedLive is the dual-store live proof for the two Wave 2G
 // workloads routes (#314 context, #315 story): boots real srv.build with
 // workloads-context compute lane and workloads-story compute lane
 // over a disposable PG18 database (least-privilege role holding ONLY
-// servicesread.Grants()) and a disposable Community Neo4j graph, proves
+// pgpools.ReadGrants()) and a disposable Community Neo4j graph, proves
 // differential parity against a standalone coreserve reference mux across
 // 200 (plain/envelope/handles/handle-lookup), 400, 404, /api/v1/, and trailing
 // slashes, proves zero core-origin calls (screaming core), and proves flag-OFF
@@ -46,7 +45,7 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	})
 
 	db := newRetireLiveDB(t, base)
-	role := db.createLoginRole(t, "wkld", servicesread.Grants())
+	role := db.createLoginRole(t, "wkld", pgpools.ReadGrants())
 	user, pass := statusNeoCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -87,19 +86,7 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 		return env
 	}
 
-	refCfg, err := servicesread.LoadConfig(func(k string) string {
-		if k == pgpools.ReadDSNEnv {
-			return db.roleDSN(role, "auto")
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("ref servicesread.LoadConfig: %v", err)
-	}
-	refDB, err := servicesread.Open(refCfg, servicesread.OpenOptions{})
-	if err != nil {
-		t.Fatalf("ref servicesread.Open: %v", err)
-	}
+	refDB := openCohesiveReadPool(t, db.roleDSN(role, "auto"))
 	t.Cleanup(func() { _ = refDB.Close() })
 	refGraphCfg, refGraphEnabled, err := graphread.LoadConfig(func(k string) string { return statusGraphGates(neoURI, user, pass)[k] }, "neo4j")
 	if err != nil || !refGraphEnabled {
@@ -186,8 +173,8 @@ func TestWorkloadsCombinedLive(t *testing.T) {
 	})
 
 	t.Run("least privilege probe and ungranted column refusal", func(t *testing.T) {
-		rep, err := servicesread.Probe(ctx, refDB)
-		if err != nil || rep.Verdict != servicesread.VerdictCompatible || len(rep.Missing) != 0 {
+		rep, err := pgpools.ProbeRead(ctx, refDB)
+		if err != nil || rep.Verdict != pgpools.VerdictCompatible || len(rep.Missing) != 0 {
 			t.Fatalf("Probe = (%+v, %v), want compatible", rep, err)
 		}
 		var dummy string

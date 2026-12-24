@@ -21,7 +21,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // supplyLiveEnv is the flag-ON supply-chain environment over dsn,
@@ -281,7 +280,7 @@ func TestSupplyChainAdvisoryLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the supply-chain advisory proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "scr", slices.Concat(manifest, probeRows))
 	seedSupplyLive(t, db)

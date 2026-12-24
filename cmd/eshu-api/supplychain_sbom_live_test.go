@@ -17,10 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 const (
@@ -210,7 +211,7 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 	start := time.Now()
 	t.Cleanup(func() { t.Logf("TestSupplyChainSBOMLive wall: %s", time.Since(start).Round(time.Millisecond)) })
 	db := newRetireLiveDB(t, base)
-	manifest := supplyread.Grants()
+	manifest := pgpools.ReadGrants()
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sbm", slices.Concat(manifest, probeRows))
 	seedSBOMLive(t, db)
