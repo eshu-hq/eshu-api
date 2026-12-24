@@ -24,9 +24,10 @@
 #   Go module so the reusable root-module lanes cannot run it; it carries
 #   the run-test gate, and is a ci-complete need.
 # - `live-postgres` (eshu-hq/eshu-api#540) runs the ESHU_TEST_PG_DSN live
-#   proofs (internal/adminread, internal/authread, internal/pgpools,
-#   cmd/eshu-api) under -race against the same pinned postgres:18-alpine
-#   service image and fails if any of them skips. The reusable's opt-in
+#   proofs (internal/adminmut, internal/adminread, internal/authread,
+#   internal/pgpools, cmd/eshu-api) under -race against the same pinned
+#   postgres:18-alpine service image and fails if any of them skips. The
+#   reusable's opt-in
 #   postgres-* inputs do not serve it: at this pin its test and race steps
 #   pass only TEST_TIMEOUT and CGO_CFLAGS, so no DSN reaches the tests and
 #   nothing fails on a skip. ci_live_postgres_test.go requires every test
@@ -261,9 +262,12 @@
 # reads them. Prose stays laneless. ci_classifier_test.go and
 # ci_classifier_inputs_test.go replay the filter to keep that true.
 #
-# The coverage ratchet is live: coverage-floor sits at the measured total
-# (past the 90% finish line), is pinned equal to the Makefile by
-# ci_workflow_test.go, and may only rise. Dependabot (gomod and
+# The split coverage ratchet is live (eshu-hq/eshu-api#890, CONTRIBUTING.md):
+# SATELLITE_COVERAGE_FLOOR ?= 96.5 is immutable (may only rise, pinned by
+# TestSatelliteCoverageFloorPinned and enforced by `satellite-coverage`);
+# combined coverage-floor is pinned equal to Makefile by
+# TestCoverageFloorParity and may only rise once #890 completes porting
+# DB-backed core packages. Dependabot (gomod and
 # github-actions, weekly grouped) proposes bumps; the reusable pin moves by
 # a reviewed commit, with the contract test updated alongside it.
 #
@@ -564,8 +568,9 @@ jobs:
 
   live-postgres:
     # eshu-hq/eshu-api#540: the ESHU_TEST_PG_DSN live proofs (the
-    # internal/adminread reader lanes, the internal/authread store,
-    # the internal/pgpools cohesive probes and the cmd/eshu-api boot) create scratch
+    # internal/adminmut schema probe, the internal/adminread reader lanes,
+    # the internal/authread store, the internal/pgpools cohesive probes and
+    # the cmd/eshu-api boot) create scratch
     # databases and roles on a throwaway PostgreSQL. `lanes / test` and
     # `lanes / race` set no DSN, so there they skip; this job gives them a
     # service-container cluster (the DSN user is its superuser, which the
@@ -611,7 +616,7 @@ jobs:
           ESHU_TEST_PG_DSN: postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/)
+          pkgs=(./cmd/eshu-api/ ./internal/adminmut/ ./internal/adminread/ ./internal/authread/ ./internal/pgpools/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list 'Live')"

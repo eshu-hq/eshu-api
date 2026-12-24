@@ -5,10 +5,12 @@ package adminmut_test
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
-	"fmt"
+	"encoding/hex"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,39 +21,66 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/pgbootstrap"
 )
 
-func openProbeLiveDB(t *testing.T) (*sql.DB, context.Context) {
+func liveHex(t *testing.T, n int) string {
 	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
-	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE=1 to run the schema-probe live proof")
+	buf := make([]byte, n)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatalf("rand: %v", err)
 	}
-	if strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE")) != "1" {
-		t.Skip("set ESHU_POSTGRES_DISPOSABLE=1 to run the schema-probe live proof on a disposable database")
-	}
-	u, err := url.Parse(dsn)
-	if err != nil {
+	return hex.EncodeToString(buf)
+}
+
+func openProbeLiveDB(t *testing.T, baseDSN string) (*sql.DB, context.Context) {
+	t.Helper()
+	u, err := url.Parse(baseDSN)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
 		t.Fatalf("parse dsn: %v", err)
 	}
-	adminURL := *u
-	adminURL.Path = "/postgres"
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	bootCfg, err := pgbootstrap.Resolve(root, os.Getenv)
+	if err != nil {
+		t.Fatalf("resolve pgbootstrap: %v", err)
+	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	adminDB, err := sql.Open("pgx", adminURL.String())
+	adminDB, err := sql.Open("pgx", baseDSN)
 	if err != nil {
 		t.Fatalf("open admin db: %v", err)
 	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-	dbName := fmt.Sprintf("adminmut_probe_%d", time.Now().UnixNano())
-	if _, err := adminDB.ExecContext(ctx, `CREATE DATABASE "`+dbName+`"`); err != nil {
+	defer func() { _ = adminDB.Close() }()
+
+	dbName := "adminmut_probe_" + liveHex(t, 6)
+	createSQL, err := pgbootstrap.CreateDatabaseSQL(dbName, bootCfg)
+	if err != nil {
+		t.Fatalf("build create database sql: %v", err)
+	}
+	if _, err := adminDB.ExecContext(ctx, createSQL); err != nil {
 		t.Fatalf("create database: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = adminDB.ExecContext(context.Background(), `DROP DATABASE IF EXISTS "`+dbName+`" WITH (FORCE)`)
+		c, openErr := sql.Open("pgx", baseDSN)
+		if openErr != nil {
+			t.Errorf("cleanup open admin db: %v", openErr)
+			return
+		}
+		defer func() { _ = c.Close() }()
+		if _, dropErr := c.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+dbName+" WITH (FORCE)"); dropErr != nil {
+			t.Errorf("drop database %s: %v", dbName, dropErr)
+		}
 	})
+
 	targetURL := *u
 	targetURL.Path = "/" + dbName
-	if _, err := pgbootstrap.Apply(ctx, pgbootstrap.Config{}, targetURL.String()); err != nil {
+	q := targetURL.Query()
+	if q.Get("sslmode") == "" {
+		q.Set("sslmode", "disable")
+		targetURL.RawQuery = q.Encode()
+	}
+	if _, err := pgbootstrap.Apply(ctx, bootCfg, targetURL.String()); err != nil {
 		t.Fatalf("bootstrap schema: %v", err)
 	}
 	db, err := sql.Open("pgx", targetURL.String())
@@ -65,7 +94,11 @@ func openProbeLiveDB(t *testing.T) (*sql.DB, context.Context) {
 }
 
 func TestProbeSchemaZeroDDLManifestLive(t *testing.T) {
-	db, ctx := openProbeLiveDB(t)
+	dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if dsn == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the adminmut schema-probe live proof needs a live database")
+	}
+	db, ctx := openProbeLiveDB(t, dsn)
 
 	report, err := adminmut.ProbeSchema(ctx, db, adminmut.AuditAppendGrants())
 	if err != nil {

@@ -468,29 +468,14 @@ mix instants. `shapes_generated.go` is generated: see
 ## Verification
 
 ```bash
-cd go
-go test -race -count=1 ./internal/core/admin/mutation/...
-# Live proof against a disposable PostgreSQL server:
-ESHU_POSTGRES_DSN='postgres://USER:PASS@HOST:PORT/postgres?sslmode=disable' \
-ESHU_POSTGRES_DISPOSABLE=1 \
-go test -count=1 -v -run 'Live' ./internal/core/admin/mutation/...
+CGO_CFLAGS='-std=gnu17' go test -race -count=1 ./internal/adminmut/...
+# Live schema-probe proof against a disposable PostgreSQL server:
+ESHU_TEST_PG_DSN='postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable' \
+CGO_CFLAGS='-std=gnu17' go test -race -count=1 -v -run 'Live' ./internal/adminmut/...
 ```
 
-The live tests revoke PUBLIC's rights on schema `public` in their own
-disposable database and create NOLOGIN roles, which are cluster-wide. They
-drop the roles on cleanup.
-
-On every PR, `go-core` runs this package on an owned PostgreSQL 18 fixture via
-`scripts/run-coreserve-live-consumer.sh`: after the `go/coreserve` live phase,
-it runs `go test -json -count=1 -timeout=8m ./internal/core/admin/mutation/`
-from `go/` with the `/postgres` admin DSN and `ESHU_POSTGRES_DISPOSABLE=1`,
-accounting every `func Test...Live(` fail-closed (each passes once, 0 skipped,
-0 failed) and printing `admin-mutation-live: N/N live tests passed, 0 skipped,
-postgres=18.x, elapsed=<s>s` (no `migrations=` count because each test applies
-this checkout's migrations to its own scratch DB). `live-postgres-readiness`
-replays the same proofs from `specs/live-tests.d`. Reproduce with Docker:
-
-```bash
-bash scripts/run-coreserve-live-consumer.sh mutation-local
-bash scripts/test-run-coreserve-live-consumer.sh
-```
+The live proof (`TestProbeSchemaZeroDDLManifestLive`) reads `ESHU_TEST_PG_DSN`
+directly inside its `Test` function, creates and bootstraps a throwaway
+database via `internal/pgbootstrap`, and drops it on cleanup. CI runs it in
+the fail-on-skip `live-postgres` lane (`.github/workflows/ci.yml`), verified
+by `TestLivePostgresRegistersEveryProof`.
