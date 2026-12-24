@@ -21,7 +21,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/factmeta"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
-	log "github.com/eshu-hq/eshu/go/pkg/log"
+	log "github.com/eshu-hq/eshu-api/pkg/log"
 )
 
 // Outcome label values a delta-overlay reader records, one per delta-active

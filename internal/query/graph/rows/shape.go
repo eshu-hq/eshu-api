@@ -4,10 +4,12 @@
 package rows
 
 import (
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"reflect"
 
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
+
+const neo4jDBTypePkgPath = "github.com/neo4j/neo4j-go-driver/v5/neo4j/dbtype"
 
 // GraphNode holds the decoded fields of a Neo4j driver node without exposing
 // driver types outside the graph/rows seam.
@@ -34,51 +36,86 @@ type GraphPath struct {
 	Relationships []GraphRelationship
 }
 
-func graphNodeFromDriver(node neo4jdriver.Node) GraphNode {
+func unwrapNeo4jDBTypeStruct(raw any, typeName string) (reflect.Value, bool) {
+	if raw == nil {
+		return reflect.Value{}, false
+	}
+	rv := reflect.ValueOf(raw)
+	if rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return reflect.Value{}, false
+		}
+		rv = rv.Elem()
+	}
+	if rv.Kind() != reflect.Struct {
+		return reflect.Value{}, false
+	}
+	rt := rv.Type()
+	if rt.PkgPath() != neo4jDBTypePkgPath || rt.Name() != typeName {
+		return reflect.Value{}, false
+	}
+	return rv, true
+}
+
+func graphNodeFromReflect(rv reflect.Value) GraphNode {
+	var labels []string
+	if f := rv.FieldByName("Labels"); f.IsValid() {
+		labels, _ = f.Interface().([]string)
+	}
+	var props map[string]any
+	if f := rv.FieldByName("Props"); f.IsValid() {
+		props, _ = f.Interface().(map[string]any)
+	}
 	return GraphNode{
-		ElementID: node.ElementId,
-		Labels:    node.Labels,
-		Props:     node.Props,
+		ElementID: rv.FieldByName("ElementId").String(),
+		Labels:    labels,
+		Props:     props,
 	}
 }
 
-func graphRelationshipFromDriver(rel neo4jdriver.Relationship) GraphRelationship {
+func graphRelationshipFromReflect(rv reflect.Value) GraphRelationship {
+	var props map[string]any
+	if f := rv.FieldByName("Props"); f.IsValid() {
+		props, _ = f.Interface().(map[string]any)
+	}
 	return GraphRelationship{
-		ElementID:      rel.ElementId,
-		StartElementID: rel.StartElementId,
-		EndElementID:   rel.EndElementId,
-		Type:           rel.Type,
-		Props:          rel.Props,
+		ElementID:      rv.FieldByName("ElementId").String(),
+		StartElementID: rv.FieldByName("StartElementId").String(),
+		EndElementID:   rv.FieldByName("EndElementId").String(),
+		Type:           rv.FieldByName("Type").String(),
+		Props:          props,
 	}
 }
 
 // GraphNodeFromValue decodes a neo4j.Node or non-nil *neo4j.Node into a
-// driver-neutral GraphNode.
+// driver-neutral GraphNode without importing the Neo4j driver outside
+// internal/graphread.
 func GraphNodeFromValue(raw any) (GraphNode, bool) {
-	switch node := raw.(type) {
-	case neo4jdriver.Node:
-		return graphNodeFromDriver(node), true
-	case *neo4jdriver.Node:
-		if node == nil {
-			return GraphNode{}, false
-		}
-		return graphNodeFromDriver(*node), true
-	default:
+	rv, ok := unwrapNeo4jDBTypeStruct(raw, "Node")
+	if !ok {
 		return GraphNode{}, false
 	}
+	return graphNodeFromReflect(rv), true
 }
 
 // GraphNodeSlice converts a typed []neo4j.Node slice into []any so callers
 // outside the driver seam can iterate driver node slices without importing
 // neo4j-go-driver. Returns (nil, false) when raw is not a []neo4j.Node.
 func GraphNodeSlice(raw any) ([]any, bool) {
-	nodes, ok := raw.([]neo4jdriver.Node)
-	if !ok {
+	if raw == nil {
 		return nil, false
 	}
-	out := make([]any, len(nodes))
-	for i := range nodes {
-		out[i] = nodes[i]
+	rv := reflect.ValueOf(raw)
+	if rv.Kind() != reflect.Slice {
+		return nil, false
+	}
+	elem := rv.Type().Elem()
+	if elem.Kind() != reflect.Struct || elem.PkgPath() != neo4jDBTypePkgPath || elem.Name() != "Node" {
+		return nil, false
+	}
+	out := make([]any, rv.Len())
+	for i := range out {
+		out[i] = rv.Index(i).Interface()
 	}
 	return out, true
 }
@@ -86,41 +123,29 @@ func GraphNodeSlice(raw any) ([]any, bool) {
 // GraphRelationshipFromValue decodes a neo4j.Relationship or non-nil
 // *neo4j.Relationship into a driver-neutral GraphRelationship.
 func GraphRelationshipFromValue(raw any) (GraphRelationship, bool) {
-	switch rel := raw.(type) {
-	case neo4jdriver.Relationship:
-		return graphRelationshipFromDriver(rel), true
-	case *neo4jdriver.Relationship:
-		if rel == nil {
-			return GraphRelationship{}, false
-		}
-		return graphRelationshipFromDriver(*rel), true
-	default:
+	rv, ok := unwrapNeo4jDBTypeStruct(raw, "Relationship")
+	if !ok {
 		return GraphRelationship{}, false
 	}
+	return graphRelationshipFromReflect(rv), true
 }
 
 // GraphPathFromValue decodes a neo4j.Path or non-nil *neo4j.Path into a
 // driver-neutral GraphPath.
 func GraphPathFromValue(raw any) (GraphPath, bool) {
-	var path neo4jdriver.Path
-	switch value := raw.(type) {
-	case neo4jdriver.Path:
-		path = value
-	case *neo4jdriver.Path:
-		if value == nil {
-			return GraphPath{}, false
-		}
-		path = *value
-	default:
+	rv, ok := unwrapNeo4jDBTypeStruct(raw, "Path")
+	if !ok {
 		return GraphPath{}, false
 	}
-	nodes := make([]GraphNode, len(path.Nodes))
-	for i, node := range path.Nodes {
-		nodes[i] = graphNodeFromDriver(node)
+	nodesField := rv.FieldByName("Nodes")
+	relsField := rv.FieldByName("Relationships")
+	nodes := make([]GraphNode, nodesField.Len())
+	for i := range nodes {
+		nodes[i] = graphNodeFromReflect(nodesField.Index(i))
 	}
-	rels := make([]GraphRelationship, len(path.Relationships))
-	for i, rel := range path.Relationships {
-		rels[i] = graphRelationshipFromDriver(rel)
+	rels := make([]GraphRelationship, relsField.Len())
+	for i := range rels {
+		rels[i] = graphRelationshipFromReflect(relsField.Index(i))
 	}
 	return GraphPath{Nodes: nodes, Relationships: rels}, true
 }
