@@ -87,6 +87,15 @@ type libraryAuth struct {
 // the boot opened (nil when none). With the flag on it attaches every
 // wave library mux the boot built to srv.
 func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authPools, log *slog.Logger) (*libraryAuth, error) {
+	return applyAuthComputeWithTel(srv, getenv, apiKey, pools, nil, log)
+}
+
+// applyAuthComputeWithTel is applyAuthComputeWith with the boot's
+// shared telemetry: when the cohesive pools opened (#889) the
+// library wiring rides their providers even when no auth writer
+// pool is configured, so the pg_* pool gauges keep reaching
+// GET /metrics instead of being shadowed by a second providers set.
+func applyAuthComputeWithTel(srv *api.Server, getenv func(string) string, apiKey string, pools *authPools, sharedTel *telemetry, log *slog.Logger) (*libraryAuth, error) {
 	// The providers lane resolves an empty tenant_id against the
 	// same ESHU_DEFAULT_TENANT_ID core reads (#12774); blank keeps
 	// "default".
@@ -106,7 +115,7 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 		return nil, err
 	}
 	srv.WithSetupTokenConfigured(setupToken)
-	lib, err := buildLibraryAuthWith(getenv, mode, apiKey, pools, log)
+	lib, err := buildLibraryAuthWith(getenv, mode, apiKey, pools, sharedTel, log)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +188,7 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // and G7 class steps (buildAuthG6a .. buildAuthG7b), which build nothing
 // until their L1 leaves land. Every error names the compute flag and never
 // a DSN.
-func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authPools, log *slog.Logger) (*libraryAuth, error) {
+func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authPools, sharedTel *telemetry, log *slog.Logger) (*libraryAuth, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -194,8 +203,8 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	if _, err := authG7aSAMLLive(getenv); err != nil {
 		return nil, err
 	}
-	var tel *telemetry
-	if pools != nil {
+	tel := sharedTel
+	if tel == nil && pools != nil {
 		tel = pools.pg.Telemetry()
 	}
 	if tel == nil {

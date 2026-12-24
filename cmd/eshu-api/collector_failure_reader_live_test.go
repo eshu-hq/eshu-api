@@ -15,8 +15,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // Route paths of the two read lanes.
@@ -43,9 +41,7 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the collector-failure reader proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	manifest := coreserve.CollectorFailureReadGrants()
-	probeRows := coreserve.AdminMutationSchemaProbeGrants()
-	reader := db.createLoginRole(t, "cfr", slices.Concat(manifest, probeRows))
+	reader := db.createLoginRole(t, "cfr", pgpools.ReadGrants())
 	seed := seedReaderLive(t, db, "rl")
 
 	for _, mode := range readerPlanCacheModes {
@@ -57,7 +53,7 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 		requireReaderLeastPrivilege(t, db, reader)
 	})
 	t.Run("fail closed", func(t *testing.T) {
-		requireReaderFailsClosed(t, db, manifest, probeRows)
+		requireReaderFailsClosed(t, db)
 	})
 	t.Run("off rollback", func(t *testing.T) {
 		var coreHits atomic.Int64
@@ -132,7 +128,7 @@ func bootReaderLane(t *testing.T, db *retireLiveDB, r liveRole, mode string) *bo
 			t.Fatalf("logs lack %s:\n%s", want, logs.String())
 		}
 	}
-	if n := strings.Count(logs.String(), `"msg":"admin mutation schema probe passed","role":"collector_failure reader"`); n != 1 {
+	if n := strings.Count(logs.String(), `"msg":"pg pool schema probe passed","role":"read role"`); n != 1 {
 		t.Fatalf("reader probe passed %d times, want once:\n%s", n, logs.String())
 	}
 	return b

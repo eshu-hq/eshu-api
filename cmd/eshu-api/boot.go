@@ -51,7 +51,7 @@ func (s *server) build() (*boot, error) {
 	// Builds the standalone auth library wiring unconditionally; when
 	// the required auth library pools are open it mounts the auth wave
 	// muxes (including auth-G2 on the G2 seam, #514).
-	lib, err := applyAuthComputeWith(srv, os.Getenv, s.apiKey, b.authPools, s.log)
+	lib, err := applyAuthComputeWithTel(srv, os.Getenv, s.apiKey, b.authPools, pg.Telemetry(), s.log)
 	if err != nil {
 		return fail(err)
 	}

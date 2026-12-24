@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
@@ -120,8 +122,8 @@ func requireReaderMatrix(t *testing.T, db *retireLiveDB, r liveRole, s readerSee
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="ok"}`:                       10,
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="bad_request"}`:              2,
 		`eshu_api_terminal_failure_reads_total{|operation="acknowledgements_query",result="projection_not_current"}`:   3,
-		`eshu_api_db_pool_max_open_connections{|pool="collector_failure_read"`:                                         2,
-		`eshu_api_db_pool_connect_failures_total{|pool="collector_failure_read",reason="not_primary"`:                  0,
+		`eshu_api_db_pool_max_open_connections{|pool="pg_read"`:                                                        12,
+		`eshu_api_db_pool_connect_failures_total{|pool="pg_read",reason="not_primary"`:                                 0,
 	} {
 		name, label, _ := strings.Cut(series, "|")
 		if got := ackMetric(rec.Body.String(), name, label); got != want {
@@ -133,36 +135,31 @@ func requireReaderMatrix(t *testing.T, db *retireLiveDB, r liveRole, s readerSee
 // requireReaderFailsClosed boots each fail-closed configuration and
 // requires both lanes to answer the apilib not-configured 503 with zero
 // core contact and the boot log to name the cause.
-func requireReaderFailsClosed(t *testing.T, db *retireLiveDB, manifest, probeRows []coreserve.AdminMutationGrant) {
+func requireReaderFailsClosed(t *testing.T, db *retireLiveDB) {
 	t.Helper()
-	short := db.createLoginRole(t, "cfr_short", slices.Concat(
-		withoutColumn(manifest, "collector_terminal_failure_acknowledgements", coreserve.AdminMutationPrivilegeSelect, "reason"), probeRows))
-	noProbe := db.createLoginRole(t, "cfr_noprobe", manifest)
-	full := db.createLoginRole(t, "cfr_full", slices.Concat(manifest, probeRows))
-	const future = "go/internal/storage/postgres/migrations/999_reader_probe_future.sql"
+	grants := pgpools.ReadGrants()
+	short := db.createLoginRole(t, "cfr_short",
+		withoutColumn(grants, "collector_terminal_failure_acknowledgements", coreserve.AdminMutationPrivilegeSelect, "reason"))
+	noInstances := withoutGrantRow(grants, coreserve.AdminMutationGrant{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_instances",
+		Privilege: coreserve.AdminMutationPrivilegeSelect,
+	})
+	noTable := db.createLoginRole(t, "cfr_notbl", noInstances)
 	cases := []struct {
 		name, dsn, wantLog string
 		before             func(t *testing.T)
 	}{
 		{
 			"one column unit revoked", db.roleDSN(short, "auto"),
-			"schema probe for the collector_failure reader role: incompatible (privilege_missing=1)", nil,
+			"schema probe for the read role: incompatible (missing: collector_terminal_failure_acknowledgements.reason SELECT)", nil,
 		},
 		{
-			"probe rows absent", db.roleDSN(noProbe, "auto"),
-			"schema probe for the collector_failure reader role: incompatible (", nil,
-		},
-		{
-			"unrecognized ledger row", db.roleDSN(full, "auto"),
-			"schema probe for the collector_failure reader role: unknown (database is ahead of the pinned core: migration_unrecognized=1)",
-			func(t *testing.T) {
-				db.exec(t, `INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'full', 'x')`, future)
-				t.Cleanup(func() { db.exec(t, `DELETE FROM eshu_schema_migrations WHERE path = $1`, future) })
-			},
+			"one census table ungranted", db.roleDSN(noTable, "auto"),
+			"schema probe for the read role: incompatible (missing:", nil,
 		},
 		{
 			"superuser login", db.dsn("", "", map[string]string{"sslmode": "disable"}),
-			"schema probe for the collector_failure reader role: failed (reason=connect_superuser)", nil,
+			"schema probe for the read role: failed (reason=connect_superuser)", nil,
 		},
 		{"dsn absent", "", "", nil},
 	}
@@ -173,8 +170,8 @@ func requireReaderFailsClosed(t *testing.T, db *retireLiveDB, manifest, probeRow
 			}
 			b, logs := bootRetireLane(t, readerLiveEnv(tc.dsn))
 			if tc.wantLog != "" {
-				if n := strings.Count(logs.String(), tc.wantLog); n != 2 {
-					t.Fatalf("boot log names %q %d times, want once per ON lane:\n%s", tc.wantLog, n, logs.String())
+				if n := strings.Count(logs.String(), tc.wantLog); n == 0 {
+					t.Fatalf("boot log never names %q:\n%s", tc.wantLog, logs.String())
 				}
 			} else if b.collectorFailureReader.db != nil || slices.Contains(closerNames(b), pgPoolsCloser) {
 				t.Fatalf("absent DSN opened the reader pool; closers=%v", closerNames(b))

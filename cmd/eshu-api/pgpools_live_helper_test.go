@@ -27,6 +27,8 @@ func laneGrants(t *testing.T, name string) []coreserve.AdminMutationGrant {
 	}
 	var out []coreserve.AdminMutationGrant
 	for line := range strings.Lines(data) {
+		line = strings.TrimRight(line, "\n")
+		line = strings.TrimRight(line, "\r")
 		if line == "" {
 			continue
 		}
