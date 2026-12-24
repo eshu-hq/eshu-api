@@ -5,11 +5,12 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -61,10 +62,6 @@ import (
 //     absent variable, never a value, instead of WARNing unmounted.
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_saml_login beside the other auth library pools.
-
-// authG7aSAMLLoginPoolLabel is the saml_login pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG7aSAMLLoginPoolLabel = "auth_library_saml_login"
 
 // authSAMLProvidersEnv is core's SAML provider list variable (core
 // internal/core/auth/env.go coreEnvSAMLProvidersJSON). Non-empty with

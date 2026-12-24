@@ -16,11 +16,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// adminMutationProbeTimeout bounds one boot schema probe. It is a design
-// default, not a measured value: the probe runs at most three catalog
-// SELECTs in one read-only transaction.
-const adminMutationProbeTimeout = 5 * time.Second
-
 // adminMutationProbeFunc is coreserve.ProbeAdminMutationSchema's shape.
 type adminMutationProbeFunc func(context.Context, *sql.DB, []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error)
 

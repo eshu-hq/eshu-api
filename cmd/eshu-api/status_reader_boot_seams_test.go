@@ -15,12 +15,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -32,12 +33,6 @@ var errStatusSeamBoom = errors.New("status seam refused")
 type statusProbeCalls struct {
 	calls  atomic.Int32
 	report pgpools.Report
-	err    error
-}
-
-func (c *statusProbeCalls) probe(context.Context, *sql.DB) (pgpools.Report, error) {
-	c.calls.Add(1)
-	return c.report, c.err
 }
 
 // statusReaderDSN never resolves: the pool never dials at boot.

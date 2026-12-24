@@ -4,7 +4,6 @@
 package main
 
 import (
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 

@@ -5,9 +5,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -58,10 +59,7 @@ const oidcBearerAudienceEnv = "ESHU_AUTH_RESOURCE_URI"
 
 // Pool labels on the eshu_api_db_pool_* gauges (closed set, code
 // constants).
-const (
-	authG2SessionPoolLabel = "auth_library_session"
-	authG2AuditPoolLabel   = "auth_library_audit"
-)
+const ()
 
 // buildAuthG2 builds the G2 library mux onto lib when both pools are
 // configured, and leaves lib.g2 nil otherwise. It also leaves the shared

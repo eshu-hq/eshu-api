@@ -7,10 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -64,7 +65,6 @@ type codeStoresRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          adminMutationProbeFunc
 	openGraph      func(context.Context, func(string) string, *slog.Logger) (*coreserve.CodeGraph, error)
 	verifyGraph    func(context.Context, *coreserve.CodeGraph) error
 	newHandler     func(*codeStores) (http.Handler, error)

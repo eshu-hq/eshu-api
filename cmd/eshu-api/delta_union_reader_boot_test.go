@@ -5,11 +5,12 @@ package main
 
 import (
 	"database/sql"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"

@@ -5,10 +5,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -62,10 +63,6 @@ import (
 //     api.AuthG6dRoutes).
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_provider_probe beside the other auth library pools.
-
-// authG6dProviderProbePoolLabel is the provider_probe pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG6dProviderProbePoolLabel = "auth_library_provider_probe"
 
 // authG6dEgressGuardStrict is the boot-line guard state when the G6d
 // probe client is the strict idpegress client.

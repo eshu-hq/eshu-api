@@ -5,9 +5,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -47,10 +48,6 @@ import (
 //     into 503s on a flag-on deployment without the session_write DSN.
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_session_write beside the other auth library pools.
-
-// authG4SessionWritePoolLabel is the session_write pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG4SessionWritePoolLabel = "auth_library_session_write"
 
 // buildAuthG4 builds the G4 library mux onto lib when its preconditions
 // hold, and leaves lib.g4 nil otherwise. It runs after buildAuthG2 (which

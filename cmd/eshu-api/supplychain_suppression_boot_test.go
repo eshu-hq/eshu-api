@@ -16,13 +16,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )

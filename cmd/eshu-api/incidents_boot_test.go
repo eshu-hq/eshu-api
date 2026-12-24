@@ -6,16 +6,16 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -30,14 +30,7 @@ func (e testConnectReasonErr) Error() string  { return string(e) }
 func (e testConnectReasonErr) Reason() string { return string(e) }
 
 type incidentProbeCalls struct {
-	calls  atomic.Int32
 	report pgpools.Report
-	err    error
-}
-
-func (c *incidentProbeCalls) probe(context.Context, *sql.DB) (pgpools.Report, error) {
-	c.calls.Add(1)
-	return c.report, c.err
 }
 
 func incidentEnv(extra map[string]string) func(string) string {

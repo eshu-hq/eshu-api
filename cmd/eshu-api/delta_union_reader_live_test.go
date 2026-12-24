@@ -5,13 +5,14 @@ package main
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 

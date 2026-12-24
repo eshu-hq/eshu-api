@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -311,7 +312,6 @@ func TestEntityReaderPrimaryLineBoundaryAndTelemetryReuse(t *testing.T) {
 	if _, _, err := rtTelErr.source(); !errors.Is(err, errEntitiesSeamBoom) {
 		t.Fatalf("telemetry err = %v, want boom", err)
 	}
-
 }
 
 func TestApplyEntitiesComputeRejectsNonProductionProfile(t *testing.T) {

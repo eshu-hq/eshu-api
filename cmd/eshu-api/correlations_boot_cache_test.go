@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"runtime"
@@ -15,6 +14,8 @@ import (
 	"testing"
 	"time"
 	"weak"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 

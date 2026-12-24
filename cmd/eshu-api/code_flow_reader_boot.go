@@ -33,7 +33,6 @@ type codeFlowReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          adminMutationProbeFunc
 	newHandler     func(*sql.DB) (http.Handler, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 

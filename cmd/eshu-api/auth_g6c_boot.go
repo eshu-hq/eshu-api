@@ -5,9 +5,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -44,10 +45,6 @@ import (
 //     on a flag-on deployment without the provider_read DSN.
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_provider_read beside the other auth library pools.
-
-// authG6cProviderReadPoolLabel is the provider_read pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG6cProviderReadPoolLabel = "auth_library_provider_read"
 
 // buildAuthG6c builds the G6c library mux onto lib when its preconditions
 // hold, and leaves lib.g6c nil otherwise. It runs after buildAuthG2 (which

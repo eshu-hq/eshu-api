@@ -192,8 +192,10 @@ func (p *pgPoolsBoot) probeOne(log *slog.Logger, role pgpools.Role, db *sql.DB, 
 			"role", roleName, "verdict", "failed", "reason", reason, "duration_ms", elapsed.Milliseconds())
 		return false, []string{fmt.Sprintf("schema probe for the %s: failed (reason=%s)", roleName, reason)}
 	}
-	attrs := []any{"role", roleName, "verdict", string(report.Verdict),
-		"missing", len(report.Missing), "duration_ms", elapsed.Milliseconds()}
+	attrs := []any{
+		"role", roleName, "verdict", string(report.Verdict),
+		"missing", len(report.Missing), "duration_ms", elapsed.Milliseconds(),
+	}
 	if report.Compatible() {
 		log.Info("pg pool schema probe passed", attrs...)
 		return true, nil
@@ -205,21 +207,6 @@ func (p *pgPoolsBoot) probeOne(log *slog.Logger, role pgpools.Role, db *sql.DB, 
 
 // pgProbeReason classifies a probe error into a closed label.
 func pgProbeReason(err error) string { return adminMutationProbeReason(err) }
-
-func errors_AsConnect(err error, target *interface{ Reason() string }) bool {
-	for e := err; e != nil; {
-		if c, ok := e.(interface{ Reason() string }); ok {
-			*target = c
-			return true
-		}
-		u, ok := e.(interface{ Unwrap() error })
-		if !ok {
-			return false
-		}
-		e = u.Unwrap()
-	}
-	return false
-}
 
 // roleDB is the shared accessor core: configured-and-probed-ready
 // serves the DB; anything else is the missing pieces.
@@ -386,13 +373,6 @@ func (p *authPools) PerReplicaConns() int {
 		n += p.pg.auditDB.Stats().MaxOpenConnections
 	}
 	return n
-}
-
-// unifiedAuthPools adapts the cohesive pools for unified_auth_boot's
-// session/audit pair.
-func unifiedSessionDB(p *pgPoolsBoot) (*sql.DB, bool) {
-	db, miss := p.AuthWrite()
-	return db, len(miss) == 0 && db != nil
 }
 
 // pgRead is the nil-safe read accessor lanes call on their boot.

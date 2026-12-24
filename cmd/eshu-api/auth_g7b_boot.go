@@ -5,11 +5,12 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -71,10 +72,6 @@ import (
 //     is what is missing) and the routes (from api.AuthG7bRoutes).
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_oauth_login beside the other auth library pools.
-
-// authG7bOAuthLoginPoolLabel is the oauth_login pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG7bOAuthLoginPoolLabel = "auth_library_oauth_login"
 
 // authG7bEgressGuardStrict is the boot-line guard state when the G7b
 // login client is the strict idpegress client.

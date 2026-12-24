@@ -16,10 +16,7 @@ import (
 // replatformingReadPoolCloser is the drain closer name of the
 // replatforming reader pool (eshu-hq/eshu-api#69 Wave 2B: #256, #435,
 // #436, #437).
-const (
-	replatformingReadPoolCloser = "replatforming_read_pool"
-	replatformingProbeRole      = "replatforming reader"
-)
+const ()
 
 type replatformingReader struct {
 	DB          *sql.DB
@@ -79,8 +76,6 @@ func (rt *replatformingReaderRuntime) build() (*replatformingReader, []string, e
 	}
 	rt.tel = tel
 	rt.db = db
-	if rt.b != nil {
-	}
 	if owned {
 		if rt.srv != nil {
 			rt.srv.WithMetricsAppender(tel.writeMetrics)

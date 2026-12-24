@@ -5,9 +5,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 

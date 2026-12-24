@@ -4,13 +4,14 @@
 package main
 
 import (
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"

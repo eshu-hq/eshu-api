@@ -31,7 +31,6 @@ type collectorFailureReaderRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	probe          adminMutationProbeFunc
 	newReader      func(*sql.DB) apilibadmin.TerminalFailureReadStore
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 

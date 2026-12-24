@@ -211,9 +211,3 @@ func adminMutationManifest(id coreserve.AdminMutationOperationID) (coreserve.Adm
 	}
 	return coreserve.AdminMutationOperation{}, false
 }
-
-// authPerReplicaConns is the per-replica demand of the auth-side
-// cohesive pools (auth writer plus optional audit).
-func authPerReplicaConns(p *authPools) int {
-	return p.PerReplicaConns()
-}

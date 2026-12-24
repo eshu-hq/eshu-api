@@ -7,21 +7,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
-)
-
-const (
-	workItemReadPoolCloser = "work_items_read_pool"
-	workItemProbeRole      = "work-item evidence reader"
 )
 
 type workItemReader struct {
@@ -89,16 +83,6 @@ func (rt *workItemReaderRuntime) build() (*workItemReader, []string, error) {
 		tel.installGlobals()
 	}
 	return &workItemReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-func sumPrimaryLineTerms(terms []primaryLineTerm) (int, string) {
-	total := 0
-	parts := make([]string, 0, len(terms))
-	for _, term := range terms {
-		total = poolbudget.SaturatingAdd(total, term.conns)
-		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
-	}
-	return total, strings.Join(parts, " + ")
 }
 
 func reuseOrBuildLaneTelemetry(b *boot, self *workItemReaderRuntime, getenv func(string) string, log *slog.Logger, buildFn func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {

@@ -6,12 +6,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -20,12 +20,6 @@ import (
 type suppressionProbeCalls struct {
 	calls  atomic.Int32
 	report pgpools.Report
-	err    error
-}
-
-func (c *suppressionProbeCalls) probe(context.Context, *sql.DB) (pgpools.Report, error) {
-	c.calls.Add(1)
-	return c.report, c.err
 }
 
 // suppressionWriterDSN never resolves: the pool never dials at boot.
@@ -57,17 +51,6 @@ func newTestSuppressionWriterRuntime(t *testing.T, getenv func(string) string) (
 	}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	return rt, b, buf, calls, opens
-}
-
-// fakePoolDemand installs a fake opened pool with ceiling n on a
-// sibling runtime slot, the shape the joint checks read demand
-// from.
-func fakePoolDemand(t *testing.T, n int) *sql.DB {
-	t.Helper()
-	db := sql.OpenDB(&emptyRowsDB{})
-	db.SetMaxOpenConns(n)
-	t.Cleanup(func() { _ = db.Close() })
-	return db
 }
 
 // TestSupplyChainSuppressionWriterSourceWiresThePool pins the ON

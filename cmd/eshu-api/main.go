@@ -65,10 +65,6 @@ func applyAuthCompute(srv *api.Server, getenv func(string) string, apiKey string
 	return applyAuthComputeWith(srv, getenv, apiKey, nil, log)
 }
 
-// adminReadOpenTimeout bounds reader-pool establishment at boot: a
-// hanging database fails the boot fast instead of stalling it.
-const adminReadOpenTimeout = 30 * time.Second
-
 func run(args []string, logOut *slog.Logger) error {
 	return runWith(args, logOut, net.Listen)
 }

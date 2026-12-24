@@ -10,11 +10,12 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5"

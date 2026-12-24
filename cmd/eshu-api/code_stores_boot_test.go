@@ -7,13 +7,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -169,7 +170,6 @@ func TestNewCodeStoresRuntimeDefaultsNilLog(t *testing.T) {
 		t.Fatal("a nil log must default to a discard logger")
 	}
 	for name, seam := range map[string]bool{
-
 		"openGraph": rt.openGraph == nil, "verifyGraph": rt.verifyGraph == nil,
 		"newHandler": rt.newHandler == nil, "buildTelemetry": rt.buildTelemetry == nil,
 	} {

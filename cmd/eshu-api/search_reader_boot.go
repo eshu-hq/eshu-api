@@ -13,11 +13,6 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 )
 
-const (
-	searchReadPoolCloser = "search_read_pool"
-	searchProbeRole      = "search reader"
-)
-
 type searchReader struct {
 	DB          *sql.DB
 	Instruments *coreserve.Instruments

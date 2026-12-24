@@ -6,13 +6,13 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -22,12 +22,6 @@ const searchReaderTestDSN = "postgres://search_role:secret_pw@127.0.0.1:1/eshu?s
 type searchProbeCalls struct {
 	count  atomic.Int32
 	report pgpools.Report
-	err    error
-}
-
-func (p *searchProbeCalls) probe(context.Context, *sql.DB) (pgpools.Report, error) {
-	p.count.Add(1)
-	return p.report, p.err
 }
 
 func newTestSearchReaderRuntime(t *testing.T, getenv func(string) string) (*searchReaderRuntime, *boot, *bytes.Buffer, *searchProbeCalls, *atomic.Int32) {

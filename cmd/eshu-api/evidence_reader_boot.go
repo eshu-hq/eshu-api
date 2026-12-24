@@ -5,11 +5,12 @@ package main
 
 import (
 	"database/sql"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"runtime"
 	"sync"
 	"weak"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -19,10 +20,7 @@ import (
 // evidenceReadPoolCloser is the drain closer name of the shared
 // evidence reader pool (epic eshu-hq/eshu-api#69 Wave 2B evidence
 // routes #221/#223/#409 and Wave 2D deployable-unit packet #240).
-const (
-	evidenceReadPoolCloser = "evidence_read_pool"
-	evidenceProbeRole      = "evidence reader"
-)
+const ()
 
 // evidenceReader is what the shared evidence reader runtime hands to
 // each ready consumer lane (Wave 2B evidence routes and Wave 2D

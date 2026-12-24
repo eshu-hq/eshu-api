@@ -7,12 +7,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 

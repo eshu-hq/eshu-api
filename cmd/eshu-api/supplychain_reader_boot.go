@@ -4,9 +4,7 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -132,24 +130,6 @@ func (rt *supplyChainReaderRuntime) build() (*supplyChainReader, []string, error
 		tel.installGlobals()
 	}
 	return &supplyChainReader{DB: db, Instruments: tel.instruments}, nil, nil
-}
-
-// supplyProbeReason classifies a probe error into a closed label:
-// connect_<closed connect reason>, timeout, canceled, or failed —
-// the admin-mutation probe's vocabulary minus its input leg, which
-// only the coreserve probe can produce.
-func supplyProbeReason(err error) string {
-	var connect interface{ Reason() string }
-	switch {
-	case errors.As(err, &connect):
-		return "connect_" + connect.Reason()
-	case errors.Is(err, context.DeadlineExceeded):
-		return "timeout"
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	default:
-		return "failed"
-	}
 }
 
 // laneTelemetry reuses the first already-installed boot telemetry

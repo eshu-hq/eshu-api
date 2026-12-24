@@ -6,12 +6,13 @@ package main
 import (
 	"bytes"
 	"context"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 

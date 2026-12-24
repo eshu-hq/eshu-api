@@ -6,9 +6,10 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -59,10 +60,6 @@ import (
 // eshu-api adds nothing to the library's own behaviour on these routes:
 // no rate limiter, mutex, singleflight, dedup cache, retry, or pool of 1.
 // The library's per-user lockout (in Postgres) is the only throttle.
-
-// authG5aIdentityLoginPoolLabel is the identity_login pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG5aIdentityLoginPoolLabel = "auth_library_identity_login"
 
 // buildAuthG5a builds the G5a library mux onto lib when its preconditions
 // hold, and leaves lib.g5a nil otherwise. It runs after buildAuthG2 (which

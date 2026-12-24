@@ -6,7 +6,6 @@ package main
 import (
 	"bytes"
 	"database/sql"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -14,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 

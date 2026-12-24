@@ -4,12 +4,13 @@
 package main
 
 import (
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // contentSearchLatencyOps are the measured requests of the two flipped

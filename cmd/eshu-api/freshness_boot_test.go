@@ -7,12 +7,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -338,7 +339,6 @@ func TestFreshnessReaderBootSharesOnePoolAndTelemetry(t *testing.T) {
 		if _, _, err := telRT.source(); !errors.Is(err, boom) {
 			t.Fatalf("tel err = %v, want %v", err, boom)
 		}
-
 	})
 
 	t.Run("freshnessLaneReader defensive branches", func(t *testing.T) {

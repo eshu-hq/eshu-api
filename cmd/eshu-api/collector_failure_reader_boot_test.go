@@ -9,12 +9,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -36,19 +37,8 @@ func readerEnv(extra map[string]string) func(string) string {
 
 // readerProbeCalls wraps probe and counts calls and the grants seen.
 type readerProbeCalls struct {
-	calls  atomic.Int32
-	grants []coreserve.AdminMutationGrant
+	calls atomic.Int32
 }
-
-func (c *readerProbeCalls) wrap(probe adminMutationProbeFunc) adminMutationProbeFunc {
-	return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-		c.calls.Add(1)
-		c.grants = grants
-		return probe(ctx, db, grants)
-	}
-}
-
-var compatibleReport = coreserve.AdminMutationSchemaReport{LedgerRead: true, MigrationsExpected: 398}
 
 // newTestReaderRuntime builds a reader runtime over a fresh boot with a
 // compatible probe; opens counts the pool opens.

@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,6 +15,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -274,7 +275,6 @@ func TestCICDReaderRuntimeOpenAndTelemetryErrors(t *testing.T) {
 	if _, _, err := rtTel.source(); !errors.Is(err, errCICDSeamBoom) {
 		t.Fatalf("telemetry error = %v, want wrapped boom", err)
 	}
-
 }
 
 func TestApplyCICDComputeRejectsNonProductionProfile(t *testing.T) {

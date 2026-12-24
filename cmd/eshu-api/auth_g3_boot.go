@@ -5,9 +5,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -41,10 +42,6 @@ import (
 //     without the admin_read DSN.
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_admin_read beside the two G2 pools.
-
-// authG3AdminReadPoolLabel is the admin_read pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG3AdminReadPoolLabel = "auth_library_admin_read"
 
 // buildAuthG3 builds the G3 library mux onto lib when its preconditions
 // hold, and leaves lib.g3 nil otherwise. It runs after buildAuthG2. On

@@ -13,11 +13,6 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 )
 
-const (
-	freshnessReadPoolCloser = "freshness_read_pool"
-	freshnessProbeRole      = "freshness reader"
-)
-
 type freshnessReader struct {
 	DB          *sql.DB
 	Instruments *coreserve.Instruments

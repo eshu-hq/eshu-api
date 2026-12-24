@@ -5,11 +5,12 @@ package main
 
 import (
 	"database/sql"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // g6aContentionEnv is the G6a dest environment plus an identity_write role

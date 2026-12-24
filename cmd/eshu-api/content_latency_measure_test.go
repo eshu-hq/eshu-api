@@ -6,7 +6,6 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"net/http"
 	"os"
 	"slices"
@@ -15,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
 
 // contentLatencyDSNEnv gates TestContentPointReadsLatencyTable. It is

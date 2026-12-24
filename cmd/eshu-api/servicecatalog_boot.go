@@ -7,19 +7,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"sync"
 
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
+
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-)
-
-const (
-	serviceCatalogReadPoolCloser = "service_catalog_read_pool"
-	serviceCatalogProbeRole      = "service-catalog reader"
 )
 
 type serviceCatalogReader struct {

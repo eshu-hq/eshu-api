@@ -5,9 +5,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -46,10 +47,6 @@ import (
 //     every absent variable and the routes (from api.AuthG5bRoutes).
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_identity_write beside the other auth library pools.
-
-// authG5bIdentityWritePoolLabel is the identity_write pool label on the
-// eshu_api_db_pool_* series (closed set, code constant).
-const authG5bIdentityWritePoolLabel = "auth_library_identity_write"
 
 // buildAuthG5b builds the G5b library mux onto lib when its preconditions
 // hold, and leaves lib.g5b nil otherwise. It runs after buildAuthG2 (which

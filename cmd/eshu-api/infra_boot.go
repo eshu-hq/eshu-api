@@ -6,13 +6,14 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"net/http"
 	"runtime"
 	"strings"
 	"sync"
 	"weak"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 

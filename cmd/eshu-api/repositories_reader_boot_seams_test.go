@@ -14,15 +14,15 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -35,12 +35,6 @@ var errRepositoriesSeamBoom = errors.New("repositories seam refused")
 type repositoriesProbeCalls struct {
 	calls  atomic.Int32
 	report pgpools.Report
-	err    error
-}
-
-func (c *repositoriesProbeCalls) probe(context.Context, *sql.DB) (pgpools.Report, error) {
-	c.calls.Add(1)
-	return c.report, c.err
 }
 
 // repositoriesReaderDSN never resolves: the pool never dials at boot.

@@ -6,12 +6,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
-	"github.com/eshu-hq/eshu-api/internal/pgpools"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -20,12 +20,6 @@ import (
 type supplyProbeCalls struct {
 	calls  atomic.Int32
 	report pgpools.Report
-	err    error
-}
-
-func (c *supplyProbeCalls) probe(context.Context, *sql.DB) (pgpools.Report, error) {
-	c.calls.Add(1)
-	return c.report, c.err
 }
 
 // supplyReaderDSN never resolves: the pool never dials at boot.
