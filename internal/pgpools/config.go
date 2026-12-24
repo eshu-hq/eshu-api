@@ -176,8 +176,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 // role startup parameter when it names one, else the login user.
 // pgx keeps DSN keys as written, so the lookup folds case the way
 // connConfigFor folds search_path; an empty role value means the
-// login user, making "postgres://u@h/db" and
-// "postgres://u@h/db?role=u" (or ?ROLE=u) the same identity.
+// login user, and the resolved identifier is folded to lowercase to
+// match PostgreSQL's case-insensitive unquoted role folding, making
+// "postgres://U@h/db" and "postgres://u@h/db?ROLE=u" the same
+// identity.
 func effectiveRole(conn *pgx.ConnConfig) string {
 	role, ok := conn.RuntimeParams["role"]
 	if !ok {
@@ -188,10 +190,13 @@ func effectiveRole(conn *pgx.ConnConfig) string {
 			}
 		}
 	}
-	if !ok || role == "" {
-		return conn.User
+	if ok {
+		role = strings.TrimSpace(role)
 	}
-	return role
+	if !ok || role == "" {
+		role = strings.TrimSpace(conn.User)
+	}
+	return strings.ToLower(role)
 }
 
 // loadRole reads one role's two variables. ok is false when the role

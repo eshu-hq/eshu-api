@@ -132,6 +132,18 @@ func TestLoadConfigCeilings(t *testing.T) {
 			ReadDSNEnv:      "postgres://sameuser:secretpw@db.invalid/core?sslmode=disable&role=",
 			AuthWriteDSNEnv: "postgres://sameuser:secretpw@db.invalid/core?sslmode=disable",
 		},
+		"shared identity user case": {
+			ReadDSNEnv:      dsnFor("eshu_api_read"),
+			AuthWriteDSNEnv: dsnFor("ESHU_API_READ"),
+		},
+		"shared identity role value case": {
+			ReadDSNEnv:      "postgres://u:secretpw@db.invalid/core?sslmode=disable&role=SharedRole",
+			AuthWriteDSNEnv: "postgres://u:secretpw@db.invalid/core?sslmode=disable&role=sharedrole",
+		},
+		"shared identity user vs role value case": {
+			ReadDSNEnv:      dsnFor("SharedUser"),
+			AuthWriteDSNEnv: "postgres://other:secretpw@db.invalid/core?sslmode=disable&role=shareduser",
+		},
 		"budget overflow": {
 			ReadDSNEnv: dsnFor("r"), ReadMaxConnsEnv: "124",
 			AuthWriteDSNEnv: dsnFor("a"), AuthWriteMaxConnsEnv: "124",
