@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package vulnerabilitystore
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/vulnsource"
+)
+
+// nvdBaselineTripSampleQuery reads the NVD baseline trip line in one round
+// trip (eshu-hq/eshu#10728 ruling decision 3, #10767). The rate is hourly
+// inflow of the winners dirty log, not what is left in it: the winners
+// maintainer drains the log with DELETE, so a count over the surviving rows
+// reads quiet whenever the maintainer keeps up. Each captured row is counted
+// once, in whichever place it sits when the statement's snapshot is taken:
+//
+//   - live: rows still in the log, captured after $1;
+//   - drained: rows the maintainer already deleted, which its DELETE added to
+//     supply_chain_impact_winners_dirty_tally by capture minute in the same
+//     transaction (migration 299, deleteWinnersKeyedAppliedDirtySQL and
+//     deleteWinnersKeyedAllDirtySQL). A row is in the log or in the tally,
+//     never both and never neither, because the delete and the tally commit
+//     together and both subqueries read one snapshot.
+//
+// The tally buckets by minute, so the drained half counts every bucket that
+// overlaps the window: at most one extra minute of drained rows, which can
+// only over-count, the ruling's safe direction.
+//
+// The NVD-proxy rate counts fact rows whose advisory_id starts with CVE- (OSV
+// also carries CVE ids, so the proxy over-counts and trips early, which is
+// the safe direction). The NVD scope rate counts kind = 'scope' rows whose
+// scope_id is under $2, the pointer flips an NVD commit appends; migration
+// 272 forces advisory_id NULL on those, so the CVE- filter can never see
+// them. The GHSA rate counts fact rows whose advisory_id starts with GHSA-,
+// the GHSA leg of the NVD/GHSA inflow split (eshu-hq/eshu#11078); it rides
+// beside the ruled CVE-% rate and never folds into the trip comparison.
+// The same three predicates run in the maintainer's DELETE
+// (winnersNVDProxyRowPredicate, winnersNVDScopeRowPredicate, and
+// winnersGHSAProxyRowPredicate); the live proof drains and samples one
+// database so any drift fails. The age reads the
+// oldest row still queued in the whole log. A null oldest means the queue is
+// empty: the sample is all zeros, never negative.
+//
+// Each tally row is one capture minute of drained inflow: nvd_proxy_rows
+// counts the CVE-% fact marks, ghsa_proxy_rows the GHSA-% fact marks, and
+// nvd_scope_rows the NVD scope marks the maintainer deleted in that minute,
+// each summed over dirty_version so one log row counts every mark it
+// collapsed; buckets older than three hours are pruned on the next drain,
+// and rows captured outside the drain's trailing two-hour horizon write
+// nothing.
+//
+// Known limits. A scope row stands for the findings of one generation, and
+// this counts it as one row: weighting it by its fan-out would change the
+// ruled unit (rows) and the fan-out is realized when the maintainer expands
+// the row, not when it was captured. The CVE- fact rows the maintainer
+// re-queues for a partially applied scope row are not fresh captures: they
+// carry the scope mark's capture (#11145). The live leg counts them only while
+// that mark is inside the trailing hour, and the drain tally drops them once
+// the mark is older than its two-hour horizon, so the conversion's fan-out no
+// longer reaches the trip rate; the oldest-dirty age leg carries it, reporting
+// the activation's real age. That matches the ruled unit (one CVE- mark per
+// capture). The rows the winners audit queues are fresh captures, so they
+// count as inflow when they carry a CVE- id: an over-count, the safe
+// direction. The log scan reads the whole table once per sample, as before.
+// Wiring the sampler into the service is eshu-hq/eshu#10746.
+const nvdBaselineTripSampleQuery = `
+WITH live AS (
+    SELECT count(*) FILTER (WHERE kind = 'fact' AND advisory_id LIKE 'CVE-%' AND captured_at > $1) AS proxy_rows,
+           count(*) FILTER (WHERE kind = 'scope' AND shard_id = 0 AND starts_with(scope_id, $2) AND captured_at > $1) AS scope_rows,
+           count(*) FILTER (WHERE kind = 'fact' AND advisory_id LIKE 'GHSA-%' AND captured_at > $1) AS ghsa_rows,
+           min(captured_at) AS oldest
+    FROM supply_chain_impact_winners_dirty_log
+), drained AS (
+    SELECT COALESCE(sum(nvd_proxy_rows), 0)::bigint AS proxy_rows,
+           COALESCE(sum(nvd_scope_rows), 0)::bigint AS scope_rows,
+           COALESCE(sum(ghsa_proxy_rows), 0)::bigint AS ghsa_rows
+    FROM supply_chain_impact_winners_dirty_tally
+    WHERE bucket > $1 - interval '1 minute'
+)
+SELECT live.proxy_rows + drained.proxy_rows,
+       live.scope_rows + drained.scope_rows,
+       live.ghsa_rows + drained.ghsa_rows,
+       live.oldest
+FROM live, drained
+`
+
+// NVDBaselineTripSample is one hourly trip-line observation: the NVD-proxy
+// dirty-row inflow of the trailing hour and the age of the oldest pending
+// dirty row.
+type NVDBaselineTripSample struct {
+	At time.Time
+	// DirtyProxyRowsPerHour is the ruled trip rate: fact rows whose
+	// advisory_id starts with CVE- that were captured in the trailing hour,
+	// counted whether the maintainer has drained them or not.
+	DirtyProxyRowsPerHour int64
+	// GHSAProxyRowsPerHour is the GHSA leg of the NVD/GHSA inflow split
+	// (#11078): fact rows whose advisory_id starts with GHSA- that were
+	// captured in the trailing hour, drained or not, read from the same
+	// log-plus-tally snapshot as the ruled rate. It is reported beside the
+	// ruled rate and never folds into the trip comparison.
+	GHSAProxyRowsPerHour int64
+	// NVDScopeRowsPerHour is the scope rows (pointer flips) of NVD scopes
+	// captured in the trailing hour, one per row, not weighted by the
+	// generation fan-out they stand for. It is reported next to the ruled
+	// rate and is not part of it. Decision (eshu-hq/eshu#10767): it does not
+	// fold into the trip comparison. The ruling defines the trip over CVE-%
+	// fact rows, a baseline adds about two scope rows an hour at one chunk per
+	// planner run against a 15,000 threshold, and the findings a scope row
+	// stands for arrive later as CVE-% rows the ruled rate already counts,
+	// except on re-activation or an idempotent re-run, where existing findings
+	// can expand with no fresh CVE-% rows (only a weighted count would see
+	// that). Revisit if the ruling redefines the unit, pacing rises above one
+	// chunk per planner run, or the disposable-DB run (which should include
+	// the re-run case) shows scope expansion loading the maintainer without
+	// CVE-% dirty rows ((#10767), Scope rows).
+	NVDScopeRowsPerHour int64
+	OldestDirtyAge      time.Duration
+}
+
+// NVDBaselineTripSampler probes the winners dirty log and its drain tally for
+// the baseline trip line. It holds no state and performs no writes: the
+// coordinator samples it hourly and folds the samples through its own trip
+// latch.
+type NVDBaselineTripSampler struct {
+	database db.ExecQueryer
+}
+
+// NewNVDBaselineTripSampler constructs the sampler over database.
+func NewNVDBaselineTripSampler(database db.ExecQueryer) NVDBaselineTripSampler {
+	return NVDBaselineTripSampler{database: database}
+}
+
+// SampleNVDBaselineTrip reads the trailing-hour NVD-proxy inflow and the
+// oldest pending dirty age as of now. A nil database, a query failure, or
+// an unreadable row is an error, never a zero sample: the trip line must
+// not read quiet on a broken probe.
+func (s NVDBaselineTripSampler) SampleNVDBaselineTrip(
+	ctx context.Context,
+	now time.Time,
+) (NVDBaselineTripSample, error) {
+	if s.database == nil {
+		return NVDBaselineTripSample{}, fmt.Errorf("nvd baseline trip sampler database is required")
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	now = now.UTC()
+	rows, err := s.database.QueryContext(ctx, nvdBaselineTripSampleQuery, now.Add(-time.Hour), vulnsource.NVDScopePrefix)
+	if err != nil {
+		return NVDBaselineTripSample{}, fmt.Errorf("sample nvd baseline trip: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return NVDBaselineTripSample{}, fmt.Errorf("sample nvd baseline trip rows: %w", err)
+		}
+		return NVDBaselineTripSample{At: now}, nil
+	}
+	var count, scopeCount, ghsaCount sql.NullInt64
+	var oldest sql.NullTime
+	if err := rows.Scan(&count, &scopeCount, &ghsaCount, &oldest); err != nil {
+		return NVDBaselineTripSample{}, fmt.Errorf("scan nvd baseline trip: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return NVDBaselineTripSample{}, fmt.Errorf("iterate nvd baseline trip: %w", err)
+	}
+	sample := NVDBaselineTripSample{At: now}
+	if count.Valid && count.Int64 > 0 {
+		sample.DirtyProxyRowsPerHour = count.Int64
+	}
+	if scopeCount.Valid && scopeCount.Int64 > 0 {
+		sample.NVDScopeRowsPerHour = scopeCount.Int64
+	}
+	if ghsaCount.Valid && ghsaCount.Int64 > 0 {
+		sample.GHSAProxyRowsPerHour = ghsaCount.Int64
+	}
+	if oldest.Valid {
+		if age := now.Sub(oldest.Time.UTC()); age > 0 {
+			sample.OldestDirtyAge = age
+		}
+	}
+	return sample, nil
+}

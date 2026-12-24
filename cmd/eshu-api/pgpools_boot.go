@@ -12,10 +12,9 @@ import (
 	"strings"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/boundederr"
 )
 
 // pgPoolsCloser is the drain closer name of the cohesive pools.
@@ -115,7 +114,7 @@ func (p *pgPoolsBoot) open(b *boot, srv *api.Server, getenv func(string) string,
 	pools, err := p.openPools(cfg, pgpools.OpenOptions{
 		ReadSpanName: "pg read",
 		Connector: func(inner driver.Connector) driver.Connector {
-			return coreserve.NewBoundedConnector(inner, log)
+			return boundederr.NewConnector(inner, boundederr.WithLogger(log))
 		},
 		OnConnectFailure: func(role pgpools.Role, reason string) {
 			if fn, ok := counters[role]; ok {

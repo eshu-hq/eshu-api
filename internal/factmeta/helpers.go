@@ -149,8 +149,9 @@ const AWSWarningEffectPostureTruncated = "posture-truncated"
 
 // SSM host inventory fact kinds.
 const (
-	SSMHostApplicationFactKind = factschema.FactKindSSMHostApplication
-	SSMHostPlatformFactKind    = factschema.FactKindSSMHostPlatform
+	SSMHostApplicationFactKind        = factschema.FactKindSSMHostApplication
+	SSMHostPlatformFactKind           = factschema.FactKindSSMHostPlatform
+	ReducerCodeDriftedFindingFactKind = factschema.FactKindReducerCodeDriftedFinding
 )
 
 // Vulnerability suppression fact constants.

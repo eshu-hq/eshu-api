@@ -62,6 +62,8 @@ var (
 	bucketsRuntimeDecl               = []float64{0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2.5, 5, 10}
 	bucketsImpactPayloadBytes        = []float64{1e4, 1e5, 1e6, 4e6, 16e6, 64e6, 256e6, 1e9}
 	bucketsImpactRead                = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2.5, 5, 10}
+	bucketsManifestDepRead           = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}
+	bucketsManifestDepPages          = []float64{1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000}
 	bucketsSharedProjection          = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}
 	bucketsStatusSummaryReadAge      = []float64{0.5, 1, 2, 5, 10, 15, 20, 25, 33, 45, 60}
 )
@@ -124,6 +126,7 @@ func counterSpecs(inst *Instruments) []int64CounterSpec {
 		{&inst.OIDCLoginThrottled, "eshu_dp_oidc_login_throttled_total", "Throttled OIDC login attempts", ""},
 		{&inst.OperatorRepositoryRetirements, "eshu_dp_repository_retirements_total", "Operator repository retirement operations", "{retirement}"},
 		{&inst.OperatorRepositoryRetirementsPurged, "eshu_dp_repository_retirements_purged_total", "Operator repository retirements purged", "{retirement}"},
+		{&inst.PackageManifestDependencyReadDeltaUnion, "eshu_dp_package_manifest_dependency_read_delta_union_total", "Delta-base union decisions of manifest dependency reads by read and outcome", ""},
 		{&inst.ProjectorDeltaUnion, "eshu_dp_projector_delta_union_total", "Projector delta-union outcomes", ""},
 		{&inst.QueryChangedSincePoisonedLinksErrors, "eshu_dp_query_changed_since_poisoned_links_errors_total", "Changed-since poisoned-links query errors", ""},
 		{&inst.QueryImpactScopedPathsWithheld, "eshu_dp_query_impact_scoped_paths_withheld_total", "Impact paths withheld for scoped tokens", ""},
@@ -192,6 +195,7 @@ func float64HistSpecs(inst *Instruments) []float64HistSpec {
 		{&inst.LiveActivityQueryDuration, "eshu_dp_status_operations_live_activity_query_duration_seconds", "Status operations live activity query duration", "s", bucketsLiveActivity},
 		{&inst.ManifestDependencyListDuration, "eshu_dp_manifest_dependency_list_duration_seconds", "Manifest dependency list query duration", "s", bucketsContentSearch},
 		{&inst.Neo4jQueryDuration, "eshu_dp_neo4j_query_duration_seconds", "Neo4j query execution duration", "s", bucketsNeo4jQuery},
+		{&inst.PackageManifestDependencyReadDuration, "eshu_dp_package_manifest_dependency_read_seconds", "Wall time of one completed manifest dependency read across all keyset pages", "s", bucketsManifestDepRead},
 		{&inst.PostgresQueryDuration, "eshu_dp_postgres_query_duration_seconds", "PostgreSQL query execution duration", "s", bucketsPostgresQuery},
 		{&inst.QueryChangedSincePoisonedLinksDuration, "eshu_dp_query_changed_since_poisoned_links_duration_seconds", "Changed-since poisoned-links query duration", "s", bucketsContentOverrun},
 		{&inst.QueryImpactOwnershipCheckDuration, "eshu_dp_query_impact_ownership_check_duration_seconds", "Impact ownership check query duration", "s", bucketsContentSearch},
@@ -211,6 +215,7 @@ func float64HistSpecs(inst *Instruments) []float64HistSpec {
 
 func int64HistSpecs(inst *Instruments) []int64HistSpec {
 	return []int64HistSpec{
+		{&inst.PackageManifestDependencyReadPages, "eshu_dp_package_manifest_dependency_read_pages", "Keyset pages one completed manifest dependency read issued", "", bucketsManifestDepPages},
 		{&inst.ProjectorDeltaUnionFacts, "eshu_dp_projector_delta_union_facts", "Facts evaluated in one projector delta-union check", "", bucketsDeltaUnionFacts},
 		{&inst.SupplyChainImpactActiveEvidencePayloadBytes, "eshu_dp_supply_chain_impact_active_evidence_payload_bytes", "Payload bytes read in supply-chain impact active-evidence query", "By", bucketsImpactPayloadBytes},
 	}

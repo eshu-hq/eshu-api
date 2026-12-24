@@ -86,6 +86,9 @@ type Instruments struct {
 	OIDCLoginThrottled                            metric.Int64Counter
 	OperatorRepositoryRetirements                 metric.Int64Counter
 	OperatorRepositoryRetirementsPurged           metric.Int64Counter
+	PackageManifestDependencyReadDeltaUnion       metric.Int64Counter
+	PackageManifestDependencyReadDuration         metric.Float64Histogram
+	PackageManifestDependencyReadPages            metric.Int64Histogram
 	PostgresQueryDuration                         metric.Float64Histogram
 	ProjectorDeltaUnion                           metric.Int64Counter
 	ProjectorDeltaUnionFacts                      metric.Int64Histogram
