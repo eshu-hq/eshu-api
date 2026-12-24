@@ -16,15 +16,16 @@ import (
 // TestAdminMutationRepositoryRetirementsLive is the #333 lane's live
 // least-privilege proof through the real build(): a scratch database
 // bootstrapped by core at the pinned parent, a writer role holding
-// only core's 105-row retirements manifest and a separate audit role
-// holding only GovernanceAuditAppendGrants (each plus the probe rows),
-// pools in all three plan_cache_mode values, the duplicate and resume
-// matrix, the denials outside both manifests, every fail-closed boot,
-// a grant revoked after boot, OFF rollback, and replicas retiring
-// concurrently. It needs ESHU_TEST_PG_DSN naming a superuser on a
-// throwaway cluster; the live-postgres CI job runs it and fails on a
-// skip. Purge code paths execute only against this disposable scratch
-// database, never any shared, deployed, or ops-qa DSN.
+// pgpools.AdminWriteGrants (including core's 17-row mark+fence
+// retirements manifest) and a separate audit role holding only
+// AuditWriteGrants (each plus the probe rows), pools in all three
+// plan_cache_mode values, the duplicate and resume matrix, the denials
+// outside both manifests, every fail-closed boot, a grant revoked after
+// boot, and replicas retiring concurrently. It needs ESHU_TEST_PG_DSN
+// naming a superuser on a throwaway cluster; the live-postgres CI job
+// runs it and fails on a skip. Mark+fence handoff paths execute only
+// against this disposable scratch database, never any shared, deployed,
+// or ops-qa DSN.
 func TestAdminMutationRepositoryRetirementsLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -56,14 +57,6 @@ func TestAdminMutationRepositoryRetirementsLive(t *testing.T) {
 
 	t.Run("resume fence interrupt", func(t *testing.T) {
 		requireRRLaneResumeFenceInterrupt(t, db, writer, audit)
-	})
-
-	t.Run("resume purge interrupt", func(t *testing.T) {
-		requireRRLaneResumePurgeInterrupt(t, db, writer, audit)
-	})
-
-	t.Run("resume blocked", func(t *testing.T) {
-		requireRRLaneResumeBlocked(t, db, writer, audit)
 	})
 
 	t.Run("fence held", func(t *testing.T) {
