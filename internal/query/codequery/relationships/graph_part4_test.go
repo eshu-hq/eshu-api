@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package relationships_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
+)
+
+func TestHandleRelationshipsReturnsGraphBackedPHPMethodReturnPropertyDereferenceRows(t *testing.T) {
+	t.Parallel()
+
+	handler := &codequery.CodeHandler{
+		Neo4j: fakeGraphReader{
+			runSingle: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
+				return map[string]any{
+					"id":         "function-php-method-3",
+					"name":       "boot",
+					"labels":     []any{"Function"},
+					"file_path":  "src/Application.php",
+					"repo_id":    "repo-1",
+					"repo_name":  "payments",
+					"language":   "php",
+					"start_line": int64(12),
+					"end_line":   int64(18),
+					"outgoing": []any{
+						map[string]any{
+							"direction":   "outgoing",
+							"type":        "CALLS",
+							"call_kind":   "php_method_return_property_dereference_receiver_chain",
+							"reason":      "php_method_return_property_dereference_receiver_chain",
+							"target_name": "info",
+							"target_id":   "function-php-method-4",
+						},
+					},
+					"incoming": []any{},
+				}, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/relationships",
+		bytes.NewBufferString(`{"entity_id":"function-php-method-3","direction":"outgoing","relationship_type":"CALLS"}`),
+	)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	if got, want := resp["language"], "php"; got != want {
+		t.Fatalf("resp[language] = %#v, want %#v", got, want)
+	}
+	outgoing, ok := resp["outgoing"].([]any)
+	if !ok || len(outgoing) != 1 {
+		t.Fatalf("resp[outgoing] = %#v, want one graph-backed relationship", resp["outgoing"])
+	}
+	relationship, ok := outgoing[0].(map[string]any)
+	if !ok {
+		t.Fatalf("resp[outgoing][0] type = %T, want map[string]any", outgoing[0])
+	}
+	if got, want := relationship["type"], "CALLS"; got != want {
+		t.Fatalf("relationship[type] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["call_kind"], "php_method_return_property_dereference_receiver_chain"; got != want {
+		t.Fatalf("relationship[call_kind] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["reason"], "php_method_return_property_dereference_receiver_chain"; got != want {
+		t.Fatalf("relationship[reason] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["target_name"], "info"; got != want {
+		t.Fatalf("relationship[target_name] = %#v, want %#v", got, want)
+	}
+}
+
+func TestHandleRelationshipsReturnsGraphBackedPHPDeepStaticPropertyCallRows(t *testing.T) {
+	t.Parallel()
+
+	handler := &codequery.CodeHandler{
+		Neo4j: fakeGraphReader{
+			runSingle: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
+				return map[string]any{
+					"id":         "function-php-static-1",
+					"name":       "boot",
+					"labels":     []any{"Function"},
+					"file_path":  "src/Registry.php",
+					"repo_id":    "repo-1",
+					"repo_name":  "payments",
+					"language":   "php",
+					"start_line": int64(10),
+					"end_line":   int64(15),
+					"outgoing": []any{
+						map[string]any{
+							"direction":   "outgoing",
+							"type":        "CALLS",
+							"call_kind":   "php_deep_static_property_receiver_chain",
+							"reason":      "php_deep_static_property_receiver_chain",
+							"target_name": "info",
+							"target_id":   "function-php-static-2",
+						},
+					},
+					"incoming": []any{},
+				}, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/relationships",
+		bytes.NewBufferString(`{"entity_id":"function-php-static-1","direction":"outgoing","relationship_type":"CALLS"}`),
+	)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	if got, want := resp["language"], "php"; got != want {
+		t.Fatalf("resp[language] = %#v, want %#v", got, want)
+	}
+	outgoing, ok := resp["outgoing"].([]any)
+	if !ok || len(outgoing) != 1 {
+		t.Fatalf("resp[outgoing] = %#v, want one graph-backed relationship", resp["outgoing"])
+	}
+	relationship, ok := outgoing[0].(map[string]any)
+	if !ok {
+		t.Fatalf("resp[outgoing][0] type = %T, want map[string]any", outgoing[0])
+	}
+	if got, want := relationship["type"], "CALLS"; got != want {
+		t.Fatalf("relationship[type] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["call_kind"], "php_deep_static_property_receiver_chain"; got != want {
+		t.Fatalf("relationship[call_kind] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["reason"], "php_deep_static_property_receiver_chain"; got != want {
+		t.Fatalf("relationship[reason] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["target_name"], "info"; got != want {
+		t.Fatalf("relationship[target_name] = %#v, want %#v", got, want)
+	}
+}
+
+func TestHandleRelationshipsReturnsGraphBackedTypeScriptClassWithTypeScriptSemantics(t *testing.T) {
+	t.Parallel()
+
+	handler := &codequery.CodeHandler{
+		Neo4j: fakeGraphReader{
+			runSingle: func(_ context.Context, cypher string, params map[string]any) (map[string]any, error) {
+				if got, want := params["entity_id"], "class-ts-1"; got != want {
+					t.Fatalf("params[entity_id] = %#v, want %#v", got, want)
+				}
+				for _, fragment := range []string{
+					"e.type_parameters as type_parameters",
+					"e.declaration_merge_group as declaration_merge_group",
+					"e.declaration_merge_count as declaration_merge_count",
+					"e.declaration_merge_kinds as declaration_merge_kinds",
+					"e.decorators as decorators",
+				} {
+					if !strings.Contains(cypher, fragment) {
+						t.Fatalf("cypher = %q, want %q", cypher, fragment)
+					}
+				}
+				return map[string]any{
+					"id":                      "class-ts-1",
+					"name":                    "Service",
+					"labels":                  []any{"Class"},
+					"file_path":               "src/service.ts",
+					"repo_id":                 "repo-1",
+					"repo_name":               "repo-1",
+					"language":                "typescript",
+					"start_line":              int64(1),
+					"end_line":                int64(12),
+					"decorators":              []any{"@sealed"},
+					"type_parameters":         []any{"T"},
+					"declaration_merge_group": "Service",
+					"declaration_merge_count": int64(2),
+					"declaration_merge_kinds": []any{"class", "namespace"},
+					"outgoing":                []any{},
+					"incoming":                []any{},
+				}, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/relationships",
+		bytes.NewBufferString(`{"entity_id":"class-ts-1","direction":"outgoing","relationship_type":"CALLS"}`),
+	)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	semantics, ok := resp["typescript_semantics"].(map[string]any)
+	if !ok {
+		t.Fatalf("resp[typescript_semantics] type = %T, want map[string]any", resp["typescript_semantics"])
+	}
+	typeParameters, ok := semantics["type_parameters"].([]any)
+	if !ok {
+		t.Fatalf("typescript_semantics[type_parameters] type = %T, want []any", semantics["type_parameters"])
+	}
+	if len(typeParameters) != 1 || typeParameters[0] != "T" {
+		t.Fatalf("typescript_semantics[type_parameters] = %#v, want [T]", typeParameters)
+	}
+	if got, want := resp["semantic_summary"], "Class Service participates in TypeScript declaration merging with namespace Service."; got != want {
+		t.Fatalf("resp[semantic_summary] = %#v, want %#v", got, want)
+	}
+}
+
+func TestHandleRelationshipsReturnsGraphBackedPythonMetaclassUsesMetaclass(t *testing.T) {
+	t.Parallel()
+
+	handler := &codequery.CodeHandler{
+		Neo4j: fakeGraphReader{
+			runSingle: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
+				return map[string]any{
+					"id":         "class-logged",
+					"name":       "Logged",
+					"labels":     []any{"Class"},
+					"file_path":  "src/models.py",
+					"repo_id":    "repo-1",
+					"repo_name":  "service",
+					"language":   "python",
+					"start_line": int64(4),
+					"end_line":   int64(8),
+					"outgoing": []any{
+						map[string]any{
+							"direction":   "outgoing",
+							"type":        "USES_METACLASS",
+							"reason":      "Parser and symbol analysis resolved a Python metaclass edge",
+							"target_name": "MetaLogger",
+							"target_id":   "class-meta",
+						},
+					},
+					"incoming": []any{},
+				}, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/relationships",
+		bytes.NewBufferString(`{"entity_id":"class-logged","direction":"outgoing","relationship_type":"USES_METACLASS"}`),
+	)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	if got, want := resp["entity_id"], "class-logged"; got != want {
+		t.Fatalf("resp[entity_id] = %#v, want %#v", got, want)
+	}
+	outgoing, ok := resp["outgoing"].([]any)
+	if !ok || len(outgoing) != 1 {
+		t.Fatalf("resp[outgoing] = %#v, want one graph-backed relationship", resp["outgoing"])
+	}
+	relationship, ok := outgoing[0].(map[string]any)
+	if !ok {
+		t.Fatalf("resp[outgoing][0] type = %T, want map[string]any", outgoing[0])
+	}
+	if got, want := relationship["type"], "USES_METACLASS"; got != want {
+		t.Fatalf("relationship[type] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["reason"], "Parser and symbol analysis resolved a Python metaclass edge"; got != want {
+		t.Fatalf("relationship[reason] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["target_name"], "MetaLogger"; got != want {
+		t.Fatalf("relationship[target_name] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["target_id"], "class-meta"; got != want {
+		t.Fatalf("relationship[target_id] = %#v, want %#v", got, want)
+	}
+	incoming, ok := resp["incoming"].([]any)
+	if !ok {
+		t.Fatalf("resp[incoming] type = %T, want []any", resp["incoming"])
+	}
+	if len(incoming) != 0 {
+		t.Fatalf("len(resp[incoming]) = %d, want 0", len(incoming))
+	}
+}
+
+func TestHandleRelationshipsReturnsGraphBackedPHPTraitAliases(t *testing.T) {
+	t.Parallel()
+
+	handler := &codequery.CodeHandler{
+		Neo4j: fakeGraphReader{
+			runSingle: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
+				return map[string]any{
+					"id":         "class-php-1",
+					"name":       "Child",
+					"labels":     []any{"Class"},
+					"file_path":  "src/Child.php",
+					"repo_id":    "repo-1",
+					"repo_name":  "php-fixture",
+					"language":   "php",
+					"start_line": int64(3),
+					"end_line":   int64(14),
+					"outgoing": []any{
+						map[string]any{
+							"direction":   "outgoing",
+							"type":        "ALIASES",
+							"target_name": "Loggable",
+							"target_id":   "trait-php-1",
+						},
+					},
+					"incoming": []any{},
+				}, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/code/relationships",
+		bytes.NewBufferString(`{"entity_id":"class-php-1","direction":"outgoing","relationship_type":"ALIASES"}`),
+	)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	outgoing, ok := resp["outgoing"].([]any)
+	if !ok || len(outgoing) != 1 {
+		t.Fatalf("resp[outgoing] = %#v, want one graph-backed alias relationship", resp["outgoing"])
+	}
+	relationship, ok := outgoing[0].(map[string]any)
+	if !ok {
+		t.Fatalf("resp[outgoing][0] type = %T, want map[string]any", outgoing[0])
+	}
+	if got, want := relationship["type"], "ALIASES"; got != want {
+		t.Fatalf("relationship[type] = %#v, want %#v", got, want)
+	}
+	if got, want := relationship["target_name"], "Loggable"; got != want {
+		t.Fatalf("relationship[target_name] = %#v, want %#v", got, want)
+	}
+}
