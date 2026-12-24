@@ -88,18 +88,6 @@ func openCohesiveReadPool(t *testing.T, dsn string) *sql.DB {
 	})
 }
 
-// openCohesiveAdminPool is openCohesivePool for the cohesive admin
-// writer role over a single DSN.
-func openCohesiveAdminPool(t *testing.T, dsn string) *sql.DB {
-	t.Helper()
-	return openCohesivePool(t, pgpools.AdminWrite, func(k string) string {
-		if k == pgpools.AdminWriteDSNEnv {
-			return dsn
-		}
-		return ""
-	})
-}
-
 // stagePGPools opens the cohesive pools on a test-built boot the
 // way boot.go does first in production (#889), so lane runtimes
 // built over a bare &boot{} resolve their pools from getenv.
