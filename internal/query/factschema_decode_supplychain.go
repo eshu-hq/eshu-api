@@ -4,11 +4,11 @@
 package query
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/query/decode"
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	packageregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/packageregistry/v1"
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
 	servicecatalogv1 "github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1"
-	"github.com/eshu-hq/eshu-api/internal/query/decode"
 
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/impact"
 )

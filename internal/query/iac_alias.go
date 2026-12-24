@@ -6,10 +6,10 @@ package query
 import (
 	"database/sql"
 
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
 	"github.com/eshu-hq/eshu-api/internal/query/iac"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/packet"
-	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
 )
 
 // iac_alias.go is the root alias shim for the IaC/replatforming handler

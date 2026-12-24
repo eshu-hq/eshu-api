@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/cloudinventory"
-	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // cloudRuntimeDriftAggregateRowFromStore maps one postgres-layer aggregate row

@@ -9,8 +9,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // documentationRepositoryScopeLookupSelect and

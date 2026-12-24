@@ -12,9 +12,9 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/eshu-hq/eshu-api/internal/factmeta/docs"
-	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	payloadstore "github.com/eshu-hq/eshu-api/internal/pgstore/facts/payload"
+	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
 )
 

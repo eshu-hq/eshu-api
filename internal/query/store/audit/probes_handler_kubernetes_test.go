@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
+	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 )
 
 // kubernetesLiveHandlerProbes drives the live Kubernetes family

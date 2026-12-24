@@ -7,8 +7,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 )
 
 // readModelHandlerProbes drives the routes whose store-level probes in

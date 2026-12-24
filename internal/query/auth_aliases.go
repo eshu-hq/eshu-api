@@ -16,35 +16,35 @@ import (
 // package query types (APIRouter, CoreServeDeps, CoreAuthWiring, StatusHandler)
 // stay source-compatible without duplicating auth code.
 type (
-	AuthMode                       = authhttp.AuthMode
-	AuthContext                    = authhttp.AuthContext
-	ScopedTokenResolver            = authhttp.ScopedTokenResolver
-	BrowserSessionResolver         = authhttp.BrowserSessionResolver
-	BrowserSessionStore            = authhttp.BrowserSessionStore
-	BrowserSessionListItem         = authhttp.BrowserSessionListItem
-	BrowserSessionRoutePolicy      = authhttp.BrowserSessionRoutePolicy
-	CookieSecureMode               = authhttp.CookieSecureMode
-	GovernanceAuditAppender        = authhttp.GovernanceAuditAppender
-	GovernanceAuditSummaryReader   = authhttp.GovernanceAuditSummaryReader
-	GovernanceStatusConfig         = authhttp.GovernanceStatusConfig
-	StatusGovernanceReadAdmission  = authhttp.StatusGovernanceReadAdmission
-	AuthProviderItem               = authhttp.AuthProviderItem
-	AuthProviderStore              = authhttp.AuthProviderStore
-	SignInPolicy                   = authhttp.SignInPolicy
-	SignInPolicyReadStore          = authhttp.SignInPolicyReadStore
-	SignInPolicyUpdateRequest      = authhttp.SignInPolicyUpdateRequest
-	SetupOwner                     = authhttp.SetupOwner
-	LocalIdentityHandler        = authhttp.LocalIdentityHandler
-	BrowserSessionHandler       = authhttp.BrowserSessionHandler
-	BrowserSessionListHandler   = authhttp.BrowserSessionListHandler
-	ProfileHandler              = authhttp.ProfileHandler
-	SignInPolicyReadHandler     = authhttp.SignInPolicyReadHandler
-	SignInPolicyMutationHandler = authhttp.SignInPolicyMutationHandler
-	SetupHandler                = authhttp.SetupHandler
-	OIDCLoginHandler            = authhttp.OIDCLoginHandler
-	SAMLHandler                 = authhttp.SAMLHandler
-	GitHubLoginHandler          = authhttp.GitHubLoginHandler
-	AuthProviderListHandler     = authhttp.AuthProviderListHandler
+	AuthMode                      = authhttp.AuthMode
+	AuthContext                   = authhttp.AuthContext
+	ScopedTokenResolver           = authhttp.ScopedTokenResolver
+	BrowserSessionResolver        = authhttp.BrowserSessionResolver
+	BrowserSessionStore           = authhttp.BrowserSessionStore
+	BrowserSessionListItem        = authhttp.BrowserSessionListItem
+	BrowserSessionRoutePolicy     = authhttp.BrowserSessionRoutePolicy
+	CookieSecureMode              = authhttp.CookieSecureMode
+	GovernanceAuditAppender       = authhttp.GovernanceAuditAppender
+	GovernanceAuditSummaryReader  = authhttp.GovernanceAuditSummaryReader
+	GovernanceStatusConfig        = authhttp.GovernanceStatusConfig
+	StatusGovernanceReadAdmission = authhttp.StatusGovernanceReadAdmission
+	AuthProviderItem              = authhttp.AuthProviderItem
+	AuthProviderStore             = authhttp.AuthProviderStore
+	SignInPolicy                  = authhttp.SignInPolicy
+	SignInPolicyReadStore         = authhttp.SignInPolicyReadStore
+	SignInPolicyUpdateRequest     = authhttp.SignInPolicyUpdateRequest
+	SetupOwner                    = authhttp.SetupOwner
+	LocalIdentityHandler          = authhttp.LocalIdentityHandler
+	BrowserSessionHandler         = authhttp.BrowserSessionHandler
+	BrowserSessionListHandler     = authhttp.BrowserSessionListHandler
+	ProfileHandler                = authhttp.ProfileHandler
+	SignInPolicyReadHandler       = authhttp.SignInPolicyReadHandler
+	SignInPolicyMutationHandler   = authhttp.SignInPolicyMutationHandler
+	SetupHandler                  = authhttp.SetupHandler
+	OIDCLoginHandler              = authhttp.OIDCLoginHandler
+	SAMLHandler                   = authhttp.SAMLHandler
+	GitHubLoginHandler            = authhttp.GitHubLoginHandler
+	AuthProviderListHandler       = authhttp.AuthProviderListHandler
 )
 
 const (

@@ -4,10 +4,10 @@
 package query
 
 import (
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
-	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/status"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 )
 
 // NewStatusExtraReadAdmission composes the two Postgres readers behind

@@ -10,6 +10,16 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/adminmut/reindexreq"
+	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/cloudposture"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	linksfreshnessstore "github.com/eshu-hq/eshu-api/internal/pgstore/freshness/links"
+	maintenance "github.com/eshu-hq/eshu-api/internal/pgstore/maintenance"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
+	pgread "github.com/eshu-hq/eshu-api/internal/pgstore/read"
+	pgsearch "github.com/eshu-hq/eshu-api/internal/pgstore/search"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/query/admin"
 	"github.com/eshu-hq/eshu-api/internal/query/admin/retirement"
 	adminstore "github.com/eshu-hq/eshu-api/internal/query/admin/store"
@@ -24,20 +34,10 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/impact"
-	"github.com/eshu-hq/eshu-api/internal/adminmut/reindexreq"
-	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/cloudposture"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
-	linksfreshnessstore "github.com/eshu-hq/eshu-api/internal/pgstore/freshness/links"
-	maintenance "github.com/eshu-hq/eshu-api/internal/pgstore/maintenance"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
-	pgread "github.com/eshu-hq/eshu-api/internal/pgstore/read"
-	pgsearch "github.com/eshu-hq/eshu-api/internal/pgstore/search"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/recovery"
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
 	"github.com/eshu-hq/eshu-api/internal/searchembedruntime"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
 )
 
 // newCoreCodeHybridRanker builds the optional find_code hybrid re-ranker
@@ -470,14 +470,7 @@ func newCoreSecurityHandler(
 	}
 }
 
-func wireCoreCloudPostureSecurityHandlers(
-	router *APIRouter,
-	reader db.ReadStore,
-	graphReader GraphQuery,
-	profile QueryProfile,
-	instruments *telemetry.Instruments,
-	logger *slog.Logger,
-) {
+func wireCoreCloudPostureSecurityHandlers(router *APIRouter, reader db.ReadStore, graphReader GraphQuery, profile QueryProfile, instruments *telemetry.Instruments, logger *slog.Logger) {
 	router.ComputePosture = &computeposture.Handler{
 		Posture:       cloudposture.NewPostureReader(reader),
 		Accounts:      cloudposture.NewAccountMetadataReader(reader),

@@ -6,6 +6,7 @@ package audit_test
 import (
 	"context"
 
+	auditstore "github.com/eshu-hq/eshu-api/internal/pgstore/audit"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/admin"
 	adminstore "github.com/eshu-hq/eshu-api/internal/query/admin/store"
@@ -15,7 +16,6 @@ import (
 	supplychain "github.com/eshu-hq/eshu-api/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status/generation"
-	auditstore "github.com/eshu-hq/eshu-api/internal/pgstore/audit"
 )
 
 // readTableProbes drives capabilities that answer from one named Postgres table

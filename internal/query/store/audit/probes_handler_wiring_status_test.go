@@ -7,12 +7,12 @@ import (
 	"context"
 	"testing"
 
+	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/manifest"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
-	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 )
 
 // wiredStatusHandler builds the StatusHandler as completeCoreStatusRouter

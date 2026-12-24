@@ -10,8 +10,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/factmeta/docs"
 	"github.com/eshu-hq/eshu-api/internal/factmeta"
+	"github.com/eshu-hq/eshu-api/internal/factmeta/docs"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"go.opentelemetry.io/otel/attribute"

@@ -4,11 +4,11 @@
 package audit_test
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/kubernetes"
 	obsassets "github.com/eshu-hq/eshu-api/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // The builders below mirror the KubernetesHandler and ObservabilityAssets

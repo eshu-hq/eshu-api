@@ -8,10 +8,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 	"github.com/eshu-hq/eshu-api/internal/query/auth"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 )
 

@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
-	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/infra/inventory"
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
 )
 

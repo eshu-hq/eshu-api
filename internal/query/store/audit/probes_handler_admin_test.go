@@ -7,9 +7,9 @@ import (
 	"context"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // catalogLookupCapability is the repository catalog lookup behind the

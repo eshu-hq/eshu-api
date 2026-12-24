@@ -15,9 +15,9 @@ import (
 
 const (
 	hostedGovernanceStatusCapability        = "hosted_governance.status"
-	governanceStatusReadFailedMessage = "governance status read failed"
+	governanceStatusReadFailedMessage       = "governance status read failed"
 	governanceAuditSummaryReadFailedMessage = "governance audit summary read failed"
-	governanceModeUnrecognized = "unrecognized"
+	governanceModeUnrecognized              = "unrecognized"
 )
 
 func (h *StatusHandler) getGovernanceStatus(w http.ResponseWriter, r *http.Request) {

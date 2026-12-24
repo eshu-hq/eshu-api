@@ -6,12 +6,12 @@ package query
 import (
 	"database/sql"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/packet"
 	supplychain "github.com/eshu-hq/eshu-api/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/impact"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // compat_supply_chain.go merges the three pre-#6642 root alias files

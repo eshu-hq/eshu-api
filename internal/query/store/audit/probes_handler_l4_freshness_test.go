@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu-api/internal/pgstore/freshness/links"
+	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 )
 
 // cannedRead answers every statement that contains marker with rows.

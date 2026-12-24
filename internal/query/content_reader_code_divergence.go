@@ -7,10 +7,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu-api/internal/query/codedivergence"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	pgdrift "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
 	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
+	"github.com/eshu-hq/eshu-api/internal/query/codedivergence"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

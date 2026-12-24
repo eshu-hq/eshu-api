@@ -4,11 +4,11 @@
 package audit_test
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	queryclouddns "github.com/eshu-hq/eshu-api/internal/query/cloud/dns"
 	tfcatalog "github.com/eshu-hq/eshu-api/internal/query/terraform/catalog"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // The builders below mirror the DocumentationHandler, SemanticEvidenceHandler

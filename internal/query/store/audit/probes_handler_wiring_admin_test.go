@@ -7,16 +7,16 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
+	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
+	auditstore "github.com/eshu-hq/eshu-api/internal/pgstore/audit"
+	pgauth "github.com/eshu-hq/eshu-api/internal/pgstore/auth"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/admin"
 	adminidentity "github.com/eshu-hq/eshu-api/internal/query/admin/identity"
 	adminstore "github.com/eshu-hq/eshu-api/internal/query/admin/store"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
-	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
-	auditstore "github.com/eshu-hq/eshu-api/internal/pgstore/audit"
-	pgauth "github.com/eshu-hq/eshu-api/internal/pgstore/auth"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
 // The builders below mirror the AdminHandler literal in serve_router.go with

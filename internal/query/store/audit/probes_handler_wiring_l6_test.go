@@ -6,6 +6,8 @@ package audit_test
 import (
 	"log/slog"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/read"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/incident"
 	"github.com/eshu-hq/eshu-api/internal/query/incident/store"
@@ -13,8 +15,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu-api/internal/serviceintelhttp"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/read"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // The builders below mirror the context and incident handler wiring:

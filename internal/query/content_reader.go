@@ -10,11 +10,11 @@ import (
 	"strings"
 
 	contentartifacts "github.com/eshu-hq/eshu-api/internal/content/artifacts"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
 	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/repository"
-	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"

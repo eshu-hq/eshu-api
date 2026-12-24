@@ -6,8 +6,8 @@ package query
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // ContentPointReadAdmissionContractVersion versions the #9669 D13

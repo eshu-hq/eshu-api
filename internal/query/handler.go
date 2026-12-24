@@ -11,7 +11,6 @@ import (
 	deployconfig "github.com/eshu-hq/eshu-api/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu-api/internal/query/manifest"
 	obsassets "github.com/eshu-hq/eshu-api/internal/query/observability/assets"
-	"github.com/eshu-hq/eshu-api/openapi"
 	queryownership "github.com/eshu-hq/eshu-api/internal/query/ownership"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
@@ -21,6 +20,7 @@ import (
 	trustedadvisor "github.com/eshu-hq/eshu-api/internal/query/security/trusted/advisor"
 	supplyreadmodel "github.com/eshu-hq/eshu-api/internal/query/supply/readmodel"
 	tfcatalog "github.com/eshu-hq/eshu-api/internal/query/terraform/catalog"
+	"github.com/eshu-hq/eshu-api/openapi"
 )
 
 // WriteJSON writes a JSON response with the given status code.

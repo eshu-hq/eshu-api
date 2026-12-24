@@ -9,9 +9,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/query/support"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/query/support"
 )
 
 // serviceStoryTargetSupportStatement is one bounded row read of the target

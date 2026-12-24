@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/query/querycontract/repository"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract/repository"
 )
 
 // RepositoryRelationshipReadModel is the Postgres read-model fast path for a

@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/query/codequery/deadcode"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/code"
 	"github.com/eshu-hq/eshu-api/internal/rubycontroller"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

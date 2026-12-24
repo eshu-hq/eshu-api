@@ -153,7 +153,12 @@ const (
 	SSMHostPlatformFactKind                  = factschema.FactKindSSMHostPlatform
 	SemanticDocumentationObservationFactKind = factschema.FactKindSemanticDocumentationObservation
 	SemanticCodeHintFactKind                 = factschema.FactKindSemanticCodeHint
-	ReducerCodeDriftedFindingFactKind = factschema.FactKindReducerCodeDriftedFinding
+	SemanticPolicyAllowed                    = "allowed"
+	SemanticFreshnessFresh                   = "fresh"
+	SemanticFreshnessStale                   = "stale"
+	SemanticAdmissionPartial                 = "partial"
+	SemanticCorroborationUncorroborated      = "uncorroborated"
+	ReducerCodeDriftedFindingFactKind        = factschema.FactKindReducerCodeDriftedFinding
 )
 
 // Vulnerability suppression fact constants.

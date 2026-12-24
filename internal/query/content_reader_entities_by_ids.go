@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/taxonomy"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

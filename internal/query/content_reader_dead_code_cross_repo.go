@@ -11,9 +11,9 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/query/codequery/deadcode"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract/code"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 )
 
 const maxCrossRepoDeadCodeConsumerEvidenceRows = 1000

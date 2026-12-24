@@ -11,16 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-api/internal/query/infra/fulltext"
-	"github.com/eshu-hq/eshu-api/internal/ssmhost"
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/audit"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/gofence"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
 	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/suppression"
+	"github.com/eshu-hq/eshu-api/internal/query/infra/fulltext"
+	"github.com/eshu-hq/eshu-api/internal/ssmhost"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 	"go.opentelemetry.io/otel"
 )
 

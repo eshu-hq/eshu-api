@@ -7,11 +7,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	supplychain "github.com/eshu-hq/eshu-api/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope/org/shard"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // securityAlertCollectionStateMaxInstances bounds the configuration read. A

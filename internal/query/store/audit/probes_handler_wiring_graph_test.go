@@ -6,11 +6,11 @@ package audit_test
 import (
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/ssmhost"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // The builders below mirror the TagHistoryHandler, runtimedeclaration.Handler

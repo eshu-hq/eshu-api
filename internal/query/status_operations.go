@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 )
 
 // LiveActivityReader reads the bounded in-flight work-item read model backing

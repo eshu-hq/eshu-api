@@ -15,8 +15,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu-api/internal/factmeta/docs"
 	"github.com/eshu-hq/eshu-api/internal/factmeta"
+	"github.com/eshu-hq/eshu-api/internal/factmeta/docs"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"

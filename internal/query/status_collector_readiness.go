@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 	"github.com/eshu-hq/eshu-api/internal/query/pagination"
 	"github.com/eshu-hq/eshu-api/internal/query/tracing"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status/collector"
 )

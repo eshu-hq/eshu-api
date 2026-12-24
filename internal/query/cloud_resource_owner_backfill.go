@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
+	ownerstore "github.com/eshu-hq/eshu-api/internal/pgstore/graphownerread"
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/tfstate"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	"github.com/eshu-hq/eshu-api/internal/relationships/tfstatebackend"
-	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
-	ownerstore "github.com/eshu-hq/eshu-api/internal/pgstore/graphownerread"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/tfstate"
 )
 
 const (

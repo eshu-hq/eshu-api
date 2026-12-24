@@ -4,6 +4,7 @@
 package audit_test
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/cicd"
 	"github.com/eshu-hq/eshu-api/internal/query/kubernetes"
@@ -15,7 +16,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/supply/chain/impact"
 	supplyreadmodel "github.com/eshu-hq/eshu-api/internal/query/supply/readmodel"
 	"github.com/eshu-hq/eshu-api/internal/query/workitem"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // The builders below extend probes_handler_wiring_test.go to the handlers that

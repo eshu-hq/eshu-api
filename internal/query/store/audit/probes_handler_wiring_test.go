@@ -9,6 +9,13 @@ import (
 
 	"go.opentelemetry.io/otel/trace/noop"
 
+	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/cloudposture"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	pgdeployconfig "github.com/eshu-hq/eshu-api/internal/pgstore/deploy/config"
+	pgread "github.com/eshu-hq/eshu-api/internal/pgstore/read"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
+	pgtfstate "github.com/eshu-hq/eshu-api/internal/pgstore/tfstate"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/cicd"
 	"github.com/eshu-hq/eshu-api/internal/query/codemodel"
@@ -48,13 +55,6 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu-api/internal/searchembedruntime"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
-	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/cloudposture"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
-	pgdeployconfig "github.com/eshu-hq/eshu-api/internal/pgstore/deploy/config"
-	pgread "github.com/eshu-hq/eshu-api/internal/pgstore/read"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
-	pgtfstate "github.com/eshu-hq/eshu-api/internal/pgstore/tfstate"
 )
 
 // The builders below mirror the handler literals in the go/internal/query

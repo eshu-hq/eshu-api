@@ -11,11 +11,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eshu-hq/eshu-api/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	payloadstore "github.com/eshu-hq/eshu-api/internal/pgstore/facts/payload"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/sqlpredicates"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/tfstate"
+	"github.com/eshu-hq/eshu-api/internal/relationships/tfstatebackend"
 )
 
 var cloudResourceSearchTextExpr = sqlpredicates.CloudResourceOwnerSearchTextSQL("owner.")

@@ -6,12 +6,12 @@ package query
 import (
 	"database/sql"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query/cicd"
 	"github.com/eshu-hq/eshu-api/internal/query/incident"
 	"github.com/eshu-hq/eshu-api/internal/query/incident/model"
 	"github.com/eshu-hq/eshu-api/internal/query/incident/store"
 	"github.com/eshu-hq/eshu-api/internal/query/service"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // incident_alias.go is the root alias shim for the incident-context handler

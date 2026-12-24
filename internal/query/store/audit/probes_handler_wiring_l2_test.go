@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/status/summary"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/evidence"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/status/summary"
 	"go.opentelemetry.io/otel/trace/noop"
 )
 

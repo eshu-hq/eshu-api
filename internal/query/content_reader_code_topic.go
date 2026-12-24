@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 	"github.com/eshu-hq/eshu-api/internal/query/codetopicparallel"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"

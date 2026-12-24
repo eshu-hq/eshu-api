@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status/collector"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/status/queue"

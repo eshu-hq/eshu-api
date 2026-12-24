@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu-api/internal/query/codequery"
-	"github.com/eshu-hq/eshu-api/internal/secret/detect"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	secretlines "github.com/eshu-hq/eshu-api/internal/pgstore/secretlines"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
+	"github.com/eshu-hq/eshu-api/internal/secret/detect"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -280,8 +280,8 @@ func hardcodedSecretLegacyScanQuery(
 		    f.repo_id,
 		    f.relative_path,
 		    f.language,
-		    secretlines.line_number::int AS line_number,
-		    secretlines.line_text,
+		    lines.line_number::int AS line_number,
+		    lines.line_text,
 		    CASE
 %s		      ELSE ''
 		    END AS finding_kind,
@@ -291,12 +291,12 @@ func hardcodedSecretLegacyScanQuery(
 		    WITH ORDINALITY AS lines(line_text, line_number)
 		  CROSS JOIN LATERAL (
 		    SELECT CASE
-		      WHEN strpos(lower(secretlines.line_text), 'arn:') > 0
-		      THEN regexp_replace(secretlines.line_text, '%s', ';', 'gi')
-		      ELSE secretlines.line_text
+		      WHEN strpos(lower(lines.line_text), 'arn:') > 0
+		      THEN regexp_replace(lines.line_text, '%s', ';', 'gi')
+		      ELSE lines.line_text
 		    END AS scan_text
 		  ) AS sanitized
-		  WHERE (strpos(secretlines.line_text, '%s') > 0 OR secretlines.line_text ~* $%d)
+		  WHERE (strpos(lines.line_text, '%s') > 0 OR lines.line_text ~* $%d)
 		    AND (strpos(sanitized.scan_text, '%s') > 0 OR sanitized.scan_text ~* $%d)
 		)
 		SELECT repo_id, relative_path, language, line_number, line_text, finding_kind
@@ -394,7 +394,7 @@ func hardcodedSecretSQLSuppressionPredicate() string {
 			clauses = append(clauses, hardcodedSecretSQLContains("f.relative_path", fragment))
 		}
 		for _, fragment := range rule.lineFragments {
-			clauses = append(clauses, hardcodedSecretSQLContains("secretlines.line_text", fragment))
+			clauses = append(clauses, hardcodedSecretSQLContains("lines.line_text", fragment))
 		}
 	}
 	if len(clauses) == 0 {

@@ -13,10 +13,10 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/environment"
 	"github.com/eshu-hq/eshu-api/internal/ghactionsref"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	repositorycontract "github.com/eshu-hq/eshu-api/internal/query/querycontract/repository"
 	"github.com/eshu-hq/eshu-api/internal/query/repository"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // repositoryDeploymentEvidenceReadModel is the shared read model, aliased so

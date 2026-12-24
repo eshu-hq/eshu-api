@@ -11,9 +11,9 @@ import (
 
 	"go.opentelemetry.io/otel"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	pgdrift "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
 	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/sqlpredicates"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
 )

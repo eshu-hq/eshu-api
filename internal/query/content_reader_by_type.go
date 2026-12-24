@@ -7,9 +7,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu-api/internal/query/repository"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/query/repository"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"

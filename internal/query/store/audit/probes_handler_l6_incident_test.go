@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/read"
 	incidentsql "github.com/eshu-hq/eshu-api/internal/query/incident/sql"
 	"github.com/eshu-hq/eshu-api/internal/query/service"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/serviceintelhttp"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/read"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // incidentHandlerProbes drives the incident context route on the production

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
+	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 )
 
 // Seeded RED/GREEN pairs for the classifier and the subset check. Each RED case

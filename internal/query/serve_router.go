@@ -9,6 +9,12 @@ import (
 	"log/slog"
 	"time"
 
+	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	pgdeployconfig "github.com/eshu-hq/eshu-api/internal/pgstore/deploy/config"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
+	pgread "github.com/eshu-hq/eshu-api/internal/pgstore/read"
+	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/query/admin"
 	"github.com/eshu-hq/eshu-api/internal/query/capability"
 	"github.com/eshu-hq/eshu-api/internal/query/cicd"
@@ -36,14 +42,8 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/query/terraform/drift"
 	"github.com/eshu-hq/eshu-api/internal/query/workitem"
 	"github.com/eshu-hq/eshu-api/internal/searchembedruntime"
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
-	pgadminmut "github.com/eshu-hq/eshu-api/internal/pgstore/adminmut"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
-	pgdeployconfig "github.com/eshu-hq/eshu-api/internal/pgstore/deploy/config"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
-	pgread "github.com/eshu-hq/eshu-api/internal/pgstore/read"
-	pgstatus "github.com/eshu-hq/eshu-api/internal/pgstore/status"
 	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/status"
 )
 
 // BuildCoreRouter wires every query handler from live stores and the

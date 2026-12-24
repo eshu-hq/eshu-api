@@ -13,8 +13,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	entitycontract "github.com/eshu-hq/eshu-api/internal/query/querycontract/entity"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
+	entitycontract "github.com/eshu-hq/eshu-api/internal/query/querycontract/entity"
 )
 
 // GetEntityContent returns one entity by entity_id.

@@ -4,10 +4,10 @@
 package audit_test
 
 import (
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/observability/coverage"
 	"github.com/eshu-hq/eshu-api/internal/query/terraform/drift"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // The builders below mirror the CloudRuntimeDriftHandler,

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 	"github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-api/internal/query/manifest"
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
-	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
 )
 
 // TestRecordingDBRecordsEveryStatementPath pins that every way database/sql

@@ -8,8 +8,8 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
 	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
 )
 
 // collectorListReadinessQueryer is the bounded read seam the configured probe

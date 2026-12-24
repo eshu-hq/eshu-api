@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	defaultCodeGraphMaxPoolSize  = 100
+	defaultCodeGraphMaxPoolSize   = 100
 	defaultCodeGraphVerifyTimeout = 10 * time.Second
 )
 
