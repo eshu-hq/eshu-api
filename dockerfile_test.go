@@ -4,6 +4,7 @@
 package ciworkflow
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,17 +73,29 @@ func checkedGlibc(calls string) []string {
 	return out
 }
 
-// runStubbed runs a RUN script under sh with a PATH that holds only recording
-// stubs, so nothing real is installed, removed, or compiled. The compiler
-// stubs resolve every file under /usr/lib/stub; dpkg attributes each path to
-// $STUB_OWNER, except $STUB_FOREIGN (owned by the cross libc) and
-// $STUB_UNOWNED (owned by nothing). It returns the stub call log and the exit
-// error.
-func runStubbed(t *testing.T, script string, env ...string) (string, error) {
-	t.Helper()
+// dockerfileStubDir holds the read-only recording stubs shared by every
+// runStubbed call. It is built once in TestMain before any test goroutine
+// starts, so no concurrent fork/exec can inherit an open O_WRONLY descriptor
+// to a stub script and fail with ETXTBSY ("Text file busy", Go issue #22315).
+var dockerfileStubDir string
 
-	dir := t.TempDir()
-	log := filepath.Join(dir, "calls.log")
+func TestMain(m *testing.M) {
+	dir, err := buildDockerfileStubDir()
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "dockerfile_test: build stub dir: %v\n", err)
+		os.Exit(1)
+	}
+	dockerfileStubDir = dir
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func buildDockerfileStubDir() (string, error) {
+	dir, err := os.MkdirTemp("", "eshu-dockerfile-stubs-*")
+	if err != nil {
+		return "", err
+	}
 	compiler := `echo "/usr/lib/stub/${1#-print-file-name=}"`
 	for name, body := range map[string]string{
 		"apt-get": `echo "apt-get $*" >> "$STUB_LOG"`,
@@ -101,12 +114,30 @@ esac`,
 		"aarch64-linux-gnu-gcc": compiler,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
-			t.Fatal(err)
+			_ = os.RemoveAll(dir)
+			return "", err
 		}
 	}
+	return dir, nil
+}
+
+// runStubbed runs a RUN script under sh with a PATH that holds only recording
+// stubs, so nothing real is installed, removed, or compiled. The compiler
+// stubs resolve every file under /usr/lib/stub; dpkg attributes each path to
+// $STUB_OWNER, except $STUB_FOREIGN (owned by the cross libc) and
+// $STUB_UNOWNED (owned by nothing). It returns the stub call log and the exit
+// error.
+func runStubbed(t *testing.T, script string, env ...string) (string, error) {
+	t.Helper()
+
+	if dockerfileStubDir == "" {
+		t.Fatal("dockerfile stub directory not initialized")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls.log")
 	cmd := exec.Command("/bin/sh", "-c", script)
 	cmd.Dir = dir
-	cmd.Env = append([]string{"PATH=" + dir, "STUB_LOG=" + log}, env...)
+	cmd.Env = append([]string{"PATH=" + dockerfileStubDir, "STUB_LOG=" + log}, env...)
 	out, runErr := cmd.CombinedOutput()
 	t.Logf("script output: %s", out)
 	calls, err := os.ReadFile(log)
