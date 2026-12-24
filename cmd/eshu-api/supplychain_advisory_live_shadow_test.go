@@ -125,7 +125,7 @@ END $$`)
 	if report.Verdict == pgpools.VerdictCompatible {
 		t.Errorf("Probe verdict = %q (missing %v), want a non-compatible verdict for a payload column of domain public.jsonb", report.Verdict, report.Missing)
 	}
-	if !slices.Contains(report.Missing, "fact_records.payload") {
+	if !slices.Contains(report.Missing, "fact_records.payload SELECT") {
 		t.Errorf("Probe missing = %v, want it to name fact_records.payload", report.Missing)
 	}
 	for _, m := range report.Missing {
@@ -179,7 +179,7 @@ func requireSupplyFactStarDomainFamily(t *testing.T, db *retireLiveDB, reader li
 	if err != nil {
 		t.Fatalf("Probe with revoked domain_family: %v", err)
 	}
-	if report.Verdict != pgpools.VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records.domain_family"}) {
+	if report.Verdict != pgpools.VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records.domain_family SELECT"}) {
 		t.Fatalf("Probe with revoked domain_family = (%s, %v), want incompatible naming only fact_records.domain_family", report.Verdict, report.Missing)
 	}
 }

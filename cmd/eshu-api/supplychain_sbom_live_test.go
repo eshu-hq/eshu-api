@@ -313,8 +313,8 @@ func requireSBOMLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 	denied := []string{
 		`SELECT template_dialect FROM content_files`,
 		`SELECT parent_scope_id FROM ingestion_scopes`,
-		`SELECT trigger_kind FROM scope_generations`,
-		`SELECT mode FROM collector_instances`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+		`SELECT count(*) FROM container_image_identity_support_sets`,
 		`SELECT * FROM content_files`,
 		`INSERT INTO fact_records DEFAULT VALUES`,
 		`DELETE FROM fact_records`,

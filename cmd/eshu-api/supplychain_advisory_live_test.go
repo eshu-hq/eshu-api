@@ -187,7 +187,7 @@ func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, refere
 	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","lane":"supply_chain","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
-	if !strings.Contains(logs.String(), `"role":"supply-chain reader","verdict":"compatible"`) {
+	if !strings.Contains(logs.String(), `"role":"read role","verdict":"compatible"`) {
 		t.Fatalf("probe did not pass; logs:\n%s", logs.String())
 	}
 	if b.supplyChainReader == nil || b.supplyChainReader.db == nil {
@@ -434,7 +434,7 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// and the canonical-winners table joined the union census
 		// with L-IMPACT (the impact handlers read them); the rows
 		// below stay past the union.
-		`SELECT trigger_kind FROM scope_generations`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
 		`SELECT materialized_at FROM advisory_catalog_rollup`,
 		`SELECT count(*) FROM advisory_catalog_dirty_scopes`,
 		`SELECT cursor_scope_id FROM supply_chain_impact_finding_supports_backfill`,

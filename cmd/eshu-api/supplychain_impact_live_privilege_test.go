@@ -27,7 +27,7 @@ import (
 func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 	t.Helper()
 	for _, g := range pgpools.ReadGrants() {
-		if g.Table == "" {
+		if g.Table == "" || g.Kind != coreserve.AdminMutationObjectTable || len(g.Columns) == 0 {
 			continue
 		}
 		var cols []string
@@ -53,7 +53,7 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// No winners-ON leg reads the widened watermark row whole.
 		`SELECT * FROM supply_chain_impact_winners_materialization`,
 		`SELECT count(*) FROM supply_chain_impact_winners_dirty_log`,
-		`SELECT count(*) FROM supply_chain_impact_scope_pass_state`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
 		// fact_records holds all 18 columns (including domain_family)
 		// because Graph != nil enables runtime environment evidence
 		// SELECT fact.*; excess-column denial rides content_files instead.

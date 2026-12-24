@@ -403,11 +403,10 @@ func requireSecurityAlertsLeastPrivilege(t *testing.T, db *retireLiveDB, r liveR
 	denied := []string{
 		`SELECT template_dialect FROM content_files`,
 		`SELECT parent_scope_id FROM ingestion_scopes`,
-		`SELECT trigger_kind FROM scope_generations`,
-		`SELECT mode FROM collector_instances`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
+		`SELECT count(*) FROM container_image_identity_support_sets`,
 		`SELECT last_failure_message FROM workflow_work_items`,
 		`SELECT scope_id FROM security_alert_target_read_states`,
-		`SELECT payload FROM fact_work_items`,
 		`SELECT * FROM content_files`,
 		`INSERT INTO fact_records DEFAULT VALUES`,
 		`DELETE FROM fact_records`,

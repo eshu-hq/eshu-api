@@ -146,7 +146,7 @@ func requireContainerMatrix(t *testing.T, db *retireLiveDB, reader liveRole, ref
 	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","lane":"supply_chain","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
-	if !strings.Contains(logs.String(), `"role":"supply-chain reader","verdict":"compatible"`) {
+	if !strings.Contains(logs.String(), `"role":"read role","verdict":"compatible"`) {
 		t.Fatalf("probe did not pass; logs:\n%s", logs.String())
 	}
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}

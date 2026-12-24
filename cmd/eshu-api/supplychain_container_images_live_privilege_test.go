@@ -32,7 +32,7 @@ func requireContainerLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) 
 		// the canonical-winners table joined the union census with
 		// L-IMPACT (the impact authority and readiness SQL reads
 		// them); collector excess past those columns stays denied.
-		`SELECT mode FROM collector_instances`,
+		`SELECT sealed_credential FROM identity_bootstrap_credentials`,
 		`SELECT template_dialect FROM content_files`,
 		// Advisory excess past the union stays denied on the
 		// shared role: grants accumulate per leaf, never widen.
