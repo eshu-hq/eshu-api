@@ -12,10 +12,9 @@ import (
 	"strings"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/boundederr"
 )
 
 // pgPoolsCloser is the drain closer name of the cohesive pools.
@@ -75,7 +74,7 @@ type pgPoolsBoot struct {
 // pools, zero telemetry, zero OTEL DB stats. Otherwise it loads and
 // validates the config, builds the shared telemetry, registers the
 // pg_* gauges and connect-failure counters, opens the pools lazily
-// through core's bounded connector, records the pg_pools closer,
+// through internal/pgstore/boundederr, records the pg_pools closer,
 // and runs at most one boot probe per configured role. A probe
 // failure never refuses the boot: it marks the role unready with
 // its missing pieces so its lanes answer the local 503.
@@ -115,7 +114,7 @@ func (p *pgPoolsBoot) open(b *boot, srv *api.Server, getenv func(string) string,
 	pools, err := p.openPools(cfg, pgpools.OpenOptions{
 		ReadSpanName: "pg read",
 		Connector: func(inner driver.Connector) driver.Connector {
-			return coreserve.NewBoundedConnector(inner, log)
+			return boundederr.NewConnector(inner, boundederr.WithLogger(log))
 		},
 		OnConnectFailure: func(role pgpools.Role, reason string) {
 			if fn, ok := counters[role]; ok {

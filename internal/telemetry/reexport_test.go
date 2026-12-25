@@ -53,6 +53,7 @@ func TestAttributeConstructors(t *testing.T) {
 	}{
 		{AttrAction("a"), MetricDimensionAction, "a"},
 		{AttrBranch("b"), MetricDimensionBranch, "b"},
+		{AttrCaller("api"), MetricDimensionCaller, "api"},
 		{AttrCollectorInstanceID("c"), MetricDimensionCollectorInstanceID, "c"},
 		{AttrCollectorKind("k"), MetricDimensionCollectorKind, "k"},
 		{AttrCoverageState("s"), MetricDimensionCoverageState, "s"},
@@ -61,6 +62,7 @@ func TestAttributeConstructors(t *testing.T) {
 		{AttrInvariant("inv"), MetricDimensionInvariant, "inv"},
 		{AttrLanguage("go"), "language", "go"},
 		{AttrMetadataPath("m"), MetricDimensionMetadataPath, "m"},
+		{AttrModelKey("active_work_summary"), MetricDimensionModelKey, "active_work_summary"},
 		{AttrNodeLabel("n"), MetricDimensionNodeLabel, "n"},
 		{AttrOperation("op"), MetricDimensionOperation, "op"},
 		{AttrOutcome("ok"), MetricDimensionOutcome, "ok"},
@@ -76,9 +78,12 @@ func TestAttributeConstructors(t *testing.T) {
 		{AttrScopeClass("sc"), MetricDimensionScopeClass, "sc"},
 		{AttrSearchPath("sp"), MetricDimensionSearchPath, "sp"},
 		{AttrSource("src"), MetricDimensionSource, "src"},
+		{AttrSourceSystem("git"), MetricDimensionSourceSystem, "git"},
 		{AttrSourceTool("tf"), "source_tool", "tf"},
 		{AttrStage("parse"), "stage", "parse"},
 		{AttrStatusClass("2xx"), MetricDimensionStatusClass, "2xx"},
+		{AttrSummaryReason("fresh"), MetricDimensionReason, "fresh"},
+		{AttrSummarySource("model"), MetricDimensionSource, "model"},
 		{AttrTable("t"), MetricDimensionTable, "t"},
 	}
 	for _, tc := range cases {

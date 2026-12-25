@@ -15,6 +15,12 @@ func AttrBranch(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionBranch, v)
 }
 
+// AttrCaller returns a caller attribute naming the service that ran a
+// canonical-backends read.
+func AttrCaller(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionCaller, v)
+}
+
 // AttrCollectorInstanceID returns a collector_instance_id attribute.
 func AttrCollectorInstanceID(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionCollectorInstanceID, v)
@@ -48,6 +54,11 @@ func AttrInvariant(v string) attribute.KeyValue {
 // AttrMetadataPath returns a metadata_path attribute.
 func AttrMetadataPath(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionMetadataPath, v)
+}
+
+// AttrModelKey returns a model_key attribute naming a status summary model.
+func AttrModelKey(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionModelKey, v)
 }
 
 // AttrNodeLabel returns a node_label attribute.
@@ -126,9 +137,24 @@ func AttrSource(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionSource, v)
 }
 
+// AttrSourceSystem returns a source_system attribute.
+func AttrSourceSystem(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionSourceSystem, v)
+}
+
 // AttrStatusClass returns a status_class attribute.
 func AttrStatusClass(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionStatusClass, v)
+}
+
+// AttrSummaryReason returns a reason attribute for a status summary read or scrape.
+func AttrSummaryReason(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionReason, v)
+}
+
+// AttrSummarySource returns a source attribute for a status summary read or scrape.
+func AttrSummarySource(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionSource, v)
 }
 
 // AttrTable returns a table attribute.

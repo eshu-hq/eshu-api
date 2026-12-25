@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package vulnerabilitystore
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/pgstore/array"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/scalars"
+
+	"github.com/eshu-hq/eshu-api/internal/vulnsource"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/status/collector"
+)
+
+const vulnerabilitySourceStateSchemaSQL = `
+CREATE TABLE IF NOT EXISTS vulnerability_source_states (
+    collector_instance_id TEXT NOT NULL,
+    scope_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    ecosystem TEXT NOT NULL DEFAULT '',
+    window_start TIMESTAMPTZ NULL,
+    window_end TIMESTAMPTZ NULL,
+    last_attempt_at TIMESTAMPTZ NULL,
+    last_success_at TIMESTAMPTZ NULL,
+    next_retry_at TIMESTAMPTZ NULL,
+    last_error_class TEXT NOT NULL DEFAULT '',
+    freshness_state TEXT NOT NULL,
+    terminal_status TEXT NOT NULL,
+    result_count INTEGER NOT NULL DEFAULT 0,
+    warning_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (collector_instance_id, scope_id)
+);
+
+CREATE INDEX IF NOT EXISTS vulnerability_source_states_freshness_idx
+    ON vulnerability_source_states (freshness_state, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS vulnerability_source_states_retry_idx
+    ON vulnerability_source_states (next_retry_at ASC)
+    WHERE next_retry_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS vulnerability_source_states_source_idx
+    ON vulnerability_source_states (source, ecosystem, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS vulnerability_source_state_packages (
+    collector_instance_id TEXT NOT NULL,
+    scope_id TEXT NOT NULL,
+    ecosystem TEXT NOT NULL,
+    package_name TEXT NOT NULL,
+    PRIMARY KEY (collector_instance_id, scope_id, ecosystem, package_name)
+);
+
+CREATE INDEX IF NOT EXISTS vulnerability_source_state_packages_key_idx
+    ON vulnerability_source_state_packages (ecosystem, package_name, collector_instance_id, scope_id);
+`
+
+// upsertVulnerabilitySourceStateQuery writes one source state and, when $18
+// is true, replaces that scope's package keys in the same statement, so a
+// failure leaves neither half behind. The state write is the upserted CTE: a
+// stale write the monotonic guard rejects returns no row, and every key CTE
+// requires that row, so a rejected write changes neither the state nor the
+// keys (#9420 with #9227). The statement ends with SELECT 1 FROM upserted, so
+// the rows affected are 1 when the write applied and 0 when it was skipped.
+// Concurrent writers of one scope serialize on the state row; a scope id
+// encodes its query set, so both write the same keys.
+const upsertVulnerabilitySourceStateQuery = `
+WITH upserted AS (
+    INSERT INTO vulnerability_source_states (
+        collector_instance_id,
+        scope_id,
+        source,
+        ecosystem,
+        window_start,
+        window_end,
+        last_attempt_at,
+        last_success_at,
+        next_retry_at,
+        last_error_class,
+        freshness_state,
+        terminal_status,
+        result_count,
+        warning_count,
+        updated_at
+    ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    )
+    ON CONFLICT (collector_instance_id, scope_id) DO UPDATE SET
+        source = EXCLUDED.source,
+        ecosystem = EXCLUDED.ecosystem,
+        window_start = EXCLUDED.window_start,
+        window_end = EXCLUDED.window_end,
+        last_attempt_at = COALESCE(EXCLUDED.last_attempt_at, vulnerability_source_states.last_attempt_at),
+        last_success_at = COALESCE(EXCLUDED.last_success_at, vulnerability_source_states.last_success_at),
+        next_retry_at = EXCLUDED.next_retry_at,
+        last_error_class = EXCLUDED.last_error_class,
+        freshness_state = EXCLUDED.freshness_state,
+        terminal_status = EXCLUDED.terminal_status,
+        result_count = EXCLUDED.result_count,
+        warning_count = EXCLUDED.warning_count,
+        updated_at = EXCLUDED.updated_at
+    WHERE vulnerability_source_states.last_attempt_at IS NULL
+       OR EXCLUDED.last_attempt_at IS NULL
+       OR vulnerability_source_states.last_attempt_at <= EXCLUDED.last_attempt_at
+    RETURNING 1
+),
+package_keys AS (
+    SELECT DISTINCT key.ecosystem, key.package_name
+    FROM UNNEST($16::text[], $17::text[]) AS key(ecosystem, package_name)
+    WHERE $18::boolean
+      AND EXISTS (SELECT 1 FROM upserted)
+      AND NULLIF(key.ecosystem, '') IS NOT NULL
+      AND NULLIF(key.package_name, '') IS NOT NULL
+),
+removed_package_keys AS (
+    DELETE FROM vulnerability_source_state_packages AS package
+    WHERE $18::boolean
+      AND EXISTS (SELECT 1 FROM upserted)
+      AND package.collector_instance_id = $1
+      AND package.scope_id = $2
+      AND NOT EXISTS (
+          SELECT 1 FROM package_keys AS key
+          WHERE key.ecosystem = package.ecosystem
+            AND key.package_name = package.package_name
+      )
+),
+inserted_package_keys AS (
+    INSERT INTO vulnerability_source_state_packages (collector_instance_id, scope_id, ecosystem, package_name)
+    SELECT $1, $2, key.ecosystem, key.package_name
+    FROM package_keys AS key
+    ORDER BY key.ecosystem, key.package_name
+    ON CONFLICT DO NOTHING
+)
+SELECT 1 FROM upserted
+`
+
+// VulnerabilitySourceStatusQuery is the ordered read used to render the
+// vulnerability-intelligence status snapshot. Root's StatusStore imports it
+// because the read runs on root's shared status.read boundary, not this
+// package's own connection (#6693 N4). It lists only rows of a live
+// (enabled, not deactivated) collector instance (#9420): a retired
+// instance's rows stop updating and would otherwise read as current.
+const VulnerabilitySourceStatusQuery = `
+SELECT
+    collector_instance_id,
+    scope_id,
+    source,
+    ecosystem,
+    window_start,
+    window_end,
+    last_attempt_at,
+    last_success_at,
+    next_retry_at,
+    last_error_class,
+    freshness_state,
+    terminal_status,
+    result_count,
+    warning_count,
+    updated_at
+FROM vulnerability_source_states AS state
+WHERE EXISTS (
+    SELECT 1
+    FROM collector_instances AS instance
+    WHERE instance.instance_id = state.collector_instance_id
+      AND instance.enabled
+      AND instance.deactivated_at IS NULL
+)
+ORDER BY updated_at DESC, source ASC, scope_id ASC
+LIMIT 200
+`
+
+// VulnerabilitySourceStateStore persists per-target vulnerability source
+// checkpoint and freshness state.
+type VulnerabilitySourceStateStore struct {
+	database db.ExecQueryer
+	Now      func() time.Time
+}
+
+// NewVulnerabilitySourceStateStore constructs the source state store.
+func NewVulnerabilitySourceStateStore(database db.ExecQueryer) VulnerabilitySourceStateStore {
+	return VulnerabilitySourceStateStore{database: database}
+}
+
+// VulnerabilitySourceStateSchemaSQL returns the source-state DDL.
+func VulnerabilitySourceStateSchemaSQL() string {
+	return vulnerabilitySourceStateSchemaSQL
+}
+
+// EnsureSchema applies the vulnerability source-state DDL.
+func (s VulnerabilitySourceStateStore) EnsureSchema(ctx context.Context) error {
+	if s.database == nil {
+		return fmt.Errorf("vulnerability source state database is required")
+	}
+	if _, err := s.database.ExecContext(ctx, vulnerabilitySourceStateSchemaSQL); err != nil {
+		return fmt.Errorf("ensure vulnerability source state schema: %w", err)
+	}
+	return nil
+}
+
+// UpsertVulnerabilitySourceState records the latest state for one bounded
+// source target in a single atomic keyed statement. A write whose
+// last_attempt_at is older than the stored row's is skipped, not failed; see
+// UpsertVulnerabilitySourceStateApplied. When state.ReplacePackageKeys is
+// set, the same statement replaces the scope's package keys with
+// state.PackageKeys.
+func (s VulnerabilitySourceStateStore) UpsertVulnerabilitySourceState(ctx context.Context, state vulnsource.State) error {
+	_, err := s.UpsertVulnerabilitySourceStateApplied(ctx, state)
+	return err
+}
+
+// UpsertVulnerabilitySourceStateApplied records the latest state for one
+// bounded source target and reports whether the row changed. The keyed upsert
+// is monotonic on last_attempt_at (#9420): replicas of one collector instance
+// share the (collector_instance_id, scope_id) row, so an outcome from an
+// older attempt never overwrites a newer attempt's row. A rejected write
+// affects zero rows and returns applied=false with a nil error: it is a
+// skipped stale write, not a failure. A write or a stored row with no
+// last_attempt_at carries no ordering and always applies.
+func (s VulnerabilitySourceStateStore) UpsertVulnerabilitySourceStateApplied(
+	ctx context.Context,
+	state vulnsource.State,
+) (bool, error) {
+	if s.database == nil {
+		return false, fmt.Errorf("vulnerability source state database is required")
+	}
+	normalized, err := normalizeVulnerabilitySourceState(state, s.now())
+	if err != nil {
+		return false, err
+	}
+	keyEcosystems, keyNames := vulnerabilitySourceStatePackageKeyArrays(normalized.PackageKeys)
+	result, err := s.database.ExecContext(
+		ctx,
+		upsertVulnerabilitySourceStateQuery,
+		normalized.CollectorInstanceID,
+		normalized.ScopeID,
+		normalized.Source,
+		normalized.Ecosystem,
+		scalars.NullableTime(normalized.WindowStart),
+		scalars.NullableTime(normalized.WindowEnd),
+		scalars.NullableTime(normalized.LastAttemptAt),
+		scalars.NullableTime(normalized.LastSuccessAt),
+		scalars.NullableTime(normalized.NextRetryAt),
+		normalized.LastErrorClass,
+		string(normalized.FreshnessState),
+		string(normalized.TerminalStatus),
+		normalized.ResultCount,
+		normalized.WarningCount,
+		normalized.UpdatedAt,
+		array.Of(keyEcosystems),
+		array.Of(keyNames),
+		normalized.ReplacePackageKeys,
+	)
+	if err != nil {
+		return false, fmt.Errorf("upsert vulnerability source state: %w", err)
+	}
+	return vulnerabilitySourceStateMutationApplied(result)
+}
+
+// ReadVulnerabilitySourceStates lists the persisted source-state rows for the
+// operator status snapshot. Root's StatusStore calls it directly (#6693 N4),
+// so it stays exported rather than folded into a method on
+// VulnerabilitySourceStateStore.
+//
+// A stored fresh row reads as stale unless last_success_at is after
+// asOf minus vulnsource.DefaultFreshnessWindow (#9423). Rows keep
+// freshness_state = 'fresh' until a writer rewrites them, so without this
+// read-time check a stopped writer leaves its last rows looking current. Every
+// row ages against the one as-of time the whole status snapshot uses.
+func ReadVulnerabilitySourceStates(ctx context.Context, queryer db.Queryer, asOf time.Time) ([]collector.VulnerabilitySourceState, error) {
+	cutoff := asOf.UTC().Add(-vulnsource.DefaultFreshnessWindow)
+	rows, err := queryer.QueryContext(ctx, VulnerabilitySourceStatusQuery)
+	if err != nil {
+		return nil, fmt.Errorf("list vulnerability source states: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	output := []collector.VulnerabilitySourceState{}
+	for rows.Next() {
+		row, err := scanVulnerabilitySourceStatus(rows)
+		if err != nil {
+			return nil, err
+		}
+		output = append(output, ageVulnerabilitySourceStatus(row, cutoff))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list vulnerability source states: %w", err)
+	}
+	return output, nil
+}
+
+// ageVulnerabilitySourceStatus reports a stored fresh row as stale when its
+// last success is missing or not after cutoff. Other states pass through: a
+// failed, partial, or rate-limited row already says the writer is not healthy.
+func ageVulnerabilitySourceStatus(row collector.VulnerabilitySourceState, cutoff time.Time) collector.VulnerabilitySourceState {
+	if row.FreshnessState == string(vulnsource.FreshnessFresh) && !row.LastSuccessAt.After(cutoff) {
+		row.FreshnessState = string(vulnsource.FreshnessStale)
+	}
+	return row
+}
+
+func scanVulnerabilitySourceStatus(rows db.Rows) (collector.VulnerabilitySourceState, error) {
+	var row collector.VulnerabilitySourceState
+	var windowStart sql.NullTime
+	var windowEnd sql.NullTime
+	var lastAttemptAt sql.NullTime
+	var lastSuccessAt sql.NullTime
+	var nextRetryAt sql.NullTime
+	var resultCount int64
+	var warningCount int64
+	if err := rows.Scan(
+		&row.CollectorInstanceID,
+		&row.ScopeID,
+		&row.Source,
+		&row.Ecosystem,
+		&windowStart,
+		&windowEnd,
+		&lastAttemptAt,
+		&lastSuccessAt,
+		&nextRetryAt,
+		&row.LastErrorClass,
+		&row.FreshnessState,
+		&row.TerminalStatus,
+		&resultCount,
+		&warningCount,
+		&row.UpdatedAt,
+	); err != nil {
+		return collector.VulnerabilitySourceState{}, fmt.Errorf("scan vulnerability source state: %w", err)
+	}
+	row.WindowStart = scalars.NullableTimeUTC(windowStart)
+	row.WindowEnd = scalars.NullableTimeUTC(windowEnd)
+	row.LastAttemptAt = scalars.NullableTimeUTC(lastAttemptAt)
+	row.LastSuccessAt = scalars.NullableTimeUTC(lastSuccessAt)
+	row.NextRetryAt = scalars.NullableTimeUTC(nextRetryAt)
+	row.ResultCount = int(resultCount)
+	row.WarningCount = int(warningCount)
+	row.UpdatedAt = row.UpdatedAt.UTC()
+	return row, nil
+}
+
+func normalizeVulnerabilitySourceState(state vulnsource.State, now time.Time) (vulnsource.State, error) {
+	state.CollectorInstanceID = strings.TrimSpace(state.CollectorInstanceID)
+	state.ScopeID = strings.TrimSpace(state.ScopeID)
+	state.Source = strings.TrimSpace(state.Source)
+	state.Ecosystem = strings.TrimSpace(state.Ecosystem)
+	state.LastErrorClass = strings.TrimSpace(state.LastErrorClass)
+	if state.CollectorInstanceID == "" {
+		return vulnsource.State{}, fmt.Errorf("vulnerability source state requires collector_instance_id")
+	}
+	if state.ScopeID == "" {
+		return vulnsource.State{}, fmt.Errorf("vulnerability source state requires scope_id")
+	}
+	if state.Source == "" {
+		return vulnsource.State{}, fmt.Errorf("vulnerability source state requires source")
+	}
+	if state.FreshnessState == "" {
+		return vulnsource.State{}, fmt.Errorf("vulnerability source state requires freshness_state")
+	}
+	if state.TerminalStatus == "" {
+		return vulnsource.State{}, fmt.Errorf("vulnerability source state requires terminal_status")
+	}
+	if state.UpdatedAt.IsZero() {
+		state.UpdatedAt = now
+	}
+	state.UpdatedAt = state.UpdatedAt.UTC()
+	state.WindowStart = state.WindowStart.UTC()
+	state.WindowEnd = state.WindowEnd.UTC()
+	state.LastAttemptAt = state.LastAttemptAt.UTC()
+	state.LastSuccessAt = state.LastSuccessAt.UTC()
+	state.NextRetryAt = state.NextRetryAt.UTC()
+	return state, nil
+}
+
+// vulnerabilitySourceStatePackageKeyArrays splits package keys into the two
+// aligned arrays the upsert unnests. Blank halves are dropped in SQL.
+func vulnerabilitySourceStatePackageKeyArrays(keys []vulnsource.PackageKey) ([]string, []string) {
+	ecosystems := make([]string, 0, len(keys))
+	names := make([]string, 0, len(keys))
+	for _, key := range keys {
+		ecosystems = append(ecosystems, strings.TrimSpace(key.Ecosystem))
+		names = append(names, strings.TrimSpace(key.PackageName))
+	}
+	return ecosystems, names
+}
+
+// vulnerabilitySourceStateMutationApplied reads the upsert result. Zero rows
+// means the monotonic guard rejected a stale write; that is reported as not
+// applied, never as an error.
+func vulnerabilitySourceStateMutationApplied(result sql.Result) (bool, error) {
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("read vulnerability source state mutation result: %w", err)
+	}
+	return rowsAffected > 0, nil
+}
+
+func (s VulnerabilitySourceStateStore) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}

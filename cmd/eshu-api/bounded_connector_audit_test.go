@@ -16,8 +16,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/boundederr"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -108,9 +108,10 @@ func serveFakePGWire(raw net.Conn, reject *pgproto3.ErrorResponse) {
 }
 
 // TestBoundedConnectorWithholdsRequestValuesInLogs pins #717 and #718 together:
-// coreserve.NewBoundedConnector never emits bound SQL parameter/request canary
-// values in operator error logs on encode or class-22 failures, and falls back
-// cleanly to the JSON slog.Default configured by initDefaultLogger.
+// boundederr.NewConnector (shipped by openPGPools in pgpools_boot.go) never
+// emits bound SQL parameter/request canary values in operator error logs on
+// encode or class-22 failures, and falls back cleanly to the JSON slog.Default
+// configured by initDefaultLogger.
 func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 	const requestCanary = "req-canary-secret-value-717"
 
@@ -122,7 +123,7 @@ func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 
 	t.Run("encode_failure_sanitized_through_default_json_logger", func(t *testing.T) {
 		cfg := startFakePGWireServer(t, nil)
-		db := sql.OpenDB(coreserve.NewBoundedConnector(stdlib.GetConnector(*cfg), nil))
+		db := sql.OpenDB(boundederr.NewConnector(stdlib.GetConnector(*cfg), boundederr.WithLogger(nil)))
 		defer func() { _ = db.Close() }()
 
 		rows, err := db.QueryContext(context.Background(), "SELECT 1 WHERE $1::int4 > 0", []string{requestCanary})
@@ -156,7 +157,7 @@ func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 			Code:     "22P02",
 			Message:  `invalid input syntax for type uuid: "` + requestCanary + `"`,
 		})
-		db := sql.OpenDB(coreserve.NewBoundedConnector(stdlib.GetConnector(*cfg), logger))
+		db := sql.OpenDB(boundederr.NewConnector(stdlib.GetConnector(*cfg), boundederr.WithLogger(logger)))
 		defer func() { _ = db.Close() }()
 
 		_, err := db.ExecContext(context.Background(), "SELECT $1::text::uuid", requestCanary)
@@ -199,7 +200,7 @@ func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 		}
 		pools, err := pgpools.Open(pgCfg, pgpools.OpenOptions{
 			Connector: func(inner driver.Connector) driver.Connector {
-				return coreserve.NewBoundedConnector(inner, logger)
+				return boundederr.NewConnector(inner, boundederr.WithLogger(logger))
 			},
 		})
 		if err != nil {

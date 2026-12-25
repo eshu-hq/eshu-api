@@ -22,6 +22,7 @@ type Instruments struct {
 	AuthSignInPolicyGuardrailTotal                metric.Int64Counter
 	CICDRunCorrelations                           metric.Int64Counter
 	CanonicalWrites                               metric.Int64Counter
+	ChangedSinceLedgerReads                       metric.Int64Counter
 	CollectorTerminalFailureAcknowledgements      metric.Int64Counter
 	ConfigArtifactCandidates                      metric.Int64Counter
 	ConfigArtifactReads                           metric.Int64Counter
@@ -37,12 +38,20 @@ type Instruments struct {
 	ContentSearchUnscopedDuration                 metric.Float64Histogram
 	ContentSearchUnscopedOverrun                  metric.Float64Histogram
 	CorrelationDriftIntentsEnqueued               metric.Int64Counter
+	CrossplaneRedrivePagesProcessed               metric.Int64Counter
+	CrossplaneRedriveSweeps                       metric.Int64Counter
+	CrossplaneRedriveTargetsEnqueued              metric.Int64Counter
 	DependencyListDuration                        metric.Float64Histogram
 	DependencyListErrors                          metric.Int64Counter
 	DeploymentConfigQueryDuration                 metric.Float64Histogram
 	DeploymentConfigQueryErrors                   metric.Int64Counter
 	DerivedScopeCommitsRefused                    metric.Int64Counter
 	DerivedScopesPurged                           metric.Int64Counter
+	DocumentationClaimCandidates                  metric.Int64Counter
+	DocumentationClaimsSuppressed                 metric.Int64Counter
+	DocumentationDriftFindings                    metric.Int64Counter
+	DocumentationDriftGenerationDuration          metric.Float64Histogram
+	DocumentationEntityMentions                   metric.Int64Counter
 	EcosystemDependencyGraphDuration              metric.Float64Histogram
 	EcosystemDependencyGraphErrors                metric.Int64Counter
 	EntityContextResolution                       metric.Int64Counter
@@ -77,6 +86,9 @@ type Instruments struct {
 	OIDCLoginThrottled                            metric.Int64Counter
 	OperatorRepositoryRetirements                 metric.Int64Counter
 	OperatorRepositoryRetirementsPurged           metric.Int64Counter
+	PackageManifestDependencyReadDeltaUnion       metric.Int64Counter
+	PackageManifestDependencyReadDuration         metric.Float64Histogram
+	PackageManifestDependencyReadPages            metric.Int64Histogram
 	PostgresQueryDuration                         metric.Float64Histogram
 	ProjectorDeltaUnion                           metric.Int64Counter
 	ProjectorDeltaUnionFacts                      metric.Int64Histogram
@@ -102,12 +114,17 @@ type Instruments struct {
 	RelationshipBreakdownInFlight                 metric.Int64UpDownCounter
 	RelationshipBreakdownPermitWaitDuration       metric.Float64Histogram
 	RelationshipBreakdownQueued                   metric.Int64UpDownCounter
+	RepositoryFreshnessQueryDuration              metric.Float64Histogram
+	RepositoryFreshnessQueryErrors                metric.Int64Counter
 	RuntimeDeclarationQueryDuration               metric.Float64Histogram
 	RuntimeDeclarationQueryExcluded               metric.Int64Counter
 	ServiceCatalogCorrelations                    metric.Int64Counter
 	ServiceCatalogRuntimeRetrigger                metric.Int64Counter
 	ServiceStorySectionWithheld                   metric.Int64Counter
 	StatusSnapshotReadDuration                    metric.Float64Histogram
+	StatusSummaryReadAge                          metric.Float64Histogram
+	StatusSummaryReads                            metric.Int64Counter
+	StatusSummaryScrapes                          metric.Int64Counter
 	SupersededGenerationFence                     metric.Int64Counter
 	SupplyChainImpactActiveEvidenceBranchDuration metric.Float64Histogram
 	SupplyChainImpactActiveEvidenceBranchRows     metric.Int64Counter
@@ -117,7 +134,9 @@ type Instruments struct {
 	SupplyChainImpactReadDuration                 metric.Float64Histogram
 	SupplyChainImpactReadRoute                    metric.Int64Counter
 	SupplyChainImpactSupportsReads                metric.Int64Counter
+	TerraformBackendCanonicalReadDuration         metric.Float64Histogram
 	TerraformCatalogQueryDuration                 metric.Float64Histogram
+	TerraformStateTagCorrelations                 metric.Int64Counter
 	WorkflowClaimQuotaExceeded                    metric.Int64Counter
 	WorkflowClaimQuotaUnreadableFallback          metric.Int64Counter
 	WorkflowUnclaimedRetired                      metric.Int64Counter

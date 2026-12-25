@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package doctruth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/factmeta"
+	"github.com/eshu-hq/eshu-api/internal/factmeta/docs"
+	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/scope"
+)
+
+const (
+	// MentionHintStructuredSection identifies a mention supplied by structured
+	// documentation metadata instead of broad prose inference.
+	MentionHintStructuredSection = "structured_section"
+
+	mentionSourceText = "section_text"
+	mentionSourceLink = "section_link"
+
+	claimSuppressionAmbiguousSubject  = "ambiguous_subject"
+	claimSuppressionAmbiguousObject   = "ambiguous_object"
+	claimSuppressionUnresolvedSubject = "unresolved_subject"
+	claimSuppressionUnresolvedObject  = "unresolved_object"
+)
+
+// Entity is a known Eshu entity that documentation mentions can resolve to.
+type Entity struct {
+	Kind        string
+	ID          string
+	DisplayName string
+	Aliases     []string
+	URIs        []string
+	CodePaths   []string
+}
+
+// MentionHint is a deterministic mention candidate supplied by a caller.
+type MentionHint struct {
+	Text string
+	Kind string
+	From string
+}
+
+// ClaimHint is a caller-supplied structured claim candidate.
+type ClaimHint struct {
+	ClaimID        string
+	ClaimType      string
+	ClaimText      string
+	SubjectText    string
+	SubjectKind    string
+	ObjectMentions []MentionHint
+	SourceMetadata map[string]string
+}
+
+// SectionInput is one bounded documentation section revision to extract from.
+type SectionInput struct {
+	ScopeID        string
+	GenerationID   string
+	SourceSystem   string
+	DocumentID     string
+	RevisionID     string
+	SectionID      string
+	CanonicalURI   string
+	ExcerptHash    string
+	SourceStartRef string
+	SourceEndRef   string
+	Text           string
+	Links          []docs.LinkPayload
+	MentionHints   []MentionHint
+	ClaimHints     []ClaimHint
+	// SourceMetadata is caller-supplied bounded provenance for derived mention
+	// factmeta. The extractor preserves reserved source_start_ref/source_end_ref
+	// values from the section identity instead of trusting caller metadata.
+	SourceMetadata map[string]string
+	ObservedAt     time.Time
+	// SourceACLState is the bounded source access posture observed for the
+	// document this section belongs to, using the
+	// allowed|denied|partial|missing|stale vocabulary (see the
+	// factmeta.SourceACLState* constants). Callers set it from the owning
+	// source/document fact's acl_summary so the extractor can propagate it onto
+	// the derived mention and claim evidence facts (#2178). It is left empty
+	// when the document asserted no bounded ACL claim; an empty or non-bounded
+	// value is omitted from evidence payloads rather than defaulted, and a
+	// non-allowed observation is never upgraded to allowed.
+	SourceACLState string
+}
+
+// Options configures optional extraction dependencies.
+type Options struct {
+	Instruments *telemetry.Instruments
+	Logger      *slog.Logger
+}
+
+// Report summarizes extraction outcomes using bounded counts.
+type Report struct {
+	MentionsExact              int
+	MentionsAmbiguous          int
+	MentionsUnmatched          int
+	ClaimCandidates            int
+	ClaimsSuppressedAmbiguous  int
+	ClaimsSuppressedUnresolved int
+}
+
+// Result contains emitted facts and the bounded extraction report.
+type Result struct {
+	Envelopes []factmeta.Envelope
+	Report    Report
+}
+
+// Extractor resolves documentation mentions against a known entity catalog.
+type Extractor struct {
+	aliasIndex  map[entityKey][]docs.EvidenceRef
+	uriIndex    map[string][]docs.EvidenceRef
+	instruments *telemetry.Instruments
+	logger      *slog.Logger
+}
+
+var reservedSourceMetadataKeys = map[string]struct{}{
+	"source_start_ref": {},
+	"source_end_ref":   {},
+}
+
+type entityKey struct {
+	kind string
+	text string
+}
+
+type mentionCandidate struct {
+	text string
+	kind string
+	from string
+}
+
+type mentionResolution struct {
+	payload docs.EntityMentionPayload
+}
+
+// NewExtractor constructs an extractor. The returned extractor is safe for
+// concurrent use when Options dependencies are also safe for concurrent use.
+func NewExtractor(entities []Entity, options Options) *Extractor {
+	extractor := &Extractor{
+		aliasIndex:  map[entityKey][]docs.EvidenceRef{},
+		uriIndex:    map[string][]docs.EvidenceRef{},
+		instruments: options.Instruments,
+		logger:      options.Logger,
+	}
+	for _, entity := range entities {
+		extractor.addEntity(entity)
+	}
+	return extractor
+}
+
+// Extract emits mention and claim candidate facts from one documentation
+// section. It returns an error when required section identity is missing.
+func (e *Extractor) Extract(ctx context.Context, section SectionInput) (Result, error) {
+	if err := validateSection(section); err != nil {
+		return Result{}, err
+	}
+
+	candidates := e.mentionCandidates(section)
+	mentions := make([]mentionResolution, 0, len(candidates))
+	mentionByKey := map[entityKey]mentionResolution{}
+	report := Report{}
+	for _, candidate := range candidates {
+		mention := e.resolveMention(section, candidate)
+		mentions = append(mentions, mention)
+		mentionByKey[entityKey{kind: mention.payload.MentionKind, text: normalizeText(mention.payload.MentionText)}] = mention
+		switch mention.payload.ResolutionStatus {
+		case docs.MentionResolutionExact:
+			report.MentionsExact++
+		case docs.MentionResolutionAmbiguous:
+			report.MentionsAmbiguous++
+		default:
+			report.MentionsUnmatched++
+		}
+		e.recordMention(ctx, section.SourceSystem, mention.payload.ResolutionStatus)
+	}
+
+	envelopes := make([]factmeta.Envelope, 0, len(mentions)+len(section.ClaimHints))
+	for _, mention := range mentions {
+		envelope, err := e.envelope(section, docs.EntityMentionFactKind, docs.EntityMentionStableID(mention.payload), mention.payload)
+		if err != nil {
+			return Result{}, err
+		}
+		envelopes = append(envelopes, envelope)
+	}
+
+	for _, hint := range section.ClaimHints {
+		claim, status, suppressionOutcome := e.claimCandidate(section, hint, mentionByKey)
+		switch status {
+		case docs.MentionResolutionExact:
+			envelope, err := e.envelope(section, docs.ClaimCandidateFactKind, docs.ClaimCandidateStableID(claim), claim)
+			if err != nil {
+				return Result{}, err
+			}
+			envelopes = append(envelopes, envelope)
+			report.ClaimCandidates++
+			e.recordClaim(ctx, section.SourceSystem, "emitted")
+		case docs.MentionResolutionAmbiguous:
+			report.ClaimsSuppressedAmbiguous++
+			e.recordSuppressedClaim(ctx, section.SourceSystem, suppressionOutcome)
+		default:
+			report.ClaimsSuppressedUnresolved++
+			e.recordSuppressedClaim(ctx, section.SourceSystem, suppressionOutcome)
+		}
+	}
+
+	e.logCompletion(ctx, section, report)
+	return Result{Envelopes: envelopes, Report: report}, nil
+}
+
+func (e *Extractor) addEntity(entity Entity) {
+	if strings.TrimSpace(entity.Kind) == "" || strings.TrimSpace(entity.ID) == "" {
+		return
+	}
+	ref := docs.EvidenceRef{
+		Kind:       strings.TrimSpace(entity.Kind),
+		ID:         strings.TrimSpace(entity.ID),
+		Confidence: factmeta.SourceConfidenceDerived,
+	}
+	aliases := entityAliases(entity)
+	for _, alias := range aliases {
+		key := entityKey{kind: ref.Kind, text: normalizeText(alias)}
+		e.aliasIndex[key] = appendUniqueRef(e.aliasIndex[key], ref)
+	}
+	for _, uri := range entity.URIs {
+		normalized := normalizeURI(uri)
+		if normalized == "" {
+			continue
+		}
+		e.uriIndex[normalized] = appendUniqueRef(e.uriIndex[normalized], ref)
+	}
+}
+
+func (e *Extractor) mentionCandidates(section SectionInput) []mentionCandidate {
+	seen := map[entityKey]struct{}{}
+	out := []mentionCandidate{}
+	add := func(candidate mentionCandidate) {
+		candidate.text = strings.TrimSpace(candidate.text)
+		candidate.kind = strings.TrimSpace(candidate.kind)
+		if candidate.text == "" || candidate.kind == "" {
+			return
+		}
+		key := entityKey{kind: candidate.kind, text: normalizeText(candidate.text)}
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, candidate)
+	}
+
+	for _, hint := range section.MentionHints {
+		add(mentionCandidate{text: hint.Text, kind: hint.Kind, from: hint.From})
+	}
+	for _, hint := range section.ClaimHints {
+		add(mentionCandidate{text: hint.SubjectText, kind: hint.SubjectKind, from: MentionHintStructuredSection})
+		for _, object := range hint.ObjectMentions {
+			add(mentionCandidate{text: object.Text, kind: object.Kind, from: firstNonEmpty(object.From, MentionHintStructuredSection)})
+		}
+	}
+	for key := range e.aliasIndex {
+		if containsToken(section.Text, key.text) {
+			add(mentionCandidate{text: key.text, kind: key.kind, from: mentionSourceText})
+		}
+	}
+	for _, link := range section.Links {
+		refs := e.uriIndex[normalizeURI(link.TargetURI)]
+		for _, ref := range refs {
+			add(mentionCandidate{text: link.TargetURI, kind: ref.Kind, from: mentionSourceLink})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].kind == out[j].kind {
+			return out[i].text < out[j].text
+		}
+		return out[i].kind < out[j].kind
+	})
+	return out
+}
+
+func (e *Extractor) resolveMention(section SectionInput, candidate mentionCandidate) mentionResolution {
+	refs := append([]docs.EvidenceRef{}, e.aliasIndex[entityKey{
+		kind: candidate.kind,
+		text: normalizeText(candidate.text),
+	}]...)
+	if linkRefs := e.uriIndex[normalizeURI(candidate.text)]; len(linkRefs) > 0 {
+		refs = appendRefs(refs, linkRefs)
+	}
+	sortRefs(refs)
+
+	status := docs.MentionResolutionUnmatched
+	if len(refs) == 1 {
+		status = docs.MentionResolutionExact
+	}
+	if len(refs) > 1 {
+		status = docs.MentionResolutionAmbiguous
+	}
+
+	payload := docs.EntityMentionPayload{
+		DocumentID:       section.DocumentID,
+		RevisionID:       section.RevisionID,
+		SectionID:        section.SectionID,
+		MentionID:        mentionID(section, candidate),
+		MentionText:      candidate.text,
+		MentionKind:      candidate.kind,
+		ResolutionStatus: status,
+		CandidateRefs:    refs,
+		ExcerptHash:      section.ExcerptHash,
+		ACLSummary:       evidenceACLSummary(section.SourceACLState),
+		SourceMetadata:   mentionSourceMetadata(section, candidate),
+	}
+	return mentionResolution{payload: payload}
+}
+
+func mentionSourceMetadata(section SectionInput, candidate mentionCandidate) map[string]string {
+	metadata := sectionEvidenceMetadata(section, len(section.SourceMetadata)+3)
+	metadata["mention_source"] = candidate.from
+	return metadata
+}
+
+func (e *Extractor) claimCandidate(
+	section SectionInput,
+	hint ClaimHint,
+	mentions map[entityKey]mentionResolution,
+) (docs.ClaimCandidatePayload, string, string) {
+	mention, ok := mentions[entityKey{kind: hint.SubjectKind, text: normalizeText(hint.SubjectText)}]
+	if !ok {
+		return docs.ClaimCandidatePayload{}, docs.MentionResolutionUnmatched, claimSuppressionUnresolvedSubject
+	}
+	if mention.payload.ResolutionStatus != docs.MentionResolutionExact {
+		return docs.ClaimCandidatePayload{}, mention.payload.ResolutionStatus, claimSuppressionAmbiguousSubject
+	}
+	objectMentionIDs := make([]string, 0, len(hint.ObjectMentions))
+	objectStatus := docs.MentionResolutionExact
+	for _, object := range hint.ObjectMentions {
+		objectMention, ok := mentions[entityKey{kind: object.Kind, text: normalizeText(object.Text)}]
+		if !ok {
+			objectStatus = docs.MentionResolutionUnmatched
+			continue
+		}
+		if objectMention.payload.ResolutionStatus == docs.MentionResolutionAmbiguous {
+			return docs.ClaimCandidatePayload{}, docs.MentionResolutionAmbiguous, claimSuppressionAmbiguousObject
+		}
+		if objectMention.payload.ResolutionStatus != docs.MentionResolutionExact {
+			objectStatus = objectMention.payload.ResolutionStatus
+			continue
+		}
+		objectMentionIDs = append(objectMentionIDs, objectMention.payload.MentionID)
+	}
+	if objectStatus != docs.MentionResolutionExact {
+		return docs.ClaimCandidatePayload{}, objectStatus, claimSuppressionUnresolvedObject
+	}
+
+	payload := docs.ClaimCandidatePayload{
+		DocumentID:       section.DocumentID,
+		RevisionID:       section.RevisionID,
+		SectionID:        section.SectionID,
+		ClaimID:          firstNonEmpty(hint.ClaimID, claimID(section, hint)),
+		ClaimType:        hint.ClaimType,
+		ClaimText:        hint.ClaimText,
+		ClaimHash:        textHash(hint.ClaimText),
+		ExcerptHash:      section.ExcerptHash,
+		SubjectMentionID: mention.payload.MentionID,
+		ObjectMentionIDs: objectMentionIDs,
+		ACLSummary:       evidenceACLSummary(section.SourceACLState),
+		Authority:        docs.ClaimAuthorityDocumentEvidence,
+		EvidenceRefs: []docs.EvidenceRef{{
+			Kind:       "document_section",
+			ID:         section.SectionID,
+			URI:        section.CanonicalURI,
+			Confidence: factmeta.SourceConfidenceObserved,
+		}},
+		SourceMetadata: claimSourceMetadata(section, hint),
+	}
+	return payload, docs.MentionResolutionExact, ""
+}
+
+func (e *Extractor) envelope(section SectionInput, kind string, stableKey string, payload any) (factmeta.Envelope, error) {
+	payloadMap, err := documentationExtractionPayload(kind, payload)
+	if err != nil {
+		return factmeta.Envelope{}, fmt.Errorf("convert %s payload: %w", kind, err)
+	}
+	observedAt := section.ObservedAt
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
+	return factmeta.Envelope{
+		FactID: factmeta.StableID("DocumentationExtractionFact", map[string]any{
+			"fact_kind":     kind,
+			"stable_key":    stableKey,
+			"scope_id":      section.ScopeID,
+			"generation_id": section.GenerationID,
+		}),
+		ScopeID:          section.ScopeID,
+		GenerationID:     section.GenerationID,
+		FactKind:         kind,
+		StableFactKey:    stableKey,
+		SchemaVersion:    docs.FactSchemaVersion,
+		CollectorKind:    string(scope.CollectorDocumentation),
+		SourceConfidence: factmeta.SourceConfidenceDerived,
+		ObservedAt:       observedAt,
+		Payload:          payloadMap,
+		SourceRef: factmeta.Ref{
+			SourceSystem:   section.SourceSystem,
+			ScopeID:        section.ScopeID,
+			GenerationID:   section.GenerationID,
+			FactKey:        stableKey,
+			SourceURI:      section.CanonicalURI,
+			SourceRecordID: section.SectionID,
+		},
+	}, nil
+}
+
+func documentationExtractionPayload(kind string, payload any) (map[string]any, error) {
+	switch value := payload.(type) {
+	case docs.EntityMentionPayload:
+		return docs.EncodeEntityMention(value)
+	case docs.ClaimCandidatePayload:
+		return docs.EncodeClaimCandidate(value)
+	default:
+		return nil, fmt.Errorf("unsupported documentation extraction payload type %T", payload)
+	}
+}
+
+func validateSection(section SectionInput) error {
+	switch {
+	case strings.TrimSpace(section.ScopeID) == "":
+		return errors.New("scope id is required")
+	case strings.TrimSpace(section.GenerationID) == "":
+		return errors.New("generation id is required")
+	case strings.TrimSpace(section.SourceSystem) == "":
+		return errors.New("source system is required")
+	case strings.TrimSpace(section.DocumentID) == "":
+		return errors.New("document id is required")
+	case strings.TrimSpace(section.RevisionID) == "":
+		return errors.New("revision id is required")
+	case strings.TrimSpace(section.SectionID) == "":
+		return errors.New("section id is required")
+	case strings.TrimSpace(section.ExcerptHash) == "":
+		return errors.New("excerpt hash is required")
+	default:
+		return nil
+	}
+}
+
+func normalizeURI(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return value
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	parsed.Host = strings.ToLower(parsed.Host)
+	return parsed.String()
+}
