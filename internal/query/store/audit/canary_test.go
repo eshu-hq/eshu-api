@@ -115,9 +115,7 @@ func kindCanaryProblemsCached(statements []canaryStatement, joinBacks []kindJoin
 	// which is the classifyMemo key, so each key is judged once and every
 	// statement still reports under its own label. The first statement of a
 	// key whose raw arguments differ from the cached one's is judged live too,
-	// and a different verdict is recorded as a classifyMemo mismatch (checked
-	// directly by unit tests in PR 3B; TestMain drain lands in PR 3C alongside
-	// the root-query-coupled probe suite).
+	// and a different verdict is a classifyMemo mismatch TestMain fails on.
 	type judgement struct {
 		verdict  canaryVerdict
 		rawArgs  string

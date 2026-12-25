@@ -170,10 +170,11 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 }
 
 // RecordGOMEMLIMIT registers the eshu_dp_gomemlimit_bytes observable gauge on
-// meter so Prometheus scrapes always declare an eshu_dp_ metric family.
+// meter so Prometheus scrapes always declare an eshu_dp_ metric family. A nil
+// meter is a no-op, matching upstream telemetry.RecordGOMEMLIMIT.
 func RecordGOMEMLIMIT(meter metric.Meter) error {
 	if meter == nil {
-		return errors.New("telemetry: meter is required")
+		return nil
 	}
 	_, err := meter.Int64ObservableGauge(
 		"eshu_dp_gomemlimit_bytes",

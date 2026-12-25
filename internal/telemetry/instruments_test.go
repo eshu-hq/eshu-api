@@ -226,8 +226,8 @@ func TestNewInstrumentsErrors(t *testing.T) {
 			t.Errorf("failKind=%s: err = %v, want %v", kind, err, boom)
 		}
 	}
-	if err := RecordGOMEMLIMIT(nil); err == nil {
-		t.Fatal("expected error for nil meter in RecordGOMEMLIMIT")
+	if err := RecordGOMEMLIMIT(nil); err != nil {
+		t.Fatalf("expected nil no-op for nil meter in RecordGOMEMLIMIT, got %v", err)
 	}
 	if err := RecordGOMEMLIMIT(failingMeter{Meter: base, failKind: "obs", err: boom}); !errors.Is(err, boom) {
 		t.Errorf("RecordGOMEMLIMIT failKind=obs: err = %v, want %v", err, boom)
