@@ -30,8 +30,9 @@ const deltaUnionClientClosed = 499
 
 // writeDeltaUnionJSON writes value exactly as core querycontract.WriteJSON
 // does: the JSON content type, an encoder with HTML escaping off, and
-// the encoder's trailing newline. (The dest writeJSON marshals without
-// the newline and with HTML escaping, so it is not byte-identical.)
+// the encoder's trailing newline. (writeJSON now delegates to
+// httpwire.WriteJSON with HTML escaping off and a trailing newline,
+// matching querycontract.WriteJSON byte-for-byte.)
 func writeDeltaUnionJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)

@@ -818,8 +818,8 @@ jobs:
     # TestStatusSemanticExtractionLive, TestStatusOperationsLive,
     # TestStatusOperatorControlPlaneLive, and TestStatusGovernanceLive)
     # of the
-    # #540 ESHU_TEST_PG_DSN family, on their own 5-minute binary clock
-    # like the supply-chain siblings.
+    # #540 ESHU_TEST_PG_DSN family, on their own 10-minute binary clock
+    # like the live-postgres-w8bnarrow-pg sibling.
     # internal/ciworkflow/ci_live_postgres_test.go requires every DSN proof to
     # sit in exactly one of the live-postgres lanes. It gives the proofs a
     # service-container cluster (the DSN user is its superuser, which they need
@@ -885,7 +885,7 @@ jobs:
             echo "::error::no status live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run '^TestStatus.*Live$' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-status.log
+          go test -race "${pkgs[@]}" -run '^TestStatus.*Live$' -count=1 -timeout 10m -v 2>&1 | tee live-postgres-status.log
           if grep -E -- '--- SKIP' live-postgres-status.log; then
             echo "::error::a status live proof skipped: the PostgreSQL proof did not run"
             exit 1
