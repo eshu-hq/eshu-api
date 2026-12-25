@@ -14,7 +14,7 @@ executes all supported operations locally against PostgreSQL and Neo4j
 (with zero dependency on `github.com/eshu-hq/eshu/go` and zero outbound
 HTTP relay to a core process). Any unconfigured lane fails closed
 locally with `503 backend_unavailable`. It serves `/api/v0/` and
-`/api/v1/` over `/health`, `/readyz`, and `/metrics`.
+`/api/v1/` alongside `/health`, `/readyz`, and `/metrics`.
 
 ```mermaid
 flowchart LR
@@ -57,10 +57,14 @@ the whole stack (see
 
 You'll need Go 1.26.12 (see `go.mod`). Live query endpoints also need two
 backing stores: **PostgreSQL 18** and **Neo4j**. Without them, `/health` and
-`/readyz` still answer, but every query endpoint fails closed with
-`503 backend_unavailable`. Point the server at them with `ESHU_API_READ_DSN`
-(PostgreSQL) and `ESHU_NEO4J_URI` (Neo4j); the
-[Configuration reference](docs/reference/configuration.md) lists every
+`/readyz` still answer, but store-backed query endpoints fail closed with
+`503 backend_unavailable`. `GET /api/v0/capabilities` is served from the
+embedded capability catalog, so the sample call below works even with no
+backing stores. Point the server at the stores with `ESHU_API_READ_DSN`
+(PostgreSQL) and `ESHU_API_GRAPH_READ_URI` (Neo4j); the companion graph
+credentials and database variables (`ESHU_API_GRAPH_READ_USERNAME`,
+`ESHU_API_GRAPH_READ_PASSWORD`, `ESHU_API_GRAPH_READ_DATABASE`) are in the
+[Configuration reference](docs/reference/configuration.md), which lists every
 variable.
 
 ```bash
