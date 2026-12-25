@@ -5,6 +5,7 @@ package ciworkflow
 
 import (
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -54,5 +55,10 @@ func TestAPISeedMatrixTargetsInternalCIWorkflow(t *testing.T) {
 			continue
 		}
 		t.Errorf("%s:%d references unprefixed root zz_seed_*.go path: %s", path, i+1, strings.TrimSpace(line))
+	}
+
+	testScript := repoPath("scripts", "test-api-seed-matrix.sh")
+	if out, err := exec.Command("bash", testScript).CombinedOutput(); err != nil {
+		t.Fatalf("bash %s failed: %v\n%s", testScript, err, out)
 	}
 }
