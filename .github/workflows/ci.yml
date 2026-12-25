@@ -510,6 +510,8 @@ jobs:
       # runners (Refs eshu-hq/eshu-api#191); pin the pre-C23 standard the
       # tree was developed under. Kept by TestLanesKeepToolPins.
       cgo-cflags: '-std=gnu17'
+      # ./api under -race exceeds the 13m default on 4-vCPU GHA runners; match satellite-coverage (-timeout 20m).
+      race-test-timeout: '20m'
       # Pin every tool the retired lanes pinned; the reusable defaults float
       # across tags and this move must neither downgrade nor silently
       # upgrade a scanner.
