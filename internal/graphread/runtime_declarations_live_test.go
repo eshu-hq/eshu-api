@@ -21,6 +21,22 @@ import (
 	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
 )
 
+// TestMain registers the runtime-declarations capability row before any
+// graphread test runs. Like internal/query/runtime/declaration/main_test.go,
+// graphread's test binary cannot blank-import internal/query/contract without
+// pulling the full query/vulnsource file-reading closure across the
+// TestLiveNeo4jProofOpensNoFile guard, so it registers Support() directly from
+// the single source of truth that production uses.
+func TestMain(m *testing.M) {
+	querycontract.RegisterCapabilities(
+		querycontract.CapabilityRegistration{
+			Capability: runtimedeclaration.Capability,
+			Support:    runtimedeclaration.Support(),
+		},
+	)
+	os.Exit(m.Run())
+}
+
 type liveRuntimeDeclResponse struct {
 	Declarations []struct {
 		RepoID              string  `json:"repo_id"`
