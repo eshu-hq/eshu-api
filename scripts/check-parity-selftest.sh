@@ -181,7 +181,27 @@ require github.com/eshu-hq/eshu/go/coreserve v0.9.29
 EOF
 expect_fail "reject nested go.mod outside tools/corebootstrap/ referencing eshu/go" "${d}" "nested module tools/sneaky/go.mod"
 
-# 11. Red: CGo import breaks pure-Go CGO_ENABLED=0 build.
+# 11. Red: sneaky nested module outside tools/corebootstrap/ referencing parser/CGo modules.
+for mod in \
+  "github.com/tree-sitter/go-tree-sitter v0.25.0" \
+  "github.com/alexaandru/go-sitter-forest/perl v1.9.9" \
+  "github.com/hashicorp/hcl/v2 v2.24.0" \
+  "github.com/zclconf/go-cty v1.18.0"; do
+  slug="$(printf '%s' "${mod}" | tr '/ .' '---')"
+  d="${tmpdir}/bad-nested-parser-${slug}"
+  make_clean_repo "${d}"
+  mkdir -p "${d}/tools/sneaky-parser"
+  cat >"${d}/tools/sneaky-parser/go.mod" <<EOF
+module github.com/eshu-hq/eshu-api/tools/sneaky-parser
+
+go 1.26.12
+
+require ${mod}
+EOF
+  expect_fail "reject nested go.mod outside tools/corebootstrap/ requiring ${mod%% *}" "${d}" "nested module tools/sneaky-parser/go.mod references banned parser/CGo module"
+done
+
+# 12. Red: CGo import breaks pure-Go CGO_ENABLED=0 build.
 d="${tmpdir}/bad-cgo"
 make_clean_repo "${d}"
 cat >"${d}/cmd/eshu-api/main.go" <<'EOF'
@@ -193,7 +213,7 @@ func main() {}
 EOF
 expect_fail "reject CGo-dependent ./cmd/eshu-api under CGO_ENABLED=0" "${d}" "CGO_ENABLED=0 go build ./cmd/eshu-api failed"
 
-# 12. Green: real repository tree.
+# 13. Green: real repository tree.
 expect_pass "real eshu-api repository tree" "${REPO_ROOT}"
 
 echo "selftest summary: ${pass_count} passed, ${fail_count} failed"

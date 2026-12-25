@@ -495,7 +495,7 @@
       "supported_modes",
       "supported_states"
     ],
-    "bound": "internal/query/status_governance_handler.go:1",
+    "bound": "internal/query/status_governance_handler.go:355",
     "category": "status_probe",
     "reason": "Reports hosted governance status; reasons pass a closed allowlist and modes and states are literal sets."
   },

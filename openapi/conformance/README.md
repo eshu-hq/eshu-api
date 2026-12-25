@@ -58,7 +58,11 @@ pending ledger may only shrink. When `ESHU_PAGINATION_LEDGER_BASE` names a
 git revision, the shrink test compares the ledger with the copy at that
 revision and fails on any new row or new facet. A ledger that does not exist
 at the base is the landing case. When the variable is unset the test skips
-and says why; CI must set it to the merge-base with `origin/main`.
+and says why.
+
+Run locally with `ESHU_PAGINATION_LEDGER_BASE=origin/main go test ./openapi/conformance/...`
+(or the merge-base command below); CI does not currently set
+`ESHU_PAGINATION_LEDGER_BASE` on shallow checkouts, so the shrink test skips in CI.
 
 ## Fixing a pending route
 

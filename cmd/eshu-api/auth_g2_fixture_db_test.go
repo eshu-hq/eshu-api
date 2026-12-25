@@ -36,13 +36,13 @@ import (
 // auth-g2-fixtures job, which fails on any skip.
 //
 // Each suite builds a scratch database from the pinned core DDL (the
-// migration files of the github.com/eshu-hq/eshu/go module version this
-// build links, read from the module cache, applied verbatim), two
-// least-privilege login roles with the grants the census derives from
-// the pinned SQL, and seed rows. The dest side is the production boot
-// (applyAuthComputeWith over authwrite pools on those roles); the
-// reference is a coreserve NewCoreServeMux wired the way core-api wires
-// it, over the database owner.
+// migration files resolved via the isolated tools/corebootstrap module
+// from the module cache, applied verbatim), two least-privilege login
+// roles with the grants the census derives from the pinned SQL, and
+// seed rows. The dest side is the production boot (applyAuthComputeWith
+// over authwrite pools on those roles); the reference is a local
+// internal/query.NewCoreServeMux wired the way core-api wires it, over
+// the database owner.
 
 // authG2FixtureDSNEnv names the fixture cluster DSN.
 const authG2FixtureDSNEnv = "ESHU_API_AUTH_G2_PG_DSN"

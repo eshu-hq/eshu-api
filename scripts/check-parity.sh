@@ -17,7 +17,8 @@
 #      ./cmd/eshu-api-l2-preflight when present).
 #   4. Retired parity trees (coreserveconsumer/, contracts/upstream/) stay
 #      absent, and any nested go.mod referencing github.com/eshu-hq/eshu/go
-#      is strictly isolated to tools/corebootstrap/go.mod.
+#      or banned parser/CGo modules is strictly isolated to
+#      tools/corebootstrap/go.mod.
 
 set -euo pipefail
 
@@ -78,7 +79,9 @@ for retired_dir in coreserveconsumer contracts/upstream; do
 done
 
 # 3. Nested module isolation: only tools/corebootstrap/go.mod may reference
-#    github.com/eshu-hq/eshu/go (for live-Postgres test schema DDL bootstrap).
+#    github.com/eshu-hq/eshu/go (for live-Postgres test schema DDL bootstrap);
+#    no nested go.mod outside tools/corebootstrap/ may reference banned core
+#    or parser/CGo modules.
 while IFS= read -r modfile; do
   [ -n "${modfile}" ] || continue
   rel="${modfile#./}"
@@ -89,6 +92,12 @@ while IFS= read -r modfile; do
   if [ -n "${nested_hits}" ]; then
     echo "FAIL: nested module ${rel} references github.com/eshu-hq/eshu/go (only tools/corebootstrap/go.mod is permitted):" >&2
     printf '%s\n' "${nested_hits}" >&2
+    fail=1
+  fi
+  nested_parser_hits="$(awk '{ sub(/\/\/.*$/, ""); print }' "${rel}" | grep -En "${BANNED_PARSER_RE}" || true)"
+  if [ -n "${nested_parser_hits}" ]; then
+    echo "FAIL: nested module ${rel} references banned parser/CGo module(s) (only tools/corebootstrap/go.mod is isolated):" >&2
+    printf '%s\n' "${nested_parser_hits}" >&2
     fail=1
   fi
 done < <(find . -name 'go.mod' -not -path './.git/*' | LC_ALL=C sort)

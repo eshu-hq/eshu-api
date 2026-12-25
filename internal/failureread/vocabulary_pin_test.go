@@ -22,19 +22,18 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
-// The pins below are the vocabulary and window core's reader applies at
-// coreserve v0.9.29 (parent github.com/eshu-hq/eshu/go 495ec0002259;
-// terminal_failure_classes.go updated only its AWS source comment for the
-// extracted eshu-collector-aws-cloud satellite in #13255-#13257 with zero
-// vocabulary change; collector_kind.go unchanged since v0.9.20). They
-// replace the retired differential oracle (the satellite's own copy of
-// the bounding rules): the tests drive Store over core's real reader on
-// the scripted driver and compare every answer to these literals, so a
-// coreserve bump that changes a class, the operation bound, or the window
-// fails here. A class core adds is invisible to a behavioral probe, so
-// TestPinnedCoreVocabularySource also pins the two source files that hold
-// the vocabulary by digest. Re-pin all of it together, after review, when
-// a bump changes any of it.
+// The pins below are the vocabulary and window the collector-failure reader
+// applies against github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
+// (status/collector/terminal_failure_classes.go and scope/collector_kind.go).
+// They replace the retired differential oracle (the satellite's own copy of
+// the bounding rules): the tests drive Store over the local reader on the
+// scripted driver and compare every answer to these literals, so an
+// eshu-sdk/runtimecontract or reader change that alters a class, the
+// operation bound, or the window fails here. A class added upstream is
+// invisible to a behavioral probe, so TestPinnedCoreVocabularySource also
+// pins the two eshu-sdk/runtimecontract source files that hold the
+// vocabulary by digest. Re-pin all of it together, after review, when a
+// bump changes any of it.
 var (
 	// pinnedEveryKind is every class any instance reports as it is: core's
 	// common classes, then the classes the extension host writes.
