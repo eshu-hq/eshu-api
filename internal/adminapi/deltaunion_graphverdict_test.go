@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // serveGraphVerdict runs the exported handler as the non-nil hook through Serve.
@@ -150,5 +152,45 @@ func TestClassifyDeltaUnionGraphReadError(t *testing.T) {
 	readerErr := fmt.Errorf("reader: %w: %w", ErrReaderRetryable, context.DeadlineExceeded)
 	if got := ClassifyDeltaUnionGraphReadError(context.Background(), readerErr); errors.Is(got, ErrGraphReadDeadline) {
 		t.Fatalf("reader classify = %v, must not become deadline", got)
+	}
+}
+
+// TestWireHelpersMatchHTTPWire pins adminapi's wire helpers to httpwire:
+// EnvelopeMIMEType, writeJSON (<>& unescaped + trailing newline), and
+// acceptsEnvelope.
+func TestWireHelpersMatchHTTPWire(t *testing.T) {
+	t.Parallel()
+
+	if EnvelopeMIMEType != httpwire.EnvelopeMIME {
+		t.Fatalf("EnvelopeMIMEType = %q, want %q", EnvelopeMIMEType, httpwire.EnvelopeMIME)
+	}
+
+	payload := map[string]any{"expr": "x < y && y > z"}
+	gotRec := httptest.NewRecorder()
+	wantRec := httptest.NewRecorder()
+	writeJSON(gotRec, http.StatusOK, payload)
+	httpwire.WriteJSON(wantRec, http.StatusOK, payload)
+	if gotRec.Code != wantRec.Code ||
+		gotRec.Header().Get("Content-Type") != wantRec.Header().Get("Content-Type") ||
+		gotRec.Body.String() != wantRec.Body.String() {
+		t.Fatalf("writeJSON = (%d, %q, %q), want (%d, %q, %q)",
+			gotRec.Code, gotRec.Header().Get("Content-Type"), gotRec.Body.String(),
+			wantRec.Code, wantRec.Header().Get("Content-Type"), wantRec.Body.String())
+	}
+	if !strings.HasSuffix(gotRec.Body.String(), "\n") || !strings.Contains(gotRec.Body.String(), "x < y && y > z") {
+		t.Errorf("writeJSON body = %q, want unescaped <>& with trailing newline", gotRec.Body.String())
+	}
+
+	for _, accept := range []string{"", "application/json", httpwire.EnvelopeMIME, "text/plain, " + httpwire.EnvelopeMIME} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness", nil)
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		if got, want := acceptsEnvelope(req), httpwire.AcceptsEnvelope(req); got != want {
+			t.Errorf("acceptsEnvelope(%q) = %v, want %v", accept, got, want)
+		}
+	}
+	if acceptsEnvelope(nil) != httpwire.AcceptsEnvelope(nil) {
+		t.Error("acceptsEnvelope(nil) diverged from httpwire.AcceptsEnvelope(nil)")
 	}
 }

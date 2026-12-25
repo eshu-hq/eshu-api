@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // workItemsDefaultLimit is the page size when the caller passes no positive
@@ -43,13 +45,9 @@ type WorkItemStore interface {
 type StoreErrorHandler func(w http.ResponseWriter, r *http.Request, err error) bool
 
 // writeJSON writes one JSON response with HTML escaping off, matching the
-// core querycontract envelope bytes.
+// core querycontract envelope bytes via httpwire.WriteJSON.
 func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(value)
+	httpwire.WriteJSON(w, status, value)
 }
 
 // writeError writes a plain JSON error response: the HTTP status text as

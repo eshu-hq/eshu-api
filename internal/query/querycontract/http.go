@@ -14,23 +14,20 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/internal/query/fields"
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // EnvelopeMIMEType selects the stable Eshu response envelope.
-const EnvelopeMIMEType = "application/eshu.envelope+json"
+const EnvelopeMIMEType = httpwire.EnvelopeMIME
 
 // AcceptsEnvelope reports whether a request negotiated the Eshu envelope.
 func AcceptsEnvelope(r *http.Request) bool {
-	return r != nil && strings.Contains(r.Header.Get("Accept"), EnvelopeMIMEType)
+	return httpwire.AcceptsEnvelope(r)
 }
 
 // WriteJSON writes one JSON response.
 func WriteJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(value)
+	httpwire.WriteJSON(w, status, value)
 }
 
 // StatusClientClosedRequest is the nonstandard 499 status a query route

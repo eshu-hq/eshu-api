@@ -90,4 +90,10 @@
 // classified rather than wrapped verbatim. sdk/go/collector keeps its own copy
 // of the opaque-authority test and the classifier — it cannot import across
 // the module boundary — and says so at the copy.
+// sdk_reexport.go delegates Query, Authority, CarriesUserinfo,
+// ParseErrorReason, and the escape helpers (EscapeWidth, PairSeparators,
+// BoundaryDepth, LiteralOnly, LiteralOrEscaped, DecodedByteAt,
+// DecodedEscapeBefore, IndexBoundary, IndexBoundaryBySpelling, Decode) to
+// github.com/eshu-hq/eshu-sdk/collector/urlredact while FreeText and the
+// boundary/differential corpora stay local to this package.
 package urlredact
