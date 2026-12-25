@@ -9,12 +9,11 @@ import (
 	"log/slog"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/cli/support"
 )
 
-var serviceReportComposeMounter = coreserve.MountServiceReportCompose
+var serviceReportComposeMounter = support.MountServiceReportCompose
 
 // applyServiceReportCompute wires the storeless service-report compose
 // local compute lane (#442) without boot-level OTEL providers.

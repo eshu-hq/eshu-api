@@ -8,9 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	packetrender "github.com/eshu-hq/eshu-api/internal/cli/support/packet/render"
 )
 
 // Investigation packet render boot (epic #69, issue #431,
@@ -44,7 +43,7 @@ func init() {
 }
 
 func wireInvestigationPacketRenderLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationPacketRenderLaneWith(deps, coreserve.MountInvestigationPacketRender)
+	return wireInvestigationPacketRenderLaneWith(deps, packetrender.Mount)
 }
 
 func wireInvestigationPacketRenderLaneWith(deps waveLaneBootDeps, mount investigationPacketRenderMounter) (http.Handler, []string, error) {

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package drift
+
+import (
+	"github.com/eshu-hq/eshu-api/internal/pgstore/db"
+	postgres "github.com/eshu-hq/eshu-api/internal/pgstore/drift"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/pgutil"
+	"github.com/eshu-hq/eshu-api/internal/telemetry"
+	"go.opentelemetry.io/otel"
+)
+
+// NewPostgresFindingStoreWithReadStore routes finding and count queries through
+// a guarded query-only port while retaining the existing Postgres query signal.
+func NewPostgresFindingStoreWithReadStore(reader db.Queryer) *PostgresFindingStore {
+	instrumented := &pgutil.InstrumentedQueryer{
+		Inner: reader, Tracer: otel.Tracer(telemetry.DefaultSignalName),
+		StoreName: "terraform_config_state_drift",
+	}
+	return &PostgresFindingStore{store: postgres.NewTerraformConfigStateDriftFindingReader(instrumented)}
+}

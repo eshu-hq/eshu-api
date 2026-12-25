@@ -1,0 +1,427 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	terraformcatalog "github.com/eshu-hq/eshu-api/internal/pgstore/terraform/catalog"
+	"github.com/eshu-hq/eshu-api/internal/query/auth"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+)
+
+type fakeStore struct {
+	providerPage      terraformcatalog.ProviderPage
+	providerExcluded  terraformcatalog.ExcludedSummary
+	modulePage        terraformcatalog.ModulePage
+	moduleExcluded    terraformcatalog.ExcludedSummary
+	consumerCounts    map[string]int
+	consumerCountsErr error
+	edges             []terraformcatalog.ModuleRelationshipEdge
+	err               error
+	providerCalls     int
+	moduleCalls       int
+	lastProvFilter    terraformcatalog.ProviderFilter
+	lastModFilter     terraformcatalog.ModuleFilter
+}
+
+func (f *fakeStore) ListProviders(_ context.Context, filter terraformcatalog.ProviderFilter) (terraformcatalog.ProviderPage, error) {
+	f.providerCalls++
+	f.lastProvFilter = filter
+	return f.providerPage, f.err
+}
+
+func (f *fakeStore) CountExcludedProviders(_ context.Context, _ terraformcatalog.ProviderFilter) (terraformcatalog.ExcludedSummary, error) {
+	return f.providerExcluded, f.err
+}
+
+func (f *fakeStore) ListModules(_ context.Context, filter terraformcatalog.ModuleFilter) (terraformcatalog.ModulePage, error) {
+	f.moduleCalls++
+	f.lastModFilter = filter
+	return f.modulePage, f.err
+}
+
+func (f *fakeStore) CountExcludedModules(_ context.Context, _ terraformcatalog.ModuleFilter) (terraformcatalog.ExcludedSummary, error) {
+	return f.moduleExcluded, f.err
+}
+
+func (f *fakeStore) ListModuleConsumerCounts(_ context.Context, _ []string, _ terraformcatalog.ModuleFilter) (map[string]int, error) {
+	if f.consumerCountsErr != nil {
+		return nil, f.consumerCountsErr
+	}
+	return f.consumerCounts, f.err
+}
+
+func (f *fakeStore) ListActiveUsesModuleRelationships(_ context.Context, _ []string) ([]terraformcatalog.ModuleRelationshipEdge, error) {
+	return f.edges, f.err
+}
+
+func newTestMux(store Store, profile querycontract.QueryProfile) *http.ServeMux {
+	mux := http.NewServeMux()
+	h := &Handler{Store: store, Profile: profile}
+	h.Mount(mux)
+	return mux
+}
+
+func scopedRequest(method, target string, repoIDs, scopeIDs []string) *http.Request {
+	req := httptest.NewRequest(method, target, nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	ctx := auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: repoIDs,
+		AllowedScopeIDs:      scopeIDs,
+	})
+	return req.WithContext(ctx)
+}
+
+func TestListProvidersNormalizesSourceAndReturnsExcluded(t *testing.T) {
+	t.Parallel()
+
+	maj, minV, pat := 5, 4, 0
+	store := &fakeStore{
+		providerPage: terraformcatalog.ProviderPage{
+			Rows: []terraformcatalog.ProviderDeclarationRow{{
+				ScopeID:        "git:repo-a",
+				GenerationID:   "gen-1",
+				RepoID:         "repo-a",
+				RelativePath:   ".terraform.lock.hcl",
+				LineNumber:     1,
+				ProviderName:   "aws",
+				ProviderSource: "registry.terraform.io/hashicorp/aws",
+				SourceKind:     terraformcatalog.ProviderSourceKindLockfile,
+				RawVersion:     "5.4.0",
+				SpecKind:       terraformcatalog.SpecKindExact,
+				VersionMajor:   &maj,
+				VersionMinor:   &minV,
+				VersionPatch:   &pat,
+			}},
+			Truncated:  true,
+			NextCursor: &terraformcatalog.ProviderCursor{ProviderSource: "registry.terraform.io/hashicorp/aws", RepoID: "repo-a"},
+		},
+		providerExcluded: terraformcatalog.ExcludedSummary{
+			Total:      2,
+			BySpecKind: map[string]int{"range": 1, "unresolved": 1},
+		},
+	}
+
+	mux := newTestMux(store, querycontract.ProfileProduction)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers?provider_source=hashicorp/aws&version_below=5.10&limit=1", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if store.lastProvFilter.ProviderSource != "registry.terraform.io/hashicorp/aws" {
+		t.Fatalf("normalized provider_source = %q, want registry.terraform.io/hashicorp/aws", store.lastProvFilter.ProviderSource)
+	}
+	if len(store.lastProvFilter.VersionBounds) != 2 || store.lastProvFilter.VersionBounds[0] != 5 || store.lastProvFilter.VersionBounds[1] != 10 {
+		t.Fatalf("version bounds = %v, want [5 10]", store.lastProvFilter.VersionBounds)
+	}
+
+	var envelope struct {
+		Data struct {
+			Providers  []terraformcatalog.ProviderDeclarationRow `json:"providers"`
+			Count      int                                       `json:"count"`
+			Truncated  bool                                      `json:"truncated"`
+			NextCursor string                                    `json:"next_cursor"`
+			Excluded   terraformcatalog.ExcludedSummary          `json:"excluded_from_comparison"`
+			Reasons    []string                                  `json:"partial_reasons"`
+			Pagination struct {
+				Mode               string         `json:"mode"`
+				Returned           int            `json:"returned"`
+				Limit              int            `json:"limit"`
+				TotalCountAccuracy string         `json:"total_count_accuracy"`
+				HasMore            bool           `json:"has_more"`
+				NextArgs           map[string]any `json:"next_args"`
+			} `json:"pagination"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if envelope.Data.Count != 1 || !envelope.Data.Truncated || envelope.Data.NextCursor == "" {
+		t.Fatalf("unexpected page metadata: %+v", envelope.Data)
+	}
+	if envelope.Data.Pagination.Mode != "cursor" || !envelope.Data.Pagination.HasMore || envelope.Data.Pagination.TotalCountAccuracy != "lower_bound" {
+		t.Fatalf("unexpected canonical pagination: %+v", envelope.Data.Pagination)
+	}
+	if got, _ := envelope.Data.Pagination.NextArgs["cursor"].(string); got != envelope.Data.NextCursor {
+		t.Fatalf("pagination.next_args = %+v, want cursor=%q", envelope.Data.Pagination.NextArgs, envelope.Data.NextCursor)
+	}
+	if envelope.Data.Excluded.Total != 2 || len(envelope.Data.Reasons) != 2 {
+		t.Fatalf("excluded = %+v reasons = %v", envelope.Data.Excluded, envelope.Data.Reasons)
+	}
+}
+
+func TestListProvidersEmptyGrantSkipsBackendWithNoBackendRead(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	mux := newTestMux(store, querycontract.ProfileProduction)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, scopedRequest(http.MethodGet, "/api/v0/terraform/providers", nil, nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if store.providerCalls != 0 {
+		t.Fatalf("store.ListProviders called %d times, want 0 for empty grant", store.providerCalls)
+	}
+	var env map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	truth := env["truth"].(map[string]any)
+	if truth["basis"] != string(querycontract.TruthBasisNoBackendRead) {
+		t.Fatalf("truth.basis = %v, want %q", truth["basis"], querycontract.TruthBasisNoBackendRead)
+	}
+	pm := env["data"].(map[string]any)["pagination"].(map[string]any)
+	if pm["mode"] != "cursor" || pm["total_count"].(float64) != 0 || pm["total_count_accuracy"] != "exact" || pm["has_more"] != false {
+		t.Fatalf("empty grant pagination = %+v", pm)
+	}
+}
+
+func TestListModulesResolvesAndRedactsInternalRepoIDUnderScopedGrant(t *testing.T) {
+	t.Parallel()
+
+	details, _ := json.Marshal(map[string]any{
+		"evidence_preview": []map[string]any{
+			{
+				"kind": "terraform_module_source",
+				"details": map[string]any{
+					"module_name": "net",
+					"source_ref":  "git::https://github.com/acme/tf-net.git?ref=v1.2.0",
+					"file_path":   "main.tf",
+				},
+			},
+		},
+	})
+	store := &fakeStore{
+		modulePage: terraformcatalog.ModulePage{
+			Rows: []terraformcatalog.ModuleDeclarationRow{{
+				ScopeID:          "git:repo-consumer",
+				GenerationID:     "gen-1",
+				RepoID:           "repo-consumer",
+				RelativePath:     "main.tf",
+				LineNumber:       10,
+				ModuleName:       "net",
+				Source:           "git::https://github.com/acme/tf-net.git?ref=v1.2.0",
+				NormalizedSource: "github.com/acme/tf-net",
+				SourceKind:       terraformcatalog.ModuleSourceKindGit,
+				RawVersion:       "v1.2.0",
+				SpecKind:         terraformcatalog.SpecKindExact,
+			}},
+		},
+		consumerCounts: map[string]int{"github.com/acme/tf-net": 3},
+		edges: []terraformcatalog.ModuleRelationshipEdge{{
+			SourceRepoID: "repo-consumer",
+			TargetRepoID: "repo-internal-net",
+			DetailsJSON:  details,
+		}},
+	}
+	mux := newTestMux(store, querycontract.ProfileProduction)
+
+	// Unscoped / granted both consumer & target: resolved_repo_id is populated.
+	recGranted := httptest.NewRecorder()
+	mux.ServeHTTP(recGranted, scopedRequest(http.MethodGet, "/api/v0/terraform/modules", []string{"repo-consumer", "repo-internal-net"}, nil))
+	if recGranted.Code != http.StatusOK {
+		t.Fatalf("granted status = %d, want 200", recGranted.Code)
+	}
+	var grantedResp struct {
+		Data struct {
+			Modules []terraformcatalog.ModuleDeclarationRow `json:"modules"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recGranted.Body.Bytes(), &grantedResp); err != nil {
+		t.Fatalf("unmarshal granted: %v", err)
+	}
+	if got := grantedResp.Data.Modules[0].ResolvedRepoID; got != "repo-internal-net" {
+		t.Fatalf("granted resolved_repo_id = %q, want repo-internal-net", got)
+	}
+	if got := grantedResp.Data.Modules[0].ConsumerCount; got != 3 {
+		t.Fatalf("granted consumer_count = %d, want 3", got)
+	}
+
+	// Scoped to ONLY repo-consumer (NOT repo-internal-net): resolved_repo_id MUST be redacted!
+	recRedacted := httptest.NewRecorder()
+	mux.ServeHTTP(recRedacted, scopedRequest(http.MethodGet, "/api/v0/terraform/modules", []string{"repo-consumer"}, nil))
+	if recRedacted.Code != http.StatusOK {
+		t.Fatalf("redacted status = %d, want 200", recRedacted.Code)
+	}
+	var redactedResp struct {
+		Data struct {
+			Modules []terraformcatalog.ModuleDeclarationRow `json:"modules"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recRedacted.Body.Bytes(), &redactedResp); err != nil {
+		t.Fatalf("unmarshal redacted: %v", err)
+	}
+	if got := redactedResp.Data.Modules[0].ResolvedRepoID; got != "" {
+		t.Fatalf("redacted resolved_repo_id = %q, want empty string for ungranted target repo", got)
+	}
+}
+
+func TestListModulesGroupBySourceAndSourceVersionPopulatesAndRedactsResolvedRepoID(t *testing.T) {
+	t.Parallel()
+
+	details, _ := json.Marshal(map[string]any{
+		"evidence_preview": []map[string]any{
+			{
+				"kind": "terraform_module_source",
+				"details": map[string]any{
+					"module_name": "net",
+					"source_ref":  "git::https://github.com/acme/tf-net.git?ref=v1.2.0",
+					"file_path":   "main.tf",
+				},
+			},
+		},
+	})
+	maj, minV, pat := 1, 2, 0
+	for _, groupBy := range []string{terraformcatalog.GroupBySource, terraformcatalog.GroupBySourceVersion} {
+		t.Run("group_by="+groupBy, func(t *testing.T) {
+			t.Parallel()
+
+			store := &fakeStore{
+				modulePage: terraformcatalog.ModulePage{
+					Groups: []terraformcatalog.ModuleGroupRow{{
+						NormalizedSource: "github.com/acme/tf-net",
+						SourceKind:       terraformcatalog.ModuleSourceKindGit,
+						RawVersion:       "v1.2.0",
+						SpecKind:         terraformcatalog.SpecKindExact,
+						VersionMajor:     &maj,
+						VersionMinor:     &minV,
+						VersionPatch:     &pat,
+						DeclarationCount: 2,
+						ConsumerCount:    1,
+						ConsumerRepoIDs:  []string{"repo-consumer"},
+					}},
+				},
+				edges: []terraformcatalog.ModuleRelationshipEdge{{
+					SourceRepoID: "repo-consumer",
+					TargetRepoID: "repo-internal-net",
+					DetailsJSON:  details,
+				}},
+			}
+			mux := newTestMux(store, querycontract.ProfileProduction)
+
+			// Granted both consumer and target: resolved_repo_id populates and wire shape stays clean.
+			recGranted := httptest.NewRecorder()
+			mux.ServeHTTP(recGranted, scopedRequest(
+				http.MethodGet,
+				"/api/v0/terraform/modules?group_by="+groupBy,
+				[]string{"repo-consumer", "repo-internal-net"},
+				nil,
+			))
+			if recGranted.Code != http.StatusOK {
+				t.Fatalf("granted status = %d, want 200; body=%s", recGranted.Code, recGranted.Body.String())
+			}
+			var grantedResp struct {
+				Data struct {
+					Groups []map[string]any `json:"groups"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(recGranted.Body.Bytes(), &grantedResp); err != nil {
+				t.Fatalf("unmarshal granted: %v", err)
+			}
+			if len(grantedResp.Data.Groups) != 1 {
+				t.Fatalf("granted groups count = %d, want 1", len(grantedResp.Data.Groups))
+			}
+			if got := grantedResp.Data.Groups[0]["resolved_repo_id"]; got != "repo-internal-net" {
+				t.Fatalf("granted group_by=%s resolved_repo_id = %v, want repo-internal-net", groupBy, got)
+			}
+			if _, leaked := grantedResp.Data.Groups[0]["ConsumerRepoIDs"]; leaked {
+				t.Fatalf("internal ConsumerRepoIDs leaked into JSON response: %+v", grantedResp.Data.Groups[0])
+			}
+			if _, leaked := grantedResp.Data.Groups[0]["consumer_repo_ids"]; leaked {
+				t.Fatalf("internal consumer_repo_ids leaked into JSON response: %+v", grantedResp.Data.Groups[0])
+			}
+
+			// Scoped to ONLY repo-consumer (NOT repo-internal-net): resolved_repo_id MUST be redacted!
+			recRedacted := httptest.NewRecorder()
+			mux.ServeHTTP(recRedacted, scopedRequest(
+				http.MethodGet,
+				"/api/v0/terraform/modules?group_by="+groupBy,
+				[]string{"repo-consumer"},
+				nil,
+			))
+			if recRedacted.Code != http.StatusOK {
+				t.Fatalf("redacted status = %d, want 200; body=%s", recRedacted.Code, recRedacted.Body.String())
+			}
+			var redactedResp struct {
+				Data struct {
+					Groups []terraformcatalog.ModuleGroupRow `json:"groups"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(recRedacted.Body.Bytes(), &redactedResp); err != nil {
+				t.Fatalf("unmarshal redacted: %v", err)
+			}
+			if len(redactedResp.Data.Groups) != 1 {
+				t.Fatalf("redacted groups count = %d, want 1", len(redactedResp.Data.Groups))
+			}
+			if got := redactedResp.Data.Groups[0].ResolvedRepoID; got != "" {
+				t.Fatalf("redacted group_by=%s resolved_repo_id = %q, want empty string for ungranted target repo", groupBy, got)
+			}
+		})
+	}
+}
+
+func TestCursorBindsAndValidatesGroupBy(t *testing.T) {
+	t.Parallel()
+
+	provCur, err := encodeProviderCursor(&terraformcatalog.ProviderCursor{
+		ProviderSource: "registry.terraform.io/hashicorp/aws",
+	}, terraformcatalog.GroupByProviderSource)
+	if err != nil {
+		t.Fatalf("encodeProviderCursor: %v", err)
+	}
+	modCur, err := encodeModuleCursor(&terraformcatalog.ModuleCursor{
+		NormalizedSource: "github.com/acme/tf-net",
+		SourceKind:       terraformcatalog.ModuleSourceKindGit,
+	}, terraformcatalog.GroupBySource)
+	if err != nil {
+		t.Fatalf("encodeModuleCursor: %v", err)
+	}
+
+	store := &fakeStore{}
+	mux := newTestMux(store, querycontract.ProfileProduction)
+
+	// Mismatched group_by must be rejected with 400.
+	for _, path := range []string{
+		"/api/v0/terraform/providers?group_by=none&cursor=" + provCur,
+		"/api/v0/terraform/providers?group_by=repo&cursor=" + provCur,
+		"/api/v0/terraform/modules?group_by=none&cursor=" + modCur,
+		"/api/v0/terraform/modules?group_by=repo&cursor=" + modCur,
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("mismatched cursor %s status = %d, want 400; body=%s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Matching group_by succeeds and forwards decoded cursor to store.
+	recProv := httptest.NewRecorder()
+	mux.ServeHTTP(recProv, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers?group_by=provider_source&cursor="+provCur, nil))
+	if recProv.Code != http.StatusOK {
+		t.Fatalf("matching provider cursor status = %d, want 200; body=%s", recProv.Code, recProv.Body.String())
+	}
+	if store.lastProvFilter.Cursor == nil || store.lastProvFilter.Cursor.GroupBy != terraformcatalog.GroupByProviderSource {
+		t.Fatalf("decoded provider cursor = %+v, want GroupBy=%q", store.lastProvFilter.Cursor, terraformcatalog.GroupByProviderSource)
+	}
+
+	recMod := httptest.NewRecorder()
+	mux.ServeHTTP(recMod, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/modules?group_by=source&cursor="+modCur, nil))
+	if recMod.Code != http.StatusOK {
+		t.Fatalf("matching module cursor status = %d, want 200; body=%s", recMod.Code, recMod.Body.String())
+	}
+	if store.lastModFilter.Cursor == nil || store.lastModFilter.Cursor.GroupBy != terraformcatalog.GroupBySource {
+		t.Fatalf("decoded module cursor = %+v, want GroupBy=%q", store.lastModFilter.Cursor, terraformcatalog.GroupBySource)
+	}
+}

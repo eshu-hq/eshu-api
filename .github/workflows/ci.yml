@@ -504,7 +504,7 @@ jobs:
       # `satellite-coverage` preserves SATELLITE_COVERAGE_FLOOR >= 96.5% on
       # all pre-Wave-2 satellite packages. Pinned equal to Makefile by
       # TestCoverageFloorParity.
-      coverage-floor: 76.0
+      coverage-floor: 78.3
       # The module closure compiles vendored tree-sitter C (via pinned
       # go/coreserve) that collides with the C23 generic bsearch on newer
       # runners (Refs eshu-hq/eshu-api#191); pin the pre-C23 standard the

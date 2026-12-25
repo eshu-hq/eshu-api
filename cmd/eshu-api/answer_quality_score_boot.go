@@ -8,9 +8,8 @@ import (
 	"net/http"
 	"os"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/cli/support"
 )
 
 // Answer-quality score boot (epic #69, issue #337 POST
@@ -42,7 +41,7 @@ func init() {
 }
 
 func wireAnswerQualityScoreLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireAnswerQualityScoreLaneWith(deps, coreserve.MountAnswerQualityScore)
+	return wireAnswerQualityScoreLaneWith(deps, support.MountAnswerQualityScore)
 }
 
 func wireAnswerQualityScoreLaneWith(deps waveLaneBootDeps, mount answerQualityScoreMounter) (http.Handler, []string, error) {

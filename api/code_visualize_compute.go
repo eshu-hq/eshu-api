@@ -7,7 +7,8 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // Code-visualize flag-gated local compute (satellite
@@ -84,12 +85,12 @@ func (s *Server) WithCodeVisualizeHandler(h http.Handler) *Server {
 // mounting nil would move the failure into request time. Lane code
 // never opens drivers: the graph arrives opened (see the shared
 // code-stores base that boots it).
-func buildCodeVisualizeHandler(graph coreserve.GraphQuery) (http.Handler, error) {
+func buildCodeVisualizeHandler(graph querycontract.GraphQuery) (http.Handler, error) {
 	if graph == nil {
 		return nil, errors.New("eshu-api: code-visualize compute needs an opened graph reader")
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeVisualize(mux, coreserve.CodeCypherDeps{Neo4j: graph}); err != nil {
+	if err := codequery.MountCodeVisualize(mux, codequery.CodeCypherDeps{Neo4j: graph}); err != nil {
 		return nil, err
 	}
 	return mux, nil

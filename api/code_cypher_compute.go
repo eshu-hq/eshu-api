@@ -7,7 +7,9 @@ import (
 	"errors"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
+	_ "github.com/eshu-hq/eshu-api/internal/query/contract"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 )
 
 // Code-cypher flag-gated local compute (satellite
@@ -81,12 +83,12 @@ func (s *Server) WithCodeCypherHandler(h http.Handler) *Server {
 // move the failure into request time. Lane code never opens
 // drivers: the graph arrives opened (see the shared code-stores
 // base that boots it).
-func buildCodeCypherHandler(graph coreserve.GraphQuery) (http.Handler, error) {
+func buildCodeCypherHandler(graph querycontract.GraphQuery) (http.Handler, error) {
 	if graph == nil {
 		return nil, errors.New("eshu-api: code-cypher compute needs an opened graph reader")
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCypher(mux, coreserve.CodeCypherDeps{Neo4j: graph}); err != nil {
+	if err := codequery.MountCodeCypher(mux, codequery.CodeCypherDeps{Neo4j: graph}); err != nil {
 		return nil, err
 	}
 	return mux, nil

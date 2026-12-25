@@ -48,6 +48,18 @@ func NewFactStore(q db.ExecQueryer) FactStore {
 	return FactStore{database: q}
 }
 
+// WithInstruments attaches telemetry instruments to a copy of the FactStore.
+func (s FactStore) WithInstruments(instruments *telemetry.Instruments) FactStore {
+	s.instruments = instruments
+	return s
+}
+
+// WithLogger attaches a logger to a copy of the FactStore.
+func (s FactStore) WithLogger(logger *slog.Logger) FactStore {
+	s.logger = logger
+	return s
+}
+
 func scanFactEnvelope(rows db.Rows) (factmeta.Envelope, error) {
 	var (
 		factID           string

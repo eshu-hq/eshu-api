@@ -1,0 +1,388 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/query/auth"
+	"github.com/eshu-hq/eshu-api/internal/query/pagination"
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+)
+
+type recordedGraphCall struct {
+	cypher string
+	params map[string]any
+}
+
+type fakeGraphQuery struct {
+	calls []recordedGraphCall
+	rows  []map[string]any
+	err   error
+}
+
+func (f *fakeGraphQuery) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	cp := make(map[string]any, len(params))
+	for k, v := range params {
+		cp[k] = v
+	}
+	f.calls = append(f.calls, recordedGraphCall{cypher: cypher, params: cp})
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.rows, nil
+}
+
+func (f *fakeGraphQuery) RunSingle(_ context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	rows, err := f.Run(context.Background(), cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return rows[0], nil
+}
+
+func TestHandlerHasNoDBField(t *testing.T) {
+	t.Parallel()
+
+	typ := reflect.TypeOf(Handler{})
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if strings.EqualFold(field.Name, "DB") || strings.Contains(strings.ToLower(field.Type.String()), "sql.db") || strings.Contains(strings.ToLower(field.Type.String()), "readstore") {
+			t.Fatalf("security.Handler must remain strictly graph-only, found field %s (%s)", field.Name, field.Type)
+		}
+	}
+}
+
+func TestCapabilityRegistration(t *testing.T) {
+	t.Parallel()
+
+	support, ok := querycontract.CapabilitySupportFor(CapabilityToxicCombinationsList)
+	if !ok {
+		t.Fatalf("capability %q not registered", CapabilityToxicCombinationsList)
+	}
+	if support.LocalLightweightMax != nil {
+		t.Fatalf("LocalLightweightMax = %v, want nil", *support.LocalLightweightMax)
+	}
+	if support.RequiredProfile != querycontract.ProfileLocalAuthoritative {
+		t.Fatalf("RequiredProfile = %q, want %q", support.RequiredProfile, querycontract.ProfileLocalAuthoritative)
+	}
+	for name, lvl := range map[string]*querycontract.TruthLevel{
+		"LocalAuthoritativeMax": support.LocalAuthoritativeMax,
+		"LocalFullStackMax":     support.LocalFullStackMax,
+		"ProductionMax":         support.ProductionMax,
+	} {
+		if lvl == nil || *lvl != querycontract.TruthLevelDerived {
+			t.Fatalf("%s = %v, want %q", name, lvl, querycontract.TruthLevelDerived)
+		}
+	}
+}
+
+func TestListToxicCombinationsUnsupportedProfile(t *testing.T) {
+	t.Parallel()
+
+	h := &Handler{Profile: querycontract.ProfileLocalLightweight}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("status = %d, want 501; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestListToxicCombinationsValidation400(t *testing.T) {
+	t.Parallel()
+
+	h := &Handler{Neo4j: &fakeGraphQuery{}, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	badURLs := []string{
+		"/api/v0/security/toxic-combinations?severity=urgent",
+		"/api/v0/security/toxic-combinations?severity=",
+		"/api/v0/security/toxic-combinations?min_factors=0",
+		"/api/v0/security/toxic-combinations?min_factors=21",
+		"/api/v0/security/toxic-combinations?min_factors=abc",
+		"/api/v0/security/toxic-combinations?min_factors=",
+		"/api/v0/security/toxic-combinations?limit=0",
+		"/api/v0/security/toxic-combinations?limit=101",
+		"/api/v0/security/toxic-combinations?limit=abc",
+		"/api/v0/security/toxic-combinations?offset=-1",
+		"/api/v0/security/toxic-combinations?offset=xyz",
+		"/api/v0/security/toxic-combinations?account=" + strings.Repeat("a", 129),
+		"/api/v0/security/toxic-combinations?environment=" + strings.Repeat("b", 129),
+	}
+	for _, rawURL := range badURLs {
+		req := httptest.NewRequest(http.MethodGet, rawURL, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s status = %d, want 400; body=%s", rawURL, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestListToxicCombinationsEmptyGrantShortCircuitsZeroGraphCalls(t *testing.T) {
+	t.Parallel()
+
+	graph := &fakeGraphQuery{}
+	h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	ctx := auth.ContextWithAuthContext(req.Context(), auth.AuthContext{Mode: auth.AuthModeScoped})
+	req = req.WithContext(ctx)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if len(graph.calls) != 0 {
+		t.Fatalf("expected 0 graph calls on empty grant, got %d", len(graph.calls))
+	}
+
+	var env struct {
+		Data  ListResponse                 `json:"data"`
+		Truth *querycontract.TruthEnvelope `json:"truth"`
+		Error *querycontract.ErrorEnvelope `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal envelope: %v", err)
+	}
+	if env.Truth == nil || env.Truth.Basis != querycontract.TruthBasisNoBackendRead {
+		t.Fatalf("truth = %+v, want basis=%q", env.Truth, querycontract.TruthBasisNoBackendRead)
+	}
+	if env.Truth.Reason != querycontract.ReasonEmptyGrantNoBackendRead {
+		t.Fatalf("truth.Reason = %q, want %q", env.Truth.Reason, querycontract.ReasonEmptyGrantNoBackendRead)
+	}
+	if !env.Data.Scoped || len(env.Data.Findings) != 0 || env.Data.Count != 0 {
+		t.Fatalf("unexpected data payload: %+v", env.Data)
+	}
+
+	// Nonzero offset on empty grant must preserve exact zero total_count (never fabricate offset).
+	reqOffset := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?limit=25&offset=50", nil)
+	reqOffset.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	reqOffset = reqOffset.WithContext(auth.ContextWithAuthContext(reqOffset.Context(), auth.AuthContext{Mode: auth.AuthModeScoped}))
+	recOffset := httptest.NewRecorder()
+	mux.ServeHTTP(recOffset, reqOffset)
+	if recOffset.Code != http.StatusOK {
+		t.Fatalf("offset empty-grant status = %d, want 200; body=%s", recOffset.Code, recOffset.Body.String())
+	}
+	var envOffset struct {
+		Data ListResponse `json:"data"`
+	}
+	if err := json.Unmarshal(recOffset.Body.Bytes(), &envOffset); err != nil {
+		t.Fatalf("unmarshal offset empty-grant: %v", err)
+	}
+	p := envOffset.Data.Pagination
+	if p.TotalCount != 0 || p.TotalCountAccuracy != pagination.AccuracyExact ||
+		p.TotalPages != 0 || p.CurrentPage != 3 || p.HasMore || len(p.NextArgs) != 0 {
+		t.Fatalf("empty grant with offset=50 fabricated pagination: %+v", p)
+	}
+}
+
+func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
+	t.Parallel()
+
+	sampleFactorsJSON := `[{"id":"internet_exposed","label":"network_exposure","weight":35,"summary":"Public IP attached to ALB","evidence_ids":["ev-1"],"provenance":"ec2_internet_exposure"}]`
+	graph := &fakeGraphQuery{
+		rows: []map[string]any{
+			{
+				"uid":                "tcf:1",
+				"rule_id":            "internet_exposed_high_priv_ssm_cve",
+				"title":              "Internet-exposed EC2 host with wildcard IAM",
+				"severity":           "critical",
+				"risk_score":         int64(90),
+				"factor_count":       int64(3),
+				"factors_json":       sampleFactorsJSON,
+				"evidence_ids":       []any{"ev-1", "ev-2"},
+				"omitted_collectors": []any{"ssm", "code_or_iac"},
+				"host_uid":           "aws:111122223333:us-east-1:aws_ec2_instance:i-1",
+				"host_arn":           "arn:aws:ec2:us-east-1:111122223333:instance/i-1",
+				"host_resource_id":   "i-1",
+				"host_name":          "api-edge-1",
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"environment":        "prod",
+			},
+			{
+				"uid":                "tcf:2",
+				"rule_id":            "lateral_rds_unrestricted",
+				"title":              "Reachable DB path",
+				"severity":           "high",
+				"risk_score":         int64(60),
+				"factor_count":       int64(2),
+				"factors_json":       `[]`,
+				"evidence_ids":       []any{"ev-3"},
+				"omitted_collectors": []any{"wafv2_or_cloudflare", "ssm"},
+				"host_uid":           "aws:111122223333:us-east-1:aws_ec2_instance:i-2",
+				"host_arn":           "arn:aws:ec2:us-east-1:111122223333:instance/i-2",
+				"host_resource_id":   "i-2",
+				"host_name":          "worker-2",
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"environment":        "prod",
+			},
+		},
+	}
+
+	h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	// 1) Scoped caller anchors on f.scope_id IN $allowed_scope_ids
+	reqScoped := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?limit=1&offset=0&min_factors=2&environment=prod", nil)
+	reqScoped.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	reqScoped = reqScoped.WithContext(auth.ContextWithAuthContext(reqScoped.Context(), auth.AuthContext{
+		Mode:            auth.AuthModeScoped,
+		AllowedScopeIDs: []string{"aws-account-scope:111122223333"},
+	}))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, reqScoped)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("scoped status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if len(graph.calls) != 4 {
+		t.Fatalf("graph calls = %d, want 4 (page + count + host hydration + account_name hydration)", len(graph.calls))
+	}
+	call := graph.calls[0]
+	if !strings.Contains(call.cypher, "f.scope_id IN $allowed_scope_ids") {
+		t.Fatalf("scoped query missing scope_id index predicate:\n%s", call.cypher)
+	}
+	if !strings.Contains(call.cypher, "ORDER BY f.risk_score DESC, f.factor_count DESC, f.uid ASC") {
+		t.Fatalf("query missing deterministic ORDER BY:\n%s", call.cypher)
+	}
+	if got := call.params["limit_plus_one"]; got != 2 {
+		t.Fatalf("limit_plus_one = %v, want 2", got)
+	}
+	countCall := graph.calls[1]
+	if !strings.Contains(countCall.cypher, "RETURN count(f) AS total") || !strings.Contains(countCall.cypher, "f.scope_id IN $allowed_scope_ids") {
+		t.Fatalf("scoped count query missing indexed count clause:\n%s", countCall.cypher)
+	}
+
+	var env struct {
+		Data  ListResponse                 `json:"data"`
+		Truth *querycontract.TruthEnvelope `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if !env.Data.Truncated || env.Data.Count != 1 || len(env.Data.Findings) != 1 {
+		t.Fatalf("pagination mismatch: %+v", env.Data)
+	}
+	got := env.Data.Findings[0]
+	if got.UID != "tcf:1" || len(got.Factors) != 1 || got.Factors[0].FactorID != "internet_exposed" || got.Factors[0].Category != "network_exposure" {
+		t.Fatalf("unexpected finding shape: %+v", got)
+	}
+	if got.Host.ResourceID != "i-1" || got.Host.AccountID != "111122223333" {
+		t.Fatalf("unexpected host summary: %+v", got.Host)
+	}
+	if env.Truth == nil || len(env.Truth.Omissions) != 2 {
+		t.Fatalf("expected 2 truth.omissions for ssm & code_or_iac on truncated page of 1 finding, got %+v", env.Truth)
+	}
+
+	// 2) Unscoped + account filter anchors on f.account_id = $account
+	graph.calls = nil
+	reqAcct := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?account=111122223333", nil)
+	recAcct := httptest.NewRecorder()
+	mux.ServeHTTP(recAcct, reqAcct)
+	if recAcct.Code != http.StatusOK {
+		t.Fatalf("account status = %d, want 200", recAcct.Code)
+	}
+	if !strings.Contains(graph.calls[0].cypher, "WHERE f.account_id = $account") {
+		t.Fatalf("account query missing account_id index anchor:\n%s", graph.calls[0].cypher)
+	}
+
+	// 3) Unscoped without account anchors on f.severity IN $severities
+	graph.calls = nil
+	reqSev := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?severity=critical", nil)
+	recSev := httptest.NewRecorder()
+	mux.ServeHTTP(recSev, reqSev)
+	if recSev.Code != http.StatusOK {
+		t.Fatalf("severity status = %d, want 200", recSev.Code)
+	}
+	if !strings.Contains(graph.calls[0].cypher, "WHERE f.severity IN $severities") {
+		t.Fatalf("severity query missing severity index anchor:\n%s", graph.calls[0].cypher)
+	}
+	if sevs, ok := graph.calls[0].params["severities"].([]string); !ok || len(sevs) != 1 || sevs[0] != "critical" {
+		t.Fatalf("severities param = %#v, want [critical]", graph.calls[0].params["severities"])
+	}
+
+	// 4) Repo-only scoped caller uses GrantIDs union instead of empty AllowedScopeIDs
+	//    and skips redundant count(f) on a non-truncated first page.
+	graph.calls = nil
+	reqRepoOnly := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations", nil)
+	reqRepoOnly = reqRepoOnly.WithContext(auth.ContextWithAuthContext(reqRepoOnly.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-only-1"},
+	}))
+	recRepoOnly := httptest.NewRecorder()
+	mux.ServeHTTP(recRepoOnly, reqRepoOnly)
+	if recRepoOnly.Code != http.StatusOK {
+		t.Fatalf("repo-only status = %d, want 200; body=%s", recRepoOnly.Code, recRepoOnly.Body.String())
+	}
+	if len(graph.calls) != 3 {
+		t.Fatalf("repo-only single-page graph calls = %d, want 3 (page + host hydration + account_name hydration, skips redundant count)", len(graph.calls))
+	}
+	gotScopeIDs, _ := graph.calls[0].params["allowed_scope_ids"].([]string)
+	if len(gotScopeIDs) != 1 || gotScopeIDs[0] != "repo-only-1" {
+		t.Fatalf("repo-only allowed_scope_ids = %#v, want [repo-only-1]", graph.calls[0].params["allowed_scope_ids"])
+	}
+
+	// Truncated repo-only page issues 2 queries and propagates allowed_scope_ids to count(f).
+	graph.calls = nil
+	reqRepoTrunc := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?limit=1", nil)
+	reqRepoTrunc = reqRepoTrunc.WithContext(auth.ContextWithAuthContext(reqRepoTrunc.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-only-1"},
+	}))
+	recRepoTrunc := httptest.NewRecorder()
+	mux.ServeHTTP(recRepoTrunc, reqRepoTrunc)
+	if recRepoTrunc.Code != http.StatusOK {
+		t.Fatalf("repo-only truncated status = %d, want 200; body=%s", recRepoTrunc.Code, recRepoTrunc.Body.String())
+	}
+	if len(graph.calls) != 4 {
+		t.Fatalf("repo-only truncated graph calls = %d, want 4 (page + count + host hydration + account_name hydration)", len(graph.calls))
+	}
+	gotCountScopeIDs, _ := graph.calls[1].params["allowed_scope_ids"].([]string)
+	if len(gotCountScopeIDs) != 1 || gotCountScopeIDs[0] != "repo-only-1" {
+		t.Fatalf("repo-only count allowed_scope_ids = %#v, want [repo-only-1]", graph.calls[1].params["allowed_scope_ids"])
+	}
+}
+
+func TestListToxicCombinationsGraphReadErrorMapsToBoundedStatus(t *testing.T) {
+	t.Parallel()
+
+	graph := &fakeGraphQuery{err: errors.New("neo4j timeout: context deadline exceeded")}
+	h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusGatewayTimeout && rec.Code != http.StatusServiceUnavailable && rec.Code != http.StatusInternalServerError {
+		t.Fatalf("unexpected error status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+}
