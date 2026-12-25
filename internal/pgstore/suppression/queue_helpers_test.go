@@ -319,6 +319,35 @@ func TestUpsertStreamingFactsValidationAndDefaults(t *testing.T) {
 	}
 }
 
+func TestUpsertStreamingFactsZeroReturnedRowsDoesNotAdvanceStats(t *testing.T) {
+	t.Parallel()
+
+	// Empty stubRows simulates an ON CONFLICT DO UPDATE filtered out by the
+	// fencing/owner/IS DISTINCT FROM guard (RETURNING fact_id yields 0 rows).
+	rec := &recordingExecQueryer{queryRows: []db.Rows{&stubRows{}}}
+	stream := make(chan factmeta.Envelope, 1)
+	stream <- factmeta.Envelope{
+		FactID:       "suppression_fact_filtered",
+		ScopeID:      vulnerabilitySuppressionScopeID,
+		GenerationID: "suppression_gen_1",
+		FactKind:     factmeta.VulnerabilitySuppressionFactKind,
+		ObservedAt:   time.Date(2026, 4, 15, 15, 0, 0, 0, time.UTC),
+		SourceRef:    factmeta.Ref{SourceSystem: "eshu_policy", FactKey: "supp-1"},
+	}
+	close(stream)
+
+	stats, err := upsertStreamingFacts(
+		context.Background(), rec, stream,
+		vulnerabilitySuppressionScopeID, "suppression_gen_1", nil,
+	)
+	if err != nil {
+		t.Fatalf("upsertStreamingFacts error: %v", err)
+	}
+	if stats.Rows != 0 || stats.Batches != 0 {
+		t.Fatalf("stats = %+v, want {Rows:0 Batches:0}", stats)
+	}
+}
+
 func TestProjectorQueueEnqueueParityAndNotify(t *testing.T) {
 	t.Parallel()
 

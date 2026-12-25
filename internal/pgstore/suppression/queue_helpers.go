@@ -205,6 +205,13 @@ type factUpsertStats struct {
 	Batches int
 }
 
+// upsertFactSingleQuery is verbatim from
+// eshu@495ec00022:go/internal/storage/postgres/facts_streaming.go:216-260:
+// the #11203 owner guard pins scope_id and generation_id equality and excludes
+// timestamps from IS DISTINCT FROM to avoid no-op write churn on replay.
+// vulnerability_suppression_store.go hashes generationID + "\x00" + stableFactKey
+// into fact_id, so suppression facts are strictly generation-scoped and never
+// reuse fact_id across generations.
 const upsertFactSingleQuery = `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
@@ -296,6 +303,9 @@ func upsertStreamingFacts(
 			env.FactID, env.ScopeID, env.GenerationID, env.FactKind, env.StableFactKey,
 			schemaVersion, collectorKind, env.FencingToken, sourceConfidence,
 			env.SourceRef.SourceSystem, env.SourceRef.FactKey, sourceURI, sourceRecordID,
+			// Verbatim bind from eshu@495ec00022:go/internal/storage/postgres/facts_streaming.go:199-200
+			// (binds observedAt to both observed_at and ingested_at); writeVulnerabilitySuppressionFacts
+			// passes the transaction's ingestedAt timestamp as env.ObservedAt.
 			observedAt, observedAt, env.IsTombstone, payloadJSON, family,
 		)
 		if err != nil {
@@ -307,15 +317,15 @@ func upsertStreamingFacts(
 				_ = rows.Close()
 				return stats, fmt.Errorf("scan accepted fact_id %q: %w", env.FactID, scanErr)
 			}
+			stats.Rows++
 		}
-		closeErr := rows.Close()
 		if err := rows.Err(); err != nil {
+			_ = rows.Close()
 			return stats, fmt.Errorf("upsert fact %q rows: %w", env.FactID, err)
 		}
-		if closeErr != nil {
+		if closeErr := rows.Close(); closeErr != nil {
 			return stats, fmt.Errorf("close upsert fact %q rows: %w", env.FactID, closeErr)
 		}
-		stats.Rows++
 	}
 	if stats.Rows > 0 {
 		stats.Batches = 1
