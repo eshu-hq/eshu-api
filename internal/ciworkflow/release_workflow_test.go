@@ -180,7 +180,7 @@ func TestSemverGuardRefusesNonSemverTags(t *testing.T) {
 // scratch origin: only the commit at origin/main's head passes.
 func TestMainHeadGuardAcceptsOnlyMainHead(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not available")
+		t.Fatalf("git is required to test the main-head guard: %v", err)
 	}
 	root := t.TempDir()
 	origin := filepath.Join(root, "origin.git")

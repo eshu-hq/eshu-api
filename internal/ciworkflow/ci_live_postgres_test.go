@@ -46,17 +46,22 @@ func TestLivePostgresJobShape(t *testing.T) {
 	if strings.Count(body, liveDSNLine) != 1 {
 		t.Errorf("live-postgres must set the DSN exactly once, to the service container:\n%s", liveDSNLine)
 	}
-	workflows, err := filepath.Glob(".github/workflows/*")
+	workflows, err := filepath.Glob(repoPath(".github", "workflows", "*"))
 	if err != nil || len(workflows) == 0 {
 		t.Fatalf("no workflow files found (%v)", err)
 	}
 	for _, workflow := range workflows {
+		rel, err := filepath.Rel(repoRoot(), workflow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel = filepath.ToSlash(rel)
 		want := 0
-		if filepath.Base(workflow) == "ci.yml" {
+		if filepath.Base(rel) == "ci.yml" {
 			want = 9
 		}
-		if n := strings.Count(stripComments(readFile(t, workflow)), liveDSNEnv+":"); n != want {
-			t.Errorf("%s sets %s %d times, want %d: only the live-postgres* steps may set it", workflow, liveDSNEnv, n, want)
+		if n := strings.Count(stripComments(readFile(t, rel)), liveDSNEnv+":"); n != want {
+			t.Errorf("%s sets %s %d times, want %d: only the live-postgres* steps may set it", rel, liveDSNEnv, n, want)
 		}
 	}
 	if !strings.Contains(body, "\n          CGO_CFLAGS: -std=gnu17\n") {

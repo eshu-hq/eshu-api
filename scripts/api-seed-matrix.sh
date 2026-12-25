@@ -34,6 +34,8 @@ fail=0
 had_coverage_out=0
 [ -e coverage.out ] && had_coverage_out=1
 
+SEED_DIR="internal/ciworkflow"
+
 # go.sum is absent while the module has no dependencies; restore what is tracked.
 restore_mod() {
 	git checkout -q -- go.mod
@@ -43,8 +45,9 @@ restore_mod() {
 }
 
 cleanup() {
-	rm -f zz_seed_vet.go zz_seed_lint.go zz_seed_format.go \
-		zz_seed_race_test.go zz_seed_cap.go
+	rm -f "${SEED_DIR}/zz_seed_vet.go" "${SEED_DIR}/zz_seed_lint.go" \
+		"${SEED_DIR}/zz_seed_format.go" "${SEED_DIR}/zz_seed_race_test.go" \
+		"${SEED_DIR}/zz_seed_cap.go"
 	restore_mod 2>/dev/null || true
 	[ "$had_coverage_out" -eq 0 ] && rm -f coverage.out
 	rm -rf "$TMP"
@@ -54,9 +57,9 @@ trap 'exit 130' INT TERM
 
 # Refuse only on leftover seeds from an earlier run; unrelated uncommitted
 # work is expected. The end-of-run check diffs the tree against a snapshot.
-if ls zz_seed_* >/dev/null 2>&1; then
+if ls "${SEED_DIR}"/zz_seed_* >/dev/null 2>&1; then
 	echo "FAIL: leftover seed files present; refusing to seed"
-	ls zz_seed_*
+	ls "${SEED_DIR}"/zz_seed_*
 	exit 1
 fi
 if ! git diff --exit-code -- go.mod go.sum >/dev/null 2>&1; then
@@ -76,10 +79,10 @@ bad() { # $1: check name
 	fail=$((fail + 1))
 }
 
-# Seeds live in the root package (ciworkflow), which has only a _test file.
+# Seeds live in internal/ciworkflow (package ciworkflow).
 
 # --- vet: seeded printf mismatch turns `go vet ./...` red ---
-cat >zz_seed_vet.go <<'EOF'
+cat >"${SEED_DIR}/zz_seed_vet.go" <<'EOF'
 package ciworkflow
 
 import "fmt"
@@ -93,7 +96,7 @@ elif rg -q "zz_seed_vet.go" "$LOG"; then
 else
 	bad "vet RED on seeded printf mismatch (no finding on the seed)"
 fi
-rm -f zz_seed_vet.go
+rm -f "${SEED_DIR}/zz_seed_vet.go"
 if go vet ./... >"$LOG" 2>&1; then
 	ok "vet GREEN after seed removal"
 else
@@ -101,7 +104,7 @@ else
 fi
 
 # --- lint: seeded strings.Replace with -1 trips staticcheck QF1004 ---
-cat >zz_seed_lint.go <<'EOF'
+cat >"${SEED_DIR}/zz_seed_lint.go" <<'EOF'
 package ciworkflow
 
 import "strings"
@@ -115,7 +118,7 @@ elif rg -q "zz_seed_lint.go.*QF1004" "$LOG"; then
 else
 	bad "lint RED on seeded QF1004 (no QF1004 finding on the seed)"
 fi
-rm -f zz_seed_lint.go
+rm -f "${SEED_DIR}/zz_seed_lint.go"
 if golangci-lint run ./... >"$LOG" 2>&1; then
 	ok "lint GREEN after seed removal"
 else
@@ -123,7 +126,7 @@ else
 fi
 
 # --- format: seeded unformatted file trips the gofumpt diff check ---
-printf 'package ciworkflow\n\nfunc zzSeedFormat() { x:=1; _=x }\n' >zz_seed_format.go
+printf 'package ciworkflow\n\nfunc zzSeedFormat() { x:=1; _=x }\n' >"${SEED_DIR}/zz_seed_format.go"
 if golangci-lint fmt --diff ./... >"$LOG" 2>&1; then
 	bad "format RED on seeded unformatted file (lane stayed green)"
 elif rg -q "zz_seed_format.go" "$LOG"; then
@@ -131,7 +134,7 @@ elif rg -q "zz_seed_format.go" "$LOG"; then
 else
 	bad "format RED on seeded unformatted file (no diff on the seed)"
 fi
-rm -f zz_seed_format.go
+rm -f "${SEED_DIR}/zz_seed_format.go"
 if golangci-lint fmt --diff ./... >"$LOG" 2>&1; then
 	ok "format GREEN after seed removal"
 else
@@ -139,7 +142,7 @@ else
 fi
 
 # --- race: seeded data race fails the race lane command ---
-cat >zz_seed_race_test.go <<'EOF'
+cat >"${SEED_DIR}/zz_seed_race_test.go" <<'EOF'
 package ciworkflow
 
 import "testing"
@@ -159,7 +162,7 @@ elif rg -q "DATA RACE" "$LOG" && rg -q "zz_seed_race_test.go" "$LOG"; then
 else
 	bad "race RED on seeded data race (no race reported on the seed)"
 fi
-rm -f zz_seed_race_test.go
+rm -f "${SEED_DIR}/zz_seed_race_test.go"
 if go test ./... -race -count=1 -covermode=atomic -coverprofile="$TMP/coverage.out" >"$LOG" 2>&1; then
 	ok "race GREEN after seed removal"
 else
@@ -198,8 +201,8 @@ cap_lane() {
 	echo "package ciworkflow"
 	echo ""
 	for i in $(seq 1 499); do echo "var _ = $i"; done
-} >zz_seed_cap.go
-if [ "$(wc -l <zz_seed_cap.go)" -ne 501 ]; then
+} >"${SEED_DIR}/zz_seed_cap.go"
+if [ "$(wc -l <"${SEED_DIR}/zz_seed_cap.go")" -ne 501 ]; then
 	echo "FAIL: cap seed is not 501 lines"
 	exit 1
 fi
@@ -210,7 +213,7 @@ elif rg -q "zz_seed_cap.go" "$LOG"; then
 else
 	bad "cap RED on seeded 501-line file (seed not named)"
 fi
-rm -f zz_seed_cap.go
+rm -f "${SEED_DIR}/zz_seed_cap.go"
 if cap_lane >"$LOG" 2>&1; then
 	ok "cap GREEN after seed removal"
 else
@@ -220,7 +223,7 @@ fi
 # --- make gates: the Makefile recipes must fail when an earlier step fails ---
 # Regression for eshu-hq/eshu-api#21: the recipes chained steps with `;`, so
 # `make lint` and `make race` exited 0 on a failing vet or data race.
-cat >zz_seed_vet.go <<'EOF2'
+cat >"${SEED_DIR}/zz_seed_vet.go" <<'EOF2'
 package ciworkflow
 
 import "fmt"
@@ -234,8 +237,8 @@ elif rg -q "zz_seed_vet.go" "$LOG"; then
 else
 	bad "make lint RED on seeded printf mismatch (no finding on the seed)"
 fi
-rm -f zz_seed_vet.go
-cat >zz_seed_race_test.go <<'EOF2'
+rm -f "${SEED_DIR}/zz_seed_vet.go"
+cat >"${SEED_DIR}/zz_seed_race_test.go" <<'EOF2'
 package ciworkflow
 
 import "testing"
@@ -255,7 +258,7 @@ elif rg -q "DATA RACE" "$LOG"; then
 else
 	bad "make race RED on seeded data race (no race reported on the seed)"
 fi
-rm -f zz_seed_race_test.go
+rm -f "${SEED_DIR}/zz_seed_race_test.go"
 if make lint >"$LOG" 2>&1; then
 	ok "make lint GREEN after seed removal"
 else

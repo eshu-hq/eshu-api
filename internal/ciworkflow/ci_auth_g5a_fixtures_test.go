@@ -108,7 +108,7 @@ func TestAuthG5aFixturesFailOnSkip(t *testing.T) {
 			t.Parallel()
 
 			bin := fakeGo(t, tc.listed, tc.log, tc.code)
-			cmd := exec.Command(bash, "-c", script) //nolint:gosec // script is this repo's own workflow step
+			cmd := exec.Command(bash, "-c", script) // script is this repo's own workflow step
 			cmd.Dir = t.TempDir()
 			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			out, err := cmd.CombinedOutput()
