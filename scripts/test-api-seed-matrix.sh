@@ -9,7 +9,7 @@ script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/api-seed-matrix.sh"
 bash -n "${script}"
 
 # 2. Seed directory targets internal/ciworkflow.
-if ! rg -q '^SEED_DIR="internal/ciworkflow"$' "${script}"; then
+if ! awk '$0 == "SEED_DIR=\"internal/ciworkflow\"" { found = 1; exit 0 } END { exit !found }' "${script}"; then
 	echo "FAIL: ${script} must define SEED_DIR=\"internal/ciworkflow\"" >&2
 	exit 1
 fi
@@ -24,18 +24,18 @@ seeds=(
 )
 for seed in "${seeds[@]}"; do
 	prefixed="\"\${SEED_DIR}/${seed}\""
-	if ! rg -qF "${prefixed}" "${script}"; then
+	if ! awk -v pat="${prefixed}" 'index($0, pat) { found = 1; exit 0 } END { exit !found }' "${script}"; then
 		echo "FAIL: ${script} missing ${prefixed}" >&2
 		exit 1
 	fi
-	if ! rg -qF "rm -f ${prefixed}" "${script}"; then
+	if ! awk -v pat="rm -f ${prefixed}" 'index($0, pat) { found = 1; exit 0 } END { exit !found }' "${script}"; then
 		echo "FAIL: ${script} missing cleanup rm -f ${prefixed}" >&2
 		exit 1
 	fi
 done
 
 # 4. Zero unprefixed root zz_seed_*.go paths (excluding SEED_DIR and log-match lines).
-bad_lines="$(rg -n '(^|[^/])zz_seed_[a-z_]+\.go' "${script}" | rg -v 'SEED_DIR|rg -q' || true)"
+bad_lines="$(awk '/(^|[^\/])zz_seed_[a-z_]+\.go/ && !/SEED_DIR|rg -q/ { print NR ":" $0 }' "${script}")"
 if [[ -n "${bad_lines}" ]]; then
 	echo "FAIL: ${script} references unprefixed root zz_seed_*.go path:" >&2
 	echo "${bad_lines}" >&2
