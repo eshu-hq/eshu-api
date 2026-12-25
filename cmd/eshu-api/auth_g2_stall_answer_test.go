@@ -6,7 +6,6 @@ package main
 import (
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -130,25 +129,19 @@ func TestStallAnswerContract(t *testing.T) {
 }
 
 // TestStallLibraryTextMatchesPinnedLibrary proves stallLibraryUnavailable
-// is the real text the pinned library answers, and that the library marks
-// it retryable (which is what adds Retry-After), by reading the pinned
-// module source. A library bump that rewords it turns this red instead of
-// silently reviving the stall-test flake.
+// is the real text internal/query/querycontract answers, and that it marks
+// it retryable (which is what adds Retry-After). A wording change turns this
+// red instead of silently reviving the stall-test flake.
 func TestStallLibraryTextMatchesPinnedLibrary(t *testing.T) {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output()
+	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "query", "querycontract", "identity_unavailable.go"))
 	if err != nil {
-		t.Fatalf("go list the pinned library module: %v", err)
-	}
-	dir := strings.TrimSpace(string(out))
-	src, err := os.ReadFile(filepath.Join(dir, "internal/query/querycontract/identity_unavailable.go"))
-	if err != nil {
-		t.Fatalf("read the library source: %v", err)
+		t.Fatalf("read querycontract source: %v", err)
 	}
 	text := string(src)
 	if !strings.Contains(text, `errors.New("`+stallLibraryUnavailable+`")`) {
-		t.Errorf("the pinned library no longer defines ErrIdentityStoreUnavailable as %q", stallLibraryUnavailable)
+		t.Errorf("querycontract no longer defines ErrIdentityStoreUnavailable as %q", stallLibraryUnavailable)
 	}
 	if !strings.Contains(text, "retryable: true") {
-		t.Error("the pinned library's identity store unavailable envelope is no longer marked retryable")
+		t.Error("querycontract identity store unavailable envelope is no longer marked retryable")
 	}
 }

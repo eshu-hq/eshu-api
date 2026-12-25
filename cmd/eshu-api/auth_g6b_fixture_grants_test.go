@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -74,20 +73,16 @@ RETURNING provider_config_id
 `
 
 // TestAuthG6bInsertConfigMatchesPinnedModule keeps g6bInsertConfig
-// byte-identical to the pinned library's insertProviderConfigQuery, so the
+// byte-identical to internal/pgstore/auth's insertProviderConfigQuery, so the
 // arbiter checks below run the statement production runs.
 func TestAuthG6bInsertConfigMatchesPinnedModule(t *testing.T) {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output()
-	if err != nil {
-		t.Fatalf("go list the pinned library module: %v", err)
-	}
-	file := filepath.Join(strings.TrimSpace(string(out)), "internal", "storage", "postgres", "identity_provider_config_writes_sql.go")
+	file := filepath.Join("..", "..", "internal", "pgstore", "auth", "identity_provider_config_writes_sql.go")
 	src, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatalf("read %s: %v", file, err)
 	}
 	if !strings.Contains(string(src), "const insertProviderConfigQuery = `"+g6bInsertConfig+"`") {
-		t.Errorf("g6bInsertConfig is not byte-identical to insertProviderConfigQuery in the pinned %s", file)
+		t.Errorf("g6bInsertConfig is not byte-identical to insertProviderConfigQuery in %s", file)
 	}
 }
 

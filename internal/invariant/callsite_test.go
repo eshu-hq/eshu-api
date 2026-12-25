@@ -80,7 +80,7 @@ func invariantCallsiteProblems(root string, allowed map[string]bool) (findings [
 		}
 		if d.IsDir() {
 			name := d.Name()
-			if path != goRoot && (name == "testdata" || name == "vendor" || name == "node_modules" || name == "contracts" || name == "coreserveconsumer" || name == "tools" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+			if path != goRoot && (name == "testdata" || name == "vendor" || name == "node_modules" || name == "contracts" || name == "tools" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
 				return filepath.SkipDir
 			}
 			return nil

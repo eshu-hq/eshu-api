@@ -197,13 +197,17 @@ func newG2FixtureOn(t *testing.T, dsnEnv string) *g2Fixture {
 }
 
 // coreMigrationsDir locates the pinned core module's migrations in the
-// module cache through the go tool, so the DDL is the exact bytes go.sum
-// pins.
+// module cache through the isolated tools/corebootstrap module, so the DDL
+// is the exact bytes tools/corebootstrap/go.sum pins while root go.mod stays
+// free of github.com/eshu-hq/eshu/go.
 func coreMigrationsDir(t *testing.T) string {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output() //nolint:gosec // fixed arguments
+	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go") //nolint:gosec // fixed arguments
+	cmd.Dir = filepath.Join("..", "..", "tools", "corebootstrap")
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=readonly")
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("locate the pinned core module: %v", err)
+		t.Fatalf("locate the pinned core module via tools/corebootstrap: %v", err)
 	}
 	dir := filepath.Join(strings.TrimSpace(string(out)), "internal", "storage", "postgres", "migrations")
 	if _, err := os.Stat(dir); err != nil {

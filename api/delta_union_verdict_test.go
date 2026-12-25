@@ -20,9 +20,9 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
 )
 
-// deltaUnionUpstreamHandler is the byte-exact core route copy at the
-// go/apilib/v0.4.0 tag commit (725b5a89), gated by check-parity.sh.
-const deltaUnionUpstreamHandler = "../contracts/upstream/delta_union_completeness_handler.go"
+// deltaUnionUpstreamHandler is the local admin route handler in
+// internal/query/admin that owns the delta-union completeness wire strings.
+const deltaUnionUpstreamHandler = "../internal/query/admin/delta_union_completeness.go"
 
 // fakeReplicaErr mimics the adminread primary-only refusal by method.
 type fakeReplicaErr struct{}
