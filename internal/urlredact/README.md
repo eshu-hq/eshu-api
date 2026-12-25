@@ -66,7 +66,7 @@ time.
 - `ParseErrorReason(err)` — the reason half of a net/url parse failure, spelled
   without any of the parsed input. Also below.
 
-## The authority question (authority.go)
+## The authority question (`sdk_reexport.go` → `eshu-sdk/collector/urlredact`)
 
 `url.Parse` only surfaces userinfo inside an authority, and a value only has an
 authority after `//`. `svc:PASSWORD@h.internal:5432/tool` — the same shape an
@@ -318,9 +318,11 @@ split to find — and that is the same credential as
 `?redirect_uri=/cb?access_token=…`, one of the three the separator constant was
 introduced for.
 
-So every read of a separator here goes through `escape.go`, which unwraps
-**exactly one layer**, in either hex case. `Query` copies the escape through in
-the spelling it arrived in; the operator's endpoint is not rewritten.
+So every read of a separator here goes through the shared escape helpers in
+`github.com/eshu-hq/eshu-sdk/collector/urlredact` (re-exported via
+`sdk_reexport.go`), which unwrap **exactly one layer**, in either hex case.
+`Query` copies the escape through in the spelling it arrived in; the operator's
+endpoint is not rewritten.
 
 One layer, never a loop, for two reasons:
 

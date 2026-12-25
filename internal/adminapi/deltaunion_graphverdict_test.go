@@ -165,20 +165,23 @@ func TestWireHelpersMatchHTTPWire(t *testing.T) {
 		t.Fatalf("EnvelopeMIMEType = %q, want %q", EnvelopeMIMEType, httpwire.EnvelopeMIME)
 	}
 
-	payload := map[string]any{"expr": "x < y && y > z"}
+	payload := map[string]any{"msg": "a<b&c>d"}
 	gotRec := httptest.NewRecorder()
 	wantRec := httptest.NewRecorder()
 	writeJSON(gotRec, http.StatusOK, payload)
 	httpwire.WriteJSON(wantRec, http.StatusOK, payload)
-	if gotRec.Code != wantRec.Code ||
-		gotRec.Header().Get("Content-Type") != wantRec.Header().Get("Content-Type") ||
-		gotRec.Body.String() != wantRec.Body.String() {
-		t.Fatalf("writeJSON = (%d, %q, %q), want (%d, %q, %q)",
-			gotRec.Code, gotRec.Header().Get("Content-Type"), gotRec.Body.String(),
-			wantRec.Code, wantRec.Header().Get("Content-Type"), wantRec.Body.String())
+
+	const wantContentType = "application/json; charset=utf-8"
+	const wantBody = "{\"msg\":\"a<b&c>d\"}\n"
+
+	if gotRec.Code != http.StatusOK || gotRec.Code != wantRec.Code {
+		t.Fatalf("writeJSON status = %d, want %d (httpwire=%d)", gotRec.Code, http.StatusOK, wantRec.Code)
 	}
-	if !strings.HasSuffix(gotRec.Body.String(), "\n") || !strings.Contains(gotRec.Body.String(), "x < y && y > z") {
-		t.Errorf("writeJSON body = %q, want unescaped <>& with trailing newline", gotRec.Body.String())
+	if got := gotRec.Header().Get("Content-Type"); got != wantContentType || got != wantRec.Header().Get("Content-Type") {
+		t.Fatalf("writeJSON Content-Type = %q, want %q (httpwire=%q)", got, wantContentType, wantRec.Header().Get("Content-Type"))
+	}
+	if got := gotRec.Body.String(); got != wantBody || got != wantRec.Body.String() {
+		t.Fatalf("writeJSON body = %q, want %q (httpwire=%q)", got, wantBody, wantRec.Body.String())
 	}
 
 	for _, accept := range []string{"", "application/json", httpwire.EnvelopeMIME, "text/plain, " + httpwire.EnvelopeMIME} {

@@ -91,10 +91,11 @@ const freeTextValueTerminators = " \t\r\n" + PairSeparators + "'\"`"
 //   - A credential in a path segment, or under a name the sensitive-key
 //     predicate does not match, is invisible.
 //   - EXACTLY ONE layer of percent-encoding is unwrapped, so "%3D" is an "=" and
-//     "%253D" is three characters of text. escape.go carries the reason, and it
-//     is sharper here than for a detector: this walk EMITS what it scanned and
-//     its callers scan that output again, so a reader that peeled until the text
-//     stopped changing would make a caller reject its own artifact.
+//     "%253D" is three characters of text. github.com/eshu-hq/eshu-sdk/collector/urlredact
+//     (re-exported via sdk_reexport.go) carries the reason, and it is sharper
+//     here than for a detector: this walk EMITS what it scanned and its callers
+//     scan that output again, so a reader that peeled until the text stopped
+//     changing would make a caller reject its own artifact.
 //   - URL USERINFO is invisible: in "https://alice:s3cr3t@host/x" the token to
 //     the left of the ":" is "alice", which no sensitive-key rule matches. A
 //     structured endpoint field gets that case from a URL walk; free text does

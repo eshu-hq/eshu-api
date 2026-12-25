@@ -24,7 +24,7 @@
 # libc6-dev:$TARGETARCH and stops the build otherwise.
 #
 # Static build settings (netgo/osusergo + verified multiarch libc6-dev) are
-# retained across release builds and pinned by dockerfile_test.go; the
+# retained across release builds and pinned by internal/ciworkflow/dockerfile_test.go; the
 # Go binary itself carries zero CGo dependencies and also builds cleanly
 # with CGO_ENABLED=0 (verified by scripts/check-parity.sh).
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build

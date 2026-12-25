@@ -311,32 +311,28 @@ func TestWireHelpersMatchHTTPWire(t *testing.T) {
 		t.Fatalf("EnvelopeMIME = %q, want %q", EnvelopeMIME, httpwire.EnvelopeMIME)
 	}
 
-	payload := map[string]any{
-		"expr": "a < b && c > d",
-		"url":  "https://example.test/?a=1&b=2",
-	}
+	payload := map[string]any{"msg": "a<b&c>d"}
 	gotRec := httptest.NewRecorder()
 	wantRec := httptest.NewRecorder()
 	writeJSON(gotRec, http.StatusCreated, payload)
 	httpwire.WriteJSON(wantRec, http.StatusCreated, payload)
 
-	if gotRec.Code != wantRec.Code {
-		t.Fatalf("writeJSON status = %d, want %d", gotRec.Code, wantRec.Code)
+	const wantContentType = "application/json; charset=utf-8"
+	const wantBody = "{\"msg\":\"a<b&c>d\"}\n"
+
+	if gotRec.Code != http.StatusCreated || gotRec.Code != wantRec.Code {
+		t.Fatalf("writeJSON status = %d, want %d (httpwire=%d)", gotRec.Code, http.StatusCreated, wantRec.Code)
 	}
-	if got, want := gotRec.Header().Get("Content-Type"), wantRec.Header().Get("Content-Type"); got != want {
-		t.Fatalf("writeJSON Content-Type = %q, want %q", got, want)
+	if got := gotRec.Header().Get("Content-Type"); got != wantContentType || got != wantRec.Header().Get("Content-Type") {
+		t.Fatalf("writeJSON Content-Type = %q, want %q (httpwire=%q)", got, wantContentType, wantRec.Header().Get("Content-Type"))
 	}
-	if got, want := gotRec.Body.String(), wantRec.Body.String(); got != want {
-		t.Fatalf("writeJSON body = %q, want %q", got, want)
-	}
-	if !strings.HasSuffix(gotRec.Body.String(), "\n") {
-		t.Errorf("writeJSON body %q missing trailing newline", gotRec.Body.String())
-	}
-	if !strings.Contains(gotRec.Body.String(), "a < b && c > d") {
-		t.Errorf("writeJSON body %q HTML-escaped <>&", gotRec.Body.String())
+	if got := gotRec.Body.String(); got != wantBody || got != wantRec.Body.String() {
+		t.Fatalf("writeJSON body = %q, want %q (httpwire=%q)", got, wantBody, wantRec.Body.String())
 	}
 
 	// Unencodable value parity with httpwire.WriteJSON / querycontract.WriteJSON:
+	// the old json.Marshal 500 pre-buffer guard was deliberately retired to adopt
+	// canonical httpwire.WriteJSON (all api callers pass static structs/maps), so
 	// header and status are written before encoding, leaving an empty body.
 	badGot := httptest.NewRecorder()
 	badWant := httptest.NewRecorder()

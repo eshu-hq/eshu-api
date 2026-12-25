@@ -117,9 +117,9 @@ PRs (`README.md`, other `**/*.md` except `contracts/*.md` and
 `LICENSE`) run no lane. The contract docs (`contracts/*.md`) and
 `docs/internal/provenance.md` are test inputs (`api/version_test.go` and the D7 pin
 tests read them), so they are not prose pages. Each `run-*` gate in `ci.yml` selects its lane from the
-`changes` outputs; `ci_workflow_test.go` freezes the job names, the
+`changes` outputs; `internal/ciworkflow/ci_workflow_test.go` freezes the job names, the
 reusable pin, those gates, the tool pins, and the coverage floor, and
-`ci_classifier_test.go` and `ci_classifier_inputs_test.go` replay the path
+`internal/ciworkflow/ci_classifier_test.go` and `internal/ciworkflow/ci_classifier_inputs_test.go` replay the path
 filter against fixed path lists, every contract doc, and every local file
 the parity scripts name, so the lane set a PR gets (this table) cannot
 drift unnoticed.
@@ -132,7 +132,7 @@ drift unnoticed.
 | Shell scripts (`**/*.sh`) | `shell`, `satellite-coverage` (the parity scripts also run the fixtures and parity rows) |
 | Depguard / parity inputs: `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/internal/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
 | `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`satellite-coverage`/`parity`/`image`/`govulncheck`/`gosec`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`live-postgres-content`/`live-postgres-search`/`live-postgres-w8bnarrow-pg`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
-| `Dockerfile` | `image` (build only, no push: the runner's linux/amd64, then linux/arm64 cross-compiled from the amd64 build stage), plus the fixtures row (`dockerfile_test.go` reads it) |
+| `Dockerfile` | `image` (build only, no push: the runner's linux/amd64, then linux/arm64 cross-compiled from the amd64 build stage), plus the fixtures row (`internal/ciworkflow/dockerfile_test.go` reads it) |
 | `.dockerignore` | `image` |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
 
@@ -147,7 +147,7 @@ Zero-Core / Zero-Parser / Pure-Go depguard (`go.mod`, `go.sum`, `go list -m all`
 `go list -deps ./...`, `CGO_ENABLED=0 go build`, and `tools/corebootstrap/`
 isolation), so a Go-only PR runs `parity` too (`eshu-hq/eshu-api#540`, `#890`).
 The parity scripts run `parity`, `shell`, `satellite-coverage`, and the fixtures row:
-`ci_classifier_inputs_test.go` reads them to check that every local file
+`internal/ciworkflow/ci_classifier_inputs_test.go` reads them to check that every local file
 they name selects `parity`.
 
 ## Local proof
