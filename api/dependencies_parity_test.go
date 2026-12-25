@@ -6,7 +6,7 @@ package api
 // Dependencies differential parity (eshu-hq/eshu-api#212; census
 // docs/decisions/dependencies-census.md "Differential request set"):
 // GET /api/v0/dependencies with dependencies compute lane ON must
-// answer byte-identically to standalone coreserve.NewCoreServeMux and
+// answer byte-identically to standalone localquery.NewCoreServeMux and
 // to the flag-OFF core forward over that same mux, for plain JSON and
 // Accept: application/eshu.envelope+json. Covers forward (unanchored
 // and anchored + ecosystem), reverse (anchored and missing-package
@@ -26,7 +26,7 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -160,17 +160,17 @@ func depsQueryRunner(t testing.TB, fake *depsGraphFake) *graphread.QueryRunner {
 	return q
 }
 
-func depsMux(t testing.TB, graph coreserve.GraphQuery) http.Handler {
+func depsMux(t testing.TB, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     graph,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

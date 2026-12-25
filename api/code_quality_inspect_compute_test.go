@@ -29,7 +29,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // qualityInspectGraphFake is the test stand-in for the production
@@ -122,7 +123,7 @@ func qualityInspectHandler(t *testing.T, graph *qualityInspectGraphFake) http.Ha
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeQualityInspect(mux, coreserve.CodeGraphScanDeps{Neo4j: graph}); err != nil {
+	if err := codequery.MountCodeQualityInspect(mux, codequery.CodeGraphScanDeps{Neo4j: graph}); err != nil {
 		t.Fatalf("MountCodeQualityInspect: %v", err)
 	}
 	return mux
@@ -190,7 +191,7 @@ func qualityInspectReferenceAnswer(t *testing.T, body, accept string, graphErr e
 	fake := &qualityInspectGraphFake{rows: qualityInspectRows, err: graphErr}
 	handler := qualityInspectHandler(t, fake)
 	req := qualityInspectRequest(codeQualityInspectPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -294,7 +295,7 @@ func TestCodeQualityInspectOnUnconfiguredFailsClosed(t *testing.T) {
 func TestCodeQualityInspectNilReaderRefusesLocal503(t *testing.T) {
 	t.Parallel()
 
-	if got := buildCodeQualityInspectHandler(coreserve.CodeGraphScanDeps{Neo4j: nil}); got != nil {
+	if got := buildCodeQualityInspectHandler(codequery.CodeGraphScanDeps{Neo4j: nil}); got != nil {
 		t.Fatalf("nil graph builder = %#v, want nil (refuse, never mount)", got)
 	}
 	srv, core := qualityInspectLaneServer(t, nil, nil)

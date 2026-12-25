@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/auth"
@@ -44,10 +44,10 @@ func TestBootDefensiveCoverageBranches(t *testing.T) {
 		if deps := nilU.coreServeDeps(); deps.APIKey != "" {
 			t.Fatalf("nil coreServeDeps = %+v, want zero", deps)
 		}
-		mux, err := newUnifiedMuxBuilder(nil, nil)(coreserve.CoreServeDeps{
+		mux, err := newUnifiedMuxBuilder(nil, nil)(localquery.CoreServeDeps{
 			APIKey:                    "k",
 			AuthEnforcementConfigured: true,
-			Profile:                   coreserve.QueryProfile("production"),
+			Profile:                   localquery.QueryProfile("production"),
 		})
 		if err != nil || mux == nil {
 			t.Fatalf("newUnifiedMuxBuilder(nil, nil) = (%v, %v)", mux, err)

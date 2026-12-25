@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -72,21 +73,21 @@ func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source
 // to nil like the nil graph, so the lane serves the dest local
 // 503.
 func codeBundlesLaneHandler(stores *codeStores) http.Handler {
-	deps := coreserve.CodeGraphScanDeps{}
+	deps := codequery.CodeGraphScanDeps{}
 	if stores != nil {
 		// Reader is nil-safe on a nil graph handle; the nil
 		// check below keeps that nil from reaching the
 		// mount, which has no nil guard of its own.
 		deps.Neo4j = stores.graph.Reader()
 		if stores.contentDB != nil {
-			deps.Content = coreserve.NewCodeContentReader(stores.contentDB, nil)
+			deps.Content = localquery.NewCodeContentReader(stores.contentDB, nil)
 		}
 	}
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeBundles(mux, deps); err != nil {
+	if err := codequery.MountCodeBundles(mux, deps); err != nil {
 		return nil
 	}
 	return mux

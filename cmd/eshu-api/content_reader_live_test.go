@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -152,7 +152,7 @@ func TestContentReaderLive(t *testing.T) {
 		log, logs := jsonBootLog()
 		srv := api.NewServer(contentLiveKey)
 		built := 0
-		build := func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+		build := func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 			built++
 			return http.NotFoundHandler(), nil
 		}

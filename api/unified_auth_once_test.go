@@ -12,25 +12,25 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 type countingScopedResolver struct {
 	calls atomic.Int64
-	inner coreserve.ScopedTokenResolver
+	inner localquery.ScopedTokenResolver
 }
 
-func (c *countingScopedResolver) ResolveScopedToken(ctx context.Context, token string) (coreserve.AuthContext, bool, error) {
+func (c *countingScopedResolver) ResolveScopedToken(ctx context.Context, token string) (localquery.AuthContext, bool, error) {
 	c.calls.Add(1)
 	return c.inner.ResolveScopedToken(ctx, token)
 }
 
 type countingSessionResolver struct {
 	calls atomic.Int64
-	inner coreserve.BrowserSessionResolver
+	inner localquery.BrowserSessionResolver
 }
 
-func (c *countingSessionResolver) ResolveBrowserSession(ctx context.Context, sessionHash, csrfHash string, requireCSRF bool, now time.Time) (coreserve.AuthContext, bool, error) {
+func (c *countingSessionResolver) ResolveBrowserSession(ctx context.Context, sessionHash, csrfHash string, requireCSRF bool, now time.Time) (localquery.AuthContext, bool, error) {
 	c.calls.Add(1)
 	return c.inner.ResolveBrowserSession(ctx, sessionHash, csrfHash, requireCSRF, now)
 }
@@ -49,9 +49,9 @@ func TestUnifiedAuthResolvesCredentialOncePerRequest(t *testing.T) {
 
 	scopedCounter := &countingScopedResolver{
 		inner: standaloneScopedResolver{
-			tokens: map[string]coreserve.AuthContext{
+			tokens: map[string]localquery.AuthContext{
 				scopedToken: {
-					Mode:        coreserve.AuthModeScoped,
+					Mode:        localquery.AuthModeScoped,
 					TenantID:    "t-once",
 					WorkspaceID: "w-once",
 					AllScopes:   true,
@@ -63,27 +63,27 @@ func TestUnifiedAuthResolvesCredentialOncePerRequest(t *testing.T) {
 		inner: standaloneSessionResolver{
 			sessHash: testSecretHash(sessionCookie),
 			csrfHash: testSecretHash(csrfToken),
-			ctx: coreserve.AuthContext{
-				Mode:        coreserve.AuthModeBrowserSession,
+			ctx: localquery.AuthContext{
+				Mode:        localquery.AuthModeBrowserSession,
 				TenantID:    "t-once",
 				WorkspaceID: "w-once",
 				AllScopes:   true,
 			},
 		},
 	}
-	deps := MemoizeUnifiedAuthDeps(coreserve.CoreServeDeps{
+	deps := MemoizeUnifiedAuthDeps(localquery.CoreServeDeps{
 		APIKey:                    sharedKey,
 		ScopedTokenResolver:       scopedCounter,
 		BrowserSessionResolver:    sessionCounter,
 		AuthEnforcementConfigured: true,
 	})
 
-	capsMux, err := coreserve.NewCoreServeMux(deps)
+	capsMux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
 	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := coreserve.AuthContextFromContext(r.Context()); !ok {
+		if _, ok := localquery.AuthContextFromContext(r.Context()); !ok {
 			t.Errorf("missing AuthContext on %s %s", r.Method, r.URL.Path)
 		}
 		w.WriteHeader(http.StatusOK)

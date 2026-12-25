@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/openapi"
 )
@@ -92,15 +92,15 @@ func (v0911RepoDeployedInfraGraph) RunSingle(_ context.Context, cypher string, p
 
 func v0911RealCoreMux(t *testing.T) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        v0911OpenEmptyDB(t),
 		Graph:                     v0911RepoDeployedInfraGraph{},
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
@@ -121,7 +121,7 @@ func v0911DoGET(h http.Handler, target, key string) *httptest.ResponseRecorder {
 // TestV0911ReadRoutes_FlagAndAuthMatrix proves all five epic #12229 read
 // routes fail closed 401 without credentials, fail closed 503 with flag
 // OFF or unwired/unready lanes, and answer byte-identically to standalone
-// coreserve.NewCoreServeMux when armed on both /api/v0 and /api/v1.
+// localquery.NewCoreServeMux when armed on both /api/v0 and /api/v1.
 func TestV0911ReadRoutes_FlagAndAuthMatrix(t *testing.T) {
 	t.Parallel()
 

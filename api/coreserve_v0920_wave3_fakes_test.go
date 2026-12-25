@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -355,21 +355,21 @@ func wave3FactRows(query string, allowed bool, ts time.Time) driver.Rows {
 	return &v0914FakeRows{cols: cols}
 }
 
-func newWave3SecurityCoreMux(t *testing.T, db *wave3FakeDB, scoped coreserve.ScopedTokenResolver) (http.Handler, coreserve.CoreServeDeps) {
+func newWave3SecurityCoreMux(t *testing.T, db *wave3FakeDB, scoped localquery.ScopedTokenResolver) (http.Handler, localquery.CoreServeDeps) {
 	t.Helper()
 	sqlDB := sql.OpenDB(db)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        sqlDB,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       scoped,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

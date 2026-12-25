@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/adminmut"
 
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
@@ -86,5 +86,5 @@ func readerProofStore(t *testing.T, class string) (*failureread.Store, *readerPr
 	d := &readerProofDB{class: class}
 	db := sql.OpenDB(d)
 	t.Cleanup(func() { _ = db.Close() })
-	return failureread.NewStore(db, failureread.AdaptCoreReader(coreserve.NewCollectorFailureReader(db))), d
+	return failureread.NewStore(db, failureread.AdaptCoreReader(adminmut.NewCollectorFailureReader(db))), d
 }

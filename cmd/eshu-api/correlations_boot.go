@@ -14,7 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -22,13 +23,13 @@ import (
 
 const (
 	correlationsProbeRole    = "correlations reader"
-	correlationsQueryProfile = coreserve.QueryProfile("production")
+	correlationsQueryProfile = localquery.QueryProfile("production")
 	// kubernetesGraphSpanName is the store span recorded on the shared
 	// graphread QueryRunner for correlations graph reads.
 	kubernetesGraphSpanName = "kubernetes graph read"
 	// correlationsGraphBackend is pinned: an empty GraphBackend would
 	// select core's NornicDB dialect.
-	correlationsGraphBackend = coreserve.GraphBackendNeo4j
+	correlationsGraphBackend = localquery.GraphBackendNeo4j
 )
 
 func init() {
@@ -36,7 +37,7 @@ func init() {
 	registerWaveLaneWirer(api.WaveLaneObservability, wireCorrelationsWaveLane)
 }
 
-type correlationsMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
+type correlationsMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error)
 
 // correlationsLaneRuntime opens the shared correlations reader pool,
 // probes the role, and builds the coreserve mux at most once per boot.
@@ -102,7 +103,7 @@ func newCorrelationsLaneRuntime(deps waveLaneBootDeps) *correlationsLaneRuntime 
 	unified := deps.unifiedAuth()
 	builder := correlationsMuxBuilder(buildCorrelationsMux)
 	if unified != nil {
-		builder = func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		builder = func(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 			return buildCorrelationsMuxWithUnified(unified, getenv, apiKey, db, graph, instruments, log)
 		}
 	}
@@ -183,7 +184,7 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 // graph config refuses the boot first. The untyped nil matters: core's
 // NewGraphReaders tests graph == nil, and a boxed nil runner would pass
 // that check and panic on the first graph read.
-func (rt *correlationsLaneRuntime) kubernetesGraph() (coreserve.GraphQuery, error) {
+func (rt *correlationsLaneRuntime) kubernetesGraph() (localquery.GraphQuery, error) {
 	if !envPresent(rt.getenv, graphread.EnvURI) {
 		rt.log.Warn("correlations graph reads are unconfigured; topology and graph-bound filters answer 503",
 			"missing", "graph read ("+graphread.EnvURI+")")
@@ -213,11 +214,11 @@ func (rt *correlationsLaneRuntime) kubernetesGraph() (coreserve.GraphQuery, erro
 
 func correlationsGateGetenv(string) string { return "" }
 
-func buildCorrelationsMux(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildCorrelationsMux(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildCorrelationsMuxWithUnified(nil, getenv, apiKey, db, graph, instruments, log)
 }
 
-func buildCorrelationsMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildCorrelationsMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	mux, err := newCoreServeMuxWithUnified(unified, correlationsMuxDeps(getenv, apiKey, db, graph, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("correlations library mux: %w", err)
@@ -228,15 +229,15 @@ func buildCorrelationsMuxWithUnified(unified *unifiedAuthBoot, getenv func(strin
 // correlationsMuxDeps builds the shared kubernetes and observability
 // coreserve deps. graph is the kubernetes lane's runner or an untyped
 // nil (kubernetesGraph); GraphBackend is pinned to Neo4j either way.
-func correlationsMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+func correlationsMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		GraphBackend:              correlationsGraphBackend,
 		Getenv:                    correlationsGateGetenv,
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

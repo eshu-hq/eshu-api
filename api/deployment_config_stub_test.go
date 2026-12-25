@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 type deployConfigSeedRow struct {
@@ -398,7 +398,7 @@ func newDeployConfigSeed() []deployConfigSeedRow {
 	}
 }
 
-func newDeployConfigCoreMux(t *testing.T, stub *deployConfigDBStub, extra func(*coreserve.CoreServeDeps)) http.Handler {
+func newDeployConfigCoreMux(t *testing.T, stub *deployConfigDBStub, extra func(*localquery.CoreServeDeps)) http.Handler {
 	t.Helper()
 	name := "eshu_api_deploy_cfg_" + time.Now().UTC().Format("150405.000000000") + "_" + string(rune('a'+deployConfigDriverSeq.Add(1)%26))
 	sql.Register(name, deployConfigDriver{stub: stub})
@@ -408,20 +408,20 @@ func newDeployConfigCoreMux(t *testing.T, stub *deployConfigDBStub, extra func(*
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     deployConfigGraphStub{},
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	}
 	if extra != nil {
 		extra(&deps)
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

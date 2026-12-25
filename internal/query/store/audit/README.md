@@ -1,24 +1,13 @@
 # Query store audit (package audit)
 
-> **Migration Note (`eshu-hq/eshu-api#890`, PR 3B -> PR 3C):** In PR 3B, only
-> the 19 root-independent static/classifier/canary unit test files in this
-> package run locally (`classifier`, `kind_position`, `cte_columns`, `shapes`,
-> `recorder`, `one_row`, and pure `canary` rules). The 109 root-query-coupled
-> probe, census, and `TestMain` drain files (`audit_test.go`, `main_test.go`,
-> `probes_*_test.go`, `census_*_test.go`, `coverage_test.go`,
-> `routes_source_test.go`, `structural_guards*_test.go`) depend on root
-> `package query` handlers/constructors and are deferred intact to **PR 3C**
-> when root `internal/query` lands in `eshu-api`. Sections below describing
-> `audit_test.go`, `probes_*_test.go`, `census_owners_test.go`, and `TestMain`
-> describe the full PR 3C+ test suite rather than the PR 3B slice.
-
 ## Purpose
 
-Every capability in `specs/capability-matrix.v1.yaml` declares the stores that
-answer its reads (`answering_stores`). Declaration completeness is checked by
-`cmd/capability-inventory -mode verify`. This package checks that the
-declarations are honest: it fails when a read uses a store the capability did
-not declare. It is the layer-2 audit of the #10880 design record.
+Every capability in the capability matrix declares the stores that answer its
+reads (`answering_stores`). In `eshu-api`, the audit fleet loads those
+declarations from the embedded reconciled capability catalog
+(`internal/capabilitycatalog`, `capabilitycatalog.Load()`). This package checks
+that the declarations are honest: it fails when a read uses a store the
+capability did not declare. It is the layer-2 audit of the #10880 design record.
 
 ## How it works
 
@@ -43,8 +32,9 @@ not declare. It is the layer-2 audit of the #10880 design record.
 - Handler probes (`probes_handler_*_test.go`) drive the production HTTP
   handlers, wired like the composition root, under every grant and hit-row
   variant. Their rules, the wiring and port guard, `recordingDB`, route
-  coverage, tool replay, and the no-store and `[delegated]` probes are in
-  [PROBES.md](PROBES.md).
+  coverage, tool replay, and the no-store and `[delegated]` probes live in
+  `probes_handler_*_test.go`, `probes_route_*_test.go`, and
+  `probes_tool_replay*_test.go`.
 - `Union` merges the results of `Classify` and `ClassifyGraph`, so one probe
   compares one used set to a declaration that names several stores.
 - `Classify` turns statements into store tokens (`fact_records_reducer`,
@@ -97,34 +87,31 @@ not declare. It is the layer-2 audit of the #10880 design record.
   serving capabilities with different declarations passes on the union. The
   per-capability claim comes from the probes only.
 
-## Waivers (active in full PR 3C+ suite)
+## Waivers
 
-In the full PR 3C+ suite (once `audit_test.go`, `census_owners_test.go`, and
-`probes_*_test.go` land alongside root `package query`),
 `testdata/probe-waivers.txt` lists capabilities with no probe, and
 `testdata/census-waivers.txt` lists query packages with no census owner.
 Both may only shrink. `CheckWaivers` (`coverage.go`) is the ratchet as a pure
-function: `probeWaiverCeiling` and `censusWaiverCeiling` in `audit_test.go`
-(deferred to PR 3C) pin the lengths, and a stale, duplicate, or growing entry
-fails. Raising a ceiling constant is a code edit that only review catches.
-Regenerate the lists with
+function: `probeWaiverCeiling` and `censusWaiverCeiling` in `audit_test.go` pin
+the lengths, and a stale, duplicate, or growing entry fails. Raising a ceiling
+constant is a code edit that only review catches. Regenerate the lists with
 `ESHU_UPDATE_STOREAUDIT_WAIVERS=1 go test ./internal/query/store/audit`, which
 records what is unprobed or unowned today.
 
-In that full PR 3C+ suite, the probe ceiling is zero and the probe list is
-empty: every capability in the matrix has a store, handler, no-store or
-delegated probe. The ruled exceptions inside those probes (a `structuralAnswers`
-entry, a `kindFreeReads` or `mutationWrites` pin) each carry a reason and a
-guard that fails when the exception goes stale. A new capability lands with its
-probe: an unprobed one fails, and so does any waiver line. Probed does not mean
-every read is audited; see "Not covered".
+The probe ceiling is zero and the probe list is empty: every capability in the
+matrix has a store, handler, no-store or delegated probe. The ruled exceptions
+inside those probes (a `structuralAnswers` entry, a `kindFreeReads` or
+`mutationWrites` pin) each carry a reason and a guard that fails when the
+exception goes stale. A new capability lands with its probe: an unprobed one
+fails, and so does any waiver line. Probed does not mean every read is
+audited; see "Not covered".
 
-Likewise, the census ceiling is zero and the census list is empty: every
-store-reading query package has an owner in `census_owners_test.go` (deferred
-to PR 3C), whose SQL literals are checked against the union of its capabilities'
-declarations plus the listed supporting tables. A new package lands with its
-`census_owners_test.go` entry: an unowned one fails, and so does any waiver
-line.
+The census ceiling is zero and the census list is empty: every
+store-reading query package has an owner in `census_owners_test.go`, whose
+SQL literals are checked against the union of its capabilities'
+declarations plus the listed supporting tables. A new package lands with
+its `census_owners_test.go` entry: an unowned one fails, and so does any
+waiver line.
 
 ## Why the package-union floor is sufficient
 
@@ -139,15 +126,15 @@ literal to one capability.
 Two accepted residuals bound what the floor itself cannot see. The first is
 sibling masking inside one package union: capability B reads a store that
 only sibling capability A declares, and the union comparison passes. Two
-mitigations bound it in the full PR 3C+ suite. The replay-gap inventory
-(`replayGapCeiling` in `probes_tool_replay_test.go`, deferred to PR 3C) pins the
-0 store-probed capabilities with no handler probe and may only shrink, so no
+mitigations bound it. The replay-gap inventory
+(`replayGapCeiling` in `probes_tool_replay_test.go`) pins the 0
+store-probed capabilities with no handler probe and may only shrink, so no
 capability is without per-capability request-shape auditing and a new
-store-probed capability fails until it gains a handler probe. And the seeded
-sibling-masking pair (`census_masking_seeded_test.go`, deferred to PR 3C) plants
-exactly that instance — a reducer read served by two siblings, only one of which
-declares it — and shows the union floor passing while the per-capability
-inventory check flags the undeclared sibling.
+store-probed capability fails until it gains a handler probe. And the seeded sibling-masking pair
+(`census_masking_seeded_test.go`) plants exactly that instance — a reducer
+read served by two siblings, only one of which declares it — and shows the
+union floor passing while the per-capability inventory check flags the
+undeclared sibling.
 
 The second is the unrecognized-prefix comma-list boundary: admission walks
 non-first `FROM`-list comma items whenever every preceding item is a recognized
@@ -246,9 +233,9 @@ reads a subset of the stores the capability declares. The readiness block of the
 impact list and explain responses is probed too (repository, CVE, image
 reference, and package anchors), so the readiness tables are declared. No
 capability is waived. A handler-probed capability counts as
-probed only when its probes drive every route that serves it (see "Route
-coverage" in [PROBES.md](PROBES.md)), and the request shapes its MCP tools
-send read only declared stores (see "Tool replay" in [PROBES.md](PROBES.md)).
+probed only when its probes drive every route that serves it
+(`probes_route_coverage_test.go`), and the request shapes its MCP tools
+send read only declared stores (`probes_tool_replay_test.go`).
 The claim covers only the request shapes and rows the probes drive and the
 reads the limits above do not exclude, so it is a
 partial check of #10880 acceptance criterion 1, not proof that it is met.
@@ -282,7 +269,7 @@ reads gated on unseeded work-item project/status metadata stay unreached).
 
 One gap is open #10880 acceptance criterion 1 work, not covered by the
 empty waiver lists. No store-probed capabilities remain in the replay gap
-(`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)), so
+(`replayGapCapabilities` in `probes_tool_replay_test.go`), so
 every store-probed capability's handler-side reads and tool request shapes
 are audited. The reads behind a `probe500Routes` 500 go unaudited: 5 graph
 one-row counts, 2 write RETURNING reads and 6 hitRow misfits.

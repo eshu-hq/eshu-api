@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const manifestDepsPath = "/api/v0/repository/manifest-dependencies"
@@ -106,15 +106,15 @@ func newManifestCoreMux(t testing.TB) http.Handler {
 	t.Helper()
 	db := sql.OpenDB(manifestFakeDB{})
 	t.Cleanup(func() { _ = db.Close() })
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
-		t.Fatalf("coreserve.NewCoreServeMux: %v", err)
+		t.Fatalf("localquery.NewCoreServeMux: %v", err)
 	}
 	return mux
 }

@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // TestCodeDivergenceFindingsCensus is the static half of the
@@ -104,7 +104,7 @@ func TestCodeDivergenceFindingsOnUnconfiguredFailsClosed(t *testing.T) {
 		t.Errorf("standalone: statements = %d, want >0", db.queries.Load())
 	}
 
-	nilHandler, err := newCodeDivergenceFindingsHandler(nil, coreserve.GraphBackendNeo4j, nil)
+	nilHandler, err := newCodeDivergenceFindingsHandler(nil, localquery.GraphBackendNeo4j, nil)
 	if err != nil {
 		t.Fatalf("nil-db builder: %v", err)
 	}

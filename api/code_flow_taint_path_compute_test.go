@@ -27,7 +27,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeFlowTaintHandler mounts the real coreserve taint-path
@@ -36,8 +37,8 @@ import (
 func codeFlowTaintHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeFlowTaintPath(mux, coreserve.CodeFlowDeps{
-		CodeFlow: coreserve.NewCodeFlowReader(db),
+	if err := codequery.MountCodeFlowTaintPath(mux, codequery.CodeFlowDeps{
+		CodeFlow: localquery.NewCodeFlowReader(db),
 	}); err != nil {
 		t.Fatalf("MountCodeFlowTaintPath: %v", err)
 	}
@@ -83,7 +84,7 @@ func codeFlowTaintReferenceAnswer(t *testing.T, body, accept string, queryErr er
 	t.Helper()
 	handler, _ := codeFlowTaintScriptedHandler(t, queryErr)
 	req := codeFlowCfgRequest(codeFlowTaintPathPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -178,8 +179,8 @@ func TestCodeFlowTaintPathProofRead(t *testing.T) {
 	db := sql.OpenDB(pgpools.WrapReadSpanConnector(d, "code-flow read"))
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeFlowTaintPath(mux, coreserve.CodeFlowDeps{
-		CodeFlow: coreserve.NewCodeFlowReader(db),
+	if err := codequery.MountCodeFlowTaintPath(mux, codequery.CodeFlowDeps{
+		CodeFlow: localquery.NewCodeFlowReader(db),
 	}); err != nil {
 		t.Fatalf("MountCodeFlowTaintPath: %v", err)
 	}

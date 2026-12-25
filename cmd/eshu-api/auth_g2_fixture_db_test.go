@@ -22,7 +22,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -332,31 +333,31 @@ func g2ReferenceKey(t *testing.T, db *sql.DB, env map[string]string, key string)
 	t.Helper()
 	getenv := bootEnv(env)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	store := coreserve.NewGovernanceAuditStore(db, nil, log)
+	store := localquery.CoreGovernanceAuditStore(db, nil, log)
 	// The reference mirrors core-api's explicit unguarded host probe
 	// client, plus trust of the in-process httptest TLS servers the
 	// G6b/G6d fixtures seed (g6dPermissiveProbeClient, _test.go only).
-	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
-		Getenv: getenv, DB: db, CookieSecure: coreserve.CookieSecureAuto,
+	wiring, err := localauth.BuildWiring(localauth.Deps{
+		Getenv: getenv, DB: db, CookieSecure: localquery.CookieSecureAuto,
 		BootstrapMode: "generated", GovernanceAudit: store, Logger: log,
 		ProbeHTTPClient: g6dPermissiveProbeClient(),
 	})
 	if err != nil {
 		t.Fatalf("reference BuildAuthWiring: %v", err)
 	}
-	scoped, err := coreserve.BuildScopedTokenAuth(context.Background(), coreserve.ScopedTokenDeps{
+	scoped, err := localauth.BuildScopedTokenChain(context.Background(), localauth.ScopedTokenDeps{
 		Getenv: getenv, DB: db, Logger: log, APIKey: key,
 	})
 	if err != nil {
 		t.Fatalf("reference BuildScopedTokenAuth: %v", err)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB: db, APIKey: key, ScopedTokenResolver: scoped.Resolver,
-		BrowserSessionResolver:    coreserve.NewBrowserSessionResolver(db, nil),
+		BrowserSessionResolver:    localauth.NewBrowserSessionResolver(db, nil),
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, key != ""),
-		GovernanceAudit:           coreserve.NewGovernanceAuditAppender(store),
-		CookieSecure:              coreserve.CookieSecureAuto, BootstrapMode: "generated",
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, key != ""),
+		GovernanceAudit:           localquery.CoreGovernanceAuditAppender(store),
+		CookieSecure:              localquery.CookieSecureAuto, BootstrapMode: "generated",
 		Logger: log, Auth: wiring,
 	})
 	if err != nil {

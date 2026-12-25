@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/askwiring"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
@@ -34,24 +34,24 @@ const apiKeyEnvVar = "ESHU_API_KEY"
 type server struct {
 	apiKey string
 	log    *slog.Logger
-	// buildAsk builds core's Ask wiring (coreserve.BuildAsk). Overridden
+	// buildAsk builds core's Ask wiring (askwiring.BuildAsk). Overridden
 	// in boot tests to count single construction across status and ask.
-	buildAsk func(coreserve.AskDeps) coreserve.AskResult
+	buildAsk func(askwiring.AskDeps) askwiring.AskResult
 }
 
 func newServer(apiKey string, log *slog.Logger) *server {
 	return &server{
 		apiKey:   apiKey,
 		log:      log,
-		buildAsk: coreserve.BuildAsk,
+		buildAsk: askwiring.BuildAsk,
 	}
 }
 
-func (s *server) askBuilder() func(coreserve.AskDeps) coreserve.AskResult {
+func (s *server) askBuilder() func(askwiring.AskDeps) askwiring.AskResult {
 	if s.buildAsk != nil {
 		return s.buildAsk
 	}
-	return coreserve.BuildAsk
+	return askwiring.BuildAsk
 }
 
 // applyAuthCompute wires the local auth compute lanes (providers,

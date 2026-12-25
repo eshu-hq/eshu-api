@@ -27,7 +27,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeRouteCallersCanonicalBody is a valid routes-callers request
@@ -37,7 +38,7 @@ import (
 // edge, so the lane answers the exact 200 unsupported page.
 const codeRouteCallersCanonicalBody = `{"repo_id":"repo-payments","method":"GET","path":"/dynamic"}`
 
-// routeCallersGraph is a scripted coreserve.GraphQuery: it answers
+// routeCallersGraph is a scripted localquery.GraphQuery: it answers
 // the endpoint read with one endpoint row and the HANDLES_ROUTE
 // handler read with no edge, and counts Run calls, so the lane
 // tests pin two statements per call with zero core contact. Every
@@ -79,11 +80,11 @@ func (g *routeCallersGraph) RunSingle(ctx context.Context, _ string, _ map[strin
 // lane: the scripted graph reader, nil Content (selector-only
 // posture), the Neo4j backend the boot selects, and the production
 // profile the capability gate requires.
-func codeRouteCallersDeps(graph *routeCallersGraph) coreserve.CodeGraphDeps {
-	return coreserve.CodeGraphDeps{
-		GraphBackend: coreserve.GraphBackendNeo4j,
+func codeRouteCallersDeps(graph *routeCallersGraph) codequery.CodeGraphDeps {
+	return codequery.CodeGraphDeps{
+		GraphBackend: localquery.GraphBackendNeo4j,
 		Neo4j:        graph,
-		Profile:      coreserve.QueryProfile("production"),
+		Profile:      localquery.QueryProfile("production"),
 	}
 }
 
@@ -93,7 +94,7 @@ func codeRouteCallersDeps(graph *routeCallersGraph) coreserve.CodeGraphDeps {
 // immediately.
 func codeRouteCallersLaneHandler(t *testing.T, graph *routeCallersGraph) http.Handler {
 	t.Helper()
-	handler := codeRouteCallersHandler(coreserve.GraphBackendNeo4j, codeRouteCallersDeps(graph))
+	handler := codeRouteCallersHandler(localquery.GraphBackendNeo4j, codeRouteCallersDeps(graph))
 	if handler == nil {
 		t.Fatal("codeRouteCallersHandler over a scripted graph returned nil, want the mounted lane")
 	}
@@ -130,11 +131,11 @@ func codeRouteCallersServer(t *testing.T, handler http.Handler, tel *Telemetry) 
 func codeRouteCallersReferenceAnswer(t *testing.T, body, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeRouteCallers(mux, codeRouteCallersDeps(&routeCallersGraph{})); err != nil {
+	if err := codequery.MountCodeRouteCallers(mux, codeRouteCallersDeps(&routeCallersGraph{})); err != nil {
 		t.Fatalf("MountCodeRouteCallers: %v", err)
 	}
 	req := codeFlowCfgRequest(codeRouteCallersPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
@@ -222,10 +223,10 @@ func TestCodeRouteCallersOnUnconfiguredFailsClosed(t *testing.T) {
 func TestCodeRouteCallersBuilderRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	if got := codeRouteCallersHandler(coreserve.GraphBackendNeo4j, coreserve.CodeGraphDeps{}); got != nil {
+	if got := codeRouteCallersHandler(localquery.GraphBackendNeo4j, codequery.CodeGraphDeps{}); got != nil {
 		t.Errorf("nil Neo4j builder = %#v, want nil (never dispatch a nil reader)", got)
 	}
-	if got := codeRouteCallersHandler(coreserve.GraphBackendNeo4j, codeRouteCallersDeps(&routeCallersGraph{})); got == nil {
+	if got := codeRouteCallersHandler(localquery.GraphBackendNeo4j, codeRouteCallersDeps(&routeCallersGraph{})); got == nil {
 		t.Error("scripted-graph builder = nil, want the mounted lane")
 	}
 }
@@ -264,11 +265,11 @@ func TestCodeRouteCallersGraphErrorStaysLocal(t *testing.T) {
 	production.ServeHTTP(rec, codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, EnvelopeMIME))
 
 	direct := http.NewServeMux()
-	if err := coreserve.MountCodeRouteCallers(direct, codeRouteCallersDeps(&routeCallersGraph{err: graph.err})); err != nil {
+	if err := codequery.MountCodeRouteCallers(direct, codeRouteCallersDeps(&routeCallersGraph{err: graph.err})); err != nil {
 		t.Fatalf("MountCodeRouteCallers: %v", err)
 	}
 	req := codeFlowCfgRequest(codeRouteCallersPath, codeRouteCallersCanonicalBody, EnvelopeMIME)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	want := httptest.NewRecorder()
 	direct.ServeHTTP(want, req)
 

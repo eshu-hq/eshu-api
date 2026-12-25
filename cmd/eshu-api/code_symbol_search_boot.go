@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -18,7 +19,7 @@ import (
 // codeSymbolSearchRanker is the structural ranker interface the
 // lane handler accepts. Its method set is identical to core's
 // internal codemodel.CodeResultReranker, which the satellite
-// cannot import, so the coreserve.NewCodeHybridRankerFromEnv(getenv)
+// cannot import, so the localquery.NewCodeHybridRankerFromEnv(getenv)
 // result (nil when semantic search is unset) satisfies it
 // directly. The symbol-search route never consults it: a nil
 // ranker serves the lexical content order unchanged, exactly as
@@ -46,7 +47,7 @@ func applyCodeSymbolSearchCompute(srv *api.Server, getenv func(string) string, s
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	ranker := coreserve.NewCodeHybridRankerFromEnv(getenv)
+	ranker := localquery.NewCodeHybridRankerFromEnv(getenv)
 	handler, missing, err := codeSymbolSearchStoresHandler(source, ranker)
 	if err != nil {
 		return fmt.Errorf("eshu-api: code symbol-search compute: %w", err)
@@ -115,8 +116,8 @@ func codeSymbolSearchLaneHandler(stores *codeStores, ranker codeSymbolSearchRank
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeSymbolSearch(mux, coreserve.CodeSearchDeps{
-		Content:      coreserve.NewCodeContentReader(stores.contentDB, nil),
+	if err := codequery.MountCodeSymbolSearch(mux, codequery.CodeSearchDeps{
+		Content:      localquery.NewCodeContentReader(stores.contentDB, nil),
 		HybridRanker: ranker,
 	}); err != nil {
 		return nil

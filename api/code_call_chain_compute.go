@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code-graph call-chain flag-gated local compute (satellite
@@ -87,13 +88,13 @@ func (s *Server) WithCodeCallChainHandler(h http.Handler) *Server {
 // returns nil. The boot attaches a non-nil result through
 // WithCodeCallChainHandler and leaves the lane unconfigured
 // otherwise.
-func codeCallChainHandler(backend coreserve.GraphBackend, deps coreserve.CodeGraphDeps) http.Handler {
+func codeCallChainHandler(backend localquery.GraphBackend, deps codequery.CodeGraphDeps) http.Handler {
 	deps.GraphBackend = backend
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeCallChain(mux, deps); err != nil {
+	if err := codequery.MountCodeCallChain(mux, deps); err != nil {
 		return nil
 	}
 	return mux

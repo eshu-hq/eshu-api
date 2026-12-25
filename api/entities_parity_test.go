@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -170,18 +170,18 @@ func newEntitiesParityLibrary(t *testing.T) http.Handler {
 	db := sql.OpenDB(entitiesEmptyPGConnector{})
 	t.Cleanup(func() { _ = db.Close() })
 
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     q.ForEntitiesLane(),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		GovernanceAudit:           nil,
 		Logger:                    slog.New(slog.DiscardHandler),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

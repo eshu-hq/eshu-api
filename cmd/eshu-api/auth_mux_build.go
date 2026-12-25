@@ -100,7 +100,7 @@ func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.
 	scoped, err := auth.BuildScopedTokenChain(ctx, auth.ScopedTokenDeps{
 		Getenv:      in.getenv,
 		DB:          session,
-		Instruments: tel.localInstruments,
+		Instruments: tel.instruments,
 		Logger:      in.log,
 		APIKey:      in.apiKey,
 		HTTPClient:  authBearerNewHTTPClient(),
@@ -113,7 +113,7 @@ func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.
 	}
 	return &authLibraryChain{
 		scoped:   scoped,
-		sessions: auth.NewBrowserSessionResolver(session, tel.localInstruments),
+		sessions: auth.NewBrowserSessionResolver(session, tel.instruments),
 		audit:    counted,
 	}, nil
 }
@@ -152,7 +152,7 @@ func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibr
 	wiring, err := auth.BuildWiring(auth.Deps{
 		Getenv:          in.getenv,
 		DB:              class.db,
-		Instruments:     tel.localInstruments,
+		Instruments:     tel.instruments,
 		CookieSecure:    in.cookieSecure,
 		BootstrapMode:   in.bootstrapMode,
 		GovernanceAudit: class.audit,

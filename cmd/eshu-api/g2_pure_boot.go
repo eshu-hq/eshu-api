@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -22,7 +23,7 @@ const (
 
 	// g2PureQueryProfile is the only query profile the storeless G2
 	// compute mux answers as.
-	g2PureQueryProfile = coreserve.QueryProfile("production")
+	g2PureQueryProfile = localquery.QueryProfile("production")
 )
 
 // applyG2PureCompute wires the storeless G2 local compute lanes
@@ -44,7 +45,7 @@ func applyG2PureCompute(srv *api.Server, getenv func(string) string, apiKey stri
 //     without building OTEL providers (g2ReadGate answers 401 externally).
 //   - Configured enforcement: acquires telemetry (reusing an earlier
 //     active lane or building owned otelsdk providers registered on b),
-//     builds ONE coreserve.NewCoreServeMux with DB: nil, Graph: nil,
+//     builds ONE localquery.NewCoreServeMux with DB: nil, Graph: nil,
 //     and attaches it to both storeless lanes.
 func applyG2PureComputeWith(b *boot, srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
 	if getenv == nil {
@@ -65,7 +66,7 @@ func applyG2PureComputeWith(b *boot, srv *api.Server, getenv func(string) string
 	if err != nil {
 		return fmt.Errorf("eshu-api: g2 storeless compute: otel providers: %w", err)
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if tel != nil {
 		instruments = tel.instruments
 	}
@@ -242,21 +243,21 @@ func g2PureQueryProfileValid(value string) bool {
 	return false
 }
 
-func g2PureMuxDeps(getenv func(string) string, apiKey string, log *slog.Logger) coreserve.CoreServeDeps {
+func g2PureMuxDeps(getenv func(string) string, apiKey string, log *slog.Logger) localquery.CoreServeDeps {
 	return g2PureMuxDepsWithInstruments(getenv, apiKey, nil, log)
 }
 
-func g2PureMuxDepsWithInstruments(getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
+func g2PureMuxDepsWithInstruments(getenv func(string) string, apiKey string, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	return coreserve.CoreServeDeps{
+	return localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,
@@ -270,10 +271,10 @@ func buildG2PureMux(getenv func(string) string, apiKey string, log *slog.Logger)
 	return buildG2PureMuxWithInstruments(getenv, apiKey, nil, log)
 }
 
-func buildG2PureMuxWithInstruments(getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildG2PureMuxWithInstruments(getenv func(string) string, apiKey string, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildG2PureMuxWithUnified(nil, getenv, apiKey, instruments, log)
 }
 
-func buildG2PureMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildG2PureMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return newCoreServeMuxWithUnified(unified, g2PureMuxDepsWithInstruments(getenv, apiKey, instruments, log))
 }

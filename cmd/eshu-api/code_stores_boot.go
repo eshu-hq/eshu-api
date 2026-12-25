@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -41,13 +41,13 @@ type codeStoresSource func() (http.Handler, *codeStores, []string, error)
 // tables (CodeContentReadGrants).
 //
 // The content reader itself is built per mount by the lane leaves
-// via coreserve.NewCodeContentReader(stores.contentDB, nil), so
+// via localquery.NewCodeContentReader(stores.contentDB, nil), so
 // this struct holds the pool, not the reader: coreserve's
 // ContentStore type lives in an internal package the satellite
 // cannot name, but values of it assign into the mount deps
 // without an import.
 type codeStores struct {
-	graph *coreserve.CodeGraph
+	graph *localquery.CodeGraph
 	// contentDB is the content reader pool, nil when unopened.
 	// Lanes build their reader per mount over it; a nil pool
 	// degrades the mount (the lane's 503), never a forward.
@@ -65,8 +65,8 @@ type codeStoresRuntime struct {
 	getenv func(string) string
 	log    *slog.Logger
 
-	openGraph      func(context.Context, func(string) string, *slog.Logger) (*coreserve.CodeGraph, error)
-	verifyGraph    func(context.Context, *coreserve.CodeGraph) error
+	openGraph      func(context.Context, func(string) string, *slog.Logger) (*localquery.CodeGraph, error)
+	verifyGraph    func(context.Context, *localquery.CodeGraph) error
 	newHandler     func(*codeStores) (http.Handler, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
@@ -87,16 +87,16 @@ func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, 
 	}
 	return &codeStoresRuntime{
 		b: b, srv: srv, getenv: getenv, log: log,
-		openGraph: func(ctx context.Context, getenv func(string) string, log *slog.Logger) (*coreserve.CodeGraph, error) {
+		openGraph: func(ctx context.Context, getenv func(string) string, log *slog.Logger) (*localquery.CodeGraph, error) {
 			// The host holds no upstream instruments handle:
 			// nil keeps core's staying span-attributes-only
 			// behavior (NewCodeContentReader documents it;
 			// the graph reader nil-checks instruments at use).
-			return coreserve.OpenCodeGraph(ctx, getenv, log, nil)
+			return localquery.OpenCodeGraph(ctx, getenv, log, nil)
 		},
 		newHandler:     buildCodeStoresHandler,
 		buildTelemetry: telemetryBuilder,
-		verifyGraph: func(ctx context.Context, graph *coreserve.CodeGraph) error {
+		verifyGraph: func(ctx context.Context, graph *localquery.CodeGraph) error {
 			return graph.Verify(ctx)
 		},
 	}
@@ -106,7 +106,7 @@ func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, 
 // mounts NOTHING yet: the lane leaves add their coreserve
 // mounts here (over stores.graph.Reader(), stores.graph.Backend()
 // gated on non-nil, and
-// coreserve.NewCodeContentReader(stores.contentDB, nil)), one route
+// localquery.NewCodeContentReader(stores.contentDB, nil)), one route
 // per lane, following the buildCodeFlowHandler loop shape.
 func buildCodeStoresHandler(stores *codeStores) (http.Handler, error) {
 	mux := http.NewServeMux()
@@ -163,7 +163,7 @@ func (rt *codeStoresRuntime) build() (http.Handler, *codeStores, []string, error
 	// the cohesive read DSN alone activates this runtime, and a
 	// PG-only deployment must degrade the code lanes, not refuse
 	// the boot for a missing Neo4j env.
-	var graph *coreserve.CodeGraph
+	var graph *localquery.CodeGraph
 	if envPresent(rt.getenv, codeStoresGraphURIEnv, "NEO4J_URI") {
 		graph, err = rt.openGraph(context.Background(), rt.getenv, rt.log)
 		if err != nil {

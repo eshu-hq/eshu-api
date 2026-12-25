@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // v0922PostureFakeGraph answers the replatforming posture and rogue
@@ -125,7 +125,7 @@ func TestV0922PostureRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 }
 
 // TestV0922PostureRoutes_CoreserveParity proves byte-for-byte parity
-// with a standalone coreserve.NewCoreServeMux across /api/v0 and /api/v1
+// with a standalone localquery.NewCoreServeMux across /api/v0 and /api/v1
 // for all four routes, with zero outbound HTTP transport calls. Not
 // parallel: swaps http.DefaultTransport.
 func TestV0922PostureRoutes_CoreserveParity(t *testing.T) {
@@ -179,7 +179,7 @@ func TestV0922PostureRoutes_CoreserveParity(t *testing.T) {
 // TestV0922PostureRoutes_ScopedTokenAndSharedKeyParity pins the unified
 // auth path the console uses: an empty-grant scoped token reaches every
 // route without touching the graph, and a granted scoped token and the
-// shared key both match a standalone coreserve.NewCoreServeMux byte for
+// shared key both match a standalone localquery.NewCoreServeMux byte for
 // byte.
 func TestV0922PostureRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 	t.Parallel()
@@ -188,13 +188,13 @@ func TestV0922PostureRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 		emptyToken   = "v0922-scoped-empty"
 		grantedToken = "v0922-scoped-prod"
 	)
-	resolver := standaloneScopedResolver{tokens: map[string]coreserve.AuthContext{
-		emptyToken:   {Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-empty"},
-		grantedToken: {Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-prod", AllowedRepositoryIDs: []string{"scope-prod", "repo-payments"}},
+	resolver := standaloneScopedResolver{tokens: map[string]localquery.AuthContext{
+		emptyToken:   {Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-empty"},
+		grantedToken: {Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1", SubjectClass: "service_principal", SubjectIDHash: "sub-prod", AllowedRepositoryIDs: []string{"scope-prod", "repo-payments"}},
 	}}
 
 	graph := &v0922PostureFakeGraph{}
-	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) {
+	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *localquery.CoreServeDeps) {
 		d.ScopedTokenResolver = resolver
 	})
 	armed := NewServer(skeletonTestKey).

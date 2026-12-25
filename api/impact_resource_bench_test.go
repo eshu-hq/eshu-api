@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -42,7 +42,7 @@ func resourceBenchLibrary(b *testing.B) http.Handler {
 	if err != nil {
 		b.Fatalf("NewQueryRunner: %v", err)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		Graph: runner, APIKey: skeletonTestKey, AuthEnforcementConfigured: true,
 	})
 	if err != nil {

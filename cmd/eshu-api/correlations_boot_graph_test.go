@@ -14,7 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -26,7 +27,7 @@ import (
 type corrGraphHarness struct {
 	openCalls atomic.Int32
 	muxCalls  atomic.Int32
-	graph     coreserve.GraphQuery
+	graph     localquery.GraphQuery
 }
 
 func (h *corrGraphHarness) resolve(t *testing.T, b *boot, env map[string]string, graph *graphReadRuntime) (http.Handler, []string, string, error) {
@@ -38,7 +39,7 @@ func (h *corrGraphHarness) resolve(t *testing.T, b *boot, env map[string]string,
 	rt := newCorrelationsLaneRuntime(deps)
 	stubDB := newCorrStubDB(t, 2)
 	stagedBootPG(b, stagedPGRead(stubDB))
-	rt.buildMux = func(_ func(string) string, _ string, _ *sql.DB, graph coreserve.GraphQuery, _ *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(_ func(string) string, _ string, _ *sql.DB, graph localquery.GraphQuery, _ *localtelemetry.Instruments, _ *slog.Logger) (http.Handler, error) {
 		h.muxCalls.Add(1)
 		h.graph = graph
 		return http.NotFoundHandler(), nil
@@ -193,11 +194,11 @@ func TestCorrelationsMuxDepsCarryTheGraphOnNeo4j(t *testing.T) {
 	t.Parallel()
 	runner := (&graphread.QueryRunner{}).WithSpanName(kubernetesGraphSpanName)
 	deps := correlationsMuxDeps(bootEnv(nil), "key", nil, runner, nil, nil)
-	if deps.Graph != coreserve.GraphQuery(runner) {
+	if deps.Graph != localquery.GraphQuery(runner) {
 		t.Fatalf("deps.Graph = %v, want the runner", deps.Graph)
 	}
-	if deps.GraphBackend != coreserve.GraphBackendNeo4j {
-		t.Fatalf("deps.GraphBackend = %q, want %q", deps.GraphBackend, coreserve.GraphBackendNeo4j)
+	if deps.GraphBackend != localquery.GraphBackendNeo4j {
+		t.Fatalf("deps.GraphBackend = %q, want %q", deps.GraphBackend, localquery.GraphBackendNeo4j)
 	}
 	if nilDeps := correlationsMuxDeps(bootEnv(nil), "key", nil, nil, nil, nil); nilDeps.Graph != nil {
 		t.Fatalf("nil graph deps.Graph = %#v, want untyped nil", nilDeps.Graph)

@@ -12,7 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -37,8 +39,8 @@ import (
 // Pin deployment values for the repositories mux, set explicitly
 // (no dest precedent sets them today; census "Vehicle").
 const (
-	repositoriesQueryProfile = coreserve.QueryProfile("production")
-	repositoriesGraphBackend = coreserve.GraphBackend("neo4j")
+	repositoriesQueryProfile = localquery.QueryProfile("production")
+	repositoriesGraphBackend = localquery.GraphBackend("neo4j")
 )
 
 // applyRepositoriesCompute reads the repositories and catalog compute
@@ -97,7 +99,7 @@ func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKe
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	var query coreserve.GraphQuery
+	var query localquery.GraphQuery
 	graphReady := false
 	if hasGraph {
 		_, enabled, err := graph.load()
@@ -133,7 +135,7 @@ func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKe
 		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if len(missing) > 0 {
 		log.Error("repositories PG-legged reads are unconfigured; graph-only routes still serve locally",
 			"lane", "repositories",
@@ -173,15 +175,15 @@ func repositoriesGateGetenv() func(string) string {
 // pool (nil on the missing-reader build, whose PG-legged routes
 // the seam keeps on the local 503), Profile and GraphBackend the
 // pin deployment values, GovernanceAudit populated by unified auth when enabled.
-func buildRepositoriesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+func buildRepositoriesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    repositoriesGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

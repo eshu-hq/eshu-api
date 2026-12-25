@@ -8,14 +8,14 @@ import (
 	"fmt"
 	"log/slog"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
 
 type freshnessReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 type freshnessReaderSource func() (*freshnessReader, []string, error)

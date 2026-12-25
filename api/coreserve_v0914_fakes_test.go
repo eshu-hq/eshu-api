@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // v0914KubernetesReadSpecKeys claims the three live Kubernetes GET paths
@@ -167,22 +167,22 @@ func (g *k8sLiveGraph) RunSingle(context.Context, string, map[string]any) (map[s
 // v0914KubernetesCoreMux builds the real pinned coreserve mux over the
 // scripted live-object world. graph may be nil to model the PG-only
 // kubernetes lane (no ESHU_API_GRAPH_READ_* opt-in).
-func v0914KubernetesCoreMux(t *testing.T, w *k8sLiveWorld, graph coreserve.GraphQuery) http.Handler {
+func v0914KubernetesCoreMux(t *testing.T, w *k8sLiveWorld, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
 	db := sql.OpenDB(k8sLiveDriver{w: w})
 	t.Cleanup(func() { _ = db.Close() })
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        db,
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		Getenv:                    func(string) string { return "" },
 	}
 	if graph != nil {
 		deps.Graph = graph
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

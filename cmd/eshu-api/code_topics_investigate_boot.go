@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -23,7 +24,7 @@ import (
 // its log/error names. The lane owns no pool, no connector, and no
 // config: the shared stores runtime opens the content pool once
 // (with its boot schema probe), and this lane mounts core's
-// topics-investigate route over coreserve.NewCodeContentReader on
+// topics-investigate route over localquery.NewCodeContentReader on
 // the shared pool — the exact handler
 // api.buildCodeTopicsInvestigateHandler mounts (the wire fix),
 // over the same least-privilege content pool and union grant
@@ -112,8 +113,8 @@ func buildCodeTopicsInvestigateHandler(stores *codeStores) (http.Handler, error)
 		db = stores.contentDB
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeTopicInvestigation(mux, coreserve.CodeInvestigationDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeTopicInvestigation(mux, codequery.CodeInvestigationDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	}); err != nil {
 		return nil, fmt.Errorf("mount code-topics investigate: %w", err)
 	}

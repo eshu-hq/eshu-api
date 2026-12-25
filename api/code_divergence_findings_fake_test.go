@@ -26,7 +26,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // codeDivergenceFindingsCanonicalBody is a valid findings request
@@ -188,7 +188,7 @@ func codeDivergenceFindingsLaneHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	handler, err := newCodeDivergenceFindingsHandler(
 		db,
-		coreserve.GraphBackendNeo4j,
+		localquery.GraphBackendNeo4j,
 		nil,
 	)
 	if err != nil {
@@ -238,7 +238,7 @@ func codeDivergenceFindingsReferenceAnswer(t *testing.T, body, accept string, qu
 	if accept == "" {
 		req.Header.Del("Accept")
 	}
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

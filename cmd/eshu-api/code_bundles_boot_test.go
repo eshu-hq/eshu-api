@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -109,7 +109,7 @@ func TestApplyCodeBundlesComputeWithMissingStoresServesLocal503(t *testing.T) {
 func TestApplyCodeBundlesComputeDegradedLogsDegraded(t *testing.T) {
 	t.Parallel()
 
-	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
+	graph, err := localquery.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
 		"ESHU_NEO4J_PASSWORD": "pw",

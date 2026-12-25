@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // TestCodeSearchCensus is the static half of the zero-core claim
@@ -84,7 +84,7 @@ func TestCodeSearchOnServesLocally(t *testing.T) {
 func TestCodeSearchRankerNilServesLexicalOrder(t *testing.T) {
 	t.Parallel()
 
-	if ranker := coreserve.NewCodeHybridRankerFromEnv(func(string) string { return "" }); ranker != nil {
+	if ranker := localquery.NewCodeHybridRankerFromEnv(func(string) string { return "" }); ranker != nil {
 		t.Fatalf("NewCodeHybridRankerFromEnv with empty env = %#v, want nil (lexical parity)", ranker)
 	}
 	handler, _ := codeSearchScriptedHandler(t, nil, nil)

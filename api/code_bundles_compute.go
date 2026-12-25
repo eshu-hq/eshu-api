@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code bundles flag-gated local compute (satellite
@@ -93,12 +93,12 @@ func (s *Server) WithCodeBundlesHandler(h http.Handler) *Server {
 // builder returns nil and the lane serves the dest local 503. A nil
 // mux-equivalent failure cannot happen: the mount only fails on a
 // nil mux, which the builder never passes.
-func buildCodeBundlesHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
+func buildCodeBundlesHandler(deps codequery.CodeGraphScanDeps) http.Handler {
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeBundles(mux, deps); err != nil {
+	if err := codequery.MountCodeBundles(mux, deps); err != nil {
 		return nil
 	}
 	return mux

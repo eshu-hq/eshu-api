@@ -25,7 +25,10 @@ const enqueueReducerBatchCTEPrefix = `WITH ordered_scopes AS MATERIALIZED (
     SELECT s.scope_id FROM unnest( $%d::text[] ) AS s(scope_id) ORDER BY s.scope_id COLLATE "C"
 ),
 enqueue_scope_fence AS MATERIALIZED (
-    SELECT pg_advisory_xact_lock_shared(hashtext('`
+    SELECT pg_advisory_xact_lock_shared(hashtext('` + lockstore.ReducerWorkItemScopeFenceLockNamespace + `'), hashtext(ordered_scopes.scope_id))
+    FROM ordered_scopes
+)
+`
 
 const enqueueReducerBatchPrefix = `INSERT INTO fact_work_items (
     work_item_id, scope_id, generation_id, stage, domain, status,
@@ -202,16 +205,55 @@ type factUpsertStats struct {
 	Batches int
 }
 
+// upsertFactSingleQuery is verbatim from
+// eshu@495ec00022:go/internal/storage/postgres/facts_streaming.go:216-260:
+// the #11203 owner guard pins scope_id and generation_id equality and excludes
+// timestamps from IS DISTINCT FROM to avoid no-op write churn on replay.
+// vulnerability_suppression_store.go hashes generationID + "\x00" + stableFactKey
+// into fact_id, so suppression facts are strictly generation-scoped and never
+// reuse fact_id across generations.
 const upsertFactSingleQuery = `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, domain_family, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     schema_version, collector_kind, fencing_token, source_confidence,
     source_system, source_fact_key, source_uri, source_record_id,
-    observed_at, is_tombstone, payload
+    observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18
 )
-ON CONFLICT (domain_family, fact_id) DO NOTHING`
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
+    fact_kind = EXCLUDED.fact_kind,
+    stable_fact_key = EXCLUDED.stable_fact_key,
+    schema_version = EXCLUDED.schema_version,
+    collector_kind = EXCLUDED.collector_kind,
+    fencing_token = EXCLUDED.fencing_token,
+    source_confidence = EXCLUDED.source_confidence,
+    source_system = EXCLUDED.source_system,
+    source_fact_key = EXCLUDED.source_fact_key,
+    source_uri = EXCLUDED.source_uri,
+    source_record_id = EXCLUDED.source_record_id,
+    observed_at = EXCLUDED.observed_at,
+    ingested_at = EXCLUDED.ingested_at,
+    is_tombstone = EXCLUDED.is_tombstone,
+    payload = EXCLUDED.payload
+WHERE fact_records.fencing_token <= EXCLUDED.fencing_token
+  AND fact_records.scope_id = EXCLUDED.scope_id
+  AND fact_records.generation_id = EXCLUDED.generation_id
+  AND (
+    fact_records.fact_kind IS DISTINCT FROM EXCLUDED.fact_kind
+    OR fact_records.stable_fact_key IS DISTINCT FROM EXCLUDED.stable_fact_key
+    OR fact_records.schema_version IS DISTINCT FROM EXCLUDED.schema_version
+    OR fact_records.collector_kind IS DISTINCT FROM EXCLUDED.collector_kind
+    OR fact_records.fencing_token IS DISTINCT FROM EXCLUDED.fencing_token
+    OR fact_records.source_confidence IS DISTINCT FROM EXCLUDED.source_confidence
+    OR fact_records.source_system IS DISTINCT FROM EXCLUDED.source_system
+    OR fact_records.source_fact_key IS DISTINCT FROM EXCLUDED.source_fact_key
+    OR fact_records.source_uri IS DISTINCT FROM EXCLUDED.source_uri
+    OR fact_records.source_record_id IS DISTINCT FROM EXCLUDED.source_record_id
+    OR fact_records.is_tombstone IS DISTINCT FROM EXCLUDED.is_tombstone
+    OR fact_records.payload IS DISTINCT FROM EXCLUDED.payload
+  )
+RETURNING fact_id`
 
 func upsertStreamingFacts(
 	ctx context.Context,
@@ -235,6 +277,15 @@ func upsertStreamingFacts(
 		if env.GenerationID != generationID {
 			return stats, fmt.Errorf("fact %q generation_id %q does not match generation %q", env.FactID, env.GenerationID, generationID)
 		}
+		observedAt := env.ObservedAt.UTC()
+		if observedAt.IsZero() {
+			return stats, fmt.Errorf("fact %q observed_at must not be zero", env.FactID)
+		}
+		if env.SourceConfidence != "" {
+			if err := factmeta.ValidateSourceConfidence(env.SourceConfidence); err != nil {
+				return stats, fmt.Errorf("fact %q source_confidence: %w", env.FactID, err)
+			}
+		}
 		family, err := factmeta.DomainFamilyForFactKind(env.FactKind)
 		if err != nil {
 			return stats, fmt.Errorf("domain family for %q: %w", env.FactKind, err)
@@ -243,15 +294,38 @@ func upsertStreamingFacts(
 		if err != nil {
 			return stats, fmt.Errorf("marshal fact payload: %w", err)
 		}
-		if _, err := database.ExecContext(ctx, upsertFactSingleQuery,
-			env.FactID, env.ScopeID, env.GenerationID, family, env.FactKind, env.StableFactKey,
-			env.SchemaVersion, env.CollectorKind, env.FencingToken, env.SourceConfidence,
-			env.SourceRef.SourceSystem, env.SourceRef.FactKey, env.SourceRef.SourceURI, env.SourceRef.SourceRecordID,
-			env.ObservedAt.UTC(), env.IsTombstone, payloadJSON,
-		); err != nil {
+		schemaVersion := payloadstore.EmptyToDefault(env.SchemaVersion, "0.0.0")
+		collectorKind := payloadstore.EmptyToDefault(env.CollectorKind, payloadstore.EmptyToDefault(env.SourceRef.SourceSystem, "unknown"))
+		sourceConfidence := payloadstore.EmptyToDefault(env.SourceConfidence, "unknown")
+		sourceURI := payloadstore.EmptyToNil(env.SourceRef.SourceURI)
+		sourceRecordID := payloadstore.EmptyToNil(env.SourceRef.SourceRecordID)
+		rows, err := database.QueryContext(ctx, upsertFactSingleQuery,
+			env.FactID, env.ScopeID, env.GenerationID, env.FactKind, env.StableFactKey,
+			schemaVersion, collectorKind, env.FencingToken, sourceConfidence,
+			env.SourceRef.SourceSystem, env.SourceRef.FactKey, sourceURI, sourceRecordID,
+			// Verbatim bind from eshu@495ec00022:go/internal/storage/postgres/facts_streaming.go:199-200
+			// (binds observedAt to both observed_at and ingested_at); writeVulnerabilitySuppressionFacts
+			// passes the transaction's ingestedAt timestamp as env.ObservedAt.
+			observedAt, observedAt, env.IsTombstone, payloadJSON, family,
+		)
+		if err != nil {
 			return stats, fmt.Errorf("upsert fact %q: %w", env.FactID, err)
 		}
-		stats.Rows++
+		for rows.Next() {
+			var acceptedFactID string
+			if scanErr := rows.Scan(&acceptedFactID); scanErr != nil {
+				_ = rows.Close()
+				return stats, fmt.Errorf("scan accepted fact_id %q: %w", env.FactID, scanErr)
+			}
+			stats.Rows++
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return stats, fmt.Errorf("upsert fact %q rows: %w", env.FactID, err)
+		}
+		if closeErr := rows.Close(); closeErr != nil {
+			return stats, fmt.Errorf("close upsert fact %q rows: %w", env.FactID, closeErr)
+		}
 	}
 	if stats.Rows > 0 {
 		stats.Batches = 1

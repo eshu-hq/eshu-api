@@ -6,13 +6,59 @@ package audit_test
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/query/store/audit"
 )
 
-type kindJoinBack struct{ statement, alias string }
+// kindJoinBacks is the pinned allowlist of fact_records aliases that carry no
+// kind predicate on purpose, keyed by a fragment that identifies the statement
+// and the alias. Each is a join-back that re-reads, by fact_id, rows the same
+// statement already selected under its own reducer-kind filter.
+// kindJoinBack pins one fact_records alias that re-reads rows by fact_id.
+type kindJoinBack struct{ statement, alias, reason string }
+
+var kindJoinBacks = []kindJoinBack{
+	{
+		"JOIN fact_records AS source ON source.fact_id = page.fact_id", "source",
+		"re-reads the page's rows by fact_id; page.fact_id comes from source_candidates, which filters fact_kind = $1",
+	},
+	{
+		"JOIN fact_records AS fact ON fact.fact_id = consumption.fact_id", "fact",
+		"re-reads the package-manifest dependency fact by fact_id; the ids come from package_manifest_consumption_keys, which the readiness statement joins to the target keys",
+	},
+	{
+		"LEFT JOIN fact_records AS override ON override.fact_id = page.override_fact_id", "override",
+		"re-reads the operator override by fact_id; override_fact_id comes from operator_candidates, which filters fact_kind = $1",
+	},
+	{
+		"JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'", "fact",
+		"re-reads the graph_node_owner row's source fact by fact_id to prove active-generation liveness alongside explicit reducer_cloud_resource_identity and terraform_state_resource joins (#12419)",
+	},
+}
+
+// kindBareColumnPins is the pinned allowlist of fact_records aliases whose
+// kind restriction is a bare fact_kind column the canary does not credit to
+// the alias, in a scope where PostgreSQL can resolve that column only to the
+// alias. It uses the kindJoinBack shape, so an entry no statement exercises
+// fails as stale (#11212 lane L4).
+var kindBareColumnPins = []kindJoinBack{
+	{
+		"FROM fact_records AS fact JOIN suspect_keys AS suspect ON suspect.stable_fact_key = fact.stable_fact_key", "fact",
+		"changedSinceDeltaQuery's prior_duplicate_rows and current_duplicate_rows CTEs (storage/postgres/changed_since_sql.go) " +
+			"restrict alias fact with the bare `fact_kind NOT LIKE 'reducer\\_%'` exclusion; the only other relation in " +
+			"that scope, the suspect_keys CTE, selects fact_category and stable_fact_key and no fact_kind, so the bare " +
+			"column is fact.fact_kind",
+	},
+}
+
+// canaryPins is every alias pin the live canary accepts: the fact_id
+// join-backs, the stable-key key-backs and the bare-column pins.
+func canaryPins() []kindJoinBack {
+	return slices.Concat(kindJoinBacks, kindKeyBacks, kindBareColumnPins)
+}
 
 func normalized(sql string) string { return strings.Join(strings.Fields(sql), " ") }
 
@@ -20,6 +66,29 @@ func normalized(sql string) string { return strings.Join(strings.Fields(sql), " 
 type canaryStatement struct {
 	label, sql string
 	args       []any
+}
+
+// TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate is the kind canary
+// over the real statements: every live fact_records alias a probe records has a
+// recognized positive kind predicate, except the pinned join-backs, the pinned
+// key-backs (kindKeyBacks), the pinned bare-column aliases (kindBareColumnPins)
+// and the pinned kind-free reads, and every pin is
+// still exercised.
+func TestEveryProbedFactRecordsAliasCarriesItsOwnKindPredicate(t *testing.T) {
+	var all []canaryStatement
+	for _, r := range registeredStoreRuns() {
+		for _, statement := range r.statements {
+			all = append(all, canaryStatement{r.probe.capability + " / " + r.probe.variant, statement.SQL, statement.Args})
+		}
+	}
+	for _, r := range registeredProbeRuns() {
+		for _, statement := range r.statements {
+			all = append(all, canaryStatement{r.probe.capability + " / " + r.probe.variant, statement.SQL, statement.Args})
+		}
+	}
+	for _, problem := range kindCanaryProblems(all, canaryPins(), audit.KindFreeReads()) {
+		t.Error(problem)
+	}
 }
 
 // kindCanaryProblems is the canary rule as a pure function, so the seeded test
@@ -46,9 +115,7 @@ func kindCanaryProblemsCached(statements []canaryStatement, joinBacks []kindJoin
 	// which is the classifyMemo key, so each key is judged once and every
 	// statement still reports under its own label. The first statement of a
 	// key whose raw arguments differ from the cached one's is judged live too,
-	// and a different verdict is recorded as a classifyMemo mismatch (checked
-	// directly by unit tests in PR 3B; TestMain drain lands in PR 3C alongside
-	// the root-query-coupled probe suite).
+	// and a different verdict is a classifyMemo mismatch TestMain fails on.
 	type judgement struct {
 		verdict  canaryVerdict
 		rawArgs  string

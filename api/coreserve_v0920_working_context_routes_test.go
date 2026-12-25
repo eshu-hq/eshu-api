@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/openapi"
 )
@@ -122,20 +122,20 @@ func (g v0920WorkingContextFakeGraph) RunSingle(_ context.Context, cypher string
 	return nil, nil
 }
 
-func newV0920WorkingContextCoreMux(t *testing.T, scoped coreserve.ScopedTokenResolver) (http.Handler, coreserve.CoreServeDeps) {
+func newV0920WorkingContextCoreMux(t *testing.T, scoped localquery.ScopedTokenResolver) (http.Handler, localquery.CoreServeDeps) {
 	t.Helper()
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     v0920WorkingContextFakeGraph{},
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       scoped,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestV0920WorkingContext_FlagOffUnreadyAndGraphOnly(t *testing.T) {
 // TestV0920WorkingContext_CoreserveParity proves GET
 // /api/v0/repositories/{repo_id}/working-context (plus ?environment=, /api/v1,
 // envelope negotiation, trailing-slash twin, 400, and 404) answers
-// byte-identically to standalone coreserve.NewCoreServeMux with DB=nil.
+// byte-identically to standalone localquery.NewCoreServeMux with DB=nil.
 func TestV0920WorkingContext_CoreserveParity(t *testing.T) {
 	t.Parallel()
 
@@ -335,9 +335,9 @@ func TestV0920WorkingContext_ScopedTokenPropagation(t *testing.T) {
 		scopedEmptyToken     = "wc-scoped-empty"
 	)
 	resolver := standaloneScopedResolver{
-		tokens: map[string]coreserve.AuthContext{
+		tokens: map[string]localquery.AuthContext{
 			scopedGrantedToken: {
-				Mode:                 coreserve.AuthModeScoped,
+				Mode:                 localquery.AuthModeScoped,
 				TenantID:             "t-a",
 				WorkspaceID:          "w-a",
 				SubjectClass:         "service_principal",
@@ -345,7 +345,7 @@ func TestV0920WorkingContext_ScopedTokenPropagation(t *testing.T) {
 				AllowedRepositoryIDs: []string{workingContextTestRepoID, workingContextGitOpsID},
 			},
 			scopedUngrantedToken: {
-				Mode:                 coreserve.AuthModeScoped,
+				Mode:                 localquery.AuthModeScoped,
 				TenantID:             "t-b",
 				WorkspaceID:          "w-b",
 				SubjectClass:         "service_principal",
@@ -353,7 +353,7 @@ func TestV0920WorkingContext_ScopedTokenPropagation(t *testing.T) {
 				AllowedRepositoryIDs: []string{workingContextOtherID},
 			},
 			scopedEmptyToken: {
-				Mode:          coreserve.AuthModeScoped,
+				Mode:          localquery.AuthModeScoped,
 				TenantID:      "t-empty",
 				WorkspaceID:   "w-empty",
 				SubjectClass:  "service_principal",

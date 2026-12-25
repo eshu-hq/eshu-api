@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -28,8 +29,8 @@ func buildCodeStructureInventoryHandler(stores *codeStores) (http.Handler, error
 		db = stores.contentDB
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeStructureInventory(mux, coreserve.CodeInvestigationDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeStructureInventory(mux, codequery.CodeInvestigationDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	}); err != nil {
 		return nil, fmt.Errorf("mount code-structure inventory: %w", err)
 	}

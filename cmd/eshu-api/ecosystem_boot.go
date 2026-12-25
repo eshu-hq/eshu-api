@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -38,8 +39,8 @@ import (
 // lane).
 
 const (
-	ecosystemQueryProfile = coreserve.QueryProfile("production")
-	ecosystemGraphBackend = coreserve.GraphBackendNeo4j
+	ecosystemQueryProfile = localquery.QueryProfile("production")
+	ecosystemGraphBackend = localquery.GraphBackendNeo4j
 )
 
 // applyEcosystemCompute wires the ecosystem lane when
@@ -56,7 +57,7 @@ func applyEcosystemCompute(srv *api.Server, getenv func(string) string, apiKey s
 // GET /api/v0/ecosystem/dependency-graph?include_summaries=true returns batch
 // repository summaries end-to-end; when db is nil, summaries are cleanly
 // omitted while the graph routes stay fully functional.
-func applyEcosystemComputeUnifiedWithSummaryReader(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, db *sql.DB, instruments *coreserve.Instruments, unified *unifiedAuthBoot, log *slog.Logger) error {
+func applyEcosystemComputeUnifiedWithSummaryReader(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, db *sql.DB, instruments *localtelemetry.Instruments, unified *unifiedAuthBoot, log *slog.Logger) error {
 	if !envPresent(getenv, graphread.EnvURI) {
 		return nil
 	}
@@ -108,15 +109,15 @@ func ecosystemGateGetenv() func(string) string {
 // the non-nil shared graphread QueryRunner derived via ForEcosystemLane,
 // GraphDriven is false (no fulltext watch goroutine), Getenv is an empty
 // allowlist, and GovernanceAudit is nil.
-func buildEcosystemMuxForFlag(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, lane string) (http.Handler, error) {
+func buildEcosystemMuxForFlag(getenv func(string) string, apiKey string, graph localquery.GraphQuery, log *slog.Logger, lane string) (http.Handler, error) {
 	return buildEcosystemMuxForFlagUnifiedWithDB(nil, getenv, apiKey, nil, graph, nil, log, lane)
 }
 
-func buildEcosystemMuxForFlagUnifiedWithDB(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
+func buildEcosystemMuxForFlagUnifiedWithDB(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger, lane string) (http.Handler, error) {
 	if graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s: ecosystem library mux requires a graph runner", lane)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		GraphBackend:              ecosystemGraphBackend,
@@ -125,7 +126,7 @@ func buildEcosystemMuxForFlagUnifiedWithDB(unified *unifiedAuthBoot, getenv func
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

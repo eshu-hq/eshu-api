@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // Advisory evidence detail projection parity (#12312): exercises the REAL
@@ -91,14 +91,14 @@ func newAdvisoryDetailLibrary(t *testing.T) (http.Handler, *atomic.Int64) {
 	db := sql.OpenDB(advisoryDetailPGConnector{queries: queries})
 	t.Cleanup(func() { _ = db.Close() })
 
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		Logger:                    slog.New(slog.DiscardHandler),
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

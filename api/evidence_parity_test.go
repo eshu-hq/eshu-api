@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 type evidenceFakeConnector struct{}
@@ -161,33 +161,33 @@ func newEvidenceParityMuxes(t testing.TB) (pgMux, bundleMux http.Handler) {
 	db := sql.OpenDB(evidenceFakeConnector{})
 	t.Cleanup(func() { _ = db.Close() })
 
-	pgMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	pgMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		GraphDriven:               false,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		GovernanceAudit:           nil,
 		Logger:                    slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux (pg): %v", err)
 	}
-	bundleMux, err = coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	bundleMux, err = localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     evidenceFakeGraph{},
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		GraphDriven:               false,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		GovernanceAudit:           nil,
 		Logger:                    slog.New(slog.DiscardHandler),
 	})

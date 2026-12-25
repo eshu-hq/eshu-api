@@ -11,9 +11,8 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/internal/authhttp"
+	"github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // Server holds the dependencies of the standalone API surface. It
@@ -30,7 +29,7 @@ type Server struct {
 	// unifiedAuth enables P5 unified auth over local credential resolvers.
 	unifiedAuth          bool
 	localUnifiedAuthDeps *authhttp.AuthMiddlewareDeps
-	unifiedAuthDeps      *coreserve.CoreServeDeps
+	unifiedAuthDeps      *query.CoreServeDeps
 	localReadyCheck      func(context.Context) error
 	// authProviders is the PG-backed provider source behind the
 	// providers lane (see api/auth_providers_compute.go). Nil is the

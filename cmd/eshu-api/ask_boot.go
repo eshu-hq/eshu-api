@@ -11,7 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/askwiring"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -20,7 +20,7 @@ import (
 // POST /api/v0/ask is an orchestrated read-only agent endpoint with zero
 // direct PostgreSQL handles, zero direct Neo4j handles, and zero
 // poolbudget terms. Boot builds core's Ask handler via
-// coreserve.BuildAsk with:
+// askwiring.BuildAsk with:
 //   - a deferred InProcessHandler resolved to Server.Handler once built,
 //   - an allowlisted + collision-guarded askGateGetenv exposing only the
 //     5 static Ask keys plus at most 1 safe credential Handle env var.
@@ -40,7 +40,7 @@ const (
 )
 
 // askStaticEnvAllowlist is the exact closed set of 5 static Ask keys
-// forwarded from the process environment into coreserve.BuildAsk.
+// forwarded from the process environment into askwiring.BuildAsk.
 var askStaticEnvAllowlist = map[string]struct{}{
 	askEnabledEnvVar:          {},
 	askNarrationEnabledEnvVar: {},
@@ -123,33 +123,33 @@ func (d *deferredHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "eshu-api: in-process ask handler is not initialized", http.StatusServiceUnavailable)
 }
 
-// askBootBuild holds the single coreserve.BuildAsk construction shared
+// askBootBuild holds the single askwiring.BuildAsk construction shared
 // between the status answer-narration lane (#282, CoreServeDeps.NarrationPosture)
 // and the Ask compute lane (#338, POST /api/v0/ask). Built once before
 // status_boot.
 type askBootBuild struct {
-	result   coreserve.AskResult
+	result   askwiring.AskResult
 	deferred *deferredHandler
 	built    bool
 }
 
-// buildAskOnceWith constructs coreserve.BuildAsk once at boot so the
+// buildAskOnceWith constructs askwiring.BuildAsk once at boot so the
 // status answer-narration lane (#282) and the Ask lane (#338) share one
 // construction.
-func buildAskOnceWith(getenv func(string) string, apiKey string, log *slog.Logger, builder func(coreserve.AskDeps) coreserve.AskResult) *askBootBuild {
+func buildAskOnceWith(getenv func(string) string, apiKey string, log *slog.Logger, builder func(askwiring.AskDeps) askwiring.AskResult) *askBootBuild {
 	return buildAskDirect(getenv, apiKey, log, builder)
 }
 
-func buildAskDirect(getenv func(string) string, apiKey string, log *slog.Logger, builder func(coreserve.AskDeps) coreserve.AskResult) *askBootBuild {
+func buildAskDirect(getenv func(string) string, apiKey string, log *slog.Logger, builder func(askwiring.AskDeps) askwiring.AskResult) *askBootBuild {
 	if builder == nil {
-		builder = coreserve.BuildAsk
+		builder = askwiring.BuildAsk
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	deferred := &deferredHandler{}
 	gated := askGateGetenv(getenv, log)
-	res := builder(coreserve.AskDeps{
+	res := builder(askwiring.AskDeps{
 		Getenv:           gated,
 		InProcessHandler: deferred,
 		APIKey:           apiKey,
@@ -163,7 +163,7 @@ func buildAskDirect(getenv func(string) string, apiKey string, log *slog.Logger,
 }
 
 // applyAskCompute wires the local Ask lane unconditionally at boot:
-// builds core's Ask handler via coreserve.BuildAsk using askGateGetenv
+// builds core's Ask handler via askwiring.BuildAsk using askGateGetenv
 // and a deferredHandler, attaches res.Handler even when
 // ESHU_ASK_ENABLED is unset/false (default-off 503 parity), and returns
 // the deferredHandler for the caller to bind to Server.Handler once
@@ -175,13 +175,13 @@ func applyAskCompute(srv *api.Server, getenv func(string) string, apiKey string,
 // applyAskComputeBuilt wires the local Ask lane from a prebuilt
 // askBootBuild (constructed once before status_boot): mounts
 // built.result.Handler without rebuilding, or builds once via
-// buildAskDirect using builder (defaulting to coreserve.BuildAsk only
+// buildAskDirect using builder (defaulting to askwiring.BuildAsk only
 // when builder is nil) if built is nil.
-func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) *deferredHandler {
+func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(askwiring.AskDeps) askwiring.AskResult, log *slog.Logger) *deferredHandler {
 	return applyAskComputeBuiltUnified(srv, getenv, apiKey, built, builder, nil, log)
 }
 
-func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, unified *unifiedAuthBoot, log *slog.Logger) *deferredHandler {
+func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(askwiring.AskDeps) askwiring.AskResult, unified *unifiedAuthBoot, log *slog.Logger) *deferredHandler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -197,7 +197,7 @@ func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, ap
 }
 
 // askGateGetenv returns an allowlisted + collision-guarded getenv for
-// coreserve.BuildAsk. It permits ONLY:
+// askwiring.BuildAsk. It permits ONLY:
 //  1. The 5 static Ask environment variables in askStaticEnvAllowlist
 //     (unless explicitly targeted by a rejected credential_source.handle).
 //  2. At most 1 collision-guarded credential_source.handle env var name

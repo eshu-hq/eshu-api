@@ -26,7 +26,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -53,19 +53,19 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 	routes := []struct {
 		name   string
 		target string
-		build  func(*coreserve.ScopedTokenAuth) (http.Handler, error)
+		build  func(*localauth.ScopedTokenChain) (http.Handler, error)
 	}{
 		{
 			name:   "#313 work-items/evidence",
 			target: "/api/v0/work-items/evidence?scope_id=s1&limit=10",
-			build: func(chain *coreserve.ScopedTokenAuth) (http.Handler, error) {
+			build: func(chain *localauth.ScopedTokenChain) (http.Handler, error) {
 				return buildWorkItemMuxForFlag(chain, getenv, key, data, nil, log, "work-items-evidence")
 			},
 		},
 		{
 			name:   "#276 service-catalog/correlations",
 			target: "/api/v0/service-catalog/correlations?repository_id=repo-1&limit=10",
-			build: func(chain *coreserve.ScopedTokenAuth) (http.Handler, error) {
+			build: func(chain *localauth.ScopedTokenChain) (http.Handler, error) {
 				return buildServiceCatalogMuxForFlag(chain, getenv, key, data, nil, log, "service-catalog")
 			},
 		},
@@ -84,7 +84,7 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 		t.Parallel()
 		for _, rt := range routes {
 			resolver := &countingScopedResolver{err: errors.New("identity lookup failed")}
-			coreLike := &coreserve.ScopedTokenAuth{EnforcementConfigured: true, Resolver: resolver}
+			coreLike := &localauth.ScopedTokenChain{EnforcementConfigured: true, Resolver: resolver}
 			coreMux, err := rt.build(coreLike)
 			if err != nil {
 				t.Fatalf("%s coreLike build: %v", rt.name, err)
@@ -131,7 +131,7 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 			"SQLSTATE class 53":  {tooMany, http.StatusServiceUnavailable, true},
 			"bad connection":     {badConn, http.StatusServiceUnavailable, true},
 		} {
-			coreChain, err := coreserve.BuildScopedTokenAuth(t.Context(), coreserve.ScopedTokenDeps{
+			coreChain, err := localauth.BuildScopedTokenChain(t.Context(), localauth.ScopedTokenDeps{
 				Getenv: getenv, DB: tc.identity, Logger: log, APIKey: key,
 			})
 			if err != nil || coreChain.Resolver == nil {

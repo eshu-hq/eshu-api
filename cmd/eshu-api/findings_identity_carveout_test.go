@@ -23,7 +23,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -78,7 +78,7 @@ func TestFindingsLaneSkipsTheIdentityStoreCoreConsults(t *testing.T) {
 		"SQLSTATE class 53":  {tooMany, http.StatusServiceUnavailable, true},
 		"bad connection":     {badConn, http.StatusServiceUnavailable, true},
 	} {
-		core, err := coreserve.BuildScopedTokenAuth(t.Context(), coreserve.ScopedTokenDeps{
+		core, err := localauth.BuildScopedTokenChain(t.Context(), localauth.ScopedTokenDeps{
 			Getenv: getenv, DB: tc.identity, Logger: log, APIKey: key,
 		})
 		if err != nil || core.Resolver == nil {
@@ -91,7 +91,7 @@ func TestFindingsLaneSkipsTheIdentityStoreCoreConsults(t *testing.T) {
 			{http.MethodPost, "/api/v0/terraform/config-state-drift/findings", `{"scope_id":"state_snapshot:s3:hash-1","limit":10}`},
 		} {
 			target := call.method + " " + call.target
-			serve := func(chain *coreserve.ScopedTokenAuth) *httptest.ResponseRecorder {
+			serve := func(chain *localauth.ScopedTokenChain) *httptest.ResponseRecorder {
 				mux, err := buildFindingsMuxForFlag(chain, getenv, key, data, nil, nil, log)
 				if err != nil {
 					t.Fatalf("buildFindingsMuxForFlag: %v", err)

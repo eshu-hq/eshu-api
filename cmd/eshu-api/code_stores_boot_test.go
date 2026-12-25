@@ -16,7 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -59,12 +59,12 @@ func newTestCodeStoresRuntime(t *testing.T, getenv func(string) string) (*codeSt
 	}
 	graphOpens := &atomic.Int32{}
 	openGraph := rt.openGraph
-	rt.openGraph = func(ctx context.Context, getenv func(string) string, log *slog.Logger) (*coreserve.CodeGraph, error) {
+	rt.openGraph = func(ctx context.Context, getenv func(string) string, log *slog.Logger) (*localquery.CodeGraph, error) {
 		graphOpens.Add(1)
 		return openGraph(ctx, getenv, log)
 	}
 	verifies := &atomic.Int32{}
-	rt.verifyGraph = func(context.Context, *coreserve.CodeGraph) error {
+	rt.verifyGraph = func(context.Context, *localquery.CodeGraph) error {
 		verifies.Add(1)
 		return nil
 	}

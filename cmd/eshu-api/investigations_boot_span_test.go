@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -28,8 +28,8 @@ func TestInvestigationsBootGraphSpanNamesAndCallerDeadline(t *testing.T) {
 	})
 	get := bootEnv(vars)
 
-	capture := func(got *coreserve.CoreServeDeps) investigationsMuxBuilder {
-		return func(deps coreserve.CoreServeDeps) (http.Handler, error) {
+	capture := func(got *localquery.CoreServeDeps) investigationsMuxBuilder {
+		return func(deps localquery.CoreServeDeps) (http.Handler, error) {
 			*got = deps
 			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), nil
 		}
@@ -39,7 +39,7 @@ func TestInvestigationsBootGraphSpanNamesAndCallerDeadline(t *testing.T) {
 	graph, _ := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: get, APIKey: "secret-key", Graph: graph}
 
-	var d242, d243 coreserve.CoreServeDeps
+	var d242, d243 localquery.CoreServeDeps
 	if h, m, err := wireInvestigationsServicesWith(deps, capture(&d242)); err != nil || len(m) != 0 || h == nil {
 		t.Fatalf("#242 = (%v, %v, %v)", h, m, err)
 	}
@@ -49,7 +49,7 @@ func TestInvestigationsBootGraphSpanNamesAndCallerDeadline(t *testing.T) {
 
 	cases := []struct {
 		label    string
-		runner   coreserve.GraphQuery
+		runner   localquery.GraphQuery
 		wantSpan string
 	}{
 		{"#242", d242.Graph, "investigations services graph read"},

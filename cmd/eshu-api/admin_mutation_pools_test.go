@@ -120,7 +120,7 @@ func TestAdminMutationPrepareReusesLibraryTelemetry(t *testing.T) {
 	if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	if rt.tel != tel || rt.instruments() != tel.localInstruments {
+	if rt.tel != tel || rt.instruments() != tel.instruments {
 		t.Fatal("the lane must reuse the library telemetry")
 	}
 	if got := strings.Join(closerNames(b), ","); got != before || got != otelProvidersCloser {

@@ -13,7 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -38,8 +40,8 @@ import (
 // sibling muxes (census "Vehicle"), plus the #410 minimum reader pool
 // ceiling required when the findings DSN is set.
 const (
-	findingsQueryProfile    = coreserve.QueryProfile("production")
-	findingsGraphBackend    = coreserve.GraphBackend("neo4j")
+	findingsQueryProfile    = localquery.QueryProfile("production")
+	findingsGraphBackend    = localquery.GraphBackend("neo4j")
 	findingsIaCDeadMinConns = 4
 )
 
@@ -105,7 +107,7 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if len(missing) > 0 {
 		log.Error("findings PG-legged reads are unconfigured; PG-legged routes answer the local 503",
 			"lane", "findings",
@@ -127,7 +129,7 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 }
 
 // findingsOpenGraph opens the shared graph runtime when configured.
-func findingsOpenGraph(graph *graphReadRuntime, hasGraph bool, log *slog.Logger) (coreserve.GraphQuery, bool, error) {
+func findingsOpenGraph(graph *graphReadRuntime, hasGraph bool, log *slog.Logger) (localquery.GraphQuery, bool, error) {
 	if hasGraph {
 		_, enabled, err := graph.load()
 		if err != nil {
@@ -190,19 +192,19 @@ func findingsGateGetenv(getenv func(string) string) func(string) string {
 // GraphBackend the pin deployment values, Getenv the census allow-list,
 // Governance from the unfiltered getenv like the siblings,
 // GovernanceAudit explicitly nil. flag names the lane in a refusal.
-func buildFindingsMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildFindingsMuxForFlag(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildFindingsMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log)
 }
 
-func buildFindingsMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+func buildFindingsMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    findingsGateGetenv(getenv),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               instruments,
 		Logger:                    log,

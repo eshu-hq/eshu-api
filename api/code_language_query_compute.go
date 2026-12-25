@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	querylanguage "github.com/eshu-hq/eshu-api/internal/query/language"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 )
 
 // Code-language-query flag-gated local compute (satellite
@@ -96,10 +98,10 @@ func (s *Server) WithCodeLanguageQueryHandler(h http.Handler) *Server {
 // is freshly made. TestMountLanguageQueryNilMuxContract pins that
 // contract hermetically. There is no error leg to false-green on,
 // so the build returns the handler directly.
-func buildCodeLanguageQueryHandler(contentDB *sql.DB, logger *slog.Logger, instruments *coreserve.Instruments) http.Handler {
+func buildCodeLanguageQueryHandler(contentDB *sql.DB, logger *slog.Logger, instruments *localtelemetry.Instruments) http.Handler {
 	mux := http.NewServeMux()
-	_ = coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{
-		Content:     coreserve.NewCodeContentReader(contentDB, instruments),
+	_ = querylanguage.MountLanguageQuery(mux, querylanguage.LanguageQueryDeps{
+		Content:     localquery.NewCodeContentReader(contentDB, instruments),
 		Logger:      logger,
 		Instruments: instruments,
 	})

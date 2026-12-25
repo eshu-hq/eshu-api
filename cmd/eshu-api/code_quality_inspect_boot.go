@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,7 +26,7 @@ import (
 // once (with its connectivity verify) and the content pool once
 // (with its boot schema probe), and this lane mounts core's
 // quality-inspect route over the graph reader plus
-// coreserve.NewCodeContentReader on the shared pool with the
+// localquery.NewCodeContentReader on the shared pool with the
 // telemetry instruments from the same laneTelemetry chain the
 // base runtime used (codeStoresRuntime.tel, retained by its
 // build).
@@ -95,7 +97,7 @@ func codeQualityInspectLaneHandler(rt *codeStoresRuntime) (http.Handler, []strin
 	if stores == nil {
 		return nil, append(missing, "code stores (source returned none)"), nil
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if rt.tel != nil {
 		instruments = rt.tel.instruments
 	}
@@ -123,7 +125,7 @@ func codeQualityInspectLaneHandler(rt *codeStoresRuntime) (http.Handler, []strin
 // canonical repository ids resolve. Logger is the lane
 // telemetry's instruments retained by the shared stores runtime,
 // nil-tolerated by core.
-func buildCodeQualityInspectHandler(stores *codeStores, instruments *coreserve.Instruments) (http.Handler, error) {
+func buildCodeQualityInspectHandler(stores *codeStores, instruments *localtelemetry.Instruments) (http.Handler, error) {
 	if stores == nil || stores.graph == nil {
 		return nil, nil
 	}
@@ -133,9 +135,9 @@ func buildCodeQualityInspectHandler(stores *codeStores, instruments *coreserve.I
 	}
 	db := stores.contentDB
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeQualityInspect(mux, coreserve.CodeGraphScanDeps{
+	if err := codequery.MountCodeQualityInspect(mux, codequery.CodeGraphScanDeps{
 		Neo4j:   query,
-		Content: coreserve.NewCodeContentReader(db, instruments),
+		Content: localquery.NewCodeContentReader(db, instruments),
 	}); err != nil {
 		return nil, fmt.Errorf("mount code quality-inspect: %w", err)
 	}

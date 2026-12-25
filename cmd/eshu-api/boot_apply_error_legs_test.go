@@ -16,7 +16,8 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 )
 
 func discardBootLegLog() *slog.Logger {
@@ -235,7 +236,7 @@ func TestWireSemanticComputeErrorLegs(t *testing.T) {
 	okRead := semanticReadFn(func(findingsReaderSource) (*findingsReader, []string, error) {
 		return &findingsReader{DB: db}, nil, nil
 	})
-	neverMux := semanticMuxBuildFn(func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	neverMux := semanticMuxBuildFn(func(func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 		t.Fatal("semantic mux built after an earlier refusal")
 		return nil, nil
 	})
@@ -259,8 +260,8 @@ func TestWireSemanticComputeErrorLegs(t *testing.T) {
 		builtTel = tel
 		return tel, err
 	}
-	var muxInstruments *coreserve.Instruments
-	muxErr := semanticMuxBuildFn(func(_ func(string) string, _ string, gotDB *sql.DB, instruments *coreserve.Instruments, _ *slog.Logger) (http.Handler, error) {
+	var muxInstruments *localtelemetry.Instruments
+	muxErr := semanticMuxBuildFn(func(_ func(string) string, _ string, gotDB *sql.DB, instruments *localtelemetry.Instruments, _ *slog.Logger) (http.Handler, error) {
 		if gotDB != db {
 			t.Fatalf("semantic mux DB = %v, want the reader DB", gotDB)
 		}
@@ -400,7 +401,7 @@ func TestWorkloadsResolveMuxErrorLegs(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("workloads mux boom")
 
-	rt := &workloadsLaneRuntime{buildMux: func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+	rt := &workloadsLaneRuntime{buildMux: func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
 		return nil, boom
 	}}
 	if mux, err := rt.resolveMux(bootEnv(nil), "key", nil, nil, nil, discardBootLegLog(), "lane"); mux != nil || !errors.Is(err, boom) {

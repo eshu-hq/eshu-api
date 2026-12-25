@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -320,7 +320,7 @@ func TestInvestigationWorkflowsBootOnErrorPropagation(t *testing.T) {
 		errMux := errors.New("mux boom")
 		_, _, err := wireInvestigationWorkflowsLaneWith(waveLaneBootDeps{
 			APIKey: "key",
-		}, func(coreserve.CoreServeDeps) (http.Handler, error) {
+		}, func(localquery.CoreServeDeps) (http.Handler, error) {
 			return nil, errMux
 		})
 		if !errors.Is(err, errMux) {

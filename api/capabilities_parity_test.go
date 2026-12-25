@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // capabilitiesLibraryMux builds the pinned store-free library mux the
@@ -31,12 +31,12 @@ import (
 // enforcement configured.
 func capabilitiesLibraryMux(t testing.TB) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Getenv:                    nil,
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 	})

@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/askwiring"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -113,13 +114,13 @@ func stubAskLLMServer(t *testing.T) *httptest.Server {
 
 func oracleAnswerNarrationMux(t *testing.T, getenv func(string) string, key string) http.Handler {
 	t.Helper()
-	askRes := coreserve.BuildAsk(coreserve.AskDeps{
+	askRes := askwiring.BuildAsk(askwiring.AskDeps{
 		Getenv:           askGateGetenv(getenv, discardLog()),
 		InProcessHandler: http.NewServeMux(),
 		APIKey:           key,
 		Logger:           discardLog(),
 	})
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		APIKey:                    key,
 		AuthEnforcementConfigured: true,
 		NarrationPosture:          askRes.NarrationPosture(),
@@ -171,9 +172,9 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 
 			var buildCalls atomic.Int32
 			s := newServer("key", discardLog())
-			s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
+			s.buildAsk = func(deps askwiring.AskDeps) askwiring.AskResult {
 				buildCalls.Add(1)
-				return coreserve.BuildAsk(deps)
+				return askwiring.BuildAsk(deps)
 			}
 			b, err := s.build()
 			if err != nil {
@@ -234,9 +235,9 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 		_, hits := countingCore(t)
 		var buildCalls atomic.Int32
 		s := newServer("key", discardLog())
-		s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
+		s.buildAsk = func(deps askwiring.AskDeps) askwiring.AskResult {
 			buildCalls.Add(1)
-			return coreserve.BuildAsk(deps)
+			return askwiring.BuildAsk(deps)
 		}
 		b, err := s.build()
 		if err != nil {
@@ -316,13 +317,13 @@ func TestBootStatusAnswerNarrationCollisionGuardFailsClosed(t *testing.T) {
 // TestAskBuilderFallbackAndNilBuilder pins default builder fallback paths
 // and confirms that any fallback construction inside applyStatusComputeWithAsk
 // or applyAskComputeBuilt invokes the injected builder hook rather than an
-// uncounted coreserve.BuildAsk call.
+// uncounted askwiring.BuildAsk call.
 func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 	t.Parallel()
 
 	s := &server{}
 	if s.askBuilder() == nil {
-		t.Fatal("askBuilder() = nil, want coreserve.BuildAsk fallback")
+		t.Fatal("askBuilder() = nil, want askwiring.BuildAsk fallback")
 	}
 	got := buildAskOnceWith(bootEnv(nil), "key", nil, nil)
 	if got == nil || !got.built || got.result.NarrationPosture() == nil {
@@ -339,9 +340,9 @@ func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 		nil,
 		nil,
 		nil,
-		func(deps coreserve.AskDeps) coreserve.AskResult {
+		func(deps askwiring.AskDeps) askwiring.AskResult {
 			statusFallbackCalls.Add(1)
-			return coreserve.BuildAsk(deps)
+			return askwiring.BuildAsk(deps)
 		},
 		discardLog(),
 	)
@@ -359,9 +360,9 @@ func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 		bootEnv(nil),
 		"key",
 		nil,
-		func(deps coreserve.AskDeps) coreserve.AskResult {
+		func(deps askwiring.AskDeps) askwiring.AskResult {
 			askFallbackCalls.Add(1)
-			return coreserve.BuildAsk(deps)
+			return askwiring.BuildAsk(deps)
 		},
 		discardLog(),
 	)

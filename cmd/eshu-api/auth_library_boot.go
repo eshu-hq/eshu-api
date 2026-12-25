@@ -225,7 +225,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		// (authLibraryProbeGetenv, auth_g7a_boot.go).
 		Getenv:        authLibraryProbeGetenv(getenv, pools),
 		DB:            nil,
-		Instruments:   tel.localInstruments,
+		Instruments:   tel.instruments,
 		CookieSecure:  cookieSecure,
 		BootstrapMode: bootstrapMode,
 		// An untyped nil, never a typed-nil store: this probe build has

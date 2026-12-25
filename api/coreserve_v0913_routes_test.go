@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // v0913ReadSpecKeys claims the new GET path mounted in Wave 2B
@@ -220,7 +220,7 @@ func TestV0913ReadRoutes_FlagReadinessAndAuthMatrix(t *testing.T) {
 }
 
 // TestV0913ReadRoutes_CoreserveParity proves byte-for-byte parity
-// against standalone coreserve.NewCoreServeMux across /api/v0 and
+// against standalone localquery.NewCoreServeMux across /api/v0 and
 // /api/v1 for GET /api/v0/security/findings and the 7th
 // active_security_findings section on POST /api/v0/impact/host-blast-radius,
 // with zero outbound HTTP transport calls. Not parallel: swaps
@@ -316,20 +316,20 @@ func TestV0913ReadRoutes_ScopedTokenAndSharedKeyParity(t *testing.T) {
 		emptyToken   = "v0913-scoped-empty"
 		grantedToken = "v0913-scoped-prod"
 	)
-	resolver := standaloneScopedResolver{tokens: map[string]coreserve.AuthContext{
+	resolver := standaloneScopedResolver{tokens: map[string]localquery.AuthContext{
 		emptyToken: {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-empty",
 		},
 		grantedToken: {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-prod",
 			AllowedRepositoryIDs: []string{"scope-prod", "repo-payments"},
 		},
 	}}
 
 	graph := &v0913FakeGraph{}
-	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *coreserve.CoreServeDeps) {
+	coreMux, authDeps := v0912RealCoreMux(t, graph, func(d *localquery.CoreServeDeps) {
 		d.ScopedTokenResolver = resolver
 	})
 	armed := NewServer(skeletonTestKey).

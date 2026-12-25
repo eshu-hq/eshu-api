@@ -14,7 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -131,7 +132,7 @@ func TestApplyCodeRelationshipStoryComputeWithNilGraphServesStoreUnavailable503(
 	if !strings.Contains(logs.String(), "code stores graph (verify)") {
 		t.Errorf("ON nil graph logged %q, want the missing piece named", logs.String())
 	}
-	refHandler, err := api.BuildCodeRelationshipStoryHandler(coreserve.GraphBackend(""), coreserve.CodeRelationshipsDeps{})
+	refHandler, err := api.BuildCodeRelationshipStoryHandler(localquery.GraphBackend(""), codequery.CodeRelationshipsDeps{})
 	if err != nil {
 		t.Fatalf("direct no-stores mount = %v", err)
 	}

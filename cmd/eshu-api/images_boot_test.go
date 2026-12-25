@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -220,7 +221,7 @@ func TestImagesBootRefusesInvalidGraphAndSeamErrors(t *testing.T) {
 		t.Cleanup(func() { closePools(bMux.closers(), poolCloseTimeout, nil) })
 		gMux, _ := findingsFakeGraphRuntime(bMux, get, &fakeGraphFactory{})
 		deps := waveLaneBootDeps{Boot: bMux, Getenv: get, APIKey: "key", Graph: gMux}
-		imagesRuntimeFor(deps).buildMux = func(func(string) string, string, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+		imagesRuntimeFor(deps).buildMux = func(func(string) string, string, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 			return nil, boom
 		}
 		if err := applyWaveComputeLanes(api.NewServer("key"), imagesWirerMap(), deps); !errors.Is(err, boom) {
@@ -250,10 +251,10 @@ func TestImagesBootOnSharesGraphMuxSpanAndDirectV1Rewrite(t *testing.T) {
 
 	var muxBuilds atomic.Int32
 	rt := imagesRuntimeFor(deps)
-	rt.buildMux = func(ge func(string) string, key string, g coreserve.GraphQuery, ins *coreserve.Instruments, l *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(ge func(string) string, key string, g localquery.GraphQuery, ins *localtelemetry.Instruments, l *slog.Logger) (http.Handler, error) {
 		muxBuilds.Add(1)
 		d := imagesMuxDeps(ge, key, g, ins, l)
-		if d.DB != nil || d.Graph == nil || d.GraphDriven || d.GraphBackend != coreserve.GraphBackendNeo4j ||
+		if d.DB != nil || d.Graph == nil || d.GraphDriven || d.GraphBackend != localquery.GraphBackendNeo4j ||
 			d.Profile != imagesQueryProfile || d.ScopedTokenResolver != nil || d.GovernanceAudit != nil {
 			t.Errorf("CoreServeDeps invariants violated: %+v", d)
 		}

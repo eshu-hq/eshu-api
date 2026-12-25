@@ -197,9 +197,12 @@
 #   the org's GHCR copy of the index eshu-deploy pins (below), not a Docker
 #   Hub tag. ci_live_neo4j_test.go requires every test that reads the URI
 #   to sit in a package and under a name this job runs. It carries the
-#   run-race gate, not run-test: the proof opens no fixture file, so a
-#   fixture-only PR does not pull the image or start a JVM. It is a
-#   ci-complete need.
+#   run-test gate (including fixtures): since Wave 3C (#890),
+#   TestLiveRuntimeDeclarationGraphProof imports local
+#   internal/query/runtime/declaration -> internal/eol (which embeds
+#   internal/eol/snapshots/*.json, snapshots/snapshot_date, and
+#   frameworks/frameworks.json), so fixture-only PRs can change the proof
+#   and must run live-neo4j. It is a ci-complete need.
 # - The `image` lane maps onto the reusable image inputs: a plain
 #   `docker build` of ./Dockerfile on the amd64 runner (no push), then
 #   image-command builds linux/arm64 too, which crosses from the amd64
@@ -251,9 +254,8 @@
 # auth-g2-fixtures, auth-g3-fixtures,
 # auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
 # auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures,
-# auth-g7b-fixtures,
-# plus lint, race,
-# gosec and live-neo4j for .go copies). Since eshu-hq/eshu-api#540 the
+# auth-g7b-fixtures, live-neo4j,
+# plus lint, race, and gosec for .go copies). Since eshu-hq/eshu-api#540 the
 # contract docs (contracts/*.md) and
 # docs/internal/provenance.md ride `fixtures` too (api tests read them), every local
 # file scripts/check-parity.sh reads (Go sources, go.mod, go.sum,
@@ -475,8 +477,9 @@ jobs:
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
-    # ./api under -race can take ~10-12m on 4-vCPU GHA runners (go test uses -timeout 20m).
-    timeout-minutes: 25
+    # ./api under -race can take ~10-12m on 4-vCPU GHA runners (go test uses -timeout 20m);
+    # 30m gives safe headroom on slower runners.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Go
@@ -1933,12 +1936,13 @@ jobs:
     # Neo.ClientError.Statement.AccessMode. `lanes / test` and `lanes /
     # race` set no URI, so there it skips; this job gives it a service
     # container, runs it under -race, and fails on any SKIP. Same gate as
-    # run-race: the proof opens no fixture file, so fixture-only PRs do not
-    # start a JVM. A proof that reads a fixture must widen this to the
-    # run-test gate in the same PR. CGO_CFLAGS pinned since PR5:
-    # the graphread test closure now links coreserve (tree-sitter).
+    # run-test: since Wave 3C (#890), TestLiveRuntimeDeclarationGraphProof
+    # imports local internal/query/runtime/declaration -> internal/eol
+    # (which embeds internal/eol/snapshots/*.json, snapshots/snapshot_date,
+    # and frameworks/frameworks.json), so fixture-only PRs can change the
+    # proof and must run live-neo4j.
     needs: [changes]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:

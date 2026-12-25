@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/auth"
@@ -117,7 +117,7 @@ func TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies(t *testing.T) {
 	}
 
 	// Wire capabilities via newCoreServeMuxWithUnified (NewCoreServeMux family).
-	capsMux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	capsMux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		APIKey: sharedKey,
 		Logger: log,
 	})

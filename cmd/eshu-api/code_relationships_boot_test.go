@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -131,7 +131,7 @@ func TestCodeRelationshipsLaneHandlerNilStoresMounts404(t *testing.T) {
 			t.Fatalf("%s stores built no handler, want the unknown-entity mount", name)
 		}
 		req := httptest.NewRequest(http.MethodPost, "/api/v0/code/relationships", strings.NewReader(`{"entity_id":"e1"}`))
-		req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+		req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "entity not found") {

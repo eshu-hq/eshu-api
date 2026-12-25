@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
@@ -145,14 +145,14 @@ func TestCICDLive(t *testing.T) {
 	roleDSN := db.roleDSN(role, "auto")
 
 	refPool := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
-	rawRefMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	rawRefMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        refPool,
 		Graph:                     nil,
 		APIKey:                    cicdLiveKey,
 		AuthEnforcementConfigured: true,
 		Profile:                   cicdQueryProfile,
 		Getenv:                    cicdGateGetenv(),
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 	})
 	if err != nil {
 		t.Fatalf("build reference coreserve mux: %v", err)

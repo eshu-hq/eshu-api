@@ -9,7 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -75,7 +76,7 @@ func buildCodeDeadCodeCrossRepoHandler(stores *codeStores) http.Handler {
 	if stores == nil || stores.contentDB == nil {
 		return nil
 	}
-	var neo4j coreserve.GraphQuery
+	var neo4j localquery.GraphQuery
 	if stores.graph != nil {
 		neo4j = stores.graph.Reader()
 	}
@@ -87,8 +88,8 @@ func buildCodeDeadCodeCrossRepoHandler(stores *codeStores) http.Handler {
 	// as the language-query lane).
 	// TestMountCodeDeadCodeCrossRepoNilMuxContract pins that
 	// contract hermetically.
-	_ = coreserve.MountCodeDeadCodeCrossRepo(mux, coreserve.CodeDeadCodeDeps{
-		Content: coreserve.NewCodeContentReader(stores.contentDB, nil),
+	_ = codequery.MountCodeDeadCodeCrossRepo(mux, codequery.CodeDeadCodeDeps{
+		Content: localquery.NewCodeContentReader(stores.contentDB, nil),
 		Neo4j:   neo4j,
 	})
 	return mux

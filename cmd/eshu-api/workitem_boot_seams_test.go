@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -195,7 +195,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 				t.Fatal("source must not run when scoped chain is unenforced")
 				return nil, nil, nil
 			},
-			&supplyChainChainSource{built: true, scoped: &coreserve.ScopedTokenAuth{EnforcementConfigured: false}},
+			&supplyChainChainSource{built: true, scoped: &localauth.ScopedTokenChain{EnforcementConfigured: false}},
 			buildWorkItemMuxForFlag,
 			log,
 		)
@@ -211,7 +211,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 			envMap(map[string]string{pgpools.ReadDSNEnv: "postgres://ro@localhost/eshu"}),
 			"k",
 			func() (*workItemReader, []string, error) { return &workItemReader{DB: newStubSQLDB(t, 2)}, nil, nil },
-			&supplyChainChainSource{built: true, scoped: &coreserve.ScopedTokenAuth{EnforcementConfigured: true}},
+			&supplyChainChainSource{built: true, scoped: &localauth.ScopedTokenChain{EnforcementConfigured: true}},
 			nil,
 			slog.New(slog.DiscardHandler),
 		)
@@ -222,7 +222,7 @@ func TestWorkItemBoot_PerReplicaConnsLaneReaderAndApplyGuards(t *testing.T) {
 
 	t.Run("buildWorkItemMuxForFlag refuses nil db and nil scoped chain", func(t *testing.T) {
 		t.Parallel()
-		scoped := &coreserve.ScopedTokenAuth{EnforcementConfigured: true}
+		scoped := &localauth.ScopedTokenChain{EnforcementConfigured: true}
 		if _, err := buildWorkItemMuxForFlag(scoped, envMap(nil), "k", nil, nil, nil, "work-item-evidence"); err == nil || !strings.Contains(err.Error(), "reader pool is nil") {
 			t.Fatalf("nil db err = %v, want reader pool is nil", err)
 		}

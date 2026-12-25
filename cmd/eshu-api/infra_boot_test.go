@@ -16,7 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -107,7 +108,7 @@ func TestInfraBootGraphOnlyLanesTouchZeroPostgresAndShareOneMux(t *testing.T) {
 
 	var pgOpens, muxBuilds atomic.Int32
 	rt := infraRuntimeFor(deps)
-	rt.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, q coreserve.GraphQuery, ins *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, q localquery.GraphQuery, ins *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 		muxBuilds.Add(1)
 		if db != nil {
 			t.Errorf("graph-only mux got non-nil DB")
@@ -136,7 +137,7 @@ func TestInfraBootGraphOnlyLanesTouchZeroPostgresAndShareOneMux(t *testing.T) {
 	if *graphOpens != 1 || muxBuilds.Load() != 1 {
 		t.Fatalf("graphOpens=%d muxBuilds=%d, want 1/1", *graphOpens, muxBuilds.Load())
 	}
-	// Real coreserve.NewCoreServeMux ran with ESHU_INFRA_SEARCH_KEY_READ=1 in env:
+	// Real localquery.NewCoreServeMux ran with ESHU_INFRA_SEARCH_KEY_READ=1 in env:
 	// GraphDriven=false + empty Getenv must start zero fulltext.Readiness.Watch goroutines
 	// and perform zero driver sessions at boot.
 	factory.mu.Lock()
@@ -185,7 +186,7 @@ func TestInfraBootAggregateLanesShareOnePoolAndMux(t *testing.T) {
 	stubDB := newCorrStubDB(t, 2)
 	stagedBootPG(b, stagedPGRead(stubDB))
 	rt := infraRuntimeFor(deps)
-	rt.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, q coreserve.GraphQuery, ins *coreserve.Instruments, l *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, q localquery.GraphQuery, ins *localtelemetry.Instruments, l *slog.Logger) (http.Handler, error) {
 		muxBuilds.Add(1)
 		if db != stubDB || q == nil {
 			t.Errorf("aggregate mux needs both db and graph: db=%v graph=%v", db, q)
@@ -257,7 +258,7 @@ func TestInfraBootDualStoreFailClosedWhenEitherStoreUnready(t *testing.T) {
 			case tc.dsnSet:
 				stagedBootPG(b, stagedPGRead(stubDB))
 			}
-			rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+			rt.buildMux = func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 				t.Fatal("buildMux must NEVER run when either PG or Graph is unready")
 				return nil, nil
 			}
@@ -407,10 +408,10 @@ func TestInfraMuxDepsPinsGraphDrivenFalseAndEmptyGetenv(t *testing.T) {
 	if d.GraphDriven {
 		t.Fatal("GraphDriven must be false")
 	}
-	if d.GraphBackend != coreserve.GraphBackendNeo4j {
+	if d.GraphBackend != localquery.GraphBackendNeo4j {
 		t.Fatalf("GraphBackend = %q, want neo4j", d.GraphBackend)
 	}
-	if d.Profile != coreserve.QueryProfile("production") {
+	if d.Profile != localquery.QueryProfile("production") {
 		t.Fatalf("Profile = %q, want production", d.Profile)
 	}
 	if d.ScopedTokenResolver != nil || d.GovernanceAudit != nil {

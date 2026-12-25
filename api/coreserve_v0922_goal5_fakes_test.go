@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -212,20 +212,20 @@ func (r *goal5GenericRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-func newGoal5CoreMux(t *testing.T, db *goal5FakeDB, scoped coreserve.ScopedTokenResolver) (http.Handler, coreserve.CoreServeDeps) {
+func newGoal5CoreMux(t *testing.T, db *goal5FakeDB, scoped localquery.ScopedTokenResolver) (http.Handler, localquery.CoreServeDeps) {
 	t.Helper()
 	sqlDB := sql.OpenDB(db)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        sqlDB,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		ScopedTokenResolver:       scoped,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

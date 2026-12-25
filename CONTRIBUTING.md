@@ -127,7 +127,7 @@ drift unnoticed.
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
 | Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `satellite-coverage`, `gosec`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
-| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/internal/provenance.md`, the parity scripts, `Dockerfile`) | `test`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
+| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/internal/provenance.md`, the parity scripts, `Dockerfile`) | `test`, `coreserve-consumer`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `live-postgres-search`, `live-postgres-w8bnarrow-pg`, `live-neo4j`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell`, `satellite-coverage` (the parity scripts also run the fixtures and parity rows) |
 | Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/internal/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
 | `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`satellite-coverage`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`live-postgres-content`/`live-postgres-search`/`live-postgres-w8bnarrow-pg`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
@@ -143,16 +143,17 @@ pinned copies: `test`, `coreserve-consumer`,
 `live-postgres`, `live-postgres-supplychain`,
 `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`,
 `live-postgres-status`, `live-impact`, `live-postgres-content`,
-`live-postgres-search`, `live-postgres-w8bnarrow-pg`, `auth-g2-fixtures`, `auth-g3-fixtures`,
-`auth-g4-fixtures` `auth-g5a-fixtures`, `auth-g5b-fixtures`,
+`live-postgres-search`, `live-postgres-w8bnarrow-pg`, `live-neo4j`, `auth-g2-fixtures`, `auth-g3-fixtures`,
+`auth-g4-fixtures`, `auth-g5a-fixtures`, `auth-g5b-fixtures`,
 `auth-g6a-fixtures`, `auth-g6b-fixtures`, `auth-g6c-fixtures`,
 `auth-g6d-fixtures`, `auth-g7a-fixtures` and `auth-g7b-fixtures`, plus `lint`,
-`race`, `gosec` and
-`live-neo4j` for the `.go` copies (`eshu-hq/eshu-api#537`). `live-neo4j`
-carries the `race` gate, not the `test` gate: the graph proof opens no
-fixture file, so a fixtures-only PR does not pull the Neo4j image or start
-a JVM. A graph proof that reads a fixture must move the job to the `test`
-gate in the same PR. `scripts/check-parity.sh` runs `go list` over
+`race`, and `gosec` for the `.go` copies (`eshu-hq/eshu-api#537`). Since Wave 3C
+(`eshu-hq/eshu-api#890`), `live-neo4j` carries the `test` gate (including
+`fixtures`), because `TestLiveRuntimeDeclarationGraphProof` imports local
+`internal/query/runtime/declaration` -> `internal/eol` (which embeds
+`internal/eol/snapshots/*.json`, `snapshots/snapshot_date`, and
+`frameworks/frameworks.json`), so a fixtures-only PR can alter the proof and
+must run `live-neo4j`. `scripts/check-parity.sh` runs `go list` over
 `api/`, `internal/` and `cmd/`, reads `go.mod` and the closure golden, and
 byte-compares the `openapi/` copies (except `openapi/paths/infrastructure/relationships.go`, which is gated payload-modulo-override: identical modulo exactly two documented #824 payload description lines (plus the satellite comment header), and `openapi/paths/infrastructure/routes.go`, which is the pinned payload's leading 320 lines byte for byte, the relationships items having moved to `relationships.go`; see `check_infra_routes_description_at`), `openapi/components.json` and two
 contract docs, so a Go-only PR runs `parity` too (`eshu-hq/eshu-api#540`).

@@ -31,7 +31,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -47,7 +47,7 @@ func suppressionStoreMux(t *testing.T) http.Handler {
 		t.Fatalf("open dead DB: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,

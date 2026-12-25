@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -364,7 +364,7 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 		if deps.ScopedTokenResolver != nil || deps.BrowserSessionResolver != nil || deps.GovernanceAudit != nil {
 			t.Fatalf("unexpected auth/audit deps: %+v", deps)
 		}
-		if deps.Profile != coreserve.QueryProfile("production") || !deps.AuthEnforcementConfigured || deps.APIKey != "key" {
+		if deps.Profile != localquery.QueryProfile("production") || !deps.AuthEnforcementConfigured || deps.APIKey != "key" {
 			t.Fatalf("unexpected profile/auth deps: %+v", deps)
 		}
 		if deps.Getenv("OPENAI_API_KEY") != "" || deps.Getenv("ESHU_CONTENT_SEARCH_MAX_RESULTS") != "" {

@@ -31,7 +31,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // contentLiveKey is the shared key both sides enforce.
@@ -101,14 +101,14 @@ func newContentLive(t *testing.T, base string, env map[string]string) *contentLi
 	h.refDB = refDB
 	refEnv := bootEnv(map[string]string{contentEmbedderEnv: env[contentEmbedderEnv]})
 	discard := slog.New(slog.DiscardHandler)
-	audit := coreserve.NewGovernanceAuditStore(refDB, nil, discard)
-	reference, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	audit := localquery.CoreGovernanceAuditStore(refDB, nil, discard)
+	reference, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        refDB,
 		Getenv:                    refEnv,
 		APIKey:                    contentLiveKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(refEnv, true),
-		GovernanceAudit:           coreserve.NewGovernanceAuditAppender(audit),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(refEnv, true),
+		GovernanceAudit:           localquery.CoreGovernanceAuditAppender(audit),
 		Logger:                    discard,
 		Profile:                   contentQueryProfile,
 	})

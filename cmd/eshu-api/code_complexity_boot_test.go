@@ -15,7 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -108,7 +109,7 @@ func TestApplyCodeComplexityComputeWithMissingStoresServesLocal503(t *testing.T)
 func TestApplyCodeComplexityComputeDegradedLogsDegraded(t *testing.T) {
 	t.Parallel()
 
-	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
+	graph, err := localquery.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
 		"ESHU_NEO4J_PASSWORD": "pw",
@@ -186,11 +187,11 @@ func TestCodeComplexityLaneHandlerNilGraphNeverMounts(t *testing.T) {
 func TestMountCodeComplexityNilMuxContract(t *testing.T) {
 	t.Parallel()
 
-	deps := coreserve.CodeGraphScanDeps{Neo4j: openLazyCodeGraphForBoot(t).Reader()}
-	if err := coreserve.MountCodeComplexity(nil, deps); err == nil {
+	deps := codequery.CodeGraphScanDeps{Neo4j: openLazyCodeGraphForBoot(t).Reader()}
+	if err := codequery.MountCodeComplexity(nil, deps); err == nil {
 		t.Fatal("MountCodeComplexity(nil, deps) = nil, want the nil-mux error")
 	}
-	if err := coreserve.MountCodeComplexity(http.NewServeMux(), deps); err != nil {
+	if err := codequery.MountCodeComplexity(http.NewServeMux(), deps); err != nil {
 		t.Fatalf("MountCodeComplexity(fresh mux, build deps) = %v, want nil", err)
 	}
 }
@@ -219,7 +220,7 @@ func TestCodeComplexityLaneHandlerMountsOverContentPool(t *testing.T) {
 func TestApplyCodeComplexityComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
+	graph, err := localquery.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
 		"ESHU_NEO4J_PASSWORD": "pw",

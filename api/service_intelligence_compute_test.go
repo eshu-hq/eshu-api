@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const serviceIntelTarget = "/api/v0/services/payments/intelligence-report"
@@ -201,8 +201,8 @@ func TestServiceIntelligenceReportAuthMatrixTrailingSlashAndSiblingIsolation(t *
 	var localHits atomic.Int32
 	lib := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		localHits.Add(1)
-		authCtx, ok := coreserve.AuthContextFromContext(r.Context())
-		if !ok || authCtx.Mode != coreserve.AuthModeShared || !authCtx.AllScopes {
+		authCtx, ok := localquery.AuthContextFromContext(r.Context())
+		if !ok || authCtx.Mode != localquery.AuthModeShared || !authCtx.AllScopes {
 			t.Errorf("missing shared auth context inside mounted library: ok=%v ctx=%+v", ok, authCtx)
 		}
 		w.Header().Set("Content-Type", "application/json")

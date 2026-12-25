@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -189,19 +189,19 @@ func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL strin
 	refPool := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
 	refGetenv := bootEnv(refEnv)
 	discard := slog.New(slog.DiscardHandler)
-	audit := coreserve.NewGovernanceAuditStore(refPool, nil, discard)
-	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	audit := localquery.CoreGovernanceAuditStore(refPool, nil, discard)
+	refMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        refPool,
 		Getenv:                    refGetenv,
 		APIKey:                    searchLiveSharedSecret,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(refGetenv, true),
-		GovernanceAudit:           coreserve.NewGovernanceAuditAppender(audit),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(refGetenv, true),
+		GovernanceAudit:           localquery.CoreGovernanceAuditAppender(audit),
 		Logger:                    discard,
 		Profile:                   searchProductionProfile,
 	})
 	if err != nil {
-		t.Fatalf("coreserve.NewCoreServeMux reference: %v", err)
+		t.Fatalf("localquery.NewCoreServeMux reference: %v", err)
 	}
 	wrappedRef := coreAPIChain(refMux, api.DefaultV0Sunset)
 	if coreURL == "" {

@@ -5,7 +5,7 @@ package api
 
 // AWS runtime-drift differential parity & operational proofs
 // (eshu-hq/eshu-api#369; POST /api/v0/aws/runtime-drift/findings):
-// byte-identical parity against standalone coreserve.NewCoreServeMux
+// byte-identical parity against standalone localquery.NewCoreServeMux
 // and against flag-OFF core forward across plain and EnvelopeMIME
 // Accept headers (scope_id vs account_id, region, arn/resource_id,
 // finding_kinds, limit/offset, 400 validations, trailing slash twin,
@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 type awsRuntimeDriftInput struct {
@@ -214,12 +214,12 @@ func TestAWSRuntimeDriftParityEmptyAndFailure(t *testing.T) {
 	}
 
 	// local_lightweight 501 parity fixture.
-	lwMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	lwMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        awsRuntimeDriftSQLDB(t, awsRuntimeDriftSeed()),
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("local_lightweight"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("local_lightweight"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux local_lightweight: %v", err)

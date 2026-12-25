@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // TestCodeQualityInspectBudgetExpiryAnswersRetryable503 pins the
@@ -136,7 +136,7 @@ func TestCodeQualityInspectSharedPrincipalRequired(t *testing.T) {
 	fake := &qualityInspectGraphFake{rows: qualityInspectRows}
 	handler := qualityInspectHandler(t, fake)
 	req := qualityInspectRequest(codeQualityInspectPath, qualityInspectCanonicalBody, "")
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

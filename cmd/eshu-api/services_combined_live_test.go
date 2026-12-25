@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -103,17 +103,17 @@ func TestServicesCombinedLive(t *testing.T) {
 		t.Fatalf("ref graphread.OpenSource: %v", err)
 	}
 	t.Cleanup(func() { _ = refGraph.Close(context.Background()) })
-	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	refMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        refDB,
 		Graph:                     refGraph.QueryRunner(),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    "key",
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	})
 	if err != nil {
 		t.Fatalf("reference NewCoreServeMux: %v", err)

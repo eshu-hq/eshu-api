@@ -10,7 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -78,13 +79,13 @@ func buildCodeDeadCodeInvestigateHandler(stores *codeStores) (http.Handler, erro
 	if stores == nil || stores.contentDB == nil {
 		return nil, errors.New("code dead-code investigate stores have no content pool")
 	}
-	var neo4j coreserve.GraphQuery
+	var neo4j localquery.GraphQuery
 	if stores.graph != nil {
 		neo4j = stores.graph.Reader()
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDeadCodeInvestigate(mux, coreserve.CodeDeadCodeDeps{
-		Content: coreserve.NewCodeContentReader(stores.contentDB, nil),
+	if err := codequery.MountCodeDeadCodeInvestigate(mux, codequery.CodeDeadCodeDeps{
+		Content: localquery.NewCodeContentReader(stores.contentDB, nil),
 		Neo4j:   neo4j,
 	}); err != nil {
 		return nil, fmt.Errorf("mount code dead-code investigate: %w", err)

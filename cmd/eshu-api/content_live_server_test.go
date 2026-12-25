@@ -16,7 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -89,7 +89,7 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 		stagePGPools(t, b, srv, getenv, log)
 		rt := newContentReaderRuntime(b, srv, getenv, log)
 		d.rt = rt
-		build := func(getenv func(string) string, apiKey string, pool *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		build := func(getenv func(string) string, apiKey string, pool *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 			mux, err := buildContentMux(getenv, apiKey, pool, instruments, log)
 			if err != nil {
 				return nil, err

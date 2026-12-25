@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -273,7 +273,7 @@ func ecoDepPadInt(n int) string {
 }
 
 // ecoDepSummaryFakeDB serves repository_content_coverage_summaries batch reads
-// through database/sql so coreserve.NewCoreServeMux wires ContentReader ->
+// through database/sql so localquery.NewCoreServeMux wires ContentReader ->
 // EcosystemSummariesFromContent end-to-end.
 type ecoDepSummaryFakeDB struct {
 	queries atomic.Int64
@@ -396,10 +396,10 @@ func newV0920EcoDepGraphCoreMux(
 	t *testing.T,
 	fakeGraph *ecoDepGraphFakeGraph,
 	fakeDB *ecoDepSummaryFakeDB,
-	scoped coreserve.ScopedTokenResolver,
-) (http.Handler, coreserve.CoreServeDeps) {
+	scoped localquery.ScopedTokenResolver,
+) (http.Handler, localquery.CoreServeDeps) {
 	t.Helper()
-	var graph coreserve.GraphQuery
+	var graph localquery.GraphQuery
 	if fakeGraph != nil {
 		q, err := graphread.NewQueryRunner(fakeGraph, graphread.Config{
 			URI: "bolt://127.0.0.1:1", Username: "reader", Password: "pw",
@@ -415,19 +415,19 @@ func newV0920EcoDepGraphCoreMux(
 		db = sql.OpenDB(fakeDB)
 		t.Cleanup(func() { _ = db.Close() })
 	}
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       scoped,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		GraphDriven:               false,
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

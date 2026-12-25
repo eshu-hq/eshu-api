@@ -20,7 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
@@ -201,18 +201,18 @@ func TestEntitiesCombinedLive(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = refGraph.Close(context.Background()) })
 
-	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	refMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        refDB,
 		Graph:                     refGraph.QueryRunner().ForEntitiesLane(),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    "key",
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		GovernanceAudit:           nil,
 		Logger:                    slog.New(slog.DiscardHandler),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		GraphDriven:               false,
 	})
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -26,9 +26,9 @@ type g2PureCountingResolver struct {
 	err   error
 }
 
-func (r *g2PureCountingResolver) ResolveScopedToken(context.Context, string) (coreserve.AuthContext, bool, error) {
+func (r *g2PureCountingResolver) ResolveScopedToken(context.Context, string) (localquery.AuthContext, bool, error) {
 	r.calls.Add(1)
-	return coreserve.AuthContext{}, false, r.err
+	return localquery.AuthContext{}, false, r.err
 }
 
 func g2PureBootEnv(vals map[string]string) func(string) string {
@@ -221,7 +221,7 @@ func TestG2PureMuxDepsAndCarveOutCharacterization(t *testing.T) {
 	resolver := &g2PureCountingResolver{}
 	withResolver := deps
 	withResolver.ScopedTokenResolver = resolver
-	coreLike, err := coreserve.NewCoreServeMux(withResolver)
+	coreLike, err := localquery.NewCoreServeMux(withResolver)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux(withResolver): %v", err)
 	}
@@ -229,7 +229,7 @@ func TestG2PureMuxDepsAndCarveOutCharacterization(t *testing.T) {
 	errResolver := &g2PureCountingResolver{err: errors.New("identity lookup failed")}
 	withErrResolver := deps
 	withErrResolver.ScopedTokenResolver = errResolver
-	coreLikeErr, err := coreserve.NewCoreServeMux(withErrResolver)
+	coreLikeErr, err := localquery.NewCoreServeMux(withErrResolver)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux(withErrResolver): %v", err)
 	}

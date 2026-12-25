@@ -95,7 +95,7 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 		return fmt.Errorf("eshu-api: auth: %s cannot be set while %s and %s are set: OIDC bearer resolution stays dark until its own wave; unset it",
 			oidcBearerAudienceEnv, pgpools.AuthWriteDSNEnv, pgpools.AuditWriteDSNEnv)
 	}
-	store := authhttp.CoreGovernanceAuditStore(audit, lib.telemetry.localInstruments, in.log)
+	store := authhttp.CoreGovernanceAuditStore(audit, lib.telemetry.instruments, in.log)
 	chain, err := buildAuthLibraryChain(lib, in, session, store)
 	if err != nil {
 		return err

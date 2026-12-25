@@ -13,19 +13,21 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
 
 type serviceCatalogReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 type serviceCatalogReaderSource func() (*serviceCatalogReader, []string, error)
 
-type serviceCatalogMuxBuilder func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error)
+type serviceCatalogMuxBuilder func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error)
 
 type serviceCatalogReaderRuntime struct {
 	b      *boot
@@ -143,30 +145,30 @@ func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, api
 	return nil
 }
 
-func buildServiceCatalogMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildServiceCatalogMuxForFlag(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	return buildServiceCatalogMuxForFlagUnified(nil, scoped, getenv, apiKey, db, instruments, log, flag)
 }
 
-func serviceCatalogMuxWithUnified(unified *unifiedAuthBoot) func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
-	return func(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func serviceCatalogMuxWithUnified(unified *unifiedAuthBoot) func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
+	return func(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 		return buildServiceCatalogMuxForFlagUnified(unified, scoped, getenv, apiKey, db, instruments, log, flag)
 	}
 }
 
-func buildServiceCatalogMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
+func buildServiceCatalogMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("%s: service-catalog reader pool is nil", flag)
 	}
 	if scoped == nil {
 		return nil, fmt.Errorf("%s: scoped-token chain is nil", flag)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Profile:                   contentQueryProfile,
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, scoped.EnforcementConfigured),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, scoped.EnforcementConfigured),
 		ScopedTokenResolver:       scoped.Resolver,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,

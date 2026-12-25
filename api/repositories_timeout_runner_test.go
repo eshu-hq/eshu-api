@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 func serveRepositoriesWithContext(handler http.Handler, ctx context.Context, target string) *httptest.ResponseRecorder {
@@ -34,7 +34,7 @@ func serveRepositoriesWithContext(handler http.Handler, ctx context.Context, tar
 
 func repositoriesMuxWithReadTimeout(t *testing.T, seed *repositoriesPGSeed, fake *repositoriesFakeGraph, readTimeout time.Duration) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        repositoriesFakeDB(t, seed),
 		Graph:                     repositoriesTestQueryRunner(t, fake).WithReadTimeout(readTimeout),
 		APIKey:                    skeletonTestKey,

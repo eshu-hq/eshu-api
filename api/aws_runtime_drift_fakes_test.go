@@ -26,7 +26,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // awsRuntimeDriftFakeDB is the scripted database behind the library mux
@@ -179,13 +179,13 @@ func awsRuntimeDriftSQLDB(t testing.TB, fake *awsRuntimeDriftFakeDB) *sql.DB {
 // nil, matching a PG-only findings boot (AWSRuntimeDrift=true alone).
 func awsRuntimeDriftMux(t testing.TB, db *sql.DB) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackend("neo4j"),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackend("neo4j"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

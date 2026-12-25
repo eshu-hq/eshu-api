@@ -27,7 +27,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // codeTopicsInvestigateCanonicalBody is a valid investigation
@@ -139,8 +140,8 @@ func (r *codeTopicsInvestigateRows) Next(dest []driver.Value) error {
 // content reader constructor: the exact handler the boot attaches.
 func codeTopicsInvestigateHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
-	handler, err := buildCodeTopicsInvestigateHandler(coreserve.CodeInvestigationDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	handler, err := buildCodeTopicsInvestigateHandler(codequery.CodeInvestigationDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	})
 	if err != nil {
 		t.Fatalf("buildCodeTopicsInvestigateHandler: %v", err)
@@ -211,7 +212,7 @@ func codeTopicsInvestigateReferenceAnswer(t *testing.T, target, body, accept str
 	t.Helper()
 	handler, _ := codeTopicsInvestigateScriptedHandler(t, queryErr)
 	req := codeTopicsInvestigateRequest(target, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -342,8 +343,8 @@ func TestCodeTopicsInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	emptyDeps := func() http.Handler {
-		handler, err := buildCodeTopicsInvestigateHandler(coreserve.CodeInvestigationDeps{
-			Content: coreserve.NewCodeContentReader(nil, nil),
+		handler, err := buildCodeTopicsInvestigateHandler(codequery.CodeInvestigationDeps{
+			Content: localquery.NewCodeContentReader(nil, nil),
 		})
 		if err != nil {
 			t.Fatalf("buildCodeTopicsInvestigateHandler: %v", err)

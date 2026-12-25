@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // Code-language-query flag-gated lane matrix (satellite
@@ -180,7 +180,7 @@ func codeLanguageQueryReferenceAnswer(t *testing.T, body, accept string, queryEr
 	t.Helper()
 	handler, _ := codeLanguageQueryScriptedHandler(t, queryErr)
 	req := codeLanguageQueryRequest(codeLanguageQueryPath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -260,7 +260,7 @@ func TestCodeLanguageQueryOnUnconfiguredFailsClosed(t *testing.T) {
 	nilHandler := buildCodeLanguageQueryHandler(nil, nil, nil)
 	_, production, core = codeLanguageQueryServer(t, nilHandler, nil)
 	wantReq := codeLanguageQueryRequest(codeLanguageQueryPath, codeLanguageQueryContentBody, "")
-	wantReq = wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context()))
+	wantReq = wantReq.WithContext(localquery.ContextWithSharedAuthContext(wantReq.Context()))
 	want := httptest.NewRecorder()
 	nilHandler.ServeHTTP(want, wantReq)
 	rec = serveCodeLanguageQuery(production, codeLanguageQueryPath, codeLanguageQueryContentBody, "")

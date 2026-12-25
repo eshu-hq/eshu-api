@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 type serviceIntelParityGraph struct {
@@ -44,13 +44,13 @@ func newServiceIntelParityLibrary(t *testing.T, ambiguous bool) http.Handler {
 		_ = supplyDB.Close()
 	})
 	mux := http.NewServeMux()
-	if err := coreserve.MountServiceIntelligenceReport(mux, coreserve.ServiceIntelligenceReportDeps{
+	if err := localquery.MountServiceIntelligenceReport(mux, localquery.ServiceIntelligenceReportDeps{
 		DB:                    db,
 		SupplyChainDB:         supplyDB,
 		Graph:                 serviceIntelParityGraph{ambiguous: ambiguous},
-		GraphBackend:          coreserve.GraphBackendNeo4j,
+		GraphBackend:          localquery.GraphBackendNeo4j,
 		ReadImpactFromWinners: false,
-		Profile:               coreserve.QueryProfile("production"),
+		Profile:               localquery.QueryProfile("production"),
 		Getenv:                func(string) string { return "" },
 		Logger:                slog.New(slog.DiscardHandler),
 	}); err != nil {
@@ -70,7 +70,7 @@ func TestServiceIntelligenceReportDifferentialParity(t *testing.T) {
 	library := newServiceIntelParityLibrary(t, true)
 	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Mirror core's auth middleware injecting shared auth before the mounted handler.
-		library.ServeHTTP(w, r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context())))
+		library.ServeHTTP(w, r.WithContext(localquery.ContextWithSharedAuthContext(r.Context())))
 	}))
 	t.Cleanup(upstream.Close)
 
@@ -100,7 +100,7 @@ func TestServiceIntelligenceReportDifferentialParity(t *testing.T) {
 			req.Header.Set("Accept", accept)
 		}
 		if injectSharedAuth {
-			req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+			req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)

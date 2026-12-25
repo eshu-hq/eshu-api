@@ -31,7 +31,7 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -81,9 +81,9 @@ func testQueryRunner(t *testing.T, fake *fakeGraphSessions) *graphread.QueryRunn
 // impactBlastMux builds the pinned library mux over db (nil for
 // the settlement leg) and graph, the minimal enforcement shape
 // the suppression suite settled.
-func impactBlastMux(t *testing.T, db *sql.DB, graph coreserve.GraphQuery) http.Handler {
+func impactBlastMux(t *testing.T, db *sql.DB, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		APIKey:                    skeletonTestKey,

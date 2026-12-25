@@ -7,7 +7,8 @@ import (
 	"database/sql"
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code-divergence investigate flag-gated local compute (satellite
@@ -64,7 +65,7 @@ const CodeDivergenceInvestigateRequestBudget = codeFlowLocalBudget
 // so the mount would answer the staying 501), and this lane
 // is content-backed with the graph tracks degraded by design —
 // exactly the lightweight tier, never authoritative.
-const codeDivergenceInvestigateProfile = coreserve.QueryProfile("local_lightweight")
+const codeDivergenceInvestigateProfile = localquery.QueryProfile("local_lightweight")
 
 // codeDivergenceInvestigateBudgetMessage is the fixed expiry
 // message. It names no store, driver, or role.
@@ -109,11 +110,11 @@ func (s *Server) WithCodeDivergenceInvestigateHandler(h http.Handler) *Server {
 // suppressions. Profile is the lane's local_lightweight tier
 // (production has no divergence ceiling, so a zero Profile would
 // mount the staying 501).
-func NewCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+func NewCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend localquery.GraphBackend, neo4j localquery.GraphQuery) (http.Handler, error) {
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDivergenceInvestigate(mux, coreserve.CodeDivergenceDeps{
+	if err := codequery.MountCodeDivergenceInvestigate(mux, codequery.CodeDivergenceDeps{
 		GraphBackend: graphBackend,
-		Content:      coreserve.NewCodeContentReader(db, nil),
+		Content:      localquery.NewCodeContentReader(db, nil),
 		Neo4j:        neo4j,
 		Profile:      codeDivergenceInvestigateProfile,
 	}); err != nil {
@@ -125,7 +126,7 @@ func NewCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.Grap
 // newCodeDivergenceInvestigateHandler is the package-internal
 // spelling of NewCodeDivergenceInvestigateHandler, kept so the
 // lane tests exercise the same mount through the short name.
-func newCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+func newCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend localquery.GraphBackend, neo4j localquery.GraphQuery) (http.Handler, error) {
 	return NewCodeDivergenceInvestigateHandler(db, graphBackend, neo4j)
 }
 

@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"sync"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -24,7 +24,7 @@ import (
 // emit on the boot's providers — the supply-chain wiring).
 type packageRegistryReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 // packageRegistryReaderSource returns the reader the package-registry lane

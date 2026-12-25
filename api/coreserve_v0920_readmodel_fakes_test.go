@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 const (
@@ -213,21 +213,21 @@ func readModelDeploymentRows(allowed bool, ts time.Time) driver.Rows {
 // newReadModelCoreMux builds the pinned coreserve library mux over the fake
 // read-model database, exactly as the supply-chain and CI/CD boots build
 // their library muxes over a probed reader pool.
-func newReadModelCoreMux(t *testing.T, db *readModelFakeDB, scoped coreserve.ScopedTokenResolver) (http.Handler, coreserve.CoreServeDeps) {
+func newReadModelCoreMux(t *testing.T, db *readModelFakeDB, scoped localquery.ScopedTokenResolver) (http.Handler, localquery.CoreServeDeps) {
 	t.Helper()
 	sqlDB := sql.OpenDB(db)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        sqlDB,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       scoped,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -308,7 +308,7 @@ func TestComponentExtensionsFullBuildAndTelemetryLifecycle(t *testing.T) {
 
 	t.Run("mux_builder_error_unwinds_owned_telemetry", func(t *testing.T) {
 		orig := componentExtensionsMuxBuilder
-		componentExtensionsMuxBuilder = func(coreserve.CoreServeDeps) (http.Handler, error) {
+		componentExtensionsMuxBuilder = func(localquery.CoreServeDeps) (http.Handler, error) {
 			return nil, errors.New("mux boom")
 		}
 		t.Cleanup(func() { componentExtensionsMuxBuilder = orig })

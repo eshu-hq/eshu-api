@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -25,10 +25,10 @@ func v0919RealCoreMux(
 	t *testing.T,
 	db *sql.DB,
 	graph *codeownersFakeGraph,
-	customize func(*coreserve.CoreServeDeps),
-) (http.Handler, coreserve.CoreServeDeps) {
+	customize func(*localquery.CoreServeDeps),
+) (http.Handler, localquery.CoreServeDeps) {
 	t.Helper()
-	var graphQuery coreserve.GraphQuery
+	var graphQuery localquery.GraphQuery
 	if graph != nil {
 		runner, err := graphread.NewQueryRunner(graph, graphread.Config{
 			URI: "bolt://127.0.0.1:1", Username: "reader", Password: "pw",
@@ -39,20 +39,20 @@ func v0919RealCoreMux(
 		}
 		graphQuery = runner
 	}
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graphQuery,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Profile:                   localquery.QueryProfile("production"),
+		GraphBackend:              localquery.GraphBackendNeo4j,
 	}
 	if customize != nil {
 		customize(&deps)
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestV0919ReadRoutesAuthFlagReadinessAndRouting(t *testing.T) {
 }
 
 // TestV0919OwnershipResolve_CoreserveParity proves byte-for-byte parity
-// against standalone coreserve.NewCoreServeMux across /api/v0 and /api/v1
+// against standalone localquery.NewCoreServeMux across /api/v0 and /api/v1
 // for both plain JSON and EnvelopeMIME with zero outbound HTTP calls.
 // Not parallel: swaps http.DefaultTransport.
 func TestV0919OwnershipResolve_CoreserveParity(t *testing.T) {
@@ -305,13 +305,13 @@ func TestV0919OwnershipResolve_ScopedTokenAndSharedKeyParity(t *testing.T) {
 		emptyToken   = "v0919-scoped-empty"
 		grantedToken = "v0919-scoped-repo-a"
 	)
-	resolver := standaloneScopedResolver{tokens: map[string]coreserve.AuthContext{
+	resolver := standaloneScopedResolver{tokens: map[string]localquery.AuthContext{
 		emptyToken: {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-empty",
 		},
 		grantedToken: {
-			Mode: coreserve.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
+			Mode: localquery.AuthModeScoped, TenantID: "t-1", WorkspaceID: "w-1",
 			SubjectClass: "service_principal", SubjectIDHash: "sub-repo-a",
 			AllowedRepositoryIDs: []string{"repo-a"},
 		},
@@ -319,7 +319,7 @@ func TestV0919OwnershipResolve_ScopedTokenAndSharedKeyParity(t *testing.T) {
 
 	graph := newCodeownersFakeGraph()
 	pg := newCodeownersFakePG()
-	coreMux, authDeps := v0919RealCoreMux(t, codeownersPGDB(t, pg), graph, func(d *coreserve.CoreServeDeps) {
+	coreMux, authDeps := v0919RealCoreMux(t, codeownersPGDB(t, pg), graph, func(d *localquery.CoreServeDeps) {
 		d.ScopedTokenResolver = resolver
 	})
 	armed := NewServer(skeletonTestKey).

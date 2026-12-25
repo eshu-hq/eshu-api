@@ -19,7 +19,8 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 )
@@ -61,17 +62,17 @@ func requireSuppressionAuthLegs(t *testing.T, db *retireLiveDB, writer liveRole,
 	if err != nil {
 		t.Fatalf("build dest writer mux: %v", err)
 	}
-	refScoped, err := coreserve.BuildScopedTokenAuth(context.Background(), coreserve.ScopedTokenDeps{Getenv: env, APIKey: "key", Logger: discardLog()})
+	refScoped, err := localauth.BuildScopedTokenChain(context.Background(), localauth.ScopedTokenDeps{Getenv: env, APIKey: "key", Logger: discardLog()})
 	if err != nil {
 		t.Fatalf("build reference chain: %v", err)
 	}
-	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	refMux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        ownerDB,
 		Getenv:                    env,
 		APIKey:                    "key",
 		ScopedTokenResolver:       refScoped.Resolver,
 		AuthEnforcementConfigured: refScoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(env, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(env, true),
 		Logger:                    discardLog(),
 	})
 	if err != nil {

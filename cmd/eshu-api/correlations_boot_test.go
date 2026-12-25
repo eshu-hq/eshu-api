@@ -18,7 +18,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -91,7 +92,7 @@ func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 	// exact call counts when applyWaveComputeLanes invokes BOTH wirers.
 	stagedBootPG(b, stagedPGRead(stubDB))
 	rt := correlationsRuntimeFor(deps)
-	rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+	rt.buildMux = func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 		muxCalls.Add(1)
 		return local, nil
 	}
@@ -249,7 +250,7 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 				}
 			}, "otel providers"},
 			{"mux", func(rt *correlationsLaneRuntime) {
-				rt.buildMux = func(func(string) string, string, *sql.DB, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
+				rt.buildMux = func(func(string) string, string, *sql.DB, localquery.GraphQuery, *localtelemetry.Instruments, *slog.Logger) (http.Handler, error) {
 					return nil, errors.New("mux boom")
 				}
 			}, "mux boom"},

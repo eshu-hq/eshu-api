@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -340,13 +340,13 @@ func replatformingLiveCoreMux(t *testing.T, _ *retireLiveDB, dsn string) http.Ha
 	t.Helper()
 	refDB := openCohesiveReadPool(t, dsn)
 	t.Cleanup(func() { _ = refDB.Close() })
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        refDB,
 		Graph:                     nil,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    "key",
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		Logger:                    slog.New(slog.DiscardHandler),
 		Profile:                   replatformingQueryProfile,
 	})

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	clisupport "github.com/eshu-hq/eshu-api/internal/cli/support"
 )
 
 const (
@@ -27,7 +27,7 @@ const (
 func reportBundleCaptureMux(t testing.TB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountReportBundleCapture(mux); err != nil {
+	if err := clisupport.MountReportBundleCapture(mux); err != nil {
 		t.Fatalf("MountReportBundleCapture: %v", err)
 	}
 	return mux
@@ -36,7 +36,7 @@ func reportBundleCaptureMux(t testing.TB) http.Handler {
 func reportBundleValidateMux(t testing.TB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountReportBundleValidate(mux); err != nil {
+	if err := clisupport.MountReportBundleValidate(mux); err != nil {
 		t.Fatalf("MountReportBundleValidate: %v", err)
 	}
 	return mux

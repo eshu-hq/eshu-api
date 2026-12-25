@@ -6,7 +6,8 @@ package api
 import (
 	"net/http"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Code relationship-story flag-gated local compute (satellite
@@ -86,11 +87,11 @@ func (s *Server) WithCodeRelationshipStoryHandler(h http.Handler) *Server {
 // builder assigns ContentRelationships unconditionally to the
 // non-nil production builder, so a caller can never mount the
 // upstream fail-closed 503. It opens no drivers and no pools.
-func BuildCodeRelationshipStoryHandler(backend coreserve.GraphBackend, deps coreserve.CodeRelationshipsDeps) (http.Handler, error) {
+func BuildCodeRelationshipStoryHandler(backend localquery.GraphBackend, deps codequery.CodeRelationshipsDeps) (http.Handler, error) {
 	deps.GraphBackend = backend
-	deps.ContentRelationships = coreserve.NewCodeContentRelationshipBuilder()
+	deps.ContentRelationships = localquery.NewCodeContentRelationshipBuilder()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeRelationshipStory(mux, deps); err != nil {
+	if err := codequery.MountCodeRelationshipStory(mux, deps); err != nil {
 		return nil, err
 	}
 	return mux, nil

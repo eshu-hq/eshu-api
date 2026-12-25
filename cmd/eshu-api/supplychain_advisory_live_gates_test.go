@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 )
 
 // supplyReferenceMux builds the owner-backed reference library mux
@@ -23,12 +23,12 @@ import (
 func supplyReferenceMux(t *testing.T, db *sql.DB, gates map[string]string) http.Handler {
 	t.Helper()
 	getenv := bootEnv(gates)
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        db,
 		Getenv:                    getenv,
 		APIKey:                    "key",
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, true),
 		Logger:                    discardLog(),
 	})
 	if err != nil || mux == nil {

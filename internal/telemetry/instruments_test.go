@@ -37,9 +37,13 @@ func TestNewInstrumentsRegistersAllAndRecordsToPrometheus(t *testing.T) {
 		}
 	}()
 
-	inst, err := NewInstruments(providers.MeterProvider.Meter(DefaultSignalName))
+	meter := providers.MeterProvider.Meter(DefaultSignalName)
+	inst, err := NewInstruments(meter)
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
+	}
+	if err := RecordGOMEMLIMIT(meter); err != nil {
+		t.Fatalf("RecordGOMEMLIMIT: %v", err)
 	}
 
 	// Verify every exported field on Instruments is populated (non-nil).
@@ -201,6 +205,13 @@ func (m failingMeter) Int64Histogram(name string, opts ...metric.Int64HistogramO
 	return m.Meter.Int64Histogram(name, opts...)
 }
 
+func (m failingMeter) Int64ObservableGauge(name string, opts ...metric.Int64ObservableGaugeOption) (metric.Int64ObservableGauge, error) {
+	if m.failKind == "obs" {
+		return nil, m.err
+	}
+	return m.Meter.Int64ObservableGauge(name, opts...)
+}
+
 func TestNewInstrumentsErrors(t *testing.T) {
 	t.Parallel()
 
@@ -214,5 +225,11 @@ func TestNewInstrumentsErrors(t *testing.T) {
 		if !errors.Is(err, boom) {
 			t.Errorf("failKind=%s: err = %v, want %v", kind, err, boom)
 		}
+	}
+	if err := RecordGOMEMLIMIT(nil); err != nil {
+		t.Fatalf("expected nil no-op for nil meter in RecordGOMEMLIMIT, got %v", err)
+	}
+	if err := RecordGOMEMLIMIT(failingMeter{Meter: base, failKind: "obs", err: boom}); !errors.Is(err, boom) {
+		t.Errorf("RecordGOMEMLIMIT failKind=obs: err = %v, want %v", err, boom)
 	}
 }

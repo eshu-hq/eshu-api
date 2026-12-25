@@ -4,7 +4,10 @@
 package telemetry
 
 import (
+	"context"
 	"errors"
+	"math"
+	"runtime/debug"
 
 	"go.opentelemetry.io/otel/metric"
 )
@@ -164,4 +167,27 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	return inst, nil
+}
+
+// RecordGOMEMLIMIT registers the eshu_dp_gomemlimit_bytes observable gauge on
+// meter so Prometheus scrapes always declare an eshu_dp_ metric family. A nil
+// meter is a no-op, matching upstream telemetry.RecordGOMEMLIMIT.
+func RecordGOMEMLIMIT(meter metric.Meter) error {
+	if meter == nil {
+		return nil
+	}
+	_, err := meter.Int64ObservableGauge(
+		"eshu_dp_gomemlimit_bytes",
+		metric.WithDescription("Effective Go runtime memory limit (GOMEMLIMIT) in bytes; 0 when no limit is set"),
+		metric.WithUnit("By"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			limit := debug.SetMemoryLimit(-1)
+			if limit == math.MaxInt64 {
+				limit = 0
+			}
+			o.Observe(limit)
+			return nil
+		}),
+	)
+	return err
 }

@@ -16,7 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -151,7 +152,7 @@ func codeSearchBootServeRaw(handler http.Handler, target, body, accept string) *
 	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -162,8 +163,8 @@ func codeSearchBootServeRaw(handler http.Handler, target, body, accept string) *
 func codeSearchBootDirectMount(t *testing.T, db *sql.DB, ranker codeSearchRanker) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeSearch(mux, coreserve.CodeSearchDeps{
-		Content:      coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeSearch(mux, codequery.CodeSearchDeps{
+		Content:      localquery.NewCodeContentReader(db, nil),
 		HybridRanker: ranker,
 	}); err != nil {
 		t.Fatalf("MountCodeSearch: %v", err)
@@ -247,7 +248,7 @@ func TestApplyCodeSearchComputeThreadsBootRanker(t *testing.T) {
 		codeStoresGraphURIEnv:                 "bolt://127.0.0.1:1",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "hash",
 	}}
-	if ranker := coreserve.NewCodeHybridRankerFromEnv(env.get); ranker == nil {
+	if ranker := localquery.NewCodeHybridRankerFromEnv(env.get); ranker == nil {
 		t.Fatal("NewCodeHybridRankerFromEnv with the local hash embedder = nil, want the boot-wired ranker")
 	}
 
@@ -268,7 +269,7 @@ func TestApplyCodeSearchComputeThreadsBootRanker(t *testing.T) {
 	directDB := &codeSearchBootScriptedDB{}
 	directPool := sql.OpenDB(directDB)
 	t.Cleanup(func() { _ = directPool.Close() })
-	want := codeSearchBootServeRaw(codeSearchBootDirectMount(t, directPool, coreserve.NewCodeHybridRankerFromEnv(env.get)), "/api/v0/code/search", codeSearchBootRankerBody, "")
+	want := codeSearchBootServeRaw(codeSearchBootDirectMount(t, directPool, localquery.NewCodeHybridRankerFromEnv(env.get)), "/api/v0/code/search", codeSearchBootRankerBody, "")
 	if rec.Code != want.Code || rec.Body.String() != want.Body.String() {
 		t.Errorf("boot-wired lane %d %q, want direct same-env-ranker %d %q", rec.Code, rec.Body.String(), want.Code, want.Body.String())
 	}

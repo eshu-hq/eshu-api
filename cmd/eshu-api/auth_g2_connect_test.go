@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/pgstore/boundederr"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -235,7 +235,7 @@ func TestAuthG2StoreDownReturns503WithRetryAfter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pgx.ParseConfig dead ref: %v", err)
 	}
-	boundedRefDB := sql.OpenDB(coreserve.NewBoundedConnector(stdlib.GetConnector(*refCfg), slog.New(slog.DiscardHandler)))
+	boundedRefDB := sql.OpenDB(boundederr.NewConnector(stdlib.GetConnector(*refCfg), boundederr.WithLogger(slog.New(slog.DiscardHandler))))
 	t.Cleanup(func() { _ = boundedRefDB.Close() })
 
 	refs := map[string]http.Handler{

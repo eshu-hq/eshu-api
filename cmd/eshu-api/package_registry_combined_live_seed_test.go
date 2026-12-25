@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -326,7 +326,7 @@ func packageRegistryLiveEnv(dsn, uri, user, pass string, on bool) map[string]str
 	return env
 }
 
-// packageRegistryReferenceMux builds a direct coreserve.NewCoreServeMux over
+// packageRegistryReferenceMux builds a direct localquery.NewCoreServeMux over
 // the live owner DB and live Neo4j QueryRunner for differential parity.
 func packageRegistryReferenceMux(t *testing.T, ownerDB *sql.DB, uri, user, pass string) http.Handler {
 	t.Helper()
@@ -345,7 +345,7 @@ func packageRegistryReferenceMux(t *testing.T, ownerDB *sql.DB, uri, user, pass 
 	}
 	t.Cleanup(func() { _ = src.Close(context.Background()) })
 
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        ownerDB,
 		Graph:                     src.QueryRunner(),
 		Getenv:                    func(string) string { return "" },

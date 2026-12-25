@@ -28,7 +28,8 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // importsInvestigateGraphFake is the test stand-in for the
@@ -87,7 +88,7 @@ func importsInvestigateScanHandler(t *testing.T, graph *importsInvestigateGraphF
 	if graph == nil {
 		return nil
 	}
-	handler := codeImportsInvestigateHandler(coreserve.CodeGraphScanDeps{Neo4j: graph})
+	handler := codeImportsInvestigateHandler(codequery.CodeGraphScanDeps{Neo4j: graph})
 	if handler == nil {
 		t.Fatal("codeImportsInvestigateHandler over a scripted graph returned nil, want the mounted lane")
 	}
@@ -154,7 +155,7 @@ func importsInvestigateReferenceAnswer(t *testing.T, body, accept string) *httpt
 	t.Helper()
 	handler := importsInvestigateScanHandler(t, &importsInvestigateGraphFake{rows: importsInvestigateListRows})
 	req := importsInvestigateRequest(codeImportsInvestigatePath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -279,10 +280,10 @@ func TestCodeScanImportsInvestigateNilReaderRefusesLocal503(t *testing.T) {
 func TestCodeScanImportsInvestigateBuilderRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	if got := codeImportsInvestigateHandler(coreserve.CodeGraphScanDeps{}); got != nil {
+	if got := codeImportsInvestigateHandler(codequery.CodeGraphScanDeps{}); got != nil {
 		t.Errorf("nil Neo4j builder = %#v, want nil (never dispatch a nil reader)", got)
 	}
-	if got := codeImportsInvestigateHandler(coreserve.CodeGraphScanDeps{Neo4j: &importsInvestigateGraphFake{rows: importsInvestigateListRows}}); got == nil {
+	if got := codeImportsInvestigateHandler(codequery.CodeGraphScanDeps{Neo4j: &importsInvestigateGraphFake{rows: importsInvestigateListRows}}); got == nil {
 		t.Error("scripted-graph builder = nil, want the mounted lane")
 	}
 }

@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -207,7 +207,7 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 			"nil_reader": func(waveLaneBootDeps) (*evidenceReader, []string, error) { return nil, nil, nil },
 			"nil_db":     func(waveLaneBootDeps) (*evidenceReader, []string, error) { return &evidenceReader{}, nil, nil },
 		} {
-			h, m, err := wireInvestigationsDeployableUnitWith(waveLaneBootDeps{APIKey: "k", Getenv: evEnv}, fn, coreserve.NewCoreServeMux)
+			h, m, err := wireInvestigationsDeployableUnitWith(waveLaneBootDeps{APIKey: "k", Getenv: evEnv}, fn, localquery.NewCoreServeMux)
 			if err != nil || h != nil || len(m) != 1 {
 				t.Fatalf("#240 %s = (%v, %v, %v), want missing", name, h, m, err)
 			}
@@ -215,7 +215,7 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 		if _, _, err := wireInvestigationsDeployableUnitWith(
 			waveLaneBootDeps{APIKey: "k", Getenv: evEnv},
 			func(waveLaneBootDeps) (*evidenceReader, []string, error) { return nil, nil, boom },
-			coreserve.NewCoreServeMux,
+			localquery.NewCoreServeMux,
 		); !errors.Is(err, boom) {
 			t.Fatalf("#240 err = %v, want %v", err, boom)
 		}
@@ -313,8 +313,8 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 	})
 	get := bootEnv(vars)
 
-	capture := func(got *coreserve.CoreServeDeps) investigationsMuxBuilder {
-		return func(deps coreserve.CoreServeDeps) (http.Handler, error) {
+	capture := func(got *localquery.CoreServeDeps) investigationsMuxBuilder {
+		return func(deps localquery.CoreServeDeps) (http.Handler, error) {
 			*got = deps
 			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), nil
 		}
@@ -326,7 +326,7 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: get, APIKey: "secret-key", Graph: graph}
 
 	// #240 PG-only, empty Getenv.
-	var d240 coreserve.CoreServeDeps
+	var d240 localquery.CoreServeDeps
 	if h, m, err := wireInvestigationsDeployableUnitWith(deps, evidenceReaderFor, capture(&d240)); err != nil || len(m) != 0 || h == nil {
 		t.Fatalf("#240 = (%v, %v, %v)", h, m, err)
 	}
@@ -339,7 +339,7 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 	}
 
 	// #241 PG-only, empty Getenv.
-	var d241 coreserve.CoreServeDeps
+	var d241 localquery.CoreServeDeps
 	if h, m, err := wireInvestigationsDriftWith(deps, capture(&d241)); err != nil || len(m) != 0 || h == nil {
 		t.Fatalf("#241 = (%v, %v, %v)", h, m, err)
 	}
@@ -352,7 +352,7 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 	}
 
 	// #242 dual-store, empty Getenv.
-	var d242 coreserve.CoreServeDeps
+	var d242 localquery.CoreServeDeps
 	if h, m, err := wireInvestigationsServicesWith(deps, capture(&d242)); err != nil || len(m) != 0 || h == nil {
 		t.Fatalf("#242 = (%v, %v, %v)", h, m, err)
 	}
@@ -365,7 +365,7 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 	}
 
 	// #243 dual-store, allowlists ONLY winners + rollup gates.
-	var d243 coreserve.CoreServeDeps
+	var d243 localquery.CoreServeDeps
 	if h, m, err := wireInvestigationsSupplyChainImpactWith(deps, capture(&d243)); err != nil || len(m) != 0 || h == nil {
 		t.Fatalf("#243 = (%v, %v, %v)", h, m, err)
 	}
@@ -383,7 +383,7 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Errorf("#243 Getenv(UNRELATED_SECRET_TOKEN) = %q, want empty", got)
 	}
 
-	// Production wirers (real coreserve.NewCoreServeMux) succeed end-to-end.
+	// Production wirers (real localquery.NewCoreServeMux) succeed end-to-end.
 	for _, tc := range investigationsLaneCases {
 		h, m, err := waveLaneWirers[tc.lane](deps)
 		if err != nil || len(m) != 0 || h == nil {
@@ -393,7 +393,7 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 
 	// Mux build error wraps flag name on all four lanes.
 	muxErr := errors.New("mux build failed")
-	failBuild := func(coreserve.CoreServeDeps) (http.Handler, error) { return nil, muxErr }
+	failBuild := func(localquery.CoreServeDeps) (http.Handler, error) { return nil, muxErr }
 	if _, _, err := wireInvestigationsDeployableUnitWith(deps, evidenceReaderFor, failBuild); !errors.Is(err, muxErr) {
 		t.Errorf("#240 mux err = %v", err)
 	}
@@ -414,13 +414,13 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 	}
 }
 
-func assertCommonInvestigationsDeps(t *testing.T, label string, d coreserve.CoreServeDeps, wantGraph bool) {
+func assertCommonInvestigationsDeps(t *testing.T, label string, d localquery.CoreServeDeps, wantGraph bool) {
 	t.Helper()
 	if d.DB == nil {
 		t.Errorf("%s: DB is nil", label)
 	}
 	if wantGraph {
-		if d.Graph == nil || d.GraphBackend != coreserve.GraphBackendNeo4j {
+		if d.Graph == nil || d.GraphBackend != localquery.GraphBackendNeo4j {
 			t.Errorf("%s: Graph=%v GraphBackend=%q, want non-nil neo4j", label, d.Graph, d.GraphBackend)
 		}
 	} else if d.Graph != nil {
@@ -429,7 +429,7 @@ func assertCommonInvestigationsDeps(t *testing.T, label string, d coreserve.Core
 	if d.GraphDriven {
 		t.Errorf("%s: GraphDriven = true, want false", label)
 	}
-	if d.Profile != coreserve.QueryProfile("production") {
+	if d.Profile != localquery.QueryProfile("production") {
 		t.Errorf("%s: Profile = %q, want production", label, d.Profile)
 	}
 	if d.ScopedTokenResolver != nil || d.GovernanceAudit != nil {

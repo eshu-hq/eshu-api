@@ -12,7 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -139,7 +140,7 @@ func TestBuildCodeDivergenceReportHandlerMatchesApiBuilder(t *testing.T) {
 	if bootHandler == nil {
 		t.Fatal("boot build = nil, want the mounted lane")
 	}
-	var backend coreserve.GraphBackend
+	var backend localquery.GraphBackend
 	apiHandler := api.NewCodeDivergenceReportHandler(nil, backend, nil, nil)
 	if apiHandler == nil {
 		t.Fatal("api build = nil, want the mounted lane")
@@ -226,7 +227,7 @@ func TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry(t *testing.T) {
 // graph-tolerant mount: a stores handle with a lazy, never-dialed
 // graph still mounts over the nil content pool, answering core's
 // staying 503, never a forward and never a panic. The graph comes
-// from OpenCodeGraph, not a zero coreserve.CodeGraph: since the
+// from OpenCodeGraph, not a zero localquery.CodeGraph: since the
 // v0.8.1 parent a zero value panics in Reader.
 func TestBuildCodeDivergenceReportHandlerLazyGraphMounts(t *testing.T) {
 	t.Parallel()
@@ -254,13 +255,13 @@ func TestBuildCodeDivergenceReportHandlerLazyGraphMounts(t *testing.T) {
 func TestMountCodeDivergenceReportNilMuxContract(t *testing.T) {
 	t.Parallel()
 
-	deps := coreserve.CodeDivergenceDeps{
-		Content: coreserve.NewCodeContentReader(nil, nil),
+	deps := codequery.CodeDivergenceDeps{
+		Content: localquery.NewCodeContentReader(nil, nil),
 	}
-	if err := coreserve.MountCodeDivergenceReport(nil, deps); err == nil {
+	if err := codequery.MountCodeDivergenceReport(nil, deps); err == nil {
 		t.Fatal("MountCodeDivergenceReport(nil, deps) = nil, want the nil-mux error")
 	}
-	if err := coreserve.MountCodeDivergenceReport(http.NewServeMux(), deps); err != nil {
+	if err := codequery.MountCodeDivergenceReport(http.NewServeMux(), deps); err != nil {
 		t.Fatalf("MountCodeDivergenceReport(fresh mux, build deps) = %v, want nil", err)
 	}
 }

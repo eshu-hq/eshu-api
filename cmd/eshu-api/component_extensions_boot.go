@@ -9,7 +9,8 @@ import (
 	"log/slog"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -34,9 +35,9 @@ var componentExtensionsPolicyEnvVars = []string{
 	"ESHU_COMPONENT_COSIGN_BINARY",
 }
 
-// componentExtensionsMuxBuilder is coreserve.NewCoreServeMux; boot
+// componentExtensionsMuxBuilder is localquery.NewCoreServeMux; boot
 // tests override it to verify owned-telemetry unwind on mux failure.
-var componentExtensionsMuxBuilder = coreserve.NewCoreServeMux
+var componentExtensionsMuxBuilder = localquery.NewCoreServeMux
 
 // applyComponentExtensionsCompute wires the filesystem-readback local
 // compute lane (#210, #211) without boot-level OTEL providers.
@@ -61,7 +62,7 @@ func applyComponentExtensionsCompute(srv *api.Server, getenv func(string) string
 //     401 externally; direct terminal calls answer local 503).
 //   - Configured enforcement: reuses an existing post-services
 //     telemetry provider or initializes lane-owned otelsdk telemetry on
-//     b.wave5Telemetry, builds coreserve.NewCoreServeMux with DB: nil,
+//     b.wave5Telemetry, builds localquery.NewCoreServeMux with DB: nil,
 //     Graph: nil, ComponentHome: strings.TrimSpace(getenv(ESHU_COMPONENT_HOME)),
 //     empty Getenv allowlist, zero ComponentPolicy, and production
 //     profile, and attaches it via WithComponentExtensionsLibrary.
@@ -89,7 +90,7 @@ func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(s
 	if err != nil {
 		return fmt.Errorf("eshu-api: component extensions compute: otel providers: %w", err)
 	}
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if tel != nil {
 		instruments = tel.instruments
 	}
@@ -138,8 +139,8 @@ func componentExtensionsLaneTelemetry(b *boot, getenv func(string) string, log *
 	return tel, true, nil
 }
 
-func componentExtensionsMuxDeps(componentHome string, getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
-	return coreserve.CoreServeDeps{
+func componentExtensionsMuxDeps(componentHome string, getenv func(string) string, apiKey string, instruments *localtelemetry.Instruments, log *slog.Logger) localquery.CoreServeDeps {
+	return localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		ComponentHome:             componentHome,
@@ -149,7 +150,7 @@ func componentExtensionsMuxDeps(componentHome string, getenv func(string) string
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		Instruments:               instruments,
 		Logger:                    log,
 		Profile:                   g2PureQueryProfile,

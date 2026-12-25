@@ -15,13 +15,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // Dead-code investigate lane test doubles (satellite
 // eshu-hq/eshu-api#379). The lane drives the REAL coreserve
 // investigate mount over core's real content reader
-// (coreserve.NewCodeContentReader) on a scripted database/sql
+// (localquery.NewCodeContentReader) on a scripted database/sql
 // database, the same shape the scan lane (#377) uses: no fake
 // handler bytes anywhere, so ON-vs-reference parity is core-vs-core.
 // The scripted database answers every candidate-scan SELECT over
@@ -108,8 +109,8 @@ func (r *deadCodeInvestigateComputeRows) Next([]driver.Value) error { return io.
 func deadCodeInvestigateComputeHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDeadCodeInvestigate(mux, coreserve.CodeDeadCodeDeps{
-		Content: coreserve.NewCodeContentReader(db, nil),
+	if err := codequery.MountCodeDeadCodeInvestigate(mux, codequery.CodeDeadCodeDeps{
+		Content: localquery.NewCodeContentReader(db, nil),
 	}); err != nil {
 		t.Fatalf("MountCodeDeadCodeInvestigate: %v", err)
 	}
@@ -176,7 +177,7 @@ func deadCodeInvestigateComputeReferenceAnswer(t *testing.T, body, accept string
 	t.Helper()
 	handler, _ := deadCodeInvestigateComputeScriptedHandler(t, queryErr)
 	req := deadCodeInvestigateComputeRequest(deadCodeInvestigatePath, body, accept)
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -192,7 +193,7 @@ func deadCodeInvestigateComputeCanonicalStatements(t *testing.T) int {
 	t.Cleanup(func() { _ = db.Close() })
 	handler := deadCodeInvestigateComputeHandler(t, db)
 	req := deadCodeInvestigateComputeRequest(deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
-	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+	req = req.WithContext(localquery.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

@@ -16,7 +16,9 @@ import (
 	"strings"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/metricsenv"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -31,12 +33,12 @@ import (
 //   - Flag ON: validates ESHU_QUERY_PROFILE ("production" only) and shared-key
 //     enforcement source, builds a bounded non-redirect HTTP client, resolves
 //     the Prometheus/Mimir target via
-//     coreserve.NewPrometheusMetricsTimeSeriesSourceFromEnvWithClient, and
-//     mounts coreserve.NewCoreServeMux (DB: nil, Graph: nil, Metrics: src).
+//     metricsenv.NewSourceWithClient, and
+//     mounts localquery.NewCoreServeMux (DB: nil, Graph: nil, Metrics: src).
 //     - Malformed/ambiguous collector config refuses boot without echoing
 //       secrets, tokens, or URL credentials.
 //     - Absent collector config ((nil, nil), matching live QA eshu-core) still
-//       mounts coreserve.NewCoreServeMux with Metrics: nil so the route answers
+//       mounts localquery.NewCoreServeMux with Metrics: nil so the route answers
 //       core's exact unconfigured response locally with zero core-origin calls.
 
 func init() {
@@ -45,7 +47,7 @@ func init() {
 
 const (
 	metricsHTTPClientCloser      = "metrics_http_client"
-	metricsQueryProfile          = coreserve.QueryProfile("production")
+	metricsQueryProfile          = localquery.QueryProfile("production")
 	metricsDialTimeout           = 5 * time.Second
 	metricsDialKeepAlive         = 30 * time.Second
 	metricsTLSHandshakeTimeout   = 5 * time.Second
@@ -60,8 +62,8 @@ type metricsMuxConfig struct {
 	unified     *unifiedAuthBoot
 	getenv      func(string) string
 	apiKey      string
-	source      coreserve.MetricsTimeSeriesSource
-	instruments *coreserve.Instruments
+	source      localquery.MetricsTimeSeriesSource
+	instruments *localtelemetry.Instruments
 	log         *slog.Logger
 }
 
@@ -73,7 +75,7 @@ type metricsReaderRuntime struct {
 	apiKey         string
 	log            *slog.Logger
 	buildClient    func() (*http.Client, func())
-	newSource      func(func(string) string, *http.Client) (coreserve.MetricsTimeSeriesSource, error)
+	newSource      func(func(string) string, *http.Client) (localquery.MetricsTimeSeriesSource, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 	buildMux       func(metricsMuxConfig) (http.Handler, error)
 }
@@ -99,7 +101,7 @@ func newMetricsReaderRuntime(deps waveLaneBootDeps) *metricsReaderRuntime {
 		apiKey:         deps.APIKey,
 		log:            log,
 		buildClient:    newMetricsHTTPClient,
-		newSource:      coreserve.NewPrometheusMetricsTimeSeriesSourceFromEnvWithClient,
+		newSource:      metricsenv.NewSourceWithClient,
 		buildTelemetry: telemetryBuilder,
 		buildMux:       buildMetricsMux,
 	}
@@ -200,7 +202,7 @@ func newMetricsHTTPClient() (*http.Client, func()) {
 }
 
 func buildMetricsMux(cfg metricsMuxConfig) (http.Handler, error) {
-	return newCoreServeMuxWithUnified(cfg.unified, coreserve.CoreServeDeps{
+	return newCoreServeMuxWithUnified(cfg.unified, localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Metrics:                   cfg.source,
@@ -209,7 +211,7 @@ func buildMetricsMux(cfg metricsMuxConfig) (http.Handler, error) {
 		ScopedTokenResolver:       nil,
 		BrowserSessionResolver:    nil,
 		AuthEnforcementConfigured: cfg.apiKey != "",
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(cfg.getenv, cfg.apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(cfg.getenv, cfg.apiKey != ""),
 		GovernanceAudit:           nil,
 		Instruments:               cfg.instruments,
 		Logger:                    cfg.log,

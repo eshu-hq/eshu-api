@@ -14,7 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/query/codequery"
 )
 
 // TestCodeSearchProofRead is the P-READ proof for the search lane:
@@ -104,17 +105,17 @@ func TestCodeSearchBuilderThreadsDeps(t *testing.T) {
 
 	directRanker := &codeSearchReversingRanker{}
 	direct := http.NewServeMux()
-	deps := coreserve.CodeSearchDeps{
-		Content:      coreserve.NewCodeContentReader(db, nil),
+	deps := codequery.CodeSearchDeps{
+		Content:      localquery.NewCodeContentReader(db, nil),
 		HybridRanker: directRanker,
 	}
-	if err := coreserve.MountCodeSearch(direct, deps); err != nil {
+	if err := codequery.MountCodeSearch(direct, deps); err != nil {
 		t.Fatalf("MountCodeSearch: %v", err)
 	}
 
 	for _, accept := range []string{"", EnvelopeMIME} {
 		wantReq := codeSearchAuthedPost(codeSearchPath, codeSearchEmptyBody, accept)
-		wantReq = wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context()))
+		wantReq = wantReq.WithContext(localquery.ContextWithSharedAuthContext(wantReq.Context()))
 		want := httptest.NewRecorder()
 		beforeDirect := directRanker.calls.Load()
 		direct.ServeHTTP(want, wantReq)
@@ -123,7 +124,7 @@ func TestCodeSearchBuilderThreadsDeps(t *testing.T) {
 		}
 
 		gotReq := codeSearchAuthedPost(codeSearchPath, codeSearchEmptyBody, accept)
-		gotReq = gotReq.WithContext(coreserve.ContextWithSharedAuthContext(gotReq.Context()))
+		gotReq = gotReq.WithContext(localquery.ContextWithSharedAuthContext(gotReq.Context()))
 		rec := httptest.NewRecorder()
 		beforeBuilder := builderRanker.calls.Load()
 		got.ServeHTTP(rec, gotReq)

@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -295,7 +295,7 @@ func newCloudPopulatedMuxes(tb testing.TB, world *cloudPopulatedWorld) (pgMux, d
 	tb.Cleanup(func() { _ = src.Close(context.Background()) })
 	graphQuery := src.QueryRunner().WithSpanName("cloud graph read")
 
-	build := func(g coreserve.GraphQuery, ssmBounds bool) http.Handler {
+	build := func(g localquery.GraphQuery, ssmBounds bool) http.Handler {
 		getenv := func(string) string { return "" }
 		if ssmBounds {
 			getenv = func(k string) string {
@@ -311,11 +311,11 @@ func newCloudPopulatedMuxes(tb testing.TB, world *cloudPopulatedWorld) (pgMux, d
 				}
 			}
 		}
-		m, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
-			DB: db, Graph: g, GraphBackend: coreserve.GraphBackendNeo4j, GraphDriven: false,
+		m, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
+			DB: db, Graph: g, GraphBackend: localquery.GraphBackendNeo4j, GraphDriven: false,
 			Getenv: getenv, APIKey: skeletonTestKey, AuthEnforcementConfigured: true,
-			Governance: coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
-			Logger:     slog.New(slog.DiscardHandler), Profile: coreserve.QueryProfile("production"),
+			Governance: localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+			Logger:     slog.New(slog.DiscardHandler), Profile: localquery.QueryProfile("production"),
 		})
 		if err != nil {
 			tb.Fatalf("NewCoreServeMux: %v", err)

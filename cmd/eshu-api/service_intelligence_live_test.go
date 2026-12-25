@@ -16,7 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -237,16 +237,16 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 
 	refFor := func(winners bool) http.Handler {
 		mux := http.NewServeMux()
-		if err := coreserve.MountServiceIntelligenceReport(mux, coreserve.ServiceIntelligenceReportDeps{
+		if err := localquery.MountServiceIntelligenceReport(mux, localquery.ServiceIntelligenceReportDeps{
 			DB: svcRefDB, SupplyChainDB: scRefDB,
-			Graph: refGraph.QueryRunner(), GraphBackend: coreserve.GraphBackendNeo4j,
-			ReadImpactFromWinners: winners, Profile: coreserve.QueryProfile("production"),
+			Graph: refGraph.QueryRunner(), GraphBackend: localquery.GraphBackendNeo4j,
+			ReadImpactFromWinners: winners, Profile: localquery.QueryProfile("production"),
 			Getenv: servicesGateGetenv(),
 		}); err != nil {
 			t.Fatalf("MountServiceIntelligenceReport(%v): %v", winners, err)
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			mux.ServeHTTP(w, r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context())))
+			mux.ServeHTTP(w, r.WithContext(localquery.ContextWithSharedAuthContext(r.Context())))
 		})
 	}
 

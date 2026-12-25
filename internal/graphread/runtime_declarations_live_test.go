@@ -15,9 +15,27 @@ import (
 	"testing"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+
+	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
+	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
 )
+
+// TestMain registers the runtime-declarations capability row before any
+// graphread test runs. Like internal/query/runtime/declaration/main_test.go,
+// graphread's test binary cannot blank-import internal/query/contract without
+// pulling the full query/vulnsource file-reading closure across the
+// TestLiveNeo4jProofOpensNoFile guard, so it registers Support() directly from
+// the single source of truth that production uses.
+func TestMain(m *testing.M) {
+	querycontract.RegisterCapabilities(
+		querycontract.CapabilityRegistration{
+			Capability: runtimedeclaration.Capability,
+			Support:    runtimedeclaration.Support(),
+		},
+	)
+	os.Exit(m.Run())
+}
 
 type liveRuntimeDeclResponse struct {
 	Declarations []struct {
@@ -122,16 +140,18 @@ func TestLiveRuntimeDeclarationGraphProof(t *testing.T) {
 
 	runner := src.QueryRunner().ForRuntimeDeclarationsLane()
 	const liveKey = "runtime-decl-live-key"
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
-		Graph:                     runner,
-		APIKey:                    liveKey,
-		AuthEnforcementConfigured: true,
-		Profile:                   coreserve.QueryProfile("production"),
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+	rawMux := http.NewServeMux()
+	(&runtimedeclaration.Handler{
+		Neo4j:   runner,
+		Profile: querycontract.ProfileProduction,
+	}).Mount(rawMux)
+	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+liveKey {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		rawMux.ServeHTTP(w, r)
 	})
-	if err != nil {
-		t.Fatalf("NewCoreServeMux: %v", err)
-	}
 
 	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UTC().UnixNano())
 	repoAlpha := "rtdecl-alpha-" + suffix

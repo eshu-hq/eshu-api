@@ -21,12 +21,12 @@ import (
 	"sync"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// statusFakeGraph is a canned coreserve.GraphQuery for hermetic
+// statusFakeGraph is a canned localquery.GraphQuery for hermetic
 // status mux builds: it records every statement and answers the
 // census counts. The statement texts it switches on are the
 // adapter's own constants where exported and reviewed literals
@@ -93,18 +93,18 @@ func newStatusFakeGraph() *statusFakeGraph {
 // set and GraphBackend the neo4j config value, GraphVerify and
 // GraphDriven at their zero values. A nil graph keeps today's
 // graph-less mux.
-func statusGraphLibraryMux(t *testing.T, graph coreserve.GraphQuery) http.Handler {
+func statusGraphLibraryMux(t *testing.T, graph localquery.GraphQuery) http.Handler {
 	t.Helper()
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 	}
 	if graph != nil {
 		deps.Graph = graph
-		deps.GraphBackend = coreserve.GraphBackend(graphread.RequiredBackend)
+		deps.GraphBackend = localquery.GraphBackend(graphread.RequiredBackend)
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := localquery.NewCoreServeMux(deps)
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}

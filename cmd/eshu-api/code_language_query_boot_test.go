@@ -19,7 +19,8 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	querylanguage "github.com/eshu-hq/eshu-api/internal/query/language"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -138,13 +139,13 @@ func langQueryScriptedRuntime(t *testing.T) (*codeStoresRuntime, *langQueryScrip
 func TestMountLanguageQueryNilMuxContract(t *testing.T) {
 	t.Parallel()
 
-	deps := coreserve.LanguageQueryDeps{
-		Content: coreserve.NewCodeContentReader(nil, nil),
+	deps := querylanguage.LanguageQueryDeps{
+		Content: localquery.NewCodeContentReader(nil, nil),
 	}
-	if err := coreserve.MountLanguageQuery(nil, deps); err == nil {
+	if err := querylanguage.MountLanguageQuery(nil, deps); err == nil {
 		t.Fatal("MountLanguageQuery(nil, deps) = nil, want the nil-mux error")
 	}
-	if err := coreserve.MountLanguageQuery(http.NewServeMux(), deps); err != nil {
+	if err := querylanguage.MountLanguageQuery(http.NewServeMux(), deps); err != nil {
 		t.Fatalf("MountLanguageQuery(fresh mux, build deps) = %v, want nil", err)
 	}
 }
@@ -250,7 +251,7 @@ func TestApplyCodeLanguageQueryComputeWithMissingStoresServesLocal503(t *testing
 				wantReq := httptest.NewRequest(http.MethodPost, "/api/v0/code/language-query", strings.NewReader(langQueryScriptedBody))
 				wantReq.Header.Set("Authorization", "Bearer key")
 				wantReq.Header.Set("Content-Type", "application/json")
-				wantReq = wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context()))
+				wantReq = wantReq.WithContext(localquery.ContextWithSharedAuthContext(wantReq.Context()))
 				want := httptest.NewRecorder()
 				nilHandler.ServeHTTP(want, wantReq)
 				if rec.Code != want.Code || rec.Body.String() != want.Body.String() {

@@ -13,19 +13,21 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
 
 type workItemReader struct {
 	DB          *sql.DB
-	Instruments *coreserve.Instruments
+	Instruments *localtelemetry.Instruments
 }
 
 type workItemReaderSource func() (*workItemReader, []string, error)
 
-type workItemMuxBuilder func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error)
+type workItemMuxBuilder func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error)
 
 type workItemReaderRuntime struct {
 	b      *boot
@@ -222,30 +224,30 @@ func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, a
 	return nil
 }
 
-func buildWorkItemMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func buildWorkItemMuxForFlag(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	return buildWorkItemMuxForFlagUnified(nil, scoped, getenv, apiKey, db, instruments, log, flag)
 }
 
-func workItemMuxWithUnified(unified *unifiedAuthBoot) func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
-	return func(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+func workItemMuxWithUnified(unified *unifiedAuthBoot) func(*localauth.ScopedTokenChain, func(string) string, string, *sql.DB, *localtelemetry.Instruments, *slog.Logger, string) (http.Handler, error) {
+	return func(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 		return buildWorkItemMuxForFlagUnified(unified, scoped, getenv, apiKey, db, instruments, log, flag)
 	}
 }
 
-func buildWorkItemMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
+func buildWorkItemMuxForFlagUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("%s: work-item evidence reader pool is nil", flag)
 	}
 	if scoped == nil {
 		return nil, fmt.Errorf("%s: scoped-token chain is nil", flag)
 	}
-	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Profile:                   contentQueryProfile,
 		APIKey:                    apiKey,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, scoped.EnforcementConfigured),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, scoped.EnforcementConfigured),
 		ScopedTokenResolver:       scoped.Resolver,
 		BrowserSessionResolver:    nil,
 		GovernanceAudit:           nil,

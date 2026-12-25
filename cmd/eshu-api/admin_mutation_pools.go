@@ -163,7 +163,7 @@ func (rt *adminMutationRuntime) instruments() *localtelemetry.Instruments {
 	if rt.tel == nil {
 		return nil
 	}
-	return rt.tel.localInstruments
+	return rt.tel.instruments
 }
 
 // probeRole reports the one cohesive AdminWrite boot probe verdict

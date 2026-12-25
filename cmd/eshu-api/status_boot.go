@@ -12,7 +12,10 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/eshu-hq/eshu-api/internal/askwiring"
+	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	localtelemetry "github.com/eshu-hq/eshu-api/internal/telemetry"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -83,11 +86,11 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 // applyStatusComputeWithAsk is applyStatusComputeChained with the boot's
 // shared askBootBuild (#282 answer-narration posture) and builder hook.
 // When askBuild is nil (direct test callers), it constructs the posture
-// once via buildAskDirect using askBuilder (defaulting to coreserve.BuildAsk
+// once via buildAskDirect using askBuilder (defaulting to askwiring.BuildAsk
 // only when askBuilder is nil) so CoreServeDeps.NarrationPosture is always
 // wired and any fallback construction stays observable through the
 // server's builder hook.
-func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, askBuilder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) error {
+func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, askBuilder func(askwiring.AskDeps) askwiring.AskResult, log *slog.Logger) error {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -119,7 +122,7 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 		missing = []string{"reader pool (" + pgpools.ReadDSNEnv + ")"}
 	}
 	var db *sql.DB
-	var instruments *coreserve.Instruments
+	var instruments *localtelemetry.Instruments
 	if len(missing) > 0 {
 		log.Error("status store-backed reads are unconfigured; store-free status reads still serve locally",
 			"lane", "status",
@@ -128,7 +131,7 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 		db, instruments = reader.DB, reader.Instruments
 	}
 	var (
-		graph        coreserve.GraphQuery
+		graph        localquery.GraphQuery
 		graphMissing []string
 	)
 	if envPresent(getenv, graphread.EnvURI) {
@@ -196,7 +199,7 @@ func statusGateGetenv(getenv func(string) string) func(string) string {
 // and, when db is non-nil, the reader pool, with no graph: the
 // shape the boot parity suite pins. Production builds through
 // buildStatusMuxGraph.
-func buildStatusMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildStatusMux(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildStatusMuxGraph(scoped, getenv, apiKey, db, nil, instruments, log)
 }
 
@@ -216,20 +219,20 @@ func buildStatusMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) strin
 // from dest's own environment and nothing else; an invalid
 // summary value while the reader is enabled fails this build
 // and refuses the boot.
-func buildStatusMuxGraph(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildStatusMuxGraph(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildStatusMuxGraphWithAsk(scoped, getenv, apiKey, db, graph, instruments, nil, log)
 }
 
-func buildStatusMuxGraphWithAsk(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, askBuild *askBootBuild, log *slog.Logger) (http.Handler, error) {
+func buildStatusMuxGraphWithAsk(scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, askBuild *askBootBuild, log *slog.Logger) (http.Handler, error) {
 	return buildStatusMuxGraphWithAskUnified(nil, scoped, getenv, apiKey, db, graph, instruments, askBuild, log)
 }
 
-func buildStatusMuxGraphWithAskUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, askBuild *askBootBuild, log *slog.Logger) (http.Handler, error) {
-	var backend coreserve.GraphBackend
+func buildStatusMuxGraphWithAskUnified(unified *unifiedAuthBoot, scoped *localauth.ScopedTokenChain, getenv func(string) string, apiKey string, db *sql.DB, graph localquery.GraphQuery, instruments *localtelemetry.Instruments, askBuild *askBootBuild, log *slog.Logger) (http.Handler, error) {
+	var backend localquery.GraphBackend
 	if graph != nil {
-		backend = coreserve.GraphBackend(graphread.RequiredBackend)
+		backend = localquery.GraphBackend(graphread.RequiredBackend)
 	}
-	deps := coreserve.CoreServeDeps{
+	deps := localquery.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		GraphBackend:              backend,
@@ -237,7 +240,7 @@ func buildStatusMuxGraphWithAskUnified(unified *unifiedAuthBoot, scoped *coreser
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Governance:                localquery.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		Instruments:               instruments,
 		Logger:                    log,
 	}
@@ -254,7 +257,7 @@ func buildStatusMuxGraphWithAskUnified(unified *unifiedAuthBoot, scoped *coreser
 // buildStatusLibrary is the chain build plus buildStatusMux over
 // one call, kept for the boot parity suite; a nil mux with no
 // error is the no-enforcement-source outcome.
-func buildStatusLibrary(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+func buildStatusLibrary(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, log *slog.Logger) (http.Handler, error) {
 	return buildStatusLibraryChained(getenv, apiKey, db, instruments, nil, log)
 }
 
@@ -263,7 +266,7 @@ func buildStatusLibrary(getenv func(string) string, apiKey string, db *sql.DB, i
 // applyStatusComputeChained shape for callers that build the mux
 // without applying the lane. A nil chains builds the chain
 // directly.
-func buildStatusLibraryChained(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, chains *supplyChainChainSource, log *slog.Logger) (http.Handler, error) {
+func buildStatusLibraryChained(getenv func(string) string, apiKey string, db *sql.DB, instruments *localtelemetry.Instruments, chains *supplyChainChainSource, log *slog.Logger) (http.Handler, error) {
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, "status")
 	if err != nil || scoped == nil {
 		return nil, err

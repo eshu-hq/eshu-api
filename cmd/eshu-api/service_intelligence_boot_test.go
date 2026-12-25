@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/internal/pgpools"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -266,9 +266,9 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 		{name: "winners true", winnersEnv: "true", wantWinners: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var captured coreserve.ServiceIntelligenceReportDeps
+			var captured localquery.ServiceIntelligenceReportDeps
 			var mountCalls int
-			serviceIntelligenceReportMounter = func(mux *http.ServeMux, deps coreserve.ServiceIntelligenceReportDeps) error {
+			serviceIntelligenceReportMounter = func(mux *http.ServeMux, deps localquery.ServiceIntelligenceReportDeps) error {
 				mountCalls++
 				captured = deps
 				return origMounter(mux, deps)
@@ -299,7 +299,7 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 			if captured.DB == nil || captured.SupplyChainDB == nil || captured.DB != sharedDB || captured.SupplyChainDB != sharedDB {
 				t.Fatalf("captured DB=%p SupplyChainDB=%p, want both bound to the shared read pool %p", captured.DB, captured.SupplyChainDB, sharedDB)
 			}
-			if captured.Graph == nil || captured.GraphBackend != coreserve.GraphBackendNeo4j {
+			if captured.Graph == nil || captured.GraphBackend != localquery.GraphBackendNeo4j {
 				t.Fatalf("captured Graph=%v GraphBackend=%q, want Neo4j", captured.Graph, captured.GraphBackend)
 			}
 			if captured.ReadImpactFromWinners != tc.wantWinners {

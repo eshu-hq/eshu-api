@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -164,7 +164,7 @@ func requireSecretsIAMParityLive(t *testing.T, db *retireLiveDB, role liveRole) 
 
 // secretsIAMLiveCoreGraph is the core side's graph: the same empty fake
 // dest boots with, behind the same findings-lane runner.
-func secretsIAMLiveCoreGraph(t *testing.T) coreserve.GraphQuery {
+func secretsIAMLiveCoreGraph(t *testing.T) localquery.GraphQuery {
 	t.Helper()
 	source, err := graphread.NewSource(&fakeGraphFactory{}, fakeStatusGraphConfig(t))
 	if err != nil {

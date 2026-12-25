@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/openapi"
@@ -275,9 +275,9 @@ func TestV0920EcosystemDependencyGraph_ScopedTokenIsolation(t *testing.T) {
 		scopedEmptyToken   = "eco-dep-scoped-empty"
 	)
 	resolver := standaloneScopedResolver{
-		tokens: map[string]coreserve.AuthContext{
+		tokens: map[string]localquery.AuthContext{
 			scopedGrantedToken: {
-				Mode:                 coreserve.AuthModeScoped,
+				Mode:                 localquery.AuthModeScoped,
 				TenantID:             "t-a",
 				WorkspaceID:          "w-a",
 				SubjectClass:         "service_principal",
@@ -285,7 +285,7 @@ func TestV0920EcosystemDependencyGraph_ScopedTokenIsolation(t *testing.T) {
 				AllowedRepositoryIDs: []string{ecoRepoAppID, ecoRepoPlatformID},
 			},
 			scopedEmptyToken: {
-				Mode:          coreserve.AuthModeScoped,
+				Mode:          localquery.AuthModeScoped,
 				TenantID:      "t-empty",
 				WorkspaceID:   "w-empty",
 				SubjectClass:  "service_principal",

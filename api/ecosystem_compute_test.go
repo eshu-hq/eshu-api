@@ -21,7 +21,7 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	localquery "github.com/eshu-hq/eshu-api/internal/query"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -147,21 +147,21 @@ func ecosystemQueryRunner(t testing.TB, fake *ecosystemFake) *graphread.QueryRun
 
 func ecosystemSeededMux(t testing.TB, fake *ecosystemFake) http.Handler {
 	t.Helper()
-	var graph coreserve.GraphQuery
+	var graph localquery.GraphQuery
 	if fake != nil {
 		graph = ecosystemQueryRunner(t, fake)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := localquery.NewCoreServeMux(localquery.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     graph,
-		GraphBackend:              coreserve.GraphBackendNeo4j,
+		GraphBackend:              localquery.GraphBackendNeo4j,
 		GraphDriven:               false,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       nil,
 		AuthEnforcementConfigured: true,
 		GovernanceAudit:           nil,
-		Profile:                   coreserve.QueryProfile("production"),
+		Profile:                   localquery.QueryProfile("production"),
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)
@@ -205,7 +205,7 @@ func serveEcosystem(handler http.Handler, method, target, body, accept string, h
 }
 
 // TestEcosystemDifferentialParity proves byte-identical parity between
-// flag-ON local compute, standalone reference coreserve.NewCoreServeMux,
+// flag-ON local compute, standalone reference localquery.NewCoreServeMux,
 // and flag-OFF core forward across #219 overview, #407 ecosystem-wide,
 // #407 repo-scoped (including truncation), #407 invalid JSON 400,
 // Accept envelope, trailing slash 404, and /api/v1 aliases.
