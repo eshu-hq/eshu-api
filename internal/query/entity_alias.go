@@ -80,11 +80,6 @@ func provisionedPlatformTopologyEdges(row map[string]any) []map[string]any {
 	return entity.ProvisionedPlatformTopologyEdges(row)
 }
 
-// workloadPlatformEdgeLimit caps attached-platform edge selection per
-// workload read. Its home is entity/; this alias keeps the staying live
-// determinism test spelling the package-local name unchanged. See #6060.
-const workloadPlatformEdgeLimit = entity.WorkloadPlatformEdgeLimit
-
 // GlobalContentEntityFilter is the content-index name filter for one global
 // entity type. Its home is entity/; this alias keeps the staying
 // name-search test reading filter fields unchanged. See #6060.
@@ -109,11 +104,6 @@ const githubActionsSourceCacheTruncationReason = entity.GithubActionsSourceCache
 func normalizeResolveEntityLimit(limit int) int {
 	return entity.NormalizeResolveEntityLimit(limit)
 }
-
-// serviceWorkloadCandidateLimit bounds service-workload candidate selection
-// per read. Its home is entity/; this alias keeps the staying legacy
-// queryplan test spelling the package-local name unchanged. See #6060.
-const serviceWorkloadCandidateLimit = entity.ServiceWorkloadCandidateLimit
 
 // buildHydrateResolvedWorkloadRepoNamesQuery builds the repository-name
 // hydration query. Its home is entity/; this forwarder keeps the staying

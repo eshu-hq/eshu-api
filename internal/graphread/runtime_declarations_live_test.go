@@ -17,7 +17,6 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	"github.com/eshu-hq/eshu-api/internal/query/querycontract"
 	runtimedeclaration "github.com/eshu-hq/eshu-api/internal/query/runtime/declaration"
 )
@@ -130,7 +129,13 @@ func TestLiveRuntimeDeclarationGraphProof(t *testing.T) {
 		Neo4j:   runner,
 		Profile: querycontract.ProfileProduction,
 	}).Mount(rawMux)
-	mux := authhttp.AuthMiddleware(liveKey, rawMux)
+	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+liveKey {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		rawMux.ServeHTTP(w, r)
+	})
 
 	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UTC().UnixNano())
 	repoAlpha := "rtdecl-alpha-" + suffix

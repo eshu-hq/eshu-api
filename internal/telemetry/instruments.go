@@ -166,13 +166,15 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	if err := registerInt64Histograms(meter, int64HistSpecs(inst)); err != nil {
 		return nil, err
 	}
-	if err := recordGOMEMLIMIT(meter); err != nil {
-		return nil, err
-	}
 	return inst, nil
 }
 
-func recordGOMEMLIMIT(meter metric.Meter) error {
+// RecordGOMEMLIMIT registers the eshu_dp_gomemlimit_bytes observable gauge on
+// meter so Prometheus scrapes always declare an eshu_dp_ metric family.
+func RecordGOMEMLIMIT(meter metric.Meter) error {
+	if meter == nil {
+		return errors.New("telemetry: meter is required")
+	}
 	_, err := meter.Int64ObservableGauge(
 		"eshu_dp_gomemlimit_bytes",
 		metric.WithDescription("Effective Go runtime memory limit (GOMEMLIMIT) in bytes; 0 when no limit is set"),

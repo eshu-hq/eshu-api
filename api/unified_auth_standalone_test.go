@@ -18,8 +18,8 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu-api/internal/adminapi"
-	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	localauth "github.com/eshu-hq/eshu-api/internal/auth"
+	"github.com/eshu-hq/eshu-api/internal/authhttp"
 	localquery "github.com/eshu-hq/eshu-api/internal/query"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )

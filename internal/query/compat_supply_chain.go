@@ -182,20 +182,8 @@ const (
 
 	supplyChainCloudRuntimeProbeMaxResults = supplychain.CloudRuntimeProbeMaxResults
 	// Staying callers: cloud_resource_list_store.go owner-ledger budget.
-	supplyChainKubernetesRuntimeProbeMaxConcurrency = supplychain.KubernetesRuntimeProbeMaxConcurrency
-	supplyChainKubernetesRuntimeProbeCypher         = supplychain.KubernetesRuntimeProbeCypher
-	// Staying callers: queryplan_production_binding_test.go, which pins
-	// the exact Cypher. (The probe unit/perf tests moved to the hub and
-	// use the exported hub name directly, as does the digest-starvation
-	// live test for the per-digest floor, so the fan-out-bound and
-	// per-digest-floor forwards are deleted; the candidate-cap and plan
-	// forwards for the moved runtime-context tests are deleted too.)
 	supplyChainImpactFindingMaxLimit = supplychain.ImpactFindingMaxLimit
 	// Staying callers: the findings limit tests, which pin the page bound.
-	supplyChainKubernetesRuntimeEvidenceSource = supplychain.KubernetesRuntimeEvidenceSource
-	supplyChainKubernetesRuntimeResolutionMode = supplychain.KubernetesRuntimeResolutionMode
-	// Staying callers: queryplan_profile_params_test.go, which pins the
-	// probe's evidence-source contract.
 
 	sbomAttestationWarningSummaryPreviewMaxCount = supplychain.SBOMAttestationWarningSummaryPreviewMaxCount
 	// Staying callers: sbom_attestation_attachment_rows.go decode wrappers.

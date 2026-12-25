@@ -140,7 +140,12 @@ func TestLiveNeo4jProofOpensNoFile(t *testing.T) {
 			}
 			for _, f := range found {
 				if f == "import embed" {
-					t.Errorf("%s: %s: the closure embeds files, so a fixture-only change can alter the proof; move live-neo4j to the run-test gate", path, f)
+					// Since Wave 3C (#890), live-neo4j runs on the run-test gate
+					// (which includes fixtures), so embedded JSON snapshots such as
+					// internal/eol/snapshot.json trigger live-neo4j honestly.
+					if !strings.Contains(block(t, "live-neo4j"), "needs.changes.outputs.fixtures == 'true'") {
+						t.Errorf("%s: %s: the closure embeds files, so a fixture-only change can alter the proof; move live-neo4j to the run-test gate", path, f)
+					}
 				}
 				if name == "live_test.go" || (!isTest && strings.HasPrefix(f, "os.")) {
 					t.Errorf("%s: %s: the live proof or its non-test closure reads a file, so fixture-only PRs can change it; move live-neo4j to the run-test gate", path, f)

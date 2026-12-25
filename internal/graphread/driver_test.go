@@ -345,11 +345,17 @@ func TestOpenCodeGraphFactory(t *testing.T) {
 	t.Parallel()
 
 	for name, fn := range map[string]func() (SessionFactory, error){
-		"empty uri":  func() (SessionFactory, error) { return OpenCodeGraphFactory("", "u", "p", "neo4j", 10) },
-		"empty user": func() (SessionFactory, error) { return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "", "p", "neo4j", 10) },
-		"empty pass": func() (SessionFactory, error) { return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "u", "", "neo4j", 10) },
-		"empty db":   func() (SessionFactory, error) { return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "u", "p", "", 10) },
-		"zero pool":  func() (SessionFactory, error) { return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "u", "p", "neo4j", 0) },
+		"empty uri": func() (SessionFactory, error) { return OpenCodeGraphFactory("", "u", "p", "neo4j", 10) },
+		"empty user": func() (SessionFactory, error) {
+			return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "", "p", "neo4j", 10)
+		},
+		"empty pass": func() (SessionFactory, error) {
+			return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "u", "", "neo4j", 10)
+		},
+		"empty db": func() (SessionFactory, error) { return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "u", "p", "", 10) },
+		"zero pool": func() (SessionFactory, error) {
+			return OpenCodeGraphFactory("bolt://127.0.0.1:7687", "u", "p", "neo4j", 0)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

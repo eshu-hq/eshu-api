@@ -220,17 +220,6 @@ func (s *Server) withLegacySharedAuthContext(ctx context.Context) context.Contex
 	return authhttp.ContextWithSharedAuthContext(ctx)
 }
 
-// serveUnifiedLocalGate dispatches a gated request through local
-// authhttp.WrapAuth sharing the per-request memo.
-func (s *Server) serveUnifiedLocalGate(w http.ResponseWriter, r *http.Request, next http.Handler) {
-	if s.localUnifiedAuthDeps != nil {
-		r = r.WithContext(withUnifiedAuthRequestMemo(r.Context()))
-		authhttp.WrapAuth(next, *s.localUnifiedAuthDeps).ServeHTTP(w, r)
-		return
-	}
-	RequireAuth(s.apiKey, next).ServeHTTP(w, r)
-}
-
 // serveUnifiedGate dispatches a gated request directly into next through the
 // unified local auth chain sharing one per-request unifiedAuthMemo so every
 // handler receives canonical queryauth.AuthContext with at most one resolver

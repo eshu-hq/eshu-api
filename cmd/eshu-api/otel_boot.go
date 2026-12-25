@@ -53,8 +53,13 @@ func buildTelemetry(getenv func(string) string, log *slog.Logger) (*telemetry, e
 // telemetryFrom builds the library Instruments on p's meter provider.
 // On failure it shuts p down, so nothing leaks.
 func telemetryFrom(p *otelsdk.Providers, log *slog.Logger) (*telemetry, error) {
-	instruments, err := localtelemetry.NewInstruments(p.MeterProvider().Meter(localtelemetry.DefaultSignalName))
+	meter := p.MeterProvider().Meter(localtelemetry.DefaultSignalName)
+	instruments, err := localtelemetry.NewInstruments(meter)
 	if err != nil {
+		_ = p.Shutdown(context.Background())
+		return nil, err
+	}
+	if err := localtelemetry.RecordGOMEMLIMIT(meter); err != nil {
 		_ = p.Shutdown(context.Background())
 		return nil, err
 	}

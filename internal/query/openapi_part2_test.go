@@ -258,5 +258,4 @@ func TestOpenAPISpec_ContentEntitySchemasExposeMetadata(t *testing.T) {
 	if _, ok := callChainSchema["max_depth"]; !ok {
 		t.Fatal("code/call-chain request schema missing max_depth")
 	}
-
 }

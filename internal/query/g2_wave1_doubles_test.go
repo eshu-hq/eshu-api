@@ -38,8 +38,6 @@ func (c *countingExtractionReadiness) Lookup(family scope.CollectorKind) (extrac
 	return c.inner.Lookup(family)
 }
 
-func (c *countingExtractionReadiness) contacts() int { return c.catalogCalls + c.lookupCalls }
-
 // countingFactSchema records SupportedSchemaVersions/SchemaVersion/
 // ClassifySchemaVersion calls.
 type countingFactSchema struct {
@@ -64,10 +62,6 @@ func (c *countingFactSchema) SchemaVersion(factKind string) (string, bool) {
 func (c *countingFactSchema) ClassifySchemaVersion(factKind, candidate string) facts.Compatibility {
 	c.classifyCalls++
 	return c.inner.ClassifySchemaVersion(factKind, candidate)
-}
-
-func (c *countingFactSchema) contacts() int {
-	return c.registryCalls + c.versionCalls + c.classifyCalls
 }
 
 // countingSurfaceInventory records LoadSurfaceInventory calls.

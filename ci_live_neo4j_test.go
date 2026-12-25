@@ -44,9 +44,9 @@ func TestLiveNeo4jJobShape(t *testing.T) {
 	if !strings.Contains(body, "\n    needs: [changes]\n") {
 		t.Error("live-neo4j must need exactly [changes]")
 	}
-	gate := strings.TrimSuffix(strings.TrimPrefix(retiredGates["run-race"], "${{ "), " }}")
+	gate := strings.TrimSuffix(strings.TrimPrefix(retiredGates["run-test"], "${{ "), " }}")
 	if !strings.Contains(body, "\n    if: "+gate+"\n") {
-		t.Errorf("live-neo4j gate drifted from the run-race gate %q", gate)
+		t.Errorf("live-neo4j gate drifted from the run-test gate %q", gate)
 	}
 	if n := strings.Count(body, "\n        image: "); n != 1 || !strings.Contains(body, "\n"+liveNeo4jImageLine) {
 		t.Errorf("live-neo4j has %d service images, want exactly one: %s", n, liveNeo4jImage)

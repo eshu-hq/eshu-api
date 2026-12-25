@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	facts "github.com/eshu-hq/eshu-api/internal/factmeta"
-	semantic "github.com/eshu-hq/eshu-api/internal/factmeta"
 	"github.com/eshu-hq/eshu-api/internal/factmeta/docs"
 )
 
@@ -47,11 +46,11 @@ func TestDocsCodePruningKindFamilies(t *testing.T) {
 		docs.SourceFactKind, docs.DocumentFactKind, docs.SectionFactKind,
 		docs.LinkFactKind, docs.EntityMentionFactKind, docs.ClaimCandidateFactKind,
 		docs.FindingFactKind, docs.EvidencePacketFactKind,
-		semantic.SemanticDocumentationObservationFactKind,
+		facts.SemanticDocumentationObservationFactKind,
 	} {
 		requireFamily(t, kind, facts.DomainFamilyDocumentation)
 	}
-	requireFamily(t, semantic.SemanticCodeHintFactKind, facts.DomainFamilyCode)
+	requireFamily(t, facts.SemanticCodeHintFactKind, facts.DomainFamilyCode)
 	requireFamily(t, "file", facts.DomainFamilyCode)
 	requireFamily(t, "repository", facts.DomainFamilyCode)
 	requireFamily(t, "reducer_workload_identity", facts.DomainFamilyReducerDerived)
@@ -103,7 +102,7 @@ func TestDocsCodePruningDocumentationFactsBranches(t *testing.T) {
 		t.Errorf("literal collected branch missing %q:\n%s", docsPrunePredicate, litSQL)
 	}
 	hintSQL, _ := buildDocumentationFactsSQL(documentationFactFilter{
-		FactKind: semantic.SemanticCodeHintFactKind, ScopeID: "scope:1", Limit: 10,
+		FactKind: facts.SemanticCodeHintFactKind, ScopeID: "scope:1", Limit: 10,
 	})
 	if !strings.Contains(hintSQL, "fact_records.domain_family = 'code'") {
 		t.Errorf("parameterized code_hint branch missing code predicate:\n%s", hintSQL)
@@ -159,7 +158,7 @@ func TestDocsCodePruningSemanticEvidencePerKind(t *testing.T) {
 	t.Parallel()
 
 	hintSQL, _ := buildSemanticEvidenceSQL(semanticEvidenceFilter{
-		FactKind: semantic.SemanticCodeHintFactKind, Limit: 10,
+		FactKind: facts.SemanticCodeHintFactKind, Limit: 10,
 	})
 	requirePrunedScans(t, "semanticCodeHint", hintSQL, "fact_records.domain_family = 'code'")
 	if strings.Contains(hintSQL, docsPrunePredicate) {
@@ -167,7 +166,7 @@ func TestDocsCodePruningSemanticEvidencePerKind(t *testing.T) {
 	}
 
 	obsSQL, _ := buildSemanticEvidenceSQL(semanticEvidenceFilter{
-		FactKind: semantic.SemanticDocumentationObservationFactKind, Limit: 10,
+		FactKind: facts.SemanticDocumentationObservationFactKind, Limit: 10,
 	})
 	requirePrunedScans(t, "semanticDocObservation", obsSQL, docsPrunePredicate)
 	if strings.Contains(obsSQL, "fact_records.domain_family = 'code'") {

@@ -1933,12 +1933,12 @@ jobs:
     # Neo.ClientError.Statement.AccessMode. `lanes / test` and `lanes /
     # race` set no URI, so there it skips; this job gives it a service
     # container, runs it under -race, and fails on any SKIP. Same gate as
-    # run-race: the proof opens no fixture file, so fixture-only PRs do not
-    # start a JVM. A proof that reads a fixture must widen this to the
-    # run-test gate in the same PR. CGO_CFLAGS pinned since PR5:
-    # the graphread test closure now links coreserve (tree-sitter).
+    # run-test: since Wave 3C (#890), TestLiveRuntimeDeclarationGraphProof
+    # imports local internal/query/runtime/declaration -> internal/eol
+    # (which embeds internal/eol/snapshot.json), so fixture-only PRs can
+    # change the proof and must run live-neo4j.
     needs: [changes]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:

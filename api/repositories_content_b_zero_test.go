@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
-	"github.com/eshu-hq/eshu-api/internal/storespans"
 	localquery "github.com/eshu-hq/eshu-api/internal/query"
+	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
 // repositoriesNilDBMux builds the pinned library mux with no

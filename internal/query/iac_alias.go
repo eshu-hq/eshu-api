@@ -373,13 +373,6 @@ func driftedAttributesFromAWSEvidence(evidence []postgres.AWSCloudRuntimeDriftEv
 	return iac.DriftedAttributesFromAWSEvidence(evidence)
 }
 
-// awsRuntimeDriftRowToIaCManagement mirrors iac.AWSRuntimeDriftRowToManagement.
-// Its home is iac/; the staying test cloud_runtime_drift_aggregate_test.go
-// keeps spelling query.awsRuntimeDriftRowToIaCManagement unchanged.
-func awsRuntimeDriftRowToIaCManagement(row postgres.AWSCloudRuntimeDriftFindingRow) IaCManagementFindingRow {
-	return iac.AWSRuntimeDriftRowToManagement(row)
-}
-
 // normalizeIaCManagementFindingSafety mirrors iac.NormalizeManagementFindingSafety.
 // Its home is iac/; resources_scope_auth_fakes_test.go-style staying test
 // fixtures (replatforming_ownership_handler_test.go's own ownershipFinding

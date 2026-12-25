@@ -4,8 +4,6 @@
 package query
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -110,30 +108,6 @@ func evaluateLiveExplainBudgetJSON(
 		return summary, fmt.Errorf("%s execution time = %.3fms, exceeds budget %.1fms", label, docs[0].ExecutionTime, maxExecMillis)
 	}
 	return summary, nil
-}
-
-func assertLiveExplainBudget(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	label, query string,
-	args []any,
-	wantIndexes []string,
-	forbidSeqScan []string,
-	maxSharedBuffers int64,
-	maxExecMillis float64,
-) {
-	t.Helper()
-	var raw string
-	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
-		t.Fatalf("EXPLAIN %s: %v", label, err)
-	}
-	summary, err := evaluateLiveExplainBudgetJSON(label, raw, wantIndexes, forbidSeqScan, maxSharedBuffers, maxExecMillis)
-	t.Logf("%s EXPLAIN: exec=%.3fms shared_hit=%d shared_read=%d local_hit=%d local_read=%d temp_read=%d temp_written=%d total_buffers=%d indexes=%v seq_scans=%v",
-		label, summary.ExecutionTime, summary.SharedHit, summary.SharedRead, summary.LocalHit, summary.LocalRead, summary.TempRead, summary.TempWritten, summary.TotalBuffers, summary.UsedIndexes, summary.SeqScans)
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestEvaluateLiveExplainBudgetJSON(t *testing.T) {
