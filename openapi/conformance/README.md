@@ -60,9 +60,14 @@ revision and fails on any new row or new facet. A ledger that does not exist
 at the base is the landing case. When the variable is unset the test skips
 and says why.
 
-Run locally with `ESHU_PAGINATION_LEDGER_BASE=origin/main go test ./openapi/conformance/...`
-(or the merge-base command below); CI does not currently set
-`ESHU_PAGINATION_LEDGER_BASE` on shallow checkouts, so the shrink test skips in CI.
+On pull requests, CI's `parity` job checks out full history (`fetch-depth: 0`),
+computes `git merge-base HEAD "origin/${GITHUB_BASE_REF}"`, and runs
+`TestPendingLedgerOnlyShrinksAgainstBase` with `ESHU_PAGINATION_LEDGER_BASE`
+set and fail-on-skip (`--- PASS: TestPendingLedgerOnlyShrinksAgainstBase`
+required, any `--- SKIP` fails). Run locally with
+`ESHU_PAGINATION_LEDGER_BASE=origin/main go test ./openapi/conformance/...`
+(or the merge-base command below); when the variable is unset (such as in
+`lanes / test` on shallow checkouts), the test skips and says why.
 
 ## Fixing a pending route
 

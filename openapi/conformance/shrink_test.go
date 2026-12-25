@@ -14,8 +14,11 @@ import (
 )
 
 // ledgerBaseEnv names the git revision (for example the merge-base with
-// origin/main) the pending ledger must only shrink against. CI sets it; when
-// it is unset the comparison does not run and the test says so.
+// origin/main) the pending ledger must only shrink against. CI's `parity`
+// job computes the merge-base against origin/${GITHUB_BASE_REF} on pull
+// requests and runs TestPendingLedgerOnlyShrinksAgainstBase with this
+// variable set and fail-on-skip; when it is unset (for example in local runs
+// or `lanes / test` on shallow checkouts) the test skips and says why.
 const ledgerBaseEnv = "ESHU_PAGINATION_LEDGER_BASE"
 
 // pendingLedgerRepoPath is the ledger's path from the repository root, the

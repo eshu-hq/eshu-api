@@ -303,6 +303,19 @@ func TestParityStaysSeparate(t *testing.T) {
 	if !strings.Contains(body, "run: bash scripts/check-parity-selftest.sh") {
 		t.Error("parity no longer runs scripts/check-parity-selftest.sh")
 	}
+	// The OpenAPI pending-ledger shrink-only gate rides the parity job on
+	// pull requests with full history and fail-on-skip enforcement.
+	for _, want := range []string{
+		"fetch-depth: 0",
+		"ESHU_PAGINATION_LEDGER_BASE",
+		"TestPendingLedgerOnlyShrinksAgainstBase",
+		"--- PASS: TestPendingLedgerOnlyShrinksAgainstBase",
+		"--- SKIP",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("parity missing %q for OpenAPI pending-ledger shrink-only gate", want)
+		}
+	}
 }
 
 // TestSatelliteCoverageStaysSeparate pins the split-coverage gate job

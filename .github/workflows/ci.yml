@@ -16,8 +16,10 @@
 #
 # Kept in this repo, not in the reusable:
 # - `parity` (scripts/check-parity.sh) is api-specific (offline Zero-Core /
-#   Zero-Parser / Pure-Go depguard), so it stays a separate job beside
-#   `lanes`, with its retired gate, and is a ci-complete need.
+#   Zero-Parser / Pure-Go depguard, plus the PR OpenAPI pending-ledger
+#   shrink-only gate with ESHU_PAGINATION_LEDGER_BASE and fail-on-skip), so it
+#   stays a separate job beside `lanes`, with its retired gate, and is a
+#   ci-complete need.
 # - `live-postgres` (eshu-hq/eshu-api#540) runs the ESHU_TEST_PG_DSN live
 #   proofs (internal/adminmut, internal/adminread, internal/authread,
 #   internal/pgpools, cmd/eshu-api) under -race against the same pinned
@@ -367,8 +369,9 @@ jobs:
               - 'go.sum'
             parity:
               # Offline Zero-Core / Zero-Parser / Pure-Go depguard
-              # (eshu-hq/eshu-api#890 Wave 4) plus its self-test and the
-              # Go module/package files it inspects.
+              # (eshu-hq/eshu-api#890 Wave 4) plus its self-test, the Go
+              # module/package files it inspects, and the OpenAPI conformance
+              # ledgers checked by the shrink-only gate.
               - 'scripts/check-parity.sh'
               - 'scripts/check-parity-selftest.sh'
               - 'scripts/parity.d/**'
@@ -377,6 +380,7 @@ jobs:
               - 'go.mod'
               - 'go.sum'
               - 'openapi/components.json'
+              - 'openapi/conformance/testdata/*.json'
               - 'contracts/content-search-read-admission.md'
               - 'contracts/code-search-read-admission.md'
             workflows:
@@ -417,6 +421,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -425,6 +431,28 @@ jobs:
         run: bash scripts/check-parity.sh
       - name: Depguard red/green self-test
         run: bash scripts/check-parity-selftest.sh
+      - name: OpenAPI pending-ledger shrink-only gate
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          if ! git rev-parse --verify --quiet "origin/${GITHUB_BASE_REF}^{commit}" >/dev/null; then
+            git fetch --no-tags origin "+refs/heads/${GITHUB_BASE_REF}:refs/remotes/origin/${GITHUB_BASE_REF}"
+          fi
+          base="$(git merge-base HEAD "origin/${GITHUB_BASE_REF}")"
+          if [ -z "${base}" ]; then
+            echo "::error::could not resolve merge-base against origin/${GITHUB_BASE_REF}" >&2
+            exit 1
+          fi
+          rc=0
+          out="$(ESHU_PAGINATION_LEDGER_BASE="${base}" go test -count=1 -v -run '^TestPendingLedgerOnlyShrinksAgainstBase$' ./openapi/conformance/... 2>&1)" || rc=$?
+          printf '%s\n' "${out}"
+          if [ "${rc}" -ne 0 ]; then
+            exit "${rc}"
+          fi
+          if grep -Eq -- '--- SKIP' <<<"${out}" || ! grep -q -- '--- PASS: TestPendingLedgerOnlyShrinksAgainstBase' <<<"${out}"; then
+            echo "::error::TestPendingLedgerOnlyShrinksAgainstBase did not PASS (skipped or missing)" >&2
+            exit 1
+          fi
 
   satellite-coverage:
     # eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling: proves fail-closed partition
@@ -434,8 +462,8 @@ jobs:
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
-    # ./api under -race can take ~10-12m on 4-vCPU GHA runners (go test uses -timeout 20m);
-    # 30m gives safe headroom on slower runners.
+    # ./api under -race + -covermode=atomic can approach 20m on 4-vCPU GHA
+    # runners (go test uses -timeout 25m); 30m gives safe headroom.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
