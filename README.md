@@ -1,5 +1,10 @@
 # eshu-api
 
+> **Start here:** New to Eshu? Start with the
+> [Eshu overview and quickstart](https://github.com/eshu-hq/eshu) and the
+> [Glossary](https://github.com/eshu-hq/eshu/blob/main/docs/public/glossary.md).
+> Eshu is a self-hosted context graph; this repo is its HTTP API.
+
 Status: pre-release. You can build and run it today, but it isn't the
 service carrying live production traffic yet.
 
@@ -9,7 +14,7 @@ executes all supported operations locally against PostgreSQL and Neo4j
 (with zero dependency on `github.com/eshu-hq/eshu/go` and zero outbound
 HTTP relay to a core process). Any unconfigured lane fails closed
 locally with `503 backend_unavailable`. It serves `/api/v0/` and
-`/api/v1/` over `/health`, `/readyz`, and `/metrics`.
+`/api/v1/` alongside `/health`, `/readyz`, and `/metrics`.
 
 ```mermaid
 flowchart LR
@@ -23,23 +28,18 @@ stores, and returns the versioned response.
 
 ## Where the wire shapes come from
 
-**Eshu core** ([`eshu-hq/eshu`](https://github.com/eshu-hq/eshu)) is the
-canonical source of truth for HTTP/API and MCP wire shapes:
-
-- HTTP API envelopes, truth, freshness, and profiles live in
-  `go/internal/query/querycontract`.
-- Core retired `go/internal/mcp`; core read-only tool snapshot and
-  result shapes now live in `go/internal/query/toolcatalog` and
-  `go/internal/query/resultshape`.
-
-The sibling repos mirror or consume those shapes; none of them defines
-them:
+Shared wire and API contracts live in
+[`eshu-sdk`](https://github.com/eshu-hq/eshu-sdk), which ships five Go
+modules: `apicontract`, `collector`, `factschema`, `runtimecontract`, and
+`wirecontract`. This repo serves them: it owns the routing, auth, and its own
+OpenAPI specification, and it imports no code from the `eshu` core module.
 
 | Repo | Role |
 | --- | --- |
-| `eshu-api` (this repo) | The standalone pure-Go HTTP API server. It serves `/api/v0/` and `/api/v1/` locally against PostgreSQL and Neo4j using shared SDK contracts (`eshu-sdk/{factschema,runtimecontract,wirecontract,collector}`) and its own OpenAPI specification. |
-| `eshu-sdk` | Publishes the pinned Go SDK contract modules (`factschema`, `runtimecontract`, `wirecontract`, `collector`). |
-| `eshu-mcp` | Publishes the pinned MCP shared-shapes reference mirror (`contracts/shared-shapes/v1`). |
+| `eshu-api` (this repo) | The standalone pure-Go HTTP API server. It serves `/api/v0/` and `/api/v1/` locally against PostgreSQL and Neo4j, using the shared `eshu-sdk` contracts and its own OpenAPI specification. |
+| [`eshu-sdk`](https://github.com/eshu-hq/eshu-sdk) | Publishes the shared contract modules listed above. |
+| [`eshu-mcp`](https://github.com/eshu-hq/eshu-mcp) | The MCP server. It queries this API and keeps its tool registry in `contracts/tool-registry/v1/tools.json`. |
+| [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) | The standalone command-line client for this API. |
 
 ## Is this the repo you want?
 
@@ -55,24 +55,37 @@ the whole stack (see
 
 ## Quickstart
 
-You'll need Go 1.26.12 (see `go.mod`).
+You'll need Go 1.26.12 (see `go.mod`). Live query endpoints also need two
+backing stores: **PostgreSQL 18** and **Neo4j**. Without them, `/health` and
+`/readyz` still answer, but store-backed query endpoints fail closed with
+`503 backend_unavailable`. `GET /api/v0/capabilities` is served from the
+embedded capability catalog, so the sample call below works even with no
+backing stores. Point the server at the stores with `ESHU_API_READ_DSN`
+(PostgreSQL) and `ESHU_API_GRAPH_READ_URI` (Neo4j); the companion graph
+credentials and database variables (`ESHU_API_GRAPH_READ_USERNAME`,
+`ESHU_API_GRAPH_READ_PASSWORD`, `ESHU_API_GRAPH_READ_DATABASE`) are in the
+[Configuration reference](docs/reference/configuration.md), which lists every
+variable.
 
 ```bash
 go build -o /tmp/eshu-api ./cmd/eshu-api
 ESHU_API_KEY='change-me' /tmp/eshu-api --addr :8080
 curl -s http://localhost:8080/health
 curl -s http://localhost:8080/readyz
+curl -s -H 'Authorization: Bearer change-me' \
+  http://localhost:8080/api/v0/capabilities | head -c 200
 ```
 
 `/readyz` answers `{"service":"eshu-api","probe":"readyz","status":"ok"}`
 (or pings the cohesive auth pools — the auth writer, plus the audit
 pool when one is configured — when `ESHU_API_UNIFIED_AUTH=1` is wired)
-and `/health` lists the contract
-versions this build serves. Both probes work without a token. Most
-`/api/*` calls need a valid Bearer token or session cookie (when
-`ESHU_API_UNIFIED_AUTH=1`), though setup, login, and docs routes stay
-public by design. The full list lives in
+and `/health` lists the contract versions this build serves. Both probes work
+without a token. Most `/api/*` calls need a valid Bearer token or session
+cookie (when `ESHU_API_UNIFIED_AUTH=1`), though setup, login, and docs routes
+stay public by design. The full list lives in
 [Configuration](docs/reference/configuration.md).
+
+The OpenAPI 3.0.3 specification is served at `GET /api/v0/openapi.json`.
 
 ## Documentation
 
@@ -91,12 +104,13 @@ public by design. The full list lives in
 
 ## Related repos
 
-[eshu](https://github.com/eshu-hq/eshu) holds the core.
+[eshu](https://github.com/eshu-hq/eshu) holds the core: ingestion,
+parsing, the reducer, and the Console.
 [eshu-cli](https://github.com/eshu-hq/eshu-cli) is the command line,
 [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) serves tools to AI
-assistants, and [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
+assistants (both query this API), and [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
 runs the full stack. New to Eshu? Start at
-[Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md) or browse the 31-repo
+[Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md) or browse the
 [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
 
 ## Development
