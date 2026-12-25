@@ -1,7 +1,15 @@
 # Source provenance
 
-Seed for `eshu-hq/eshu#8872` (part of `eshu-hq/eshu#6707`). Status:
-preparation only; nothing here carries cutover authority.
+> **Wave 4 detachment (`eshu-hq/eshu-api#890`):** `eshu-api` is now detached
+> from `github.com/eshu-hq/eshu/go` (`coreserve` / `apilib`). The
+> `contracts/upstream/` byte-copy directory and the upstream network parity
+> fetch loop in `scripts/check-parity.sh` have been retired and replaced by
+> an offline Zero-Core / Zero-Parser / Pure-Go depguard. The version pin
+> table below is retained as the historical provenance record and
+> contract-version cross-check (`api/version_test.go`,
+> `api/d7_pins_upstream_test.go`).
+
+Seed for `eshu-hq/eshu#8872` (part of `eshu-hq/eshu#6707`).
 
 ## Pins
 
