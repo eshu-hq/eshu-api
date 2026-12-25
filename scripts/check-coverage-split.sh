@@ -88,11 +88,11 @@ trap 'rm -rf -- "${tmpdir}"' EXIT
 cd "${WORKDIR}"
 
 # 1. Fail-closed completeness check against `go list ./...` universe.
-# Nested modules (coreserveconsumer, contracts/upstream, tools/corebootstrap)
-# have their own go.mod so `go list ./...` excludes them automatically; we also
-# guard explicitly against any nested-module package slipping in.
+# Nested modules (tools/corebootstrap) have their own go.mod so `go list ./...`
+# excludes them automatically; we also guard explicitly against any nested
+# module package slipping in.
 go list ./... \
-  | awk '!/\/(coreserveconsumer|contracts\/upstream|tools\/corebootstrap)(\/|$)/' \
+  | awk '!/\/tools\/corebootstrap(\/|$)/' \
   | LC_ALL=C sort -u >"${tmpdir}/universe.txt"
 
 if [ ! -s "${tmpdir}/universe.txt" ]; then
@@ -152,7 +152,6 @@ else
   # Unit-only, no DSN, single run with -timeout 20m so large packages like
   # ./api do not hit Go's default 10m per-package cap under -race on GHA.
   env -u ESHU_TEST_PG_DSN -u ESHU_TEST_NEO4J_URI -u ESHU_POSTGRES_DSN -u ESHU_POSTGRES_TEST_DSN \
-    CGO_CFLAGS="${CGO_CFLAGS:--std=gnu17}" \
     go test -timeout 20m ./... -race -count=1 -covermode=atomic -coverprofile="${cover_profile}"
 fi
 

@@ -52,10 +52,10 @@ var retiredGates = map[string]string{
 var toolPins = map[string]string{
 	"module":          "eshu-api",
 	"go-version-file": "go.mod",
-	// Combined repo-wide floor per eshu-hq/eshu-api#890 Wave 2 Arbiter Ruling;
-	// SATELLITE_COVERAGE_FLOOR stays pinned at 96.5% by TestSatelliteCoverageFloorPinned.
+	// Combined repo-wide floor: strict monotonic ratchet (may only rise)
+	// following eshu-hq/eshu-api#890 completion; SATELLITE_COVERAGE_FLOOR
+	// stays pinned at 96.5% by TestSatelliteCoverageFloorPinned.
 	"coverage-floor":         "78.3",
-	"cgo-cflags":             "'-std=gnu17'",
 	"golangci-lint-version":  "v2.12.2",
 	"govulncheck-version":    "v1.9.0",
 	"gosec-version":          "v2.30.0",
@@ -222,7 +222,7 @@ func TestCallerKeepsFrozenJobNames(t *testing.T) {
 	t.Parallel()
 
 	got, _ := jobBlocks(t)
-	want := []string{"changes", "parity", "satellite-coverage", "lanes", "coreserve-consumer", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
+	want := []string{"changes", "parity", "satellite-coverage", "lanes", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("ci.yml jobs = %v, want exactly %v", got, want)
 	}
@@ -370,7 +370,7 @@ func TestCICompleteAggregatesEveryLane(t *testing.T) {
 	for _, name := range strings.Split(m[1], ",") {
 		needed[strings.TrimSpace(name)] = true
 	}
-	for _, name := range []string{"changes", "parity", "satellite-coverage", "lanes", "coreserve-consumer", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
+	for _, name := range []string{"changes", "parity", "satellite-coverage", "lanes", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search", "live-postgres-w8bnarrow-pg", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
 		if !needed[name] {
 			t.Errorf("ci-complete needs %q missing: its failure would not fail the required context", name)
 		}

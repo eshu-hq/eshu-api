@@ -1,4 +1,4 @@
-# eshu-api pre-cutover image: skeleton surface only, no core dispatch yet.
+# eshu-api multi-arch release image (standalone pure-Go service after #890).
 #
 # Both stages pin by digest (verified 2026-12-10 via Hub tag API +
 # docker buildx imagetools inspect; re-verify with a registry lookup
@@ -23,13 +23,10 @@
 # first, so the compile step proves each static glibc file resolves to
 # libc6-dev:$TARGETARCH and stops the build otherwise.
 #
-# CGO is required for the tree-sitter parser bindings the coreserve
-# closure drags in (package parser); without it the build constraints
-# exclude every Go file in those packages. netgo and osusergo keep
-# name and user lookups in pure Go, so the static link needs no NSS
-# modules at runtime and the binary still runs on distroless/static.
-# CGO_CFLAGS pins gnu17 because the vendored parser C uses the
-# pre-C23 bsearch (same pin as ci.yml lanes).
+# Static build settings (netgo/osusergo + verified multiarch libc6-dev) are
+# retained across release builds and pinned by dockerfile_test.go; the
+# Go binary itself carries zero CGo dependencies and also builds cleanly
+# with CGO_ENABLED=0 (verified by scripts/check-parity.sh).
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 WORKDIR /src
 COPY go.mod go.sum* ./
