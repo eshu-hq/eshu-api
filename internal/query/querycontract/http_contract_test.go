@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // contractRequest builds a GET request carrying the given query and Accept
@@ -319,5 +321,36 @@ func TestDocumentationCorrelationID(t *testing.T) {
 	}
 	if _, err := hex.DecodeString(generated); err != nil {
 		t.Fatalf("generated correlation id is not hex: %v", err)
+	}
+}
+
+// TestHTTPWireParity pins querycontract's wire helpers to httpwire.
+func TestHTTPWireParity(t *testing.T) {
+	t.Parallel()
+
+	if EnvelopeMIMEType != httpwire.EnvelopeMIME {
+		t.Fatalf("EnvelopeMIMEType = %q, want %q", EnvelopeMIMEType, httpwire.EnvelopeMIME)
+	}
+
+	payload := map[string]any{"expr": "a < b && c > d"}
+	gotRec := httptest.NewRecorder()
+	wantRec := httptest.NewRecorder()
+	WriteJSON(gotRec, http.StatusOK, payload)
+	httpwire.WriteJSON(wantRec, http.StatusOK, payload)
+	if gotRec.Code != wantRec.Code ||
+		gotRec.Header().Get("Content-Type") != wantRec.Header().Get("Content-Type") ||
+		gotRec.Body.String() != wantRec.Body.String() {
+		t.Fatalf("WriteJSON = (%d, %q, %q), want (%d, %q, %q)",
+			gotRec.Code, gotRec.Header().Get("Content-Type"), gotRec.Body.String(),
+			wantRec.Code, wantRec.Header().Get("Content-Type"), wantRec.Body.String())
+	}
+
+	req := contractRequest(t, "", httpwire.EnvelopeMIME)
+	if AcceptsEnvelope(req) != httpwire.AcceptsEnvelope(req) || AcceptsEnvelope(nil) != httpwire.AcceptsEnvelope(nil) {
+		t.Fatal("AcceptsEnvelope diverged from httpwire.AcceptsEnvelope")
+	}
+	req.Header.Set("X-Correlation-ID", "  qc-corr  ")
+	if got, want := DocumentationCorrelationID(req), httpwire.CorrelationID(req); got != want {
+		t.Fatalf("DocumentationCorrelationID = %q, want %q", got, want)
 	}
 }

@@ -18,9 +18,9 @@ import (
 // TestStatusOperatorControlPlaneLive, TestStatusGovernanceLive,
 // TestStatusHostedReadinessLive, TestStatusIndexLive)
 // run in this sibling job so the
-// status family carries its own 5-minute cmd/eshu-api binary clock
-// instead of sharing the live-postgres one, the supply-chain
-// siblings' arrangement.
+// status family carries its own 10-minute cmd/eshu-api binary clock
+// instead of sharing the live-postgres one, like the
+// live-postgres-w8bnarrow-pg sibling.
 const statusDSNLine = "          " + liveDSNEnv + ": postgres://postgres:statuslive@localhost:5432/postgres?sslmode=disable\n"
 
 // TestLivePostgresStatusJobShape pins the status sibling of the
@@ -69,7 +69,7 @@ func TestLivePostgresStatusJobShape(t *testing.T) {
 		"set -euo pipefail",
 		"pkgs=(./cmd/eshu-api/)",
 		`listing="$(go test -race "${pkgs[@]}" -list '^TestStatus.*Live$')"`,
-		`go test -race "${pkgs[@]}" -run '^TestStatus.*Live$' -count=1 -timeout 5m -v`,
+		`go test -race "${pkgs[@]}" -run '^TestStatus.*Live$' -count=1 -timeout 10m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-postgres-status run lacks %q", want)

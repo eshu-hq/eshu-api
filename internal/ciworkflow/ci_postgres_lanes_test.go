@@ -69,7 +69,7 @@ func fakeGo(t *testing.T, listed []string, log string, code int) string {
 	}
 	stub := "#!/usr/bin/env bash\nfor a in \"$@\"; do [ \"$a\" = -list ] && { cat '" + dir + "/list.txt'; exit 0; }; done\n" +
 		"cat '" + dir + "/log.txt'\nexit " + strconv.Itoa(code) + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(stub), 0o700); err != nil { //nolint:gosec // test stub must be executable
+	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(stub), 0o700); err != nil { // test stub must be executable
 		t.Fatal(err)
 	}
 	return dir

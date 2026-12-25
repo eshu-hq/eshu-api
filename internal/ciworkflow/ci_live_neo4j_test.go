@@ -63,20 +63,25 @@ func TestLiveNeo4jJobShape(t *testing.T) {
 			t.Errorf("live-neo4j carries %q %d times, want once", strings.TrimSpace(line), n)
 		}
 	}
-	workflows, err := filepath.Glob(".github/workflows/*")
+	workflows, err := filepath.Glob(repoPath(".github", "workflows", "*"))
 	if err != nil || len(workflows) == 0 {
 		t.Fatalf("no workflow files found (%v)", err)
 	}
 	for _, workflow := range workflows {
+		rel, err := filepath.Rel(repoRoot(), workflow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel = filepath.ToSlash(rel)
 		want := 0
-		if filepath.Base(workflow) == "ci.yml" {
+		if filepath.Base(rel) == "ci.yml" {
 			// Three steps set the URI: live-neo4j, dual-store
 			// live-postgres-status (since PR5), and dual-store
 			// live-impact (census L8). No other job may.
 			want = 3
 		}
-		if n := strings.Count(stripComments(readFile(t, workflow)), liveNeo4jEnv+":"); n != want {
-			t.Errorf("%s sets %s %d times, want %d: only the live-neo4j, live-postgres-status, and live-impact steps may set it", workflow, liveNeo4jEnv, n, want)
+		if n := strings.Count(stripComments(readFile(t, rel)), liveNeo4jEnv+":"); n != want {
+			t.Errorf("%s sets %s %d times, want %d: only the live-neo4j, live-postgres-status, and live-impact steps may set it", rel, liveNeo4jEnv, n, want)
 		}
 	}
 	script := stepRunScript(t, "live-neo4j")

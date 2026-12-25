@@ -21,7 +21,7 @@ package main
 // read, seed, and input table, and drives the legs below through
 // the real boot (bootRetireLane) as a role holding only the
 // statusread manifest. Nothing here names the live DSN env: the
-// lane census (ci_live_lane_test.go) requires that name inside a
+// lane census (internal/ciworkflow/ci_live_lane_test.go) requires that name inside a
 // Test function, which each leaf file provides. The scaled
 // local-vs-relay measurement legs live in
 // status_scaled_live_test.go.

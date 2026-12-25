@@ -99,39 +99,45 @@ func checkLiveProofRegistration(t *testing.T, env string, jobs ...string) {
 	type proof struct{ fn, dir, path string }
 	names := map[string]string{}
 	var proofs []proof
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+	root := repoRoot()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		relSlash := filepath.ToSlash(rel)
 		if d.IsDir() {
-			if path == "contracts" || (path != "." && strings.HasPrefix(d.Name(), ".")) {
+			if relSlash == "contracts" || (relSlash != "." && strings.HasPrefix(d.Name(), ".")) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		dir := filepath.ToSlash(filepath.Dir(path))
-		if dir == "." || !strings.HasSuffix(path, "_test.go") {
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		if dir == "." || dir == "internal/ciworkflow" || !strings.HasSuffix(relSlash, "_test.go") {
 			return nil
 		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		owners, err := liveEnvOwners(path, raw, env)
+		owners, err := liveEnvOwners(relSlash, raw, env)
 		if err != nil {
 			return err
 		}
 		for _, fn := range owners {
 			switch {
 			case fn == "":
-				t.Errorf("%s: %s is named outside a function body (package-level var, const or func literal), want a Test function so the lane can list it", path, env)
+				t.Errorf("%s: %s is named outside a function body (package-level var, const or func literal), want a Test function so the lane can list it", relSlash, env)
 			case !strings.HasPrefix(fn, "Test"):
-				t.Errorf("%s: %s is named in %q, want a Test function so the lane can list it", path, env, fn)
+				t.Errorf("%s: %s is named in %q, want a Test function so the lane can list it", relSlash, env, fn)
 			case names[fn] != "" && names[fn] != dir:
 				t.Errorf("%s is a live proof in both %s and %s: the lane checks PASS by name", fn, names[fn], dir)
 			default:
 				if names[fn] == "" {
-					proofs = append(proofs, proof{fn: fn, dir: dir, path: path})
+					proofs = append(proofs, proof{fn: fn, dir: dir, path: relSlash})
 				}
 				names[fn] = dir
 			}
@@ -196,7 +202,7 @@ func runLaneScriptCases(t *testing.T, job string, cases []laneScriptCase) {
 			t.Parallel()
 
 			bin := fakeGo(t, tc.listed, tc.log, tc.code)
-			cmd := exec.Command(bash, "-c", script) //nolint:gosec // script is this repo's own workflow step
+			cmd := exec.Command(bash, "-c", script) // script is this repo's own workflow step
 			cmd.Dir = t.TempDir()
 			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			out, err := cmd.CombinedOutput()

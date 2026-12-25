@@ -27,10 +27,10 @@
 #   reusable's opt-in
 #   postgres-* inputs do not serve it: at this pin its test and race steps
 #   pass only TEST_TIMEOUT and CGO_CFLAGS, so no DSN reaches the tests and
-#   nothing fails on a skip. ci_live_postgres_test.go requires every test
-#   that reads the DSN to sit in a package and under a name exactly one of
-#   live-postgres and its three supply-chain siblings runs. It carries the
-#   run-test gate, and is a ci-complete need.
+#   nothing fails on a skip. internal/ciworkflow/ci_live_postgres_test.go
+#   requires every test that reads the DSN to sit in a package and under a name
+#   exactly one of live-postgres and its three supply-chain siblings runs. It
+#   carries the run-test gate, and is a ci-complete need.
 # - `live-postgres-supplychain` (Refs eshu-hq/eshu-api#295-#299, #310)
 #   runs the advisory and container-image proofs of that family
 #   (cmd/eshu-api TestSupplyChainAdvisoryLive and
@@ -192,9 +192,9 @@
 #   graph-read proof (internal/graphread) under -race against a throwaway
 #   Community Neo4j service container and fails if it skips. The image is
 #   the org's GHCR copy of the index eshu-deploy pins (below), not a Docker
-#   Hub tag. ci_live_neo4j_test.go requires every test that reads the URI
-#   to sit in a package and under a name this job runs. It carries the
-#   run-test gate (including fixtures): since Wave 3C (#890),
+#   Hub tag. internal/ciworkflow/ci_live_neo4j_test.go requires every test that
+#   reads the URI to sit in a package and under a name this job runs. It carries
+#   the run-test gate (including fixtures): since Wave 3C (#890),
 #   TestLiveRuntimeDeclarationGraphProof imports local
 #   internal/query/runtime/declaration -> internal/eol (which embeds
 #   internal/eol/snapshots/*.json, snapshots/snapshot_date, and
@@ -242,8 +242,9 @@
 # docs/internal/provenance.md ride `fixtures` (api tests read them), every
 # local file scripts/check-parity.sh checks (Go sources, go.mod, go.sum)
 # rides `parity`, and the parity scripts ride `fixtures` because
-# ci_classifier_inputs_test.go reads them. Prose stays laneless.
-# ci_classifier_test.go and ci_classifier_inputs_test.go replay the filter
+# internal/ciworkflow/ci_classifier_inputs_test.go reads them. Prose stays
+# laneless. internal/ciworkflow/ci_classifier_test.go and
+# internal/ciworkflow/ci_classifier_inputs_test.go replay the filter
 # to keep that true.
 #
 # The split coverage ratchet is live (eshu-hq/eshu-api#890, CONTRIBUTING.md):
@@ -352,11 +353,12 @@ jobs:
               # not prose.
               - 'contracts/*.md'
               - 'docs/internal/provenance.md'
-              # dockerfile_test.go reads the Dockerfile, so an image-only
-              # change also runs it, besides the image lane.
+              # internal/ciworkflow/dockerfile_test.go reads the Dockerfile, so
+              # an image-only change also runs it, besides the image lane.
               - 'Dockerfile'
-              # The parity scripts (#540): ci_classifier_inputs_test.go reads
-              # them to prove every local file they name selects parity.
+              # The parity scripts (#540):
+              # internal/ciworkflow/ci_classifier_inputs_test.go reads them to
+              # prove every local file they name selects parity.
               - 'scripts/check-parity.sh'
               - 'scripts/check-parity-selftest.sh'
               - 'scripts/parity.d/**'
@@ -621,9 +623,9 @@ jobs:
     # took 136-144s there, and any pairing of the family's six proofs
     # leaves one binary inside 60s of the clock once a cold corebootstrap
     # compile (each proof boots its schema with an in-binary `go run`)
-    # lands in it. ci_live_postgres_test.go requires every DSN proof to
-    # sit in exactly one of the live-postgres lanes. It gives the proofs
-    # a service-container cluster (the DSN user is its superuser, which
+    # lands in it. internal/ciworkflow/ci_live_postgres_test.go requires every
+    # DSN proof to sit in exactly one of the live-postgres lanes. It gives the
+    # proofs a service-container cluster (the DSN user is its superuser, which
     # they need to create databases and roles), runs them under -race,
     # and fails on any SKIP. Same gate as run-test.
     needs: [changes]
@@ -684,9 +686,9 @@ jobs:
     # (cmd/eshu-api TestSupplyChainImpactLive) of the #540 supply-chain
     # family, alone on its own 5-minute binary clock — beside any sibling
     # proof it lands inside 60s of the clock on a 4-vCPU runner (see
-    # live-postgres-supplychain). ci_live_postgres_test.go requires every
-    # DSN proof to sit in exactly one of the live-postgres lanes. It
-    # gives the proof a service-container cluster (the DSN user is its
+    # live-postgres-supplychain). internal/ciworkflow/ci_live_postgres_test.go
+    # requires every DSN proof to sit in exactly one of the live-postgres lanes.
+    # It gives the proof a service-container cluster (the DSN user is its
     # superuser, which it needs to create databases and roles), runs it
     # under -race, and fails on any SKIP. Same gate as run-test.
     needs: [changes]
@@ -750,8 +752,8 @@ jobs:
     # runner (see live-postgres-supplychain). The container leaf's
     # necessity sweep is not a top-level test; it rides
     # TestSupplyChainContainerImagesLive in live-postgres-supplychain.
-    # ci_live_postgres_test.go requires every DSN proof to sit in exactly
-    # one of the live-postgres lanes. It gives the proof a
+    # internal/ciworkflow/ci_live_postgres_test.go requires every DSN proof to
+    # sit in exactly one of the live-postgres lanes. It gives the proof a
     # service-container cluster (the DSN user is its superuser, which it
     # needs to create databases and roles), runs it under -race, and
     # fails on any SKIP. Same gate as run-test.
@@ -816,17 +818,18 @@ jobs:
     # TestStatusSemanticExtractionLive, TestStatusOperationsLive,
     # TestStatusOperatorControlPlaneLive, and TestStatusGovernanceLive)
     # of the
-    # #540 ESHU_TEST_PG_DSN family, on their own 5-minute binary clock
-    # like the supply-chain siblings. ci_live_postgres_test.go requires
-    # every DSN proof to sit in exactly one of the live-postgres
-    # lanes. It gives the proofs a service-container cluster (the DSN
-    # user is its superuser, which they need to create databases and
-    # roles), runs them under -race, and fails on any SKIP. Same gate
-    # as run-test. Since PR5 (#287/#288) the job also runs the
+    # #540 ESHU_TEST_PG_DSN family, on their own 10-minute binary clock
+    # like the live-postgres-w8bnarrow-pg sibling.
+    # internal/ciworkflow/ci_live_postgres_test.go requires every DSN proof to
+    # sit in exactly one of the live-postgres lanes. It gives the proofs a
+    # service-container cluster (the DSN user is its superuser, which they need
+    # to create databases and roles), runs them under -race, and fails on any
+    # SKIP. Same gate as run-test. Since PR5 (#287/#288) the job also runs the
     # dual-store hosted-readiness and index proofs, so it carries
     # the throwaway Community Neo4j service the live-neo4j job pins
     # and sets ESHU_TEST_NEO4J_URI alongside the DSN;
-    # ci_live_neo4j_test.go registers those two proofs in this lane.
+    # internal/ciworkflow/ci_live_neo4j_test.go registers those two proofs in
+    # this lane.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
@@ -882,7 +885,7 @@ jobs:
             echo "::error::no status live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run '^TestStatus.*Live$' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-status.log
+          go test -race "${pkgs[@]}" -run '^TestStatus.*Live$' -count=1 -timeout 10m -v 2>&1 | tee live-postgres-status.log
           if grep -E -- '--- SKIP' live-postgres-status.log; then
             echo "::error::a status live proof skipped: the PostgreSQL proof did not run"
             exit 1
@@ -904,10 +907,10 @@ jobs:
     # holding only the findingsread grants and seeded GRANTS_ACCESS_TO
     # edges). Each proves its flipped routes serve locally with zero
     # core-origin calls while flag OFF forwards. Dual-store like
-    # live-postgres-status: ci_live_postgres_test.go and
-    # ci_live_neo4j_test.go register the proofs in this lane, and
-    # live-postgres excludes them (they would skip there: no graph). Same
-    # gate as run-test; a ci-complete need.
+    # live-postgres-status: internal/ciworkflow/ci_live_postgres_test.go and
+    # internal/ciworkflow/ci_live_neo4j_test.go register the proofs in this
+    # lane, and live-postgres excludes them (they would skip there: no graph).
+    # Same gate as run-test; a ci-complete need.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest

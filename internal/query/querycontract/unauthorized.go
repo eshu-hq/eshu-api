@@ -5,12 +5,10 @@ package querycontract
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // OAuthChallengePolicy supplies the per-request RFC 9728/RFC 6750 OAuth
@@ -142,16 +140,7 @@ func OAuthWWWAuthenticateChallengeForRequest(ctx context.Context) string {
 // original call site for its other callers (auth_audit.go,
 // sign_in_policy_mutations.go, documentation.go itself).
 func DocumentationCorrelationID(r *http.Request) string {
-	for _, header := range []string{"X-Correlation-ID", "X-Request-ID"} {
-		if value := strings.TrimSpace(r.Header.Get(header)); value != "" {
-			return value
-		}
-	}
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return strconv.FormatInt(time.Now().UTC().UnixNano(), 10)
-	}
-	return hex.EncodeToString(raw[:])
+	return httpwire.CorrelationID(r)
 }
 
 // WriteUnauthorized writes a 401 JSON error response. Its WWW-Authenticate

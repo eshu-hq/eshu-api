@@ -52,13 +52,17 @@ func TestClassifierContractDocsSelectTest(t *testing.T) {
 func TestClassifierEveryContractDocSelectsTest(t *testing.T) {
 	t.Parallel()
 
-	docs, err := filepath.Glob("contracts/*.md")
+	docs, err := filepath.Glob(repoPath("contracts", "*.md"))
 	if err != nil || len(docs) == 0 {
 		t.Fatalf("contracts/*.md matched %d files (%v), want the contract docs", len(docs), err)
 	}
 	var untested, wide []string
 	for _, doc := range docs {
-		doc = filepath.ToSlash(doc)
+		rel, err := filepath.Rel(repoRoot(), doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc = filepath.ToSlash(rel)
 		if !slices.Contains(selectedLanes(t, []string{doc}), "test") {
 			untested = append(untested, doc)
 		}
@@ -87,6 +91,7 @@ func TestClassifierParityInputsSelectParity(t *testing.T) {
 	}{
 		"api source":                 {[]string{"api/family.go"}, goSourceLanes},
 		"internal source":            {[]string{"internal/adminread/adminread.go"}, goSourceLanes},
+		"ciworkflow test":            {[]string{"internal/ciworkflow/ci_workflow_test.go"}, goSourceLanes},
 		"cmd source":                 {[]string{"cmd/eshu-api/main.go"}, goSourceLanes},
 		"openapi copy":               {[]string{"openapi/paths/status/compare.go"}, goSourceLanes},
 		"go.mod":                     {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "gosec", "govulncheck"}, goSourceLanes[12:]...)},
@@ -107,9 +112,17 @@ func TestClassifierParityInputsSelectParity(t *testing.T) {
 func TestClassifierParityScriptFilesSelectParity(t *testing.T) {
 	t.Parallel()
 
-	scripts, err := filepath.Glob("scripts/parity.d/*.sh")
+	globbed, err := filepath.Glob(repoPath("scripts", "parity.d", "*.sh"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	scripts := make([]string, 0, len(globbed)+2)
+	for _, s := range globbed {
+		rel, err := filepath.Rel(repoRoot(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts = append(scripts, filepath.ToSlash(rel))
 	}
 	scripts = append(scripts, "scripts/check-parity.sh", "scripts/check-parity-selftest.sh")
 	seen := map[string]bool{}
@@ -123,7 +136,7 @@ func TestClassifierParityScriptFilesSelectParity(t *testing.T) {
 				continue
 			}
 			seen[path] = true
-			if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+			if info, err := os.Stat(repoPath(path)); err != nil || !info.Mode().IsRegular() {
 				continue
 			}
 			checked++

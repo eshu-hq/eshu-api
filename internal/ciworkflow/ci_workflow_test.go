@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package ciworkflow holds the contract test for .github/workflows/ci.yml:
-// the lane bodies live in the pinned eshu-hq/.github reusable, and this
-// caller keeps its classifier, the api-specific parity lane, the lanes call,
-// the #446 external-consumer proof lane, the #540 live-PostgreSQL proof
-// lanes, the #543 live-Neo4j proof lane, and the required aggregator. The
-// checks are plain string reads so the module stays dependency-free.
 package ciworkflow
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -80,10 +75,21 @@ var (
 	satelliteFloorLine = regexp.MustCompile(`(?m)^SATELLITE_COVERAGE_FLOOR\s*\?=\s*96\.5\s*$`)
 )
 
+func repoRoot() string {
+	return filepath.Join("..", "..")
+}
+
+func repoPath(rel ...string) string {
+	parts := make([]string, 0, len(rel)+1)
+	parts = append(parts, repoRoot())
+	parts = append(parts, rel...)
+	return filepath.Join(parts...)
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(repoPath(path))
 	if err != nil {
 		t.Fatal(err)
 	}

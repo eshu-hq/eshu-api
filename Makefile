@@ -20,9 +20,9 @@ COVERAGE_FLOOR ?= 78.3
 SATELLITE_COVERAGE_FLOOR ?= 96.5
 MOVED_COVERAGE_FLOOR ?= 76.4
 
-SATELLITE_PKGS := . ./api/... ./cmd/... ./openapi/... \
+SATELLITE_PKGS := ./api/... ./cmd/... ./openapi/... \
   ./internal/adminapi ./internal/adminread ./internal/authbrand ./internal/authread \
-  ./internal/failureread ./internal/graphread ./internal/idpegress ./internal/l2preflight \
+  ./internal/ciworkflow ./internal/failureread ./internal/graphread ./internal/idpegress ./internal/l2preflight \
   ./internal/otelsdk ./internal/pgbootstrap ./internal/pgpools ./internal/poolbudget \
   ./internal/samlkeys ./internal/storespans ./internal/telemetry
 

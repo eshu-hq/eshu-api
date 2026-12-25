@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 const skeletonTestKey = "test-shared-key"
@@ -298,19 +300,81 @@ func TestCorrelationID_HeaderPrecedenceAndFormat(t *testing.T) {
 	}
 }
 
-// TestWriteJSON_EncodeFailureAnswers500 pins the encode-failure branch: a
-// value json cannot marshal yields a plain 500 and never a half-written
-// 2xx or a JSON content type.
-func TestWriteJSON_EncodeFailureAnswers500(t *testing.T) {
+// TestWireHelpersMatchHTTPWire pins api's wire helpers to the shared
+// httpwire contract: EnvelopeMIME, writeJSON (SetEscapeHTML(false) + trailing
+// newline + unencodable-value status/body parity), acceptsEnvelope, and
+// CorrelationID.
+func TestWireHelpersMatchHTTPWire(t *testing.T) {
 	t.Parallel()
 
-	rec := httptest.NewRecorder()
-	writeJSON(rec, http.StatusOK, map[string]any{"bad": make(chan int)})
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", rec.Code)
+	if EnvelopeMIME != httpwire.EnvelopeMIME {
+		t.Fatalf("EnvelopeMIME = %q, want %q", EnvelopeMIME, httpwire.EnvelopeMIME)
 	}
-	if strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
-		t.Errorf("Content-Type = %q, want a non-JSON error body", rec.Header().Get("Content-Type"))
+
+	payload := map[string]any{"msg": "a<b&c>d"}
+	gotRec := httptest.NewRecorder()
+	wantRec := httptest.NewRecorder()
+	writeJSON(gotRec, http.StatusCreated, payload)
+	httpwire.WriteJSON(wantRec, http.StatusCreated, payload)
+
+	const wantContentType = "application/json; charset=utf-8"
+	const wantBody = "{\"msg\":\"a<b&c>d\"}\n"
+
+	if gotRec.Code != http.StatusCreated || gotRec.Code != wantRec.Code {
+		t.Fatalf("writeJSON status = %d, want %d (httpwire=%d)", gotRec.Code, http.StatusCreated, wantRec.Code)
+	}
+	if got := gotRec.Header().Get("Content-Type"); got != wantContentType || got != wantRec.Header().Get("Content-Type") {
+		t.Fatalf("writeJSON Content-Type = %q, want %q (httpwire=%q)", got, wantContentType, wantRec.Header().Get("Content-Type"))
+	}
+	if got := gotRec.Body.String(); got != wantBody || got != wantRec.Body.String() {
+		t.Fatalf("writeJSON body = %q, want %q (httpwire=%q)", got, wantBody, wantRec.Body.String())
+	}
+
+	// Unencodable value parity with httpwire.WriteJSON / querycontract.WriteJSON:
+	// the old json.Marshal 500 pre-buffer guard was deliberately retired to adopt
+	// canonical httpwire.WriteJSON (all api callers pass static structs/maps), so
+	// header and status are written before encoding, leaving an empty body.
+	badGot := httptest.NewRecorder()
+	badWant := httptest.NewRecorder()
+	writeJSON(badGot, http.StatusOK, map[string]any{"bad": make(chan int)})
+	httpwire.WriteJSON(badWant, http.StatusOK, map[string]any{"bad": make(chan int)})
+	if badGot.Code != badWant.Code || badGot.Header().Get("Content-Type") != badWant.Header().Get("Content-Type") || badGot.Body.String() != badWant.Body.String() {
+		t.Fatalf("unencodable writeJSON = (%d, %q, %q), want (%d, %q, %q)",
+			badGot.Code, badGot.Header().Get("Content-Type"), badGot.Body.String(),
+			badWant.Code, badWant.Header().Get("Content-Type"), badWant.Body.String())
+	}
+
+	acceptCases := []*http.Request{
+		nil,
+		httptest.NewRequest(http.MethodGet, "/api/v0/status", nil),
+		func() *http.Request {
+			r := httptest.NewRequest(http.MethodGet, "/api/v0/status", nil)
+			r.Header.Set("Accept", "application/json")
+			return r
+		}(),
+		func() *http.Request {
+			r := httptest.NewRequest(http.MethodGet, "/api/v0/status", nil)
+			r.Header.Set("Accept", httpwire.EnvelopeMIME)
+			return r
+		}(),
+		func() *http.Request {
+			r := httptest.NewRequest(http.MethodGet, "/api/v0/status", nil)
+			r.Header.Set("Accept", "text/plain, "+httpwire.EnvelopeMIME+";q=0.9")
+			return r
+		}(),
+	}
+	for i, req := range acceptCases {
+		if got, want := acceptsEnvelope(req), httpwire.AcceptsEnvelope(req); got != want {
+			t.Errorf("acceptCases[%d]: acceptsEnvelope = %v, want %v", i, got, want)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/status", nil)
+	req.Header.Set("X-Correlation-ID", "  corr-parity  ")
+	if got, want := CorrelationID(req), httpwire.CorrelationID(req); got != want {
+		t.Errorf("CorrelationID = %q, want %q", got, want)
+	}
+	if minted := CorrelationID(nil); !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(minted) {
+		t.Errorf("CorrelationID(nil) = %q, want 32 lowercase hex characters", minted)
 	}
 }

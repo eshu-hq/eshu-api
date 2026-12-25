@@ -4,20 +4,17 @@
 package api
 
 import (
-	"crypto/rand"
 	"crypto/subtle"
-	"encoding/hex"
-	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // EnvelopeMIME selects the stable Eshu response envelope. It matches
 // querycontract.EnvelopeMIMEType in eshu: a caller that sends it gets the
 // envelope error shape, everyone else gets the plain error_code shape.
-const EnvelopeMIME = "application/eshu.envelope+json"
+const EnvelopeMIME = httpwire.EnvelopeMIME
 
 // unauthenticatedCode is the stable machine-readable code every 401 from
 // this server carries. It matches querycontract.ErrorCodeUnauthenticated
@@ -66,24 +63,15 @@ func localErrorDetails(status int, code, message string) map[string]string {
 // CorrelationID returns the request's correlation ID: the
 // X-Correlation-ID or X-Request-ID header when present, or a random
 // 16-byte hex identifier otherwise (falling back to a nanosecond
-// timestamp if the random read itself fails). Ported behavior from
-// querycontract.DocumentationCorrelationID in eshu.
+// timestamp if the random read itself fails). Delegates to
+// httpwire.CorrelationID.
 func CorrelationID(r *http.Request) string {
-	for _, header := range []string{"X-Correlation-ID", "X-Request-ID"} {
-		if value := strings.TrimSpace(r.Header.Get(header)); value != "" {
-			return value
-		}
-	}
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return strconv.FormatInt(time.Now().UTC().UnixNano(), 10)
-	}
-	return hex.EncodeToString(raw[:])
+	return httpwire.CorrelationID(r)
 }
 
 // acceptsEnvelope reports whether a request negotiated the Eshu envelope.
 func acceptsEnvelope(r *http.Request) bool {
-	return r != nil && strings.Contains(r.Header.Get("Accept"), EnvelopeMIME)
+	return httpwire.AcceptsEnvelope(r)
 }
 
 // errorBody is the plain (non-envelope) error shape served to callers
@@ -117,16 +105,10 @@ type envelope struct {
 	Error *envelopeError `json:"error"`
 }
 
-// writeJSON writes one JSON response with the shared content type.
+// writeJSON writes one JSON response with the shared content type and
+// canonical httpwire encoding (HTML escaping off, trailing newline).
 func writeJSON(w http.ResponseWriter, status int, value any) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		http.Error(w, "encode response", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(raw)
+	httpwire.WriteJSON(w, status, value)
 }
 
 // WriteUnauthorized writes a 401 JSON error response. Its

@@ -34,10 +34,12 @@
 // Agreeing on WHICH bytes bound a pair is only half of it. An HTTP client
 // building a nested URL writes the structure percent-encoded, so
 // "?redirect_uri=%2Fcb%3Faccess_token%3D…" carries no bare "?" and no bare "="
-// — the same credential as the literal spelling, past both walks. escape.go
-// owns reading a separator through EXACTLY ONE layer of percent-encoding, in
-// either hex case, and records why one layer is the right depth. The escape is
-// copied through as it arrived, so nothing rewrites the operator's endpoint.
+// — the same credential as the literal spelling, past both walks. The shared
+// escape helpers in github.com/eshu-hq/eshu-sdk/collector/urlredact (re-exported
+// via sdk_reexport.go) own reading a separator through EXACTLY ONE layer of
+// percent-encoding, in either hex case, and record why one layer is the right
+// depth. The escape is copied through as it arrived, so nothing rewrites the
+// operator's endpoint.
 //
 // Reading every escape as a separator is too much, though, and doing so
 // introduced a partial leak: "?token=AAAA%26BBBB" joins its name to its value
@@ -75,19 +77,26 @@
 // about the left half of a pair, exactly as every other redaction walk here
 // does.
 //
-// authority.go owns a second boundary question with the same drift history:
-// where USERINFO hides when a URL is not hierarchical. url.Parse only surfaces
-// userinfo inside an authority, and a value only has an authority after "//",
-// so `svc:PASSWORD@h.internal:5432/tool` parses with User nil and the password
-// in Opaque — which String() round-trips verbatim. cli/report solved it once
-// (re-parse "//"+value when the opaque body is authority-shaped, let net/url
-// decide), while eleven collector sanitizers each tested parsed.User after a
-// plain parse and passed the same spelling into persisted envelopes. Authority
-// and CarriesUserinfo live here so the refusal and the sanitizers read one
-// rule, and ParseErrorReason keeps their failure messages input-free: net/url
-// quotes offending input not only in the *url.Error envelope but inside
-// nested messages too (`invalid port ":secret" after host`), so the reason is
-// classified rather than wrapped verbatim. sdk/go/collector keeps its own copy
-// of the opaque-authority test and the classifier — it cannot import across
-// the module boundary — and says so at the copy.
+// Authority and CarriesUserinfo (delegated via sdk_reexport.go to
+// github.com/eshu-hq/eshu-sdk/collector/urlredact) own a second boundary
+// question with the same drift history: where USERINFO hides when a URL is not
+// hierarchical. url.Parse only surfaces userinfo inside an authority, and a
+// value only has an authority after "//", so `svc:PASSWORD@h.internal:5432/tool`
+// parses with User nil and the password in Opaque — which String() round-trips
+// verbatim. cli/report solved it once (re-parse "//"+value when the opaque body
+// is authority-shaped, let net/url decide), while eleven collector sanitizers
+// each tested parsed.User after a plain parse and passed the same spelling into
+// persisted envelopes. Authority and CarriesUserinfo live in the shared SDK
+// package so the refusal and the sanitizers read one rule, and ParseErrorReason
+// keeps their failure messages input-free: net/url quotes offending input not
+// only in the *url.Error envelope but inside nested messages too (`invalid port
+// ":secret" after host`), so the reason is classified rather than wrapped
+// verbatim.
+//
+// sdk_reexport.go delegates Query, Authority, CarriesUserinfo,
+// ParseErrorReason, and the escape helpers (EscapeWidth, PairSeparators,
+// BoundaryDepth, LiteralOnly, LiteralOrEscaped, DecodedByteAt,
+// DecodedEscapeBefore, IndexBoundary, IndexBoundaryBySpelling, Decode) to
+// github.com/eshu-hq/eshu-sdk/collector/urlredact while FreeText and the
+// boundary/differential corpora stay local to this package.
 package urlredact

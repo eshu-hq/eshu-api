@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // serveGraphVerdict runs the exported handler as the non-nil hook through Serve.
@@ -150,5 +152,48 @@ func TestClassifyDeltaUnionGraphReadError(t *testing.T) {
 	readerErr := fmt.Errorf("reader: %w: %w", ErrReaderRetryable, context.DeadlineExceeded)
 	if got := ClassifyDeltaUnionGraphReadError(context.Background(), readerErr); errors.Is(got, ErrGraphReadDeadline) {
 		t.Fatalf("reader classify = %v, must not become deadline", got)
+	}
+}
+
+// TestWireHelpersMatchHTTPWire pins adminapi's wire helpers to httpwire:
+// EnvelopeMIMEType, writeJSON (<>& unescaped + trailing newline), and
+// acceptsEnvelope.
+func TestWireHelpersMatchHTTPWire(t *testing.T) {
+	t.Parallel()
+
+	if EnvelopeMIMEType != httpwire.EnvelopeMIME {
+		t.Fatalf("EnvelopeMIMEType = %q, want %q", EnvelopeMIMEType, httpwire.EnvelopeMIME)
+	}
+
+	payload := map[string]any{"msg": "a<b&c>d"}
+	gotRec := httptest.NewRecorder()
+	wantRec := httptest.NewRecorder()
+	writeJSON(gotRec, http.StatusOK, payload)
+	httpwire.WriteJSON(wantRec, http.StatusOK, payload)
+
+	const wantContentType = "application/json; charset=utf-8"
+	const wantBody = "{\"msg\":\"a<b&c>d\"}\n"
+
+	if gotRec.Code != http.StatusOK || gotRec.Code != wantRec.Code {
+		t.Fatalf("writeJSON status = %d, want %d (httpwire=%d)", gotRec.Code, http.StatusOK, wantRec.Code)
+	}
+	if got := gotRec.Header().Get("Content-Type"); got != wantContentType || got != wantRec.Header().Get("Content-Type") {
+		t.Fatalf("writeJSON Content-Type = %q, want %q (httpwire=%q)", got, wantContentType, wantRec.Header().Get("Content-Type"))
+	}
+	if got := gotRec.Body.String(); got != wantBody || got != wantRec.Body.String() {
+		t.Fatalf("writeJSON body = %q, want %q (httpwire=%q)", got, wantBody, wantRec.Body.String())
+	}
+
+	for _, accept := range []string{"", "application/json", httpwire.EnvelopeMIME, "text/plain, " + httpwire.EnvelopeMIME} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness", nil)
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		if got, want := acceptsEnvelope(req), httpwire.AcceptsEnvelope(req); got != want {
+			t.Errorf("acceptsEnvelope(%q) = %v, want %v", accept, got, want)
+		}
+	}
+	if acceptsEnvelope(nil) != httpwire.AcceptsEnvelope(nil) {
+		t.Error("acceptsEnvelope(nil) diverged from httpwire.AcceptsEnvelope(nil)")
 	}
 }

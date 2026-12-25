@@ -6,7 +6,7 @@ require (
 	github.com/beevik/etree v1.8.1
 	github.com/coreos/go-oidc/v3 v3.19.0
 	github.com/crewjam/saml v0.5.2
-	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.5
+	github.com/eshu-hq/eshu-sdk/collector v0.2.0
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.1.0

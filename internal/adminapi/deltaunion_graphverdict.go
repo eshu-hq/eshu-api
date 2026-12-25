@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
+
+	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 )
 
 // DeltaUnionCompletenessCapability names the delta-union completeness check
@@ -18,7 +19,7 @@ const DeltaUnionCompletenessCapability = "operator.delta_union_completeness.chec
 
 // EnvelopeMIMEType selects the stable Eshu response envelope, mirroring the
 // core query contract value so negotiation matches byte-for-byte.
-const EnvelopeMIMEType = "application/eshu.envelope+json"
+const EnvelopeMIMEType = httpwire.EnvelopeMIME
 
 // BackendUnavailableRetryAfterSeconds is the Retry-After hint, in seconds,
 // sent only with transient retryable 503 verdicts. A permanent 503 carries
@@ -109,7 +110,7 @@ type graphVerdictEnvelope struct {
 
 // acceptsEnvelope reports whether the request negotiated the Eshu envelope.
 func acceptsEnvelope(r *http.Request) bool {
-	return r != nil && strings.Contains(r.Header.Get("Accept"), EnvelopeMIMEType)
+	return httpwire.AcceptsEnvelope(r)
 }
 
 // DeltaUnionGraphErrorHandler is the non-nil StoreErrorHandler a host passes

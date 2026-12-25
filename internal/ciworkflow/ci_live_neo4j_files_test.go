@@ -124,7 +124,7 @@ func TestLiveNeo4jProofOpensNoFile(t *testing.T) {
 			continue
 		}
 		seen[pkg] = true
-		entries, err := os.ReadDir(pkg)
+		entries, err := os.ReadDir(repoPath(pkg))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +135,7 @@ func TestLiveNeo4jProofOpensNoFile(t *testing.T) {
 				continue
 			}
 			path := filepath.Join(pkg, name)
-			src, err := os.ReadFile(path)
+			src, err := os.ReadFile(repoPath(path))
 			if err != nil {
 				t.Fatal(err)
 			}
